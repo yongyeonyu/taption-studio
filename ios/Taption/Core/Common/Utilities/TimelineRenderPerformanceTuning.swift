@@ -39,10 +39,26 @@ nonisolated enum TimelineRenderPerformanceTuning {
         )
     }
 
+    nonisolated static func usesOnDemandTimelineHandleMounting(environment: [String: String]) -> Bool {
+        boolValue(
+            name: "AISS_TIMELINE_ON_DEMAND_HANDLES",
+            defaultValue: defaultUsesOnDemandTimelineHandleMounting,
+            environment: environment
+        )
+    }
+
     nonisolated static var usesOnDemandTimelineChromeOverlays: Bool {
         boolValue(
             name: "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS",
             defaultValue: defaultUsesOnDemandTimelineChromeOverlays
+        )
+    }
+
+    nonisolated static func usesOnDemandTimelineChromeOverlays(environment: [String: String]) -> Bool {
+        boolValue(
+            name: "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS",
+            defaultValue: defaultUsesOnDemandTimelineChromeOverlays,
+            environment: environment
         )
     }
 

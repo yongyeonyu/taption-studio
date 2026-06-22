@@ -497,14 +497,14 @@ nonisolated final class WaveformSpeechRangeRenderMemo {
     }
 }
 
-private nonisolated final class DetailedWaveformColumnMemo {
+nonisolated final class DetailedWaveformColumnMemo {
     private struct Key: Equatable {
         let sourceID: String
         let durationMilliseconds: Int
         let sourcePeakCount: Int
         let width: Int
-        let visibleStartMilliseconds: Int
-        let visibleEndMilliseconds: Int
+        let visibleStartColumnBucket: Int64
+        let visibleDurationColumnBucket: Int64
         let maxHeight: Int
         let speechRanges: [SpeechRangeKey]
     }
@@ -526,6 +526,14 @@ private nonisolated final class DetailedWaveformColumnMemo {
     private let lock = NSLock()
     private var lastKey: Key?
     private var lastColumns: [WaveformCacheColumn] = []
+    private var computationCount = 0
+
+    var debugComputationCount: Int {
+        lock.lock()
+        let count = computationCount
+        lock.unlock()
+        return count
+    }
 
     func columns(
         cache: WaveformLowResolutionCache,
@@ -535,13 +543,22 @@ private nonisolated final class DetailedWaveformColumnMemo {
         maxHeight: Int,
         speechRanges: [WaveformSpeechRange]
     ) -> [WaveformCacheColumn] {
+        let safeWidth = max(1, width)
+        let visibleDuration = max(0.001, visibleEnd - visibleStart)
+        let secondsPerColumn = visibleDuration / Double(safeWidth)
         let key = Key(
             sourceID: cache.descriptor.sourceID,
             durationMilliseconds: Self.milliseconds(cache.descriptor.duration),
             sourcePeakCount: cache.descriptor.sourcePeakCount,
-            width: width,
-            visibleStartMilliseconds: Self.milliseconds(visibleStart),
-            visibleEndMilliseconds: Self.milliseconds(visibleEnd),
+            width: safeWidth,
+            visibleStartColumnBucket: Self.columnBucket(
+                visibleStart,
+                secondsPerColumn: secondsPerColumn
+            ),
+            visibleDurationColumnBucket: Self.durationBucket(
+                visibleDuration,
+                secondsPerColumn: secondsPerColumn
+            ),
             maxHeight: maxHeight,
             speechRanges: speechRanges.map(SpeechRangeKey.init)
         )
@@ -565,12 +582,27 @@ private nonisolated final class DetailedWaveformColumnMemo {
         lock.lock()
         lastKey = key
         lastColumns = columns
+        computationCount += 1
         lock.unlock()
         return columns
     }
 
     private static func milliseconds(_ value: TimeInterval) -> Int {
         Int((value * 1_000).rounded())
+    }
+
+    private static func columnBucket(_ value: TimeInterval, secondsPerColumn: TimeInterval) -> Int64 {
+        guard value.isFinite, secondsPerColumn.isFinite, secondsPerColumn > 0 else {
+            return Int64(milliseconds(value))
+        }
+        return Int64((value / secondsPerColumn).rounded(.down))
+    }
+
+    private static func durationBucket(_ value: TimeInterval, secondsPerColumn: TimeInterval) -> Int64 {
+        guard value.isFinite, secondsPerColumn.isFinite, secondsPerColumn > 0 else {
+            return Int64(milliseconds(value))
+        }
+        return Int64((value / secondsPerColumn).rounded())
     }
 }
 

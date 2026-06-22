@@ -188,6 +188,18 @@ struct TimelineInputRouter {
         return result
     }
 
+    static func onDemandChromeOverlaySegmentIDs(
+        pinnedSegmentIDs: Set<UUID>,
+        overlappingSegmentIDs: Set<UUID>,
+        restoredLastEditedSubtitleID: UUID?
+    ) -> Set<UUID> {
+        var result = pinnedSegmentIDs.union(overlappingSegmentIDs)
+        if let restoredLastEditedSubtitleID {
+            result.insert(restoredLastEditedSubtitleID)
+        }
+        return result
+    }
+
     static func gapAdjacentBoundaryControlSegmentIDs(
         orderedSegments: [SubtitleSegment],
         pinnedSegmentIDs: Set<UUID>

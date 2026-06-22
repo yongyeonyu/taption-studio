@@ -7,6 +7,24 @@
 
 ---
 
+## 🔍 34. On-Demand Timeline Handles 및 Chrome Feature-Flag 리뷰 (2026-06-23)
+- **내용**: `optimize.md` Phase 1/5 handles/chrome 렌더 최적화에 따라, 다수 자막 세그먼트의 좌우 조절 핸들 및 데코레이션(크롬)을 상시 렌더링하던 오버헤드를 줄이기 위해, 선택/편집/VAD 및 무음 구간 인접 영역에 대해서만 요청 기반(On-Demand)으로 핸들과 크롬을 그리는 기능 플래그 및 ID 라우터(`TimelineInputRouter`) 패치의 회귀 위험(Handles 누락, 갭 인접 핸들 오밀, restored/overlap 마커 소실, SwiftUI default path)을 잼민이 `서린` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 활성/선택/드래그 및 gap 인접 actual 자막들의 핸들이 핀셋(pinned) ID 계산에 정상 포함되어 조절 감각이 보장됨을 확인했고, (2) 중복 오버랩(overlap) 경고 및 restored 보라색 마커도 뷰포트 내 chrome overlay ID 결합을 통해 누락 없이 표현됨을 확인했습니다. (3) 릴리즈 빌드의 기본값은 `false`로 유지되어 SwiftUI 레거시 렌더링 경로의 안전성을 100% 확보했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_on_demand_handles_chrome_feature_flag_20260623.md`
+
+## 🔍 33. DetailedWaveformColumnMemo Playback Bucket Key 및 Waveform Memoization 리뷰 (2026-06-23)
+- **내용**: `optimize.md` Phase 1/7 waveform memoization 최적화에 따라, 재생 중 미세한 sub-column playhead jitter에 의해 매 프레임 파형 연산 캐시 미스가 발생하던 문제를 해결하고자 캐시 키의 milliseconds 단위를 column bucket 인덱스로 그룹핑하는 패치의 정합성 및 회귀 위험(Visual Drift, ASR highlight alignment, zoom/width stale)을 잼민이 `한결` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 1 컬럼 미만의 미세 playhead 이동(jitter)에 대해서는 캐시가 정상 히트되어 peak 연산을 건너뛰고, 1 컬럼 이상 이동 시에만 정상 연산(cache miss)이 수행됨을 XCTest 검증을 통해 확인했습니다. (2) 서브픽셀 단위의 미세 visual drift(1픽셀 미만의 파형 멈춤/계단식 점프 현상)가 발생할 수 있으나 120Hz 디바이스 재생 시 인지가 불가능하며, (3) 줌 조절이나 디바이스 회전 시에는 캐시 키의 width와 secondsPerColumn이 실시간 변경되어 stale cache가 발생하지 않는 안전성을 확보했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_waveform_memoization_playback_bucket_20260623.md`
+
+## 🔍 32. Playback Time-Only Publish Coalescing 및 Snap 중복 배제 리뷰 (2026-06-23)
+- **내용**: 재생 시간 틱에서 `isPlayheadSnapped`에 중복 값 대입으로 인해 강제적인 `@Published` 뷰 모델 퍼블리시가 발생해 SwiftUI 뷰 무효화 병목이 야기되던 문제를 해결하고자, `setPlayheadSnapped(_:)` 헬퍼 함수를 통한 중복 대입 방지 패치의 안전성과 회귀 위험(Snap Indicator 해제, 스크럽 반응성, VAD magnet snap, 재생 발행 정책)을 잼민이 `서린` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 재생 중 same-frame 시간 틱 시 `objectWillChange` 퍼블리시 횟수가 0회로 격리되어 SwiftUI redraw 부하가 근본적으로 제거됨을 확인했고, (2) 상태가 바뀌는 전이 지점(Transition)에서는 `isPlayheadSnapped` 상태(true/false)가 정상적으로 갱신되어 visual snap feedback 및 스크럽 해제가 누락 없이 안전하게 동작함을 검증했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_playback_time_only_publish_coalescing_20260623.md`
+
 ## 🔍 31. ContentViewModel 자막 드래그 프리뷰 분리 설계 (2026-06-23)
 - **내용**: 드래그 편집 시 전체 SwiftUI 뷰 무효화 과부하를 줄이기 위해, ContentViewModel 내의 활성 드래그 업데이트 로직이 뷰모델의 subtitles(소스 오브 트루스)를 직접 훼손하지 않고 별도의 드래그 전용 프리뷰 배열(dragPreviewSubtitles)에 갱신하도록 설계하고 회귀 위험(Undo 히스토리 등록, Snap/Merge/Overwrite 작동 조건, Normal/Edit 모드 동기화)을 잼민이 `한결` 관점으로 검증했습니다.
 - **조치 결과**:

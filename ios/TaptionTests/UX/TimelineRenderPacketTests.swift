@@ -662,6 +662,24 @@ struct TimelineRenderPacketTests {
         #expect(adjacent.isEmpty)
     }
 
+    @Test func onDemandChromeOverlayKeepsPinnedOverlapAndRestoredMarkers() {
+        let pinned = UUID()
+        let overlap = UUID()
+        let restored = UUID()
+        let unrelated = UUID()
+
+        let visibleChrome = TimelineInputRouter.onDemandChromeOverlaySegmentIDs(
+            pinnedSegmentIDs: [pinned],
+            overlappingSegmentIDs: [overlap],
+            restoredLastEditedSubtitleID: restored
+        )
+
+        #expect(visibleChrome.contains(pinned))
+        #expect(visibleChrome.contains(overlap))
+        #expect(visibleChrome.contains(restored))
+        #expect(!visibleChrome.contains(unrelated))
+    }
+
     @Test func renderSurfaceFallsBackToSwiftUIWhenMetalIsUnavailable() {
         #expect(
             TimelineRenderSurfaceView.resolveBackend(.metal, metalDeviceAvailable: false) == .swiftui

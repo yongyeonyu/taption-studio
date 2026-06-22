@@ -12,10 +12,14 @@ struct TimelineRenderPerformanceTuningTests {
 
     @Test func onDemandTimelineHandleMountingDefaultsToFullVisibleChrome() {
         #expect(TimelineRenderPerformanceTuning.defaultUsesOnDemandTimelineHandleMounting == false)
+        #expect(TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting(environment: [:]) == false)
+        #expect(TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting(environment: ["AISS_TIMELINE_ON_DEMAND_HANDLES": "1"]))
     }
 
     @Test func onDemandTimelineChromeOverlaysDefaultToFullVisibleChrome() {
         #expect(TimelineRenderPerformanceTuning.defaultUsesOnDemandTimelineChromeOverlays == false)
+        #expect(TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays(environment: [:]) == false)
+        #expect(TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays(environment: ["AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "1"]))
     }
 
     @Test func uiKitTimelineInputOverlayDefaultsToDisabled() {

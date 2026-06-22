@@ -68,6 +68,29 @@ Already applied or partially applied:
   merge/overwrite popup action cleanup: snap preview reaches the timeline
   without mutating `subtitles`, and merge/overwrite proposal confirmations clear
   stale preview rows before committing source-of-truth changes.
+- Playback active-subtitle sync now coalesces duplicate same-frame sync calls
+  by `currentFrame`, `timelineRenderFingerprint`, and `selectedSubtitleID` when
+  no pending playback selection override is active. The cache is cleared with
+  timeline resets, import/autosave/project restore active-sync resets, and
+  focused tests verify duplicate sync logging is skipped, external selection
+  changes still re-sync, and expired pending overrides bypass the coalescer.
+- Playback time-only ticks now avoid redundant ViewModel publishes in the
+  playback path: the existing `PlaybackTimelineStatePublishPolicy` skips
+  same-frame playing updates, and `isPlayheadSnapped` clearing now goes through
+  `setPlayheadSnapped(_:)` so same-value clears do not wake SwiftUI on every
+  playback callback.
+- Detailed waveform column memoization now keys visible windows by playback
+  column buckets rather than raw millisecond start/end values. Sub-column
+  playback scroll jitter reuses the previous column array, while one-column
+  movement, width/zoom changes, source changes, and speech range changes still
+  invalidate the memo.
+- On-demand timeline handle and chrome overlay feature flags now have focused
+  proof. Environment-backed tests cover
+  `AISS_TIMELINE_ON_DEMAND_HANDLES` and
+  `AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS`, boundary-control tests keep
+  pinned segments and adjacent real subtitles around pinned gaps, and chrome
+  overlay tests preserve pinned, overlap-warning, and restored-last-edited
+  marker segments.
 - `TimelineScrubSeekCoalescer`.
 - Waveform low-resolution cache.
 - Detailed waveform column memoization.
@@ -203,10 +226,23 @@ Goal: reduce wasted CPU before expanding the Metal renderer.
 Checklist:
 
 - [x] Cache VAD speech-range snapping/merge outside the SwiftUI `Canvas` render pass.
-- [ ] Ensure waveform column memoization keys avoid unnecessary misses during playback.
-- [ ] Verify playback state publishing skips duplicate frame/time updates.
-- [ ] Verify selection sync and active subtitle sync are coalesced during playback.
-- [ ] Enable or test on-demand handles and chrome overlays through feature flags.
+- [x] Ensure waveform column memoization keys avoid unnecessary misses during playback.
+  `DetailedWaveformColumnMemo` now uses visible-start and visible-duration
+  column buckets so sub-column playback jitter hits the memo without stale
+  reuse across one-column movement, zoom/width changes, source changes, or VAD
+  speech-range changes.
+- [x] Verify playback state publishing skips duplicate frame/time updates.
+  Policy tests cover playing time-only ticks, and a focused `ContentViewModel`
+  test verifies same-frame playback ticks do not emit `objectWillChange` when
+  no visible playback state changed.
+- [x] Verify selection sync and active subtitle sync are coalesced during playback.
+  Duplicate same-frame playback active-subtitle sync now skips redundant range
+  checks and automation logging while preserving external selection re-sync and
+  pending override expiration behavior.
+- [x] Enable or test on-demand handles and chrome overlays through feature flags.
+  Defaults remain full visible chrome, while environment-backed tests cover the
+  on-demand handle/chrome flags and router tests verify pinned, gap-adjacent,
+  overlap, and restored marker segment retention.
 - [ ] Measure before/after on 11-inch and 13-inch simulators.
 
 Success criteria:
@@ -412,7 +448,12 @@ Checklist:
 - [x] Keep snap rules unchanged. Focused tests verify single-gap close snapping
   still applies to the render-only timeline preview without mutating
   `subtitles` before finish.
-- [ ] Preserve playhead and selection sync in normal and edit mode.
+- [ ] Preserve playhead and selection sync in normal and edit mode. Focused
+  model tests now cover duplicate playback sync coalescing, external selection
+  re-sync, pending override expiration, stale playback callback selection
+  preservation, active-subtitle-over-selection playback behavior, and the
+  editing-route playback toggle selection preservation; broader normal/edit UI
+  workflow verification is still pending before this can be marked complete.
 
 Success criteria:
 

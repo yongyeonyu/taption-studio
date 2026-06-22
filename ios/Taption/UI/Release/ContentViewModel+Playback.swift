@@ -156,6 +156,7 @@ extension ContentViewModel {
         waveformCache = .empty
         videoState = .empty
         lastPlaybackActiveSubtitleID = nil
+        lastPlaybackActiveSubtitleSyncSignature = nil
         metadataRequestID = UUID()
         waveformRequestID = UUID()
         isImportPickerPresented = false
@@ -272,7 +273,7 @@ extension ContentViewModel {
     }
 
     func syncPlaybackState(currentTime: TimeInterval) {
-        isPlayheadSnapped = false
+        setPlayheadSnapped(false)
         if let previewFrame = activeTimelineScrubPreviewFrame {
             let previewState = TimelinePlayerSync.synchronizedTimelineState(
                 from: videoState,
@@ -331,8 +332,19 @@ extension ContentViewModel {
 
     @discardableResult
     func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
-        let selectionRows = timelineSubtitles
-        let rangeIndex = playbackSubtitleRangeIndex
+        let timelineState = timelineDerivedState()
+        let syncSignature = PlaybackActiveSubtitleSyncSignature(
+            currentFrame: currentFrame,
+            timelineRenderFingerprint: timelineState.timelineRenderFingerprint,
+            selectedSubtitleID: selectedSubtitleID
+        )
+        if pendingPlaybackSelectionOverride == nil,
+           syncSignature == lastPlaybackActiveSubtitleSyncSignature {
+            return false
+        }
+
+        let selectionRows = timelineState.timelineSubtitles
+        let rangeIndex = timelineState.playbackSubtitleRangeIndex
         let indexedEntry = rangeIndex.activeEntry(currentFrame: currentFrame)
         let nextID = rangeIndex.activeSubtitleID(
             currentFrame: currentFrame,
@@ -343,6 +355,11 @@ extension ContentViewModel {
         if selectedSubtitleID != selectionID {
             selectedSubtitleID = selectionID
         }
+        lastPlaybackActiveSubtitleSyncSignature = PlaybackActiveSubtitleSyncSignature(
+            currentFrame: currentFrame,
+            timelineRenderFingerprint: timelineState.timelineRenderFingerprint,
+            selectedSubtitleID: selectedSubtitleID
+        )
         guard nextID != lastPlaybackActiveSubtitleID else {
             return false
         }
@@ -418,7 +435,7 @@ extension ContentViewModel {
             selectedSubtitleID = nil
             pendingPlaybackSelectionOverride = nil
         }
-        isPlayheadSnapped = false
+        setPlayheadSnapped(false)
         let targetState = TimelinePlayerSync.synchronizedTimelineState(
             from: videoState,
             targetFrame: frame

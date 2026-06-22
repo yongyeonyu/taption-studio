@@ -165,6 +165,58 @@ final class WaveformLowResolutionCacheTests: XCTestCase {
         XCTAssertEqual(optimized, legacyOptimized)
     }
 
+    func testDetailedWaveformColumnMemoReusesSubColumnPlaybackWindowJitter() {
+        let peaks = (0..<2_400).map { index in
+            Float((sin(Double(index) / 5.0) + 1.0) * 0.5)
+        }
+        let cache = WaveformLowResolutionCache.build(
+            peaks: peaks,
+            duration: 120,
+            fps: 30,
+            sourceID: "memo-playback.mov",
+            maxLevels: 8
+        )
+        let memo = DetailedWaveformColumnMemo()
+        let width = 100
+        let visibleStart = 10.0
+        let visibleEnd = 20.0
+        let secondsPerColumn = (visibleEnd - visibleStart) / Double(width)
+        let speechRanges = [WaveformSpeechRange(start: 12.0, end: 13.5)]
+
+        let first = memo.columns(
+            cache: cache,
+            width: width,
+            visibleStart: visibleStart,
+            visibleEnd: visibleEnd,
+            maxHeight: 14,
+            speechRanges: speechRanges
+        )
+        let subColumnShift = secondsPerColumn * 0.45
+        let reused = memo.columns(
+            cache: cache,
+            width: width,
+            visibleStart: visibleStart + subColumnShift,
+            visibleEnd: visibleEnd + subColumnShift,
+            maxHeight: 14,
+            speechRanges: speechRanges
+        )
+
+        XCTAssertEqual(first, reused)
+        XCTAssertEqual(memo.debugComputationCount, 1)
+
+        let nextColumnShift = secondsPerColumn * 1.2
+        _ = memo.columns(
+            cache: cache,
+            width: width,
+            visibleStart: visibleStart + nextColumnShift,
+            visibleEnd: visibleEnd + nextColumnShift,
+            maxHeight: 14,
+            speechRanges: speechRanges
+        )
+
+        XCTAssertEqual(memo.debugComputationCount, 2)
+    }
+
     func testWaveformColumnBenchmarkReportsBaselineAndOptimizedTiming() {
         var peaks: [Float] = []
         peaks.reserveCapacity(180_000)

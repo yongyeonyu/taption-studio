@@ -555,6 +555,7 @@ extension ContentViewModel {
             restoredLastEditedSubtitleID = nil
             selectedSubtitleID = nil
             lastPlaybackActiveSubtitleID = nil
+            lastPlaybackActiveSubtitleSyncSignature = nil
             selectedSubtitleLoopSegmentID = nil
             selectedSubtitleLoopTimeRange = nil
             isSelectedSubtitleLoopPlaybackActive = false

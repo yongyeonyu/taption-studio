@@ -299,7 +299,7 @@ extension ContentViewModel {
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         if isTrackpadPlayheadScrub {
-            isPlayheadSnapped = false
+            setPlayheadSnapped(false)
         }
         let targetFrame = isTrackpadPlayheadScrub ? rawFrame : snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
@@ -339,7 +339,7 @@ extension ContentViewModel {
 
     private func snapPlayheadFrameToVAD(_ frame: Int, timelineIsExpanded: Bool) -> Int {
         guard editorInterfaceSettings.enableMagnetSnapping else {
-            isPlayheadSnapped = false
+            setPlayheadSnapped(false)
             return frame
         }
         let fps = videoState.totalFrames > 0 ? videoState.normalizedFPS : 30
@@ -361,7 +361,7 @@ extension ContentViewModel {
             }
         }
 
-        isPlayheadSnapped = (bestSnapFrame != frame)
+        setPlayheadSnapped(bestSnapFrame != frame)
         return bestSnapFrame
     }
 

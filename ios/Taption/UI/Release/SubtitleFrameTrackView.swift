@@ -405,9 +405,11 @@ struct SubtitleFrameTrackView: View {
             let boundaryControlBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting
                 ? visibleRealBlockLayouts.filter { boundaryControlSegmentIDs.contains($0.block.segment.id) }
                 : visibleRealBlockLayouts
-            let chromeOverlaySegmentIDs = expandedBoundaryControlIDs
-                .union(renderedOverlapSegmentIDs)
-                .union(context.restoredLastEditedSubtitleID.map { Set([$0]) } ?? [])
+            let chromeOverlaySegmentIDs = TimelineInputRouter.onDemandChromeOverlaySegmentIDs(
+                pinnedSegmentIDs: expandedBoundaryControlIDs,
+                overlappingSegmentIDs: renderedOverlapSegmentIDs,
+                restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID
+            )
             let chromeOverlayBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays
                 ? visibleBlockLayouts.filter { chromeOverlaySegmentIDs.contains($0.block.segment.id) }
                 : visibleBlockLayouts

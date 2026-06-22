@@ -220,6 +220,7 @@ extension ContentViewModel {
             recentProjects = recentProjectStore.recordProject(url: url)
             selectedSubtitleID = nil
             lastPlaybackActiveSubtitleID = nil
+            lastPlaybackActiveSubtitleSyncSignature = nil
             let restoredMarkerID = resolveLastEditedSubtitleMarker(
                 from: mapped.lastEditedSegment,
                 in: subtitles,

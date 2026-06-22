@@ -299,6 +299,12 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
+    struct PlaybackActiveSubtitleSyncSignature: Equatable {
+        let currentFrame: Int
+        let timelineRenderFingerprint: Int
+        let selectedSubtitleID: UUID?
+    }
+
     var subtitleEditHistory = SubtitleEditHistory()
     var savedSubtitleBaseline: SubtitleSavedChangeBaseline
     var savedSubtitleStyleBaseline: SubtitleStyleSettings
@@ -326,6 +332,7 @@ final class ContentViewModel: ObservableObject {
     var subtitleDragRenderOnlyPreviewOverride: Bool?
     var subtitleDragPreviewSubtitles: [SubtitleSegment]?
     var lastPlaybackActiveSubtitleID: UUID?
+    var lastPlaybackActiveSubtitleSyncSignature: PlaybackActiveSubtitleSyncSignature?
     var pendingPlaybackSelectionOverride: PendingPlaybackSelectionOverride?
     let playbackController = VideoPlaybackUXController()
     let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
@@ -689,6 +696,12 @@ final class ContentViewModel: ObservableObject {
 
     func invalidateTimelineCache() {
         timelineCache = nil
+        lastPlaybackActiveSubtitleSyncSignature = nil
+    }
+
+    func setPlayheadSnapped(_ snapped: Bool) {
+        guard isPlayheadSnapped != snapped else { return }
+        isPlayheadSnapped = snapped
     }
 
     private func invalidatePlayheadSnapCandidateCache() {
@@ -1165,6 +1178,7 @@ final class ContentViewModel: ObservableObject {
         restoredLastEditedSubtitleID = nil
         selectedSubtitleID = nil
         lastPlaybackActiveSubtitleID = nil
+        lastPlaybackActiveSubtitleSyncSignature = nil
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
         statusMessage = AppUIStrings.autoCaptionImportedMessage(subtitles.count)

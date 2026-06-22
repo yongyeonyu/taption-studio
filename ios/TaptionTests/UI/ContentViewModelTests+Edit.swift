@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import CoreGraphics
 import Foundation
 import UIKit
@@ -384,6 +385,138 @@ extension ContentViewModelTests {
         model.scrubWaveform(toFrame: 75, finished: false)
         #expect(model.activeSubtitleID == second.id)
         #expect(model.activeSubtitleText == "Second")
+    }
+
+    @Test func playbackActiveSubtitleSyncSkipsDuplicateFrameWithoutRelogging() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sync-cache.mp4"
+        )
+        model.subtitles = [first, second]
+
+        let firstSyncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
+        let duplicateSyncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
+
+        #expect(firstSyncChangedActive == true)
+        #expect(duplicateSyncChangedActive == false)
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.activeSubtitleID == first.id)
+        #expect(
+            recorder.events.filter { $0.0 == "playback_active_subtitle_synced" }.count == 1
+        )
+
+        let secondSyncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75)
+
+        #expect(secondSyncChangedActive == true)
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.activeSubtitleID == second.id)
+        #expect(
+            recorder.events.filter { $0.0 == "playback_active_subtitle_synced" }.count == 2
+        )
+    }
+
+    @Test func playbackActiveSubtitleSyncRechecksSameFrameAfterExternalSelectionChange() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 15,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sync-cache.mp4"
+        )
+        model.subtitles = [first, second]
+
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
+        model.selectedSubtitleID = second.id
+
+        let sameFrameSelectionSyncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
+
+        #expect(sameFrameSelectionSyncChangedActive == false)
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.activeSubtitleID == first.id)
+        #expect(
+            recorder.events.filter { $0.0 == "playback_active_subtitle_synced" }.count == 1
+        )
+    }
+
+    @Test func playbackActiveSubtitleSyncDoesNotCoalescePendingOverrideExpiration() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 15,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sync-cache.mp4"
+        )
+        model.subtitles = [first]
+
+        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
+        model.pendingPlaybackSelectionOverride = ContentViewModel.PendingPlaybackSelectionOverride(
+            segmentID: first.id,
+            expectedFrameRange: 15...15,
+            expiresUptime: ProcessInfo.processInfo.systemUptime - 1
+        )
+
+        let expiredOverrideSyncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
+
+        #expect(expiredOverrideSyncChangedActive == false)
+        #expect(model.pendingPlaybackSelectionOverride == nil)
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.activeSubtitleID == first.id)
+    }
+
+    @Test func playbackSyncSkipsTimeOnlyTickWithoutPublishingViewModel() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 1.0,
+            duration: 10,
+            currentFrame: 30,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sync-publish.mp4"
+        )
+        model.isPlaying = true
+        model.isPlayheadSnapped = false
+
+        var publishCount = 0
+        let cancellable = model.objectWillChange.sink {
+            publishCount += 1
+        }
+
+        model.syncPlaybackState(currentTime: 1.01)
+
+        #expect(model.videoState.currentFrame == 30)
+        #expect(abs(model.videoState.currentTime - 1.0) < 0.0001)
+        #expect(publishCount == 0)
+        _ = cancellable
     }
 
     @Test func globalCanvasTimelineNavigationKeepsSubtitleEditorFocusSynced() {
