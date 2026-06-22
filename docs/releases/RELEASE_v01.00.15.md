@@ -84,7 +84,8 @@ low-risk keyboard-preserving video/volume touch cleanup.
 - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-54.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
 - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-54.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-54" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
 - `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-54/Taption.ipa" Scripts/upload_testflight.sh`
-- App Store Connect result for build `54` is captured from the live upload step.
+- App Store Connect result for build `54`: `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `cec79648-f87d-4335-9236-d2580f49b37e`.
 - Previous build `53` result: `VALID` / `INTERNAL_ONLY`, delivery UUID
   `80e4ab74-1d17-4298-ba9e-331780805dc3`.
 

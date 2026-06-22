@@ -7,10 +7,28 @@
 
 - date: `2026-06-23`
 - branch: `main`
-- scope: fullscreen ad dedupe, timeline rendering, and remaining P0/P1 safety hardening
+- scope: build 54 Metal timeline groundwork and TestFlight upload
 - release baseline: `v01.00.15`
-- TestFlight baseline: build `52`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `d5aca64c-55a9-4bc4-960b-15a507289f4a`
+- TestFlight baseline: build `54`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `cec79648-f87d-4335-9236-d2580f49b37e`
+
+## Focused Proof For `01.00.15 (54)` Metal Timeline Groundwork
+
+- static diff check passed:
+  `git diff --check`
+- version validation passed:
+  `cd ios && Scripts/validate_version.sh`
+  output: `Version OK: 01.00.15`
+- focused render packet and waveform overlay tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -quiet`
+- generic iOS build passed:
+  `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- TestFlight archive/export/upload passed:
+  - archive: `ios/Reports/Archives/Taption-01.00.15-54.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.15-54/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-54.log`
+  - App Store Connect result: `VALID` / `INTERNAL_ONLY`, delivery UUID
+    `cec79648-f87d-4335-9236-d2580f49b37e`
 
 ## Focused Proof For Fullscreen Ad And P0/P1 Safety Hardening
 

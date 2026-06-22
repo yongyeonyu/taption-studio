@@ -40,8 +40,8 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 릴리즈 체크포인트는 `01.00.15 (52)`이다.
-  - latest release commit: `12eb1dd44 Prepare build 52 video touch cleanup`
+  - 현재 릴리즈 체크포인트는 `01.00.15 (54)`이다.
+  - latest release commit: `a710b7a0 Prepare build 54 Metal timeline groundwork`
   - latest release tag: `v01.00.15`
   - TestFlight build `52` is `VALID` / `INTERNAL_ONLY`, delivery UUID `d5aca64c-55a9-4bc4-960b-15a507289f4a`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
@@ -166,14 +166,14 @@ ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 
 ## 검증 상태 요약
 - 최신 release proof는 `docs/test_result.md`와 `docs/releases/RELEASE_v01.00.15.md`를 source of truth로 본다.
-- `01.00.15 (52)` release에서 확인한 증거:
+- `01.00.15 (54)` release에서 확인한 증거:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`
-  - focused simulator unit slice: `EditorTextInputNavigationControllerTests`, `KeyboardNavigationOverlayPolicyTests`
+  - focused simulator unit slice: `TimelineRenderPacketTests`, `WaveformSpeechOverlayLayoutTests`
   - generic iOS build
   - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
-- 연결된 iPad install / launch proof는 이전 build 기준 증거이며, build `52`에서는 이번 배치에서 다시 실행하지 않았다.
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.15 (52)`이며, 직전 accepted build는 `01.00.15 (51)`이다.
+- 연결된 iPad install / launch proof는 이전 build 기준 증거이며, build `54`에서는 이번 배치에서 다시 실행하지 않았다.
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.15 (54)`이며, 직전 accepted build는 `01.00.15 (53)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 실기기 monetization evidence, App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
 
