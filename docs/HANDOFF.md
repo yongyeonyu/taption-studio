@@ -14,8 +14,8 @@ session can restart safely without rediscovering the repo structure.
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.15 (60)`
-- latest release commit: `a6d1717d Advance Metal timeline validation`
+- current release checkpoint: `01.00.15 (61)`
+- latest release commit: `08ebf4f8 Prepare build 61 Metal drawable guard`
 - latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`
@@ -28,15 +28,15 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-23:
 
-- `01.00.15 (60)` is the current Metal timeline primitive validation checkpoint
+- `01.00.15 (61)` is the current Metal drawable guard checkpoint
   on top of the playback active-subtitle sync, render-only subtitle drag
   preview, and waveform memoization release line.
-- TestFlight build `60` succeeded with `BUILD-STATUS: VALID`,
+- TestFlight build `61` succeeded with `BUILD-STATUS: VALID`,
   `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `b9de9b4d-2468-45f0-aa69-f1743178e46a`. The previous accepted TestFlight
-  build was `59`, delivery UUID `fd644c1d-c84f-478d-a551-d90028421c77`.
+  `a3ef7d60-203d-4e73-bb90-979e6d81c8e0`. The previous accepted TestFlight
+  build was `60`, delivery UUID `b9de9b4d-2468-45f0-aa69-f1743178e46a`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
-  `48` / `01.00.13`, but active release truth is now `01.00.15 (60)`; previous accepted build is `01.00.15 (59)`.
+  `48` / `01.00.13`, but active release truth is now `01.00.15 (61)`; previous accepted build is `01.00.15 (60)`.
 - Build/install/upload proof must not be reported as behavior proof. For any new
   edit-mode bug, inspect the newest `ios/Reports/Automation/*-input.jsonl` and
   attached artifact first.

@@ -7,10 +7,34 @@
 
 - date: `2026-06-23`
 - branch: `main`
-- scope: build 60 Metal timeline primitive validation and TestFlight upload
+- scope: build 61 Metal drawable guard and TestFlight upload
 - release baseline: `v01.00.15`
-- TestFlight baseline: build `60`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `b9de9b4d-2468-45f0-aa69-f1743178e46a`
+- TestFlight baseline: build `61`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `a3ef7d60-203d-4e73-bb90-979e6d81c8e0`
+
+## Focused Proof For `01.00.15 (61)` Metal Drawable Guard
+
+- release commit:
+  `08ebf4f8 Prepare build 61 Metal drawable guard`
+- static diff check passed:
+  `git diff --check`
+- version validation passed:
+  `cd ios && Scripts/validate_version.sh`
+  output: `Version OK: 01.00.15`
+- focused version and Metal drawable guard tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint -only-testing:TaptionTests/TimelineRenderPacketTests/metalSurfaceSkipsZeroSizedDrawableTicks -only-testing:TaptionTests/TimelineRenderPacketTests/metalSurfaceClampsOversizedDrawableTicks -quiet`
+- generic iOS build passed:
+  `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- TestFlight archive/export/upload passed:
+  - archive: `ios/Reports/Archives/Taption-01.00.15-61.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.15-61/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-61.log`
+  - App Store Connect result: `VALID` / `INTERNAL_ONLY`, delivery UUID
+    `a3ef7d60-203d-4e73-bb90-979e6d81c8e0`
+- non-gating observation:
+  exploratory trackpad UI smoke exposed an existing `button.trackpad.show_ten_seconds`
+  / time-label automation issue, so the new UI smoke was not added to this release
+  gate. Metal drawable crash was eliminated before upload.
 
 ## Focused Proof For `01.00.15 (60)` Metal Timeline Validation
 
