@@ -148,6 +148,12 @@ timeline rendering groundwork.
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`
   - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests/testDetachedLoaderDeduplicatesConcurrentInFlightSpeechExtractionForSameFile -quiet`
+- Build `62` TestFlight archive/export/upload:
+  - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-62.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
+  - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-62.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-62" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
+  - `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-62/Taption.ipa" Scripts/upload_testflight.sh`
+  - App Store Connect result for build `62`: `VALID` / `INTERNAL_ONLY`,
+    delivery UUID `29abb853-ab0c-4e7f-856f-16961c985d07`.
 - `git diff --check`
 - `cd ios && Scripts/validate_version.sh`
 - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint -only-testing:TaptionTests/TimelineRenderPacketTests/metalSurfaceSkipsZeroSizedDrawableTicks -only-testing:TaptionTests/TimelineRenderPacketTests/metalSurfaceClampsOversizedDrawableTicks -quiet`
