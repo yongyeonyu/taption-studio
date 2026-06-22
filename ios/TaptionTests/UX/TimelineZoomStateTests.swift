@@ -109,6 +109,19 @@ struct TimelineZoomStateTests {
         #expect(state.scale < 5)
     }
 
+    @Test func cancelledPinchRestartsFromCurrentScale() {
+        var state = TimelineZoomState(scale: 4)
+
+        state.beginPinch()
+        state.updatePinch(magnification: 2)
+        #expect(state.scale == 8)
+
+        state.cancelPinch()
+        state.updatePinch(magnification: 1.25)
+
+        #expect(state.scale == 10)
+    }
+
     @Test func detailedPinchUsesRawDistanceForDeliberateFitGesture() {
         var state = TimelineZoomState(scale: 6)
 

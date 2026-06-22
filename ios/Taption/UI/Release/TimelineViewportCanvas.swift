@@ -574,6 +574,9 @@ private struct TimelineViewportScrubModifier: ViewModifier {
     let onPlayheadLongPress: (() -> Void)?
     let playheadScreenX: CGFloat
 
+    @State private var isGestureScrubActive = false
+    @GestureState private var isGestureTouchActive = false
+
     func body(content: Content) -> some View {
         if onScrubFrame != nil || onScrubFrameWithLayout != nil {
             switch priority {
@@ -582,6 +585,14 @@ private struct TimelineViewportScrubModifier: ViewModifier {
                     onScrubFrame: onScrubFrame,
                     onScrubFrameWithLayout: onScrubFrameWithLayout
                 ))
+                .onChange(of: isGestureTouchActive) { _, isActive in
+                    if !isActive {
+                        endGestureScrubIfNeeded()
+                    }
+                }
+                .onDisappear {
+                    endGestureScrubIfNeeded()
+                }
             case .highPriority:
                 // Keep waveform/ruler scrubbing owned by the visible viewport surface
                 // even when decorative subviews or UIKit-backed layers are present.
@@ -608,9 +619,15 @@ private struct TimelineViewportScrubModifier: ViewModifier {
         onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
     ) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .local)
+            .updating($isGestureTouchActive) { _, state, _ in
+                state = true
+            }
             .onChanged { value in
-                onScrubSelectionChanged(true)
-                onUserNavigationStarted()
+                if !isGestureScrubActive {
+                    isGestureScrubActive = true
+                    onScrubSelectionChanged(true)
+                    onUserNavigationStarted()
+                }
                 let targetFrame = layout.frame(atViewportX: value.location.x, totalFrames: totalFrames)
                 onScrubFrameWithLayout?(layout, targetFrame, false)
                 onScrubFrame?(targetFrame, false)
@@ -619,8 +636,14 @@ private struct TimelineViewportScrubModifier: ViewModifier {
                 let targetFrame = layout.frame(atViewportX: value.location.x, totalFrames: totalFrames)
                 onScrubFrameWithLayout?(layout, targetFrame, true)
                 onScrubFrame?(targetFrame, true)
-                onScrubSelectionChanged(false)
+                endGestureScrubIfNeeded()
             }
+    }
+
+    private func endGestureScrubIfNeeded() {
+        guard isGestureScrubActive else { return }
+        isGestureScrubActive = false
+        onScrubSelectionChanged(false)
     }
 }
 

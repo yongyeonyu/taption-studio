@@ -16,6 +16,9 @@ struct SubtitleGlobalCanvasView: View {
     let onScrubFrame: (Int, Bool) -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var isScrubGestureActive = false
+    @State private var scrubGestureSessionToken = 0
+    @State private var pendingScrubCancelToken: Int?
+    @GestureState private var isScrubGestureTouchActive = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -65,19 +68,24 @@ struct SubtitleGlobalCanvasView: View {
             }
         }
         .frame(minHeight: 28)
+        .onChange(of: isScrubGestureTouchActive) { _, isActive in
+            if !isActive {
+                scheduleScrubGestureCancelRecovery()
+            }
+        }
         .onDisappear {
-            isScrubGestureActive = false
+            endScrubGestureSessionIfNeeded()
         }
     }
 
     private func scrubGesture(snapshot: SubtitleGlobalCanvasSnapshot, width: CGFloat) -> AnyGesture<DragGesture.Value> {
         AnyGesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .local)
+            .updating($isScrubGestureTouchActive) { _, state, _ in
+                state = true
+            }
             .onChanged { value in
-                if !isScrubGestureActive {
-                    isScrubGestureActive = true
-                    onUserNavigationStarted()
-                }
+                beginScrubGestureSessionIfNeeded()
                 navigate(
                     toViewportX: value.location.x,
                     snapshot: snapshot,
@@ -87,7 +95,7 @@ struct SubtitleGlobalCanvasView: View {
             }
             .onEnded { value in
                 if !isScrubGestureActive {
-                    onUserNavigationStarted()
+                    beginScrubGestureSessionIfNeeded()
                 }
                 navigate(
                     toViewportX: value.location.x,
@@ -95,9 +103,37 @@ struct SubtitleGlobalCanvasView: View {
                     width: width,
                     finished: true
                 )
-                isScrubGestureActive = false
+                endScrubGestureSessionIfNeeded()
             }
         )
+    }
+
+    private func scheduleScrubGestureCancelRecovery() {
+        let token = scrubGestureSessionToken
+        pendingScrubCancelToken = token
+        DispatchQueue.main.async {
+            guard pendingScrubCancelToken == token else { return }
+            pendingScrubCancelToken = nil
+            guard scrubGestureSessionToken == token else { return }
+            endScrubGestureSessionIfNeeded()
+        }
+    }
+
+    private func beginScrubGestureSessionIfNeeded() {
+        if pendingScrubCancelToken != nil {
+            pendingScrubCancelToken = nil
+            isScrubGestureActive = false
+        }
+        guard !isScrubGestureActive else { return }
+        scrubGestureSessionToken += 1
+        isScrubGestureActive = true
+        onUserNavigationStarted()
+    }
+
+    private func endScrubGestureSessionIfNeeded() {
+        pendingScrubCancelToken = nil
+        guard isScrubGestureActive else { return }
+        isScrubGestureActive = false
     }
 
     private func navigate(

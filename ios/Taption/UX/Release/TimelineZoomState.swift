@@ -25,6 +25,10 @@ struct TimelineZoomState: Equatable, Sendable {
         interactionStartScale = scale
     }
 
+    mutating func cancelPinch() {
+        interactionStartScale = scale
+    }
+
     mutating func updatePinch(magnification: CGFloat) {
         let nextScale = interactionStartScale * max(0.01, Double(magnification))
         scale = Self.clampedScale(nextScale)

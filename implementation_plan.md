@@ -1,3 +1,148 @@
+# 2026-06-22 trackpad transient cleanup on disappear
+
+## User Request
+
+- Execute the next performance patch.
+- Run simulator validation, apply any fixes, then clean the worktree with a
+  commit and push.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Keep trackpad pan, pinch, playhead drag, and two-finger slice behavior
+   unchanged.
+2. Reuse the existing interaction-disable cleanup path as a single helper.
+3. Call the same cleanup when `TimelineTrackpadView` disappears so transient
+   anchors, jitter filters, and movement-mode flags cannot carry into the next
+   touch session.
+4. Make `finishPan` explicitly own pan anchor cleanup with `defer`, even though
+   the current finished path also clears it inside navigation.
+
+## Validation Plan
+
+- `git diff --check`
+- focused trackpad policy/state tests
+- generic iOS build
+- 11-inch iPad simulator tests
+- 13-inch iPad simulator tests
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused trackpad policy/state tests passed:
+  `ios/Reports/Logs/trackpad-gesture-cleanup-focused-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/trackpad-gesture-cleanup-generic-build-20260622.log`
+- 11-inch iPad simulator tests passed:
+  `ios/Reports/Logs/simulator-11-inch-trackpad-gesture-cleanup-20260622.log`
+- 13-inch iPad simulator tests passed:
+  `ios/Reports/Logs/simulator-13-inch-trackpad-gesture-cleanup-20260622.log`
+
+---
+
+# 2026-06-22 global canvas scrub cancel recovery
+
+## User Request
+
+- Execute the next performance patch.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Keep global canvas scrub frame mapping and viewport centering unchanged.
+2. Add `@GestureState` tracking to the global canvas scrub gesture so cancelled
+   SwiftUI drags cannot leave `isScrubGestureActive` stuck.
+3. Use deferred cancel recovery so normal `.onEnded` cleanup and final scrub
+   commit still win first.
+4. Guard deferred cancel recovery with a session token so an old recovery task
+   cannot close a rapid next drag session.
+
+## Validation Plan
+
+- `git diff --check`
+- focused `SubtitleGlobalCanvasSnapshotTests`
+- generic iOS build
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused `SubtitleGlobalCanvasSnapshotTests` passed:
+  `ios/Reports/Logs/global-canvas-scrub-cancel-recovery-focused-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/global-canvas-scrub-cancel-recovery-generic-build-20260622.log`
+
+---
+
+# 2026-06-22 viewport gesture cancel recovery
+
+## User Request
+
+- Execute the next performance patch.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Keep timeline pan and pinch update behavior unchanged during active gestures.
+2. Add explicit cancel recovery to timeline zoom and viewport state so a
+   cancelled SwiftUI gesture settles its next interaction baseline on the
+   current scale/offset.
+3. Wire `TimelineViewportGestureModifier` to `@GestureState` reset and
+   `onDisappear` cleanup for pan/pinch active flags, with deferred cancel
+   recovery so normal `.onEnded` cleanup wins first.
+4. Add focused state tests for cancelled pan and cancelled pinch restart
+   baselines.
+
+## Validation Plan
+
+- `git diff --check`
+- focused `TimelineZoomStateTests`
+- focused `TimelineViewportStateTests`
+- generic iOS build
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused `TimelineZoomStateTests` and `TimelineViewportStateTests` passed:
+  `ios/Reports/Logs/viewport-gesture-cancel-recovery-focused-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/viewport-gesture-cancel-recovery-generic-build-20260622.log`
+
+---
+
+# 2026-06-22 timeline scrub session callback coalescing
+
+## User Request
+
+- Commit/push the previous patch, then execute the next performance patch.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Leave scrub frame calculation and per-frame playback seek callbacks unchanged.
+2. Coalesce the SwiftUI scrub gesture's session-level callbacks so
+   `onScrubSelectionChanged(true)` and `onUserNavigationStarted()` fire once
+   per drag session instead of every `onChanged` tick.
+3. Use `@GestureState` reset and `onDisappear` cleanup so a cancelled SwiftUI
+   drag cannot leave the scrub session flag stuck active.
+4. Keep the UIKit-backed high-priority scrub overlay unchanged because it
+   already owns a `hasActiveTouch` session guard.
+
+## Validation Plan
+
+- `git diff --check`
+- focused `TimelineScrubSeekCoalescerTests`
+- generic iOS build
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused `TimelineScrubSeekCoalescerTests` passed:
+  `ios/Reports/Logs/timeline-scrub-session-callback-coalescing-focused-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/timeline-scrub-session-callback-coalescing-generic-build-20260622.log`
+
+---
+
 # 2026-06-22 boundary handle duplicate frame dispatch trim
 
 ## User Request

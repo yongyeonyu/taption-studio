@@ -149,14 +149,11 @@ struct TimelineTrackpadView: View {
         }
         .onChange(of: interactionState) { _, nextState in
             if !nextState.allowsTrackpadGestures {
-                isPlayheadMovementModeActive = false
-                lastNotifiedFocusFrame = nil
-                panGlobalCanvasAnchor = nil
-                playheadDetailDragAnchor = nil
-                playheadDragFrameJitterFilter.reset()
-                onTwoFingerSliceVisualOffsetChanged(0)
-                onPlayheadMovementModeChanged(false)
+                resetTransientInteractionState()
             }
+        }
+        .onDisappear {
+            resetTransientInteractionState()
         }
     }
 
@@ -168,6 +165,16 @@ struct TimelineTrackpadView: View {
 
     private var effectivePlayheadMovementMode: Bool {
         forcePlayheadMovementMode || isPlayheadMovementModeActive
+    }
+
+    private func resetTransientInteractionState() {
+        isPlayheadMovementModeActive = false
+        lastNotifiedFocusFrame = nil
+        panGlobalCanvasAnchor = nil
+        playheadDetailDragAnchor = nil
+        playheadDragFrameJitterFilter.reset()
+        onTwoFingerSliceVisualOffsetChanged(0)
+        onPlayheadMovementModeChanged(false)
     }
 
     private func beginPan(
@@ -206,6 +213,7 @@ struct TimelineTrackpadView: View {
         touchSurfaceWidth: CGFloat,
         layout: TimelineViewportLayout
     ) {
+        defer { panGlobalCanvasAnchor = nil }
         navigateTrackpadLikeGlobalCanvas(
             at: location,
             touchSurfaceWidth: touchSurfaceWidth,

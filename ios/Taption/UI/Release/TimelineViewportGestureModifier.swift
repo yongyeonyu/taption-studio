@@ -12,12 +12,28 @@ struct TimelineViewportGestureModifier: ViewModifier {
 
     @State private var isPinching = false
     @State private var hasActivePan = false
+    @GestureState private var isPinchGestureActive = false
+    @GestureState private var isPanGestureActive = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
         let base = content
             .contentShape(Rectangle())
             .accessibilityValue("Timeline zoom \(Int((zoomState.scale * 100).rounded())) percent")
+            .onChange(of: isPinchGestureActive) { _, isActive in
+                if !isActive {
+                    schedulePinchCancelRecovery()
+                }
+            }
+            .onChange(of: isPanGestureActive) { _, isActive in
+                if !isActive {
+                    schedulePanCancelRecovery()
+                }
+            }
+            .onDisappear {
+                cancelPinchIfNeeded()
+                cancelPanIfNeeded()
+            }
         if allowsPan, allowsPinch {
             base.simultaneousGesture(pinchGesture)
                 .gesture(panGesture)
@@ -32,6 +48,9 @@ struct TimelineViewportGestureModifier: ViewModifier {
 
     private var pinchGesture: some Gesture {
         MagnificationGesture(minimumScaleDelta: 0.01)
+            .updating($isPinchGestureActive) { _, state, _ in
+                state = true
+            }
             .onChanged { magnification in
                 if !isPinching {
                     zoomState.beginPinch()
@@ -70,6 +89,9 @@ struct TimelineViewportGestureModifier: ViewModifier {
 
     private var panGesture: some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .local)
+            .updating($isPanGestureActive) { _, state, _ in
+                state = true
+            }
             .onChanged { value in
                 guard abs(value.translation.width) >= abs(value.translation.height) else {
                     return
@@ -115,6 +137,30 @@ struct TimelineViewportGestureModifier: ViewModifier {
                 )
                 hasActivePan = false
             }
+    }
+
+    private func schedulePinchCancelRecovery() {
+        DispatchQueue.main.async {
+            cancelPinchIfNeeded()
+        }
+    }
+
+    private func schedulePanCancelRecovery() {
+        DispatchQueue.main.async {
+            cancelPanIfNeeded()
+        }
+    }
+
+    private func cancelPinchIfNeeded() {
+        guard isPinching else { return }
+        zoomState.cancelPinch()
+        isPinching = false
+    }
+
+    private func cancelPanIfNeeded() {
+        guard hasActivePan else { return }
+        viewportState.cancelPan()
+        hasActivePan = false
     }
 }
 

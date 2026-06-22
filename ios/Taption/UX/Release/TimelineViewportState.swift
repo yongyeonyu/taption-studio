@@ -26,6 +26,10 @@ struct TimelineViewportState: Equatable, Sendable {
         contentOffsetX = resolvedOffset
     }
 
+    mutating func cancelPan() {
+        panStartContentOffsetX = contentOffsetX
+    }
+
     mutating func updatePan(
         translationX: CGFloat,
         viewportWidth: CGFloat,
