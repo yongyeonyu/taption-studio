@@ -445,6 +445,12 @@ struct TimelineViewportCanvas<Content: View>: View {
                     .zIndex(100)
                 }
             }
+            .transaction { transaction in
+                if isInterpolatingPlayback {
+                    transaction.animation = nil
+                    transaction.disablesAnimations = true
+                }
+            }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .clipped()
             .timelineViewportGestures(

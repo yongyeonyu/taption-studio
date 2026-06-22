@@ -1,3 +1,40 @@
+# 2026-06-22 playback render transaction animation trim
+
+## User Request
+
+- Apply the next rendering-speed patch.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Keep the current display-link playback interpolation and centered-playhead
+   behavior unchanged.
+2. During playback interpolation only, disable implicit SwiftUI animations for
+   the timeline viewport render subtree so high-frequency playhead/content
+   movement does not inherit unrelated view animations.
+3. Leave scrubbing, pinch/pan, selection focus, and mode-transition animations
+   unchanged by scoping the transaction to `followsPlaybackCentered &&
+   !isPlayheadScrubbing`.
+4. Validate with focused playback/viewport tests and a generic iOS build.
+
+## Validation Plan
+
+- `git diff --check`
+- focused playback/viewport tests
+- generic iOS build
+
+## Validation Results
+
+- `git diff --check` passed.
+- 11-inch focused playback/viewport tests passed:
+  `ios/Reports/Logs/playback-render-transaction-trim-focused-tests-20260622.log`
+- 13-inch focused playback/viewport tests passed:
+  `ios/Reports/Logs/playback-render-transaction-trim-13inch-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/playback-render-transaction-trim-generic-build-20260622.log`
+
+---
+
 # 2026-06-22 playback render publish trim and frame-drop diagnostics
 
 ## User Request
