@@ -20,7 +20,8 @@ extension ContentViewModel {
                     existingProjectURL: localProjectStore.isManagedProjectURL(loadedAISSProjectURL)
                         ? loadedAISSProjectURL
                         : nil,
-                    lastEditedSegmentHint: localProjectLastEditedSegmentHint(in: subtitlesForSave)
+                    lastEditedSegmentHint: localProjectLastEditedSegmentHint(in: subtitlesForSave),
+                    waveformSpeechRegionCache: localProjectWaveformSpeechRegionCache()
                 )
             )
             replaceSelectedSrtURL(with: result.finalSRTURL)
@@ -140,6 +141,7 @@ extension ContentViewModel {
 
     func handlePhotoLibraryVideoOpenFailure(_ error: Error) {
         selectedPhotoLibraryVideoIdentifier = nil
+        pendingProjectWaveformSpeechRegionCache = nil
         statusMessage = AppUIStrings.photoVideoOpenFailed(error.localizedDescription)
         logAutomation(
             "photo_video_open_failed",
@@ -182,6 +184,7 @@ extension ContentViewModel {
             let mediaURL = mapped.mediaAsset?.url
             let photoLibraryVideoIdentifier = mapped.photoLibraryVideoIdentifier
                 ?? mediaURL.flatMap(Self.photoLibraryIdentifier(from:))
+            pendingProjectWaveformSpeechRegionCache = mapped.waveformSpeechRegionCache
 
             if let mediaURL,
                mediaURL.scheme?.lowercased() != "ph",
@@ -195,6 +198,10 @@ extension ContentViewModel {
                 }
             } else {
                 applyProjectTimelineMetadata(mapped)
+                restoreProjectWaveformSpeechRegionCacheIfPossible(
+                    mapped.waveformSpeechRegionCache,
+                    sourceName: mapped.title.isEmpty ? url.lastPathComponent : mapped.title
+                )
             }
 
             replaceSelectedSrtURL(with: result.trackURL)
@@ -236,6 +243,7 @@ extension ContentViewModel {
                     "total_frames": .int(mapped.totalFrames),
                     "last_playhead_frame": .int(mapped.lastPlayheadFrame),
                     "restored_last_edited_marker": .bool(restoredMarkerID != nil),
+                    "has_vad_cache": .bool(mapped.waveformSpeechRegionCache != nil),
                     "status": .string("ok")
                 ]
             )
@@ -418,6 +426,62 @@ extension ContentViewModel {
             displayName: entry.displayName,
             autosaveContext: entry.autosaveContext
         )
+    }
+
+    func localProjectWaveformSpeechRegionCache() -> AISSProjectWaveformSpeechRegionCache? {
+        let detectorLabel: String
+        switch waveformSpeechRegionLoadState {
+        case .loaded(_, _, let label), .empty(_, let label):
+            detectorLabel = label
+        case .idle, .loading, .cancelled:
+            return nil
+        }
+        return AISSProjectWaveformSpeechRegionCache(
+            schema: AISSProjectWaveformSpeechRegionCache.schema,
+            ranges: waveformSpeechRanges,
+            duration: videoState.durationFrameTime,
+            fps: videoState.normalizedFPS,
+            detectorLabel: detectorLabel,
+            detectorSource: "webrtc_vad_bsd"
+        )
+    }
+
+    @discardableResult
+    func restoreProjectWaveformSpeechRegionCacheIfPossible(
+        _ cache: AISSProjectWaveformSpeechRegionCache?,
+        sourceName: String
+    ) -> Bool {
+        pendingProjectWaveformSpeechRegionCache = nil
+        guard let cache, editorInterfaceSettings.waveformVADEnabled else {
+            return false
+        }
+        let requestID = waveformSpeechRegionSession.requestID
+        pendingWaveformSpeechRegionStart = nil
+        waveformSpeechRegionSession.cancel(resetRequestID: false)
+        resetWaveformSpeechRegionDisplayProgress()
+        waveformSpeechRanges = snapAndMergeSpeechRanges(from: cache.ranges, fps: videoState.normalizedFPS)
+        let detectorLabel = cache.detectorLabel.isEmpty ? "WebRTC VAD (BSD)" : cache.detectorLabel
+        waveformSpeechRegionLoadState = waveformSpeechRanges.isEmpty
+            ? .empty(requestID: requestID, detectorLabel: detectorLabel)
+            : .loaded(
+                requestID: requestID,
+                rangeCount: waveformSpeechRanges.count,
+                detectorLabel: detectorLabel
+            )
+        logAutomation(
+            "waveform_speech_region_project_cache_restored",
+            fields: [
+                "filename": .string(sourceName),
+                "range_count": .int(waveformSpeechRanges.count),
+                "duration": .double(cache.duration),
+                "fps": .double(cache.fps),
+                "detector_label": .string(detectorLabel),
+                "detector_source": .string(cache.detectorSource),
+                "state": .string(waveformSpeechRegionLoadState.accessibilityValue),
+                "status": .string("ok")
+            ]
+        )
+        return true
     }
 }
 

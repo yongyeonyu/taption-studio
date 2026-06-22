@@ -13,6 +13,7 @@ struct LocalAISSProjectSaveRequest {
     let selectedPhotoLibraryVideoDisplayName: String?
     let existingProjectURL: URL?
     let lastEditedSegmentHint: AISSProjectLastEditedSegment?
+    let waveformSpeechRegionCache: AISSProjectWaveformSpeechRegionCache?
 
     init(
         projectName: String,
@@ -25,7 +26,8 @@ struct LocalAISSProjectSaveRequest {
         selectedPhotoLibraryVideoIdentifier: String?,
         selectedPhotoLibraryVideoDisplayName: String?,
         existingProjectURL: URL?,
-        lastEditedSegmentHint: AISSProjectLastEditedSegment? = nil
+        lastEditedSegmentHint: AISSProjectLastEditedSegment? = nil,
+        waveformSpeechRegionCache: AISSProjectWaveformSpeechRegionCache? = nil
     ) {
         self.projectName = projectName
         self.subtitles = subtitles
@@ -38,6 +40,7 @@ struct LocalAISSProjectSaveRequest {
         self.selectedPhotoLibraryVideoDisplayName = selectedPhotoLibraryVideoDisplayName
         self.existingProjectURL = existingProjectURL
         self.lastEditedSegmentHint = lastEditedSegmentHint
+        self.waveformSpeechRegionCache = waveformSpeechRegionCache
     }
 }
 
@@ -238,6 +241,9 @@ struct LocalAISSProjectStore {
         if let lastEditedSegmentHint = request.lastEditedSegmentHint {
             workspace["last_edited_segment"] = lastEditedSegmentManifest(lastEditedSegmentHint)
         }
+        if let waveformSpeechRegionCache = request.waveformSpeechRegionCache {
+            workspace["waveform_speech_regions"] = waveformSpeechRegionManifest(waveformSpeechRegionCache)
+        }
 
         return [
             "app": "taption",
@@ -350,6 +356,23 @@ struct LocalAISSProjectStore {
             manifest["playhead_frame"] = playheadFrame
         }
         return manifest
+    }
+
+    private func waveformSpeechRegionManifest(_ cache: AISSProjectWaveformSpeechRegionCache) -> [String: Any] {
+        [
+            "schema": cache.schema.isEmpty ? AISSProjectWaveformSpeechRegionCache.schema : cache.schema,
+            "detector_label": cache.detectorLabel,
+            "detector_source": cache.detectorSource,
+            "duration_sec": max(0, cache.duration),
+            "fps": FrameClockSync.normalizeFPS(cache.fps),
+            "range_count": cache.ranges.count,
+            "ranges": cache.ranges.map { range in
+                [
+                    "start": max(0, range.start),
+                    "end": max(0, range.end)
+                ]
+            }
+        ]
     }
 
     private func mediaDescriptor(for request: LocalAISSProjectSaveRequest) -> (

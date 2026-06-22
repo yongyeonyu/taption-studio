@@ -420,7 +420,10 @@ struct SubtitleFrameTrackView: View {
                     let isOverlappingSegmentBlock = renderedOverlapSegmentIDs.contains(segmentID)
                     let isBoundaryDragAdjustedSegmentBlock = renderedBoundaryDragAdjustedSegmentIDsForDisplay.contains(segmentID)
                     let isInteractionLockedBlock = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
-                    let showsPlayheadTailBlock = context.showsPlayheadLine
+                    let showsPlayheadTailBlock = PlayheadVisualState.showsContentSegmentTail(
+                        showsPlayheadLine: context.showsPlayheadLine,
+                        isPlaying: context.isPlaying
+                    )
                     let playheadContentXBlock = layout.playheadContentX
                     let playheadVisualStateBlock = context.playheadVisualState
 

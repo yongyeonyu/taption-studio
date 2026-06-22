@@ -1,3 +1,65 @@
+# 2026-06-22 playback render clock isolation
+
+## User Request
+
+- Proceed with the full playback smoothness patch after the iPad log confirmed
+  that CPU/frame drops remain after the sampling/logging trim.
+- Keep visible UI/UX and feature behavior unchanged.
+- Follow-up: fix the playhead tail/handle clipping observed on iPad playback
+  after the render isolation patch.
+
+## Evidence
+
+- Connected iPad post-sampling log:
+  `ios/Reports/Automation/20260622-203152-ipad-post-sampling-patch-latest.jsonl`
+- App/project/photo video load paths are healthy.
+- Frame-drop diagnostics decreased from 44 unique drops to 26 unique drops, but
+  playback samples still show process CPU near `99-101%`.
+- Remaining owner seam is `TimelinePlaybackRenderClock` invalidating
+  `TimelineViewportCanvas` with `@Published interpolatedTime` at up to 120Hz.
+
+## Plan
+
+1. Keep playback observer cadence, centered playhead behavior, gestures, and
+   visual UI unchanged.
+2. Split timeline layout into:
+   - a source-frame content layout for waveform/segment/ruler construction
+   - a high-refresh motion layout for content offset and playhead position
+3. Move the display-link clock into a small render layer that stores already
+   constructed content, so 120Hz ticks no longer re-run the expensive content
+   builder.
+4. Apply the high-refresh visual content movement as a transform in that render
+   layer, while keeping gesture hit-testing on the source-frame layout.
+5. Keep the playhead render layer explicitly framed to the viewport and use the
+   shared waveform playhead metrics for handle top/height so the tail is not
+   clipped while moving.
+6. Leave source-frame `videoState` publishes responsible for refreshing visible
+   waveform ranges and visible subtitle block sets.
+7. Validate with focused viewport/playback/playhead tests and a generic iOS
+   build.
+
+## Validation Plan
+
+- `git diff --check`
+- focused playback/viewport/playhead tests
+- generic iOS build
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused playback/viewport/playhead tests passed:
+  `ios/Reports/Logs/playback-render-clock-isolation-focused-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/playback-render-clock-isolation-generic-build-20260622.log`
+- Jammini render-isolation review was adopted for the clock-scope split and
+  transform-based visual movement. Gesture hit-testing remains on the
+  source-frame layout to avoid coordinate drift during playback interruption.
+- iPad playhead tail/handle clipping follow-up was handled by explicitly
+  framing the render-layer playhead to the viewport and reusing the shared
+  waveform playhead metrics for handle bounds.
+
+---
+
 # 2026-06-22 playback selection and diagnostics trim
 
 ## User Request
@@ -871,6 +933,39 @@ local workflow, not as an external install or copied agent package.
 
 - `cd ios && Scripts/check_agent_harness.sh`
 - `git diff --check`
+
+---
+
+# 2026-06-22 playback tail clipping and VAD project cache
+
+## Evidence
+
+- Latest iCloud TaptionLogs query returned no uploaded log file.
+- Direct iPad app-container logs were collected:
+  - `ios/Reports/Automation/20260622-213916-ipad-playhead-tail-vad-cache-latest.jsonl`
+  - `ios/Reports/Automation/20260622-213916-ipad-playhead-tail-vad-cache-input.jsonl`
+- The latest real playback window was 2026-06-22 21:34:42-21:34:58 KST.
+- Logs still show 120 Hz observer/display cadence with playback render frame drops, but the playhead tail clipping is a visual-layer issue that the JSONL logs cannot directly prove.
+- User report narrows the bug: drag is fine, playback clips the playhead tail.
+
+## Plan
+
+1. Keep the existing render-clock isolation patch.
+2. Stop drawing the subtitle-body playhead tail inside transformed content while playback interpolation is active.
+3. Draw the subtitle-body playhead tail from the fixed playhead overlay instead, keeping the same opacity and visual contract.
+4. Add an optional `editor_state.workspace.waveform_speech_regions` block to local `.aissproj` saves.
+5. On project load, restore stored VAD speech ranges immediately and cancel the scheduled VAD request. If the cache is missing, disabled, or old-project absent, fall back to the existing VAD loader.
+
+## Validation Plan
+
+- `git diff --check`
+- Focused tests:
+  - `LocalAISSProjectStoreTests`
+  - `AISSProjectReaderTests`
+  - `PlayheadVisualStateTests`
+  - `TimelineViewportLayoutTests`
+- Generic iOS build if focused tests pass.
+- Connected iPad install/run because the reported clipping only appears on playback behavior.
 - targeted diff review for the new docs/script wiring
 
 ## Validation Results
@@ -1025,3 +1120,28 @@ Completion requires the longest source/test code file to be 2,000 lines or less.
   - still shared timeline host; keep in Release root until mode-neutral versus mode-specific parts are clearer.
 - `UX/Common/EditorWidgetLayout.swift`
   - shared base layout contracts; leave at common root unless a future split is pure orientation-specific.
+
+---
+
+# 2026-06-22 fixed review agent role cards
+
+## User Request
+
+- Create stable `한결`, `서린`, and `유진` agents.
+- Seed `유진` as the Taption editor workflow owner with review/support-only
+  guardrails.
+
+## Plan
+
+1. Add repo-local role cards under `.agents/sentinel/agents/`.
+2. Keep all three agents review/support-only by default; Dex remains owner for
+   patching, validation, release, commit, and user closeout.
+3. Link the role-card contract from `docs/AGENT_HARNESS.md`.
+4. Extend the harness checker so missing role cards fail fast.
+5. Add a physical handoff pointer so future sessions can find the created
+   roles without relying on chat-only ACK text.
+
+## Validation Plan
+
+- `cd ios && Scripts/check_agent_harness.sh`
+- `git diff --check`

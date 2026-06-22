@@ -66,6 +66,12 @@ struct PlayheadVisualStateTests {
         #expect(PlayheadVisualState.subtitleTrackSegmentTailOpacity == 0.36)
     }
 
+    @Test func subtitleTrackContentTailIsSuppressedDuringPlaybackInterpolation() {
+        #expect(PlayheadVisualState.showsContentSegmentTail(showsPlayheadLine: true, isPlaying: false))
+        #expect(!PlayheadVisualState.showsContentSegmentTail(showsPlayheadLine: true, isPlaying: true))
+        #expect(!PlayheadVisualState.showsContentSegmentTail(showsPlayheadLine: false, isPlaying: false))
+    }
+
     @Test func subtitleTrackSegmentTailLocalXOnlyExistsWhenPlayheadOverlapsSegment() {
         #expect(
             PlayheadVisualState.subtitleTrackSegmentTailLocalX(
@@ -286,6 +292,21 @@ struct PlayheadVisualStateTests {
 
         #expect(handleCenterY > TimelineWaveformPlayheadMetrics.waveformAreaTopY(verticalScale: 0.5))
         #expect(handleCenterY < 48)
+    }
+
+    @Test func waveformHandleBoundsStayInsideCanvas() {
+        let canvasHeight: CGFloat = 110
+        let handleTopY = TimelineWaveformPlayheadMetrics.waveformHandleTopY(
+            canvasHeight: canvasHeight,
+            lineEndY: nil
+        )
+        let handleHeight = TimelineWaveformPlayheadMetrics.waveformHandleHeight(
+            canvasHeight: canvasHeight,
+            lineEndY: nil
+        )
+
+        #expect(handleTopY >= TimelineWaveformPlayheadMetrics.waveformAreaTopY)
+        #expect(handleTopY + handleHeight <= canvasHeight)
     }
 
     @Test func interactiveSliceLayoutUsesSameWaveformAndSegmentCentersAsSharedResolver() {

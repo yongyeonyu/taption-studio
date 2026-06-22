@@ -142,6 +142,7 @@ extension ContentViewModel {
         selectedVideoURL = nil
         selectedPhotoLibraryVideoIdentifier = nil
         loadedMediaRuntimeOverrides = nil
+        pendingProjectWaveformSpeechRegionCache = nil
         selectedSrtURL = nil
         player = nil
         subtitles = []

@@ -352,7 +352,12 @@ extension ContentViewModel {
             videoState = VideoPresentationState.empty
             videoState.sourceName = context.sourceName
     
+            let projectSpeechRegionCache = pendingProjectWaveformSpeechRegionCache
             let loadSession = beginMediaLoadSession()
+            let restoredProjectSpeechRegions = restoreProjectWaveformSpeechRegionCacheIfPossible(
+                projectSpeechRegionCache,
+                sourceName: context.sourceName
+            )
     
             prepareLoadedMediaPlayerIfNeeded(
                 for: context.playbackAsset,
@@ -363,7 +368,8 @@ extension ContentViewModel {
                 source: context.playerLogContext.source
             )
     
-            if let speechRegionRequestID = loadSession.speechRegionRequestID {
+            if !restoredProjectSpeechRegions,
+               let speechRegionRequestID = loadSession.speechRegionRequestID {
                 deferWaveformSpeechRegionStartUntilWaveformVisible(
                     waveformRequestID: loadSession.waveformRequestID,
                     speechRegionRequestID: speechRegionRequestID

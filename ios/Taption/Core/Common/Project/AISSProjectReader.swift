@@ -129,6 +129,7 @@ nonisolated struct AISSProjectEditorState: Equatable, Sendable {
     let sttExternalTracks: [String: AISSProjectTextTrack]
     let lastPlayhead: TimeInterval?
     let lastEditedSegment: AISSProjectLastEditedSegment?
+    let waveformSpeechRegions: AISSProjectWaveformSpeechRegionCache?
 }
 
 nonisolated struct AISSProjectLastEditedSegment: Equatable, Sendable {
@@ -140,6 +141,17 @@ nonisolated struct AISSProjectLastEditedSegment: Equatable, Sendable {
     let endTime: TimeInterval?
     let playheadFrame: Int?
     let textHash: String
+}
+
+nonisolated struct AISSProjectWaveformSpeechRegionCache: Equatable, Sendable {
+    static let schema = "taption.waveform.speech_regions.v1"
+
+    let schema: String
+    let ranges: [WaveformSpeechRange]
+    let duration: TimeInterval
+    let fps: Double
+    let detectorLabel: String
+    let detectorSource: String
 }
 
 enum AISSProjectReader {
@@ -292,7 +304,8 @@ enum AISSProjectReader {
             subtitleSegmentCount: int(subtitles["segment_count"]),
             sttExternalTracks: textTracks(from: dictionary(stt["external_tracks"])),
             lastPlayhead: optionalDouble(workspace["last_playhead"]),
-            lastEditedSegment: lastEditedSegment(from: workspace)
+            lastEditedSegment: lastEditedSegment(from: workspace),
+            waveformSpeechRegions: waveformSpeechRegions(from: workspace)
         )
     }
 
@@ -310,6 +323,31 @@ enum AISSProjectReader {
             endTime: optionalDouble(raw["end_time"]),
             playheadFrame: optionalInt(raw["playhead_frame"]),
             textHash: firstNonEmptyString(raw["text_hash"], raw["content_hash"])
+        )
+    }
+
+    private static func waveformSpeechRegions(from workspace: [String: Any]) -> AISSProjectWaveformSpeechRegionCache? {
+        let raw = dictionary(workspace["waveform_speech_regions"]).isEmpty
+            ? dictionary(workspace["vad_speech_regions"])
+            : dictionary(workspace["waveform_speech_regions"])
+        guard !raw.isEmpty else { return nil }
+        let ranges = array(raw["ranges"]).compactMap { value -> WaveformSpeechRange? in
+            let range = dictionary(value)
+            guard let start = optionalDouble(range["start"]),
+                  let end = optionalDouble(range["end"]),
+                  start.isFinite,
+                  end.isFinite else {
+                return nil
+            }
+            return WaveformSpeechRange(start: max(0, start), end: max(0, end))
+        }
+        return AISSProjectWaveformSpeechRegionCache(
+            schema: string(raw["schema"], default: AISSProjectWaveformSpeechRegionCache.schema),
+            ranges: ranges,
+            duration: max(0, double(raw["duration_sec"], default: double(raw["duration"]))),
+            fps: normalizedFPS(double(raw["fps"], default: double(raw["primary_fps"], default: 30))),
+            detectorLabel: firstNonEmptyString(raw["detector_label"], raw["detector"]),
+            detectorSource: firstNonEmptyString(raw["detector_source"], raw["source"])
         )
     }
 

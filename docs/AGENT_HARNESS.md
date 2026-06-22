@@ -33,6 +33,23 @@ Taption implements the harness through existing repo files:
 | Verified completion | `docs/VALIDATION.md`, `docs/test_case.md`, `docs/test_result.md`, `ios/Reports/` | Focused tests, builds, logs, snapshots, skipped-proof disclosure |
 | Handoff | `docs/HANDOFF.md`, `docs/complete_action_item.md` | Next-session continuity and completed queue history |
 
+## Fixed Review Agents
+
+Taption keeps the standing review roles as local role cards under
+`.agents/sentinel/agents/`.
+
+| Agent | Role card | Default viewpoint |
+| --- | --- | --- |
+| `한결` | `.agents/sentinel/agents/hangyeol.md` | Architecture, rollback safety, state ownership, async/resource lifetime |
+| `서린` | `.agents/sentinel/agents/seorin.md` | QA skepticism, fixture truth, missing proof, false confidence, device edge cases |
+| `유진` | `.agents/sentinel/agents/yujin.md` | Editor workflow, subtitle-editing trust, interaction clarity, visual density |
+
+These are review/support agents by default. They do not own final source edits,
+validation, release, commit, push, TestFlight, App Store, account, payment, tax,
+or legal decisions. Dex may delegate bounded review packets to them and must
+classify the returned handoff as accepted, accepted with edits, deferred, or
+rejected before using it.
+
 ## Work Size Gates
 
 ### Tiny Answer Or Command

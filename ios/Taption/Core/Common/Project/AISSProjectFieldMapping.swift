@@ -55,6 +55,7 @@ nonisolated struct AISSProjectMappedFields: Equatable, Sendable {
     let editorMediaURLs: [URL]
     let lastPlayheadFrame: Int
     let lastEditedSegment: AISSProjectLastEditedSegment?
+    let waveformSpeechRegionCache: AISSProjectWaveformSpeechRegionCache?
 
     nonisolated var subtitleProjectShell: SubtitleProject {
         SubtitleProject(
@@ -129,7 +130,8 @@ private nonisolated enum AISSProjectFieldMapper {
             referenceTextTracks: referenceTextTracks(for: document),
             editorMediaURLs: document.editorState.mediaFiles.compactMap { resolvedURL(for: $0, document: document) },
             lastPlayheadFrame: playheadFrame,
-            lastEditedSegment: document.editorState.lastEditedSegment
+            lastEditedSegment: document.editorState.lastEditedSegment,
+            waveformSpeechRegionCache: document.editorState.waveformSpeechRegions
         )
     }
 

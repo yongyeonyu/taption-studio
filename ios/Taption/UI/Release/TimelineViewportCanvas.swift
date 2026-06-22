@@ -135,6 +135,44 @@ enum TimelineViewportScrubPriority {
     case highPriority
 }
 
+enum TimelineViewportRenderIsolationPolicy {
+    static func contentLayout(
+        viewportWidth: CGFloat,
+        currentFrame: Int,
+        totalFrames: Int,
+        zoomState: TimelineZoomState,
+        viewportState: TimelineViewportState,
+        followsPlaybackCentered: Bool
+    ) -> TimelineViewportLayout {
+        TimelineViewportLayout.make(
+            viewportWidth: viewportWidth,
+            currentFrame: currentFrame,
+            totalFrames: totalFrames,
+            zoomState: zoomState,
+            viewportState: viewportState,
+            followsPlaybackCentered: followsPlaybackCentered
+        )
+    }
+
+    static func motionLayout(
+        viewportWidth: CGFloat,
+        renderFrame: Double,
+        totalFrames: Int,
+        zoomState: TimelineZoomState,
+        viewportState: TimelineViewportState,
+        followsPlaybackCentered: Bool
+    ) -> TimelineViewportLayout {
+        TimelineViewportLayout.make(
+            viewportWidth: viewportWidth,
+            playheadFrame: renderFrame,
+            totalFrames: totalFrames,
+            zoomState: zoomState,
+            viewportState: viewportState,
+            followsPlaybackCentered: followsPlaybackCentered
+        )
+    }
+}
+
 @MainActor
 private final class TimelinePlaybackRenderClockTargetProxy: NSObject {
     weak var target: TimelinePlaybackRenderClock?
@@ -356,7 +394,6 @@ struct TimelineViewportCanvas<Content: View>: View {
     let content: (TimelineViewportLayout, CGSize) -> Content
 
     @State private var isPlayheadScrubbing = false
-    @StateObject private var playbackRenderClock = TimelinePlaybackRenderClock()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     init(
@@ -415,47 +452,35 @@ struct TimelineViewportCanvas<Content: View>: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let isInterpolatingPlayback = followsPlaybackCentered && !isPlayheadScrubbing
-            let renderFrame = playbackRenderClock.renderFrame(
-                fallbackFrame: videoState.currentFrame,
-                totalFrames: totalFrames,
-                isPlaying: isInterpolatingPlayback
-            )
-            let layout = TimelineViewportLayout.make(
+            let layout = TimelineViewportRenderIsolationPolicy.contentLayout(
                 viewportWidth: proxy.size.width,
-                playheadFrame: renderFrame,
+                currentFrame: videoState.currentFrame,
                 totalFrames: totalFrames,
                 zoomState: zoomState,
                 viewportState: viewportState,
                 followsPlaybackCentered: followsPlaybackCentered
             )
 
-            ZStack(alignment: .topLeading) {
+            TimelineViewportRenderLayer(
+                videoState: videoState,
+                totalFrames: totalFrames,
+                zoomState: zoomState,
+                viewportState: viewportState,
+                contentLayout: layout,
+                size: proxy.size,
+                followsPlaybackCentered: followsPlaybackCentered,
+                isPlayheadScrubbing: isPlayheadScrubbing,
+                circleY: circleY,
+                showsPlayheadMarker: showsPlayheadMarker,
+                showsPlayheadLine: showsPlayheadLine,
+                playheadLineEndY: playheadLineEndY,
+                playheadVisualState: playheadVisualState,
+                isPlayheadSnapped: isPlayheadSnapped,
+                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
+                activeSubtitleText: activeSubtitleText,
+                emitsPlaybackHitchDiagnostics: emitsPlaybackHitchDiagnostics
+            ) {
                 content(layout, proxy.size)
-                    .frame(width: layout.contentWidth, height: proxy.size.height)
-                    .offset(x: layout.contentOffsetX)
-
-                if videoState.totalFrames > 0, layout.isPlayheadVisible {
-                    TimelineViewportPlayheadView(
-                        xPosition: layout.playheadScreenX,
-                        circleY: circleY,
-                        showsMarker: showsPlayheadMarker,
-                        showsLine: showsPlayheadLine,
-                        lineEndY: playheadLineEndY,
-                        visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
-                        isPlayheadSnapped: isPlayheadSnapped,
-                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
-                        videoState: videoState,
-                        activeSubtitleText: activeSubtitleText
-                    )
-                    .zIndex(100)
-                }
-            }
-            .transaction { transaction in
-                if isInterpolatingPlayback {
-                    transaction.animation = nil
-                    transaction.disablesAnimations = true
-                }
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .clipped()
@@ -484,35 +509,13 @@ struct TimelineViewportCanvas<Content: View>: View {
             )
             .onChange(of: isPlayheadScrubbing) { _, isActive in
                 onPlayheadScrubActivityChanged?(isActive)
-                playbackRenderClock.sync(
-                    videoState: videoState,
-                    totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isActive
-                )
-            }
-            .onChange(of: videoState.currentTime) { _, _ in
-                playbackRenderClock.sync(
-                    videoState: videoState,
-                    totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
-                )
             }
             .onChange(of: videoState.currentFrame) { _, _ in
-                playbackRenderClock.sync(
-                    videoState: videoState,
-                    totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
-                )
                 if !syncSelectionFocusIfNeeded(layout) {
                     syncPlaybackCenterIfNeeded(layout)
                 }
             }
             .onChange(of: followsPlaybackCentered) { _, _ in
-                playbackRenderClock.sync(
-                    videoState: videoState,
-                    totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
-                )
                 if !syncSelectionFocusIfNeeded(layout) {
                     syncPlaybackCenterIfNeeded(layout)
                 }
@@ -533,15 +536,6 @@ struct TimelineViewportCanvas<Content: View>: View {
                 }
             }
             .onAppear {
-                playbackRenderClock.configure(
-                    displayFPS: PlaybackRefreshClock.supportedDisplayFPS(),
-                    emitsHitchDiagnostics: emitsPlaybackHitchDiagnostics
-                )
-                playbackRenderClock.sync(
-                    videoState: videoState,
-                    totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
-                )
                 if !syncSelectionFocusIfNeeded(layout) && !syncPlaybackCenterIfNeeded(layout) {
                     if videoState.totalFrames > 0 {
                         viewportState.centerOnFrame(
@@ -555,11 +549,6 @@ struct TimelineViewportCanvas<Content: View>: View {
             }
             .onChange(of: videoState.sourceName) { _, newName in
                 guard !newName.isEmpty else { return }
-                playbackRenderClock.sync(
-                    videoState: videoState,
-                    totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
-                )
                 viewportState.centerOnFrame(
                     videoState.currentFrame,
                     totalFrames: totalFrames,
@@ -568,7 +557,6 @@ struct TimelineViewportCanvas<Content: View>: View {
                 )
             }
             .onDisappear {
-                playbackRenderClock.stop()
                 if isPlayheadScrubbing {
                     onPlayheadScrubActivityChanged?(false)
                 }
@@ -615,6 +603,138 @@ struct TimelineViewportCanvas<Content: View>: View {
             playheadContentX: layout.playheadContentX
         )
         return true
+    }
+}
+
+private struct TimelineViewportRenderLayer<Content: View>: View {
+    let videoState: VideoPresentationState
+    let totalFrames: Int
+    let zoomState: TimelineZoomState
+    let viewportState: TimelineViewportState
+    let contentLayout: TimelineViewportLayout
+    let size: CGSize
+    let followsPlaybackCentered: Bool
+    let isPlayheadScrubbing: Bool
+    let circleY: CGFloat
+    let showsPlayheadMarker: Bool
+    let showsPlayheadLine: Bool
+    let playheadLineEndY: CGFloat?
+    let playheadVisualState: PlayheadVisualState
+    let isPlayheadSnapped: Bool
+    let whiteModeEnabled: Bool
+    let activeSubtitleText: String
+    let emitsPlaybackHitchDiagnostics: Bool
+    let content: Content
+
+    @StateObject private var playbackRenderClock = TimelinePlaybackRenderClock()
+
+    init(
+        videoState: VideoPresentationState,
+        totalFrames: Int,
+        zoomState: TimelineZoomState,
+        viewportState: TimelineViewportState,
+        contentLayout: TimelineViewportLayout,
+        size: CGSize,
+        followsPlaybackCentered: Bool,
+        isPlayheadScrubbing: Bool,
+        circleY: CGFloat,
+        showsPlayheadMarker: Bool,
+        showsPlayheadLine: Bool,
+        playheadLineEndY: CGFloat?,
+        playheadVisualState: PlayheadVisualState,
+        isPlayheadSnapped: Bool,
+        whiteModeEnabled: Bool,
+        activeSubtitleText: String,
+        emitsPlaybackHitchDiagnostics: Bool,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.videoState = videoState
+        self.totalFrames = totalFrames
+        self.zoomState = zoomState
+        self.viewportState = viewportState
+        self.contentLayout = contentLayout
+        self.size = size
+        self.followsPlaybackCentered = followsPlaybackCentered
+        self.isPlayheadScrubbing = isPlayheadScrubbing
+        self.circleY = circleY
+        self.showsPlayheadMarker = showsPlayheadMarker
+        self.showsPlayheadLine = showsPlayheadLine
+        self.playheadLineEndY = playheadLineEndY
+        self.playheadVisualState = playheadVisualState
+        self.isPlayheadSnapped = isPlayheadSnapped
+        self.whiteModeEnabled = whiteModeEnabled
+        self.activeSubtitleText = activeSubtitleText
+        self.emitsPlaybackHitchDiagnostics = emitsPlaybackHitchDiagnostics
+        self.content = content()
+    }
+
+    var body: some View {
+        let isInterpolatingPlayback = followsPlaybackCentered && !isPlayheadScrubbing
+        let renderFrame = playbackRenderClock.renderFrame(
+            fallbackFrame: videoState.currentFrame,
+            totalFrames: totalFrames,
+            isPlaying: isInterpolatingPlayback
+        )
+        let motionLayout = TimelineViewportRenderIsolationPolicy.motionLayout(
+            viewportWidth: size.width,
+            renderFrame: renderFrame,
+            totalFrames: totalFrames,
+            zoomState: zoomState,
+            viewportState: viewportState,
+            followsPlaybackCentered: followsPlaybackCentered
+        )
+
+        ZStack(alignment: .topLeading) {
+            content
+                .frame(width: contentLayout.contentWidth, height: size.height)
+                .transformEffect(
+                    CGAffineTransform(translationX: motionLayout.contentOffsetX, y: 0)
+                )
+
+            if videoState.totalFrames > 0, motionLayout.isPlayheadVisible {
+                TimelineViewportPlayheadView(
+                    xPosition: motionLayout.playheadScreenX,
+                    circleY: circleY,
+                    showsMarker: showsPlayheadMarker,
+                    showsLine: showsPlayheadLine,
+                    lineEndY: playheadLineEndY,
+                    visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
+                    isPlayheadSnapped: isPlayheadSnapped,
+                    whiteModeEnabled: whiteModeEnabled,
+                    videoState: videoState,
+                    activeSubtitleText: activeSubtitleText
+                )
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .zIndex(100)
+            }
+        }
+        .transaction { transaction in
+            if isInterpolatingPlayback {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+        }
+        .onAppear(perform: syncPlaybackRenderClock)
+        .onChange(of: videoState.currentTime) { _, _ in syncPlaybackRenderClock() }
+        .onChange(of: videoState.currentFrame) { _, _ in syncPlaybackRenderClock() }
+        .onChange(of: videoState.sourceName) { _, _ in syncPlaybackRenderClock() }
+        .onChange(of: followsPlaybackCentered) { _, _ in syncPlaybackRenderClock() }
+        .onChange(of: isPlayheadScrubbing) { _, _ in syncPlaybackRenderClock() }
+        .onDisappear {
+            playbackRenderClock.stop()
+        }
+    }
+
+    private func syncPlaybackRenderClock() {
+        playbackRenderClock.configure(
+            displayFPS: PlaybackRefreshClock.supportedDisplayFPS(),
+            emitsHitchDiagnostics: emitsPlaybackHitchDiagnostics
+        )
+        playbackRenderClock.sync(
+            videoState: videoState,
+            totalFrames: totalFrames,
+            isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+        )
     }
 }
 

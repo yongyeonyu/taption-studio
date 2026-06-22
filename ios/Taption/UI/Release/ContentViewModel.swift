@@ -353,6 +353,7 @@ final class ContentViewModel: ObservableObject {
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
     var pendingWaveformSpeechRegionStart: PendingWaveformSpeechRegionStart?
     var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
+    var pendingProjectWaveformSpeechRegionCache: AISSProjectWaveformSpeechRegionCache?
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
     var launchInterstitialTask: Task<Void, Never>?
