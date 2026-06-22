@@ -15,7 +15,7 @@ session can restart safely without rediscovering the repo structure.
   - scheme: `Taption`
   - bundle id: `com.taption.app`
 - current release checkpoint: `01.00.15 (56)`
-- latest release commit: `PENDING_RELEASE_CLOSEOUT_COMMIT`
+- latest release commit: `b685a397 Validate Info plist build version`
 - latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`

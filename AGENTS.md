@@ -41,7 +41,7 @@
   - scheme: `Taption`
   - bundle id: `com.taption.app`
   - 현재 릴리즈 체크포인트는 `01.00.15 (56)`이다.
-  - latest release commit: `PENDING_RELEASE_CLOSEOUT_COMMIT`
+  - latest release commit: `b685a397 Validate Info plist build version`
   - latest release tag: `v01.00.15`
   - TestFlight build `56` is `VALID` / `INTERNAL_ONLY`, delivery UUID `ac39bc90-3a77-4411-9392-2a7edfdc0e17`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
