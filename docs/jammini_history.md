@@ -7,6 +7,20 @@
 
 ---
 
+## 🔍 22. 풀스크린 광고 중복 프레젠테이션 방지 가드 리뷰 (2026-06-22)
+- **내용**: 광고가 2개 겹쳐 송출되거나 이중 모달 노출로 앱이 먹통이 되는 회귀 문제를 해결하기 위해 '전역 풀스크린 광고 게이트(Global Fullscreen Ad Gate)' 도입 시의 비동기 레이스 및 필수 검증 요소를 잼민이 `서린` 관점으로 수립하여 발송했습니다.
+- **조치 결과**:
+  - `LiveInterstitialAdCoordinator`와 `LiveRewardedAdCoordinator` 간의 상태 고립으로 인한 동시 present 경합을 방지하기 위한 전역 단일 Actor 기반 락킹의 중요성을 검토했습니다.
+  - 비동기 진입로의 아토믹 체크-앤-셋 토큰 마킹, AdMob 프레젠트 레이턴시 공백 선점, 닫힘(Dismiss) 후 500ms 트랜지션 쿨오프 여백 보장 등 레이스 완화책을 도출하고 관련 검증 단위 테스트 설계안을 제안했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_fullscreen_ad_duplicate_presentation_guard_20260622.md`
+
+## 🔍 21. 앱 기동 광고 블랙스크린 락 및 타임라인 저위험 최적화 리뷰 (2026-06-22)
+- **내용**: 앱 기동 광고(LiveInterstitialAdCoordinator) 로딩 실패/블랙스크린 발생 시 X 버튼을 눌러도 화면이 닫히지 않는 원인을 진단하고, 2D 타임라인 GPU 전환 외에 코드 단에서 즉시 적용 가능한 저위험 최적화 3안을 잼민이 `한결` 관점으로 수립하여 발송했습니다.
+- **조치 결과**:
+  - 광고 락 원인으로 AdMob SDK와 뷰모델 간 델리게이트 유실, 타임아웃 시 좀비 뷰 컨트롤러 잔존, SwiftUI 터치 가로채기 가능성을 진단했습니다. 이에 대응하여 타임아웃 시 강제 VC dismiss 처리 및 SwiftUI 레벨 Skip/Close 버튼 가드 설계를 제안했습니다.
+  - 추가 최적화로 Waveform Column 캐싱, 드래그 중 자막 텍스트 레이아웃 간소화, 제스처 스크롤 상태 임시 동기화(Debounce) 3안을 도출했습니다.
+  - 물리 산출물: `.agents/sentinel/handoffs/review_launch_ad_blackscreen_and_timeline_optimizations_20260622.md`
+
 ## 🔍 20. 2D Metal 렌더러 전환 스켈레톤 구현 무결성 및 QA 리뷰 (2026-06-22)
 - **내용**: 2D Metal Renderer 1차 스켈레톤(Feature Flag, Command Queue, Render Packet, Input Router) 설계에 대비하여 GPU 하드웨어 크래시 예방과 터치 오염(False-Confidence) 방지를 위한 QA 가이드라인 및 필수 테스트를 잼민이 `서린` 관점으로 수립하여 발송했습니다.
 - **조치 결과**:

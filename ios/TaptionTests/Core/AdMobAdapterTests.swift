@@ -86,6 +86,38 @@ struct AdMobAdapterTests {
         #expect(show.adAllowedToContinue == true)
     }
 
+    @Test func fullScreenAdGateBlocksConcurrentAndCoolOffRequests() async {
+        let gate = FullScreenAdPresentationGate(releaseCoolOffSeconds: 0.05)
+        let launchRequest = fullScreenRequest(
+            placement: .appLaunchInterstitial,
+            format: .shortInterstitial,
+            context: "launch"
+        )
+        let exportRequest = fullScreenRequest(
+            placement: .subtitleVideoExport,
+            format: .rewardedThirtySeconds,
+            context: "export"
+        )
+
+        guard let token = await gate.begin(launchRequest) else {
+            Issue.record("Expected first full-screen ad request to acquire the gate.")
+            return
+        }
+
+        #expect(await gate.begin(exportRequest) == nil)
+
+        await gate.end(token)
+
+        #expect(await gate.begin(exportRequest) == nil)
+
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        let nextToken = await gate.begin(exportRequest)
+        #expect(nextToken != nil)
+        if let nextToken {
+            await gate.end(nextToken)
+        }
+    }
+
     @Test func homeBannerFallbackPolicyUsesInternalSampleOnlyForAdMobNoFill() {
         let noFillError = NSError(domain: "com.google.admob", code: 1)
 
@@ -129,6 +161,31 @@ struct AdMobAdapterTests {
                 allowsInternalSampleFallback: true,
                 isUsingSampleAdUnit: false
             ) == false
+        )
+    }
+
+    private func fullScreenRequest(
+        placement: MonetizationAdPlacement,
+        format: MonetizationAdFormat,
+        context: String
+    ) -> AdMobAdapterRequest {
+        AdMobAdapterRequest(
+            decision: MonetizationAdDecision(
+                placement: placement,
+                purchaseState: "free",
+                shouldShowAd: true,
+                format: format,
+                requiredWatchSeconds: format == .rewardedThirtySeconds ? 30 : nil,
+                reason: "test"
+            ),
+            adUnit: AdMobAdapterAdUnit(
+                placement: placement,
+                format: format,
+                adUnitID: "\(placement.rawValue)-unit",
+                provider: .admob,
+                isTestUnit: true
+            ),
+            context: context
         )
     }
 }

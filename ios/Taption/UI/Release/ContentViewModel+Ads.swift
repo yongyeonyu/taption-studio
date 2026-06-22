@@ -2,6 +2,9 @@ import Foundation
 
 // MARK: - Ads Extension
 extension ContentViewModel {
+    nonisolated static let defaultLaunchInterstitialMaximumBlockingSeconds: TimeInterval = 10.0
+    nonisolated static let duplicateFullScreenAdMessage = AdMobAdapterResult.duplicateFullScreenAdMessage
+
     nonisolated static func launchInterstitialEnvironmentForStart(environment: [String: String]) -> [String: String] {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
             return environment
@@ -10,6 +13,16 @@ extension ContentViewModel {
         var launchEnvironment = environment
         launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "1"
         return launchEnvironment
+    }
+
+    nonisolated static func launchInterstitialMaximumBlockingSeconds(
+        environment: [String: String]
+    ) -> TimeInterval {
+        guard let rawValue = environment["AISS_LAUNCH_INTERSTITIAL_MAX_BLOCK_SECONDS"],
+              let value = TimeInterval(rawValue) else {
+            return defaultLaunchInterstitialMaximumBlockingSeconds
+        }
+        return min(30.0, max(0.05, value))
     }
 
     func logAdAdapterResult(_ result: AdMobAdapterResult, request: AdMobAdapterRequest) {
@@ -26,6 +39,73 @@ extension ContentViewModel {
                 "context": .string(request.context)
             ]
         )
+    }
+
+    nonisolated static func isDuplicateFullScreenAdResult(_ result: AdMobAdapterResult) -> Bool {
+        result.message == duplicateFullScreenAdMessage
+    }
+
+    nonisolated static func isFullScreenAdRequest(_ request: AdMobAdapterRequest) -> Bool {
+        switch request.format {
+        case .shortInterstitial, .rewardedThirtySeconds:
+            return request.shouldShowAd
+        case .none, .banner:
+            return false
+        }
+    }
+
+    func showFullScreenAdRequest(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
+        guard Self.isFullScreenAdRequest(request) else {
+            return await adMobAdServing.showAd(request)
+        }
+
+        if let activePlacement = activeFullScreenAdPlacement {
+            logAutomation(
+                "fullscreen_ad_duplicate_suppressed",
+                fields: [
+                    "placement": .string(request.placement.rawValue),
+                    "context": .string(request.context),
+                    "active_placement": .string(activePlacement.rawValue),
+                    "active_context": .string(activeFullScreenAdContext ?? ""),
+                    "ad_format": .string(request.format.rawValue),
+                    "status": .string("suppressed")
+                ]
+            )
+            return AdMobAdapterResult(
+                status: .failed,
+                provider: request.adUnit?.provider ?? .placeholder,
+                placement: request.placement,
+                format: request.format,
+                adUnitID: request.adUnit?.adUnitID ?? "",
+                requiredWatchSeconds: request.requiredWatchSeconds,
+                message: Self.duplicateFullScreenAdMessage
+            )
+        }
+
+        activeFullScreenAdPlacement = request.placement
+        activeFullScreenAdContext = request.context
+        logAutomation(
+            "fullscreen_ad_presentation_started",
+            fields: [
+                "placement": .string(request.placement.rawValue),
+                "context": .string(request.context),
+                "ad_format": .string(request.format.rawValue)
+            ]
+        )
+
+        let result = await adMobAdServing.showAd(request)
+        activeFullScreenAdPlacement = nil
+        activeFullScreenAdContext = nil
+        logAutomation(
+            "fullscreen_ad_presentation_finished",
+            fields: [
+                "placement": .string(request.placement.rawValue),
+                "context": .string(request.context),
+                "ad_format": .string(request.format.rawValue),
+                "status": .string(result.status.rawValue)
+            ]
+        )
+        return result
     }
 
     func preloadAdIfNeeded(_ request: AdMobAdapterRequest) {
@@ -206,6 +286,11 @@ extension ContentViewModel {
         )
 
         let adMobAdServing = adMobAdServing
+        startLaunchInterstitialBlockingWatchdog(
+            environment: environment,
+            context: context,
+            adMobAdServing: adMobAdServing
+        )
         launchInterstitialTask = Task { [weak self] in
             let isMobileAdsReady = await AdMobConsentManager.shared.waitForMobileAdsStartup()
             self?.logAutomation(
@@ -219,25 +304,27 @@ extension ContentViewModel {
                 ]
             )
 
-            var result = await adMobAdServing.showAd(adRequest)
+            guard let self else { return }
+            var result = await self.showFullScreenAdRequest(adRequest)
             await MainActor.run {
-                self?.logAdAdapterResult(result, request: adRequest)
+                self.logAdAdapterResult(result, request: adRequest)
             }
 
             if let fallbackRequest = await MainActor.run(body: {
-                self?.internalSampleFallbackRequestIfNeeded(
+                self.internalSampleFallbackRequestIfNeeded(
                     after: result,
                     request: adRequest,
                     fallbackEventName: "launch_interstitial_internal_sample_fallback_requested"
                 )
             }) {
-                result = await adMobAdServing.showAd(fallbackRequest)
+                result = await self.showFullScreenAdRequest(fallbackRequest)
                 await MainActor.run {
-                    self?.logAdAdapterResult(result, request: fallbackRequest)
+                    self.logAdAdapterResult(result, request: fallbackRequest)
                 }
             }
 
             await MainActor.run { [weak self] in
+                self?.cancelLaunchInterstitialBlockingWatchdog()
                 self?.didRequestLaunchInterstitial = false
                 self?.launchInterstitialTask = nil
                 self?.resolveLaunchInterstitialOrdering()
@@ -259,8 +346,92 @@ extension ContentViewModel {
     }
 
     func resolveLaunchInterstitialOrdering() {
+        cancelLaunchInterstitialBlockingWatchdog()
         isLaunchInterstitialBlocking = false
         didResolveLaunchInterstitialOrdering = true
+    }
+
+    func dismissLaunchInterstitialBlockingOverlay() {
+        let adMobAdServing = adMobAdServing
+        Task { [weak self] in
+            await adMobAdServing.cancelActiveAdPresentation(
+                placement: .appLaunchInterstitial,
+                context: "launch_overlay_close"
+            )
+            await MainActor.run {
+                self?.forceResolveLaunchInterstitialOrdering(
+                    reason: "user_dismissed_overlay",
+                    context: "launch_overlay_close",
+                    timeoutSeconds: 0
+                )
+            }
+        }
+    }
+
+    private func startLaunchInterstitialBlockingWatchdog(
+        environment: [String: String],
+        context: String,
+        adMobAdServing: any AdMobAdServing
+    ) {
+        cancelLaunchInterstitialBlockingWatchdog()
+        let timeoutSeconds = Self.launchInterstitialMaximumBlockingSeconds(environment: environment)
+        logAutomation(
+            "launch_interstitial_watchdog_started",
+            fields: [
+                "placement": .string(MonetizationAdPlacement.appLaunchInterstitial.rawValue),
+                "context": .string(context),
+                "timeout_seconds": .double(timeoutSeconds)
+            ]
+        )
+        launchInterstitialWatchdogTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: UInt64(timeoutSeconds * 1_000_000_000))
+            } catch {
+                return
+            }
+            await adMobAdServing.cancelActiveAdPresentation(
+                placement: .appLaunchInterstitial,
+                context: "launch_watchdog_timeout"
+            )
+            await MainActor.run {
+                self?.forceResolveLaunchInterstitialOrdering(
+                    reason: "watchdog_timeout",
+                    context: context,
+                    timeoutSeconds: timeoutSeconds
+                )
+            }
+        }
+    }
+
+    private func cancelLaunchInterstitialBlockingWatchdog() {
+        launchInterstitialWatchdogTask?.cancel()
+        launchInterstitialWatchdogTask = nil
+    }
+
+    private func forceResolveLaunchInterstitialOrdering(
+        reason: String,
+        context: String,
+        timeoutSeconds: TimeInterval
+    ) {
+        guard isLaunchInterstitialBlocking || didRequestLaunchInterstitial else { return }
+        logAutomation(
+            "launch_interstitial_forced_resolve",
+            fields: [
+                "placement": .string(MonetizationAdPlacement.appLaunchInterstitial.rawValue),
+                "context": .string(context),
+                "reason": .string(reason),
+                "timeout_seconds": .double(timeoutSeconds),
+                "had_launch_task": .bool(launchInterstitialTask != nil),
+                "was_blocking": .bool(isLaunchInterstitialBlocking)
+            ]
+        )
+        launchInterstitialTask?.cancel()
+        launchInterstitialTask = nil
+        didRequestLaunchInterstitial = false
+        activeFullScreenAdPlacement = nil
+        activeFullScreenAdContext = nil
+        resolveLaunchInterstitialOrdering()
+        checkSubtitleAutosaveRecoveryAfterLaunchInterstitialIfReady()
     }
 
     func checkSubtitleAutosaveRecoveryAfterLaunchInterstitialIfReady() {
@@ -341,9 +512,8 @@ extension ContentViewModel {
                 return
             }
             statusMessage = AppUIStrings.exitSessionAdPresentationMessage
-            let adMobAdServing = adMobAdServing
             Task { @MainActor [weak self] in
-                _ = await adMobAdServing.showAd(adRequest)
+                _ = await self?.showFullScreenAdRequest(adRequest)
                 self?.exitEditorSession()
             }
         } else {

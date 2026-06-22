@@ -165,10 +165,10 @@ extension ContentViewModel {
             return
         }
 
-        let adMobAdServing = adMobAdServing
         Task { [weak self] in
-            let result = await adMobAdServing.showAd(request)
-            self?.handleAutosaveRecoveryAdGateResult(result, request: request)
+            guard let self else { return }
+            let result = await self.showFullScreenAdRequest(request)
+            self.handleAutosaveRecoveryAdGateResult(result, request: request)
         }
     }
 

@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 struct DetailedWaveformView: View {
@@ -9,6 +10,7 @@ struct DetailedWaveformView: View {
     let visibleRange: ClosedRange<TimeInterval>
     let waveformDuration: TimeInterval
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var columnMemo = DetailedWaveformColumnMemo()
 
     var body: some View {
         let renderSpeechRanges = WaveformSpeechOverlayLayout.snappedAndMergedSpeechRanges(
@@ -43,7 +45,8 @@ struct DetailedWaveformView: View {
                 in: waveformRect,
                 context: context
             )
-            let columns = cache.columns(
+            let columns = columnMemo.columns(
+                cache: cache,
                 width: max(1, Int((waveformRect.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up))),
                 visibleStart: layout.sampleStart,
                 visibleEnd: layout.sampleEnd,
@@ -132,6 +135,83 @@ struct DetailedWaveformView: View {
             )
             context.fill(Path(columnRect), with: .color(color))
         }
+    }
+}
+
+private nonisolated final class DetailedWaveformColumnMemo {
+    private struct Key: Equatable {
+        let sourceID: String
+        let durationMilliseconds: Int
+        let sourcePeakCount: Int
+        let width: Int
+        let visibleStartMilliseconds: Int
+        let visibleEndMilliseconds: Int
+        let maxHeight: Int
+        let speechRanges: [SpeechRangeKey]
+    }
+
+    private struct SpeechRangeKey: Equatable {
+        let startMilliseconds: Int
+        let endMilliseconds: Int
+
+        init(_ range: WaveformSpeechRange) {
+            startMilliseconds = Self.milliseconds(range.start)
+            endMilliseconds = Self.milliseconds(range.end)
+        }
+
+        private static func milliseconds(_ value: TimeInterval) -> Int {
+            Int((value * 1_000).rounded())
+        }
+    }
+
+    private let lock = NSLock()
+    private var lastKey: Key?
+    private var lastColumns: [WaveformCacheColumn] = []
+
+    func columns(
+        cache: WaveformLowResolutionCache,
+        width: Int,
+        visibleStart: TimeInterval,
+        visibleEnd: TimeInterval,
+        maxHeight: Int,
+        speechRanges: [WaveformSpeechRange]
+    ) -> [WaveformCacheColumn] {
+        let key = Key(
+            sourceID: cache.descriptor.sourceID,
+            durationMilliseconds: Self.milliseconds(cache.descriptor.duration),
+            sourcePeakCount: cache.descriptor.sourcePeakCount,
+            width: width,
+            visibleStartMilliseconds: Self.milliseconds(visibleStart),
+            visibleEndMilliseconds: Self.milliseconds(visibleEnd),
+            maxHeight: maxHeight,
+            speechRanges: speechRanges.map(SpeechRangeKey.init)
+        )
+
+        lock.lock()
+        if lastKey == key {
+            let columns = lastColumns
+            lock.unlock()
+            return columns
+        }
+        lock.unlock()
+
+        let columns = cache.columns(
+            width: width,
+            visibleStart: visibleStart,
+            visibleEnd: visibleEnd,
+            maxHeight: maxHeight,
+            speechRanges: speechRanges
+        )
+
+        lock.lock()
+        lastKey = key
+        lastColumns = columns
+        lock.unlock()
+        return columns
+    }
+
+    private static func milliseconds(_ value: TimeInterval) -> Int {
+        Int((value * 1_000).rounded())
     }
 }
 

@@ -15,6 +15,7 @@ nonisolated enum TimelineRenderPerformanceTuning {
 
     nonisolated static let defaultTimelineRenderBackend: TimelineRenderBackend = .swiftui
     nonisolated static let defaultUsesOnDemandTimelineHandleMounting = true
+    nonisolated static let defaultUsesOnDemandTimelineChromeOverlays = true
     nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
     nonisolated static let defaultPlaybackRenderFPSCap = 60
     nonisolated static let defaultMetalPlaybackRenderFPSCap = 120
@@ -33,6 +34,13 @@ nonisolated enum TimelineRenderPerformanceTuning {
         boolValue(
             name: "AISS_TIMELINE_ON_DEMAND_HANDLES",
             defaultValue: defaultUsesOnDemandTimelineHandleMounting
+        )
+    }
+
+    nonisolated static var usesOnDemandTimelineChromeOverlays: Bool {
+        boolValue(
+            name: "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS",
+            defaultValue: defaultUsesOnDemandTimelineChromeOverlays
         )
     }
 

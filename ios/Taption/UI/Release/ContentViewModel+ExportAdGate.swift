@@ -173,10 +173,10 @@ extension ContentViewModel {
             return
         }
 
-        let adMobAdServing = adMobAdServing
         Task { [weak self] in
-            let result = await adMobAdServing.showAd(request)
-            self?.handleSRTExportAdGateResult(result, request: request)
+            guard let self else { return }
+            let result = await self.showFullScreenAdRequest(request)
+            self.handleSRTExportAdGateResult(result, request: request)
         }
     }
 
@@ -187,10 +187,10 @@ extension ContentViewModel {
             return
         }
 
-        let adMobAdServing = adMobAdServing
         Task { [weak self] in
-            let result = await adMobAdServing.showAd(request)
-            self?.handleSubtitleVideoExportAdGateResult(result, request: request)
+            guard let self else { return }
+            let result = await self.showFullScreenAdRequest(request)
+            self.handleSubtitleVideoExportAdGateResult(result, request: request)
         }
     }
 
@@ -200,6 +200,7 @@ extension ContentViewModel {
         fallbackEventName: String = "export_ad_gate_internal_sample_fallback_requested"
     ) -> AdMobAdapterRequest? {
         guard appEnvironment.supportsInternalBuildControls,
+              !Self.isDuplicateFullScreenAdResult(result),
               (result.status == .unavailable || result.status == .failed),
               request.shouldShowAd,
               let adUnit = request.adUnit,

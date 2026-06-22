@@ -14,6 +14,10 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.defaultUsesOnDemandTimelineHandleMounting)
     }
 
+    @Test func onDemandTimelineChromeOverlaysDefaultToOptimizedPath() {
+        #expect(TimelineRenderPerformanceTuning.defaultUsesOnDemandTimelineChromeOverlays)
+    }
+
     @Test func playbackRenderClockIsolationDefaultsToOptimizedPath() {
         #expect(TimelineRenderPerformanceTuning.usesPlaybackRenderClockIsolation)
     }

@@ -66,6 +66,21 @@ struct ContentView: View {
                         .tint(.white)
                         .progressViewStyle(.circular)
                 )
+                .overlay(alignment: .topTrailing) {
+                    Button {
+                        model.dismissLaunchInterstitialBlockingOverlay()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close ad")
+                    .padding(.top, 18)
+                    .padding(.trailing, 18)
+                }
         }
     }
 

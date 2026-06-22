@@ -1126,6 +1126,144 @@ extension ContentViewModelTests {
         #expect(prompt.sourceDisplayName == "autosave_after_launch_ad.srt")
     }
 
+    @Test func launchInterstitialWatchdogReleasesBlockingWhenAdNeverReturns() async {
+        let recorder = AutomationEventRecorder()
+        let adProbe = SuspendedAdMobAdServingProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            appEnvironment: AppEnvironment(environment: [
+                "AISS_FORCE_LAUNCH_AD_MODE": "1",
+                "AISS_LAUNCH_INTERSTITIAL_MAX_BLOCK_SECONDS": "0.3"
+            ]),
+            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            adMobAdServing: adProbe,
+            launchInterstitialPresentationOverride: true,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.onAppear()
+        await waitForViewModelTasks(until: {
+            model.isLaunchInterstitialBlocking && adProbe.showCallCount == 1
+        })
+
+        #expect(model.isLaunchInterstitialBlocking)
+
+        await waitForViewModelTasks(until: {
+            !model.isLaunchInterstitialBlocking
+        })
+
+        #expect(!model.isLaunchInterstitialBlocking)
+        #expect(recorder.events.contains { entry in
+            entry.0 == "launch_interstitial_forced_resolve"
+                && entry.1["reason"] == .string("watchdog_timeout")
+        })
+    }
+
+    @Test func dismissingLaunchInterstitialOverlayImmediatelyReleasesBlocking() async {
+        let recorder = AutomationEventRecorder()
+        let adProbe = SuspendedAdMobAdServingProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            appEnvironment: AppEnvironment(environment: [
+                "AISS_FORCE_LAUNCH_AD_MODE": "1"
+            ]),
+            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            adMobAdServing: adProbe,
+            launchInterstitialPresentationOverride: true,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.onAppear()
+        await waitForViewModelTasks(until: {
+            model.isLaunchInterstitialBlocking && adProbe.showCallCount == 1
+        })
+
+        model.dismissLaunchInterstitialBlockingOverlay()
+        await waitForViewModelTasks(until: {
+            !model.isLaunchInterstitialBlocking
+        })
+
+        #expect(!model.isLaunchInterstitialBlocking)
+        #expect(recorder.events.contains { entry in
+            entry.0 == "launch_interstitial_forced_resolve"
+                && entry.1["reason"] == .string("user_dismissed_overlay")
+        })
+    }
+
+    @Test func concurrentFullScreenAdRequestIsSuppressedWhileLaunchAdIsActive() async {
+        let recorder = AutomationEventRecorder()
+        let adProbe = SuspendedAdMobAdServingProbe()
+        let model = ContentViewModel(
+            previewMode: false,
+            adMobAdServing: adProbe,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let launchRequest = AdMobAdapterRequest(
+            decision: MonetizationAdDecision(
+                placement: .appLaunchInterstitial,
+                purchaseState: "free",
+                shouldShowAd: true,
+                format: .shortInterstitial,
+                requiredWatchSeconds: nil,
+                reason: "test_launch"
+            ),
+            adUnit: AdMobAdapterAdUnit(
+                placement: .appLaunchInterstitial,
+                format: .shortInterstitial,
+                adUnitID: "launch-unit",
+                provider: .admob,
+                isTestUnit: true
+            ),
+            context: "launch"
+        )
+        let autosaveRequest = AdMobAdapterRequest(
+            decision: MonetizationAdDecision(
+                placement: .autosaveRecovery,
+                purchaseState: "free",
+                shouldShowAd: true,
+                format: .shortInterstitial,
+                requiredWatchSeconds: nil,
+                reason: "test_autosave"
+            ),
+            adUnit: AdMobAdapterAdUnit(
+                placement: .autosaveRecovery,
+                format: .shortInterstitial,
+                adUnitID: "autosave-unit",
+                provider: .admob,
+                isTestUnit: true
+            ),
+            context: "autosave_recovery"
+        )
+
+        let launchTask = Task { @MainActor in
+            await model.showFullScreenAdRequest(launchRequest)
+        }
+        await waitForViewModelTasks(until: {
+            adProbe.showCallCount == 1
+        })
+
+        let duplicate = await model.showFullScreenAdRequest(autosaveRequest)
+
+        #expect(duplicate.status == .failed)
+        #expect(ContentViewModel.isDuplicateFullScreenAdResult(duplicate))
+        #expect(adProbe.showCallCount == 1)
+        #expect(recorder.events.contains { entry in
+            entry.0 == "fullscreen_ad_duplicate_suppressed"
+                && entry.1["placement"] == .string(MonetizationAdPlacement.autosaveRecovery.rawValue)
+        })
+
+        adProbe.completeShow()
+        _ = await launchTask.value
+    }
+
     @Test func restoringAutosaveRecoveryLoadsBackupAndKeepsUnsavedState() async throws {
         let backupDirectory = makeAutosaveDirectory()
         let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)

@@ -313,6 +313,8 @@ final class ContentViewModel: ObservableObject {
     var hasPendingSRTSaveAdRequirement = false
     var pendingSubtitleVideoExportAdGate: PendingSubtitleVideoExportAdGate?
     var pendingAutosaveRecoveryAdRequest: AdMobAdapterRequest?
+    var activeFullScreenAdPlacement: MonetizationAdPlacement?
+    var activeFullScreenAdContext: String?
     var fcpxmlExportPreparedSidecarURL: URL?
     var fcpxmlExportPreparedDirectoryURL: URL?
     var lumaProjectPreparationTask: Task<Void, Never>?
@@ -360,6 +362,7 @@ final class ContentViewModel: ObservableObject {
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
     var launchInterstitialTask: Task<Void, Never>?
+    var launchInterstitialWatchdogTask: Task<Void, Never>?
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
     var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
@@ -657,6 +660,7 @@ final class ContentViewModel: ObservableObject {
         waveformSpeechRegionSession.deferredStartTask?.cancel()
         waveformSpeechRegionDisplayProgressTask?.cancel()
         launchInterstitialTask?.cancel()
+        launchInterstitialWatchdogTask?.cancel()
         if let progressObserver = progressObserver {
             NotificationCenter.default.removeObserver(progressObserver)
         }

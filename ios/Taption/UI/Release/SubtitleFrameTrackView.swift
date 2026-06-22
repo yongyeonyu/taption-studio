@@ -417,6 +417,12 @@ struct SubtitleFrameTrackView: View {
             let boundaryControlBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting
                 ? visibleRealBlockLayouts.filter { boundaryControlSegmentIDs.contains($0.block.segment.id) }
                 : visibleRealBlockLayouts
+            let chromeOverlaySegmentIDs = pinnedBoundaryControlIDs
+                .union(renderedOverlapSegmentIDs)
+                .union(context.restoredLastEditedSubtitleID.map { Set([$0]) } ?? [])
+            let chromeOverlayBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays
+                ? visibleBlockLayouts.filter { chromeOverlaySegmentIDs.contains($0.block.segment.id) }
+                : visibleBlockLayouts
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)
                 TimelineRenderSurfaceView(packet: renderPacket)
@@ -547,7 +553,7 @@ struct SubtitleFrameTrackView: View {
                         y: segmentCenterY
                     )
                 }
-                ForEach(visibleBlockLayouts) { blockLayout in
+                ForEach(chromeOverlayBlockLayouts) { blockLayout in
                     SegmentTimelineChromeOverlayView(
                         segment: blockLayout.block.segment,
                         activeSubtitleID: context.activeSubtitleID,
