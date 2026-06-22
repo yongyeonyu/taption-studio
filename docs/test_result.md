@@ -7,29 +7,31 @@
 
 - date: `2026-06-23`
 - branch: `main`
-- scope: build 55 Metal timeline primitive extension and TestFlight upload
+- scope: build 56 Metal timeline input overlay and TestFlight upload
 - release baseline: `v01.00.15`
-- TestFlight baseline: build `55`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `cbf7c45d-0d8f-4815-9bc1-e5ef64b04276`
+- TestFlight baseline: build `56`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `ac39bc90-3a77-4411-9392-2a7edfdc0e17`
 
-## Focused Proof For `01.00.15 (55)` Metal Timeline Primitive Extension
+## Focused Proof For `01.00.15 (56)` Metal Timeline Input Overlay
 
 - static diff check passed:
   `git diff --check`
 - version validation passed:
   `cd ios && Scripts/validate_version.sh`
   output: `Version OK: 01.00.15`
-- focused render packet, waveform, ruler, boundary handle, and global canvas
-  primitive tests passed:
-  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/TimelineRulerTickPolicyTests -only-testing:TaptionTests/SubtitleBoundaryHandleVisualPolicyTests -only-testing:TaptionTests/SubtitleGlobalCanvasSnapshotTests -quiet`
+- focused render packet, waveform, ruler, boundary handle, global canvas, input
+  overlay, and performance tuning tests passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/TimelineRulerTickPolicyTests -only-testing:TaptionTests/SubtitleBoundaryHandleVisualPolicyTests -only-testing:TaptionTests/SubtitleGlobalCanvasSnapshotTests -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -quiet`
+- version smoke test passed:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TaptionTests -quiet`
 - generic iOS build passed:
   `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - TestFlight archive/export/upload passed:
-  - archive: `ios/Reports/Archives/Taption-01.00.15-55.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.00.15-55/Taption.ipa`
-  - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-55.log`
+  - archive: `ios/Reports/Archives/Taption-01.00.15-56.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.15-56/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.15-56.log`
   - App Store Connect result: `VALID` / `INTERNAL_ONLY`, delivery UUID
-    `cbf7c45d-0d8f-4815-9bc1-e5ef64b04276`
+    `ac39bc90-3a77-4411-9392-2a7edfdc0e17`
 
 ## Focused Proof For Fullscreen Ad And P0/P1 Safety Hardening
 

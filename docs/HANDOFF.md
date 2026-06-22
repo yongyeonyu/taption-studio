@@ -14,8 +14,8 @@ session can restart safely without rediscovering the repo structure.
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.15 (55)`
-- latest release commit: `bf37b336 Prepare build 55 Metal timeline primitives`
+- current release checkpoint: `01.00.15 (56)`
+- latest release commit: `PENDING_RELEASE_CLOSEOUT_COMMIT`
 - latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`
@@ -28,14 +28,14 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-23:
 
-- `01.00.15 (55)` is the current Metal timeline primitive-extension
+- `01.00.15 (56)` is the current Metal timeline input-overlay
   TestFlight checkpoint on top of the performance/project-browser/source-layout
   and drag polish release line.
-- TestFlight build `55` succeeded with `BUILD-STATUS: VALID`,
+- TestFlight build `56` succeeded with `BUILD-STATUS: VALID`,
   `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `cbf7c45d-0d8f-4815-9bc1-e5ef64b04276`.
+  `ac39bc90-3a77-4411-9392-2a7edfdc0e17`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
-  `48` / `01.00.13`, but active release truth is now `01.00.15 (55)`; previous accepted build is `01.00.15 (54)`.
+  `48` / `01.00.13`, but active release truth is now `01.00.15 (56)`; previous accepted build is `01.00.15 (55)`.
 - Build/install/upload proof must not be reported as behavior proof. For any new
   edit-mode bug, inspect the newest `ios/Reports/Automation/*-input.jsonl` and
   attached artifact first.

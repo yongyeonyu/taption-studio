@@ -91,7 +91,7 @@ timeline rendering groundwork.
 - `git diff --check`
 - `cd ios && Scripts/check_agent_harness.sh`
 - `cd ios && Scripts/validate_version.sh`
-- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/TimelineRulerTickPolicyTests -only-testing:TaptionTests/SubtitleBoundaryHandleVisualPolicyTests -only-testing:TaptionTests/SubtitleGlobalCanvasSnapshotTests -quiet`
+- `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/TimelineRulerTickPolicyTests -only-testing:TaptionTests/SubtitleBoundaryHandleVisualPolicyTests -only-testing:TaptionTests/SubtitleGlobalCanvasSnapshotTests -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -quiet`
 - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
 - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionTests/EditorTextInputNavigationControllerTests -only-testing:TaptionTests/KeyboardNavigationOverlayPolicyTests -quiet`
 - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/AudioSpeechRegionExtractorTests -only-testing:TaptionTests/WaveformSpeechRegionAsyncLoaderTests -only-testing:TaptionTests/WaveformSpeechOverlayLayoutTests -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoaderPublishesDetectedRangesAndProgress -only-testing:TaptionTests/ContentViewModelTests/waveformSpeechRegionLoaderClearsRangesWhenDisabled -only-testing:TaptionTests/ContentViewModelTests/playheadScrubSnapsToVADSpeechRanges -quiet`
@@ -99,7 +99,8 @@ timeline rendering groundwork.
 - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-56.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
 - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-56.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-56" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
 - `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-56/Taption.ipa" Scripts/upload_testflight.sh`
-- App Store Connect result for build `56`: upload pending.
+- App Store Connect result for build `56`: `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `ac39bc90-3a77-4411-9392-2a7edfdc0e17`.
 - Previous build `55` result: `VALID` / `INTERNAL_ONLY`, delivery UUID
   `cbf7c45d-0d8f-4815-9bc1-e5ef64b04276`.
 

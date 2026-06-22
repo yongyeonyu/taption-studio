@@ -9,6 +9,12 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-23-59: `01.00.15 (56)` Metal timeline input-overlay TestFlight closeout
+  - 현재 이슈: build `55` 이후 timeline input overlay / snap feedback primitive groundwork를 TestFlight에 올리려면 중복 build upload를 피하고, archive 내부 `CFBundleVersion` drift까지 같이 막아야 했다.
+  - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `56` while keeping marketing version `01.00.15`. A feature-flagged UIKit timeline input overlay, coalesced/predicted input preview primitives, snap/insertion guide primitives, and render-packet/router coverage were packaged without changing the default SwiftUI backend.
+  - 검증: `git diff --check`, `Scripts/validate_version.sh`, focused timeline render/input tests, `TaptionTests` version smoke, generic iOS build, TestFlight archive/export/upload 통과. App Store Connect 결과는 build `56`, `VALID` / `INTERNAL_ONLY`, delivery UUID `ac39bc90-3a77-4411-9392-2a7edfdc0e17`.
+  - Jammini status: commit/push/TestFlight closeout은 덱스 직접 owner 영역이며, Metal migration handoff의 staged input-router direction을 유지했다.
+
 - [x] QUEUE-2026-06-23-58: `01.00.15 (55)` Metal timeline primitive-extension TestFlight closeout
   - 현재 이슈: Metal full migration plan의 다음 단계로 waveform/VAD, ruler, boundary handle, and global canvas visual primitives를 layer/Metal backend에 더 많이 넘기고, TestFlight build number drift 없이 업로드 증거까지 묶을 필요가 있었다.
   - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `55` while keeping marketing version `01.00.15`. Waveform/VAD rect primitives, ruler tick primitives, boundary arrow/diamond polygon primitives, global canvas primitives, and Metal lifecycle/buffer safeguards were packaged behind the existing backend flag.
