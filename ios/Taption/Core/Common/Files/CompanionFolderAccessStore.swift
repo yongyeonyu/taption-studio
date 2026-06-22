@@ -16,7 +16,7 @@ struct ResolvedCompanionFolderAccess {
     let didAccessSecurityScope: Bool
     let bookmarkWasStale: Bool
 
-    func stopAccessingIfNeeded() {
+    nonisolated func stopAccessingIfNeeded() {
         guard didAccessSecurityScope else { return }
         url.stopAccessingSecurityScopedResource()
     }
