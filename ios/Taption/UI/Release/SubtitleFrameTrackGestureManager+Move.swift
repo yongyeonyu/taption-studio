@@ -99,25 +99,6 @@ extension SubtitleFrameTrackGestureManager {
         applySegmentMoveInsertionCursorFrame(resolution.cursorFrame)
         applySegmentMoveInsertionCursorRange(resolution.cursorRange)
         applyBoundarySnapFeedback(resolution.snapFeedback)
-        var fields = segmentMoveFields(
-            segmentID: segmentID,
-            source: source,
-            videoState: videoState,
-            totalFrames: totalFrames
-        )
-        fields["raw_target_start_frame"] = .int(targetStartFrame)
-        fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
-        fields["preview_start_frame"] = .int(resolution.previewStartFrame)
-        fields["commit_target_start_frame"] = .int(resolution.commitTargetStartFrame)
-        fields["cursor_frame"] = .int(resolution.cursorFrame)
-        fields["direction"] = .string(Self.moveDirectionName(resolution.direction))
-        fields["moved_range_count"] = .int(resolution.movedFrameRanges.count)
-        fields["suppresses_gap_candidate_attachment"] = .bool(resolution.suppressesGapCandidateAttachment)
-        fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
-        fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
-        fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: resolution.cursorRange), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.rangeFields(prefix: "moved_segment_range", range: resolution.movedFrameRanges[segmentID]), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.snapFields(prefix: "snap", feedback: resolution.snapFeedback), uniquingKeysWith: { _, new in new })
         let signature = [
             String(Self.diagnosticFrameBucket(smoothedTargetStartFrame)),
             String(resolution.cursorFrame),
@@ -129,6 +110,25 @@ extension SubtitleFrameTrackGestureManager {
         ].joined(separator: "|")
         if signature != lastSegmentMoveDiagnosticSignature {
             lastSegmentMoveDiagnosticSignature = signature
+            var fields = segmentMoveFields(
+                segmentID: segmentID,
+                source: source,
+                videoState: videoState,
+                totalFrames: totalFrames
+            )
+            fields["raw_target_start_frame"] = .int(targetStartFrame)
+            fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
+            fields["preview_start_frame"] = .int(resolution.previewStartFrame)
+            fields["commit_target_start_frame"] = .int(resolution.commitTargetStartFrame)
+            fields["cursor_frame"] = .int(resolution.cursorFrame)
+            fields["direction"] = .string(Self.moveDirectionName(resolution.direction))
+            fields["moved_range_count"] = .int(resolution.movedFrameRanges.count)
+            fields["suppresses_gap_candidate_attachment"] = .bool(resolution.suppressesGapCandidateAttachment)
+            fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
+            fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+            fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: resolution.cursorRange), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.rangeFields(prefix: "moved_segment_range", range: resolution.movedFrameRanges[segmentID]), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.snapFields(prefix: "snap", feedback: resolution.snapFeedback), uniquingKeysWith: { _, new in new })
             AutomationLogger.shared.log("subtitle_segment_move_preview_updated", fields: fields)
         }
         return resolution.previewStartFrame
@@ -615,17 +615,6 @@ extension SubtitleFrameTrackGestureManager {
         let selectionMaxEnd = movedFrameRanges.values.map(\.endFrame).max()
             ?? (effectiveTargetStartFrame + fallbackSelectionDurationFrames)
         applySegmentMoveInsertionCursorRange(SubtitleBoundaryFrameRange(startFrame: selectionMinStart, endFrame: selectionMaxEnd))
-        var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
-        fields["raw_target_start_frame"] = .int(targetStartFrame)
-        fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
-        fields["effective_target_start_frame"] = .int(effectiveTargetStartFrame)
-        fields["insertion_cursor_frame"] = .int(insertionCursorFrame)
-        fields["moved_range_count"] = .int(movedFrameRanges.count)
-        fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
-        fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
-        fields.merge(AutomationLogger.snapFields(prefix: "requested_snap", feedback: requestedSnapFeedback), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.snapFields(prefix: "active_snap", feedback: activeBoundarySnapFeedback), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
         let signature = [
             String(Self.diagnosticFrameBucket(smoothedTargetStartFrame)),
             String(Self.diagnosticFrameBucket(effectiveTargetStartFrame)),
@@ -636,6 +625,17 @@ extension SubtitleFrameTrackGestureManager {
         ].joined(separator: "|")
         if signature != lastSelectionMoveDiagnosticSignature {
             lastSelectionMoveDiagnosticSignature = signature
+            var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
+            fields["raw_target_start_frame"] = .int(targetStartFrame)
+            fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
+            fields["effective_target_start_frame"] = .int(effectiveTargetStartFrame)
+            fields["insertion_cursor_frame"] = .int(insertionCursorFrame)
+            fields["moved_range_count"] = .int(movedFrameRanges.count)
+            fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
+            fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+            fields.merge(AutomationLogger.snapFields(prefix: "requested_snap", feedback: requestedSnapFeedback), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.snapFields(prefix: "active_snap", feedback: activeBoundarySnapFeedback), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
             AutomationLogger.shared.log("subtitle_selection_move_preview_updated", fields: fields)
         }
         return minimumStartFrame(in: movedFrameRanges) ?? effectiveTargetStartFrame

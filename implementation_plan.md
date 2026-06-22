@@ -1,3 +1,41 @@
+# 2026-06-22 drag preview logging hot-path trim
+
+## User Request
+
+- Execute the next patch after the touch responsiveness work.
+- Keep visible UI/UX and feature behavior unchanged.
+
+## Plan
+
+1. Preserve the existing drag preview/commit math.
+2. Reduce synchronous work inside subtitle drag `onChanged` ticks by moving
+   diagnostic field construction behind the existing diagnostic-signature guard.
+3. Apply the same hot-path trim to:
+   - boundary/diamond drag preview logging
+   - whole segment move preview logging
+   - multi-selection move preview logging
+4. Validate with diff check, focused gesture-manager tests, and a generic iOS
+   build.
+
+## Validation Plan
+
+- `git diff --check`
+- focused `SubtitleFrameTrackGestureManagerTests`
+- focused `ContentViewModelTests+Boundary`
+- generic iOS build
+
+## Validation Results
+
+- `git diff --check` passed.
+- focused `SubtitleFrameTrackGestureManagerTests` passed:
+  `ios/Reports/Logs/drag-preview-log-hotpath-gesture-tests-20260622.log`
+- focused ContentViewModel boundary/drag tests passed:
+  `ios/Reports/Logs/drag-preview-log-hotpath-contentviewmodel-boundary-tests-20260622.log`
+- generic iOS build passed:
+  `ios/Reports/Logs/drag-preview-log-hotpath-generic-build-20260622.log`
+
+---
+
 # 2026-06-22 touch scrub responsiveness patch
 
 ## User Request

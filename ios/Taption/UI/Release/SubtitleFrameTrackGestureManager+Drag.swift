@@ -259,31 +259,6 @@ extension SubtitleFrameTrackGestureManager {
         } else {
             applyBoundarySnapFeedback(displaySnapFeedback)
         }
-        var fields = baseBoundaryDragFields(
-            segmentID: segmentID,
-            edge: edge,
-            behavior: behavior,
-            source: source,
-            fps: videoState.normalizedFPS,
-            totalFrames: totalFrames
-        )
-        fields["raw_target_frame"] = .int(targetFrame)
-        fields["smoothed_target_frame"] = .int(smoothedTargetFrame)
-        fields["effective_target_frame"] = .int(effectiveTargetFrame)
-        fields["adjusted_target_frame"] = .int(adjustedTargetFrame)
-        fields["preview_target_frame"] = .int(previewTargetFrame)
-        fields["playhead_frame"] = .int(playheadFrame)
-        fields["single_gap_attachment_frame"] = .int(singleGapAttachmentFrame ?? -1)
-        fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
-        fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
-        fields["active_boundary_drag_frame"] = .int(activeBoundaryDragFrame ?? -1)
-        fields["segment_move_cursor_frame"] = .int(segmentMoveInsertionCursorFrame ?? -1)
-        fields.merge(AutomationLogger.rangeFields(prefix: "segment_move_cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.rangeFields(prefix: "preview_range", range: previewFrameRanges[segmentID]), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.snapFields(prefix: "resolved_snap", feedback: resolvedSnapFeedback), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.snapFields(prefix: "display_snap", feedback: displaySnapFeedback), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.proposalFields(prefix: "requested_proposal", proposal: requestedProposal), uniquingKeysWith: { _, new in new })
-        fields.merge(AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal), uniquingKeysWith: { _, new in new })
         let signature = [
             behavior.rawValue,
             String(Self.diagnosticFrameBucket(smoothedTargetFrame)),
@@ -297,6 +272,31 @@ extension SubtitleFrameTrackGestureManager {
         ].joined(separator: "|")
         if signature != lastBoundaryDragDiagnosticSignature {
             lastBoundaryDragDiagnosticSignature = signature
+            var fields = baseBoundaryDragFields(
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                source: source,
+                fps: videoState.normalizedFPS,
+                totalFrames: totalFrames
+            )
+            fields["raw_target_frame"] = .int(targetFrame)
+            fields["smoothed_target_frame"] = .int(smoothedTargetFrame)
+            fields["effective_target_frame"] = .int(effectiveTargetFrame)
+            fields["adjusted_target_frame"] = .int(adjustedTargetFrame)
+            fields["preview_target_frame"] = .int(previewTargetFrame)
+            fields["playhead_frame"] = .int(playheadFrame)
+            fields["single_gap_attachment_frame"] = .int(singleGapAttachmentFrame ?? -1)
+            fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
+            fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+            fields["active_boundary_drag_frame"] = .int(activeBoundaryDragFrame ?? -1)
+            fields["segment_move_cursor_frame"] = .int(segmentMoveInsertionCursorFrame ?? -1)
+            fields.merge(AutomationLogger.rangeFields(prefix: "segment_move_cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.rangeFields(prefix: "preview_range", range: previewFrameRanges[segmentID]), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.snapFields(prefix: "resolved_snap", feedback: resolvedSnapFeedback), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.snapFields(prefix: "display_snap", feedback: displaySnapFeedback), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.proposalFields(prefix: "requested_proposal", proposal: requestedProposal), uniquingKeysWith: { _, new in new })
+            fields.merge(AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal), uniquingKeysWith: { _, new in new })
             AutomationLogger.shared.log("subtitle_boundary_drag_preview_updated", fields: fields)
         }
         guard behavior != .singleEdgeMove else { return }
