@@ -9,8 +9,8 @@
 - branch: `main`
 - scope: build 63 playback invariant metric proof and TestFlight upload gate
 - release baseline: `v01.00.15`
-- latest accepted TestFlight baseline: build `62`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `29abb853-ab0c-4e7f-856f-16961c985d07`
+- latest accepted TestFlight baseline: build `63`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `448f0ca2-fd8a-44f1-8da9-c9f48d605ee9`
 
 ## Focused Proof For Playback Metrics And Invariants
 
@@ -38,6 +38,11 @@
   center-locked playhead viewport position, non-collapsed playhead tail bounds,
   advancing playhead content position, and moving shared timeline content offset
   during playback.
+- TestFlight archive/export/upload passed for build `63`:
+  - archive: `ios/Reports/Archives/Taption-01.00.15-63.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.15-63/Taption.ipa`
+  - App Store Connect result: `VALID` / `INTERNAL_ONLY`, delivery UUID
+    `448f0ca2-fd8a-44f1-8da9-c9f48d605ee9`.
 
 ## Focused Proof For Post-Build-61 Optimize Preservation Gates
 

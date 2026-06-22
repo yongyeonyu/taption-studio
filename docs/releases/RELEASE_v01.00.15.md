@@ -162,7 +162,11 @@ timeline rendering groundwork.
   - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsSwiftUI -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsLayer -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal -quiet`
   - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsSwiftUI -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsLayer -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal -quiet`
 - Build `63` TestFlight archive/export/upload:
-  - pending current upload gate.
+  - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-63.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
+  - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-63.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-63" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
+  - `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-63/Taption.ipa" Scripts/upload_testflight.sh`
+  - App Store Connect result for build `63`: `VALID` / `INTERNAL_ONLY`,
+    delivery UUID `448f0ca2-fd8a-44f1-8da9-c9f48d605ee9`.
 - Build `62` prep verification:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`

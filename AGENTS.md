@@ -41,9 +41,9 @@
   - scheme: `Taption`
   - bundle id: `com.taption.app`
   - 현재 릴리즈 체크포인트는 `01.00.15 (63)`이다.
-  - latest release commit: pending build 63 playback invariant checkpoint commit
+  - latest release commit: `ed643133 Prepare build 63 playback invariants`
   - latest release tag: `v01.00.15`
-  - TestFlight build `62` is `VALID` / `INTERNAL_ONLY`, delivery UUID `29abb853-ab0c-4e7f-856f-16961c985d07`; build `63` upload is the current requested gate.
+  - TestFlight build `63` is `VALID` / `INTERNAL_ONLY`, delivery UUID `448f0ca2-fd8a-44f1-8da9-c9f48d605ee9`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
   - 6월 하순 edit-mode stabilization은 keyboard/focus retention, playhead-driven subtitle/editor cursor sync, overwrite popup placement above keyboard, playback stop focus restoration, late-June trace logging, flat 2D capsule-stack app icon refresh를 포함한다.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`과 사용자 artifact를 먼저 확인한다.
@@ -171,7 +171,7 @@ ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
   - `cd ios && Scripts/validate_version.sh`
   - 11-inch/13-inch simulator 60-second playback metric UI tests
   - 11-inch zoomed playback playhead center/tail/shared-offset invariant UI test
-  - TestFlight archive / export / upload is the active build `63` gate
+  - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
 - 연결된 iPad install / launch proof는 이전 build 기준 증거이며, build `63`에서는 사용자 요청 전까지 다시 실행하지 않았다.
 - 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.15 (63)`이며, 직전 accepted build는 `01.00.15 (62)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.

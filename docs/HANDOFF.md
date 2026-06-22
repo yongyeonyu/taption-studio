@@ -15,7 +15,7 @@ session can restart safely without rediscovering the repo structure.
   - scheme: `Taption`
   - bundle id: `com.taption.app`
 - current release checkpoint: `01.00.15 (63)`
-- latest release commit: pending build 63 playback invariant checkpoint commit
+- latest release commit: `ed643133 Prepare build 63 playback invariants`
 - latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`
@@ -31,10 +31,10 @@ session can restart safely without rediscovering the repo structure.
 - `01.00.15 (63)` is the current playback metric and playhead invariant
   checkpoint on top of the Metal drawable guard, playback active-subtitle sync,
   render-only subtitle drag preview, and waveform memoization release line.
-- TestFlight build `62` succeeded with `BUILD-STATUS: VALID`,
+- TestFlight build `63` succeeded with `BUILD-STATUS: VALID`,
   `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `29abb853-ab0c-4e7f-856f-16961c985d07`. Build `63` is the current requested
-  TestFlight upload gate.
+  `448f0ca2-fd8a-44f1-8da9-c9f48d605ee9`. The previous accepted TestFlight
+  build was `62`, delivery UUID `29abb853-ab0c-4e7f-856f-16961c985d07`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
   `48` / `01.00.13`, but active release truth is now `01.00.15 (63)`; previous accepted build is `01.00.15 (62)`.
 - Build/install/upload proof must not be reported as behavior proof. For any new
