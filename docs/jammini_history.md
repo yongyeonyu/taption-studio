@@ -14,6 +14,12 @@
   - **덱스 판정**: 채택. `TimelineRenderPerformanceTuning.defaultUsesRenderOnlySubtitleDragPreview`를 `true`로 전환하고, `ContentViewModelSubtitleDragPreviewTests`로 boundary/segment/selection preview가 `subtitles`를 바꾸지 않고 finish에서만 commit되는지 증명했습니다. 단, Phase 8 backend 비교와 11/13 시뮬레이터/실기기 워크플로우 항목은 실제 증거 전까지 미완료로 유지합니다.
   - 물리 산출물: `.agents/sentinel/handoffs/review_optimize_phase7_phase8_remaining_20260623.md`
 
+## 🔍 44. Metal 타임라인 렌더러 프레임 케이던스(preferredFramesPerSecond) 패치 리뷰 (2026-06-23)
+- **내용**: `TimelineMetalSurfaceView`가 `packet.metrics.displayHz`에 따라 `preferredFramesPerSecond`를 설정하는 패키지 변경안의 회귀 위험 요소를 검토하고, ProMotion 120Hz 렌더링 목표에 도달하기 위한 실질적인 스케줄러 병목을 잼민이 `한결` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **덱스 판정**: 수정 채택. 이전 패치에서 50ms 고정 지연은 이미 제거됐으므로, 이번 리뷰는 `preferredFramesPerSecond`만으로 자동 연속 렌더링이 켜지지는 않는다는 한계를 반영해 `MTKView` FPS 목표치를 `packet.metrics.displayHz`와 playback FPS cap으로 clamping하고 setter 중복 호출을 막는 범위만 채택했습니다. on-demand draw 모델과 UI/UX는 유지합니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_metal_cadence_patch_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_cadence_patch_20260623.md)
+
 ## 🔍 43. 2D Metal 렌더러 전체 마이그레이션 단계별 계획 아키텍처 리뷰 (2026-06-23)
 - **내용**: `optimize.md` 및 기존 렌더러/터치 오버레이 명세에 따라 Metal 전체 마이그레이션을 완성하기 위한 단계별 계획의 architecture risk(상태 레이아웃 지터, 백그라운드 TDR 크래시, 터치 포커스 락 등), 롤백 복구 수단, default backend 스위칭 합격 기준을 잼민이 `한결` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:

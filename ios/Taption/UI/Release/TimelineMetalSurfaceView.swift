@@ -28,11 +28,13 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         view.autoResizeDrawable = false
         view.enableSetNeedsDisplay = true
         view.isPaused = true
+        context.coordinator.configureFrameCadence(on: view, displayHz: packet.metrics.displayHz)
         return view
     }
 
     func updateUIView(_ uiView: MTKView, context: Context) {
         context.coordinator.packet = packet
+        context.coordinator.configureFrameCadence(on: uiView, displayHz: packet.metrics.displayHz)
         TimelineMetalSurfaceView.Coordinator.configureDrawableSize(
             for: uiView,
             device: context.coordinator.device
@@ -67,6 +69,16 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         }
 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
+
+        func configureFrameCadence(
+            on view: MTKView,
+            displayHz: Int,
+            cap: Int = TimelineRenderPerformanceTuning.playbackRenderFPSCap
+        ) {
+            let fps = Self.preferredFramesPerSecond(displayHz: displayHz, cap: cap)
+            guard view.preferredFramesPerSecond != fps else { return }
+            view.preferredFramesPerSecond = fps
+        }
 
         func requestDraw(on view: MTKView) {
             scheduleDraw(on: view, retryCount: 0)
@@ -189,6 +201,16 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         static func drawScheduleDelay(isRenderable: Bool, retryCount: Int) -> TimeInterval {
             guard !isRenderable, retryCount > 0 else { return 0 }
             return layoutRetryDelay
+        }
+
+        static func preferredFramesPerSecond(
+            displayHz: Int,
+            cap: Int = TimelineRenderPerformanceTuning.defaultMetalPlaybackRenderFPSCap
+        ) -> Int {
+            min(
+                PlaybackRefreshClock.normalizedDisplayFPS(displayHz),
+                PlaybackRefreshClock.normalizedDisplayFPS(cap)
+            )
         }
 
         private static let maximumDrawableDimension: CGFloat = 8_192

@@ -854,6 +854,24 @@ struct TimelineRenderPacketTests {
         #expect(retryDelay > 0)
         #expect(retryDelay <= 1.0 / 60.0)
     }
+
+    @Test func metalSurfacePreferredFramesPerSecondMatchesDisplayHzAndCap() {
+        #expect(
+            TimelineMetalSurfaceView.Coordinator.preferredFramesPerSecond(displayHz: 120, cap: 120) == 120
+        )
+        #expect(
+            TimelineMetalSurfaceView.Coordinator.preferredFramesPerSecond(displayHz: 60, cap: 120) == 60
+        )
+        #expect(
+            TimelineMetalSurfaceView.Coordinator.preferredFramesPerSecond(displayHz: 144, cap: 120) == 120
+        )
+        #expect(
+            TimelineMetalSurfaceView.Coordinator.preferredFramesPerSecond(displayHz: 120, cap: 90) == 90
+        )
+        #expect(
+            TimelineMetalSurfaceView.Coordinator.preferredFramesPerSecond(displayHz: 0, cap: 120) == 60
+        )
+    }
 }
 
 private func expectApproximately(_ value: Double, _ expected: Double, tolerance: Double = 0.0001) {

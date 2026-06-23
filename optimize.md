@@ -695,6 +695,12 @@ hardware.
      schedule immediately; only layout-not-ready retries use a short 120Hz
      frame retry delay. Focused proof:
      `TimelineRenderPacketTests/metalSurfaceDrawSchedulingDoesNotDelayRenderableFrames`.
+   - Second patch proof: `TimelineMetalSurfaceView` now sets
+     `MTKView.preferredFramesPerSecond` from `packet.metrics.displayHz`,
+     clamped by `AISS_PLAYBACK_RENDER_FPS_CAP`/Metal cap. This keeps the
+     current on-demand draw model unchanged while preparing the surface for
+     ProMotion cadence. Focused proof:
+     `TimelineRenderPacketTests/metalSurfacePreferredFramesPerSecondMatchesDisplayHzAndCap`.
 
 3. **Finish Metal Visual Ownership**
    - Ensure Metal owns the dense timeline visuals for subtitle segment chrome,

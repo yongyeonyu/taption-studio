@@ -21,6 +21,12 @@
   renderable `TimelineMetalSurfaceView` frames now schedule draw immediately
   instead of taking the old fixed 50ms delay; only layout-not-ready retries keep
   a short 120Hz frame retry delay.
+- Metal surface cadence coverage:
+  `TimelineMetalSurfaceView` now applies `MTKView.preferredFramesPerSecond`
+  from the render packet display Hz, clamped by playback FPS cap, while keeping
+  the existing on-demand draw model:
+  `git diff --check`
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests/metalSurfaceDrawSchedulingDoesNotDelayRenderableFrames -only-testing:TaptionTests/TimelineRenderPacketTests/metalSurfacePreferredFramesPerSecondMatchesDisplayHzAndCap -quiet`
 - remaining `optimize.md` regression checklist items passed:
   `cd ios && Scripts/validate_version.sh`
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/mediaOpenCommitsWaveformBeforeSlowVADCompletesAndKeepsProgressVisible -only-testing:TaptionTests/TaptionTemporaryWorkspaceTests -quiet`
