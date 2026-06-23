@@ -841,6 +841,19 @@ struct TimelineRenderPacketTests {
         #expect(size.width == 8_192)
         #expect(size.height == 8_192)
     }
+
+    @Test func metalSurfaceDrawSchedulingDoesNotDelayRenderableFrames() {
+        #expect(TimelineMetalSurfaceView.Coordinator.drawScheduleDelay(isRenderable: true, retryCount: 0) == 0)
+        #expect(TimelineMetalSurfaceView.Coordinator.drawScheduleDelay(isRenderable: true, retryCount: 2) == 0)
+        #expect(TimelineMetalSurfaceView.Coordinator.drawScheduleDelay(isRenderable: false, retryCount: 0) == 0)
+
+        let retryDelay = TimelineMetalSurfaceView.Coordinator.drawScheduleDelay(
+            isRenderable: false,
+            retryCount: 1
+        )
+        #expect(retryDelay > 0)
+        #expect(retryDelay <= 1.0 / 60.0)
+    }
 }
 
 private func expectApproximately(_ value: Double, _ expected: Double, tolerance: Double = 0.0001) {

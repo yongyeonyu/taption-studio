@@ -14,6 +14,12 @@
   - **덱스 판정**: 채택. `TimelineRenderPerformanceTuning.defaultUsesRenderOnlySubtitleDragPreview`를 `true`로 전환하고, `ContentViewModelSubtitleDragPreviewTests`로 boundary/segment/selection preview가 `subtitles`를 바꾸지 않고 finish에서만 commit되는지 증명했습니다. 단, Phase 8 backend 비교와 11/13 시뮬레이터/실기기 워크플로우 항목은 실제 증거 전까지 미완료로 유지합니다.
   - 물리 산출물: `.agents/sentinel/handoffs/review_optimize_phase7_phase8_remaining_20260623.md`
 
+## 🔍 43. 2D Metal 렌더러 전체 마이그레이션 단계별 계획 아키텍처 리뷰 (2026-06-23)
+- **내용**: `optimize.md` 및 기존 렌더러/터치 오버레이 명세에 따라 Metal 전체 마이그레이션을 완성하기 위한 단계별 계획의 architecture risk(상태 레이아웃 지터, 백그라운드 TDR 크래시, 터치 포커스 락 등), 롤백 복구 수단, default backend 스위칭 합격 기준을 잼민이 `한결` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) SwiftUI 프레임워크와 Metal/UIKit Overlay 간의 1프레임 단위 비동기 줌/스크롤 지터링 및 백그라운드 렌더 중단 누락에 의한 TDR GPU 크래시, 터치 가로채기로 인한 에디터 포커스 데드락 등의 3대 위험 요인을 식별했습니다. (2) 이를 제어하기 위해 `AISS_TIMELINE_RENDER_BACKEND` 환경변수 런타임 폴백 복구 및 UIKit Overlay 격리 플래그, 드래그 프리뷰 분리 토글을 롤백 안전 세마포어로 수립했습니다. (3) 기본 백엔드를 `.metal`로 전환하기 위한 4대 합격 기준(ProMotion 120Hz 실기기 missed_frames 70% 감소, CPU 15% 개선, 1픽셀 오차 미만의 visual parity 및 Pencil/Gesture 반응도, Background/Foreground TDR 생명주기 통과)을 구조화했습니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_metal_full_migration_plan_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_full_migration_plan_20260623.md)
+
 ## 🔍 42. Regression Checklist 최종 3개 잔여 명세(VAD/임시 폴더) 검증 분석 (2026-06-23)
 - **내용**: `optimize.md` Regression Checklist에 명시된 남은 3개 비시각적/구조적 항목(VAD 완료 전 Waveform 노출, VAD progress 가시성, 임시/프로젝트 폴더의 Files 앱 연동)에 대하여 발생 가능한 False Confidence(거짓 확신) 위험 및 Cheapest-first(가장 저렴한) 증명 게이트를 잼민이 `서린` 관점으로 진단하고 검토했습니다.
   - **조치 결과**:

@@ -651,12 +651,152 @@ Record results for every major patch.
   `Documents/project`, and app-launch directory creation. `validate_version.sh`
   now also fails if the Files-visible plist keys are missing or false.
 
+## Metal Full Migration Completion Protocol
+
+This protocol is the next execution goal after the Phase 1-8 checklist. The
+current codebase already has a working Metal path for many dense 2D primitives,
+but the default backend remains `swiftui` because Metal has not yet proven a
+stable default-backend win across simulator sizes and real iPad ProMotion
+hardware.
+
+### Current Migration State
+
+- `TimelineRenderPacket`, `TimelineRenderSurfaceView`, `TimelineLayerSurfaceView`,
+  `TimelineMetalSurfaceView`, `TimelineInputRouter`, and
+  `TimelineInputOverlayView` already exist.
+- Metal currently receives and draws subtitle/playhead primitives plus waveform,
+  VAD, ruler, arrow, diamond, snap, insertion, and global-canvas primitive paths
+  behind the backend flag.
+- The remaining migration target is not feature creation. It is removing heavy
+  SwiftUI rendering/input dependence from the timeline path while preserving the
+  exact current UI/UX and keeping SwiftUI as fallback, text editing host, popup
+  host, toolbar host, and accessibility host.
+- Default backend must stay `swiftui` until the default switch gates below pass.
+
+### Execution Protocol
+
+1. **Re-baseline Current Backends**
+   - Re-run 60-second playback metrics for `swiftui`, `layer`, and `metal` on
+     11-inch and 13-inch iPad simulators.
+   - Capture real iPad Pro 120Hz playback, scrub, boundary drag, diamond drag,
+     segment move, and global-canvas drag metrics before changing defaults.
+   - Treat simulator and real-device evidence separately.
+
+2. **Remove Metal Draw-Loop Latency**
+   - Audit `TimelineMetalSurfaceView.requestDraw(on:)` for artificial delay,
+     stale packet draws, and unnecessary main-queue deferral.
+   - Move toward playback-time display cadence: 120Hz draw while playing on
+     ProMotion hardware, on-demand draw while idle.
+   - Keep background/foreground guards so no Metal command buffer is committed
+     while the app is inactive.
+   - Prefer reusable/ring vertex buffers with a clear capacity policy.
+   - First patch proof: `TimelineMetalSurfaceView.requestDraw(on:)` no longer
+     applies a fixed 50ms delay to renderable frames. Renderable draw requests
+     schedule immediately; only layout-not-ready retries use a short 120Hz
+     frame retry delay. Focused proof:
+     `TimelineRenderPacketTests/metalSurfaceDrawSchedulingDoesNotDelayRenderableFrames`.
+
+3. **Finish Metal Visual Ownership**
+   - Ensure Metal owns the dense timeline visuals for subtitle segment chrome,
+     gap visuals, selection/editing/restored markers, overlap warnings,
+     boundary/merge previews, arrows, diamonds, handles, waveform, VAD overlays,
+     ruler ticks, global canvas, playhead line/tail/handle, snap feedback, and
+     insertion cursor.
+   - Keep text editing controls, popup UI, menu UI, and accessibility sentinels
+     in SwiftUI/UIKit overlay layers.
+   - For `metal` backend, remove or avoid mounting SwiftUI visual chrome that is
+     already drawn by Metal. Hit targets may remain as temporary fallback until
+     the input overlay gates pass.
+
+4. **Promote UIKit Input Overlay Safely**
+   - Move playhead, boundary handle, diamond, segment move, and global canvas
+     hit-testing toward `TimelineInputRouter`.
+   - Use coalesced touches for immediate preview and actual touch location for
+     commit.
+   - Add edit-mode text-input pass-through rules so the transparent overlay does
+     not trap keyboard focus or block text cursor placement.
+   - Keep `AISS_TIMELINE_UIKIT_INPUT_OVERLAY` as a rollback flag until parity is
+     proven in normal and edit mode.
+
+5. **Keep Preview And Commit Fully Split**
+   - During drag, update only render-preview state and `TimelineRenderPacket`
+     primitives.
+   - Mutate source subtitle data only on release/commit.
+   - Verify merge, overwrite, delete, save/autosave, undo/redo, normal mode, and
+     edit mode keep the same behavior.
+
+6. **Default Candidate Trial**
+   - Test the combined candidate:
+     `AISS_TIMELINE_RENDER_BACKEND=metal`,
+     `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1`,
+     on-demand handles/chrome enabled where safe, and render-only drag preview
+     enabled.
+   - Run focused unit tests, 11-inch simulator UI smoke, 13-inch simulator UI
+     smoke, and real iPad interaction proof.
+
+7. **Default Switch**
+   - Change `TimelineRenderPerformanceTuning.defaultTimelineRenderBackend` to
+     `.metal` only after all default switch gates pass.
+   - Keep fallback available through `AISS_TIMELINE_RENDER_BACKEND=swiftui`.
+   - Keep a release note and rollback note for the default switch commit.
+
+### Default Switch Gates
+
+Metal can become the default only when all gates pass:
+
+- Real iPad Pro 120Hz playback p95 frame-drop is at or below one frame
+  (`8.33ms`) during a 60-second playback run.
+- Metal frame-drop p95 is lower than or equal to `swiftui` and `layer` on both
+  11-inch and 13-inch simulator runs.
+- Metal CPU p95 is lower than SwiftUI by at least 15 percent on the real iPad
+  playback run.
+- Apple Pencil or touch first-contact preview p95 is at or below `16.7ms`.
+- Playhead remains center-locked during playback in normal and edit mode.
+- Playhead tail is not clipped during playback.
+- Waveform and subtitle segments move together with no visible drift.
+- Boundary drag, diamond drag, segment move, split, merge, overwrite, save,
+  autosave, project restore, ad gates, and VAD cache restore remain unchanged.
+- Background/foreground cycling does not produce Metal drawable crashes, GPU
+  command-buffer commits while inactive, deadlocks, or RSS growth trends.
+- Metal visual parity has no known blocker for gray borders, gaps, restored
+  markers, overlap warnings, arrows, diamonds, handles, snap guides, insertion
+  cursor, global canvas, waveform, VAD, or playhead primitives.
+
+### Rollback Protocol
+
+- If Metal is unavailable, shader setup fails, or drawable size is invalid,
+  fallback to `swiftui`.
+- If edit focus, keyboard, popup routing, or text cursor behavior regresses,
+  disable `AISS_TIMELINE_UIKIT_INPUT_OVERLAY` first.
+- If drag preview/commit parity regresses, disable render-only preview before
+  changing product behavior.
+- If playback stutter worsens, keep default backend `swiftui` and continue using
+  `metal` only as an explicit diagnostic backend.
+- Do not remove the SwiftUI fallback until a separate release proves the Metal
+  default on real devices.
+
+### Required Report For Each Migration Patch
+
+Every patch in this protocol must report:
+
+1. Files changed.
+2. UI/UX intentionally unchanged.
+3. Backend flags tested.
+4. Focused unit/UI tests run.
+5. 11-inch simulator result if the patch touches layout, rendering, or input.
+6. 13-inch simulator result if the patch touches layout, rendering, or input.
+7. Real iPad result if default backend, draw cadence, or input routing changes.
+8. Before/after metrics when the patch claims performance improvement.
+9. Remaining blocker list.
+10. Rollback flag or fallback path.
+
 ## Final Overnight Prompt
 
 Use this as the execution goal:
 
 ```text
 Implement Taption's performance optimization and Metal Full Timeline Renderer migration according to optimize.md.
+Follow the Metal Full Migration Completion Protocol in this document.
 
 Primary objective:
 Move the timeline/editor 2D rendering path to a Metal-backed renderer while preserving current UI/UX and behavior. The final target is for Metal to own waveform, VAD overlays, ruler, subtitle segment chrome, gap visuals, selection/editing/restored markers, overlap warnings, boundary/merge previews, arrows, diamonds, handles, global canvas, playhead line, playhead tail, playhead handle, snap feedback, and insertion cursor.

@@ -69,6 +69,10 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
         func requestDraw(on view: MTKView) {
+            scheduleDraw(on: view, retryCount: 0)
+        }
+
+        private func scheduleDraw(on view: MTKView, retryCount: Int) {
             pendingDrawWorkItem?.cancel()
             let workItem = DispatchWorkItem { [weak self, weak view] in
                 guard let self,
@@ -76,8 +80,13 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                     return
                 }
                 Self.configureDrawableSize(for: view, device: self.device)
-                guard self.isAppActive,
-                      Self.isRenderable(view: view) else {
+                guard self.isAppActive else {
+                    return
+                }
+                guard Self.isRenderable(view: view) else {
+                    if retryCount < Self.maximumLayoutRetryCount {
+                        self.scheduleDraw(on: view, retryCount: retryCount + 1)
+                    }
                     return
                 }
                 if view.delegate == nil {
@@ -88,7 +97,15 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                 view.isPaused = true
             }
             pendingDrawWorkItem = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: workItem)
+            let delay = Self.drawScheduleDelay(
+                isRenderable: Self.isRenderable(view: view),
+                retryCount: retryCount
+            )
+            if delay == 0 {
+                DispatchQueue.main.async(execute: workItem)
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
+            }
         }
 
         func draw(in view: MTKView) {
@@ -169,7 +186,14 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                 && size.height > 1
         }
 
+        static func drawScheduleDelay(isRenderable: Bool, retryCount: Int) -> TimeInterval {
+            guard !isRenderable, retryCount > 0 else { return 0 }
+            return layoutRetryDelay
+        }
+
         private static let maximumDrawableDimension: CGFloat = 8_192
+        private static let maximumLayoutRetryCount = 2
+        private static let layoutRetryDelay: TimeInterval = 1.0 / 120.0
 
         private func makeVertexBuffer(
             for vertices: [TimelineMetalVertex],

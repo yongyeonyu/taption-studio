@@ -14,6 +14,13 @@
 
 ## Focused Proof For Playback Metrics And Invariants
 
+- Metal full migration protocol first draw-loop patch passed:
+  `git diff --check`
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests/metalSurfaceSkipsZeroSizedDrawableTicks -only-testing:TaptionTests/TimelineRenderPacketTests/metalSurfaceClampsOversizedDrawableTicks -only-testing:TaptionTests/TimelineRenderPacketTests/metalSurfaceDrawSchedulingDoesNotDelayRenderableFrames -quiet`
+- Metal draw-loop coverage:
+  renderable `TimelineMetalSurfaceView` frames now schedule draw immediately
+  instead of taking the old fixed 50ms delay; only layout-not-ready retries keep
+  a short 120Hz frame retry delay.
 - remaining `optimize.md` regression checklist items passed:
   `cd ios && Scripts/validate_version.sh`
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/mediaOpenCommitsWaveformBeforeSlowVADCompletesAndKeepsProgressVisible -only-testing:TaptionTests/TaptionTemporaryWorkspaceTests -quiet`
