@@ -716,10 +716,13 @@ hardware.
    - First visual-ownership patch proof: `SegmentTimelineChromeOverlayView` now
      mounts only for the `swiftui` backend. `layer`/`metal` rely on
      `TimelineRenderSurfaceView` segment fill/stroke ownership, and diagnostics
-     reduce the SwiftUI node estimate accordingly. Focused proof:
+     reduce the SwiftUI node estimate accordingly. Metal dashed segment chrome
+     omits the base solid stroke so boundary-adjusted dashed primitives remain
+     visually dashed after SwiftUI chrome pruning. Focused proof:
      `TimelineRenderPerformanceTuningTests/swiftUISegmentChromeOverlayMountsOnlyForSwiftUIBackend`,
      `TimelineRenderPerformanceTuningTests/swiftUINodeEstimateDropsChromeOverlayForLayerAndMetal`,
-     and `TimelineRenderPacketTests/packetCarriesBackendLayoutAndSegmentState`.
+     `TimelineRenderPacketTests/packetCarriesBackendLayoutAndSegmentState`, and
+     `TimelineRenderPacketTests/metalSurfaceOmitsBaseStrokeForDashedSegmentChrome`.
 
 4. **Promote UIKit Input Overlay Safely**
    - Move playhead, boundary handle, diamond, segment move, and global canvas

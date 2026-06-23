@@ -873,6 +873,11 @@ struct TimelineRenderPacketTests {
             TimelineMetalSurfaceView.Coordinator.preferredFramesPerSecond(displayHz: 0, cap: 120) == 60
         )
     }
+
+    @Test func metalSurfaceOmitsBaseStrokeForDashedSegmentChrome() {
+        #expect(TimelineMetalSurfaceView.Coordinator.drawsBaseSegmentStroke(usesDashedStroke: false))
+        #expect(!TimelineMetalSurfaceView.Coordinator.drawsBaseSegmentStroke(usesDashedStroke: true))
+    }
 }
 
 private func expectApproximately(_ value: Double, _ expected: Double, tolerance: Double = 0.0001) {

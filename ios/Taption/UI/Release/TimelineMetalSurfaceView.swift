@@ -316,14 +316,16 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                     height: height,
                     to: &vertices
                 )
-                appendStrokeVertices(
-                    rect: segment.rect,
-                    color: segment.stroke.simd,
-                    lineWidth: segment.lineWidth,
-                    width: width,
-                    height: height,
-                    to: &vertices
-                )
+                if Self.drawsBaseSegmentStroke(usesDashedStroke: segment.usesDashedStroke) {
+                    appendStrokeVertices(
+                        rect: segment.rect,
+                        color: segment.stroke.simd,
+                        lineWidth: segment.lineWidth,
+                        width: width,
+                        height: height,
+                        to: &vertices
+                    )
+                }
             }
             for primitive in packet.polygonPrimitives {
                 appendPolygonVertices(
@@ -432,6 +434,10 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                 height: height,
                 to: &vertices
             )
+        }
+
+        static func drawsBaseSegmentStroke(usesDashedStroke: Bool) -> Bool {
+            !usesDashedStroke
         }
 
         private static func roundedBufferCapacity(for byteLength: Int) -> Int {

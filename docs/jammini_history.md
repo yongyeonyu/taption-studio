@@ -20,6 +20,12 @@
   - **덱스 판정**: 수정 채택. 이전 패치에서 50ms 고정 지연은 이미 제거됐으므로, 이번 리뷰는 `preferredFramesPerSecond`만으로 자동 연속 렌더링이 켜지지는 않는다는 한계를 반영해 `MTKView` FPS 목표치를 `packet.metrics.displayHz`와 playback FPS cap으로 clamping하고 setter 중복 호출을 막는 범위만 채택했습니다. on-demand draw 모델과 UI/UX는 유지합니다.
   - 물리 산출물: [.agents/sentinel/handoffs/review_metal_cadence_patch_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_cadence_patch_20260623.md)
 
+## 🔍 45. Metal/Layer 세그먼트 크롬 오버레이 pruning 리뷰 (2026-06-23)
+- **내용**: `SegmentTimelineChromeOverlayView`를 `layer`/`metal` backend에서 마운트하지 않고 render surface의 segment fill/stroke에 맡기는 최적화 패치의 시각 회귀 위험을 잼민이 `서린` 관점으로 검토했습니다.
+- **조치 결과**:
+  - **덱스 판정**: 수정 채택. 순수 시각 overlay pruning 자체는 채택하되, Metal backend에서 dashed segment의 base solid stroke가 dashed gap을 메울 수 있다는 지적을 반영해 `usesDashedStroke` segment는 Metal 기본 solid stroke를 생략하고 기존 dashed preview primitives만 보이도록 보완했습니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_chrome_overlay_pruning_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_chrome_overlay_pruning_20260623.md)
+
 ## 🔍 43. 2D Metal 렌더러 전체 마이그레이션 단계별 계획 아키텍처 리뷰 (2026-06-23)
 - **내용**: `optimize.md` 및 기존 렌더러/터치 오버레이 명세에 따라 Metal 전체 마이그레이션을 완성하기 위한 단계별 계획의 architecture risk(상태 레이아웃 지터, 백그라운드 TDR 크래시, 터치 포커스 락 등), 롤백 복구 수단, default backend 스위칭 합격 기준을 잼민이 `한결` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:

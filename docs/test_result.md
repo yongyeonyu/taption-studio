@@ -30,9 +30,11 @@
 - Metal/Layer visual ownership coverage:
   `SegmentTimelineChromeOverlayView` now mounts only for the `swiftui` backend;
   `layer` and `metal` use the render surface segment fill/stroke path and
-  report a lower SwiftUI overlay node estimate:
+  report a lower SwiftUI overlay node estimate. Metal dashed segment chrome
+  omits the base solid stroke so boundary-adjusted dashed primitives are not
+  filled back in by the base segment stroke:
   `git diff --check`
-  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests/swiftUISegmentChromeOverlayMountsOnlyForSwiftUIBackend -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests/swiftUINodeEstimateDropsChromeOverlayForLayerAndMetal -only-testing:TaptionTests/TimelineRenderPacketTests/packetCarriesBackendLayoutAndSegmentState -quiet`
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests/swiftUISegmentChromeOverlayMountsOnlyForSwiftUIBackend -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests/swiftUINodeEstimateDropsChromeOverlayForLayerAndMetal -only-testing:TaptionTests/TimelineRenderPacketTests/packetCarriesBackendLayoutAndSegmentState -only-testing:TaptionTests/TimelineRenderPacketTests/metalSurfaceOmitsBaseStrokeForDashedSegmentChrome -quiet`
 - remaining `optimize.md` regression checklist items passed:
   `cd ios && Scripts/validate_version.sh`
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/mediaOpenCommitsWaveformBeforeSlowVADCompletesAndKeepsProgressVisible -only-testing:TaptionTests/TaptionTemporaryWorkspaceTests -quiet`
