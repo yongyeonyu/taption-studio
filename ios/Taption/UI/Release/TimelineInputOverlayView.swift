@@ -46,6 +46,67 @@ struct TimelineInputOverlayPreview: Equatable {
     let commitUsesActualLocation: Bool
 }
 
+struct TimelineInputOverlayPlayheadRoute: Equatable {
+    let frame: Int
+    let finished: Bool
+    let updatesScrubFrame: Bool
+    let isMovementActive: Bool
+    let startsNavigation: Bool
+}
+
+enum TimelineInputOverlayPlayheadRoutingPolicy {
+    static func route(
+        preview: TimelineInputOverlayPreview,
+        layout: TimelineViewportLayout,
+        totalFrames: Int
+    ) -> TimelineInputOverlayPlayheadRoute? {
+        guard preview.target == .playhead else { return nil }
+        let location = preview.commitUsesActualLocation
+            ? preview.commitLocation
+            : preview.coalescedPreviewLocation
+        let viewportPoint = TimelineInputRouter.viewportPoint(
+            from: location,
+            coordinateSpace: preview.coordinateSpace,
+            layout: layout
+        )
+        let frame = layout.frame(atViewportX: viewportPoint.x, totalFrames: totalFrames)
+        switch preview.phase {
+        case .began:
+            return TimelineInputOverlayPlayheadRoute(
+                frame: frame,
+                finished: false,
+                updatesScrubFrame: true,
+                isMovementActive: true,
+                startsNavigation: true
+            )
+        case .moved:
+            return TimelineInputOverlayPlayheadRoute(
+                frame: frame,
+                finished: false,
+                updatesScrubFrame: true,
+                isMovementActive: true,
+                startsNavigation: false
+            )
+        case .ended:
+            return TimelineInputOverlayPlayheadRoute(
+                frame: frame,
+                finished: true,
+                updatesScrubFrame: true,
+                isMovementActive: false,
+                startsNavigation: false
+            )
+        case .cancelled:
+            return TimelineInputOverlayPlayheadRoute(
+                frame: frame,
+                finished: true,
+                updatesScrubFrame: false,
+                isMovementActive: false,
+                startsNavigation: false
+            )
+        }
+    }
+}
+
 enum TimelineInputPreviewPrimitiveFactory {
     static func guidePrimitives(
         preview: TimelineInputOverlayPreview?,
@@ -100,6 +161,7 @@ final class TimelineInputOverlayUIView: UIView {
     var onPreviewChanged: (TimelineInputOverlayPreview?) -> Void = { _ in }
     var onCapturedInput: (TimelineInputOverlayPreview) -> Void = { _ in }
     private var activeTouchStartedAt: CFTimeInterval?
+    private var activeCapturedTarget: TimelineInputHitTarget?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -137,12 +199,14 @@ final class TimelineInputOverlayUIView: UIView {
         logTouchPhase(.ended, touches: touches, event: event, commitUsesActualLocation: true)
         onPreviewChanged(nil)
         activeTouchStartedAt = nil
+        activeCapturedTarget = nil
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         logTouchPhase(.cancelled, touches: touches, event: event, commitUsesActualLocation: true)
         onPreviewChanged(nil)
         activeTouchStartedAt = nil
+        activeCapturedTarget = nil
     }
 
     override func didMoveToWindow() {
@@ -160,6 +224,7 @@ final class TimelineInputOverlayUIView: UIView {
         )
         onPreviewChanged(nil)
         activeTouchStartedAt = nil
+        activeCapturedTarget = nil
     }
 
     private func logTouchPhase(
@@ -179,18 +244,22 @@ final class TimelineInputOverlayUIView: UIView {
             for: target,
             interactionMode: packet.interactionMode
         )
+        if phase == .began {
+            activeCapturedTarget = captureDecision == .capture ? target : nil
+        }
+        let routedTarget = activeCapturedTarget ?? target
         let coalescedPreviewLocation = sample.previewLocations.last ?? sample.location
         let predictedPreviewLocation = sample.predictedPreviewLocations.last
         let previewTarget = router.hitTest(coalescedPreviewLocation, coordinateSpace: inputCoordinateSpace)
         let predictedTarget = predictedPreviewLocation
-            .map { router.hitTest($0, coordinateSpace: inputCoordinateSpace) } ?? target
+            .map { router.hitTest($0, coordinateSpace: inputCoordinateSpace) } ?? routedTarget
         let preview = TimelineInputOverlayPreview(
             phase: phase,
             actualLocation: sample.location,
             coalescedPreviewLocation: coalescedPreviewLocation,
             predictedPreviewLocation: predictedPreviewLocation,
             coordinateSpace: inputCoordinateSpace,
-            target: target,
+            target: routedTarget,
             previewTarget: previewTarget,
             predictedTarget: predictedPreviewLocation.map { _ in predictedTarget },
             commitLocation: sample.commitLocation,
@@ -199,7 +268,7 @@ final class TimelineInputOverlayUIView: UIView {
         if !commitUsesActualLocation {
             onPreviewChanged(preview)
         }
-        if captureDecision == .capture {
+        if activeCapturedTarget != nil {
             onCapturedInput(preview)
         }
         var fields: [String: AutomationLogValue] = [

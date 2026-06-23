@@ -7,6 +7,13 @@
 
 ---
 
+## 🔍 47. UIKit Input Overlay Playhead Routing 리뷰 (2026-06-23)
+- **내용**: `TimelineInputOverlayView`의 캡처된 입력을 `SubtitleFrameTrackView`를 통해 기존 플레이헤드 스크럽 콜백으로 전달하는 playhead-only 패치 계획에 대해 state ownership 불일치, 120Hz 고주파 중복 스크럽에 의한 디코더 병목, 포트레이트 편집 모드에서의 포커스 훼손 등의 아키텍처/QA 회귀 위험 요소를 잼민이 `한결` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 스크러빙 진행 중 재생을 일시정지시키고 단방향 상태를 보존할 수 있도록 `onTrackpadPlayheadMovementModeChanged(true)`와의 생명주기 바인딩을 설계했습니다. (2) `touchesMoved`에서 프레임 번호 중복 필터링을 수행하고, 드래그 도중 `finished = false` 경량 seek를 사용하며 릴리즈 순간에만 `finished = true`를 1회 트리거하여 디코더 부하를 예방하는 대책을 수립했습니다. (3) 편집 모드 스크러빙 시작 시 포커스 강제 해제(`dismissPortraitEditing`) 처리를 보장하는 이음새 연동을 제안했습니다.
+  - **덱스 판정**: 수정 채택. 이번 패치는 playhead-only로 제한하고, active captured target 보존, content/viewport 좌표 변환, `finished = true` release-only 매핑, cancel cleanup, moved 중복 프레임 필터링을 반영했습니다. 편집/키보드 정리는 새 경로를 만들지 않고 기존 `onUserNavigationStarted` 및 trackpad playhead scrub owner 경로를 재사용합니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_uikit_input_overlay_playhead_routing_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_uikit_input_overlay_playhead_routing_20260623.md)
+
 ## 🔍 46. UIKit Timeline Input Overlay Pass-Through Policy 리뷰 (2026-06-23)
 - **내용**: `TimelineInputOverlayView`가 `zIndex(80)`으로 타임라인 최상단을 점유하고 있는 상황에서 UIKit 터치 캡처로 인해 발생할 수 있는 SwiftUI 텍스트 필드 포커스 락, 핀치 줌 및 뷰포트 스크롤 먹통, 에디터 해제 탭 오동작 등의 핵심 UI/UX 회귀 위험 요소를 규명하고 타겟별 조건부 패스스루(Pass-Through) 정책을 잼민이 `유진` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:

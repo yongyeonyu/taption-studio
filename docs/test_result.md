@@ -40,9 +40,12 @@
   candidate targets and passes segment body/global-canvas/empty-area touches
   through to the existing SwiftUI/text-input/viewport path. The overlay also
   exposes a no-op-by-default `onCapturedInput` seam for later playhead/boundary
-  commit routing without changing current callers:
+  commit routing without changing current callers. Captured `.playhead` input
+  now routes through the existing trackpad playhead scrub callbacks with
+  content-coordinate conversion, release-only `finished = true`, cancel cleanup,
+  and duplicate in-flight frame filtering:
   `git diff --check`
-  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests/inputOverlayCapturePolicyPassesSegmentBodyThroughToExistingUI -only-testing:TaptionTests/TimelineRenderPacketTests/inputRouterPrioritizesPlayheadBoundaryAndSegmentTargets -only-testing:TaptionTests/TimelineRenderPacketTests/inputSampleKeepsPredictedTouchesOutOfCommitLocation -quiet`
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderPacketTests/inputOverlayCapturePolicyPassesSegmentBodyThroughToExistingUI -only-testing:TaptionTests/TimelineRenderPacketTests/inputRouterPrioritizesPlayheadBoundaryAndSegmentTargets -only-testing:TaptionTests/TimelineRenderPacketTests/inputSampleKeepsPredictedTouchesOutOfCommitLocation -only-testing:TaptionTests/TimelineRenderPacketTests/inputOverlayPlayheadRouteUsesContentCoordinateAndPhaseSemantics -quiet`
 - remaining `optimize.md` regression checklist items passed:
   `cd ios && Scripts/validate_version.sh`
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/mediaOpenCommitsWaveformBeforeSlowVADCompletesAndKeepsProgressVisible -only-testing:TaptionTests/TaptionTemporaryWorkspaceTests -quiet`

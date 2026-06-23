@@ -743,6 +743,13 @@ hardware.
      no-op-by-default `onCapturedInput` seam using the existing structured
      preview payload, so later patches can route playhead/boundary commit
      without changing existing callers or visible behavior.
+   - Third input-overlay patch proof: captured `.playhead` input now routes
+     through `TimelineInputOverlayPlayheadRoutingPolicy` into the existing
+     trackpad playhead scrub callbacks. The route preserves content/viewport
+     coordinate conversion, keeps `finished = true` to release only, clears
+     movement state on release/cancel, and filters duplicate in-flight frames in
+     `SubtitleFrameTrackView`. Focused proof:
+     `TimelineRenderPacketTests/inputOverlayPlayheadRouteUsesContentCoordinateAndPhaseSemantics`.
 
 5. **Keep Preview And Commit Fully Split**
    - During drag, update only render-preview state and `TimelineRenderPacket`

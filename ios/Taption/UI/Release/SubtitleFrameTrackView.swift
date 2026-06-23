@@ -14,6 +14,7 @@ struct SubtitleFrameTrackView: View {
     @State var editModeSegmentPanAnchor: SubtitleEditModeSegmentPan.Anchor?
     @State var editModeSegmentPanLastFrame: Int?
     @State private var inputOverlayPreview: TimelineInputOverlayPreview?
+    @State private var inputOverlayLastPlayheadFrame: Int?
 
     struct VisibleBlockLayout: Identifiable {
         let id: UUID
@@ -662,7 +663,14 @@ struct SubtitleFrameTrackView: View {
                     TimelineInputOverlayView(
                         packet: renderPacket,
                         coordinateSpace: .content,
-                        onPreviewChanged: { inputOverlayPreview = $0 }
+                        onPreviewChanged: { inputOverlayPreview = $0 },
+                        onCapturedInput: { preview in
+                            handleTimelineInputOverlayCapturedInput(
+                                preview,
+                                layout: layout,
+                                totalFrames: totalFrames
+                            )
+                        }
                     )
                         .frame(width: layout.contentWidth, height: size.height)
                         .zIndex(80)
@@ -1185,6 +1193,35 @@ struct SubtitleFrameTrackView: View {
             ids.formUnion(selection.selectedSegmentIDs)
         }
         return ids
+    }
+
+    private func handleTimelineInputOverlayCapturedInput(
+        _ preview: TimelineInputOverlayPreview,
+        layout: TimelineViewportLayout,
+        totalFrames: Int
+    ) {
+        guard let route = TimelineInputOverlayPlayheadRoutingPolicy.route(
+            preview: preview,
+            layout: layout,
+            totalFrames: totalFrames
+        ) else {
+            return
+        }
+        if route.startsNavigation {
+            callbacks.onUserNavigationStarted()
+            callbacks.onTrackpadPlayheadMovementModeChanged(true)
+        }
+        if route.updatesScrubFrame {
+            if route.finished || inputOverlayLastPlayheadFrame != route.frame {
+                callbacks.onTrackpadPlayheadScrubToFrame(route.frame, route.finished)
+            }
+            inputOverlayLastPlayheadFrame = route.finished ? nil : route.frame
+        } else if route.finished {
+            inputOverlayLastPlayheadFrame = nil
+        }
+        if route.finished {
+            callbacks.onTrackpadPlayheadMovementModeChanged(false)
+        }
     }
 }
 

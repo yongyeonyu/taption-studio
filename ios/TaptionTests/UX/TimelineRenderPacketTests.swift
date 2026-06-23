@@ -657,6 +657,107 @@ struct TimelineRenderPacketTests {
         )
     }
 
+    @Test func inputOverlayPlayheadRouteUsesContentCoordinateAndPhaseSemantics() throws {
+        let layout = TimelineViewportLayout(
+            viewportWidth: 320,
+            contentWidth: 1_200,
+            contentOffsetX: -240,
+            playheadContentX: 600,
+            playheadScreenX: 360,
+            isPlayheadVisible: false
+        )
+        let began = TimelineInputOverlayPreview(
+            phase: .began,
+            actualLocation: CGPoint(x: 360, y: 20),
+            coalescedPreviewLocation: CGPoint(x: 360, y: 20),
+            predictedPreviewLocation: nil,
+            coordinateSpace: .content,
+            target: .playhead,
+            previewTarget: .playhead,
+            predictedTarget: nil,
+            commitLocation: CGPoint(x: 360, y: 20),
+            commitUsesActualLocation: false
+        )
+        let beganRoute = try #require(
+            TimelineInputOverlayPlayheadRoutingPolicy.route(
+                preview: began,
+                layout: layout,
+                totalFrames: 600
+            )
+        )
+        #expect(beganRoute.frame == 180)
+        #expect(!beganRoute.finished)
+        #expect(beganRoute.updatesScrubFrame)
+        #expect(beganRoute.isMovementActive)
+        #expect(beganRoute.startsNavigation)
+
+        let ended = TimelineInputOverlayPreview(
+            phase: .ended,
+            actualLocation: CGPoint(x: 480, y: 20),
+            coalescedPreviewLocation: CGPoint(x: 360, y: 20),
+            predictedPreviewLocation: nil,
+            coordinateSpace: .content,
+            target: .playhead,
+            previewTarget: .playhead,
+            predictedTarget: nil,
+            commitLocation: CGPoint(x: 480, y: 20),
+            commitUsesActualLocation: true
+        )
+        let endedRoute = try #require(
+            TimelineInputOverlayPlayheadRoutingPolicy.route(
+                preview: ended,
+                layout: layout,
+                totalFrames: 600
+            )
+        )
+        #expect(endedRoute.frame == 240)
+        #expect(endedRoute.finished)
+        #expect(endedRoute.updatesScrubFrame)
+        #expect(!endedRoute.isMovementActive)
+        #expect(!endedRoute.startsNavigation)
+
+        let cancelled = TimelineInputOverlayPreview(
+            phase: .cancelled,
+            actualLocation: CGPoint(x: 480, y: 20),
+            coalescedPreviewLocation: CGPoint(x: 360, y: 20),
+            predictedPreviewLocation: nil,
+            coordinateSpace: .content,
+            target: .playhead,
+            previewTarget: .playhead,
+            predictedTarget: nil,
+            commitLocation: CGPoint(x: 480, y: 20),
+            commitUsesActualLocation: true
+        )
+        let cancelledRoute = try #require(
+            TimelineInputOverlayPlayheadRoutingPolicy.route(
+                preview: cancelled,
+                layout: layout,
+                totalFrames: 600
+            )
+        )
+        #expect(cancelledRoute.finished)
+        #expect(!cancelledRoute.updatesScrubFrame)
+        #expect(!cancelledRoute.isMovementActive)
+
+        let segmentPreview = TimelineInputOverlayPreview(
+            phase: .moved,
+            actualLocation: CGPoint(x: 480, y: 20),
+            coalescedPreviewLocation: CGPoint(x: 480, y: 20),
+            predictedPreviewLocation: nil,
+            coordinateSpace: .content,
+            target: .segment(UUID()),
+            previewTarget: .segment(UUID()),
+            predictedTarget: nil,
+            commitLocation: CGPoint(x: 480, y: 20),
+            commitUsesActualLocation: false
+        )
+        #expect(TimelineInputOverlayPlayheadRoutingPolicy.route(
+            preview: segmentPreview,
+            layout: layout,
+            totalFrames: 600
+        ) == nil)
+    }
+
     @Test func inputSampleKeepsPredictedTouchesOutOfCommitLocation() {
         let sample = TimelineInputSample(
             kind: .pencil,
