@@ -264,7 +264,10 @@ struct TimelineRenderPacket: Equatable {
             ),
             metrics: TimelineRenderMetrics(
                 visibleSegmentCount: primitives.count,
-                swiftUIOverlayNodeEstimate: primitives.count * 4,
+                swiftUIOverlayNodeEstimate: TimelineRenderPerformanceTuning.swiftUIOverlayNodeEstimate(
+                    backend: backend,
+                    visibleSegmentCount: primitives.count
+                ),
                 displayHz: displayHz
             )
         )

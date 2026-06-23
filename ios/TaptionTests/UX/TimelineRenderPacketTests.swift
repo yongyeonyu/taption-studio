@@ -51,6 +51,7 @@ struct TimelineRenderPacketTests {
         #expect(packet.backend == .metal)
         #expect(packet.interactionMode == .normal)
         #expect(packet.metrics.visibleSegmentCount == 1)
+        #expect(packet.metrics.swiftUIOverlayNodeEstimate == 3)
         #expect(packet.metrics.displayHz == 120)
         #expect(packet.rectPrimitives.first?.role == .waveformBaseline)
         #expect(packet.rectPrimitives.first?.rect == CGRect(x: 0, y: 24, width: 200, height: 1))

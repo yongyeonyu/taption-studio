@@ -713,6 +713,13 @@ hardware.
    - For `metal` backend, remove or avoid mounting SwiftUI visual chrome that is
      already drawn by Metal. Hit targets may remain as temporary fallback until
      the input overlay gates pass.
+   - First visual-ownership patch proof: `SegmentTimelineChromeOverlayView` now
+     mounts only for the `swiftui` backend. `layer`/`metal` rely on
+     `TimelineRenderSurfaceView` segment fill/stroke ownership, and diagnostics
+     reduce the SwiftUI node estimate accordingly. Focused proof:
+     `TimelineRenderPerformanceTuningTests/swiftUISegmentChromeOverlayMountsOnlyForSwiftUIBackend`,
+     `TimelineRenderPerformanceTuningTests/swiftUINodeEstimateDropsChromeOverlayForLayerAndMetal`,
+     and `TimelineRenderPacketTests/packetCarriesBackendLayoutAndSegmentState`.
 
 4. **Promote UIKit Input Overlay Safely**
    - Move playhead, boundary handle, diamond, segment move, and global canvas

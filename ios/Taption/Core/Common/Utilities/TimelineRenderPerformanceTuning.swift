@@ -115,6 +115,20 @@ nonisolated enum TimelineRenderPerformanceTuning {
         }
     }
 
+    nonisolated static func usesSwiftUISegmentChromeOverlay(for backend: TimelineRenderBackend) -> Bool {
+        backend == .swiftui
+    }
+
+    nonisolated static func swiftUIOverlayNodeEstimate(
+        backend: TimelineRenderBackend,
+        visibleSegmentCount: Int
+    ) -> Int {
+        let segmentCount = max(0, visibleSegmentCount)
+        let textAndHitTargetNodes = segmentCount * 3
+        let chromeOverlayNodes = usesSwiftUISegmentChromeOverlay(for: backend) ? segmentCount : 0
+        return textAndHitTargetNodes + chromeOverlayNodes
+    }
+
     nonisolated static var subtitleRenderWindowMarginFactor: Double {
         doubleValue(
             name: "AISS_SUBTITLE_RENDER_MARGIN_FACTOR",

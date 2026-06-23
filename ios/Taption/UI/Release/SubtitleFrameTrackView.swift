@@ -402,9 +402,14 @@ struct SubtitleFrameTrackView: View {
             let boundaryControlBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting
                 ? visibleRealBlockLayouts.filter { onDemandPrimitiveSegmentIDs.boundaryControlSegmentIDs.contains($0.block.segment.id) }
                 : visibleRealBlockLayouts
-            let chromeOverlayBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays
-                ? visibleBlockLayouts.filter { onDemandPrimitiveSegmentIDs.chromeOverlaySegmentIDs.contains($0.block.segment.id) }
-                : visibleBlockLayouts
+            let chromeOverlayBlockLayouts: [VisibleBlockLayout] = {
+                guard TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: renderBackend) else {
+                    return []
+                }
+                return TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays
+                    ? visibleBlockLayouts.filter { onDemandPrimitiveSegmentIDs.chromeOverlaySegmentIDs.contains($0.block.segment.id) }
+                    : visibleBlockLayouts
+            }()
             let rendersBoundaryHandleChromeInMetal = renderBackend != .swiftui
             let rendersSnapFeedbackGuideInMetal = renderBackend != .swiftui
             let boundaryHandlePrimitives: TimelineBoundaryHandleRenderPrimitives = {

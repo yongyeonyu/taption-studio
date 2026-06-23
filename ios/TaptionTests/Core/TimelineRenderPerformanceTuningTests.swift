@@ -46,4 +46,31 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.defaultPlaybackRenderFPSCap(for: .swiftui) == 60)
         #expect(TimelineRenderPerformanceTuning.defaultPlaybackRenderFPSCap(for: .layer) == 60)
     }
+
+    @Test func swiftUISegmentChromeOverlayMountsOnlyForSwiftUIBackend() {
+        #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .swiftui))
+        #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .layer))
+        #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .metal))
+    }
+
+    @Test func swiftUINodeEstimateDropsChromeOverlayForLayerAndMetal() {
+        #expect(
+            TimelineRenderPerformanceTuning.swiftUIOverlayNodeEstimate(
+                backend: .swiftui,
+                visibleSegmentCount: 10
+            ) == 40
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.swiftUIOverlayNodeEstimate(
+                backend: .layer,
+                visibleSegmentCount: 10
+            ) == 30
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.swiftUIOverlayNodeEstimate(
+                backend: .metal,
+                visibleSegmentCount: 10
+            ) == 30
+        )
+    }
 }
