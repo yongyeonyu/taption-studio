@@ -6,6 +6,7 @@ struct TimelineInputOverlayView: UIViewRepresentable {
     let packet: TimelineRenderPacket
     let coordinateSpace: TimelineInputRouter.CoordinateSpace
     let onPreviewChanged: (TimelineInputOverlayPreview?) -> Void
+    var onCapturedInput: (TimelineInputOverlayPreview) -> Void = { _ in }
 
     func makeUIView(context: Context) -> TimelineInputOverlayUIView {
         TimelineInputOverlayUIView()
@@ -15,10 +16,12 @@ struct TimelineInputOverlayView: UIViewRepresentable {
         uiView.packet = packet
         uiView.inputCoordinateSpace = coordinateSpace
         uiView.onPreviewChanged = onPreviewChanged
+        uiView.onCapturedInput = onCapturedInput
     }
 
     static func dismantleUIView(_ uiView: TimelineInputOverlayUIView, coordinator: ()) {
         uiView.onPreviewChanged(nil)
+        uiView.onCapturedInput = { _ in }
         uiView.cancelActiveTouch(reason: "dismantle")
     }
 }
@@ -95,6 +98,7 @@ final class TimelineInputOverlayUIView: UIView {
     var packet: TimelineRenderPacket?
     var inputCoordinateSpace: TimelineInputRouter.CoordinateSpace = .viewport
     var onPreviewChanged: (TimelineInputOverlayPreview?) -> Void = { _ in }
+    var onCapturedInput: (TimelineInputOverlayPreview) -> Void = { _ in }
     private var activeTouchStartedAt: CFTimeInterval?
 
     override init(frame: CGRect) {
@@ -194,6 +198,9 @@ final class TimelineInputOverlayUIView: UIView {
         )
         if !commitUsesActualLocation {
             onPreviewChanged(preview)
+        }
+        if captureDecision == .capture {
+            onCapturedInput(preview)
         }
         var fields: [String: AutomationLogValue] = [
             "phase": .string(phase.rawValue),

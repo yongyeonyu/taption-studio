@@ -739,6 +739,10 @@ hardware.
      SwiftUI/text-input/viewport path while playhead and boundary handles remain
      overlay capture candidates. Focused proof:
      `TimelineRenderPacketTests/inputOverlayCapturePolicyPassesSegmentBodyThroughToExistingUI`.
+   - Second input-overlay patch proof: `TimelineInputOverlayView` now exposes a
+     no-op-by-default `onCapturedInput` seam using the existing structured
+     preview payload, so later patches can route playhead/boundary commit
+     without changing existing callers or visible behavior.
 
 5. **Keep Preview And Commit Fully Split**
    - During drag, update only render-preview state and `TimelineRenderPacket`
