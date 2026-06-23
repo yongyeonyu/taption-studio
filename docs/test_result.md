@@ -1121,6 +1121,22 @@
   lifecycle proof only and does not replace real iPad long-background
   GPU-driver behavior, 120Hz foreground hitch proof, or Instruments Metal
   allocation/leak proof.
+- Connected iPad install proof for the current optimize lane:
+  `Scripts/list_test_devices.sh` reported iPad
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` as available/paired.
+  `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+  Scripts/install_connected_device.sh` built and installed Taption
+  `01.00.15 (63)`. Install proof is in
+  `ios/Reports/Logs/device-build.log` and
+  `ios/Reports/Logs/device-install.log`. Launch proof is blocked:
+  `ios/Reports/Logs/device-launch.log` reports the physical iPad was locked
+  and denied launch with `Unable to launch com.taption.app because the device
+  was not, or could not be, unlocked.` Device container collection wrote
+  `ios/Reports/Automation/20260623-211935-ipad-metal-optimize-locked-install-*`,
+  but those copied app/input logs are stale previous-run logs from
+  `2026-06-23 01:28 KST` and show `render_backend="swiftui"`. Treat this as
+  install/container visibility proof only, not as current Metal, 120Hz,
+  ProMotion, Apple Pencil, or playback smoothness proof.
 
 ## Historical Pointers
 
