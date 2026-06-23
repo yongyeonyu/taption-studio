@@ -151,10 +151,10 @@ struct TimelineInputRouter {
         interactionMode: TimelineInteractionMode
     ) -> TimelineInputOverlayCaptureDecision {
         switch (target, interactionMode) {
-        case (.playhead, _),
-             (.boundaryHandle, _):
+        case (.playhead, _):
             return .capture
-        case (.globalCanvas, _):
+        case (.boundaryHandle, _),
+             (.globalCanvas, _):
             return .passThrough
         case (.segment, .normal),
              (.segment, .subtitleEditing),

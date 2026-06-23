@@ -635,7 +635,7 @@ struct TimelineRenderPacketTests {
             TimelineInputRouter.overlayCaptureDecision(
                 for: .boundaryHandle(segmentID, .start),
                 interactionMode: .subtitleEditing
-            ) == .capture
+            ) == .passThrough
         )
         #expect(
             TimelineInputRouter.overlayCaptureDecision(

@@ -38,7 +38,9 @@
 - UIKit input-overlay pass-through coverage:
   `TimelineInputOverlayUIView.point(inside:)` now captures only overlay-owned
   candidate targets and passes segment body/global-canvas/empty-area touches
-  through to the existing SwiftUI/text-input/viewport path. The overlay also
+  through to the existing SwiftUI/text-input/viewport path. Boundary handles
+  also pass through until the router carries diamond/arrow/behavior ownership;
+  playhead is the current overlay-owned route. The overlay also
   exposes a no-op-by-default `onCapturedInput` seam for later playhead/boundary
   commit routing without changing current callers. Captured `.playhead` input
   now routes through the existing trackpad playhead scrub callbacks with

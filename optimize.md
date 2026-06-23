@@ -736,8 +736,9 @@ hardware.
    - First input-overlay patch proof: `TimelineInputOverlayUIView.point(inside:)`
      now uses `TimelineInputRouter.overlayCaptureDecision` so segment body
      and global-canvas/empty-area touches pass through to the existing
-     SwiftUI/text-input/viewport path while playhead and boundary handles remain
-     overlay capture candidates. Focused proof:
+     SwiftUI/text-input/viewport path. Playhead is captured by the overlay;
+     boundary handles stay on the existing SwiftUI gesture-owner path until the
+     router carries enough diamond/arrow/behavior information. Focused proof:
      `TimelineRenderPacketTests/inputOverlayCapturePolicyPassesSegmentBodyThroughToExistingUI`.
    - Second input-overlay patch proof: `TimelineInputOverlayView` now exposes a
      no-op-by-default `onCapturedInput` seam using the existing structured
