@@ -15,6 +15,7 @@ struct SubtitleFrameTrackView: View {
     @State var editModeSegmentPanLastFrame: Int?
     @State private var inputOverlayPreview: TimelineInputOverlayPreview?
     @State private var inputOverlayLastPlayheadFrame: Int?
+    @State private var inputOverlayPlayheadTouchOffsetX: CGFloat?
     @State private var inputOverlayBoundaryTouchOffsetX: CGFloat?
     @State private var inputOverlayBoundaryDragKey: String?
     @State private var inputOverlayBoundaryBehavior: SubtitleBoundaryDragBehavior?
@@ -373,23 +374,13 @@ struct SubtitleFrameTrackView: View {
                 }
                 guard gestureManager.activeSegmentDragSelectionAction?.selectionCount ?? 0 >= 2 else { return }
             }
-            let visibleRenderBlocks: [SegmentTimelineRenderBlock] = visibleBlockLayouts.map { blockLayout in
-                let resolvedWidth = max(2, abs(blockLayout.endX - blockLayout.startX))
-                let resolvedX = min(blockLayout.startX, blockLayout.endX)
-                return SegmentTimelineRenderBlock(
-                    id: blockLayout.id,
-                    segment: blockLayout.block.segment,
-                    rect: CGRect(
-                        x: resolvedX,
-                        y: segmentCenterY - segmentBlockHeight / 2,
-                        width: resolvedWidth,
-                        height: segmentBlockHeight
-                    )
-                )
-            }
             let requestedRenderBackend = TimelineRenderPerformanceTuning.timelineRenderBackend
             let renderBackend = TimelineRenderSurfaceView.resolvedBackend(requestedRenderBackend)
-            let usesUIKitTimelineInputOverlay = TimelineRenderPerformanceTuning.usesUIKitTimelineInputOverlay
+            let usesUIKitTimelineInputOverlay = TimelineRenderPerformanceTuning.effectiveSubtitleTrackUsesUIKitInputOverlay(
+                for: renderBackend,
+                requestedUsesUIKitInputOverlay: TimelineRenderPerformanceTuning.usesUIKitTimelineInputOverlay,
+                usesMetalBoundaryHandleChrome: TimelineRenderPerformanceTuning.usesMetalBoundaryHandleChrome
+            )
             let pinnedBoundaryControlIDs = gestureManager.pinnedSegmentIDs(
                 activeSubtitleID: context.activeSubtitleID,
                 selectedSubtitleID: context.selectedSubtitleID,
@@ -406,6 +397,21 @@ struct SubtitleFrameTrackView: View {
                 overlappingSegmentIDs: renderedOverlapSegmentIDs,
                 restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID
             )
+            let renderBlockLayouts = visibleBlockLayouts
+            let visibleRenderBlocks: [SegmentTimelineRenderBlock] = renderBlockLayouts.map { blockLayout in
+                let resolvedWidth = max(2, abs(blockLayout.endX - blockLayout.startX))
+                let resolvedX = min(blockLayout.startX, blockLayout.endX)
+                return SegmentTimelineRenderBlock(
+                    id: blockLayout.id,
+                    segment: blockLayout.block.segment,
+                    rect: CGRect(
+                        x: resolvedX,
+                        y: segmentCenterY - segmentBlockHeight / 2,
+                        width: resolvedWidth,
+                        height: segmentBlockHeight
+                    )
+                )
+            }
             let boundaryControlBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting
                 ? visibleRealBlockLayouts.filter { onDemandPrimitiveSegmentIDs.boundaryControlSegmentIDs.contains($0.block.segment.id) }
                 : visibleRealBlockLayouts
@@ -414,12 +420,17 @@ struct SubtitleFrameTrackView: View {
                     return []
                 }
                 return TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays
-                    ? visibleBlockLayouts.filter { onDemandPrimitiveSegmentIDs.chromeOverlaySegmentIDs.contains($0.block.segment.id) }
-                    : visibleBlockLayouts
+                    ? renderBlockLayouts.filter { onDemandPrimitiveSegmentIDs.chromeOverlaySegmentIDs.contains($0.block.segment.id) }
+                    : renderBlockLayouts
             }()
             let rendersBoundaryHandleChromeInMetal = renderBackend != .swiftui
+                && TimelineRenderPerformanceTuning.usesMetalBoundaryHandleChrome
             let rendersSnapFeedbackGuideInMetal = renderBackend != .swiftui
             let usesSwiftUIBoundaryHandleHitTargets = TimelineRenderPerformanceTuning.usesSwiftUIBoundaryHandleHitTargets(
+                for: renderBackend,
+                usesUIKitInputOverlay: usesUIKitTimelineInputOverlay
+            )
+            let mountsSwiftUIBoundaryHandleViews = TimelineRenderPerformanceTuning.mountsSwiftUIBoundaryHandleViews(
                 for: renderBackend,
                 usesUIKitInputOverlay: usesUIKitTimelineInputOverlay
             )
@@ -833,7 +844,7 @@ struct SubtitleFrameTrackView: View {
                 if usesUIKitTimelineInputOverlay {
                     TimelineInputOverlayView(
                         packet: renderPacket,
-                        coordinateSpace: .content,
+                        coordinateSpace: .viewport,
                         onPreviewChanged: { inputOverlayPreview = $0 },
                         onCapturedInput: { preview in
                             handleTimelineInputOverlayCapturedInput(
@@ -861,7 +872,7 @@ struct SubtitleFrameTrackView: View {
                     )
                     .frame(width: layout.contentWidth, height: size.height)
                 }
-                ForEach(visibleBlockLayouts) { blockLayout in
+                ForEach(renderBlockLayouts) { blockLayout in
                     let block = blockLayout.block
                     let segmentID = block.segment.id
                     let isSelectionMoveParticipant = context.subtitleSelectionMoveState?.selectedSegmentIDs.contains(block.segment.id) == true
@@ -905,6 +916,7 @@ struct SubtitleFrameTrackView: View {
                     )
                     let playheadContentXBlock = layout.playheadContentX
                     let playheadVisualStateBlock = context.playheadVisualState
+                    let segmentBodyLayoutIdentity = "\(block.segment.id.uuidString)-\(preservesKeyboardOnTouch ? "editing" : "normal")"
 
                     SegmentTimelineBlockView(
                         block: block,
@@ -968,6 +980,7 @@ struct SubtitleFrameTrackView: View {
                             : blockLayout.visualX + blockLayout.visualWidth / 2,
                         y: segmentCenterY
                     )
+                    .id("\(segmentID)-body-\(segmentBodyLayoutIdentity)")
                 }
                 ForEach(chromeOverlayBlockLayouts) { blockLayout in
                     SegmentTimelineChromeOverlayView(
@@ -1002,7 +1015,7 @@ struct SubtitleFrameTrackView: View {
                     )
                     .zIndex(14)
                 }
-                if usesSwiftUIBoundaryHandleHitTargets {
+                if mountsSwiftUIBoundaryHandleViews {
                     ForEach(boundaryControlBlockLayouts) { blockLayout in
                         let block = blockLayout.block
                         let allowsWholeSegmentMove = SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
@@ -1305,7 +1318,7 @@ struct SubtitleFrameTrackView: View {
                                 gestureManager.finishBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: behavior, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             }
                         )
-                            .id("\(block.segment.id)-end-arrow")
+                        .id("\(block.segment.id)-end-arrow")
                             .position(
                                 x: endArrowCenterX,
                                 y: endArrowTouchLayout.touchTargetCenterY
@@ -1415,13 +1428,15 @@ struct SubtitleFrameTrackView: View {
         guard let route = TimelineInputOverlayPlayheadRoutingPolicy.route(
             preview: preview,
             layout: layout,
-            totalFrames: totalFrames
+            totalFrames: totalFrames,
+            activeTouchOffsetX: inputOverlayPlayheadTouchOffsetX
         ) else {
             return
         }
         if route.startsNavigation {
             callbacks.onUserNavigationStarted()
             callbacks.onTrackpadPlayheadMovementModeChanged(true)
+            inputOverlayPlayheadTouchOffsetX = route.touchOffsetX
         }
         if route.updatesScrubFrame {
             if route.finished || inputOverlayLastPlayheadFrame != route.frame {
@@ -1433,6 +1448,7 @@ struct SubtitleFrameTrackView: View {
         }
         if route.finished {
             callbacks.onTrackpadPlayheadMovementModeChanged(false)
+            inputOverlayPlayheadTouchOffsetX = nil
         }
     }
 

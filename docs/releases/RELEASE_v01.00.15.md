@@ -153,6 +153,14 @@ timeline rendering groundwork.
     keeps Metal feature-flagged because simulator results still do not show a
     stable default-backend win across both iPad sizes.
 
+- **Build 64 boundary chrome regression patch**:
+  - Removes the compressed-restore fallback that could empty timeline render
+    block arrays when many segments are visible and content width is near viewport
+    width, which could hide boundary arrows/diamonds and break boundary visuals.
+  - Keeps handle/chrome ownership and on-demand mounting behavior intact while
+    ensuring segment bodies and boundary primitives are always available for
+    layout and input routing in the SwiftUI backend path.
+
 ## Verification
 
 - Build `63` prep verification:
@@ -167,6 +175,9 @@ timeline rendering groundwork.
   - `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-63/Taption.ipa" Scripts/upload_testflight.sh`
   - App Store Connect result for build `63`: `VALID` / `INTERNAL_ONLY`,
     delivery UUID `448f0ca2-fd8a-44f1-8da9-c9f48d605ee9`.
+- Boundary regression verification (local):
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet build`
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' test -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests/boundaryHandleChromeDefersForCompressedRestoreLayout -quiet`
 - Build `62` prep verification:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`
