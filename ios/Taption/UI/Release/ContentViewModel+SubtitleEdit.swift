@@ -86,6 +86,7 @@ extension ContentViewModel {
             return false
         }
 
+        clearSubtitleDragRenderOnlyPreview()
         let focusTarget = SubtitleEditHistoryFocusResolver.resolve(
             before: subtitles,
             after: previousSubtitles,
@@ -124,6 +125,7 @@ extension ContentViewModel {
             return false
         }
 
+        clearSubtitleDragRenderOnlyPreview()
         let focusTarget = SubtitleEditHistoryFocusResolver.resolve(
             before: subtitles,
             after: nextSubtitles,

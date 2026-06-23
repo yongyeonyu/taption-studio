@@ -13,10 +13,14 @@ struct SubtitleGlobalCanvasView: View {
     let followsPlaybackCentered: Bool
     var showsPlayheadIndicator = true
     var prefersHighPriorityScrubGesture = true
+    var preservesKeyboardDuringScrub = false
     let onUserNavigationStarted: () -> Void
+    var onKeyboardNavigationTouchBegan: () -> Void = {}
+    var onKeyboardNavigationTouchEnded: () -> Void = {}
     let onScrubFrame: (Int, Bool) -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var isScrubGestureActive = false
+    @State private var isKeyboardPreservingTouchActive = false
     @State private var scrubGestureSessionToken = 0
     @State private var pendingScrubCancelToken: Int?
     @State private var segmentCache = SubtitleGlobalCanvasSegmentCache()
@@ -55,6 +59,7 @@ struct SubtitleGlobalCanvasView: View {
             let renderBackend = TimelineRenderSurfaceView.resolvedBackend(
                 TimelineRenderPerformanceTuning.timelineRenderBackend
             )
+            let usesUIKitInputOverlay = TimelineRenderPerformanceTuning.usesUIKitTimelineInputOverlay
             let renderPacket = globalCanvasRenderPacket(
                 snapshot: snapshot,
                 size: size,
@@ -71,15 +76,27 @@ struct SubtitleGlobalCanvasView: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                if TimelineRenderPerformanceTuning.usesUIKitTimelineInputOverlay {
-                    TimelineInputOverlayView(packet: renderPacket, coordinateSpace: .content) { _ in }
+                if usesUIKitInputOverlay {
+                    TimelineInputOverlayView(
+                        packet: renderPacket,
+                        coordinateSpace: .content,
+                        onPreviewChanged: { _ in },
+                        onCapturedInput: { preview in
+                            handleTimelineInputOverlayCapturedInput(
+                                preview,
+                                snapshot: snapshot,
+                                width: size.width
+                            )
+                        }
+                    )
                         .frame(width: size.width, height: size.height)
                 }
             }
             .modifier(
                 GlobalCanvasScrubGestureModifier(
                     scrubGesture: scrubGesture(snapshot: snapshot, width: size.width),
-                    prefersHighPriorityGesture: prefersHighPriorityScrubGesture
+                    prefersHighPriorityGesture: prefersHighPriorityScrubGesture,
+                    isEnabled: !usesUIKitInputOverlay
                 )
             )
             .accessibilityElement(children: .ignore)
@@ -107,6 +124,7 @@ struct SubtitleGlobalCanvasView: View {
         }
         .onDisappear {
             endScrubGestureSessionIfNeeded()
+            endKeyboardPreservingTouchIfNeeded()
         }
     }
 
@@ -117,6 +135,7 @@ struct SubtitleGlobalCanvasView: View {
                 state = true
             }
             .onChanged { value in
+                beginKeyboardPreservingTouchIfNeeded()
                 beginScrubGestureSessionIfNeeded()
                 navigate(
                     toViewportX: value.location.x,
@@ -136,6 +155,7 @@ struct SubtitleGlobalCanvasView: View {
                     finished: true
                 )
                 endScrubGestureSessionIfNeeded()
+                endKeyboardPreservingTouchIfNeeded()
             }
         )
     }
@@ -148,6 +168,7 @@ struct SubtitleGlobalCanvasView: View {
             pendingScrubCancelToken = nil
             guard scrubGestureSessionToken == token else { return }
             endScrubGestureSessionIfNeeded()
+            endKeyboardPreservingTouchIfNeeded()
         }
     }
 
@@ -168,6 +189,19 @@ struct SubtitleGlobalCanvasView: View {
         isScrubGestureActive = false
     }
 
+    private func beginKeyboardPreservingTouchIfNeeded() {
+        guard preservesKeyboardDuringScrub else { return }
+        guard !isKeyboardPreservingTouchActive else { return }
+        isKeyboardPreservingTouchActive = true
+        onKeyboardNavigationTouchBegan()
+    }
+
+    private func endKeyboardPreservingTouchIfNeeded() {
+        guard isKeyboardPreservingTouchActive else { return }
+        isKeyboardPreservingTouchActive = false
+        onKeyboardNavigationTouchEnded()
+    }
+
     private func navigate(
         toViewportX x: CGFloat,
         snapshot: SubtitleGlobalCanvasSnapshot,
@@ -175,11 +209,86 @@ struct SubtitleGlobalCanvasView: View {
         finished: Bool
     ) {
         let targetFrame = snapshot.frame(atViewportX: x, width: width)
-        let contentWidth = zoomState.contentWidth(fitting: width)
-        viewportState.centerOnFrame(
+        navigate(
             targetFrame,
             totalFrames: snapshot.totalFrames,
             viewportWidth: width,
+            contentWidth: zoomState.contentWidth(fitting: width),
+            finished: finished
+        )
+    }
+
+    private func handleTimelineInputOverlayCapturedInput(
+        _ preview: TimelineInputOverlayPreview,
+        snapshot: SubtitleGlobalCanvasSnapshot,
+        width: CGFloat
+    ) {
+        switch preview.phase {
+        case .began:
+            beginKeyboardPreservingTouchIfNeeded()
+        case .moved:
+            if !isKeyboardPreservingTouchActive {
+                beginKeyboardPreservingTouchIfNeeded()
+            }
+        case .ended, .cancelled:
+            break
+        }
+        guard let route = TimelineInputOverlayGlobalCanvasRoutingPolicy.route(
+            preview: preview,
+            totalFrames: snapshot.totalFrames,
+            width: width,
+            hasActiveScrubSession: isScrubGestureActive
+        ) else {
+            return
+        }
+        if route.startsNavigation {
+            beginScrubGestureSessionIfNeeded()
+        }
+        if route.updatesScrubFrame {
+            navigate(
+                toFrame: route.frame,
+                totalFrames: snapshot.totalFrames,
+                width: width,
+                finished: route.finished
+            )
+        }
+        if route.finished || route.cancelsScrub {
+            endScrubGestureSessionIfNeeded()
+        }
+        switch preview.phase {
+        case .ended, .cancelled:
+            endKeyboardPreservingTouchIfNeeded()
+        case .began, .moved:
+            break
+        }
+    }
+
+    private func navigate(
+        toFrame targetFrame: Int,
+        totalFrames: Int,
+        width: CGFloat,
+        finished: Bool
+    ) {
+        navigate(
+            targetFrame,
+            totalFrames: totalFrames,
+            viewportWidth: width,
+            contentWidth: zoomState.contentWidth(fitting: width),
+            finished: finished
+        )
+    }
+
+    private func navigate(
+        _ targetFrame: Int,
+        totalFrames: Int,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        finished: Bool
+    ) {
+        viewportState.centerOnFrame(
+            targetFrame,
+            totalFrames: totalFrames,
+            viewportWidth: viewportWidth,
             contentWidth: contentWidth
         )
         onScrubFrame(targetFrame, finished)
@@ -643,9 +752,12 @@ enum SubtitleGlobalCanvasPrimitiveFactory {
 private struct GlobalCanvasScrubGestureModifier: ViewModifier {
     let scrubGesture: AnyGesture<DragGesture.Value>
     let prefersHighPriorityGesture: Bool
+    let isEnabled: Bool
 
     func body(content: Content) -> some View {
-        if prefersHighPriorityGesture {
+        if !isEnabled {
+            content
+        } else if prefersHighPriorityGesture {
             content
                 .contentShape(Rectangle())
                 .highPriorityGesture(scrubGesture)

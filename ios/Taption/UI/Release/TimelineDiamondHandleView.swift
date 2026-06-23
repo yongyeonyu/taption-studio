@@ -669,6 +669,64 @@ enum BoundaryHandleInteractionTuning {
     static let mergeProposalPauseSnapDistance: Int = 4
 }
 
+enum TimelineBoundaryHandleInputTargetFactory {
+    static func diamond(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        center: CGPoint,
+        originX: CGFloat? = nil
+    ) -> TimelineBoundaryHandleInputTarget {
+        let size = BoundaryHandleInteractionTuning.touchTargetSize
+        return TimelineBoundaryHandleInputTarget(
+            segmentID: segmentID,
+            edge: edge,
+            kind: .diamond,
+            initialBehavior: .pairedBoundary,
+            allowsMovingMode: false,
+            originX: originX,
+            rect: CGRect(
+                x: center.x - size / 2,
+                y: center.y - size / 2,
+                width: size,
+                height: size
+            )
+        )
+    }
+
+    static func arrow(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        originX: CGFloat,
+        centerX: CGFloat,
+        touchTargetCenterY: CGFloat,
+        touchTargetHeight: CGFloat,
+        preservesKeyboardOnTouch: Bool,
+        allowsMovingMode: Bool
+    ) -> TimelineBoundaryHandleInputTarget {
+        let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize
+        let compactEditingWidth = BoundaryHandleInteractionTuning.arrowVisibleWidth + 4
+        let extraWidth: CGFloat = preservesKeyboardOnTouch ? 0 : 20
+        let expandedWidth = preservesKeyboardOnTouch
+            ? compactEditingWidth
+            : originalWidth + extraWidth
+        let offsetX = edge == .start ? (extraWidth / 2) : -(extraWidth / 2)
+        return TimelineBoundaryHandleInputTarget(
+            segmentID: segmentID,
+            edge: edge,
+            kind: .arrow,
+            initialBehavior: .singleEdge,
+            allowsMovingMode: allowsMovingMode,
+            originX: originX,
+            rect: CGRect(
+                x: centerX + offsetX - expandedWidth / 2,
+                y: touchTargetCenterY - touchTargetHeight / 2,
+                width: expandedWidth,
+                height: touchTargetHeight
+            )
+        )
+    }
+}
+
 struct DesktopLikeDiamondView: View {
     let visualState: SubtitleBoundaryHandleVisualState
 

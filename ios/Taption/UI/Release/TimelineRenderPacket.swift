@@ -131,6 +131,39 @@ struct TimelineRenderPlayheadPrimitive: Equatable {
     let rects: [TimelineRenderRectPrimitive]
 }
 
+enum TimelineBoundaryHandleInputKind: String, Equatable {
+    case diamond
+    case arrow
+}
+
+struct TimelineBoundaryHandleInputTarget: Equatable {
+    let segmentID: UUID
+    let edge: SubtitleBoundaryEdge
+    let kind: TimelineBoundaryHandleInputKind
+    let initialBehavior: SubtitleBoundaryDragBehavior
+    let allowsMovingMode: Bool
+    let originX: CGFloat
+    let rect: CGRect
+
+    init(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        kind: TimelineBoundaryHandleInputKind,
+        initialBehavior: SubtitleBoundaryDragBehavior,
+        allowsMovingMode: Bool,
+        originX: CGFloat? = nil,
+        rect: CGRect
+    ) {
+        self.segmentID = segmentID
+        self.edge = edge
+        self.kind = kind
+        self.initialBehavior = initialBehavior
+        self.allowsMovingMode = allowsMovingMode
+        self.originX = originX ?? rect.midX
+        self.rect = rect
+    }
+}
+
 struct TimelineRenderMetrics: Equatable {
     let visibleSegmentCount: Int
     let swiftUIOverlayNodeEstimate: Int
@@ -150,6 +183,7 @@ struct TimelineRenderPacket: Equatable {
     let rectPrimitives: [TimelineRenderRectPrimitive]
     let polygonPrimitives: [TimelineRenderPolygonPrimitive]
     let segments: [TimelineRenderSegmentPrimitive]
+    let boundaryInputTargets: [TimelineBoundaryHandleInputTarget]
     let playhead: TimelineRenderPlayheadPrimitive
     let metrics: TimelineRenderMetrics
 
@@ -165,6 +199,7 @@ struct TimelineRenderPacket: Equatable {
         whiteModeEnabled: Bool = false,
         rectPrimitives: [TimelineRenderRectPrimitive] = [],
         polygonPrimitives: [TimelineRenderPolygonPrimitive] = [],
+        boundaryInputTargets: [TimelineBoundaryHandleInputTarget] = [],
         totalFrames: Int,
         currentFrame: Int,
         fps: Double,
@@ -255,6 +290,7 @@ struct TimelineRenderPacket: Equatable {
             rectPrimitives: rectPrimitives + metalPreviewStrokePrimitives,
             polygonPrimitives: polygonPrimitives,
             segments: primitives,
+            boundaryInputTargets: boundaryInputTargets,
             playhead: TimelineRenderPlayheadPrimitive(
                 frame: clampedCurrentFrame,
                 contentX: layout.playheadContentX,

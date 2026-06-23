@@ -71,4 +71,32 @@ struct PlaybackSubtitleSyncTests {
         #expect(!index.isOrderedNonOverlapping)
         #expect(index.activeSubtitleID(currentFrame: 45, fallbackSubtitles: subtitles, fps: 30) == first.id)
     }
+
+    @Test func rangeIndexResolvedActiveSubtitlePreservesSelectionPolicy() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        let subtitles = [first, second]
+        let index = PlaybackSubtitleRangeIndex(subtitles: subtitles, fps: 30)
+
+        #expect(
+            PlaybackSubtitleSync.resolvedActiveSubtitleID(
+                rangeIndex: index,
+                fallbackSubtitles: subtitles,
+                currentFrame: 75,
+                fps: 30,
+                selectedSubtitleID: first.id,
+                isPlaying: false
+            ) == first.id
+        )
+        #expect(
+            PlaybackSubtitleSync.resolvedActiveSubtitleID(
+                rangeIndex: index,
+                fallbackSubtitles: subtitles,
+                currentFrame: 75,
+                fps: 30,
+                selectedSubtitleID: first.id,
+                isPlaying: true
+            ) == second.id
+        )
+    }
 }

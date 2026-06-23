@@ -85,13 +85,17 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
     }
 
     nonisolated static func shouldAnimateSelectionFollow(
-        source: SubtitleEditorScrollFollowSource
+        source: SubtitleEditorScrollFollowSource,
+        isPlaying: Bool = false
     ) -> Bool {
+        guard !isPlaying else {
+            return false
+        }
         switch source {
         case .globalCanvas, .timelineTrackpad, .keyboardNavigation:
-            false
+            return false
         case .none, .historyEdit, .editorSelection:
-            true
+            return true
         }
     }
 

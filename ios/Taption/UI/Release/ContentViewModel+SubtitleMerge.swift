@@ -444,6 +444,7 @@ extension ContentViewModel {
         let realSelectionCount = subtitles.filter { selectedIDs.contains($0.id) && !$0.isGap }.count
         guard realSelectionCount > 0 else { return }
 
+        clearSubtitleDragRenderOnlyPreview()
         let before = subtitles
         subtitles.removeAll { selectedIDs.contains($0.id) }
         subtitles = SubtitleTimelineRows.renumber(subtitles)

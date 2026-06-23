@@ -59,6 +59,7 @@ extension ContentViewModel {
             return false
         }
 
+        clearSubtitleDragRenderOnlyPreview()
         let before = subtitles
         var updated = subtitles
 
@@ -182,6 +183,7 @@ extension ContentViewModel {
             return
         }
 
+        clearSubtitleDragRenderOnlyPreview()
         let before = subtitles
         var updated = subtitles
 

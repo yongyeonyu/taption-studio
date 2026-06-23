@@ -375,19 +375,45 @@ extension ContentViewModelTests {
         model.subtitles = [first, second]
 
         model.scrubWaveform(toFrame: 15, finished: false)
+        var activePresentation = model.activeSubtitlePresentation
         #expect(model.activeSubtitleID == first.id)
         #expect(model.activeSubtitleText == "First")
+        #expect(model.activeSubtitleSegment?.id == first.id)
+        #expect(activePresentation.id == first.id)
+        #expect(activePresentation.text == "First")
+        #expect(activePresentation.segment?.id == first.id)
 
         model.scrubWaveform(toFrame: 45, finished: false)
+        activePresentation = model.activeSubtitlePresentation
         #expect(model.activeSubtitleID == nil)
         #expect(model.activeSubtitleText == "")
+        #expect(model.activeSubtitleSegment == nil)
+        #expect(activePresentation.id == nil)
+        #expect(activePresentation.text == "")
+        #expect(activePresentation.segment == nil)
 
         model.scrubWaveform(toFrame: 75, finished: false)
+        activePresentation = model.activeSubtitlePresentation
         #expect(model.activeSubtitleID == second.id)
         #expect(model.activeSubtitleText == "Second")
+        #expect(model.activeSubtitleSegment?.id == second.id)
+        #expect(activePresentation.id == second.id)
+        #expect(activePresentation.text == "Second")
+        #expect(activePresentation.segment?.id == second.id)
     }
 
     @Test func playbackActiveSubtitleSyncSkipsDuplicateFrameWithoutRelogging() {
+        let diagnosticsKey = "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS"
+        let previousDiagnosticsValue = getenv(diagnosticsKey).map { String(cString: $0) }
+        setenv(diagnosticsKey, "1", 1)
+        defer {
+            if let previousDiagnosticsValue {
+                setenv(diagnosticsKey, previousDiagnosticsValue, 1)
+            } else {
+                unsetenv(diagnosticsKey)
+            }
+        }
+
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
             previewMode: false,
@@ -418,6 +444,11 @@ extension ContentViewModelTests {
         #expect(
             recorder.events.filter { $0.0 == "playback_active_subtitle_synced" }.count == 1
         )
+        let firstSyncFields = recorder.events.first { $0.0 == "playback_active_subtitle_synced" }?.1
+        #expect(firstSyncFields?["selection_changed"] == .bool(true))
+        #expect(firstSyncFields?["used_indexed_entry"] == .bool(true))
+        #expect(firstSyncFields?["sync_elapsed_ms"] != nil)
+        #expect(firstSyncFields?["timeline_state_elapsed_ms"] != nil)
 
         let secondSyncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75)
 
@@ -429,7 +460,59 @@ extension ContentViewModelTests {
         )
     }
 
+    @Test func playbackActiveSubtitleSyncSkipsAutomationLogWhenHitchDiagnosticsDisabled() {
+        let diagnosticsKey = "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS"
+        let previousDiagnosticsValue = getenv(diagnosticsKey).map { String(cString: $0) }
+        setenv(diagnosticsKey, "0", 1)
+        defer {
+            if let previousDiagnosticsValue {
+                setenv(diagnosticsKey, previousDiagnosticsValue, 1)
+            } else {
+                unsetenv(diagnosticsKey)
+            }
+        }
+
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sync-cache.mp4"
+        )
+        model.subtitles = [first]
+
+        let syncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
+
+        #expect(syncChangedActive == true)
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.activeSubtitleID == first.id)
+        #expect(
+            recorder.events.filter { $0.0 == "playback_active_subtitle_synced" }.isEmpty
+        )
+    }
+
     @Test func playbackActiveSubtitleSyncRechecksSameFrameAfterExternalSelectionChange() {
+        let diagnosticsKey = "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS"
+        let previousDiagnosticsValue = getenv(diagnosticsKey).map { String(cString: $0) }
+        setenv(diagnosticsKey, "1", 1)
+        defer {
+            if let previousDiagnosticsValue {
+                setenv(diagnosticsKey, previousDiagnosticsValue, 1)
+            } else {
+                unsetenv(diagnosticsKey)
+            }
+        }
+
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(
             previewMode: false,

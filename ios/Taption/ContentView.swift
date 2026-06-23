@@ -346,12 +346,13 @@ struct ContentView: View {
 
     @ViewBuilder
     private var editorCanvasView: some View {
+        let activeSubtitlePresentation = model.activeSubtitlePresentation
         EditorCanvasView(
             statusMessage: model.statusMessage,
             editorSubtitles: model.editorSubtitles,
             editorPanelSubtitles: model.editorPanelSubtitles,
             timelineSubtitles: model.timelineSubtitles,
-            activeSubtitleID: model.activeSubtitleID,
+            activeSubtitleID: activeSubtitlePresentation.id,
             selectedSubtitleID: model.selectedSubtitleID,
             restoredLastEditedSubtitleID: model.restoredLastEditedSubtitleID,
             subtitleEditHistoryFocusTarget: model.subtitleEditHistoryFocusTarget,
@@ -466,7 +467,8 @@ struct ContentView: View {
             subtitleVideoExportProgress: model.subtitleVideoExportProgress,
             isPlaying: model.isPlaying,
             isSelectedSubtitleLoopPlaybackActive: model.isSelectedSubtitleLoopPlaybackActive,
-            activeSubtitleText: model.activeSubtitleText,
+            activeSubtitleText: activeSubtitlePresentation.text,
+            activeSubtitleSegment: activeSubtitlePresentation.segment,
             onOpenFiles: { model.presentFilePicker() },
             onOpenVideo: {
                 Task { @MainActor in

@@ -268,6 +268,7 @@ final class ContentViewModel: ObservableObject {
         let signature: TimelineCacheSignature
         let displayedSubtitles: [SubtitleSegment]
         let displayedSubtitleIndexByID: [UUID: Int]
+        let displayedPlaybackSubtitleRangeIndex: PlaybackSubtitleRangeIndex
         let timelineTotalFrames: Int
         let timelineDurationFrameTime: TimeInterval
         let editorSubtitles: [SubtitleSegment]
@@ -303,6 +304,12 @@ final class ContentViewModel: ObservableObject {
         let currentFrame: Int
         let timelineRenderFingerprint: Int
         let selectedSubtitleID: UUID?
+    }
+
+    struct ActiveSubtitlePresentation: Equatable {
+        let id: UUID?
+        let text: String
+        let segment: SubtitleSegment?
     }
 
     var subtitleEditHistory = SubtitleEditHistory()
@@ -823,6 +830,10 @@ final class ContentViewModel: ObservableObject {
             signature: signature,
             displayedSubtitles: correctedSubtitles,
             displayedSubtitleIndexByID: displayedSubtitleIndexByID,
+            displayedPlaybackSubtitleRangeIndex: PlaybackSubtitleRangeIndex(
+                subtitles: correctedSubtitles,
+                fps: normalizedFPS
+            ),
             timelineTotalFrames: timelineTotalFrames,
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: rows,
@@ -916,15 +927,39 @@ final class ContentViewModel: ObservableObject {
     }
 
     var activeSubtitleText: String {
-        PlaybackSubtitleSync.activeSubtitleText(
-            in: displayedSubtitles,
-            activeSubtitleID: activeSubtitleID
-        )
+        activeSubtitlePresentation.text
+    }
+
+    var activeSubtitleSegment: SubtitleSegment? {
+        activeSubtitlePresentation.segment
     }
 
     var activeSubtitleID: UUID? {
+        activeSubtitlePresentation.id
+    }
+
+    var activeSubtitlePresentation: ActiveSubtitlePresentation {
+        let timelineState = timelineDerivedState()
+        guard let activeSubtitleID = resolvedActiveSubtitleID(using: timelineState),
+              let activeIndex = timelineState.displayedSubtitleIndexByID[activeSubtitleID],
+              timelineState.displayedSubtitles.indices.contains(activeIndex) else {
+            return ActiveSubtitlePresentation(id: nil, text: "", segment: nil)
+        }
+        let active = timelineState.displayedSubtitles[activeIndex]
+        guard !active.isGap else {
+            return ActiveSubtitlePresentation(id: activeSubtitleID, text: "", segment: nil)
+        }
+        return ActiveSubtitlePresentation(
+            id: activeSubtitleID,
+            text: SubtitleLineDisplayPolicy.activeSubtitleText(for: active),
+            segment: active
+        )
+    }
+
+    private func resolvedActiveSubtitleID(using timelineState: TimelineCache) -> UUID? {
         PlaybackSubtitleSync.resolvedActiveSubtitleID(
-            in: displayedSubtitles,
+            rangeIndex: timelineState.displayedPlaybackSubtitleRangeIndex,
+            fallbackSubtitles: timelineState.displayedSubtitles,
             currentFrame: videoState.currentFrame,
             fps: videoState.fps,
             selectedSubtitleID: selectedSubtitleID,

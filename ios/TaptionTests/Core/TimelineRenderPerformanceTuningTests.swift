@@ -33,6 +33,27 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(!TimelineRenderPerformanceTuning.usesRenderOnlySubtitleDragPreview(environment: ["AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW": "0"]))
     }
 
+    @Test func timelineRenderDiagnosticsLoggingDefaultsToUnmountedPath() {
+        #expect(!TimelineRenderPerformanceTuning.defaultUsesTimelineRenderDiagnosticsLogging)
+        #expect(!TimelineRenderPerformanceTuning.usesTimelineRenderDiagnosticsLogging(environment: [:]))
+        #expect(TimelineRenderPerformanceTuning.usesTimelineRenderDiagnosticsLogging(environment: ["AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1"]))
+        #expect(!TimelineRenderPerformanceTuning.usesTimelineRenderDiagnosticsLogging(environment: ["AISS_TIMELINE_DIAGNOSTICS_LOGGING": "0"]))
+    }
+
+    @Test func timelinePlaybackHitchDiagnosticsDefaultsToMetricOptInPath() {
+        #expect(!TimelineRenderPerformanceTuning.defaultUsesTimelinePlaybackHitchDiagnostics)
+        #expect(!TimelineRenderPerformanceTuning.usesTimelinePlaybackHitchDiagnostics(environment: [:]))
+        #expect(TimelineRenderPerformanceTuning.usesTimelinePlaybackHitchDiagnostics(environment: ["AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS": "1"]))
+        #expect(!TimelineRenderPerformanceTuning.usesTimelinePlaybackHitchDiagnostics(environment: ["AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS": "0"]))
+    }
+
+    @Test func subtitleEditorPlaybackScrollAnimationOptimizationDefaultsOff() {
+        #expect(!TimelineRenderPerformanceTuning.defaultDisablesSubtitleEditorPlaybackScrollAnimation)
+        #expect(!TimelineRenderPerformanceTuning.disablesSubtitleEditorPlaybackScrollAnimation(environment: [:]))
+        #expect(TimelineRenderPerformanceTuning.disablesSubtitleEditorPlaybackScrollAnimation(environment: ["AISS_SUBTITLE_EDITOR_DISABLE_PLAYBACK_SCROLL_ANIMATION": "1"]))
+        #expect(!TimelineRenderPerformanceTuning.disablesSubtitleEditorPlaybackScrollAnimation(environment: ["AISS_SUBTITLE_EDITOR_DISABLE_PLAYBACK_SCROLL_ANIMATION": "0"]))
+    }
+
     @Test func playbackRenderClockIsolationDefaultsToOptimizedPath() {
         #expect(TimelineRenderPerformanceTuning.usesPlaybackRenderClockIsolation)
     }
@@ -51,6 +72,45 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .swiftui))
         #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .layer))
         #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .metal))
+    }
+
+    @Test func swiftUISegmentPlayheadTailOverlayMountsOnlyForSwiftUIBackend() {
+        #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentPlayheadTailOverlay(for: .swiftui))
+        #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentPlayheadTailOverlay(for: .layer))
+        #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentPlayheadTailOverlay(for: .metal))
+    }
+
+    @Test func swiftUIBoundaryHandleHitTargetsRemainFallbackUntilInputOverlayOwnsThem() {
+        #expect(
+            TimelineRenderPerformanceTuning.usesSwiftUIBoundaryHandleHitTargets(
+                for: .swiftui,
+                usesUIKitInputOverlay: false
+            )
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.usesSwiftUIBoundaryHandleHitTargets(
+                for: .swiftui,
+                usesUIKitInputOverlay: true
+            )
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.usesSwiftUIBoundaryHandleHitTargets(
+                for: .metal,
+                usesUIKitInputOverlay: false
+            )
+        )
+        #expect(
+            !TimelineRenderPerformanceTuning.usesSwiftUIBoundaryHandleHitTargets(
+                for: .metal,
+                usesUIKitInputOverlay: true
+            )
+        )
+        #expect(
+            !TimelineRenderPerformanceTuning.usesSwiftUIBoundaryHandleHitTargets(
+                for: .layer,
+                usesUIKitInputOverlay: true
+            )
+        )
     }
 
     @Test func swiftUINodeEstimateDropsChromeOverlayForLayerAndMetal() {

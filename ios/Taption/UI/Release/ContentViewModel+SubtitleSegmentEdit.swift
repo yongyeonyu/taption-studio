@@ -159,6 +159,7 @@ extension ContentViewModel {
 
         guard let index = subtitleIndex(for: segmentID) else { return }
 
+        clearSubtitleDragRenderOnlyPreview()
         let before = subtitles
         let deletedIndex = subtitles[index].index
         subtitles.remove(at: index)

@@ -40,6 +40,18 @@ enum SubtitleLongestLineAlignmentPolicy {
     }
 }
 
+enum SubtitleLineWidthMeasurementPolicy {
+    nonisolated static func requiresMeasuredLineWidths(
+        lineCount: Int,
+        iconAlignmentMode: SubtitleIconAlignmentMode
+    ) -> Bool {
+        return SubtitleLongestLineAlignmentPolicy.usesLongestLineFrame(
+            lineCount: lineCount,
+            iconAlignmentMode: iconAlignmentMode
+        )
+    }
+}
+
 enum SpeakerDecoratedTextLayout {
     nonisolated static func lines(
         for segment: SubtitleSegment,

@@ -204,6 +204,7 @@ struct TimelineInteractionCallbacks {
     let onConfirmSubtitleSelectionOverwrite: () -> Void
     let onConfirmDeleteSubtitleSelection: () -> Void
     let onRequestSubtitleSelectionActionFromDrag: (SubtitleSegmentSelectionActionState) -> Void
+    let onBeginSubtitleBoundaryKeyboardPreservation: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void
     let onBeginSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void
     let onFinishSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void
     let onCancelSubtitleBoundaryDrag: () -> Void

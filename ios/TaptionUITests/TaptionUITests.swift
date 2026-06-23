@@ -157,6 +157,187 @@ final class TaptionUITests: XCTestCase {
         )
     }
 
+    private func waitForTimelineInputOverlaySample(
+        targetKind: String,
+        phase expectedPhase: String? = nil,
+        allowedPhases: Set<String>? = nil,
+        timeout: TimeInterval = 8
+    ) throws -> [String: Any] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastSamples: [[String: Any]] = []
+        while Date() < deadline {
+            let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+            let samples = entries.filter { ($0["event"] as? String) == "timeline_input_overlay_sample" }
+            lastSamples = samples
+            if let sample = samples.last(where: {
+                let phase = $0["phase"] as? String
+                let phaseMatches =
+                    expectedPhase.map { phase == $0 }
+                    ?? allowedPhases.map { phases in phase.map { phases.contains($0) } ?? false }
+                    ?? true
+                return ($0["target_kind"] as? String) == targetKind &&
+                ($0["capture_decision"] as? String) == "capture" &&
+                phaseMatches
+            }) {
+                return sample
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        throw NSError(
+            domain: "TaptionUITests.TimelineInputOverlay",
+            code: 1,
+            userInfo: [
+                NSLocalizedDescriptionKey: "Missing timeline_input_overlay_sample target_kind=\(targetKind); samples=\(lastSamples)"
+            ]
+        )
+    }
+
+    private func waitForTimelineInputOverlayBoundaryTargetSnapshot(
+        boundaryKind expectedBoundaryKind: String? = nil,
+        allowsMovingMode expectedAllowsMovingMode: Bool? = nil,
+        snapshotRole expectedSnapshotRole: String? = nil,
+        since checkpoint: Date? = nil,
+        timeout: TimeInterval = 8
+    ) throws -> [String: Any] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastSnapshots: [[String: Any]] = []
+        while Date() < deadline {
+            let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+            let snapshots = entries.filter {
+                guard ($0["event"] as? String) == "timeline_input_overlay_boundary_target_snapshot" else {
+                    return false
+                }
+                guard let checkpoint else {
+                    return true
+                }
+                guard let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                    return false
+                }
+                return timestamp >= checkpoint
+            }
+            lastSnapshots = snapshots
+            if let snapshot = snapshots.last(where: { snapshot in
+                let contentY = snapshot["boundary_content_mid_y"] as? Double
+                let overlayHeight = snapshot["overlay_window_height"] as? Double
+                let hasVisibleY = contentY.map { y in
+                    y >= 0 && overlayHeight.map { y <= $0 } == true
+                } == true
+                return (snapshot["render_backend"] as? String) == "metal"
+                    && (snapshot["boundary_target_count"] as? Int ?? 0) > 0
+                    && (expectedBoundaryKind == nil || snapshot["boundary_kind"] as? String == expectedBoundaryKind)
+                    && (expectedAllowsMovingMode == nil || snapshot["boundary_allows_moving_mode"] as? Bool == expectedAllowsMovingMode)
+                    && (expectedSnapshotRole == nil || snapshot["boundary_snapshot_role"] as? String == expectedSnapshotRole)
+                    && (snapshot["boundary_content_mid_x"] as? Double) != nil
+                    && (snapshot["boundary_content_mid_y"] as? Double) != nil
+                    && (snapshot["overlay_window_min_x"] as? Double) != nil
+                    && (snapshot["overlay_window_min_y"] as? Double) != nil
+                    && hasVisibleY
+            }) {
+                return snapshot
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        throw NSError(
+            domain: "TaptionUITests.TimelineInputOverlayBoundaryTargetSnapshot",
+            code: 1,
+            userInfo: [
+                NSLocalizedDescriptionKey: "Missing timeline_input_overlay_boundary_target_snapshot kind=\(expectedBoundaryKind ?? "any") allowsMovingMode=\(expectedAllowsMovingMode.map(String.init(describing:)) ?? "any") role=\(expectedSnapshotRole ?? "any"); snapshots=\(lastSnapshots)"
+            ]
+        )
+    }
+
+    private func timelineInputOverlaySamples(
+        targetKind: String,
+        since checkpoint: Date
+    ) -> [[String: Any]] {
+        ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
+            .filter { entry in
+                guard (entry["event"] as? String) == "timeline_input_overlay_sample",
+                      (entry["target_kind"] as? String) == targetKind,
+                      (entry["capture_decision"] as? String) == "capture",
+                      let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                    return false
+                }
+                return timestamp >= checkpoint
+            }
+    }
+
+    private func metalDefaultCandidateEnvironment(
+        extra: [String: String] = [:]
+    ) -> [String: String] {
+        var environment = [
+            "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+            "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+            "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+            "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+            "AISS_TIMELINE_RENDER_BACKEND": "metal",
+            "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1",
+            "AISS_TIMELINE_UIKIT_INPUT_OVERLAY": "1",
+            "AISS_TIMELINE_ON_DEMAND_HANDLES": "1",
+            "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "1",
+            "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW": "1"
+        ]
+        environment.merge(extra, uniquingKeysWith: { _, new in new })
+        return environment
+    }
+
+    private func metalDefaultCandidateNormalModeEnvironment(
+        extra: [String: String] = [:]
+    ) -> [String: String] {
+        var environment = [
+            "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+            "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+            "AISS_TIMELINE_RENDER_BACKEND": "metal",
+            "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1",
+            "AISS_TIMELINE_UIKIT_INPUT_OVERLAY": "1",
+            "AISS_TIMELINE_ON_DEMAND_HANDLES": "1",
+            "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "1",
+            "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW": "1"
+        ]
+        environment.merge(extra, uniquingKeysWith: { _, new in new })
+        return environment
+    }
+
+    private func metalDefaultCandidatePlaybackMetricEnvironment() -> [String: String] {
+        metalDefaultCandidateEnvironment(
+            extra: [
+                "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "0",
+                "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS": "0",
+                "AISS_SUBTITLE_EDITOR_DISABLE_PLAYBACK_SCROLL_ANIMATION": "1",
+                "AISS_FORCE_LAUNCH_AD_MODE": "0",
+                "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+    }
+
+    private func assertMetalDefaultCandidateRenderSample(
+        _ renderSample: [String: Any],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertEqual(renderSample["render_backend"] as? String, "metal", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(renderSample["display_hz"] as? Int ?? 0, 60, file: file, line: line)
+        XCTAssertEqual(renderSample["uikit_input_overlay_enabled"] as? Bool, true, file: file, line: line)
+        XCTAssertEqual(renderSample["on_demand_handles_enabled"] as? Bool, true, file: file, line: line)
+        XCTAssertEqual(renderSample["on_demand_chrome_overlays_enabled"] as? Bool, true, file: file, line: line)
+        XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, true, file: file, line: line)
+        XCTAssertEqual(renderSample["playback_render_fps_cap"] as? Int, 120, file: file, line: line)
+        let visibleSegmentCount = renderSample["visible_segment_count"] as? Int
+        let swiftUINodeCountEstimate = renderSample["swiftui_node_count_estimate"] as? Int
+        XCTAssertNotNil(visibleSegmentCount, file: file, line: line)
+        XCTAssertNotNil(swiftUINodeCountEstimate, file: file, line: line)
+        if let visibleSegmentCount, let swiftUINodeCountEstimate {
+            XCTAssertEqual(
+                swiftUINodeCountEstimate,
+                visibleSegmentCount * 3,
+                "Metal candidate should not mount SwiftUI segment chrome overlay nodes",
+                file: file,
+                line: line
+            )
+        }
+    }
+
     private struct TimelinePlaybackMetricSummary {
         let backend: String
         let sampleCount: Int
@@ -168,6 +349,7 @@ final class TaptionUITests: XCTestCase {
         let rssP95: Double
         let frameDropP95Milliseconds: Double
         let frameDropCount: Int
+        let frameDropEvents: [[String: Any]]
     }
 
     private func writeTimelinePlaybackMetricSummary(
@@ -202,7 +384,9 @@ final class TaptionUITests: XCTestCase {
             "cpu_p95": summary.cpuP95,
             "rss_p95": summary.rssP95,
             "frame_drop_p95_ms": summary.frameDropP95Milliseconds,
-            "frame_drop_count": summary.frameDropCount
+            "frame_drop_count": summary.frameDropCount,
+            "frame_drop_p95_source": summary.frameDropCount == 0 ? "no_drop_events" : "drop_events",
+            "frame_drop_events": summary.frameDropEvents
         ]
         let data = try JSONSerialization.data(
             withJSONObject: object,
@@ -268,12 +452,53 @@ final class TaptionUITests: XCTestCase {
             }
             return entry["process_rss_bytes"] as? Double
         }
-        let frameDrops = entries
+        let frameDropEntries = entries
             .filter {
                 ($0["event"] as? String) == "timeline_playback_render_frame_drop"
                     && ($0["render_backend"] as? String) == expectedBackend
             }
-            .compactMap { $0["frame_drop_ms"] as? Double }
+        let frameDrops = frameDropEntries.compactMap { $0["frame_drop_ms"] as? Double }
+        let frameDropEvents = frameDropEntries
+            .compactMap { entry -> [String: Any]? in
+                guard let frameDrop = entry["frame_drop_ms"] as? Double else { return nil }
+                var event: [String: Any] = [
+                    "frame_drop_ms": frameDrop
+                ]
+                if let timestamp = entry["timestamp"] as? String {
+                    event["timestamp"] = timestamp
+                }
+                if let missedFrames = entry["missed_frames"] as? Int {
+                    event["missed_frames"] = missedFrames
+                }
+                if let anchorFrame = entry["anchor_frame"] as? Int {
+                    event["anchor_frame"] = anchorFrame
+                }
+                if let predictedFrame = entry["predicted_frame"] as? Int {
+                    event["predicted_frame"] = predictedFrame
+                }
+                if let expectedMilliseconds = entry["expected_ms"] as? Double {
+                    event["expected_ms"] = expectedMilliseconds
+                }
+                if let actualMilliseconds = entry["actual_ms"] as? Double {
+                    event["actual_ms"] = actualMilliseconds
+                }
+                if let displayFPS = entry["display_fps"] as? Int {
+                    event["display_fps"] = displayFPS
+                }
+                if let displayHz = entry["display_hz"] as? Int {
+                    event["display_hz"] = displayHz
+                }
+                event["nearby_events"] = nearbyDiagnosticsEvents(
+                    around: entry,
+                    entries: entries
+                )
+                return event
+            }
+            .sorted {
+                (($0["frame_drop_ms"] as? Double) ?? 0) > (($1["frame_drop_ms"] as? Double) ?? 0)
+            }
+            .prefix(12)
+            .map { $0 }
         return TimelinePlaybackMetricSummary(
             backend: expectedBackend,
             sampleCount: orderedSamples.count,
@@ -284,12 +509,84 @@ final class TaptionUITests: XCTestCase {
             cpuP95: percentile(cpuValues, p: 0.95) ?? 0,
             rssP95: percentile(rssValues, p: 0.95) ?? 0,
             frameDropP95Milliseconds: percentile(frameDrops, p: 0.95) ?? 0,
-            frameDropCount: frameDrops.count
+            frameDropCount: frameDrops.count,
+            frameDropEvents: frameDropEvents
         )
     }
 
     private static func maxElapsedMilliseconds(in samples: [[String: Any]]) -> Int {
         samples.compactMap { $0["elapsed_ms"] as? Int }.max() ?? 0
+    }
+
+    private func nearbyDiagnosticsEvents(
+        around dropEntry: [String: Any],
+        entries: [[String: Any]]
+    ) -> [[String: Any]] {
+        guard let dropDate = diagnosticsTimestamp(dropEntry["timestamp"]) else {
+            return []
+        }
+        let interestingEvents: Set<String> = [
+            "playback_active_subtitle_synced",
+            "timeline_render_packet_sample",
+            "playback_performance_sample",
+            "timeline_input_overlay_sample",
+            "video_playback_started",
+            "video_playback_resumed",
+            "video_playback_paused",
+            "video_playback_state_changed"
+        ]
+        return entries.compactMap { entry -> [String: Any]? in
+            guard let eventName = entry["event"] as? String,
+                  interestingEvents.contains(eventName),
+                  let eventDate = diagnosticsTimestamp(entry["timestamp"]) else {
+                return nil
+            }
+            let deltaMilliseconds = eventDate.timeIntervalSince(dropDate) * 1000
+            guard abs(deltaMilliseconds) <= 350 else {
+                return nil
+            }
+            var event: [String: Any] = [
+                "event": eventName,
+                "delta_ms": (deltaMilliseconds * 100).rounded() / 100
+            ]
+            if let currentFrame = entry["current_frame"] as? Int {
+                event["current_frame"] = currentFrame
+            }
+            if let predictedFrame = entry["predicted_frame"] as? Int {
+                event["predicted_frame"] = predictedFrame
+            }
+            if let anchorFrame = entry["anchor_frame"] as? Int {
+                event["anchor_frame"] = anchorFrame
+            }
+            if let segmentID = entry["segment_id"] as? String {
+                event["segment_id"] = segmentID
+            }
+            if let status = entry["status"] as? String {
+                event["status"] = status
+            }
+            for doubleKey in [
+                "sync_elapsed_ms",
+                "timeline_state_elapsed_ms"
+            ] {
+                if let value = entry[doubleKey] as? Double {
+                    event[doubleKey] = value
+                }
+            }
+            for boolKey in [
+                "selection_changed",
+                "used_indexed_entry"
+            ] {
+                if let value = entry[boolKey] as? Bool {
+                    event[boolKey] = value
+                }
+            }
+            return event
+        }
+        .sorted {
+            abs(($0["delta_ms"] as? Double) ?? 0) < abs(($1["delta_ms"] as? Double) ?? 0)
+        }
+        .prefix(12)
+        .map { $0 }
     }
 
     private func percentile(_ values: [Double], p: Double) -> Double? {
@@ -422,9 +719,21 @@ final class TaptionUITests: XCTestCase {
         )
     }
 
-    private func assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(step: String) {
-        let inputEntries = inputDiagnosticsEntries(timeout: 3)
-        let latestEntries = latestDiagnosticsEntries(timeout: 3)
+    private func assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+        step: String,
+        since checkpoint: Date? = nil
+    ) {
+        let inputEntries = inputDiagnosticsEntries(timeout: 3).filter { entry in
+            guard let checkpoint else { return true }
+            guard let timestamp = diagnosticsTimestamp(entry["timestamp"]) else { return false }
+            return timestamp >= checkpoint
+        }
+        let latestEntries = latestDiagnosticsEntries(timeout: 3).filter { entry in
+            guard let checkpoint else { return true }
+            guard let timestamp = diagnosticsTimestamp(entry["timestamp"]) else { return false }
+            return timestamp >= checkpoint
+        }
+        let scope = checkpoint == nil ? "current run" : "checked interval"
 
         let inputFailures = inputEntries.filter {
             ($0["event"] as? String) == "input_text_focus"
@@ -432,7 +741,7 @@ final class TaptionUITests: XCTestCase {
         }
         XCTAssertTrue(
             inputFailures.isEmpty,
-            "\(step) should not emit focus_retry_exhausted in the current run"
+            "\(step) should not emit focus_retry_exhausted in the \(scope)"
         )
 
         let keyboardHideDismissals = inputEntries.filter {
@@ -441,7 +750,7 @@ final class TaptionUITests: XCTestCase {
         }
         XCTAssertTrue(
             keyboardHideDismissals.isEmpty,
-            "\(step) should not emit keyboard-hide diagnostics in the current run"
+            "\(step) should not emit keyboard-hide diagnostics in the \(scope)"
         )
 
         let focusDropsToNormal = inputEntries.filter {
@@ -451,7 +760,7 @@ final class TaptionUITests: XCTestCase {
         }
         XCTAssertTrue(
             focusDropsToNormal.isEmpty,
-            "\(step) should not drop the inline editor to normal from a blur event in the current run"
+            "\(step) should not drop the inline editor to normal from a blur event in the \(scope)"
         )
 
         let editorSessionExits = latestEntries.filter {
@@ -459,7 +768,72 @@ final class TaptionUITests: XCTestCase {
         }
         XCTAssertTrue(
             editorSessionExits.isEmpty,
-            "\(step) should not emit editor_session_exited in the current run"
+            "\(step) should not emit editor_session_exited in the \(scope)"
+        )
+    }
+
+    private func assertCurrentRunDiagnosticsHaveNoBoundaryStressDropSignals(
+        step: String,
+        since checkpoint: Date? = nil
+    ) {
+        let inputEntries = inputDiagnosticsEntries(timeout: 3).filter { entry in
+            guard let checkpoint else { return true }
+            guard let timestamp = diagnosticsTimestamp(entry["timestamp"]) else { return false }
+            return timestamp >= checkpoint
+        }
+        let latestEntries = latestDiagnosticsEntries(timeout: 3).filter { entry in
+            guard let checkpoint else { return true }
+            guard let timestamp = diagnosticsTimestamp(entry["timestamp"]) else { return false }
+            return timestamp >= checkpoint
+        }
+        let scope = checkpoint == nil ? "current run" : "checked interval"
+
+        let inputFailures = inputEntries.filter {
+            ($0["event"] as? String) == "input_text_focus"
+                && ($0["phase"] as? String) == "focus_retry_exhausted"
+        }
+        XCTAssertTrue(
+            inputFailures.isEmpty,
+            "\(step) should not emit focus_retry_exhausted in the \(scope)"
+        )
+
+        let unsafeKeyboardHideDiagnostics = inputEntries.filter {
+            guard ($0["event"] as? String) == "input_editor_trace",
+                  ($0["action"] as? String) == "keyboard_hide" else {
+                return false
+            }
+            let phase = $0["phase"] as? String ?? ""
+            let isExplicitOrFinalize =
+                phase == "will_hide_dismiss_editing"
+                || phase == "did_hide_finalize_editing"
+                || phase == "explicit_keyboard_hide_queued"
+                || phase == "explicit_keyboard_hide_consumed_after_transition"
+            let isUnprevented =
+                ($0["keyboard_hide_prevented"] as? Bool) == false
+                || ($0["keyboard_dismiss_prevented"] as? Bool) == false
+            return isExplicitOrFinalize || isUnprevented
+        }
+        XCTAssertTrue(
+            unsafeKeyboardHideDiagnostics.isEmpty,
+            "\(step) should not emit unsafe keyboard-hide diagnostics in the \(scope): \(unsafeKeyboardHideDiagnostics)"
+        )
+
+        let focusDropsToNormal = inputEntries.filter {
+            ($0["event"] as? String) == "input_editor_trace"
+                && ($0["action"] as? String) == "text_focus"
+                && ($0["phase"] as? String) == "blur_dropped_to_normal"
+        }
+        XCTAssertTrue(
+            focusDropsToNormal.isEmpty,
+            "\(step) should not drop the inline editor to normal from a blur event in the \(scope)"
+        )
+
+        let editorSessionExits = latestEntries.filter {
+            ($0["event"] as? String) == "editor_session_exited"
+        }
+        XCTAssertTrue(
+            editorSessionExits.isEmpty,
+            "\(step) should not emit editor_session_exited in the \(scope)"
         )
     }
 
@@ -1278,10 +1652,20 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testTimelinePlaybackSixtySecondMetricsMetalDefaultCandidate() throws {
+        try assertTimelinePlaybackSixtySecondMetrics(
+            backend: "metal",
+            testName: "timeline_playback_60s_default_candidate",
+            extraEnvironment: metalDefaultCandidatePlaybackMetricEnvironment()
+        )
+    }
+
+    @MainActor
     func testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_TIMELINE_RENDER_BACKEND": "swiftui",
+                "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
             ]
         )
@@ -1339,6 +1723,7 @@ final class TaptionUITests: XCTestCase {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_TIMELINE_RENDER_BACKEND": backend,
+                "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "1"
             ]
         )
@@ -1351,12 +1736,21 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    private func assertTimelinePlaybackSixtySecondMetrics(backend: String) throws {
+    private func assertTimelinePlaybackSixtySecondMetrics(
+        backend: String,
+        testName: String = "timeline_playback_60s",
+        extraEnvironment: [String: String] = [:]
+    ) throws {
+        var environment = [
+            "AISS_TIMELINE_RENDER_BACKEND": backend,
+            "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS": "0",
+            "AISS_FORCE_LAUNCH_AD_MODE": "0",
+            "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+            "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+        ]
+        environment.merge(extraEnvironment, uniquingKeysWith: { _, new in new })
         let app = launchAppWithLocalFixture(
-            extraEnvironment: [
-                "AISS_TIMELINE_RENDER_BACKEND": backend,
-                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
-            ]
+            extraEnvironment: environment
         )
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
@@ -1380,7 +1774,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(summary.frameDropP95Milliseconds, 0, "Frame-drop p95 should be parsed: \(summary)")
         try writeTimelinePlaybackMetricSummary(
             summary,
-            testName: "timeline_playback_60s"
+            testName: testName
         )
     }
 
@@ -2304,6 +2698,1128 @@ final class TaptionUITests: XCTestCase {
             resumedTextInputID,
             initialTextInputID,
             "Timeline next after global canvas scrub should resume inline text editing on a new segment: \(keyboardNavigationDebugSummary(app))"
+        )
+    }
+
+    @MainActor
+    func testTimelineInputOverlayMetalGlobalCanvasScrubSmoke() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: metalDefaultCandidateEnvironment(
+                extra: ["AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath]
+            )
+        )
+
+        let globalCanvas = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+            .firstMatch
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing timeline global canvas")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let renderSample = try waitForTimelineRenderBackendSample("metal")
+        assertMetalDefaultCandidateRenderSample(renderSample)
+
+        let initialHideCount = keyboardHideCount(app)
+        let scrubStart = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.30, dy: 0.50))
+        let scrubEnd = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.50))
+        let scrubCheckpoint = Date().addingTimeInterval(-0.05)
+        scrubStart.press(forDuration: 0.05, thenDragTo: scrubEnd)
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-input-overlay-metal-global-canvas-scrub"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-input-overlay-metal-global-canvas-scrub"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-input-overlay-metal-global-canvas-scrub",
+            since: scrubCheckpoint
+        )
+
+        let overlaySample = try waitForTimelineInputOverlaySample(
+            targetKind: "global_canvas",
+            phase: "ended"
+        )
+        XCTAssertEqual(overlaySample["capture_decision"] as? String, "capture")
+        XCTAssertEqual(overlaySample["render_backend"] as? String, "metal")
+        XCTAssertEqual(overlaySample["preview_target_kind"] as? String, "global_canvas")
+        XCTAssertEqual(overlaySample["commit_location_source"] as? String, "actual")
+    }
+
+    @MainActor
+    func testTimelineInputOverlayMetalGlobalCanvasRepeatedScrubTwentySmoke() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: metalDefaultCandidateEnvironment(
+                extra: ["AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath]
+            )
+        )
+
+        let globalCanvas = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+            .firstMatch
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing timeline global canvas")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let renderSample = try waitForTimelineRenderBackendSample("metal")
+        assertMetalDefaultCandidateRenderSample(renderSample)
+
+        let initialHideCount = keyboardHideCount(app)
+        let scrubCheckpoint = Date().addingTimeInterval(-0.05)
+        for index in 0..<20 {
+            let movesRight = index.isMultiple(of: 2)
+            let startX: CGFloat = movesRight ? 0.24 : 0.86
+            let endX: CGFloat = movesRight ? 0.86 : 0.24
+            let y: CGFloat = 0.44 + CGFloat(index % 3) * 0.04
+            let scrubStart = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: startX, dy: y))
+            let scrubEnd = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: endX, dy: y))
+            scrubStart.press(forDuration: 0.03, thenDragTo: scrubEnd)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.03))
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-input-overlay-metal-global-canvas-repeated-scrub-20"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-input-overlay-metal-global-canvas-repeated-scrub-20"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-input-overlay-metal-global-canvas-repeated-scrub-20",
+            since: scrubCheckpoint
+        )
+
+        let overlaySamples = timelineInputOverlaySamples(
+            targetKind: "global_canvas",
+            since: scrubCheckpoint
+        )
+        let terminalSamples = overlaySamples.filter { ($0["phase"] as? String) == "ended" }
+        XCTAssertGreaterThanOrEqual(
+            terminalSamples.count,
+            20,
+            "Repeated global canvas scrub should emit one ended overlay sample per drag; samples=\(overlaySamples)"
+        )
+        XCTAssertTrue(
+            terminalSamples.allSatisfy {
+                ($0["render_backend"] as? String) == "metal"
+                    && ($0["preview_target_kind"] as? String) == "global_canvas"
+                    && ($0["commit_location_source"] as? String) == "actual"
+            },
+            "Repeated global canvas scrub should stay on the Metal overlay route with actual commit locations: \(terminalSamples)"
+        )
+        XCTAssertGreaterThanOrEqual(
+            overlaySamples.filter { ($0["touch_began_to_preview_ms"] as? Double) != nil }.count,
+            20,
+            "Repeated global canvas scrub should emit touch-began preview latency diagnostics: \(overlaySamples)"
+        )
+    }
+
+    @MainActor
+    func testTimelineMetalNormalModeRepeatedWaveformAndZoomSmoke() throws {
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "120",
+            extraEnvironment: metalDefaultCandidateNormalModeEnvironment(
+                extra: ["AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath]
+            )
+        )
+
+        let waveformPanel = app.descendants(matching: .any)
+            .matching(identifier: "panel.waveform")
+            .firstMatch
+        let zoomInButton = app.descendants(matching: .any)["button.trackpad.zoom_in"]
+        let zoomOutButton = app.descendants(matching: .any)["button.trackpad.zoom_out"]
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(waveformPanel.waitForExistence(timeout: 8), "Missing waveform panel")
+        XCTAssertTrue(zoomInButton.waitForExistence(timeout: 8), "Missing trackpad zoom-in button")
+        XCTAssertTrue(zoomOutButton.waitForExistence(timeout: 8), "Missing trackpad zoom-out button")
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1), "Normal mode should not auto-open the software keyboard")
+
+        let renderSample = try waitForTimelineRenderBackendSample("metal")
+        assertMetalDefaultCandidateRenderSample(renderSample)
+
+        let checkpoint = Date().addingTimeInterval(-0.05)
+        for index in 0..<20 {
+            let movesRight = index.isMultiple(of: 2)
+            let startX: CGFloat = movesRight ? 0.14 : 0.86
+            let endX: CGFloat = movesRight ? 0.86 : 0.14
+            let y: CGFloat = 0.58 + CGFloat(index % 3) * 0.04
+            let scrubStart = waveformPanel.coordinate(withNormalizedOffset: CGVector(dx: startX, dy: y))
+            let scrubEnd = waveformPanel.coordinate(withNormalizedOffset: CGVector(dx: endX, dy: y))
+            scrubStart.press(forDuration: 0.03, thenDragTo: scrubEnd)
+            let expectedScrubCount = index + 1
+            let scrubDeadline = Date().addingTimeInterval(1)
+            while Date() < scrubDeadline {
+                let scrubCount = ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
+                    .filter { entry in
+                        guard (entry["event"] as? String) == "timeline_waveform_scrubbed",
+                              let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                            return false
+                        }
+                        return timestamp >= checkpoint
+                    }
+                    .count
+                if scrubCount >= expectedScrubCount {
+                    break
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.03))
+        }
+
+        for index in 0..<20 {
+            if index < 10 {
+                zoomInButton.tap()
+            } else {
+                zoomOutButton.tap()
+            }
+
+            let expectedZoomCount = index + 1
+            let zoomDeadline = Date().addingTimeInterval(1)
+            while Date() < zoomDeadline {
+                let zoomCount = ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
+                    .filter { entry in
+                        guard (entry["event"] as? String) == "trackpad_zoom_tool_used",
+                              let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                            return false
+                        }
+                        return timestamp >= checkpoint
+                    }
+                    .count
+                if zoomCount >= expectedZoomCount {
+                    break
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.03))
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Normal mode repeated input should not create the software keyboard")
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-metal-normal-mode-repeated-waveform-and-zoom",
+            since: checkpoint
+        )
+
+        let waveformScrubs = latestDiagnosticsEntries().filter { entry in
+            guard (entry["event"] as? String) == "timeline_waveform_scrubbed",
+                  let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                return false
+            }
+            return timestamp >= checkpoint
+        }
+        let scrubbedFrames = waveformScrubs.compactMap { $0["target_frame"] as? Int }
+        XCTAssertGreaterThanOrEqual(
+            waveformScrubs.count,
+            20,
+            "Normal-mode repeated waveform scrub should emit one waveform scrub log per drag: \(waveformScrubs)"
+        )
+        XCTAssertGreaterThan(
+            Set(scrubbedFrames).count,
+            1,
+            "Normal-mode repeated waveform scrub should move across multiple target frames: \(waveformScrubs)"
+        )
+
+        let latestEntries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+        let zoomLogs = latestEntries.filter {
+            guard ($0["event"] as? String) == "trackpad_zoom_tool_used",
+                  let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                return false
+            }
+            return timestamp >= checkpoint
+        }
+        let zoomTools = Set(zoomLogs.compactMap { $0["tool"] as? String })
+        let zoomScales = zoomLogs.compactMap { $0["scale"] as? Double }
+        XCTAssertGreaterThanOrEqual(
+            zoomLogs.count,
+            20,
+            "Normal-mode repeated zoom should emit one zoom log per button input: \(zoomLogs)"
+        )
+        XCTAssertTrue(zoomTools.contains("zoom_in"), "Normal-mode repeated zoom should include zoom_in: \(zoomLogs)")
+        XCTAssertTrue(zoomTools.contains("zoom_out"), "Normal-mode repeated zoom should include zoom_out: \(zoomLogs)")
+        XCTAssertGreaterThan(
+            Set(zoomScales.map { String(format: "%.4f", $0) }).count,
+            1,
+            "Normal-mode repeated zoom should move through multiple scales without exact device-specific values: \(zoomLogs)"
+        )
+
+        let renderSamples = latestEntries.filter {
+            guard ($0["event"] as? String) == "timeline_render_packet_sample",
+                  ($0["render_backend"] as? String) == "metal",
+                  let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                return false
+            }
+            return timestamp >= checkpoint
+        }
+        let maxVisibleSegmentCount = renderSamples
+            .compactMap { $0["visible_segment_count"] as? Int }
+            .max() ?? 0
+        XCTAssertGreaterThanOrEqual(
+            renderSamples.count,
+            2,
+            "Normal-mode repeated input should keep producing Metal render packet samples: \(renderSamples)"
+        )
+        XCTAssertGreaterThanOrEqual(
+            maxVisibleSegmentCount,
+            4,
+            "Normal-mode repeated input should exercise a many-segment timeline window: \(renderSamples)"
+        )
+        if let lastRenderSample = renderSamples.last {
+            assertMetalDefaultCandidateRenderSample(lastRenderSample)
+        } else {
+            XCTFail("Normal-mode repeated input should include a final Metal render sample")
+        }
+    }
+
+    @MainActor
+    func testTimelineMetalBackgroundForegroundResumeKeepsRenderAndInputAlive() throws {
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "120",
+            extraEnvironment: metalDefaultCandidateNormalModeEnvironment(
+                extra: ["AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath]
+            )
+        )
+
+        let waveformPanel = app.descendants(matching: .any)
+            .matching(identifier: "panel.waveform")
+            .firstMatch
+        let zoomInButton = app.descendants(matching: .any)["button.trackpad.zoom_in"]
+        let playButton = app.buttons["button.video.playPause"].firstMatch
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(waveformPanel.waitForExistence(timeout: 8), "Missing waveform panel")
+        XCTAssertTrue(zoomInButton.waitForExistence(timeout: 8), "Missing trackpad zoom-in button")
+        XCTAssertTrue(playButton.waitForExistence(timeout: 8), "Missing footer play button")
+
+        let initialRenderSample = try waitForTimelineRenderBackendSample("metal")
+        assertMetalDefaultCandidateRenderSample(initialRenderSample)
+
+        let playbackToggleCount = playbackToggleEntries().count
+        playButton.tap()
+        _ = waitForPlaybackToggle(
+            after: playbackToggleCount,
+            isPlaying: true,
+            step: "timeline-metal-background-foreground-start-playback"
+        )
+
+        let lifecycleCheckpoint = Date().addingTimeInterval(-0.05)
+        for _ in 0..<2 {
+            XCUIDevice.shared.press(.home)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+            app.activate()
+            XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Editor should return after foreground activation")
+            XCTAssertTrue(waveformPanel.waitForExistence(timeout: 8), "Waveform panel should return after foreground activation")
+            XCTAssertTrue(zoomInButton.waitForExistence(timeout: 8), "Zoom button should return after foreground activation")
+        }
+
+        let postResumeCheckpoint = Date().addingTimeInterval(-0.05)
+        let scrubStart = waveformPanel.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.62))
+        let scrubEnd = waveformPanel.coordinate(withNormalizedOffset: CGVector(dx: 0.84, dy: 0.62))
+        scrubStart.press(forDuration: 0.03, thenDragTo: scrubEnd)
+        zoomInButton.tap()
+
+        let resumeDeadline = Date().addingTimeInterval(3)
+        while Date() < resumeDeadline {
+            let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+            let hasPostResumeRender = entries.contains { entry in
+                guard (entry["event"] as? String) == "timeline_render_packet_sample",
+                      (entry["render_backend"] as? String) == "metal",
+                      let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                    return false
+                }
+                return timestamp >= postResumeCheckpoint
+            }
+            let hasPostResumeWaveformScrub = entries.contains { entry in
+                guard (entry["event"] as? String) == "timeline_waveform_scrubbed",
+                      let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                    return false
+                }
+                return timestamp >= postResumeCheckpoint
+            }
+            let hasPostResumeZoom = entries.contains { entry in
+                guard (entry["event"] as? String) == "trackpad_zoom_tool_used",
+                      let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                    return false
+                }
+                return timestamp >= postResumeCheckpoint
+            }
+            if hasPostResumeRender && hasPostResumeWaveformScrub && hasPostResumeZoom {
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+        let relaunchesAfterBackground = entries.filter { entry in
+            guard (entry["event"] as? String) == "app_launched",
+                  let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                return false
+            }
+            return timestamp >= lifecycleCheckpoint
+        }
+        let energySavingPauses = entries.filter { entry in
+            guard (entry["event"] as? String) == "video_playback_paused_for_energy_saving",
+                  (entry["reason"] as? String) == "background",
+                  let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                return false
+            }
+            return timestamp >= lifecycleCheckpoint
+        }
+        XCTAssertTrue(
+            relaunchesAfterBackground.isEmpty,
+            "Background/foreground smoke should resume the same app process instead of proving a relaunch: \(relaunchesAfterBackground)"
+        )
+        XCTAssertFalse(
+            energySavingPauses.isEmpty,
+            "Background/foreground smoke should pause active playback for background energy saving: \(entries.suffix(20))"
+        )
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "Normal-mode background/foreground smoke should not create the software keyboard")
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-metal-background-foreground-resume",
+            since: lifecycleCheckpoint
+        )
+
+        let postResumeRenderSamples = entries.filter { entry in
+            guard (entry["event"] as? String) == "timeline_render_packet_sample",
+                  (entry["render_backend"] as? String) == "metal",
+                  let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                return false
+            }
+            return timestamp >= postResumeCheckpoint
+        }
+        let postResumeWaveformScrubs = entries.filter { entry in
+            guard (entry["event"] as? String) == "timeline_waveform_scrubbed",
+                  let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                return false
+            }
+            return timestamp >= postResumeCheckpoint
+        }
+        let postResumeZoomLogs = entries.filter { entry in
+            guard (entry["event"] as? String) == "trackpad_zoom_tool_used",
+                  let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                return false
+            }
+            return timestamp >= postResumeCheckpoint
+        }
+        XCTAssertFalse(
+            postResumeRenderSamples.isEmpty,
+            "Background/foreground resume should keep Metal render packet diagnostics alive after input: \(entries.suffix(20))"
+        )
+        XCTAssertFalse(
+            postResumeWaveformScrubs.isEmpty,
+            "Background/foreground resume should keep waveform input alive after activation: \(entries.suffix(20))"
+        )
+        XCTAssertFalse(
+            postResumeZoomLogs.isEmpty,
+            "Background/foreground resume should keep zoom input alive after activation: \(entries.suffix(20))"
+        )
+        if let lastRenderSample = postResumeRenderSamples.last {
+            assertMetalDefaultCandidateRenderSample(lastRenderSample)
+        } else {
+            XCTFail("Background/foreground resume should include a final Metal render sample")
+        }
+    }
+
+    @MainActor
+    func testWaveformPanelMetalRepeatedScrubTwentySmoke() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: metalDefaultCandidateEnvironment(
+                extra: ["AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath]
+            )
+        )
+
+        let waveformPanel = app.descendants(matching: .any)
+            .matching(identifier: "panel.waveform")
+            .firstMatch
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(waveformPanel.waitForExistence(timeout: 8), "Missing waveform panel")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let renderSample = try waitForTimelineRenderBackendSample("metal")
+        assertMetalDefaultCandidateRenderSample(renderSample)
+
+        let initialHideCount = keyboardHideCount(app)
+        let scrubCheckpoint = Date().addingTimeInterval(-0.05)
+        for index in 0..<20 {
+            let movesRight = index.isMultiple(of: 2)
+            let startX: CGFloat = movesRight ? 0.14 : 0.86
+            let endX: CGFloat = movesRight ? 0.86 : 0.14
+            let y: CGFloat = 0.58 + CGFloat(index % 3) * 0.04
+            let scrubStart = waveformPanel.coordinate(withNormalizedOffset: CGVector(dx: startX, dy: y))
+            let scrubEnd = waveformPanel.coordinate(withNormalizedOffset: CGVector(dx: endX, dy: y))
+            scrubStart.press(forDuration: 0.03, thenDragTo: scrubEnd)
+            let expectedScrubCount = index + 1
+            let scrubDeadline = Date().addingTimeInterval(1)
+            while Date() < scrubDeadline {
+                let scrubCount = ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
+                    .filter { entry in
+                        guard (entry["event"] as? String) == "timeline_waveform_scrubbed",
+                              let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                            return false
+                        }
+                        return timestamp >= scrubCheckpoint
+                    }
+                    .count
+                if scrubCount >= expectedScrubCount {
+                    break
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.03))
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "waveform-panel-metal-repeated-scrub-20"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "waveform-panel-metal-repeated-scrub-20"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "waveform-panel-metal-repeated-scrub-20",
+            since: scrubCheckpoint
+        )
+
+        let waveformScrubs = ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
+            .filter { entry in
+                guard (entry["event"] as? String) == "timeline_waveform_scrubbed",
+                      let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                    return false
+                }
+                return timestamp >= scrubCheckpoint
+            }
+        let scrubbedFrames = waveformScrubs.compactMap { $0["target_frame"] as? Int }
+        XCTAssertGreaterThanOrEqual(
+            waveformScrubs.count,
+            20,
+            "Repeated waveform scrub should emit one completed waveform scrub log per drag: \(waveformScrubs)"
+        )
+        XCTAssertGreaterThan(
+            Set(scrubbedFrames).count,
+            1,
+            "Repeated waveform scrub should move across multiple target frames: \(waveformScrubs)"
+        )
+    }
+
+    @MainActor
+    func testTimelineMetalZoomInOutManySegmentsRepeatedSmoke() throws {
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "120",
+            extraEnvironment: metalDefaultCandidateEnvironment(
+                extra: ["AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath]
+            )
+        )
+
+        let zoomInButton = app.descendants(matching: .any)["button.trackpad.zoom_in"]
+        let zoomOutButton = app.descendants(matching: .any)["button.trackpad.zoom_out"]
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(zoomInButton.waitForExistence(timeout: 8), "Missing trackpad zoom-in button")
+        XCTAssertTrue(zoomOutButton.waitForExistence(timeout: 8), "Missing trackpad zoom-out button")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let initialRenderSample = try waitForTimelineRenderBackendSample("metal")
+        assertMetalDefaultCandidateRenderSample(initialRenderSample)
+
+        let initialHideCount = keyboardHideCount(app)
+        let zoomCheckpoint = Date().addingTimeInterval(-0.05)
+        for index in 0..<20 {
+            if index < 10 {
+                zoomInButton.tap()
+            } else {
+                zoomOutButton.tap()
+            }
+
+            let expectedZoomCount = index + 1
+            let zoomDeadline = Date().addingTimeInterval(1)
+            while Date() < zoomDeadline {
+                let zoomCount = ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
+                    .filter { entry in
+                        guard (entry["event"] as? String) == "trackpad_zoom_tool_used",
+                              let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                            return false
+                        }
+                        return timestamp >= zoomCheckpoint
+                    }
+                    .count
+                if zoomCount >= expectedZoomCount {
+                    break
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.03))
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-metal-zoom-in-out-many-segments-repeated"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-metal-zoom-in-out-many-segments-repeated"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-metal-zoom-in-out-many-segments-repeated",
+            since: zoomCheckpoint
+        )
+
+        let latestEntries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+        let zoomLogs = latestEntries.filter {
+            guard ($0["event"] as? String) == "trackpad_zoom_tool_used",
+                  let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                return false
+            }
+            return timestamp >= zoomCheckpoint
+        }
+        let zoomTools = Set(zoomLogs.compactMap { $0["tool"] as? String })
+        let zoomScales = zoomLogs.compactMap { $0["scale"] as? Double }
+        XCTAssertGreaterThanOrEqual(
+            zoomLogs.count,
+            20,
+            "Repeated zoom in/out should emit one zoom tool log per tap: \(zoomLogs)"
+        )
+        XCTAssertTrue(zoomTools.contains("zoom_in"), "Repeated zoom proof should include zoom_in logs: \(zoomLogs)")
+        XCTAssertTrue(zoomTools.contains("zoom_out"), "Repeated zoom proof should include zoom_out logs: \(zoomLogs)")
+        XCTAssertGreaterThan(
+            Set(zoomScales.map { String(format: "%.4f", $0) }).count,
+            1,
+            "Repeated zoom proof should move through more than one scale without asserting device-specific CGFloat values: \(zoomLogs)"
+        )
+        XCTAssertTrue(
+            zoomLogs.contains { ($0["fit_to_view"] as? Bool) == false },
+            "Repeated zoom proof should leave fit-to-view and exercise scaled timeline geometry: \(zoomLogs)"
+        )
+
+        let renderSamples = latestEntries.filter {
+            guard ($0["event"] as? String) == "timeline_render_packet_sample",
+                  ($0["render_backend"] as? String) == "metal",
+                  let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                return false
+            }
+            return timestamp >= zoomCheckpoint
+        }
+        let maxVisibleSegmentCount = renderSamples
+            .compactMap { $0["visible_segment_count"] as? Int }
+            .max() ?? 0
+        XCTAssertGreaterThanOrEqual(
+            renderSamples.count,
+            2,
+            "Repeated zoom proof should keep producing Metal render packet samples after zoom changes: \(renderSamples)"
+        )
+        XCTAssertGreaterThanOrEqual(
+            maxVisibleSegmentCount,
+            4,
+            "Repeated zoom proof should exercise a many-segment timeline window without asserting exact layout counts: \(renderSamples)"
+        )
+        if let lastRenderSample = renderSamples.last {
+            assertMetalDefaultCandidateRenderSample(lastRenderSample)
+        } else {
+            XCTFail("Repeated zoom proof should include a final Metal render sample")
+        }
+    }
+
+    @MainActor
+    func testTimelineInputOverlayMetalBoundaryHandleCandidateSmoke() throws {
+        let isolatedVideoPath = isolatedFixtureVideoPath(
+            sourcePath: ipadBurstReproBenchVideoPath,
+            linkName: "metal-candidate-boundary-handle.mp4"
+        )
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "8",
+            extraEnvironment: metalDefaultCandidateEnvironment(
+                extra: [
+                    "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
+                    "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
+                ]
+            )
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing edit-mode next button")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let renderSample = try waitForTimelineRenderBackendSample("metal")
+        assertMetalDefaultCandidateRenderSample(renderSample)
+
+        let boundaryTargetSnapshot = try waitForTimelineInputOverlayBoundaryTargetSnapshot()
+        let expectedBoundaryKind = boundaryTargetSnapshot["boundary_kind"] as? String ?? ""
+        guard let boundaryContentX = boundaryTargetSnapshot["boundary_content_mid_x"] as? Double,
+              let boundaryContentY = boundaryTargetSnapshot["boundary_content_mid_y"] as? Double,
+              let overlayWindowMinX = boundaryTargetSnapshot["overlay_window_min_x"] as? Double,
+              let overlayWindowMinY = boundaryTargetSnapshot["overlay_window_min_y"] as? Double else {
+            XCTFail("Boundary target snapshot should include window midpoint: \(boundaryTargetSnapshot)")
+            return
+        }
+        let boundaryWindowX = overlayWindowMinX + boundaryContentX
+        let boundaryWindowY = overlayWindowMinY + boundaryContentY
+        let boundaryPoint = CGPoint(x: boundaryWindowX, y: boundaryWindowY)
+        XCTAssertTrue(
+            app.frame.insetBy(dx: -2, dy: -2).contains(boundaryPoint),
+            "Boundary target should be inside the app frame: point=\(boundaryPoint) appFrame=\(app.frame) snapshot=\(boundaryTargetSnapshot)"
+        )
+
+        let initialHideCount = keyboardHideCount(app)
+        let handleOffsetX: CGFloat = boundaryWindowX < app.frame.midX ? 36 : -36
+        let handleStart = app.coordinate(
+            withNormalizedOffset: CGVector(
+                dx: (CGFloat(boundaryWindowX) - app.frame.minX) / max(app.frame.width, 1),
+                dy: (CGFloat(boundaryWindowY) - app.frame.minY) / max(app.frame.height, 1)
+            )
+        )
+        let dragCheckpoint = Date().addingTimeInterval(-0.05)
+        handleStart.press(
+            forDuration: 0.12,
+            thenDragTo: handleStart.withOffset(CGVector(dx: handleOffsetX, dy: 0))
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-input-overlay-metal-boundary-handle-drag"
+        )
+        assertCurrentRunDiagnosticsHaveNoKeyboardDropSignals(
+            step: "timeline-input-overlay-metal-boundary-handle-drag",
+            since: dragCheckpoint
+        )
+
+        let overlaySample: [String: Any]
+        do {
+            overlaySample = try waitForTimelineInputOverlaySample(
+                targetKind: "boundary_handle",
+                allowedPhases: ["ended", "cancelled"]
+            )
+        } catch {
+            XCTFail("Boundary overlay sample missing after dragging snapshot=\(boundaryTargetSnapshot); error=\(error)")
+            return
+        }
+        XCTAssertEqual(overlaySample["capture_decision"] as? String, "capture")
+        XCTAssertEqual(overlaySample["render_backend"] as? String, "metal")
+        XCTAssertTrue(["ended", "cancelled"].contains(overlaySample["phase"] as? String ?? ""))
+        XCTAssertTrue(
+            ["diamond", "arrow"].contains(overlaySample["boundary_kind"] as? String ?? ""),
+            "Boundary overlay sample should capture a concrete boundary handle kind; expected snapshot kind=\(expectedBoundaryKind) sample=\(overlaySample)"
+        )
+        XCTAssertTrue(
+            ["start", "end"].contains(overlaySample["target_edge"] as? String ?? ""),
+            "Boundary overlay sample should report a concrete edge; sample=\(overlaySample)"
+        )
+        XCTAssertEqual(overlaySample["commit_location_source"] as? String, "actual")
+
+        let boundaryOverlaySamples = timelineInputOverlaySamples(
+            targetKind: "boundary_handle",
+            since: dragCheckpoint
+        )
+        XCTAssertFalse(boundaryOverlaySamples.isEmpty, "Boundary handle drag should emit overlay diagnostics")
+        XCTAssertTrue(
+            boundaryOverlaySamples.allSatisfy {
+                ($0["target_kind"] as? String) == "boundary_handle"
+                    && ($0["capture_decision"] as? String) == "capture"
+            },
+            "Boundary handle drag should keep overlay capture locked to boundary_handle: \(boundaryOverlaySamples)"
+        )
+        XCTAssertTrue(
+            boundaryOverlaySamples.contains { ($0["phase"] as? String) == "moved" },
+            "Boundary handle drag should emit moved overlay diagnostics: \(boundaryOverlaySamples)"
+        )
+    }
+
+    @MainActor
+    func testTimelineInputOverlayMetalBoundaryHandleRepeatedDragTwentySmoke() throws {
+        let isolatedVideoPath = isolatedFixtureVideoPath(
+            sourcePath: ipadBurstReproBenchVideoPath,
+            linkName: "metal-candidate-boundary-handle-repeated.mp4"
+        )
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "8",
+            extraEnvironment: metalDefaultCandidateEnvironment(
+                extra: [
+                    "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
+                    "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
+                ]
+            )
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing edit-mode next button")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let renderSample = try waitForTimelineRenderBackendSample("metal")
+        assertMetalDefaultCandidateRenderSample(renderSample)
+
+        let dragCheckpoint = Date().addingTimeInterval(-0.05)
+        for index in 0..<20 {
+            let boundaryTargetSnapshot = try waitForTimelineInputOverlayBoundaryTargetSnapshot()
+            guard let boundaryContentX = boundaryTargetSnapshot["boundary_content_mid_x"] as? Double,
+                  let boundaryContentY = boundaryTargetSnapshot["boundary_content_mid_y"] as? Double,
+                  let overlayWindowMinX = boundaryTargetSnapshot["overlay_window_min_x"] as? Double,
+                  let overlayWindowMinY = boundaryTargetSnapshot["overlay_window_min_y"] as? Double else {
+                XCTFail("Boundary target snapshot should include window midpoint during repeated drag: \(boundaryTargetSnapshot)")
+                return
+            }
+            let boundaryWindowX = overlayWindowMinX + boundaryContentX
+            let boundaryWindowY = overlayWindowMinY + boundaryContentY
+            let handleStart = app.coordinate(
+                withNormalizedOffset: CGVector(
+                    dx: (CGFloat(boundaryWindowX) - app.frame.minX) / max(app.frame.width, 1),
+                    dy: (CGFloat(boundaryWindowY) - app.frame.minY) / max(app.frame.height, 1)
+                )
+            )
+            let baseDirection: CGFloat = boundaryWindowX < app.frame.midX ? 1 : -1
+            let direction = index.isMultiple(of: 2) ? baseDirection : -baseDirection
+            handleStart.press(
+                forDuration: 0.12,
+                thenDragTo: handleStart.withOffset(CGVector(dx: direction * 36, dy: 0))
+            )
+            let expectedTerminalCount = index + 1
+            let terminalDeadline = Date().addingTimeInterval(1)
+            while Date() < terminalDeadline {
+                let terminalCount = timelineInputOverlaySamples(
+                    targetKind: "boundary_handle",
+                    since: dragCheckpoint
+                )
+                .filter { ["ended", "cancelled"].contains($0["phase"] as? String ?? "") }
+                .count
+                if terminalCount >= expectedTerminalCount {
+                    break
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 2),
+            "timeline-input-overlay-metal-boundary-handle-repeated-drag-20 should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-input-overlay-metal-boundary-handle-repeated-drag-20"
+        )
+        assertCurrentRunDiagnosticsHaveNoBoundaryStressDropSignals(
+            step: "timeline-input-overlay-metal-boundary-handle-repeated-drag-20",
+            since: dragCheckpoint
+        )
+        attachKeyboardAuditSnapshot(
+            app,
+            name: "timeline-input-overlay-metal-boundary-handle-repeated-drag-20"
+        )
+
+        let boundaryOverlaySamples = timelineInputOverlaySamples(
+            targetKind: "boundary_handle",
+            since: dragCheckpoint
+        )
+        let terminalSamples = boundaryOverlaySamples.filter {
+            ["ended", "cancelled"].contains($0["phase"] as? String ?? "")
+        }
+        XCTAssertGreaterThanOrEqual(
+            terminalSamples.count,
+            20,
+            "Repeated boundary handle drag should emit one terminal overlay sample per drag: \(boundaryOverlaySamples)"
+        )
+        XCTAssertTrue(
+            boundaryOverlaySamples.contains { ($0["phase"] as? String) == "moved" },
+            "Repeated boundary handle drag should emit moved overlay diagnostics: \(boundaryOverlaySamples)"
+        )
+        XCTAssertTrue(
+            terminalSamples.allSatisfy {
+                ($0["render_backend"] as? String) == "metal"
+                    && ["diamond", "arrow"].contains($0["boundary_kind"] as? String ?? "")
+                    && ["start", "end"].contains($0["target_edge"] as? String ?? "")
+                    && ($0["commit_location_source"] as? String) == "actual"
+            },
+            "Repeated boundary handle drag should stay on the Metal overlay route with actual commit locations: \(terminalSamples)"
+        )
+        XCTAssertGreaterThanOrEqual(
+            boundaryOverlaySamples.filter { ($0["touch_began_to_preview_ms"] as? Double) != nil }.count,
+            20,
+            "Repeated boundary handle drag should emit touch-began preview latency diagnostics: \(boundaryOverlaySamples)"
+        )
+    }
+
+    @MainActor
+    func testTimelineInputOverlayMetalDiamondHandleRepeatedDragTwentySmoke() throws {
+        let isolatedVideoPath = isolatedFixtureVideoPath(
+            sourcePath: ipadBurstReproBenchVideoPath,
+            linkName: "metal-candidate-diamond-handle-repeated.mp4"
+        )
+        let runCheckpoint = Date().addingTimeInterval(-0.05)
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "8",
+            extraEnvironment: metalDefaultCandidateEnvironment(
+                extra: [
+                    "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
+                    "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
+                ]
+            )
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing edit-mode next button")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let renderSample = try waitForTimelineRenderBackendSample("metal")
+        assertMetalDefaultCandidateRenderSample(renderSample)
+
+        let dragCheckpoint = Date().addingTimeInterval(-0.05)
+        for index in 0..<20 {
+            let boundaryTargetSnapshot = try waitForTimelineInputOverlayBoundaryTargetSnapshot(
+                boundaryKind: "diamond",
+                since: runCheckpoint
+            )
+            guard let boundaryContentX = boundaryTargetSnapshot["boundary_content_mid_x"] as? Double,
+                  let boundaryContentY = boundaryTargetSnapshot["boundary_content_mid_y"] as? Double,
+                  let overlayWindowMinX = boundaryTargetSnapshot["overlay_window_min_x"] as? Double,
+                  let overlayWindowMinY = boundaryTargetSnapshot["overlay_window_min_y"] as? Double else {
+                XCTFail("Diamond target snapshot should include window midpoint during repeated drag: \(boundaryTargetSnapshot)")
+                return
+            }
+            let boundaryWindowX = overlayWindowMinX + boundaryContentX
+            let boundaryWindowY = overlayWindowMinY + boundaryContentY
+            let handleStart = app.coordinate(
+                withNormalizedOffset: CGVector(
+                    dx: (CGFloat(boundaryWindowX) - app.frame.minX) / max(app.frame.width, 1),
+                    dy: (CGFloat(boundaryWindowY) - app.frame.minY) / max(app.frame.height, 1)
+                )
+            )
+            let baseDirection: CGFloat = boundaryWindowX < app.frame.midX ? 1 : -1
+            let direction = index.isMultiple(of: 2) ? baseDirection : -baseDirection
+            handleStart.press(
+                forDuration: 0.16,
+                thenDragTo: handleStart.withOffset(CGVector(dx: direction * 24, dy: 0))
+            )
+            let expectedTerminalCount = index + 1
+            let terminalDeadline = Date().addingTimeInterval(1)
+            while Date() < terminalDeadline {
+                let terminalCount = timelineInputOverlaySamples(
+                    targetKind: "boundary_handle",
+                    since: dragCheckpoint
+                )
+                .filter {
+                    ["ended", "cancelled"].contains($0["phase"] as? String ?? "")
+                        && ($0["boundary_kind"] as? String) == "diamond"
+                }
+                .count
+                if terminalCount >= expectedTerminalCount {
+                    break
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 2),
+            "timeline-input-overlay-metal-diamond-handle-repeated-drag-20 should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-input-overlay-metal-diamond-handle-repeated-drag-20"
+        )
+        assertCurrentRunDiagnosticsHaveNoBoundaryStressDropSignals(
+            step: "timeline-input-overlay-metal-diamond-handle-repeated-drag-20",
+            since: dragCheckpoint
+        )
+        attachKeyboardAuditSnapshot(
+            app,
+            name: "timeline-input-overlay-metal-diamond-handle-repeated-drag-20"
+        )
+
+        let boundaryOverlaySamples = timelineInputOverlaySamples(
+            targetKind: "boundary_handle",
+            since: dragCheckpoint
+        )
+        let diamondOverlaySamples = boundaryOverlaySamples.filter {
+            ($0["boundary_kind"] as? String) == "diamond"
+        }
+        let terminalDiamondSamples = diamondOverlaySamples.filter {
+            ["ended", "cancelled"].contains($0["phase"] as? String ?? "")
+        }
+        XCTAssertGreaterThanOrEqual(
+            terminalDiamondSamples.count,
+            20,
+            "Repeated diamond drag should emit one terminal diamond overlay sample per drag: \(boundaryOverlaySamples)"
+        )
+        XCTAssertTrue(
+            terminalDiamondSamples.allSatisfy {
+                ($0["render_backend"] as? String) == "metal"
+                    && ($0["boundary_kind"] as? String) == "diamond"
+                    && ["start", "end"].contains($0["target_edge"] as? String ?? "")
+                    && ($0["commit_location_source"] as? String) == "actual"
+            },
+            "Repeated diamond drag should stay on the Metal overlay route with actual commit locations: \(terminalDiamondSamples)"
+        )
+        XCTAssertGreaterThanOrEqual(
+            diamondOverlaySamples.filter { ($0["touch_began_to_preview_ms"] as? Double) != nil }.count,
+            20,
+            "Repeated diamond drag should emit touch-began preview latency diagnostics: \(boundaryOverlaySamples)"
+        )
+    }
+
+    @MainActor
+    func testTimelineInputOverlayMetalSegmentMoveRepeatedDragTwentySmoke() throws {
+        let isolatedVideoPath = isolatedFixtureVideoPath(
+            sourcePath: ipadBurstReproBenchVideoPath,
+            linkName: "metal-candidate-segment-move-repeated.mp4"
+        )
+        let runCheckpoint = Date().addingTimeInterval(-0.05)
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "8",
+            extraEnvironment: metalDefaultCandidateEnvironment(
+                extra: [
+                    "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
+                    "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
+                ]
+            )
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing edit-mode next button")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let renderSample = try waitForTimelineRenderBackendSample("metal")
+        assertMetalDefaultCandidateRenderSample(renderSample)
+
+        let dragCheckpoint = Date().addingTimeInterval(-0.05)
+        for index in 0..<20 {
+            let boundaryTargetSnapshot = try waitForTimelineInputOverlayBoundaryTargetSnapshot(
+                boundaryKind: "arrow",
+                allowsMovingMode: true,
+                snapshotRole: "moving_arrow",
+                since: runCheckpoint
+            )
+            guard let boundaryContentX = boundaryTargetSnapshot["boundary_content_mid_x"] as? Double,
+                  let boundaryContentY = boundaryTargetSnapshot["boundary_content_mid_y"] as? Double,
+                  let overlayWindowMinX = boundaryTargetSnapshot["overlay_window_min_x"] as? Double,
+                  let overlayWindowMinY = boundaryTargetSnapshot["overlay_window_min_y"] as? Double else {
+                XCTFail("Moving arrow target snapshot should include window midpoint during repeated segment move: \(boundaryTargetSnapshot)")
+                return
+            }
+            let boundaryWindowX = overlayWindowMinX + boundaryContentX
+            let boundaryWindowY = overlayWindowMinY + boundaryContentY
+            let handleStart = app.coordinate(
+                withNormalizedOffset: CGVector(
+                    dx: (CGFloat(boundaryWindowX) - app.frame.minX) / max(app.frame.width, 1),
+                    dy: (CGFloat(boundaryWindowY) - app.frame.minY) / max(app.frame.height, 1)
+                )
+            )
+            let baseDirection: CGFloat = boundaryWindowX < app.frame.midX ? 1 : -1
+            let direction = index.isMultiple(of: 2) ? baseDirection : -baseDirection
+            handleStart.press(
+                forDuration: 0.46,
+                thenDragTo: handleStart.withOffset(CGVector(dx: direction * 30, dy: 0))
+            )
+            let expectedTerminalCount = index + 1
+            let terminalDeadline = Date().addingTimeInterval(1.5)
+            while Date() < terminalDeadline {
+                let terminalCount = timelineInputOverlaySamples(
+                    targetKind: "boundary_handle",
+                    since: dragCheckpoint
+                )
+                .filter {
+                    ["ended", "cancelled"].contains($0["phase"] as? String ?? "")
+                        && ($0["boundary_kind"] as? String) == "arrow"
+                        && ($0["boundary_behavior_override"] as? String) == "singleEdgeMove"
+                }
+                .count
+                if terminalCount >= expectedTerminalCount {
+                    break
+                }
+                RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+            }
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+
+        XCTAssertTrue(
+            app.keyboards.firstMatch.waitForExistence(timeout: 2),
+            "timeline-input-overlay-metal-segment-move-repeated-drag-20 should keep the keyboard visible: \(keyboardNavigationDebugSummary(app))"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "timeline-input-overlay-metal-segment-move-repeated-drag-20"
+        )
+        assertCurrentRunDiagnosticsHaveNoBoundaryStressDropSignals(
+            step: "timeline-input-overlay-metal-segment-move-repeated-drag-20",
+            since: dragCheckpoint
+        )
+        attachKeyboardAuditSnapshot(
+            app,
+            name: "timeline-input-overlay-metal-segment-move-repeated-drag-20"
+        )
+
+        let latestEntries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+        let moveModeActivations = latestEntries.filter {
+            guard ($0["event"] as? String) == "timeline_input_overlay_boundary_move_mode_activated",
+                  let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                return false
+            }
+            return timestamp >= dragCheckpoint
+        }
+        let singleEdgeMoveSessions = latestEntries.filter {
+            guard ["subtitle_boundary_drag_started", "subtitle_boundary_drag_session_began"].contains($0["event"] as? String ?? ""),
+                  ($0["behavior"] as? String) == "singleEdgeMove",
+                  let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                return false
+            }
+            return timestamp >= dragCheckpoint
+        }
+        let boundaryOverlaySamples = timelineInputOverlaySamples(
+            targetKind: "boundary_handle",
+            since: dragCheckpoint
+        )
+        let singleEdgeMoveSamples = boundaryOverlaySamples.filter {
+            ($0["boundary_kind"] as? String) == "arrow"
+                && ($0["boundary_behavior_override"] as? String) == "singleEdgeMove"
+        }
+        let terminalSingleEdgeMoveSamples = singleEdgeMoveSamples.filter {
+            ["ended", "cancelled"].contains($0["phase"] as? String ?? "")
+        }
+        XCTAssertGreaterThanOrEqual(
+            moveModeActivations.count,
+            20,
+            "Repeated segment move should activate arrow long-press move mode once per drag: \(moveModeActivations)"
+        )
+        XCTAssertGreaterThanOrEqual(
+            singleEdgeMoveSessions.count,
+            20,
+            "Repeated segment move should start singleEdgeMove boundary sessions: \(singleEdgeMoveSessions)"
+        )
+        XCTAssertGreaterThanOrEqual(
+            terminalSingleEdgeMoveSamples.count,
+            20,
+            "Repeated segment move should emit one terminal singleEdgeMove overlay sample per drag: \(boundaryOverlaySamples)"
+        )
+        XCTAssertTrue(
+            terminalSingleEdgeMoveSamples.allSatisfy {
+                ($0["render_backend"] as? String) == "metal"
+                    && ($0["boundary_kind"] as? String) == "arrow"
+                    && ["start", "end"].contains($0["target_edge"] as? String ?? "")
+                    && ($0["commit_location_source"] as? String) == "actual"
+            },
+            "Repeated segment move should stay on the Metal overlay route with actual commit locations: \(terminalSingleEdgeMoveSamples)"
+        )
+        XCTAssertGreaterThanOrEqual(
+            singleEdgeMoveSamples.filter { ($0["touch_began_to_preview_ms"] as? Double) != nil }.count,
+            20,
+            "Repeated segment move should emit touch-began preview latency diagnostics: \(boundaryOverlaySamples)"
         )
     }
 

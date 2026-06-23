@@ -58,6 +58,21 @@ struct PlaybackPerformanceMonitorTests {
         ))
     }
 
+    @Test func playbackPerformanceSamplingSkipsActiveSubtitleTransitionTick() {
+        #expect(PlaybackPerformanceSamplingPolicy.shouldSampleInterval(
+            isPlaying: true,
+            activeSubtitleChanged: false
+        ))
+        #expect(!PlaybackPerformanceSamplingPolicy.shouldSampleInterval(
+            isPlaying: false,
+            activeSubtitleChanged: false
+        ))
+        #expect(!PlaybackPerformanceSamplingPolicy.shouldSampleInterval(
+            isPlaying: true,
+            activeSubtitleChanged: true
+        ))
+    }
+
     @Test func playbackPerformanceMonitorSamplesStartIntervalAndStop() {
         var monitor = PlaybackPerformanceMonitor(sampleInterval: 2.0)
         let context = PlaybackPerformanceContext(

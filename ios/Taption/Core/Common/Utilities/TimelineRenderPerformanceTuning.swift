@@ -19,6 +19,9 @@ nonisolated enum TimelineRenderPerformanceTuning {
     nonisolated static let defaultUsesUIKitTimelineInputOverlay = false
     nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
     nonisolated static let defaultUsesRenderOnlySubtitleDragPreview = true
+    nonisolated static let defaultUsesTimelineRenderDiagnosticsLogging = false
+    nonisolated static let defaultUsesTimelinePlaybackHitchDiagnostics = false
+    nonisolated static let defaultDisablesSubtitleEditorPlaybackScrollAnimation = false
     nonisolated static let defaultPlaybackRenderFPSCap = 60
     nonisolated static let defaultMetalPlaybackRenderFPSCap = 120
 
@@ -83,6 +86,51 @@ nonisolated enum TimelineRenderPerformanceTuning {
         )
     }
 
+    nonisolated static var usesTimelineRenderDiagnosticsLogging: Bool {
+        boolValue(
+            name: "AISS_TIMELINE_DIAGNOSTICS_LOGGING",
+            defaultValue: defaultUsesTimelineRenderDiagnosticsLogging
+        )
+    }
+
+    nonisolated static func usesTimelineRenderDiagnosticsLogging(environment: [String: String]) -> Bool {
+        boolValue(
+            name: "AISS_TIMELINE_DIAGNOSTICS_LOGGING",
+            defaultValue: defaultUsesTimelineRenderDiagnosticsLogging,
+            environment: environment
+        )
+    }
+
+    nonisolated static var usesTimelinePlaybackHitchDiagnostics: Bool {
+        boolValue(
+            name: "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS",
+            defaultValue: defaultUsesTimelinePlaybackHitchDiagnostics
+        )
+    }
+
+    nonisolated static func usesTimelinePlaybackHitchDiagnostics(environment: [String: String]) -> Bool {
+        boolValue(
+            name: "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS",
+            defaultValue: defaultUsesTimelinePlaybackHitchDiagnostics,
+            environment: environment
+        )
+    }
+
+    nonisolated static var disablesSubtitleEditorPlaybackScrollAnimation: Bool {
+        boolValue(
+            name: "AISS_SUBTITLE_EDITOR_DISABLE_PLAYBACK_SCROLL_ANIMATION",
+            defaultValue: defaultDisablesSubtitleEditorPlaybackScrollAnimation
+        )
+    }
+
+    nonisolated static func disablesSubtitleEditorPlaybackScrollAnimation(environment: [String: String]) -> Bool {
+        boolValue(
+            name: "AISS_SUBTITLE_EDITOR_DISABLE_PLAYBACK_SCROLL_ANIMATION",
+            defaultValue: defaultDisablesSubtitleEditorPlaybackScrollAnimation,
+            environment: environment
+        )
+    }
+
     nonisolated static func usesRenderOnlySubtitleDragPreview(environment: [String: String]) -> Bool {
         boolValue(
             name: "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW",
@@ -117,6 +165,17 @@ nonisolated enum TimelineRenderPerformanceTuning {
 
     nonisolated static func usesSwiftUISegmentChromeOverlay(for backend: TimelineRenderBackend) -> Bool {
         backend == .swiftui
+    }
+
+    nonisolated static func usesSwiftUISegmentPlayheadTailOverlay(for backend: TimelineRenderBackend) -> Bool {
+        backend == .swiftui
+    }
+
+    nonisolated static func usesSwiftUIBoundaryHandleHitTargets(
+        for backend: TimelineRenderBackend,
+        usesUIKitInputOverlay: Bool
+    ) -> Bool {
+        backend == .swiftui || !usesUIKitInputOverlay
     }
 
     nonisolated static func swiftUIOverlayNodeEstimate(

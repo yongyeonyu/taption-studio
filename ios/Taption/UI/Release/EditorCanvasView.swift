@@ -78,6 +78,7 @@ struct EditorCanvasView: View {
     let isPlaying: Bool
     let isSelectedSubtitleLoopPlaybackActive: Bool
     let activeSubtitleText: String
+    let activeSubtitleSegment: SubtitleSegment?
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void

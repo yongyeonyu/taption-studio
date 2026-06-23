@@ -331,21 +331,12 @@ extension EditorCanvasView {
         behavior: SubtitleBoundaryDragBehavior
     ) {
         let previousFocusFrame = timelineNavigationFocusFrame
-        let hadTimelineTextEditingOrFocus =
-            editingTimelineSubtitleID != nil
-            || isTimelineSubtitleTextFocused
-            || textInputNavigationController.hasActiveTextInputRegistration(
-                mode: .timeline,
-                segmentID: segmentID
-            )
-            || textInputNavigationController.hasAnyActiveTextInputRegistration
-        if hadTimelineTextEditingOrFocus {
-            textInputNavigationController.beginBoundaryDragKeyboardPreservation(
-                segmentID: segmentID,
-                edge: edge.rawValue,
-                behavior: behavior.rawValue
-            )
-        }
+        let boundaryPreservationStartedOrActive = beginSubtitleBoundaryKeyboardPreservationIfNeeded(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            phase: "drag_began"
+        )
         timelineNavigationFocusFrame = nil
         subtitleEditorScrollFollowSource = .none
         logEditorInteractionTrace(
@@ -358,10 +349,10 @@ extension EditorCanvasView {
                 "behavior": .string(behavior.rawValue),
                 "previous_navigation_focus_frame": .int(previousFocusFrame ?? -1),
                 "current_frame": .int(videoState.currentFrame),
-                "boundary_preservation_started_before_navigation": .bool(hadTimelineTextEditingOrFocus),
-                "skipped_transient_release_for_boundary_drag": .bool(hadTimelineTextEditingOrFocus),
-                "had_timeline_text_editing_or_focus": .bool(hadTimelineTextEditingOrFocus),
-                "started_boundary_keyboard_preservation": .bool(hadTimelineTextEditingOrFocus),
+                "boundary_preservation_started_before_navigation": .bool(boundaryPreservationStartedOrActive),
+                "skipped_transient_release_for_boundary_drag": .bool(boundaryPreservationStartedOrActive),
+                "had_timeline_text_editing_or_focus": .bool(boundaryPreservationStartedOrActive),
+                "started_boundary_keyboard_preservation": .bool(boundaryPreservationStartedOrActive),
                 "boundary_drag_keyboard_preservation_active": .bool(
                     textInputNavigationController.isBoundaryDragKeyboardPreservationActive
                 ),
@@ -370,7 +361,7 @@ extension EditorCanvasView {
                 ),
                 "active_handle_edge": .string(edge.rawValue),
                 "keyboard_preservation_reason": .string(
-                    hadTimelineTextEditingOrFocus ? "boundary_drag_active" : ""
+                    boundaryPreservationStartedOrActive ? "boundary_drag_active" : ""
                 ),
                 "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
                 "blocking_focus_acquisition_for_keyboard_hide": .bool(
@@ -380,6 +371,69 @@ extension EditorCanvasView {
             flush: true
         )
         onBeginSubtitleBoundaryDrag(segmentID, edge, behavior)
+    }
+
+    func beginSubtitleBoundaryKeyboardPreservationFromTimeline(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior
+    ) {
+        _ = beginSubtitleBoundaryKeyboardPreservationIfNeeded(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            phase: "touch_began"
+        )
+    }
+
+    @discardableResult
+    func beginSubtitleBoundaryKeyboardPreservationIfNeeded(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        phase: String
+    ) -> Bool {
+        let alreadyPreservingSameBoundary =
+            textInputNavigationController.boundaryDragKeyboardPreservationSegmentID == segmentID
+            && textInputNavigationController.boundaryDragKeyboardPreservationEdge == edge.rawValue
+            && textInputNavigationController.boundaryDragKeyboardPreservationBehavior == behavior.rawValue
+        let hadTimelineTextEditingOrFocus =
+            editingTimelineSubtitleID != nil
+            || isTimelineSubtitleTextFocused
+            || textInputNavigationController.hasActiveTextInputRegistration(
+                mode: .timeline,
+                segmentID: segmentID
+            )
+            || textInputNavigationController.hasAnyActiveTextInputRegistration
+            || alreadyPreservingSameBoundary
+        guard hadTimelineTextEditingOrFocus else {
+            return false
+        }
+        if !alreadyPreservingSameBoundary {
+            textInputNavigationController.beginBoundaryDragKeyboardPreservation(
+                segmentID: segmentID,
+                edge: edge.rawValue,
+                behavior: behavior.rawValue
+            )
+        }
+        logEditorInteractionTrace(
+            action: "subtitle_boundary_drag",
+            phase: "keyboard_preservation_\(phase)",
+            source: "timeline_boundary_drag",
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "edge": .string(edge.rawValue),
+                "behavior": .string(behavior.rawValue),
+                "had_timeline_text_editing_or_focus": .bool(hadTimelineTextEditingOrFocus),
+                "already_preserving_same_boundary": .bool(alreadyPreservingSameBoundary),
+                "boundary_drag_keyboard_preservation_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive)
+            ],
+            flush: true
+        )
+        return true
     }
 
     func finishSubtitleBoundaryDragFromTimeline(

@@ -11,6 +11,7 @@ struct PlaybackSubtitleRangeIndex: Equatable, Sendable {
 
     let entries: [Entry]
     let isOrderedNonOverlapping: Bool
+    private let entryIDs: Set<UUID>
 
     init(subtitles: [SubtitleSegment], fps: Double) {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
@@ -38,6 +39,7 @@ struct PlaybackSubtitleRangeIndex: Equatable, Sendable {
 
         entries = resolvedEntries
         isOrderedNonOverlapping = orderedNonOverlapping
+        entryIDs = Set(resolvedEntries.map(\.id))
     }
 
     func activeSubtitleID(
@@ -88,6 +90,13 @@ struct PlaybackSubtitleRangeIndex: Equatable, Sendable {
         }
         return candidate
     }
+
+    func contains(id: UUID, fallbackSubtitles: [SubtitleSegment]) -> Bool {
+        guard isOrderedNonOverlapping else {
+            return fallbackSubtitles.contains(where: { $0.id == id })
+        }
+        return entryIDs.contains(id)
+    }
 }
 
 enum PlaybackSubtitleSync {
@@ -114,6 +123,27 @@ enum PlaybackSubtitleSync {
         guard !isPlaying,
               let selectedSubtitleID,
               subtitles.contains(where: { $0.id == selectedSubtitleID }) else {
+            return playbackID
+        }
+        return selectedSubtitleID
+    }
+
+    static func resolvedActiveSubtitleID(
+        rangeIndex: PlaybackSubtitleRangeIndex,
+        fallbackSubtitles: [SubtitleSegment],
+        currentFrame: Int,
+        fps: Double,
+        selectedSubtitleID: UUID?,
+        isPlaying: Bool
+    ) -> UUID? {
+        let playbackID = rangeIndex.activeSubtitleID(
+            currentFrame: currentFrame,
+            fallbackSubtitles: fallbackSubtitles,
+            fps: fps
+        )
+        guard !isPlaying,
+              let selectedSubtitleID,
+              rangeIndex.contains(id: selectedSubtitleID, fallbackSubtitles: fallbackSubtitles) else {
             return playbackID
         }
         return selectedSubtitleID

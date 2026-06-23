@@ -354,6 +354,7 @@ extension EditorCanvasView {
                 suppressRowTextFocus: suppressSubtitleEditorRowTextFocus,
                 allowsActiveAutoScroll: subtitleListAllowsActiveAutoScroll,
                 scrollFollowSource: subtitleEditorScrollFollowSource,
+                isPlaying: isPlaying,
                 keyboardNavigationController: textInputNavigationController,
                 editorLayoutForScrollbarResize: padLandscapeLayout,
                 onEditorLayoutResizePreferenceChanged: { preference in
@@ -378,9 +379,7 @@ extension EditorCanvasView {
                 isPlaying: isPlaying,
                 activeSubtitleText: activeSubtitleText,
                 subtitleStyleSettings: effectiveSubtitleStyleSettings,
-                activeSubtitleSegment: activeSubtitleID.flatMap { id in
-                    editorSubtitles.first(where: { $0.id == id })
-                },
+                activeSubtitleSegment: activeSubtitleSegment,
                 isPremiumActive: isPremiumActive,
                 shouldInterceptEditingDismiss: false,
                 onDismissEditingTouch: {
@@ -566,6 +565,7 @@ extension EditorCanvasView {
                     onConfirmSubtitleSelectionOverwrite: confirmSubtitleSelectionOverwrite,
                     onConfirmDeleteSubtitleSelection: confirmDeleteSubtitleSelection,
                     onRequestSubtitleSelectionActionFromDrag: requestSubtitleSelectionAction,
+                    onBeginSubtitleBoundaryKeyboardPreservation: beginSubtitleBoundaryKeyboardPreservationFromTimeline,
                     onBeginSubtitleBoundaryDrag: beginSubtitleBoundaryDragFromTimeline,
                     onFinishSubtitleBoundaryDrag: finishSubtitleBoundaryDragFromTimeline,
                     onCancelSubtitleBoundaryDrag: cancelSubtitleBoundaryDragFromTimeline,

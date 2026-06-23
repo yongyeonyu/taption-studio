@@ -108,7 +108,10 @@ struct SubtitleSegmentsPanelView: View {
                             followsPlaybackCentered: context.followsPlaybackCentered,
                             showsPlayheadIndicator: !context.keepsTouchWidgetVisibleDuringEditing,
                             prefersHighPriorityScrubGesture: !context.isTimelineTextEditingOrPreservingKeyboard,
+                            preservesKeyboardDuringScrub: context.isTimelineTextEditingOrPreservingKeyboard,
                             onUserNavigationStarted: callbacks.onUserNavigationStarted,
+                            onKeyboardNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
+                            onKeyboardNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                             onScrubFrame: callbacks.onScrubToFrame
                         )
                         .frame(height: metrics.globalCanvasHeight)

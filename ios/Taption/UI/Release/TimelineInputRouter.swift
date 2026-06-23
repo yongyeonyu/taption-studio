@@ -67,6 +67,10 @@ struct TimelineInputRouter {
             coordinateSpace: coordinateSpace,
             layout: packet.layout
         )
+        if let boundaryTarget = boundaryHandleTarget(at: point, coordinateSpace: coordinateSpace) {
+            return .boundaryHandle(boundaryTarget.segmentID, boundaryTarget.edge)
+        }
+
         if abs(viewportPoint.x - packet.playhead.viewportX) <= playheadTolerance {
             return .playhead
         }
@@ -93,6 +97,39 @@ struct TimelineInputRouter {
             return .globalCanvas
         }
         return .none
+    }
+
+    func boundaryHandleTarget(
+        at point: CGPoint,
+        coordinateSpace: CoordinateSpace = .viewport
+    ) -> TimelineBoundaryHandleInputTarget? {
+        let contentPoint = Self.contentPoint(
+            from: point,
+            coordinateSpace: coordinateSpace,
+            layout: packet.layout
+        )
+        let matchingTargets = packet.boundaryInputTargets.enumerated().filter { _, target in
+            target.rect.contains(contentPoint)
+        }
+        return matchingTargets.min { lhs, rhs in
+            let lhsCenter = CGPoint(x: lhs.element.rect.midX, y: lhs.element.rect.midY)
+            let rhsCenter = CGPoint(x: rhs.element.rect.midX, y: rhs.element.rect.midY)
+            let lhsDistance = Self.squaredDistance(from: contentPoint, to: lhsCenter)
+            let rhsDistance = Self.squaredDistance(from: contentPoint, to: rhsCenter)
+            if abs(lhsDistance - rhsDistance) > 1 {
+                return lhsDistance < rhsDistance
+            }
+            if lhs.element.kind != rhs.element.kind {
+                return lhs.element.kind == .diamond
+            }
+            return lhs.offset > rhs.offset
+        }?.element
+    }
+
+    private static func squaredDistance(from point: CGPoint, to target: CGPoint) -> CGFloat {
+        let dx = point.x - target.x
+        let dy = point.y - target.y
+        return dx * dx + dy * dy
     }
 
     static func viewportPoint(
@@ -148,14 +185,16 @@ struct TimelineInputRouter {
 
     static func overlayCaptureDecision(
         for target: TimelineInputHitTarget,
-        interactionMode: TimelineInteractionMode
+        interactionMode: TimelineInteractionMode,
+        hasBoundaryInputTarget: Bool = true
     ) -> TimelineInputOverlayCaptureDecision {
         switch (target, interactionMode) {
         case (.playhead, _):
             return .capture
-        case (.boundaryHandle, _),
-             (.globalCanvas, _):
-            return .passThrough
+        case (.boundaryHandle, _):
+            return hasBoundaryInputTarget ? .capture : .passThrough
+        case (.globalCanvas, _):
+            return .capture
         case (.segment, .normal),
              (.segment, .subtitleEditing),
              (.none, _):

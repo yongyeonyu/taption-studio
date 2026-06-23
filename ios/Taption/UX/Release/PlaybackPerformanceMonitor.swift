@@ -53,6 +53,15 @@ struct PlaybackPerformanceEvent: Equatable, Sendable {
     }
 }
 
+enum PlaybackPerformanceSamplingPolicy {
+    static func shouldSampleInterval(
+        isPlaying: Bool,
+        activeSubtitleChanged: Bool
+    ) -> Bool {
+        isPlaying && !activeSubtitleChanged
+    }
+}
+
 enum PlaybackTimelineStatePublishPolicy {
     static func shouldPublish(
         current: VideoPresentationState,

@@ -86,8 +86,99 @@ struct ContentViewModelSubtitleDragPreviewTests {
         #expect(viewModel.subtitles != original)
     }
 
-    private func makeViewModel(subtitles: [SubtitleSegment]) -> ContentViewModel {
-        let viewModel = ContentViewModel(previewMode: true)
+    @Test func deleteSubtitleRowClearsRenderOnlyPreviewBeforeMutatingSource() {
+        let firstID = UUID(uuidString: "77777777-7777-7777-7777-777777777777")!
+        let secondID = UUID(uuidString: "88888888-8888-8888-8888-888888888888")!
+        let viewModel = makeViewModel(
+            subtitles: [
+                segment(id: firstID, index: 0, startFrame: 0, endFrame: 30),
+                segment(id: secondID, index: 1, startFrame: 30, endFrame: 60)
+            ],
+            previewMode: false
+        )
+        seedRenderOnlyPreview(on: viewModel, primaryID: firstID)
+
+        viewModel.deleteSubtitleRow(for: secondID)
+
+        #expect(viewModel.subtitleDragPreviewSubtitles == nil)
+        #expect(!viewModel.timelineSubtitles.contains { $0.text == "Preview Only" })
+        #expect(viewModel.subtitles.map(\.id) == [firstID])
+    }
+
+    @Test func deleteSubtitleSelectionClearsRenderOnlyPreviewBeforeMutatingSource() {
+        let firstID = UUID(uuidString: "99999999-9999-9999-9999-999999999999")!
+        let secondID = UUID(uuidString: "AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA")!
+        let viewModel = makeViewModel(
+            subtitles: [
+                segment(id: firstID, index: 0, startFrame: 0, endFrame: 30),
+                segment(id: secondID, index: 1, startFrame: 30, endFrame: 60)
+            ],
+            previewMode: false
+        )
+        let selection = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: secondID,
+            selectedSegmentIDs: [secondID],
+            targetSegmentID: nil,
+            direction: nil,
+            startFrame: 30,
+            endFrame: 60
+        )
+        seedRenderOnlyPreview(on: viewModel, primaryID: firstID)
+
+        viewModel.deleteSubtitleSelection(selection)
+
+        #expect(viewModel.subtitleDragPreviewSubtitles == nil)
+        #expect(!viewModel.timelineSubtitles.contains { $0.text == "Preview Only" })
+        #expect(viewModel.subtitles.map(\.id) == [firstID])
+    }
+
+    @Test func undoRedoClearRenderOnlyPreviewBeforeRestoringSource() {
+        let firstID = UUID(uuidString: "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB")!
+        let secondID = UUID(uuidString: "CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC")!
+        let viewModel = makeViewModel(
+            subtitles: [
+                segment(id: firstID, index: 0, startFrame: 0, endFrame: 30),
+                segment(id: secondID, index: 1, startFrame: 30, endFrame: 60)
+            ],
+            previewMode: false
+        )
+        viewModel.updateSubtitleText(for: firstID, to: "Edited source")
+        seedRenderOnlyPreview(on: viewModel, primaryID: firstID)
+
+        #expect(viewModel.undoSubtitleEdit())
+        #expect(viewModel.subtitleDragPreviewSubtitles == nil)
+        #expect(!viewModel.timelineSubtitles.contains { $0.text == "Preview Only" })
+        #expect(viewModel.subtitles.first(where: { $0.id == firstID })?.text == "S0")
+
+        seedRenderOnlyPreview(on: viewModel, primaryID: firstID)
+
+        #expect(viewModel.redoSubtitleEdit())
+        #expect(viewModel.subtitleDragPreviewSubtitles == nil)
+        #expect(!viewModel.timelineSubtitles.contains { $0.text == "Preview Only" })
+        #expect(viewModel.subtitles.first(where: { $0.id == firstID })?.text == "Edited source")
+    }
+
+    @Test func srtExportAndAutosaveDocumentIgnoreRenderOnlyPreviewRows() {
+        let firstID = UUID(uuidString: "DDDDDDDD-DDDD-DDDD-DDDD-DDDDDDDDDDDD")!
+        let secondID = UUID(uuidString: "EEEEEEEE-EEEE-EEEE-EEEE-EEEEEEEEEEEE")!
+        let viewModel = makeViewModel(
+            subtitles: [
+                segment(id: firstID, index: 0, startFrame: 0, endFrame: 30),
+                segment(id: secondID, index: 1, startFrame: 30, endFrame: 60)
+            ],
+            previewMode: false
+        )
+        seedRenderOnlyPreview(on: viewModel, primaryID: firstID)
+
+        #expect(viewModel.timelineSubtitles.contains { $0.text == "Preview Only" })
+        let content = viewModel.srtExportDocument.content
+
+        #expect(content.contains("S0"))
+        #expect(!content.contains("Preview Only"))
+    }
+
+    private func makeViewModel(subtitles: [SubtitleSegment], previewMode: Bool = true) -> ContentViewModel {
+        let viewModel = ContentViewModel(previewMode: previewMode)
         viewModel.videoState = VideoPresentationState(
             currentTime: 0,
             duration: 4,
@@ -99,6 +190,25 @@ struct ContentViewModelSubtitleDragPreviewTests {
         )
         viewModel.subtitles = subtitles
         return viewModel
+    }
+
+    private func seedRenderOnlyPreview(on viewModel: ContentViewModel, primaryID: UUID) {
+        let previewRows = viewModel.subtitles.map { segment in
+            segment.id == primaryID
+                ? segment.updatingText("Preview Only")
+                : segment
+        }
+        viewModel.applySubtitleDragRenderOnlyPreview(
+            previewRows,
+            event: "test_render_only_preview_seeded",
+            primaryID: primaryID,
+            selectedIDs: [primaryID],
+            edge: nil,
+            behavior: nil,
+            targetFrame: 0,
+            sourceCount: viewModel.subtitles.count
+        )
+        #expect(viewModel.subtitleDragPreviewSubtitles != nil)
     }
 
     private func segment(

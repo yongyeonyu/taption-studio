@@ -37,6 +37,11 @@ struct TimelineRenderDiagnosticsView: UIViewRepresentable {
                 fields: [
                     "render_backend": .string(packet.backend.rawValue),
                     "display_hz": .int(packet.metrics.displayHz),
+                    "playback_render_fps_cap": .int(TimelineRenderPerformanceTuning.playbackRenderFPSCap),
+                    "uikit_input_overlay_enabled": .bool(TimelineRenderPerformanceTuning.usesUIKitTimelineInputOverlay),
+                    "on_demand_handles_enabled": .bool(TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting),
+                    "on_demand_chrome_overlays_enabled": .bool(TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays),
+                    "render_only_drag_preview_enabled": .bool(TimelineRenderPerformanceTuning.usesRenderOnlySubtitleDragPreview),
                     "visible_segment_count": .int(packet.metrics.visibleSegmentCount),
                     "swiftui_node_count_estimate": .int(packet.metrics.swiftUIOverlayNodeEstimate),
                     "current_frame": .int(packet.currentFrame),

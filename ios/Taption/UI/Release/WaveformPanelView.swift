@@ -51,7 +51,8 @@ struct WaveformPanelView: View {
                         onScrubFrame: onScrubToFrame,
                         onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
                         onPlayheadLongPress: onRequestFrameJump,
-                        activeSubtitleText: activeSubtitleText
+                        activeSubtitleText: activeSubtitleText,
+                        emitsPlaybackHitchDiagnostics: false
                     ) { layout, size in
                         let rulerHeight = TimelineWaveformPlayheadMetrics.scaledRulerHeight(verticalScale: verticalScale)
                         let rulerDividerHeight = TimelineWaveformPlayheadMetrics.rulerDividerHeight
@@ -125,6 +126,7 @@ struct WaveformPanelView: View {
                 identifier: "panel.timeline"
             )
         }
+        .accessibilityIdentifier("panel.waveform")
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(editorInterfaceSettings.palette.panelBackground)

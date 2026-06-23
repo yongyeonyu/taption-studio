@@ -123,6 +123,7 @@ extension EditorCanvasView {
             onConfirmSubtitleSelectionOverwrite: confirmSubtitleSelectionOverwrite,
             onConfirmDeleteSubtitleSelection: confirmDeleteSubtitleSelection,
             onRequestSubtitleSelectionActionFromDrag: requestSubtitleSelectionAction,
+            onBeginSubtitleBoundaryKeyboardPreservation: beginSubtitleBoundaryKeyboardPreservationFromTimeline,
             onBeginSubtitleBoundaryDrag: beginSubtitleBoundaryDragFromTimeline,
             onFinishSubtitleBoundaryDrag: finishSubtitleBoundaryDragFromTimeline,
             onCancelSubtitleBoundaryDrag: cancelSubtitleBoundaryDragFromTimeline,

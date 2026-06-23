@@ -132,6 +132,27 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
+    @Test func playbackSelectionFollowDisablesAnimationWithoutDisablingFollow() {
+        #expect(
+            !SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
+                source: .editorSelection,
+                isPlaying: true
+            )
+        )
+        #expect(
+            !SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
+                source: .historyEdit,
+                isPlaying: true
+            )
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
+                source: .editorSelection,
+                isPlaying: false
+            )
+        )
+    }
+
     @Test func playheadNavigationSelectionDoesNotSuppressTextTransfer() {
         #expect(
             !SubtitleEditorScrollFollowPolicy.shouldSuppressTextTransferForTimelineSelection(

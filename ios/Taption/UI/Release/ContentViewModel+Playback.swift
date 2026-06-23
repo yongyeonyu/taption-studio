@@ -280,7 +280,10 @@ extension ContentViewModel {
                 targetFrame: previewFrame
             )
             let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: previewState.currentFrame)
-            samplePlaybackPerformanceIfNeeded(for: previewState)
+            samplePlaybackPerformanceIfNeeded(
+                for: previewState,
+                activeSubtitleChanged: activeSubtitleChanged
+            )
             guard PlaybackTimelineStatePublishPolicy.shouldPublish(
                 current: videoState,
                 next: previewState,
@@ -299,7 +302,10 @@ extension ContentViewModel {
                 currentTime: adjustedLoopTime
             )
             let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: loopState.currentFrame)
-            samplePlaybackPerformanceIfNeeded(for: loopState)
+            samplePlaybackPerformanceIfNeeded(
+                for: loopState,
+                activeSubtitleChanged: activeSubtitleChanged
+            )
             guard PlaybackTimelineStatePublishPolicy.shouldPublish(
                 current: videoState,
                 next: loopState,
@@ -318,7 +324,10 @@ extension ContentViewModel {
             preservingScrubPreviewFrame: activeTimelineScrubPreviewFrame
         )
         let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: nextState.currentFrame)
-        samplePlaybackPerformanceIfNeeded(for: nextState)
+        samplePlaybackPerformanceIfNeeded(
+            for: nextState,
+            activeSubtitleChanged: activeSubtitleChanged
+        )
         guard PlaybackTimelineStatePublishPolicy.shouldPublish(
             current: videoState,
             next: nextState,
@@ -332,7 +341,12 @@ extension ContentViewModel {
 
     @discardableResult
     func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
+        let capturesSyncDiagnostics = TimelineRenderPerformanceTuning.usesTimelinePlaybackHitchDiagnostics
+        let syncStartUptime = capturesSyncDiagnostics ? ProcessInfo.processInfo.systemUptime : 0
         let timelineState = timelineDerivedState()
+        let timelineStateElapsedMilliseconds = capturesSyncDiagnostics
+            ? max(0, (ProcessInfo.processInfo.systemUptime - syncStartUptime) * 1000)
+            : 0
         let syncSignature = PlaybackActiveSubtitleSyncSignature(
             currentFrame: currentFrame,
             timelineRenderFingerprint: timelineState.timelineRenderFingerprint,
@@ -346,12 +360,18 @@ extension ContentViewModel {
         let selectionRows = timelineState.timelineSubtitles
         let rangeIndex = timelineState.playbackSubtitleRangeIndex
         let indexedEntry = rangeIndex.activeEntry(currentFrame: currentFrame)
-        let nextID = rangeIndex.activeSubtitleID(
-            currentFrame: currentFrame,
-            fallbackSubtitles: selectionRows,
-            fps: videoState.fps
-        )
+        let nextID: UUID?
+        if rangeIndex.isOrderedNonOverlapping {
+            nextID = indexedEntry?.id
+        } else {
+            nextID = rangeIndex.activeSubtitleID(
+                currentFrame: currentFrame,
+                fallbackSubtitles: selectionRows,
+                fps: videoState.fps
+            )
+        }
         let selectionID = selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
+        let selectionChanged = selectedSubtitleID != selectionID
         if selectedSubtitleID != selectionID {
             selectedSubtitleID = selectionID
         }
@@ -364,10 +384,16 @@ extension ContentViewModel {
             return false
         }
         lastPlaybackActiveSubtitleID = nextID
+        guard capturesSyncDiagnostics else {
+            return true
+        }
         var fields: [String: AutomationLogValue] = [
             "current_frame": .int(currentFrame),
             "status": .string(nextID == nil ? "none" : "ok")
         ]
+        fields["selection_changed"] = .bool(selectionChanged)
+        fields["used_indexed_entry"] = .bool(indexedEntry != nil && rangeIndex.isOrderedNonOverlapping)
+        fields["timeline_state_elapsed_ms"] = .double(Self.roundSyncDiagnosticMilliseconds(timelineStateElapsedMilliseconds))
         if let nextID,
            let indexedEntry,
            indexedEntry.id == nextID,
@@ -384,8 +410,17 @@ extension ContentViewModel {
             fields["start_frame"] = .int(FrameClockSync.frame(for: segment.start, fps: videoState.fps, mode: .floor))
             fields["end_frame"] = .int(FrameClockSync.frame(for: segment.end, fps: videoState.fps, mode: .ceil))
         }
+        let syncElapsedMilliseconds = max(
+            0,
+            (ProcessInfo.processInfo.systemUptime - syncStartUptime) * 1000
+        )
+        fields["sync_elapsed_ms"] = .double(Self.roundSyncDiagnosticMilliseconds(syncElapsedMilliseconds))
         logAutomation("playback_active_subtitle_synced", fields: fields)
         return true
+    }
+
+    private static func roundSyncDiagnosticMilliseconds(_ value: Double) -> Double {
+        (value * 100).rounded() / 100
     }
 
     func armPlaybackSelectionOverride(
@@ -563,8 +598,16 @@ extension ContentViewModel {
         logAutomation("selected_subtitle_loop_toggled", fields: fields)
     }
 
-    func samplePlaybackPerformanceIfNeeded(for state: VideoPresentationState) {
-        guard isPlaying else { return }
+    func samplePlaybackPerformanceIfNeeded(
+        for state: VideoPresentationState,
+        activeSubtitleChanged: Bool = false
+    ) {
+        guard PlaybackPerformanceSamplingPolicy.shouldSampleInterval(
+            isPlaying: isPlaying,
+            activeSubtitleChanged: activeSubtitleChanged
+        ) else {
+            return
+        }
         let event = playbackPerformanceMonitor.sampleIfNeeded(
             now: ProcessInfo.processInfo.systemUptime,
             context: playbackPerformanceContext(for: state),

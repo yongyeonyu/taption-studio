@@ -28,6 +28,7 @@ struct SubtitleEditorPanelView: View {
     let suppressRowTextFocus: Bool
     let allowsActiveAutoScroll: Bool
     let scrollFollowSource: SubtitleEditorScrollFollowSource
+    let isPlaying: Bool
     let keyboardNavigationController: EditorTextInputNavigationController
     let editorLayoutForScrollbarResize: EditorPadLandscapeLayout?
     let onEditorLayoutResizePreferenceChanged: (EditorWidgetLayoutPreference) -> Void
@@ -141,7 +142,9 @@ struct SubtitleEditorPanelView: View {
                                             scrollTo(
                                                 id: targetID,
                                                 animated: SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
-                                                    source: scrollFollowSource
+                                                    source: scrollFollowSource,
+                                                    isPlaying: isPlaying
+                                                        && TimelineRenderPerformanceTuning.disablesSubtitleEditorPlaybackScrollAnimation
                                                 ),
                                                 source: scrollFollowSource,
                                                 proxy: proxy

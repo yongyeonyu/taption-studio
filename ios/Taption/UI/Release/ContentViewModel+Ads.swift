@@ -11,6 +11,9 @@ extension ContentViewModel {
         }
 
         var launchEnvironment = environment
+        if launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] != nil {
+            return launchEnvironment
+        }
         launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "1"
         return launchEnvironment
     }
