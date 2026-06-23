@@ -7,6 +7,13 @@
 
 ---
 
+## 🔍 46. UIKit Timeline Input Overlay Pass-Through Policy 리뷰 (2026-06-23)
+- **내용**: `TimelineInputOverlayView`가 `zIndex(80)`으로 타임라인 최상단을 점유하고 있는 상황에서 UIKit 터치 캡처로 인해 발생할 수 있는 SwiftUI 텍스트 필드 포커스 락, 핀치 줌 및 뷰포트 스크롤 먹통, 에디터 해제 탭 오동작 등의 핵심 UI/UX 회귀 위험 요소를 규명하고 타겟별 조건부 패스스루(Pass-Through) 정책을 잼민이 `유진` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 플레이헤드(.playhead) 및 바운더리 핸들(.boundaryHandle)은 제스처 감도 확보를 위해 UIKit Overlay가 항상 독점 캡처하도록 권장했습니다. (2) 자막 세그먼트(.segment)는 터치 즉시 캡처하지 않고, 탭에 의한 텍스트/커서 편집 진입을 허용한 후 가로 드래그 임계치 초과 시 조건부 캡처로 전환하는 Seam이 필요함을 식별했습니다. (3) 배경 및 빈 공간(.globalCanvas, .none)은 무조건 터치를 통과(`return nil`)시켜 SwiftUI 뷰포트 제스처와 에디터 dismissal 탭이 정상 작동하도록 매트릭스를 수립했습니다.
+  - **덱스 판정**: 수정 채택. 실제 commit ownership이 아직 SwiftUI에 남아 있으므로 이번 패치는 segment/globalCanvas/none을 pass-through로 두고, playhead/boundaryHandle만 overlay capture 후보로 제한했습니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_timeline_input_overlay_passthrough_policy_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_timeline_input_overlay_passthrough_policy_20260623.md)
+
 ## 🔍 38. Optimize Phase 7/8 증거 게이트 및 False Confidence 리뷰 (2026-06-23)
 - **내용**: `optimize.md` 실행 중 남은 Phase 7/8 항목을 코드 단위로 닫을 수 있는 항목과 11/13인치 시뮬레이터 또는 실기기 로그가 없으면 완료 처리하면 안 되는 항목으로 분리하기 위해 잼민이 `서린` 관점으로 검토했습니다.
 - **조치 결과**:

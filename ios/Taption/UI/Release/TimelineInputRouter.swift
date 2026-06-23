@@ -37,6 +37,11 @@ nonisolated enum TimelineInputHitTarget: Equatable {
     case globalCanvas
 }
 
+nonisolated enum TimelineInputOverlayCaptureDecision: Equatable {
+    case capture
+    case passThrough
+}
+
 struct TimelineInputRouter {
     struct OnDemandPrimitiveSegmentIDs: Equatable {
         let boundaryControlSegmentIDs: Set<UUID>
@@ -138,6 +143,23 @@ struct TimelineInputRouter {
                 "\(prefix)_segment_id": .string(id.uuidString),
                 "\(prefix)_edge": .string(edge.rawValue)
             ]
+        }
+    }
+
+    static func overlayCaptureDecision(
+        for target: TimelineInputHitTarget,
+        interactionMode: TimelineInteractionMode
+    ) -> TimelineInputOverlayCaptureDecision {
+        switch (target, interactionMode) {
+        case (.playhead, _),
+             (.boundaryHandle, _):
+            return .capture
+        case (.globalCanvas, _):
+            return .passThrough
+        case (.segment, .normal),
+             (.segment, .subtitleEditing),
+             (.none, _):
+            return .passThrough
         }
     }
 

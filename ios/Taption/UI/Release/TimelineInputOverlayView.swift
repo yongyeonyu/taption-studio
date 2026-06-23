@@ -110,6 +110,16 @@ final class TimelineInputOverlayUIView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard let packet else { return false }
+        let router = TimelineInputRouter(packet: packet)
+        let target = router.hitTest(point, coordinateSpace: inputCoordinateSpace)
+        return TimelineInputRouter.overlayCaptureDecision(
+            for: target,
+            interactionMode: packet.interactionMode
+        ) == .capture
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         activeTouchStartedAt = CACurrentMediaTime()
         logTouchPhase(.began, touches: touches, event: event, commitUsesActualLocation: false)
@@ -161,6 +171,10 @@ final class TimelineInputOverlayUIView: UIView {
         let sample = TimelineInputRouter.sample(from: touch, event: event, in: self)
         let router = TimelineInputRouter(packet: packet)
         let target = router.hitTest(sample.location, coordinateSpace: inputCoordinateSpace)
+        let captureDecision = TimelineInputRouter.overlayCaptureDecision(
+            for: target,
+            interactionMode: packet.interactionMode
+        )
         let coalescedPreviewLocation = sample.previewLocations.last ?? sample.location
         let predictedPreviewLocation = sample.predictedPreviewLocations.last
         let previewTarget = router.hitTest(coalescedPreviewLocation, coordinateSpace: inputCoordinateSpace)
@@ -195,6 +209,7 @@ final class TimelineInputOverlayUIView: UIView {
             "commit_location_source": .string(commitUsesActualLocation ? "actual" : "none"),
             "commit_location_x": .double(Double(sample.commitLocation.x)),
             "commit_location_y": .double(Double(sample.commitLocation.y)),
+            "capture_decision": .string(captureDecision == .capture ? "capture" : "pass_through"),
             "render_backend": .string(packet.backend.rawValue),
             "display_hz": .int(packet.metrics.displayHz)
         ]

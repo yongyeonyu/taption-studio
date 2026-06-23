@@ -616,6 +616,47 @@ struct TimelineRenderPacketTests {
         #expect(router.hitTest(CGPoint(x: 60, y: 20), boundaryTolerance: 4, playheadTolerance: 0) == .segment(segment.id))
     }
 
+    @Test func inputOverlayCapturePolicyPassesSegmentBodyThroughToExistingUI() {
+        let segmentID = UUID()
+
+        #expect(
+            TimelineInputRouter.overlayCaptureDecision(
+                for: .segment(segmentID),
+                interactionMode: .normal
+            ) == .passThrough
+        )
+        #expect(
+            TimelineInputRouter.overlayCaptureDecision(
+                for: .segment(segmentID),
+                interactionMode: .subtitleEditing
+            ) == .passThrough
+        )
+        #expect(
+            TimelineInputRouter.overlayCaptureDecision(
+                for: .boundaryHandle(segmentID, .start),
+                interactionMode: .subtitleEditing
+            ) == .capture
+        )
+        #expect(
+            TimelineInputRouter.overlayCaptureDecision(
+                for: .playhead,
+                interactionMode: .normal
+            ) == .capture
+        )
+        #expect(
+            TimelineInputRouter.overlayCaptureDecision(
+                for: .globalCanvas,
+                interactionMode: .normal
+            ) == .passThrough
+        )
+        #expect(
+            TimelineInputRouter.overlayCaptureDecision(
+                for: .none,
+                interactionMode: .normal
+            ) == .passThrough
+        )
+    }
+
     @Test func inputSampleKeepsPredictedTouchesOutOfCommitLocation() {
         let sample = TimelineInputSample(
             kind: .pencil,

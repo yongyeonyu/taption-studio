@@ -733,6 +733,12 @@ hardware.
      not trap keyboard focus or block text cursor placement.
    - Keep `AISS_TIMELINE_UIKIT_INPUT_OVERLAY` as a rollback flag until parity is
      proven in normal and edit mode.
+   - First input-overlay patch proof: `TimelineInputOverlayUIView.point(inside:)`
+     now uses `TimelineInputRouter.overlayCaptureDecision` so segment body
+     and global-canvas/empty-area touches pass through to the existing
+     SwiftUI/text-input/viewport path while playhead and boundary handles remain
+     overlay capture candidates. Focused proof:
+     `TimelineRenderPacketTests/inputOverlayCapturePolicyPassesSegmentBodyThroughToExistingUI`.
 
 5. **Keep Preview And Commit Fully Split**
    - During drag, update only render-preview state and `TimelineRenderPacket`
