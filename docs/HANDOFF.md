@@ -14,8 +14,8 @@ session can restart safely without rediscovering the repo structure.
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.15 (64)`
-- latest release commit: `9607100f Prepare build 64 boundary input recovery`
+- current release checkpoint: `01.00.15 (65)`
+- latest release commit: `00882a31 Prepare build 65 boundary drag and keyboard recovery`
 - latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`
@@ -28,16 +28,16 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-24:
 
-- `01.00.15 (64)` is the current subtitle boundary/input-overlay recovery
-  checkpoint on top of the playback metric and playhead invariant line.
-- TestFlight build `64` succeeded with `BUILD-STATUS: VALID`,
+- `01.00.15 (65)` is the current boundary-crossing and keyboard-hide recovery
+  checkpoint on top of the subtitle boundary/input-overlay recovery line.
+- TestFlight build `65` succeeded with `BUILD-STATUS: VALID`,
   `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `59f08c8a-8654-454c-a8df-8b6e38f8d2b2`. The previous accepted TestFlight
-  build was `63`, delivery UUID `448f0ca2-fd8a-44f1-8da9-c9f48d605ee9`.
+  `94ddd2dd-519d-4c81-b926-895690a9c2e3`. The previous accepted TestFlight
+  build was `64`, delivery UUID `59f08c8a-8654-454c-a8df-8b6e38f8d2b2`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
-  `48` / `01.00.13`, but active release truth is now `01.00.15 (64)`;
-  previous accepted build is `01.00.15 (63)`.
-- Build `64` has 11-inch/13-inch focused simulator proof and TestFlight delivery
+  `48` / `01.00.13`, but active release truth is now `01.00.15 (65)`;
+  previous accepted build is `01.00.15 (64)`.
+- Build `65` has 11-inch/13-inch focused simulator proof and TestFlight delivery
   proof. Connected physical iPad install/launch proof was not refreshed for this
   build.
 - Build/install/upload proof must not be reported as behavior proof. For any new

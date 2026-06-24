@@ -192,6 +192,12 @@ timeline rendering groundwork.
     passed for the same UI smoke set.
   - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
     passed.
+- Build `65` TestFlight archive/export/upload:
+  - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-65.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
+  - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-65.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-65" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
+  - `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-65/Taption.ipa" Scripts/upload_testflight.sh`
+  - App Store Connect result for build `65`: `VALID` / `INTERNAL_ONLY`,
+    delivery UUID `94ddd2dd-519d-4c81-b926-895690a9c2e3`.
 - Build `64` prep verification:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`

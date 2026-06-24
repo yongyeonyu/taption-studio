@@ -7,10 +7,10 @@
 
 - date: `2026-06-24`
 - branch: `main`
-- scope: build 65 boundary-crossing and keyboard-hide recovery prep
+- scope: build 65 boundary-crossing and keyboard-hide recovery and TestFlight upload
 - release baseline: `v01.00.15`
-- latest accepted TestFlight baseline: build `64`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `59f08c8a-8654-454c-a8df-8b6e38f8d2b2`
+- latest accepted TestFlight baseline: build `65`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `94ddd2dd-519d-4c81-b926-895690a9c2e3`
 
 ## Build 65 Prep Proof For 2026-06-24
 
@@ -25,8 +25,15 @@
 - 13-inch UI smoke passed for the same UI smoke set.
 - Generic iOS build passed:
   `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
-- TestFlight archive/export/upload for build `65` is pending in this release
-  loop.
+- TestFlight archive/export/upload passed:
+  `ios/Reports/Archives/Taption-01.00.15-65.xcarchive`,
+  `ios/Reports/TestFlightExport/01.00.15-65/Taption.ipa`, and
+  `ios/Reports/Logs/testflight-upload-01.00.15-65.log`.
+- App Store Connect result for build `65`: `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `94ddd2dd-519d-4c81-b926-895690a9c2e3`.
+- Connected physical iPad install/launch proof was not refreshed in this batch;
+  this is TestFlight delivery and simulator behavior proof, not direct device
+  behavior proof.
 
 ## Build 64 Release Proof For 2026-06-24
 

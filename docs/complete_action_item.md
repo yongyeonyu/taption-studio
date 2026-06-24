@@ -9,6 +9,12 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-24-65: `01.00.15 (65)` boundary drag and keyboard-hide TestFlight closeout
+  - 현재 이슈: build `64` iCloud log에서 edit-mode boundary drag frame gap과 explicit keyboard hide preservation 문제가 확인되어, default SwiftUI backend에서 최소 수정과 새 TestFlight build packaging이 필요했다.
+  - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `65` while keeping marketing version `01.00.15`. Subtitle frame-track block caching now keeps a stable base collection while applying active preview frame ranges, attached diamond keys stay stable during boundary drag, explicit keyboard hide can finalize before focus preservation wins, and boundary handle event-gap diagnostics were added for the next iPad log pass.
+  - 검증: `git diff --check`, `Scripts/validate_version.sh`, 11-inch/13-inch focused boundary-cache and keyboard-hide unit tests, 11-inch/13-inch default timeline edit interaction and keyboard-hide UI smoke, generic iOS build, TestFlight archive/export/upload 통과. App Store Connect 결과는 build `65`, `VALID` / `INTERNAL_ONLY`, delivery UUID `94ddd2dd-519d-4c81-b926-895690a9c2e3`.
+  - Jammini status: `.agents/sentinel/handoffs/review_boundary_stutter_keyboard_hide_plan_20260624.md`는 Dex가 수정 채택했고, release/commit/push/TestFlight closeout은 덱스 직접 owner 영역으로 처리했다.
+
 - [x] QUEUE-2026-06-23-64: `01.00.15 (61)` Metal drawable guard TestFlight closeout
   - 현재 이슈: build `60` 이후 Metal backend simulator smoke에서 oversized timeline surfaces could still reach `MTKView.currentDrawable` and abort before the backend fallback evidence was useful.
   - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `61` while keeping marketing version `01.00.15`. The Metal surface now delays/lazily attaches drawing until window-backed layout exists, clamps drawable size, and keeps SwiftUI as the default backend while focused unit tests cover zero-sized and oversized drawable guards.
