@@ -82,9 +82,7 @@ struct TimelineSubtitleSegmentStaticTileView: View {
                         style.stroke,
                         style: StrokeStyle(
                             lineWidth: style.lineWidth,
-                            lineCap: .round,
-                            lineJoin: .round,
-                            dash: [1, 5],
+                            dash: SegmentTimelineChromeStyle.boundaryAdjustedDashPattern,
                             dashPhase: 0
                         )
                     )

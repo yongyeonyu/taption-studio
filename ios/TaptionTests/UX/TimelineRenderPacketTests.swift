@@ -53,7 +53,7 @@ struct TimelineRenderPacketTests {
         #expect(packet.backend == .metal)
         #expect(packet.interactionMode == .normal)
         #expect(packet.metrics.visibleSegmentCount == 1)
-        #expect(packet.metrics.swiftUIOverlayNodeEstimate == 4)
+        #expect(packet.metrics.swiftUIOverlayNodeEstimate == 3)
         #expect(packet.metrics.displayHz == 120)
         #expect(packet.rectPrimitives.first?.role == .waveformBaseline)
         #expect(packet.rectPrimitives.first?.rect == CGRect(x: 0, y: 24, width: 200, height: 1))
@@ -1585,6 +1585,21 @@ struct TimelineRenderPacketTests {
         if let metalLayer = view.layer as? CAMetalLayer {
             #expect(!metalLayer.presentsWithTransaction)
         }
+    }
+
+    @MainActor
+    @Test func metalSurfaceSynchronizesDrawableAndLayerScaleForSharpChrome() {
+        guard let device = MTLCreateSystemDefaultDevice() else { return }
+        let view = MTKView(frame: CGRect(x: 0, y: 0, width: 200, height: 48), device: device)
+        let scale = UIScreen.main.scale
+
+        TimelineMetalSurfaceView.Coordinator.configureDrawableSize(for: view, device: device)
+
+        #expect(view.contentScaleFactor == scale)
+        if let metalLayer = view.layer as? CAMetalLayer {
+            #expect(metalLayer.contentsScale == scale)
+        }
+        #expect(view.drawableSize == CGSize(width: floor(200 * scale), height: floor(48 * scale)))
     }
 
     @Test func metalSurfaceOmitsBaseStrokeForDashedSegmentChrome() {

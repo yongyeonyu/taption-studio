@@ -258,6 +258,53 @@ struct SubtitleEditorScrollFollowPolicyTests {
         #expect(padding > 0)
     }
 
+    @Test func editingVisibleTargetFollowsBottomOfSubtitleEditorPanel() {
+        let editingTarget = SubtitleEditorVisibleTargetRequest(
+            id: UUID(),
+            reason: .editingTimeline
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                target: editingTarget,
+                source: .editorSelection
+            ) == .bottom
+        )
+
+        let inlineEditorTarget = SubtitleEditorVisibleTargetRequest(
+            id: UUID(),
+            reason: .editingSubtitleEditor
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                target: inlineEditorTarget,
+                source: .keyboardNavigation
+            ) == .bottom
+        )
+    }
+
+    @Test func selectedVisibleTargetKeepsSourceSpecificFollowBehavior() {
+        let selectedTarget = SubtitleEditorVisibleTargetRequest(
+            id: UUID(),
+            reason: .selected
+        )
+
+        #expect(
+            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                target: selectedTarget,
+                source: .editorSelection
+            ) == .center
+        )
+
+        guard case let .keepVisible(padding) = SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+            target: selectedTarget,
+            source: .keyboardNavigation
+        ) else {
+            Issue.record("Keyboard navigation selection should keep the existing keep-visible behavior.")
+            return
+        }
+        #expect(padding > 0)
+    }
+
     @Test func keepVisibleOffsetOnlyMovesWhenRowLeavesViewportPadding() {
         let padding: CGFloat = 18
 

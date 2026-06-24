@@ -3,6 +3,7 @@ import CoreGraphics
 
 nonisolated enum SubtitleEditorSelectionFollowBehavior: Equatable, Sendable {
     case center
+    case bottom
     case keepVisible(padding: CGFloat)
 }
 
@@ -71,6 +72,20 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
             return true
         }
         return !isManualScrollActive
+    }
+
+    nonisolated static func selectionFollowBehavior(
+        target: SubtitleEditorVisibleTargetRequest?,
+        source: SubtitleEditorScrollFollowSource
+    ) -> SubtitleEditorSelectionFollowBehavior {
+        switch target?.reason {
+        case .editingTimeline, .editingSubtitleEditor:
+            return .bottom
+        case .selected, .none:
+            break
+        }
+
+        return selectionFollowBehavior(source: source)
     }
 
     nonisolated static func selectionFollowBehavior(

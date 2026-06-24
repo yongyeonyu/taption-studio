@@ -527,8 +527,8 @@ final class TaptionUITests: XCTestCase {
 
     private func assertMetalDefaultCandidateRenderSample(
         _ renderSample: [String: Any],
-        expectedUIKitInputOverlayEnabled: Bool = false,
-        expectedSwiftUIOverlayNodesPerSegment: Int = 4,
+        expectedUIKitInputOverlayEnabled: Bool = true,
+        expectedSwiftUIOverlayNodesPerSegment: Int = 3,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
@@ -2063,6 +2063,11 @@ final class TaptionUITests: XCTestCase {
         XCTAssertEqual(sample["render_backend"] as? String, "metal")
         XCTAssertNotNil(sample["visible_segment_count"], "Timeline render sample should include visible_segment_count")
         XCTAssertNotNil(sample["swiftui_node_count_estimate"], "Timeline render sample should include swiftui_node_count_estimate")
+        XCTAssertEqual(sample["uikit_input_overlay_enabled"] as? Bool, true)
+        if let visibleSegmentCount = sample["visible_segment_count"] as? Int,
+           let swiftUINodeCountEstimate = sample["swiftui_node_count_estimate"] as? Int {
+            XCTAssertEqual(swiftUINodeCountEstimate, visibleSegmentCount * 3)
+        }
     }
 
     @MainActor

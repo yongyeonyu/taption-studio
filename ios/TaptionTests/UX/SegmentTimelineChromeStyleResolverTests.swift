@@ -87,6 +87,10 @@ struct SegmentTimelineChromeStyleResolverTests {
         #expect(style.usesDashedStroke == false)
     }
 
+    @Test func boundaryAdjustedDashPatternStaysDenseAndSharp() {
+        #expect(SegmentTimelineChromeStyle.boundaryAdjustedDashPattern == [4, 3])
+    }
+
     private func rgba(_ color: Color) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
         let uiColor = UIColor(color)
         var red: CGFloat = 0

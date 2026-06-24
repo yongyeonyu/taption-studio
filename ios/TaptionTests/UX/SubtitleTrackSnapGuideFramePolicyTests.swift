@@ -99,18 +99,30 @@ struct SubtitleTrackSnapGuideFramePolicyTests {
         #expect(dragFrame == 17)
     }
 
-    @Test func singleSegmentMoveDoesNotRenderInternalInsertionCursor() {
+    @Test func singleSegmentMoveRendersInsertionCursorGuide() {
         let frame = SubtitleTrackSnapGuideFramePolicy.segmentMoveGuideFrame(
             isGapCandidateInSegmentMove: false,
+            enableMagnetSnapping: true,
             insertionCursorFrame: 45
         )
 
-        #expect(frame == nil)
+        #expect(frame == 45)
     }
 
-    @Test func singleSegmentMoveGuideKeepsInsertionCursorHidden() {
+    @Test func singleSegmentMoveGuideUsesAdjacentSubtitleInsertionCursor() {
         let frame = SubtitleTrackSnapGuideFramePolicy.segmentMoveGuideFrame(
             isGapCandidateInSegmentMove: false,
+            enableMagnetSnapping: true,
+            insertionCursorFrame: 430
+        )
+
+        #expect(frame == 430)
+    }
+
+    @Test func singleSegmentMoveGuideStaysHiddenWhenMagnetSnappingIsOff() {
+        let frame = SubtitleTrackSnapGuideFramePolicy.segmentMoveGuideFrame(
+            isGapCandidateInSegmentMove: false,
+            enableMagnetSnapping: false,
             insertionCursorFrame: 430
         )
 
@@ -120,6 +132,7 @@ struct SubtitleTrackSnapGuideFramePolicyTests {
     @Test func singleSegmentMoveGuideStillHidesSuppressedGapCandidate() {
         let frame = SubtitleTrackSnapGuideFramePolicy.segmentMoveGuideFrame(
             isGapCandidateInSegmentMove: true,
+            enableMagnetSnapping: true,
             insertionCursorFrame: 430
         )
 

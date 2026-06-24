@@ -1,10 +1,17 @@
 import SwiftUI
 
 struct SegmentTimelineChromeStyle {
+    static let boundaryAdjustedDashLength: CGFloat = 4
+    static let boundaryAdjustedDashGapLength: CGFloat = 3
+
     let fill: Color
     let stroke: Color
     let lineWidth: CGFloat
     let usesDashedStroke: Bool
+
+    static var boundaryAdjustedDashPattern: [CGFloat] {
+        [boundaryAdjustedDashLength, boundaryAdjustedDashGapLength]
+    }
 }
 
 enum SegmentTimelineChromeStyleResolver {
@@ -137,7 +144,11 @@ struct SegmentTimelineChromeOverlayView: View {
                 RoundedRectangle(cornerRadius: 0)
                     .strokeBorder(
                         style.stroke,
-                        style: StrokeStyle(lineWidth: style.lineWidth, dash: [4, 3], dashPhase: 0)
+                        style: StrokeStyle(
+                            lineWidth: style.lineWidth,
+                            dash: SegmentTimelineChromeStyle.boundaryAdjustedDashPattern,
+                            dashPhase: 0
+                        )
                     )
             } else {
                 RoundedRectangle(cornerRadius: 0)

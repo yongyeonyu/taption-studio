@@ -396,7 +396,11 @@ struct SegmentTimelineBlockView: View {
                 RoundedRectangle(cornerRadius: 0)
                     .strokeBorder(
                         overlayColor,
-                        style: StrokeStyle(lineWidth: overlayLineWidth, dash: [4, 3], dashPhase: 0)
+                        style: StrokeStyle(
+                            lineWidth: overlayLineWidth,
+                            dash: SegmentTimelineChromeStyle.boundaryAdjustedDashPattern,
+                            dashPhase: 0
+                        )
                     )
             } else {
                 RoundedRectangle(cornerRadius: 0)

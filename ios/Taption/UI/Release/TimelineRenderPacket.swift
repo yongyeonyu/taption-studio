@@ -339,8 +339,8 @@ struct TimelineRenderPacket: Equatable {
     ) -> [TimelineRenderRectPrimitive] {
         let width = max(1, min(lineWidth, rect.width, rect.height))
         guard rect.width > 0, rect.height > 0 else { return [] }
-        let dashLength: CGFloat = 4
-        let gapLength: CGFloat = 3
+        let dashLength = SegmentTimelineChromeStyle.boundaryAdjustedDashLength
+        let gapLength = SegmentTimelineChromeStyle.boundaryAdjustedDashGapLength
         var rects: [TimelineRenderRectPrimitive] = []
         rects.append(contentsOf: dashedLineRectPrimitives(
             role: role,

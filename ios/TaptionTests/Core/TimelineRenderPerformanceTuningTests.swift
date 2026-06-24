@@ -25,8 +25,9 @@ struct TimelineRenderPerformanceTuningTests {
                 TimelineRenderPerformanceTuning.persistLaunchOverrideFlag: "1",
                 "AISS_TIMELINE_RENDER_BACKEND": "metal",
                 "AISS_PLAYBACK_RENDER_FPS_CAP": "120",
-                "AISS_TIMELINE_UIKIT_INPUT_OVERLAY": "1",
+                "AISS_TIMELINE_UIKIT_INPUT_OVERLAY": "0",
                 "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME": "0",
+                "AISS_TIMELINE_ON_DEMAND_HANDLES": "1",
                 "IGNORED_KEY": "value"
             ],
             defaults: defaults
@@ -47,7 +48,26 @@ struct TimelineRenderPerformanceTuningTests {
         )
         #expect(
             TimelineRenderPerformanceTuning.persistedEnvironmentValue(
+                "AISS_TIMELINE_ON_DEMAND_HANDLES",
+                defaults: defaults
+            ) == "1"
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.persistedEnvironmentValue(
+                "AISS_TIMELINE_UIKIT_INPUT_OVERLAY",
+                defaults: defaults
+            ) == nil
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.persistedEnvironmentValue(
                 "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME",
+                defaults: defaults
+            ) == nil
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.launchOverrideValue(
+                "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME",
+                environment: ["AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME": "0"],
                 defaults: defaults
             ) == "0"
         )
@@ -94,7 +114,8 @@ struct TimelineRenderPerformanceTuningTests {
     }
 
     @Test func uiKitTimelineInputOverlayDefaultsToReleaseHandlePath() {
-        #expect(!TimelineRenderPerformanceTuning.defaultUsesUIKitTimelineInputOverlay)
+        #expect(TimelineRenderPerformanceTuning.defaultUsesUIKitTimelineInputOverlay)
+        #expect(TimelineRenderPerformanceTuning.usesUIKitTimelineInputOverlay)
     }
 
     @Test func renderOnlySubtitleDragPreviewDefaultsToLiveModelPath() {
@@ -126,8 +147,8 @@ struct TimelineRenderPerformanceTuningTests {
     }
 
     @Test func metalBoundaryHandleChromeDefaultsToReleaseHandlePath() {
-        #expect(!TimelineRenderPerformanceTuning.defaultUsesMetalBoundaryHandleChrome)
-        #expect(!TimelineRenderPerformanceTuning.usesMetalBoundaryHandleChrome)
+        #expect(TimelineRenderPerformanceTuning.defaultUsesMetalBoundaryHandleChrome)
+        #expect(TimelineRenderPerformanceTuning.usesMetalBoundaryHandleChrome)
     }
 
     @Test func playbackRenderClockIsolationDefaultsToOptimizedPath() {
@@ -144,10 +165,10 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.defaultPlaybackRenderFPSCap(for: .layer) == 60)
     }
 
-    @Test func swiftUISegmentChromeOverlayStaysMountedForDefaultMetalReleaseHandlePath() {
+    @Test func swiftUISegmentChromeOverlayUnmountsForDefaultMetalReleaseHandlePath() {
         #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .swiftui))
         #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .layer))
-        #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .metal))
+        #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .metal))
     }
 
     @Test func boundaryHandleLayoutIdentityInvalidatesDuringLoadTimeZoomChanges() {
@@ -262,15 +283,15 @@ struct TimelineRenderPerformanceTuningTests {
         )
     }
 
-    @Test func swiftUIBoundaryHandleViewsStayMountedOnDefaultMetalReleaseHandlePath() {
+    @Test func swiftUIBoundaryHandleViewsUnmountOnDefaultMetalReleaseHandlePath() {
         #expect(
-            TimelineRenderPerformanceTuning.mountsSwiftUIBoundaryHandleViews(
+            !TimelineRenderPerformanceTuning.mountsSwiftUIBoundaryHandleViews(
                 for: .metal,
                 usesUIKitInputOverlay: true
             )
         )
         #expect(
-            TimelineRenderPerformanceTuning.mountsSwiftUIBoundaryHandleViews(
+            !TimelineRenderPerformanceTuning.mountsSwiftUIBoundaryHandleViews(
                 for: .layer,
                 usesUIKitInputOverlay: true
             )
@@ -314,7 +335,7 @@ struct TimelineRenderPerformanceTuningTests {
         )
     }
 
-    @Test func swiftUINodeEstimateKeepsReleaseHandleChromeOnDefaultMetalPath() {
+    @Test func swiftUINodeEstimateDropsFallbackChromeOnDefaultMetalPath() {
         #expect(
             TimelineRenderPerformanceTuning.swiftUIOverlayNodeEstimate(
                 backend: .swiftui,
@@ -331,7 +352,7 @@ struct TimelineRenderPerformanceTuningTests {
             TimelineRenderPerformanceTuning.swiftUIOverlayNodeEstimate(
                 backend: .metal,
                 visibleSegmentCount: 10
-            ) == 40
+            ) == 30
         )
     }
 }

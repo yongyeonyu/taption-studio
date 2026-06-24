@@ -16,13 +16,13 @@ nonisolated enum TimelineRenderPerformanceTuning {
     nonisolated static let defaultTimelineRenderBackend: TimelineRenderBackend = .metal
     nonisolated static let defaultUsesOnDemandTimelineHandleMounting = false
     nonisolated static let defaultUsesOnDemandTimelineChromeOverlays = false
-    nonisolated static let defaultUsesUIKitTimelineInputOverlay = false
+    nonisolated static let defaultUsesUIKitTimelineInputOverlay = true
     nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
     nonisolated static let defaultUsesRenderOnlySubtitleDragPreview = false
     nonisolated static let defaultUsesTimelineRenderDiagnosticsLogging = false
     nonisolated static let defaultUsesTimelinePlaybackHitchDiagnostics = false
     nonisolated static let defaultDisablesSubtitleEditorPlaybackScrollAnimation = false
-    nonisolated static let defaultUsesMetalBoundaryHandleChrome = false
+    nonisolated static let defaultUsesMetalBoundaryHandleChrome = true
     nonisolated static let defaultPlaybackRenderFPSCap = 60
     nonisolated static let defaultMetalPlaybackRenderFPSCap = 120
     nonisolated static let persistLaunchOverrideFlag = "AISS_PERSIST_TIMELINE_RENDER_OVERRIDES"
@@ -33,8 +33,6 @@ nonisolated enum TimelineRenderPerformanceTuning {
         "AISS_TIMELINE_DIAGNOSTICS_LOGGING",
         "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS",
         "AISS_PLAYBACK_RENDER_FPS_CAP",
-        "AISS_TIMELINE_UIKIT_INPUT_OVERLAY",
-        "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME",
         "AISS_TIMELINE_ON_DEMAND_HANDLES",
         "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS",
         "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW",

@@ -257,6 +257,7 @@ struct SubtitleFrameTrackView: View {
             let renderedSnapFeedbackFrame = isSingleSegmentMoveActive
                 ? SubtitleTrackSnapGuideFramePolicy.segmentMoveGuideFrame(
                     isGapCandidateInSegmentMove: isGapCandidateInSegmentMove,
+                    enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                     insertionCursorFrame: gestureManager.segmentMoveInsertionCursorFrame
                 )
                 : SubtitleTrackSnapGuideFramePolicy.resolvedFrame(

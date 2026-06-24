@@ -255,6 +255,13 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
 
         static func configureDrawableSize(for view: MTKView, device: MTLDevice? = nil) {
             let scale = max(1, view.window?.screen.scale ?? UIScreen.main.scale)
+            if view.contentScaleFactor != scale {
+                view.contentScaleFactor = scale
+            }
+            if let metalLayer = view.layer as? CAMetalLayer,
+               metalLayer.contentsScale != scale {
+                metalLayer.contentsScale = scale
+            }
             let bounds = view.bounds.size
             guard isRenderable(size: bounds) else { return }
             let targetSize = clampedDrawableSize(for: bounds, scale: scale, device: device)

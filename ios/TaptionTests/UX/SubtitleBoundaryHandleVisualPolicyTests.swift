@@ -182,11 +182,22 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
             role: .insertionCursor
         )
 
-        #expect(primitives.count == 3)
+        #expect(primitives.count == 6)
         #expect(primitives.allSatisfy { $0.role == .insertionCursor })
-        #expect(primitives[0].rect == CGRect(x: 38.9, y: 10, width: 2.2, height: 5))
-        #expect(primitives[1].rect == CGRect(x: 38.9, y: 19, width: 2.2, height: 5))
-        #expect(primitives[2].rect == CGRect(x: 38.9, y: 28, width: 2.2, height: 2))
+        #expect(primitives[0].rect == CGRect(x: 37.5, y: 10, width: 5, height: 6))
+        #expect(primitives[1].rect == CGRect(x: 38.5, y: 10, width: 3, height: 6))
+        #expect(primitives[2].rect == CGRect(x: 37.5, y: 19, width: 5, height: 6))
+        #expect(primitives[3].rect == CGRect(x: 38.5, y: 19, width: 3, height: 6))
+        #expect(primitives[4].rect == CGRect(x: 37.5, y: 28, width: 5, height: 2))
+        #expect(primitives[5].rect == CGRect(x: 38.5, y: 28, width: 3, height: 2))
+        expectRenderColorApproximately(
+            primitives[0].fill,
+            TimelineRenderColor(red: 1.0, green: 0.04, blue: 0.08, alpha: 0.32)
+        )
+        expectRenderColorApproximately(
+            primitives[1].fill,
+            TimelineRenderColor(red: 1.0, green: 0.04, blue: 0.08, alpha: 1)
+        )
         #expect(TimelineRenderPrimitiveRole.insertionCursor.drawsAboveSegments)
         #expect(TimelineRenderPrimitiveRole.snapFeedbackGuide.drawsAboveSegments)
     }
