@@ -423,7 +423,16 @@ private final class SystemVolumeBridge {
     }
 
     private static var isDisabledForCurrentProcess: Bool {
-        ProcessInfo.processInfo.environment[disabledEnvironmentKey] == "1"
+        if ProcessInfo.processInfo.environment[disabledEnvironmentKey] == "1" {
+            return true
+        }
+        #if DEBUG
+        return UserDefaults.standard.string(
+            forKey: TimelineRenderPerformanceTuning.persistedOverrideKey(for: disabledEnvironmentKey)
+        ) == "1"
+        #else
+        return false
+        #endif
     }
 
     @MainActor

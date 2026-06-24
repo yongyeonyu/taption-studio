@@ -18,12 +18,75 @@ nonisolated enum TimelineRenderPerformanceTuning {
     nonisolated static let defaultUsesOnDemandTimelineChromeOverlays = false
     nonisolated static let defaultUsesUIKitTimelineInputOverlay = false
     nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
-    nonisolated static let defaultUsesRenderOnlySubtitleDragPreview = true
+    nonisolated static let defaultUsesRenderOnlySubtitleDragPreview = false
     nonisolated static let defaultUsesTimelineRenderDiagnosticsLogging = false
     nonisolated static let defaultUsesTimelinePlaybackHitchDiagnostics = false
     nonisolated static let defaultDisablesSubtitleEditorPlaybackScrollAnimation = false
+    nonisolated static let defaultUsesMetalBoundaryHandleChrome = false
     nonisolated static let defaultPlaybackRenderFPSCap = 60
     nonisolated static let defaultMetalPlaybackRenderFPSCap = 120
+    nonisolated static let persistLaunchOverrideFlag = "AISS_PERSIST_TIMELINE_RENDER_OVERRIDES"
+    nonisolated static let clearPersistedOverrideFlag = "AISS_CLEAR_PERSISTED_TIMELINE_RENDER_OVERRIDES"
+    nonisolated static let persistedOverrideKeyPrefix = "com.taption.timelineRenderPerformanceTuning.override."
+    nonisolated static let persistedOverrideNames: Set<String> = [
+        "AISS_TIMELINE_RENDER_BACKEND",
+        "AISS_TIMELINE_DIAGNOSTICS_LOGGING",
+        "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS",
+        "AISS_PLAYBACK_RENDER_FPS_CAP",
+        "AISS_TIMELINE_UIKIT_INPUT_OVERLAY",
+        "AISS_TIMELINE_ON_DEMAND_HANDLES",
+        "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS",
+        "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW",
+        "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE"
+    ]
+
+    nonisolated static func persistLaunchEnvironmentOverrides() -> Bool {
+        persistLaunchEnvironmentOverrides(
+            environment: ProcessInfo.processInfo.environment,
+            defaults: .standard
+        )
+    }
+
+    @discardableResult
+    nonisolated static func persistLaunchEnvironmentOverrides(
+        environment: [String: String],
+        defaults: UserDefaults
+    ) -> Bool {
+        #if DEBUG
+        if boolValue(rawValue: environment[clearPersistedOverrideFlag], defaultValue: false) {
+            clearPersistedLaunchEnvironmentOverrides(defaults: defaults)
+        }
+
+        guard boolValue(rawValue: environment[persistLaunchOverrideFlag], defaultValue: false) else {
+            return false
+        }
+
+        var persisted = false
+        for name in persistedOverrideNames.sorted() {
+            guard let rawValue = environment[name]?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !rawValue.isEmpty else {
+                continue
+            }
+            defaults.set(rawValue, forKey: persistedOverrideKey(for: name))
+            persisted = true
+        }
+        return persisted
+        #else
+        _ = environment
+        _ = defaults
+        return false
+        #endif
+    }
+
+    nonisolated static func clearPersistedLaunchEnvironmentOverrides(defaults: UserDefaults = .standard) {
+        #if DEBUG
+        for name in persistedOverrideNames {
+            defaults.removeObject(forKey: persistedOverrideKey(for: name))
+        }
+        #else
+        _ = defaults
+        #endif
+    }
 
     nonisolated static var timelineRenderBackend: TimelineRenderBackend {
         guard let rawValue = environmentValue("AISS_TIMELINE_RENDER_BACKEND")?
@@ -123,6 +186,13 @@ nonisolated enum TimelineRenderPerformanceTuning {
         )
     }
 
+    nonisolated static var usesMetalBoundaryHandleChrome: Bool {
+        boolValue(
+            name: "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME",
+            defaultValue: defaultUsesMetalBoundaryHandleChrome
+        )
+    }
+
     nonisolated static func disablesSubtitleEditorPlaybackScrollAnimation(environment: [String: String]) -> Bool {
         boolValue(
             name: "AISS_SUBTITLE_EDITOR_DISABLE_PLAYBACK_SCROLL_ANIMATION",
@@ -164,7 +234,7 @@ nonisolated enum TimelineRenderPerformanceTuning {
     }
 
     nonisolated static func usesSwiftUISegmentChromeOverlay(for backend: TimelineRenderBackend) -> Bool {
-        backend == .swiftui
+        backend == .swiftui || (backend == .metal && !usesMetalBoundaryHandleChrome)
     }
 
     nonisolated static func usesSwiftUISegmentPlayheadTailOverlay(for backend: TimelineRenderBackend) -> Bool {
@@ -176,6 +246,26 @@ nonisolated enum TimelineRenderPerformanceTuning {
         usesUIKitInputOverlay: Bool
     ) -> Bool {
         backend == .swiftui || !usesUIKitInputOverlay
+    }
+
+    nonisolated static func effectiveSubtitleTrackUsesUIKitInputOverlay(
+        for backend: TimelineRenderBackend,
+        requestedUsesUIKitInputOverlay: Bool,
+        usesMetalBoundaryHandleChrome: Bool
+    ) -> Bool {
+        guard requestedUsesUIKitInputOverlay else { return false }
+        guard backend != .swiftui else { return false }
+        return usesMetalBoundaryHandleChrome
+    }
+
+    nonisolated static func mountsSwiftUIBoundaryHandleViews(
+        for backend: TimelineRenderBackend,
+        usesUIKitInputOverlay: Bool
+    ) -> Bool {
+        usesSwiftUIBoundaryHandleHitTargets(
+            for: backend,
+            usesUIKitInputOverlay: usesUIKitInputOverlay
+        ) || backend != .swiftui && !usesMetalBoundaryHandleChrome
     }
 
     nonisolated static func swiftUIOverlayNodeEstimate(
@@ -256,5 +346,20 @@ nonisolated enum TimelineRenderPerformanceTuning {
     private nonisolated static func environmentValue(_ name: String) -> String? {
         guard let value = getenv(name) else { return nil }
         return String(cString: value)
+    }
+
+    nonisolated static func persistedOverrideKey(for name: String) -> String {
+        persistedOverrideKeyPrefix + name
+    }
+
+    nonisolated static func persistedEnvironmentValue(_ name: String, defaults: UserDefaults) -> String? {
+        #if DEBUG
+        guard persistedOverrideNames.contains(name) else { return nil }
+        return defaults.string(forKey: persistedOverrideKey(for: name))
+        #else
+        _ = name
+        _ = defaults
+        return nil
+        #endif
     }
 }

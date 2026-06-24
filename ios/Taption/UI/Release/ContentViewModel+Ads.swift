@@ -136,9 +136,12 @@ extension ContentViewModel {
             appEnvironment: appEnvironment,
             environment: environment
         )
+        let hasInflightLaunchInterstitial = didRequestLaunchInterstitial
+            || launchInterstitialTask != nil
         let shouldBlock = !previewMode
             && shouldPresentLaunchInterstitial
             && !launchInterstitialMonetizationState.removesAds
+            && (!didAttemptLaunchInterstitialThisSession || hasInflightLaunchInterstitial)
 
         isLaunchInterstitialBlocking = shouldBlock
         if shouldBlock {
@@ -234,7 +237,24 @@ extension ContentViewModel {
             launchInterstitialTask = nil
         }
 
-        if isLaunchInterstitialBlocking && !isForceReleaseAdMode {
+        if didAttemptLaunchInterstitialThisSession {
+            resolveLaunchInterstitialOrdering()
+            logAutomation(
+                "launch_interstitial_skipped",
+                fields: [
+                    "placement": .string(MonetizationAdPlacement.appLaunchInterstitial.rawValue),
+                    "context": .string(context),
+                    "purchase_state": .string(launchInterstitialState.purchaseStateForLogging),
+                    "reason": .string("already_attempted_this_session"),
+                    "is_force_release_ad_mode": .bool(isForceReleaseAdMode),
+                    "status": .string("suppressed"),
+                    "ad_format": .string(decision.format.rawValue)
+                ]
+            )
+            return
+        }
+
+        if !shouldAutoPresent && !isForceReleaseAdMode {
             resolveLaunchInterstitialOrdering()
             logAutomation(
                 "launch_interstitial_skipped",
@@ -270,6 +290,7 @@ extension ContentViewModel {
         }
 
         didRequestLaunchInterstitial = true
+        didAttemptLaunchInterstitialThisSession = true
         logAutomation(
             "launch_interstitial_task_started",
             fields: [
@@ -392,11 +413,16 @@ extension ContentViewModel {
             } catch {
                 return
             }
-            await adMobAdServing.cancelActiveAdPresentation(
-                placement: .appLaunchInterstitial,
-                context: "launch_watchdog_timeout"
-            )
             await MainActor.run {
+                self?.logAutomation(
+                    "launch_interstitial_watchdog_elapsed",
+                    fields: [
+                        "placement": .string(MonetizationAdPlacement.appLaunchInterstitial.rawValue),
+                        "context": .string(context),
+                        "timeout_seconds": .double(timeoutSeconds),
+                        "reason": .string("blocking_timeout_without_ad_cancel")
+                    ]
+                )
                 self?.forceResolveLaunchInterstitialOrdering(
                     reason: "watchdog_timeout",
                     context: context,

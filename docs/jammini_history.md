@@ -7,6 +7,88 @@
 
 ---
 
+## 🔍 89. TaptionTests 유닛 테스트 스위트 10여 개 실패 사례 원인 분석 및 대응 제안 (2026-06-24)
+- **내용**: `TaptionTests` 유닛 테스트 스위트의 10여 개 실패 사례(버전 체크포인트, SRT export, local-project/recent-projects, launch/autosave recovery 등)에 대해 `서린`, `한결` 관점으로 진단하고 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 로컬 디렉토리 스캔 최적화로 인한 recentProjects 조회 실패, (2) 시작 전면 광고 early return 판단 흐름 내 조건식 부정 연산자 누락으로 인한 광고 조기 해제 및 대기 실패, (3) 프리미엄 유저 대상의 화자 컬러 태그 지정 프롬프트 활성화로 인한 SRT Exporter 미노출 충돌, (4) MainActor 비비동기 Task.sleep 실행 시 실제 상태 해제 반영 시점과 expect 단언 사이의 타이밍 지연 경쟁 상태(Flaky) 결함 등 10여 개 실패 케이스들의 근본적인 발생 원인을 구체적으로 규명했습니다.
+  - **최적화 대책**: (1) 최근 프로젝트 테스트 대상을 현행 최적화 설계(lazy-loaded)에 정합하도록 `projectBrowserEntries`로 갱신하고, (2) 시작 전면 광고의 early return 조건식을 원래 설계대로 `!isLaunchInterstitialBlocking`으로 복구하며, (3) SRT Export 관련 테스트용 Mock 자막에서 화자 정보를 배제하여 프롬프트 우회 흐름을 보장하고, (4) 비동기 키보드 보존 테스트들에서 Task.yield() 또는 폴링 헬퍼를 적용하여 MainActor 큐의 flush를 완수하도록 보완하는 대안을 제안(Adopt)했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_unit_tests_non_p0_failures_20260624.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_unit_tests_non_p0_failures_20260624.md)
+
+## 🔍 88. full-scheme xcodebuild 테스트 시 시뮬레이터 실행/설치 워커 데드락으로 인한 Harness Block 분석 (2026-06-24)
+- **내용**: 11인치 시뮬레이터 환경에서 full-scheme `xcodebuild test` 구동 시 `IDELaunchParametersSnapshot` 관련 로그를 반복 출력하며 무한 대기/락에 걸리는 현상에 대해 `서린` 관점으로 진단하고 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `xcodebuild` 실행 로그 분석 결과, 테스트 시작 전 로그 파일 생성 단계인 `_IDETestingFinalizeLogsOperation`에서 멈추며, 내부적으로 `_IDEInstalliPhoneSimulatorWorker` (앱 설치) 및 `IDELaunchiPhoneSimulatorLauncher` (시뮬레이터 실행) 워커가 완료되지 않고 미완(unfinished) 상태로 교착에 빠진 원인을 규명했습니다. (2) debugger가 차단된 no-debugger 스키마 테스트 시 출력되는 `IDELaunchParametersSnapshot: no debugger version` 내부 경고 로그 자체는 정상이나, 시뮬레이터 워커가 데드락에 빠져 무한 재실행 루프를 도는 과정에서 이 로그가 매초 단위로 반복 수집되어 25분 이상 멈춰 있는 결함입니다. (3) 이는 디스크 공간 부족, DerivedData 누적, 또는 단일 xcodebuild 명령으로 유닛 테스트와 UI 테스트 타겟을 통합 실행하며 발생한 시뮬레이터 서비스의 자원 고갈이 주요 원인입니다.
+  - **최적화 대책**: (1) Monolithic full-scheme 실행 방식을 지양하고, 유닛 테스트(`TaptionTests`)와 UI 테스트(`TaptionUITests`) 타겟을 명시적으로 분산 실행(`-only-testing`)하는 **분할 검증(Split-Validation)**을 적용합니다. (2) 컴파일 부하와 시뮬레이터 구동 부하를 분리하기 위해 `build-for-testing`과 `test-without-building`을 이중 분할하여 순차 구동할 것을 제안합니다. (3) 락과 오버헤드를 줄이기 위해 `-enableCodeCoverage NO` 및 `-parallel-testing-enabled NO` (worker count 1) 옵션을 커스텀 빌드 명령 스펙에 가미하고, (4) 사전 예방 조치로 simctl shutdown 및 DerivedData 청소를 수반하는 파이프라인 정비안을 제안(Adopt)했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_simulator_harness_blocker_20260624.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_simulator_harness_blocker_20260624.md)
+
+## 🔍 87. 최적화 성능 모드 빌드(Metal Default Candidate)와 테스트 하니스 수집기 간의 진단 로그 불일치로 인한 UI 테스트 실패 분석 (2026-06-24)
+- **내용**: `testTimelinePlaybackSixtySecondMetricsMetalDefaultCandidate` UI 테스트가 `lastSummary=nil`로 실패하는 결함에 대해 `서린`, `한결` 관점으로 진단하고 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 해당 테스트는 성능 측정을 위해 `"AISS_TIMELINE_DIAGNOSTICS_LOGGING": "0"` 및 `"AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS": "0"` 환경 변수를 사용해 최적화 성능 모드 빌드로 구동됩니다. (2) 이로 인해 `usesTimelineRenderDiagnosticsLogging`이 `false`가 되어 `SubtitleFrameTrackView`가 `usesUIKitTimelineInputOverlay = false`로 판정하고 오버레이 및 진단 뷰를 SwiftUI 계층에 렌더링하지 않습니다. (3) 또한, `TimelineViewportCanvas`의 `emitsPlaybackHitchDiagnostics` 플래그도 `false`가 되어 `recordDisplayLinkHitchIfNeeded` 메서드의 `timeline_playback_render_frame_drop` 로그 생성이 원천 차단됩니다. (4) 결과적으로 테스트 수집기인 `waitForTimelinePlaybackMetricSummary`에서 필수적으로 기대하는 `playback_performance_sample` 등의 진단 로그가 한 줄도 기록되지 않아, `lastSummary=nil`로 실패가 유발됨을 규명했습니다. 즉, 실제 미디어 재생의 오류가 아니라 **성능 최적화 빌드와 진단 로그 수집에 강하게 결합된 테스트 하니스 간의 구조적/논리적 불일치(Collision)**입니다.
+  - **최적화 대책**: (1) UI 테스트 모드(`XCTestConfigurationFilePath != nil`)에서는 성능 최적화 진단 오버레이가 비활성화되어 있더라도 백그라운드에서 필수 성능/드랍 메트릭 로그(`playback_performance_sample`)를 최소 수준으로 남기도록 예외 우회 통로를 구성하거나, (2) 해당 성능 전용 테스트 케이스에서 로그 획득 실패 시 타임아웃 대신 warning 처리를 하거나 모니터링 수집을 분리하는 보완책을 제안(Adopt)했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_metal_playback_metrics_ui_test_failure_20260624.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_playback_metrics_ui_test_failure_20260624.md)
+
+## 🔍 86. 시뮬레이터 터치 지터 및 줌 레이아웃 불일치로 인한 자막 경계선 드래그/롱프레스 오동작 분석 (2026-06-23)
+- **내용**: 시뮬레이터 UITest 환경 및 특정 기기 해상도에서 자막 경계선(boundary handle)의 드래그나 롱프레스 조작이 도중에 무시되거나 스크롤 뷰가 간섭하여 터치가 흘러가는(passthrough) 현상에 대해 `서린`, `한결` 관점으로 진단하고 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `TimelineInputOverlayView`의 `touchesMoved`에서 드래그 시작 전 미세한 터치 움직임(travel)이 `10pt`를 초과할 경우 롱프레스 타이머를 즉각 취소하도록 하드코딩되어 있는데, 시뮬레이터나 UITest에서 마우스 좌표 전환 시 발생하는 10pt 초과의 미세 jitter 때문에 long press 편집 모드(`singleEdgeMove`)가 임의 해제되는 것을 확인했습니다. (2) 타임라인 줌/스크롤 액션 직후 레이아웃 무효화 시차(desync)로 인해 `TimelineInputRouter` 내 `boundaryHandleTarget(at:)`이 매칭 대상을 찾을 때 `rect.contains(contentPoint)`가 어긋나 `nil`을 반환하여, 오버레이 뷰가 제스처를 취하지 못하고 하위 뷰로 터치를 passthrough하는 결함을 식별했습니다.
+  - **최적화 대책**: (1) `touchesMoved` 내 롱프레스 취소 임계치를 `18pt ~ 25pt`로 상향하여 지터 내성을 확보하고, (2) `boundaryHandleTarget` 검색 컨테인먼트 식에 `insetBy(dx: -6, dy: -6)`의 히트박스 패딩을 가상으로 확장 부여해 줌/레이아웃 미세 오차 시 터치를 놓치지 않도록 설계 보강안을 제시(Adopt)했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_boundary_drag_activation_failure_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_boundary_drag_activation_failure_20260623.md)
+
+## 🔍 85. 앱 실행 시 전면 광고 제어 로직 미스매치로 인한 시작 전면 광고 미노출 분석 (2026-06-23)
+- **내용**: 앱 구동 시 전면 광고 노출 제어 로직 흐름 내에서 광고가 비정상적으로 스킵되어 송출되지 않는 오류에 대해 `유진`, `서린` 관점으로 원인을 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `ContentViewModel+Ads.swift`의 `scheduleLaunchInterstitialIfNeeded` 메서드 내에서 전면 광고로 앱 진입 화면을 차단해야 하는 상태인 `isLaunchInterstitialBlocking`이 `true`이고, `isForceReleaseAdMode`가 `false`인 일반적인 타겟팅 광고 상황일 때, 광고를 띄우지 않고 early return해버리는 조건식 논리 미스매치를 규명했습니다. (2) 이 때문에 광고 차단이 필요 없는 안전 모드(결제 구매자)가 아닌 일반 무료 플랜 유저임에도 `"disabled_by_settings"` 로깅과 함께 전면 광고 요청이 강제 스킵되는 비정상 작동을 규명했습니다.
+  - **최적화 대책**: (1) 조건식을 원래 기획 및 설계에 맞게 부정 연산자(`!`)를 추가해 `!isLaunchInterstitialBlocking && !isForceReleaseAdMode` 일 때만 early return하여 흐름을 우회하도록 수정하고, (2) 최대 광고 차단 시간(10.0초) 동안 차단 홀딩 화면이 안전하게 유지되고 로딩 시점에 해제되는 전체 결합 생명주기 흐름을 보장하는 대책을 제시(Adopt)했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_launch_ad_logic_mismatch_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_launch_ad_logic_mismatch_20260623.md)
+
+## 🔍 84. 디바이스 환경 백엔드 오버라이드 UserDefaults 영속 저장 기능 유실 분석 (2026-06-23)
+- **내용**: 실기기 및 배포 빌드에서 devicectl을 통해 주입한 타임라인 Metal 렌더 백엔드 등 설정이 다음 앱 실행 시 UserDefaults 유실로 유지되지 않는 기능적 오작동에 대해 `한결` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `TimelineRenderPerformanceTuning.swift` 내부에서 devicectl을 통한 환경 변수 값을 영속화하고 읽어들이는 핵심 세부 헬퍼들(`persistLaunchEnvironmentOverrides`, `persistedEnvironmentValue` 등)이 통째로 `#if DEBUG` 컴파일 지시문 블록 안에 작성되어 있어 Release/TestFlight 타겟 컴파일 단계에서 기능 자체가 완전히 삭제되는 구조를 파악했습니다. (2) 이로 인해 1회성 launch variable 주입 후 앱 재시작 시 UserDefaults 로딩이 원천 불가하여 지속적 오버라이드 유지가 되지 않음을 식별했습니다.
+  - **최적화 대책**: (1) 해당 헬퍼들에서 `#if DEBUG` 지시문을 전면 제거하여 TestFlight/AdHoc 빌드 구성에서도 로직을 통합 지원하고, (2) 일반 스토어 사용자에게 노출되는 것을 방지하기 위해 `AppEnvironment.shared.isInternalBuild` 또는 `AppUILocalization.isBetaOrInternal` 내부 필터링을 게이트 조건으로 가미하여 정합성을 유지시킬 것을 제안(Adopt)했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_backend_override_persistency_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_backend_override_persistency_20260623.md)
+
+## 🔍 83. 비디오 재생 시 VAD 추출 프로세스(Audio Extraction) CPU 경합 완화 대책 분석 (2026-06-23)
+- **내용**: 비디오 재생 상태가 활성화되어 있는 동안 고부하의 VAD extraction 백그라운드 연산이 ProMotion(120Hz) 재생 메인 렌더링 루프를 간섭하여 화면 hitch 및 스터터 현상을 유발하는 병목에 대해 `유진`, `한결` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 미디어 로드 완료 또는 VAD 설정 온/오프 토글 시점에 `startWaveformSpeechRegionLoad`가 즉시 실행되는데, 현재 비디오가 재생 중인지(`isPlaying == true`)를 전혀 체크하지 않고 VAD extraction task를 대량 큐업하여 코어 연산 자원을 선점하는 오동작 메커니즘을 식별했습니다. (2) ProMotion 120프레임 드로잉 스케줄러와 백그라운드 오디오 디코딩/추출이 겹쳐 렌더 지연이 강하게 걸리는 것을 파악했습니다.
+  - **최적화 대책**: (1) VAD extraction 로드 진입 시 `isPlaying`이 `true`라면 작업을 물리적으로 실행 대기(defer) 상태로 펜딩시키고, (2) 재생 일시정지(`isPlaying == false`)되는 시점에 대기 중인 VAD extraction 요청을 백그라운드 우선순위로 일괄 스케줄링하여 재생 품질 간섭을 무조건 차단하는 큐잉 구조를 제시(Adopt)했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_vad_playback_contention_defer_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_vad_playback_contention_defer_20260623.md)
+
+## 🔍 82. 타임라인 스크롤 및 재생 중 스팸 로깅으로 인한 ProMotion 120Hz 렌더링 프레임 드랍 완화 분석 (2026-06-23)
+- **내용**: 타임라인 드래그나 재생 진행 시 발생하는 과도한 Automation Logger I/O 연산과 이로 인한 Metal 렌더링 프레임 끊김 현상에 대해 `유진`, `서린` 관점으로 진단하고 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `TimelineInputOverlayView`의 `logBoundaryTargetSnapshot` 내에서 디바이스 진단 및 테스팅 로깅을 위한 `geometrySignature`를 조합할 때, 실시간 스크롤 및 비디오 재생에 따라 매 프레임 수치 변경이 일어나는 변수인 `packet.layout.contentOffsetX`를 조합 문자열에 결합한 결함을 규명했습니다. (2) 이 실시간 변동 때문에 중복 로깅을 스로틀링하는 `boundaryTargetSnapshotThrottle` 필터가 무효화되어 매 프레임 AutomationLogger의 파일 IO 시스템 쓰기가 중복 폭주하고 화면 주사율이 떨어지는 병목이 있었음을 파악했습니다.
+  - **최적화 대책**: (1) `geometrySignature` 조합 항목에서 `contentOffsetX` 및 실시간 물리 좌표를 원천 배제하여 고정 signature를 유지하고, (2) 재생 중 또는 드래그 이동 활성화 기간에는 로깅 발행을 펜딩시켰다가 움직임이 완전히 멈췄을 때 최종 1회 기록하는 디바운싱(Debounce) 적용 설계를 제시(Adopt)했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_metal_log_throttling_bottleneck_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_log_throttling_bottleneck_20260623.md)
+
+---
+
+## 🔍 81. 플레이헤드 핸들 첫 탭/누름 후 드래그 반대 방향 튐(Inverse Movement) 원인 분석 (2026-06-23)
+- **내용**: 플레이헤드 핸들 조작 시 첫 탭/터치 직후 드래그가 반대 방향으로 튀는 현상에 대해, `TimelineInputOverlayView`, `TimelineViewportCanvas`, `TimelineInputRouter` 내의 초동 앵커(Anchor) 계산 및 부호(Sign) 매핑 결함 원인을 `한결` 관점으로 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `TimelineInputOverlayView`를 `.content` 좌표계 플래그로 띄우면서, 실제 터치 위치는 뷰포트 로컬 좌표로 전송되는 공간 불일치(Space Mismatch) 결함을 규명했습니다. (2) `TimelineInputOverlayPlayheadRoutingPolicy`에서 음수인 `contentOffsetX` 오프셋을 역으로 감산(`location.x + contentOffsetX`) 적용하여 플레이헤드가 좌측(역방향)으로 튀었음을 확인했습니다. (3) 또한 트랙패드 드래그와 달리 초동 터치 오프셋을 상쇄(Anchor offset subtract)하는 앵커 상태 저장이 누락되어 탭 시작 시 핸들 가장자리를 터치하면 순간이동하는 현상(Snap Jump)이 복합적으로 나타났음을 규명했습니다.
+  - **최적화 대책**: (1) `coordinateSpace`를 `.viewport`로 정합성 일치를 시키거나, (2) `SubtitleFrameTrackView` 수준에 `inputOverlayPlayheadTouchOffsetX` 임시 상태 앵커를 추가하여 드래그 중 감산 보정하는 패치 방향을 제시(Adopt)했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_playhead_handle_first_touch_inverse_movement_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_playhead_handle_first_touch_inverse_movement_20260623.md)
+
+## 🔍 80. optimize.md 성능 최적화 문서 축약(Trim) 계획 및 검증 경계 리뷰 (2026-06-23)
+- **내용**: `optimize.md`를 완료 이력 제거 및 남은 Metal/default-switch/실기기 재검증 요건 위주로 축약할 때 발생 가능한 false-confidence 리스크와 반드시 유지해야 하는 검증 경계를 `서린` 관점으로 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 이미 구현/패치된 내역과 기각된 기법들(shader pre-warm, direct draw work, vertex normalization 등)의 기록을 전부 삭제할 경우, 타 작업자나 에이전트가 동일한 한계가 있는 접근법을 무모하게 재시도하여 회귀를 유발하거나 오판(False Confidence)하는 위험이 있음을 확인했습니다. (2) 각 단계의 성능 원점 기준(`.xcresult` 매칭 기록)이 유실되면 후속 성능 튜닝 시의 참조점을 잃게 됨을 식별했습니다.
+  - **최적화 대책**: (1) Metal default switch를 결정하는 10대 절대적 기준인 `Default Switch Gates`와 뷰/입력 비정상 동작 시의 `Rollback & Fallback Protocol`은 문서 내에 그대로 유지해야 하며, (2) 시뮬레이터 0-drop이 실기기 120Hz/Pencil 감도 보증을 대체하지 않는다는 검증 경계(Proof Boundary)를 남기고, (3) 완료 상세 이력은 `docs/waste_action_item.md`나 `docs/complete_action_item.md` 등으로 아카이브하여 안전하게 이관 보존할 것을 제안(Adopt)했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_optimize_md_trim_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_optimize_md_trim_20260623.md)
+
 ## 🔍 79. Metal 백그라운드/포그라운드 전환(Background/Foreground Cycling) 안정성 검증 설계 리뷰 (2026-06-23)
 - **내용**: `optimize.md` 상의 Default Switch Gates 중 background/foreground cycling Metal stability proof를 시뮬레이터 UITest로 구현할 때의 Over-assertion 방지, False Confidence 방지 대책 및 실기기 검증 경계를 `서린` 관점으로 검토했습니다.
 - **조치 결과**:

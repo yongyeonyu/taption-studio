@@ -79,7 +79,7 @@ struct SubtitleGlobalCanvasView: View {
                 if usesUIKitInputOverlay {
                     TimelineInputOverlayView(
                         packet: renderPacket,
-                        coordinateSpace: .content,
+                        coordinateSpace: .viewport,
                         onPreviewChanged: { _ in },
                         onCapturedInput: { preview in
                             handleTimelineInputOverlayCapturedInput(

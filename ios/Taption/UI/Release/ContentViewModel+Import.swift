@@ -437,6 +437,26 @@ extension ContentViewModel {
                 subtitles[realIndices[3]] = subtitles[realIndices[3]].updatingTiming(start: 27.0, end: 29.0)
             }
         }
+
+        func applyForcedRestoredLastEditedMarkerIfNeeded() {
+            guard let rawIndex = ProcessInfo.processInfo.environment["AISS_FORCE_RESTORED_LAST_EDITED_SEGMENT_INDEX"],
+                  let requestedIndex = Int(rawIndex) else {
+                return
+            }
+
+            let realSegments = subtitles.filter { !$0.isGap }
+            guard !realSegments.isEmpty else { return }
+            let clampedIndex = min(max(requestedIndex, 0), realSegments.count - 1)
+            restoredLastEditedSubtitleID = realSegments[clampedIndex].id
+            logAutomation(
+                "forced_restored_last_edited_marker",
+                fields: [
+                    "requested_index": .int(requestedIndex),
+                    "applied_index": .int(clampedIndex),
+                    "status": .string("ok")
+                ]
+            )
+        }
     
         func splitTextWithoutLeadingDash(_ text: String) -> String {
             let lines = text

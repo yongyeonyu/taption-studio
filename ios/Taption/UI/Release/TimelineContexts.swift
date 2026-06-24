@@ -117,6 +117,10 @@ struct TimelinePresentationContext {
     /// Recognized speech ranges to display on the waveform/track
     let speechRanges: [WaveformSpeechRange]
 
+    /// Current waveform loading phase. Subtitle timeline chrome uses this to
+    /// invalidate cached handle visuals during load-time zoom/layout changes.
+    let waveformLoadState: WaveformLoadState
+
     /// Flag indicating whether the playhead is currently snapped to VAD
     let isPlayheadSnapped: Bool
 

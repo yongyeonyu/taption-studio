@@ -5,12 +5,216 @@
 
 ## Current Verification Snapshot
 
-- date: `2026-06-23`
+- date: `2026-06-24`
 - branch: `main`
-- scope: build 63 playback invariant metric proof and TestFlight upload gate
+- scope: build 64 subtitle boundary/input overlay recovery and TestFlight upload
 - release baseline: `v01.00.15`
-- latest accepted TestFlight baseline: build `63`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `448f0ca2-fd8a-44f1-8da9-c9f48d605ee9`
+- latest accepted TestFlight baseline: build `64`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `59f08c8a-8654-454c-a8df-8b6e38f8d2b2`
+
+## Build 64 Release Proof For 2026-06-24
+
+- `git diff --check` passed.
+- `cd ios && Scripts/validate_version.sh` passed.
+- Generic iOS build passed with log
+  `ios/Reports/Logs/generic-ios-build-20260624-build64-release.log`.
+- Focused 11-inch simulator release64 proof passed in
+  `ios/Reports/Logs/simulator-11-inch-release64-focused-20260624.xcresult`.
+- Focused 13-inch simulator release64 proof passed in
+  `ios/Reports/Logs/simulator-13-inch-release64-focused-20260624.xcresult`.
+- The focused simulator batch covered:
+  `TaptionTests/TaptionTests`,
+  `TaptionTests/TimelineRenderPerformanceTuningTests`,
+  `TaptionTests/TimelineRenderPacketTests`,
+  `TaptionTests/TimelineDiagnosticsLogThrottleTests`,
+  `TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible`,
+  `TaptionUITests/testTimelineMetalSubtitleChromeVisualFallbackSnapshot`,
+  `TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot`,
+  and
+  `TaptionUITests/testTimelineInputOverlayMetalBoundaryHandleCandidateSmoke`.
+- TestFlight archive/export/upload passed:
+  `ios/Reports/Archives/Taption-01.00.15-64.xcarchive`,
+  `ios/Reports/TestFlightExport/01.00.15-64/Taption.ipa`, and
+  `ios/Reports/Logs/testflight-upload-01.00.15-64.log`.
+- App Store Connect result for build `64`: `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `59f08c8a-8654-454c-a8df-8b6e38f8d2b2`.
+- Connected physical iPad install/launch proof was not refreshed in this batch;
+  this is TestFlight delivery and simulator behavior proof, not direct device
+  behavior proof.
+
+## Focused Proof For 2026-06-24 Subtitle Chrome P0 Visual Regression
+
+- `git diff --check` passed.
+- `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  passed with log
+  `ios/Reports/Logs/generic-ios-build-20260624-boundary-preview.log`.
+- Focused simulator reproof passed on both
+  `iPad Air 11-inch (M4)` and `iPad Pro 13-inch (M5)` in
+  `ios/Reports/Logs/simulator-11-inch-boundary-playhead-visual-20260624.log`
+  and
+  `ios/Reports/Logs/simulator-13-inch-boundary-playhead-visual-20260624.log`.
+- The simulator batch covered:
+  `TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible`,
+  `TaptionUITests/testTimelineMetalSubtitleChromeVisualFallbackSnapshot`,
+  `TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot`,
+  and
+  `TaptionUITests/testTimelineMetalRecentProjectRestoreCompressedLayoutKeepsSubtitleChromeVisible`.
+- Refreshed visual proof screenshots:
+  `ios/Reports/Snapshots/timeline_metal_subtitle_chrome_visual_fallback_iPad_Air_11-inch_M4.png`,
+  `ios/Reports/Snapshots/timeline_metal_subtitle_chrome_visual_fallback_iPad_Pro_13-inch_M5.png`,
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_subtitle_chrome_visual_fallback_iPad_Air_11-inch_M4.png`,
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_subtitle_chrome_visual_fallback_iPad_Pro_13-inch_M5.png`,
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_diamond_chrome_visual_fallback_iPad_Air_11-inch_M4.png`,
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_diamond_chrome_visual_fallback_iPad_Pro_13-inch_M5.png`,
+  `ios/Reports/Snapshots/timeline_recent_project_compressed_restore_chrome_iPad_Air_11-inch_M4.png`,
+  and
+  `ios/Reports/Snapshots/timeline_recent_project_compressed_restore_chrome_iPad_Pro_13-inch_M5.png`.
+- Post-live-model-drag visual attachment refresh passed on both simulator sizes:
+  `ios/Reports/Logs/simulator-11-inch-p0-visual-snapshots-post-live-drag-20260624.xcresult`
+  and
+  `ios/Reports/Logs/simulator-13-inch-p0-visual-snapshots-post-live-drag-20260624.xcresult`
+  each report `totalTestCount=4`, `passedTests=4`, `failedTests=0`.
+- Post-live-model-drag playhead visual proof passed on both simulator sizes:
+  `ios/Reports/Logs/simulator-11-inch-playhead-tail-visual-proof-post-live-drag-20260624.xcresult`
+  and
+  `ios/Reports/Logs/simulator-13-inch-playhead-tail-visual-proof-post-live-drag-20260624.xcresult`
+  each report `totalTestCount=3`, `passedTests=3`, `failedTests=0`.
+  The PlayheadSnap tests now write per-device screenshot paths:
+  `ios/Reports/Snapshots/playhead_tail_interaction_verify_iPad_Air_11-inch_M4.png`,
+  `ios/Reports/Snapshots/playhead_tail_diamond_interaction_verify_iPad_Air_11-inch_M4.png`,
+  `ios/Reports/Snapshots/playhead_tail_interaction_verify_iPad_Pro_13-inch_M5.png`,
+  and
+  `ios/Reports/Snapshots/playhead_tail_diamond_interaction_verify_iPad_Pro_13-inch_M5.png`.
+- Latest post-refresh hygiene:
+  `git diff --check` passed and generic iOS build passed in
+  `ios/Reports/Logs/generic-ios-build-20260624-p0-visual-proof-refresh.log`.
+- Full-scheme boundary:
+  the latest 11-inch full-scheme reattempt
+  `ios/Reports/Logs/simulator-11-inch-full-scheme-post-live-drag-p0-visual-20260624.log`
+  repeated Xcode `IDELaunchParametersSnapshot: no debugger version` messages for
+  about 15 minutes, did not produce a readable `.xcresult` (`Info.plist`
+  missing), and was terminated with `** BUILD INTERRUPTED **`. This run is not a
+  pass/fail app-behavior result; current confidence remains from the focused
+  11-inch/13-inch result bundles above.
+- Scope note:
+  this batch reproved simulator subtitle chrome visibility and an auxiliary
+  playhead-tail surface after the duplicate red/magenta boundary-stroke clamp.
+  It does not claim real-iPad smoothness, Pencil feel, or 120Hz proof.
+
+## Historical Note For 2026-06-24 Metal Fallback UIKit Overlay Experiment
+
+- `git diff --check` passed.
+- `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  passed with log
+  `ios/Reports/Logs/generic-ios-build-20260624-fallback-overlay.log`.
+- Focused overlay smoke proof passed on both
+  `iPad Air 11-inch (M4)` and `iPad Pro 13-inch (M5)` in
+  `ios/Reports/Logs/simulator-11-inch-fallback-overlay-20260624.log`
+  and
+  `ios/Reports/Logs/simulator-13-inch-fallback-overlay-20260624.log`.
+- The simulator batch covered:
+  `TaptionUITests/testTimelineInputOverlayMetalBoundaryHandleRepeatedDragTwentySmoke`,
+  `TaptionUITests/testTimelineInputOverlayMetalDiamondHandleRepeatedDragTwentySmoke`,
+  and
+  `TaptionUITests/testTimelineInputOverlayMetalSegmentMoveRepeatedDragTwentySmoke`.
+- Root-cause distinguisher from that experiment:
+  the failing detail rerun in
+  `ios/Reports/Logs/simulator-11-inch-segment-move-detail-20260624.log`
+  showed
+  `boundary_input_target_count == 0`, `moving_mode_arrow_target_count == 0`,
+  `arrow_target_count == 0`, and `diamond_target_count == 0` under the old
+  fallback contract. A follow-up simulator experiment restored effective UIKit
+  overlay ownership for the Metal + SwiftUI visual fallback path and passed, but
+  the later real-iPad regression showed that mixed visual/input ownership was
+  unsafe for ordinary app use. The current contract is recorded in the next
+  section.
+- Scope note:
+  this batch is retained as historical simulator evidence only. It is not the
+  current fallback input contract and does not claim real-iPad smoothness,
+  Pencil feel, or 120Hz proof.
+
+## Focused Proof For 2026-06-24 Fallback Input Contract Recovery
+
+- `git diff --check` passed.
+- Generic iOS build passed with log
+  `ios/Reports/Logs/generic-ios-build-20260624-fallback-input-contract.log`.
+- Current-state audit build after DerivedData cleanup also passed with log
+  `ios/Reports/Logs/generic-ios-build-20260624-current-audit.log`.
+- Connected-iPad safety recovery proof:
+  `ios/Reports/Logs/device-build.log`,
+  `ios/Reports/Logs/device-install.log`, and
+  `ios/Reports/Logs/device-launch.log` show build/install/launch succeeded
+  after the recovery patch. Fresh automation log
+  `ios/Reports/Automation/20260624-091524-ipad-revert-render-overrides-latest.jsonl`
+  showed `timeline_render_backend=swiftui` and
+  `timeline_render_override_persisted=false`.
+- Focused 11-inch simulator proof passed with result bundle summary
+  `totalTestCount=7`, `passedTests=7`, `failedTests=0`:
+  `ios/Reports/Logs/simulator-11-inch-fallback-input-contract-20260624.log`,
+  `ios/Reports/Logs/simulator-11-inch-fallback-input-contract-20260624.xcresult`.
+- Focused 13-inch simulator proof passed with result bundle summary
+  `totalTestCount=7`, `passedTests=7`, `failedTests=0`:
+  `ios/Reports/Logs/simulator-13-inch-fallback-input-contract-20260624.log`,
+  `ios/Reports/Logs/simulator-13-inch-fallback-input-contract-20260624.xcresult`.
+- The simulator batch covered:
+  `TaptionUITests/testTimelineMetalSubtitleChromeVisualFallbackSnapshot`,
+  `TaptionUITests/testTimelineMetalNormalModeSubtitleChromeVisualFallbackSnapshot`,
+  `TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot`,
+  `TaptionUITests/testTimelineMetalRecentProjectRestoreCompressedLayoutKeepsSubtitleChromeVisible`,
+  `TaptionUITests/testTimelineInputOverlayMetalBoundaryHandleRepeatedDragTwentySmoke`,
+  `TaptionUITests/testTimelineInputOverlayMetalDiamondHandleRepeatedDragTwentySmoke`, and
+  `TaptionUITests/testTimelineInputOverlayMetalSegmentMoveRepeatedDragTwentySmoke`.
+- Refreshed visual proof screenshots:
+  `ios/Reports/Snapshots/timeline_metal_subtitle_chrome_visual_fallback_iPad_Air_11-inch_M4.png`,
+  `ios/Reports/Snapshots/timeline_metal_subtitle_chrome_visual_fallback_iPad_Pro_13-inch_M5.png`,
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_subtitle_chrome_visual_fallback_iPad_Air_11-inch_M4.png`,
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_subtitle_chrome_visual_fallback_iPad_Pro_13-inch_M5.png`,
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_diamond_chrome_visual_fallback_iPad_Air_11-inch_M4.png`,
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_diamond_chrome_visual_fallback_iPad_Pro_13-inch_M5.png`,
+  `ios/Reports/Snapshots/timeline_recent_project_compressed_restore_chrome_iPad_Air_11-inch_M4.png`, and
+  `ios/Reports/Snapshots/timeline_recent_project_compressed_restore_chrome_iPad_Pro_13-inch_M5.png`.
+- Current contract:
+  Metal visual fallback keeps SwiftUI subtitle boundary handles mounted and does
+  not use subtitle-track UIKit boundary input overlay unless
+  `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1` explicitly enables the Metal
+  boundary-handle chrome path. Real-device smoothness, Pencil feel, and 120Hz
+  proof remain pending user manual retest only.
+
+## Focused Proof For 2026-06-24 Playback, Scrub, Resume, And Snap Surfaces
+
+- Focused 11-inch simulator proof passed with result bundle summary
+  `totalTestCount=8`, `passedTests=8`, `failedTests=0`:
+  `ios/Reports/Logs/simulator-11-inch-playback-input-snap-contract-20260624.log`,
+  `ios/Reports/Logs/simulator-11-inch-playback-input-snap-contract-20260624.xcresult`.
+- Focused 13-inch simulator proof passed with result bundle summary
+  `totalTestCount=8`, `passedTests=8`, `failedTests=0`:
+  `ios/Reports/Logs/simulator-13-inch-playback-input-snap-contract-20260624.log`,
+  `ios/Reports/Logs/simulator-13-inch-playback-input-snap-contract-20260624.xcresult`.
+- The simulator batch covered:
+  `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetalDefaultCandidate`,
+  `TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible`,
+  `TaptionUITests/testTimelineInputOverlayMetalGlobalCanvasRepeatedScrubTwentySmoke`,
+  `TaptionUITests/testTimelineMetalNormalModeRepeatedWaveformAndZoomSmoke`,
+  `TaptionUITests/testTimelineMetalBackgroundForegroundResumeKeepsRenderAndInputAlive`,
+  `TaptionUITests/testWaveformPanelMetalRepeatedScrubTwentySmoke`,
+  `PlayheadSnapInteractionUITests/testDragEndArrowToCenteredPlayheadKeepsSnapTouchingTail`, and
+  `PlayheadSnapInteractionUITests/testDragEndDiamondToCenteredPlayheadKeepsSnapTouchingTail`.
+- Scope note:
+  this is simulator-only playback/input/snap evidence. It does not claim
+  real-iPad smoothness, Pencil feel, or 120Hz proof.
+- Broad 11-inch full-scheme simulator run was attempted in
+  `ios/Reports/Logs/simulator-11-inch-full-scheme-20260624.log`, then stopped
+  after repeated Xcode debugger snapshot messages while local disk space was
+  near full. The focused 11-inch/13-inch batches above remain the current proof
+  for the reported boundary, diamond, segment-move, playback, and snap surfaces.
+- Current audit re-read the four `.xcresult` bundles with `xcresulttool`; all
+  four still report `result=Passed` with the expected 7/7 and 8/8 pass counts.
+- A second 11-inch full-scheme attempt after DerivedData cleanup was captured
+  in `ios/Reports/Logs/simulator-11-inch-full-scheme-20260624-current-audit.log`.
+  It produced no test pass/fail summary and was interrupted after repeated
+  Xcode `IDELaunchParametersSnapshot` / code-coverage finalize messages, ending
+  with `** TEST INTERRUPTED **`. This does not replace the focused simulator
+  proof above.
 
 ## Focused Proof For Playback Metrics And Invariants
 
@@ -1137,6 +1341,637 @@
   `2026-06-23 01:28 KST` and show `render_backend="swiftui"`. Treat this as
   install/container visibility proof only, not as current Metal, 120Hz,
   ProMotion, Apple Pencil, or playback smoothness proof.
+- Fresh real-device log capture guard proof:
+  `AutomationLogger` and `InteractionDiagnosticsLogger` now attach
+  `automation_session_id`, and Taption clears automation/input logs on app
+  launch before writing the new `app_launched` event.
+  `Scripts/collect_device_automation_log.sh` now fails stale copied logs. On
+  the previously installed iPad build, collection with label
+  `ipad-stale-log-guard-before-new-build` copied the old container logs and
+  correctly failed with `Freshness check failed: latest app_launched has no
+  automation_session_id`.
+- Current real-device build/install proof for the fresh-log patch:
+  `cd ios && Scripts/validate_version.sh` passed for `01.00.15`.
+  `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption
+  -destination 'generic/platform=iOS' build -quiet` passed with no simulator
+  run. `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+  Scripts/install_connected_device.sh` built and installed the patched app;
+  proof logs are `ios/Reports/Logs/device-build.log` and
+  `ios/Reports/Logs/device-install.log`. Launch/fresh-log proof is pending
+  because `ios/Reports/Logs/device-launch.log` reports the physical iPad was
+  locked and denied launch.
+- Metal candidate real-device launch helper proof:
+  `ios/Scripts/launch_metal_candidate_on_device.sh` was added to launch the
+  installed app with `AISS_TIMELINE_RENDER_BACKEND=metal`, diagnostics logging,
+  UIKit input overlay, on-demand handles/chrome overlays, render-only drag
+  preview, and system-volume bridge disabled, then collect device-local logs.
+  `bash -n ios/Scripts/launch_metal_candidate_on_device.sh` passed. A connected
+  iPad attempt with `COLLECT_LOGS=0` wrote
+  `ios/Reports/Logs/device-metal-candidate-launch.log` and failed only because
+  the physical iPad was locked and denied launch.
+- Real-device timeline log analyzer proof:
+  `ios/Scripts/analyze_device_timeline_log.py` was added to summarize
+  device-local timeline logs by `automation_session_id`, backend distribution,
+  `display_hz`, frame-drop p95, CPU p95, visible segment count, and input-log
+  session mismatch. `python3 -m py_compile
+  ios/Scripts/analyze_device_timeline_log.py` passed. Running the analyzer on
+  `20260623-220447-ipad-stale-log-guard-after-locked-install` correctly failed
+  with missing `automation_session_id` and stale `app_launched` age, while also
+  identifying the old copied logs as `render_backend="swiftui"`.
+- Real-device timeline log analyzer focused tests:
+  `python3 ios/Scripts/test_analyze_device_timeline_log.py` passed. Coverage:
+  a fresh Metal log with matching input session passes and reports metrics, and
+  a stale log without `automation_session_id` fails with exit code `5`.
+- Integrated collect/analyze stale-log guard proof:
+  `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+  DEVICE_LABEL=ipad-stale-log-guard-with-analyzer
+  Scripts/collect_device_automation_log.sh` copied the old iPad app-container
+  logs and correctly failed with `Freshness check failed: latest app_launched
+  has no automation_session_id`, `collect_exit=5`.
+- Real-device unlocked log-path and user playback proof:
+  After the iPad was unlocked, the first Metal candidate launch succeeded but
+  stale-log collection still failed because the collector was reading the old
+  `tmp/TaptionTemporaryWorkspace/...` path. The app now stores diagnostics under
+  `Documents/TaptionTemporaryWorkspace/...`; `Scripts/collect_device_automation_log.sh`
+  was updated to that default path. Collection with label
+  `ipad-metal-candidate-documents-log` passed freshness and reported
+  `render_backend=metal`, `display_hz=120`, and a new
+  `automation_session_id`. The user's subsequent 20-second playback/drag test
+  was captured under
+  `ios/Reports/Automation/20260623-225827-ipad-metal-candidate-after-user-test-*`;
+  that real interaction session was fresh but recorded `backend_counts:
+  swiftui`, `playback_sample_count=8`, and `cpu_p95_percent=102.3`, so it is
+  current SwiftUI-path behavior proof, not Metal smoothness proof.
+- Direct playhead-handle direction fix proof:
+  The first-touch direct playhead handle reverse-motion bug was narrowed to
+  two owner paths: direct `TimelinePlayheadView` handle drags applying
+  `editorInterfaceSettings.invertsTrackpadDirection` to the physical handle,
+  and the UIKit timeline input overlay using stale content-coordinate
+  expectations without a playhead touch-offset anchor. Direct handles now
+  preserve physical finger direction; trackpad panning/scrubbing remains the
+  only path affected by the inversion setting. The UIKit overlay now uses
+  viewport coordinates and preserves the initial playhead touch offset during
+  the drag session. `git diff --check` passed. Generic iOS build passed with
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`. A first real-iPad focused policy test
+  attempt failed from stale DerivedData/build-db I/O and GoogleMobileAds
+  precompiled module cache issues, not from app code. Retrying with
+  `-derivedDataPath /tmp/taption-device-test-dd` passed
+  `-only-testing:TaptionTests/TimelineTrackpadGesturePolicyTests` on connected
+  iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. The first
+  `TimelineRenderPacketTests` retry exposed stale content-coordinate
+  expectations; after updating those tests to the viewport/anchor contract,
+  `-only-testing:TaptionTests/TimelineRenderPacketTests` passed on the same
+  iPad. A final `git diff --check`, generic iOS build, connected iPad
+  install/launch, and fresh device-log collection with label
+  `ipad-playhead-handle-overlay-final` all passed. The final fresh log session
+  is
+  `ios/Reports/Automation/20260623-230949-ipad-playhead-handle-overlay-final-*`
+  with `automation_session_id=59FCC5D7-51B4-427B-920B-849DBB79EF3E`.
+- UX-safe Metal candidate launch proof:
+  `Scripts/launch_metal_candidate_on_device.sh` now launches Metal with
+  diagnostics, playback hitch diagnostics, `AISS_PLAYBACK_RENDER_FPS_CAP=120`,
+  UIKit input overlay enabled, render-only drag preview enabled, and on-demand
+  handle/chrome experiments disabled by default. On connected iPad
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`, collection label
+  `ipad-metal-safe-candidate` passed freshness. Fresh logs are
+  `ios/Reports/Automation/20260623-231210-ipad-metal-safe-candidate-*` with
+  `automation_session_id=4BBBBD3A-D8D1-4CF4-BF05-0BA9F706E94D`. The
+  `timeline_render_packet_sample` reports `render_backend="metal"`,
+  `display_hz=120`, `playback_render_fps_cap=120`,
+  `uikit_input_overlay_enabled=true`, `on_demand_handles_enabled=false`, and
+  `on_demand_chrome_overlays_enabled=false`. This is launch/diagnostic proof
+  only; playback/drag workload proof is pending user interaction in this Metal
+  session.
+- UX-safe Metal candidate workload check:
+  A follow-up collection with label
+  `ipad-metal-safe-candidate-workload-check` copied fresh logs from the same
+  Metal session:
+  `ios/Reports/Automation/20260623-231422-ipad-metal-safe-candidate-workload-check-*`.
+  It confirmed the session is still fresh and Metal-backed, but no project
+  playback or drag workload has been performed yet: `playback_sample_count=0`
+  and `visible_segment_max=0.0`. Treat this as proof that the next gate requires
+  real iPad user interaction before any smoothness or CPU win can be claimed.
+  A second follow-up collection with label
+  `ipad-metal-safe-candidate-workload-check-2` produced the same result from
+  the same session:
+  `ios/Reports/Automation/20260623-231518-ipad-metal-safe-candidate-workload-check-2-*`,
+  still with `playback_sample_count=0` and `visible_segment_max=0.0`.
+- Post handle/zoom-fix real iPad SwiftUI workload proof:
+  After installing the build with the waveform-loading zoom invalidation patch,
+  the user ran: project open, normal-mode playback, playhead-handle drags,
+  global-canvas/trackpad drags, and subtitle boundary/diamond drags. Fresh
+  device logs were collected with label
+  `ipad-post-handle-zoom-fix-user-workload`:
+  `ios/Reports/Automation/20260623-232708-ipad-post-handle-zoom-fix-user-workload-*`.
+  The log passed freshness with
+  `automation_session_id=14AABF15-B92A-48A5-B96D-BBBA0558FA01`.
+  Analyzer summary: `backend_counts={"swiftui":20}`,
+  `playback_sample_count=17`, `frame_drop_count=0`,
+  `cpu_p50_percent=100.9`, and `cpu_p95_percent=198.5`.
+  Event review confirmed `playback_performance_sample` count 20,
+  `display_fps=120`, playback frame span `0...1786`,
+  `subtitle_boundary_drag_started/release_resolved/adjusted` for 3 drags,
+  29 boundary preview updates, and 3 trackpad pan begin/end pairs. This proves
+  the SwiftUI fallback workload is fresh and functional, but it also proves CPU
+  spikes remain high on the default path.
+- Current Metal candidate session for same-workload comparison:
+  `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+  Scripts/launch_metal_candidate_on_device.sh` launched the UX-safe Metal
+  candidate. Fresh logs were collected under
+  `ios/Reports/Automation/20260623-233357-ipad-metal-candidate-*` with
+  `automation_session_id=27B52AFE-93E5-4F9E-A457-7193EE5D1496`.
+  Analyzer summary: `backend_counts={"metal":1}`, `display_hz_counts={"120":1}`,
+  `frame_drop_count=0`, `playback_sample_count=0`, and
+  `visible_segment_max=0.0`. This proves the current iPad is now running a
+  fresh Metal-backed session, but the same project/playback/drag workload has
+  not yet been performed in this Metal session.
+- Diagnostics-throttle patch proof:
+  after the first Metal workload comparison lowered CPU p95 (`101.1` vs
+  SwiftUI `198.5`) but showed high frame-drop p95 (`107.51ms`), the top event
+  volume was traced to
+  `timeline_input_overlay_boundary_target_snapshot`. The patch adds
+  `TimelineDiagnosticsLogThrottle`, preserving immediate logs for boundary
+  target identity changes while limiting same-target geometry-only logs to a
+  1-second cadence. `git diff --check`, connected-iPad focused tests
+  `TaptionTests/TimelineDiagnosticsLogThrottleTests` and
+  `TaptionTests/TimelineRenderPerformanceTuningTests`, generic iOS build, and
+  connected iPad install/launch passed. A fresh Metal candidate was launched
+  and collected under
+  `ios/Reports/Automation/20260623-234011-ipad-metal-candidate-*`, then checked
+  again under
+  `ios/Reports/Automation/20260623-234053-ipad-metal-after-diagnostics-throttle-workload-check-*`
+  with `automation_session_id=47E3CE94-FFA6-4E71-AEDD-29B19C25D29D`.
+  A second recheck under
+  `ios/Reports/Automation/20260623-234245-ipad-metal-after-diagnostics-throttle-workload-recheck-*`
+  remained fresh with the same session id. These collections prove the
+  post-patch Metal session is fresh, but still have `playback_sample_count=0`;
+  playback/drag workload proof remains pending user interaction on the real
+  iPad.
+- No-workload analyzer gate proof:
+  `Scripts/analyze_device_timeline_log.py` now accepts
+  `--min-playback-samples`, and `Scripts/collect_device_automation_log.sh`
+  forwards the gate when `MIN_PLAYBACK_SAMPLES` is set. This prevents fresh
+  launch-only logs from being treated as performance proof. Validation:
+  `python3 ios/Scripts/test_analyze_device_timeline_log.py` passed, and the
+  fresh Metal no-workload log
+  `ios/Reports/Automation/20260623-234359-ipad-metal-after-throttle-auto-recheck-*`
+  correctly failed the analyzer with
+  `playback workload missing samples=0 min=1` when checked with
+  `--min-playback-samples 1`.
+- Playback-safe VAD speech-region apply proof:
+  a fresh post-throttle Metal workload was collected under
+  `ios/Reports/Automation/20260623-234711-ipad-metal-after-throttle-continuation-recheck-*`
+  with backend `metal`, `playback_sample_count=10`, `frame_drop_p95_ms=151.93`,
+  `cpu_p95_percent=198.3`, and `visible_segment_max=438`. Event review showed
+  boundary snapshot logging was reduced (`159` events), but the largest hitch
+  was `frame_drop_ms=2042.14` at `2026-06-23T14:45:14.762Z`, overlapping
+  `waveform_speech_region_load_started` / `waveform_speech_region_loaded`.
+  `ContentViewModel+Waveform` now defers committing `waveformSpeechRanges`
+  while playback is active and render-clock isolation is enabled, then releases
+  the pending result when playback stops or an idle check sees playback inactive.
+  Connected-iPad focused tests passed:
+  `TaptionTests/ContentViewModelTests/waveformSpeechRegionResultDefersRangeCommitWhilePlaybackIsActive`
+  and
+  `TaptionTests/ContentViewModelTests/waveformSpeechRegionLoadingStateCommitsAsyncResultWithoutBlockingEditor`.
+  Generic iOS build, connected iPad install/launch, and fresh Metal launch also
+  passed. Fresh launch proof after the patch:
+  `ios/Reports/Automation/20260623-235131-ipad-metal-candidate-*` with
+  `automation_session_id=2809FE06-C4F0-43DA-9B54-BFC347997D7C`. Same-workload
+  proof after this VAD apply patch is pending real iPad interaction.
+- Playback-safe VAD apply user workload proof and backend drift guard:
+  after the VAD apply patch, the user ran the workload and logs were collected
+  under
+  `ios/Reports/Automation/20260623-235422-ipad-metal-after-vad-apply-deferral-user-workload-*`.
+  The run proves the VAD apply behavior but not Metal performance because the
+  app relaunched with backend `swiftui`: `playback_sample_count=11`,
+  `frame_drop_count=0`, `cpu_p95_percent=198.3`. Event order showed
+  `waveform_speech_region_apply_deferred` while playback was active, then
+  `waveform_speech_region_apply_released` and
+  `waveform_speech_region_loaded` after `playback_stopped`. To prevent this
+  backend drift from being accepted as Metal proof,
+  `Scripts/collect_device_automation_log.sh` now supports `REQUIRE_BACKEND`,
+  and `Scripts/launch_metal_candidate_on_device.sh` passes
+  `REQUIRE_BACKEND=metal` for launch-proof collection. Validation passed:
+  `bash -n ios/Scripts/collect_device_automation_log.sh ios/Scripts/launch_metal_candidate_on_device.sh`,
+  `python3 ios/Scripts/test_analyze_device_timeline_log.py`, `git diff --check`,
+  and replaying the analyzer against the SwiftUI workload with
+  `--require-backend metal` correctly failed with
+  `backend mismatch expected=metal actual={'swiftui': 12}`. A new fresh Metal
+  session is ready under
+  `ios/Reports/Automation/20260623-235538-ipad-metal-candidate-*` with
+  `automation_session_id=3651164A-31AA-4CF5-B7F6-4E15AA402A29`.
+- VAD-start defer and compressed recent-project handle-layout proof:
+  the user reran the workload in a valid Metal session. Logs were collected
+  under
+  `ios/Reports/Automation/20260623-235713-ipad-metal-after-vad-deferral-user-workload-with-handle-corruption-*`
+  with `automation_session_id=3651164A-31AA-4CF5-B7F6-4E15AA402A29`,
+  backend `metal`, `playback_sample_count=7`, `frame_drop_p95_ms=100.02`,
+  `cpu_p95_percent=198.5`, and `visible_segment_max=436`. The largest drop
+  (`2068.67ms`) occurred before `waveform_speech_region_apply_deferred`, so VAD
+  extraction start/completion CPU pressure remained the next bottleneck.
+  The same log reproduced the handle corruption path: after
+  `recent_project_opened`, the first render packet had
+  `visible_segment_count=436` and `content_width=1366`, then normalized to
+  visible 5 and `content_width=204951`. Patches applied:
+  `ContentViewModel+Waveform` now defers VAD speech-region start while playback
+  is active, and `SubtitleFrameTrackView` with
+  `TimelineBoundaryHandleLayoutIdentity` now defers boundary handle chrome for
+  compressed restore layouts while adding visible-window count/first/last IDs
+  to handle identity. Connected-iPad focused tests passed:
+  `TaptionTests/TimelineRenderPerformanceTuningTests/boundaryHandleLayoutIdentityInvalidatesWhenVisibleWindowChanges`,
+  `TaptionTests/TimelineRenderPerformanceTuningTests/boundaryHandleChromeDefersForCompressedRestoreLayout`,
+  `TaptionTests/ContentViewModelTests/waveformSpeechRegionStartDefersWhilePlaybackIsActive`,
+  and
+  `TaptionTests/ContentViewModelTests/waveformSpeechRegionResultDefersRangeCommitWhilePlaybackIsActive`.
+  Generic iOS build, connected iPad install/launch, and fresh Metal launch also
+  passed. Fresh launch proof after this patch:
+  `ios/Reports/Automation/20260624-000119-ipad-metal-candidate-*` with
+  `automation_session_id=B2FC94D2-1E1E-45E6-9EE2-5AB99F20D6A0`.
+  Same-workload proof is pending.
+- Metal candidate persistence proof after unchanged-feel report:
+  the user's follow-up workload was collected under
+  `ios/Reports/Automation/20260624-000357-ipad-metal-after-vad-start-defer-user-workload-*`
+  and explained the unchanged feel: analyzer reported backend `swiftui`
+  (`playback_sample_count=16`, `cpu_p95_percent=198.2`) rather than Metal.
+  Patch applied so `Scripts/launch_metal_candidate_on_device.sh` persists the
+  debug timeline render overrides across normal relaunches, and temp/cache clear
+  now leaves a fresh `diagnostic_session_started` anchor for log collection.
+  Validation passed:
+  `python3 ios/Scripts/test_analyze_device_timeline_log.py`, `git diff --check`,
+  connected-iPad focused test
+  `TaptionTests/TimelineRenderPerformanceTuningTests/launchEnvironmentOverridesCanPersistForDeviceCandidateRuns`,
+  connected iPad install/launch, Metal candidate launch, and normal relaunch
+  without environment variables. Fresh proofs:
+  `ios/Reports/Automation/20260624-001327-ipad-metal-persisted-override-launch-*`
+  and
+  `ios/Reports/Automation/20260624-001337-ipad-metal-persisted-normal-relaunch-*`
+  both report backend `metal` with `display_hz=120`. Same-workload proof after
+  corrected persisted Metal launch is pending user interaction.
+- Compressed restore render suppression for arrow/diamond corruption:
+  after the user retested, logs under
+  `ios/Reports/Automation/20260624-003150-ipad-metal-persisted-user-workload-arrow-broken-*`
+  were valid Metal workload proof (`backend_counts={"metal": 79}`,
+  `display_hz_counts={"120": 44}`, `playback_sample_count=2`,
+  `frame_drop_p95_ms=35.67`, `cpu_p95_percent=196.7`). The corruption path was
+  visible in the log: first post-restore render packet
+  `visible_segment_count=479`, `content_width=1366`,
+  `swiftui_node_count_estimate=1437`, then normal layout
+  `visible_segment_count=3`, `content_width=204951`. Patch applied so
+  `SubtitleFrameTrackView` suppresses segment render blocks, boundary chrome,
+  and boundary input targets while that compressed restore layout is active.
+  Validation passed: `git diff --check`, connected-iPad focused test
+  `TaptionTests/TimelineRenderPerformanceTuningTests/boundaryHandleChromeDefersForCompressedRestoreLayout`,
+  connected iPad build/install/launch, and fresh Metal launch proof
+  `ios/Reports/Automation/20260624-003437-ipad-arrow-compressed-render-suppression-launch-*`.
+  Same recent-project visual proof is pending user retest.
+- Boundary snapshot diagnostic de-dupe:
+  the valid Metal workload still showed `frame_drop_p95_ms=35.67` and paired
+  `timeline_input_overlay_boundary_target_snapshot` rows during playback. Patch
+  applied so `TimelineInputOverlayView` skips the moving-arrow snapshot when the
+  representative snapshot already covers the same segment edge. Validation
+  passed: `git diff --check`, generic iOS build, connected iPad install/launch,
+  and fresh Metal launch proof
+  `ios/Reports/Automation/20260624-004753-ipad-boundary-snapshot-dedupe-launch-*`.
+  Same workload proof is pending user retest.
+- Diagnostics-off Metal feel-test launch:
+  `Scripts/launch_metal_candidate_on_device.sh` now accepts diagnostics and FPS
+  overrides instead of always persisting diagnostics-on flags, and
+  `Scripts/analyze_device_timeline_log.py` accepts
+  `app_launched.timeline_render_backend` as backend proof when render-packet
+  samples are intentionally off. Validation passed:
+  `python3 ios/Scripts/test_analyze_device_timeline_log.py`,
+  `bash -n ios/Scripts/launch_metal_candidate_on_device.sh ios/Scripts/collect_device_automation_log.sh`,
+  and `git diff --check`. Fresh connected-iPad proof:
+  `ios/Reports/Automation/20260624-005022-ipad-metal-perf-candidate-diagnostics-off-*`
+  reports backend `metal` with diagnostics-off launch state. Same workload proof
+  is pending user retest.
+- Boundary chrome fallback and launch-ad no-fill fallback:
+  latest diagnostics-off Metal workload
+  `ios/Reports/Automation/20260624-005119-ipad-diagnostics-off-user-workload-arrow-ad-broken-*`
+  still showed user-reported arrow corruption and missing launch ad. Logs showed
+  backend `metal`, `frame_drop_p95_ms=99.35`, and launch interstitial requested:
+  live AdMob unit returned `No ad to show`, then internal sample fallback failed
+  before coordinator prepare/show because the full-screen gate was still in
+  release cool-off. Patches applied: Metal boundary arrow/diamond visual chrome
+  now defaults to the SwiftUI visual path while UIKit input overlay stays active,
+  and the full-screen ad gate only starts cool-off after a completed
+  presentation, allowing immediate internal sample fallback after no-fill.
+  Validation passed: `git diff --check`, connected-iPad focused tests
+  `TaptionTests/AdMobAdapterTests/fullScreenAdGateDoesNotCoolOffAfterUnavailablePresentation`,
+  `TaptionTests/AdMobAdapterTests/fullScreenAdGateBlocksConcurrentAndCoolOffRequests`,
+  `TaptionTests/TimelineRenderPerformanceTuningTests/metalBoundaryHandleChromeDefaultsToSwiftUIVisualFallback`,
+  generic iOS build, connected iPad build/install/launch, and fresh
+  diagnostics-off Metal launch proof
+  `ios/Reports/Automation/20260624-005430-ipad-arrow-swiftui-chrome-ad-gate-fix-launch-*`.
+  Same visual/ad proof is pending user retest.
+- Simulator-only subtitle chrome visual fallback proof:
+  to cover tonight's 11-inch/13-inch simulator-only validation boundary, the
+  Metal candidate now keeps subtitle segment chrome on the SwiftUI visual path
+  while UIKit input overlay remains active. `git diff --check`, generic iOS
+  build, and focused timeline render tests
+  (`TaptionTests/TimelineRenderPerformanceTuningTests`,
+  `TaptionTests/TimelineRenderPacketTests`) passed, with the focused unit-test
+  log at `ios/Reports/Logs/simulator-11-inch-timeline-render-unit-20260624.log`.
+  New UI proof
+  `TaptionUITests/testTimelineMetalSubtitleChromeVisualFallbackSnapshot`
+  passed on 11-inch with log
+  `ios/Reports/Logs/simulator-11-inch-subtitle-chrome-proof-rerun2-20260624.log`,
+  result bundle
+  `ios/Reports/Logs/simulator-11-inch-subtitle-chrome-proof-rerun2-20260624.xcresult`,
+  and screenshot
+  `ios/Reports/Snapshots/timeline_metal_subtitle_chrome_visual_fallback_iPad_Air_11-inch_M4.png`;
+  it also passed on 13-inch with log
+  `ios/Reports/Logs/simulator-13-inch-subtitle-chrome-proof-20260624.log`,
+  result bundle
+  `ios/Reports/Logs/simulator-13-inch-subtitle-chrome-proof-20260624.xcresult`,
+  and screenshot
+  `ios/Reports/Snapshots/timeline_metal_subtitle_chrome_visual_fallback_iPad_Pro_13-inch_M5.png`.
+  The screenshots show the selected subtitle segment border plus arrow/diamond
+  handles present on both simulator sizes. As a narrow adjacent regression
+  check, `TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible`
+  also passed on 11-inch and 13-inch with logs
+  `ios/Reports/Logs/simulator-11-inch-playhead-tail-20260624.log` and
+  `ios/Reports/Logs/simulator-13-inch-playhead-tail-20260624.log`. This
+  remains simulator proof only and does not replace connected-iPad playback,
+  Pencil, or 120Hz workload validation.
+- Simulator-only normal-mode subtitle chrome proof:
+  to close the normal-mode proof gap without claiming recent-project or
+  real-device completion, preload-only test hooks now allow a forced
+  restored-last-edited marker and emit diagnostic fields for visible silent-gap
+  and restored-marker presence. Generic iOS build passed with log
+  `ios/Reports/Logs/generic-build-normal-mode-subtitle-chrome-20260624.log`.
+  `TaptionUITests/testTimelineMetalNormalModeSubtitleChromeVisualFallbackSnapshot`
+  passed on 11-inch and 13-inch within
+  `ios/Reports/Logs/simulator-11-inch-normal-mode-subtitle-chrome-rerun-20260624.log`
+  and
+  `ios/Reports/Logs/simulator-13-inch-normal-mode-subtitle-chrome-20260624.log`,
+  with result bundles
+  `ios/Reports/Logs/simulator-11-inch-normal-mode-subtitle-chrome-rerun-20260624.xcresult`
+  and
+  `ios/Reports/Logs/simulator-13-inch-normal-mode-subtitle-chrome-20260624.xcresult`,
+  plus screenshots
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_subtitle_chrome_visual_fallback_iPad_Air_11-inch_M4.png`
+  and
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_subtitle_chrome_visual_fallback_iPad_Pro_13-inch_M5.png`.
+  The render sample in this proof reported at least one visible silent-gap
+  segment and a visible restored-last-edited marker while the normal-mode row
+  tap still kept the keyboard closed.
+- Simulator-only normal-mode diamond subtitle chrome proof:
+  `TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot`
+  passed on 11-inch and 13-inch in the same result bundles/logs above, with
+  screenshots
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_diamond_chrome_visual_fallback_iPad_Air_11-inch_M4.png`
+  and
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_diamond_chrome_visual_fallback_iPad_Pro_13-inch_M5.png`.
+  This confirms the normal-mode contiguous subtitle path still shows arrow and
+  diamond handles under the Metal backend with on-demand handle/chrome mounts
+  disabled.
+- Simulator-only recent-project compressed-restore subtitle chrome proof:
+  `TaptionUITests/testTimelineMetalRecentProjectRestoreCompressedLayoutKeepsSubtitleChromeVisible`
+  passed on 11-inch and 13-inch with logs
+  `ios/Reports/Logs/simulator-11-inch-recent-project-compressed-20260624.log`
+  and
+  `ios/Reports/Logs/simulator-13-inch-recent-project-compressed-20260624.log`,
+  result bundles
+  `ios/Reports/Logs/simulator-11-inch-recent-project-compressed-20260624.xcresult`
+  and
+  `ios/Reports/Logs/simulator-13-inch-recent-project-compressed-20260624.xcresult`,
+  plus screenshots
+  `ios/Reports/Snapshots/timeline_recent_project_compressed_restore_chrome_iPad_Air_11-inch_M4.png`
+  and
+  `ios/Reports/Snapshots/timeline_recent_project_compressed_restore_chrome_iPad_Pro_13-inch_M5.png`.
+  The focused proof confirms the recent-project restore path still emits the
+  restored marker and exposes start/end arrow plus diamond handles after the
+  transient compressed layout on both simulator sizes. The screenshots also show
+  that the compressed phase still packs many chrome layers into a visually dense
+  column, so presence proof is closed but the compressed-layout readability
+  issue remains open.
+- Simulator-only compressed chrome density clamp proof:
+  after narrowing compressed-layout boundary-handle mounting in
+  `SubtitleFrameTrackView`, generic iOS build passed with log
+  `ios/Reports/Logs/generic-build-compressed-chrome-clamp-20260624.log`.
+  Focused 11-inch and 13-inch proof then passed in
+  `ios/Reports/Logs/simulator-11-inch-compressed-chrome-clamp-20260624.log`
+  and
+  `ios/Reports/Logs/simulator-13-inch-compressed-chrome-clamp-20260624.log`,
+  with result bundles
+  `ios/Reports/Logs/simulator-11-inch-compressed-chrome-clamp-20260624.xcresult`
+  and
+  `ios/Reports/Logs/simulator-13-inch-compressed-chrome-clamp-20260624.xcresult`.
+  This run re-covered edit-mode subtitle chrome fallback, normal-mode
+  silent-gap/restored-marker chrome, normal-mode diamond/arrow chrome,
+  recent-project compressed restore, and playhead tail visibility on both
+  simulator sizes. The recent-project proof now asserts capped handle density
+  rather than existence only, and refreshed screenshots
+  `ios/Reports/Snapshots/timeline_recent_project_compressed_restore_chrome_iPad_Air_11-inch_M4.png`
+  and
+  `ios/Reports/Snapshots/timeline_recent_project_compressed_restore_chrome_iPad_Pro_13-inch_M5.png`
+  show the repeated arrow/diamond pile removed while gray compressed-segment
+  boundary stripes remain stable.
+- 11-inch input-overlay handle drag smoke follow-up:
+  to verify the compressed chrome clamp did not immediately break adjacent drag
+  surfaces, `TaptionUITests/testTimelineInputOverlayMetalBoundaryHandleRepeatedDragTwentySmoke`
+  and
+  `TaptionUITests/testTimelineInputOverlayMetalDiamondHandleRepeatedDragTwentySmoke`
+  were rerun with explicit
+  `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1` and both passed inside
+  `ios/Reports/Logs/simulator-11-inch-handle-drag-smokes-rerun4-20260624.log`
+  with result bundle
+  `ios/Reports/Logs/simulator-11-inch-handle-drag-smokes-rerun4-20260624.xcresult`.
+  In the same run,
+  `TaptionUITests/testTimelineInputOverlayMetalSegmentMoveRepeatedDragTwentySmoke`
+  failed before the first drag because no
+  `timeline_input_overlay_boundary_target_snapshot` was emitted for an
+  `arrow` target with `boundary_allows_moving_mode=true`. This remains an open
+  11-inch simulator gate, so the matching 13-inch rerun was not claimed.
+- 11-inch segment-move smoke narrowed again:
+  after allowing `TimelineInputOverlayView` to log a dedicated `moving_arrow`
+  snapshot even when the representative target is the same segment/edge
+  diamond, the focused rerun in
+  `ios/Reports/Logs/simulator-11-inch-segment-move-only-rerun2-20260624.log`
+  progressed past arrow discovery and completed all 20 repeated drags. The
+  remaining failure then moved to the real unresolved gate:
+  `timeline_input_overlay_boundary_move_mode_activated` stayed at `0`, so the
+  UIKit input-overlay segment-move path still did not prove long-press
+  `.singleEdgeMove` activation on the 11-inch simulator. A second rerun with a
+  longer 0.6s press in
+  `ios/Reports/Logs/simulator-11-inch-segment-move-only-rerun3-20260624.log`
+  produced the same result, so this is no longer treated as a missing-arrow
+  snapshot blind spot. 13-inch segment-move proof remains unclaimed until the
+  activation route closes.
+- 11-inch segment-move proof-harness narrowing continued:
+  focused reruns
+  `ios/Reports/Logs/simulator-11-inch-segment-move-only-rerun4-20260624.log`
+  through
+  `ios/Reports/Logs/simulator-11-inch-segment-move-only-rerun8-20260624.log`
+  added overlay move-mode tracking diagnostics plus multiple snapshot-to-touch
+  coordinate probes. The current result is still the same 11-inch open gate:
+  `timeline_input_overlay_boundary_move_mode_activated` remained `0`, and the
+  added debug counts also stayed `tracking=[]` and `input=[]`. This means the
+  latest simulator work no longer points at missing visual arrow snapshots; it
+  now points at a remaining hidden routing/proof-harness gap for the zoomed
+  segment-move drag path. Matching 13-inch segment-move proof is still
+  unclaimed.
+- 11-inch/13-inch subtitle arrow and boundary visual reproof:
+  to keep visual chrome proof separate from the still-open segment-move route,
+  `TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot`
+  and
+  `TaptionUITests/testTimelineMetalRecentProjectRestoreCompressedLayoutKeepsSubtitleChromeVisible`
+  were rerun on both simulator sizes in
+  `ios/Reports/Logs/simulator-11-inch-arrow-boundary-visual-20260624.log`
+  and
+  `ios/Reports/Logs/simulator-13-inch-arrow-boundary-visual-20260624.log`,
+  with result bundles
+  `ios/Reports/Logs/simulator-11-inch-arrow-boundary-visual-20260624.xcresult`
+  and
+  `ios/Reports/Logs/simulator-13-inch-arrow-boundary-visual-20260624.xcresult`.
+  Both runs passed and refreshed
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_diamond_chrome_visual_fallback_iPad_Air_11-inch_M4.png`,
+  `ios/Reports/Snapshots/timeline_metal_normal_mode_diamond_chrome_visual_fallback_iPad_Pro_13-inch_M5.png`,
+  `ios/Reports/Snapshots/timeline_recent_project_compressed_restore_chrome_iPad_Air_11-inch_M4.png`,
+  and
+  `ios/Reports/Snapshots/timeline_recent_project_compressed_restore_chrome_iPad_Pro_13-inch_M5.png`.
+  The refreshed simulator screenshots still show visible arrow/diamond chrome
+  and preserved compressed-layout boundary stripes on both sizes, even though
+  the compressed restore lane remains visually dense.
+- 11-inch segment-move fallback-contract rerun9:
+  after realigning the smoke closer to the last passing fallback combination,
+  `TaptionUITests/testTimelineInputOverlayMetalSegmentMoveRepeatedDragTwentySmoke`
+  failed again in
+  `ios/Reports/Logs/simulator-11-inch-segment-move-only-rerun9-20260624.log`
+  before the first drag because no
+  `timeline_input_overlay_boundary_target_snapshot` was emitted for
+  `boundary_kind=arrow`, `boundary_allows_moving_mode=true`, and
+  `snapshot_role=moving_arrow`. This latest rerun means the current overnight
+  simulator state is split: visual arrow/boundary chrome remains reproved on
+  11-inch and 13-inch, but the 11-inch segment-move proof harness is still not
+  stable enough to claim move-mode coverage. 13-inch segment-move proof remains
+  unclaimed.
+- Live-model subtitle drag recovery:
+  the remaining user-visible drag failure was narrowed to
+  `defaultUsesRenderOnlySubtitleDragPreview=true`, which left segment length,
+  diamond boundary, and whole-segment move on a preview-only path. The default
+  is restored to live model mutation (`false`), while the render-only path stays
+  opt-in through `AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW=1`.
+- Focused live-model drag proof passed on both simulator sizes:
+  `ios/Reports/Logs/simulator-11-inch-subtitle-drag-unit-recovery-full-20260624-rerun.xcresult`
+  and
+  `ios/Reports/Logs/simulator-13-inch-subtitle-drag-unit-recovery-full-20260624.xcresult`
+  each report `totalTestCount=17`, `passedTests=17`, `failedTests=0`, covering
+  boundary/diamond adjustment, whole-segment move, selected-segment move, arrow
+  close/move/push promotion, and deferred scrub selection.
+- Fresh visual/input proof after the live-model drag recovery passed:
+  `ios/Reports/Logs/simulator-11-inch-fallback-input-contract-live-drag-20260624.xcresult`
+  and
+  `ios/Reports/Logs/simulator-13-inch-fallback-input-contract-live-drag-20260624.xcresult`
+  each report `totalTestCount=7`, `passedTests=7`, `failedTests=0`.
+- Playback/input/snap recheck after the recovery:
+  `ios/Reports/Logs/simulator-11-inch-playback-input-snap-live-drag-20260624.xcresult`
+  reports `totalTestCount=8`, `passedTests=7`, `failedTests=1`; the only
+  failure was `testTimelinePlaybackSixtySecondMetricsMetalDefaultCandidate`
+  missing its 60-second Metal metrics summary, while the subtitle input/snap
+  tests in that bundle passed. The 13-inch subtitle input/snap subset passed in
+  `ios/Reports/Logs/simulator-13-inch-playback-input-snap-live-drag-20260624.xcresult`
+  with `totalTestCount=7`, `passedTests=7`, `failedTests=0`.
+- 60-second Metal metrics follow-up after the split harness failure passed with
+  a UI-test-only `AISS_AUTOSTART_PLAYBACK_FOR_UI_TESTS=1` start hook after media
+  metadata is populated:
+  `ios/Reports/Logs/simulator-11-inch-metal-60s-autostart-metadata-20260624.xcresult`
+  and
+  `ios/Reports/Logs/simulator-13-inch-metal-60s-autostart-metadata-20260624.xcresult`
+  each report `totalTestCount=1`, `passedTests=1`, `failedTests=0`.
+  Metrics were written to
+  `ios/Reports/Phase8Metrics/2026-06-24T031715Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s_default_candidate.json`
+  (`sample_count=30`, `total_frames=1800`, `last_frame=1753`,
+  `frame_drop_count=0`) and
+  `ios/Reports/Phase8Metrics/2026-06-24T031918Z-iPad Pro 13-inch (M5)-metal-timeline_playback_60s_default_candidate.json`
+  (`sample_count=30`, `total_frames=1800`, `last_frame=1751`,
+  `frame_drop_count=0`).
+- Post-live-model-drag P0 visual attachment refresh passed after the latest
+  live-model recovery:
+  `ios/Reports/Logs/simulator-11-inch-p0-visual-snapshots-post-live-drag-20260624.xcresult`
+  and
+  `ios/Reports/Logs/simulator-13-inch-p0-visual-snapshots-post-live-drag-20260624.xcresult`
+  each report `totalTestCount=4`, `passedTests=4`, `failedTests=0`; the refreshed
+  PNG proof covers edit-mode subtitle chrome, normal-mode silent-gap/restored
+  marker chrome, normal-mode arrow/diamond chrome, and recent-project compressed
+  restore chrome. Playhead tail/handle visual proof also passed in
+  `ios/Reports/Logs/simulator-11-inch-playhead-tail-visual-proof-post-live-drag-20260624.xcresult`
+  and
+  `ios/Reports/Logs/simulator-13-inch-playhead-tail-visual-proof-post-live-drag-20260624.xcresult`
+  with `totalTestCount=3`, `passedTests=3`, `failedTests=0`.
+- Latest build/proof hygiene:
+  `git diff --check` passed, UI test build-for-testing passed in
+  `ios/Reports/Logs/build-for-testing-20260624-uitest-helper-safe-debug.log`,
+  generic iOS build passed in
+  `ios/Reports/Logs/generic-ios-build-20260624-live-drag-metal-autostart.log`,
+  and the latest post-refresh generic iOS build passed in
+  `ios/Reports/Logs/generic-ios-build-20260624-p0-visual-proof-refresh.log`.
+- Latest 11-inch full-scheme reattempt remained blocked by the Xcode harness:
+  `ios/Reports/Logs/simulator-11-inch-full-scheme-post-live-drag-p0-visual-20260624.log`
+  repeated `IDELaunchParametersSnapshot: no debugger version`, did not produce a
+  readable result bundle (`Info.plist` missing), and ended with
+  `** BUILD INTERRUPTED **` after termination. No 13-inch full-scheme run was
+  started after this 11-inch harness block.
+- Split validation narrowed the remaining full-scheme gap:
+  `ios/Reports/Logs/test-enumeration-11-inch-20260624.json` enumerated 1,651
+  tests (`TaptionTests=1,568`, `TaptionUITests=83`). The 11-inch `TaptionTests`
+  target split ran and failed 10 non-P0 expectations in
+  `ios/Reports/Logs/simulator-11-inch-taptiontests-full-target-post-p0-visual-20260624.xcresult`
+  (`passedTests=1558`, `failedTests=10`), reproduced by
+  `ios/Reports/Logs/simulator-11-inch-contentviewmodel-plus-version-repro-20260624.xcresult`
+  (`passedTests=260`, `failedTests=10`). The 11-inch `TaptionUITests` target
+  split stayed blocked by the same Xcode launcher harness issue in
+  `ios/Reports/Logs/simulator-11-inch-taptionuitests-full-target-post-p0-visual-20260624.log`.
+- Build 63 version checkpoint alignment removed one stale unit failure:
+  `AppVersion.initialBuildNumber` and
+  `TaptionTests/versionMatchesCurrentReleaseCheckpoint()` now match the project
+  `CURRENT_PROJECT_VERSION=63`. The reliable 11-inch split rerun
+  `ios/Reports/Logs/simulator-11-inch-contentviewmodel-plus-version-build63-repro-20260624.xcresult`
+  reports `totalTestCount=270`, `passedTests=261`, `failedTests=9`, with the
+  version failure gone. A direct exact-identifier single-test attempt selected
+  one test but failed in the Xcode test-runner bootstrap before assertion:
+  `ios/Reports/Logs/simulator-11-inch-version-checkpoint-build63-exact-20260624.xcresult`.
+  `git diff --check` and generic iOS build
+  `ios/Reports/Logs/generic-ios-build-20260624-build63-version-alignment.log`
+  passed.
+- Lazy project-browser test rebaseline preserved on-demand local project
+  discovery instead of restoring eager launch scanning. Focused proof
+  `ios/Reports/Logs/simulator-11-inch-local-project-browser-on-demand-20260624.xcresult`
+  reports `totalTestCount=1`, `passedTests=1`, `failedTests=0`. The reliable
+  11-inch split rerun
+  `ios/Reports/Logs/simulator-11-inch-contentviewmodel-plus-version-projectbrowser-repro-20260624.xcresult`
+  reports `totalTestCount=270`, `passedTests=262`, `failedTests=8`; the stale
+  local-project launch-scan failure is removed.
+- SRT save-policy unit test rebaseline preserved the current `.save` behavior
+  that writes a managed local project for new in-memory subtitle workspaces.
+  Focused proof
+  `ios/Reports/Logs/simulator-11-inch-srt-save-policy-rebaseline-focused-20260624.xcresult`
+  reports `totalTestCount=6`, `passedTests=6`, `failedTests=0`. The reliable
+  11-inch split rerun
+  `ios/Reports/Logs/simulator-11-inch-contentviewmodel-plus-version-projectbrowser-srt-repro-20260624.xcresult`
+  reports `totalTestCount=270`, `passedTests=268`, `failedTests=2`; only
+  launch/autosave ad-ordering expectations remain in this split. Generic iOS
+  build also passed:
+  `ios/Reports/Logs/generic-ios-build-20260624-srt-save-policy-rebaseline.log`.
+- Launch interstitial ordering guard fixed the remaining launch/autosave
+  ad-ordering failures in the same split. The 11-inch rerun
+  `ios/Reports/Logs/simulator-11-inch-contentviewmodel-plus-version-projectbrowser-srt-launch-repro-20260624.xcresult`
+  reports `totalTestCount=270`, `passedTests=270`, `failedTests=0`; the 13-inch
+  rerun
+  `ios/Reports/Logs/simulator-13-inch-contentviewmodel-plus-version-projectbrowser-srt-launch-20260624.xcresult`
+  also reports `totalTestCount=270`, `passedTests=270`, `failedTests=0`.
+  Generic iOS build passed:
+  `ios/Reports/Logs/generic-ios-build-20260624-launch-interstitial-ordering.log`.
+- Connected-iPad install after the live-model drag recovery was attempted with
+  `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`,
+  but Xcode could not find that physical device as an iOS destination.
+  `devicectl` reported the iPad as `unavailable`, and `xctrace` listed it under
+  `Devices Offline`, so this latest build is not installed on the physical iPad
+  yet. Current failure log:
+  `ios/Reports/Logs/device-install-20260624-live-drag-metal-autostart.log`;
+  underlying Xcode destination failure log: `ios/Reports/Logs/device-build.log`.
 
 ## Historical Pointers
 

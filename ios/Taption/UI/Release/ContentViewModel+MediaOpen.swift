@@ -231,6 +231,7 @@ extension ContentViewModel {
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: "video_metadata")
             autoRepairImportedSubtitleErrorsIfNeeded(context: "video_metadata")
             createPreloadedVoiceInputPlaceholderIfNeeded()
+            autostartPlaybackForUITestsIfNeeded()
         }
     
         func applyProjectTimelineMetadata(_ mappedFields: AISSProjectMappedFields) {
@@ -264,6 +265,7 @@ extension ContentViewModel {
             }
             snapSpeechRangesToFPS(fps)
             createPreloadedVoiceInputPlaceholderIfNeeded()
+            autostartPlaybackForUITestsIfNeeded()
         }
     
         struct LoadedMediaPlayerLogContext {
@@ -496,4 +498,26 @@ extension ContentViewModel {
                 options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
             )
         }
-}
+
+        func autostartPlaybackForUITestsIfNeeded() {
+            guard ProcessInfo.processInfo.environment["AISS_AUTOSTART_PLAYBACK_FOR_UI_TESTS"] == "1",
+                  player != nil,
+                  !isPlaying else {
+                return
+            }
+            activeTimelineScrubPreviewFrame = nil
+            playbackController.play()
+            setPlaybackActive(true)
+            _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: videoState.currentFrame)
+            logAutomation(
+                "video_playback_toggled",
+                fields: [
+                    "is_playing": .bool(isPlaying),
+                    "playback_toggle_context": .string("uitest_autostart"),
+                    "preserved_editing_session": .bool(false),
+                    "cleared_stale_scrub_preview": .bool(false),
+                    "source": .string("AISS_AUTOSTART_PLAYBACK_FOR_UI_TESTS")
+                ]
+            )
+        }
+    }

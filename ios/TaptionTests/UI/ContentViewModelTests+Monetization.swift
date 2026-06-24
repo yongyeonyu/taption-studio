@@ -116,10 +116,13 @@ extension ContentViewModelTests {
         #expect(recorder.events.first?.1["decision_reason"] == .string("save_probability_hit_20_percent"))
     }
 
-    @Test func requestSRTExportUses20PercentProbabilitySkipWithoutOverride() {
+    @Test func requestSRTExportUses20PercentProbabilitySkipWithoutOverride() throws {
         let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
         let model = ContentViewModel(
             previewMode: false,
+            localProjectStore: localProject.store,
             srtSaveAdRandomValueProvider: { 0.20 },
             srtSaveAdIgnoreTestDefault: true,
             automationLogger: { event, fields in
@@ -130,31 +133,48 @@ extension ContentViewModelTests {
 
         model.requestSRTExport()
 
+        let localProjectURL = try #require(model.loadedAISSProjectURL)
         #expect(model.srtExportAdGatePresentation == nil)
-        #expect(model.isSRTExportPresented == true)
+        #expect(model.isSRTExportPresented == false)
+        #expect(localProjectURL.deletingLastPathComponent().standardizedFileURL.path == localProject.directory.standardizedFileURL.path)
+        #expect(model.statusMessage == AppUIStrings.localProjectSavedMessage(localProjectURL.lastPathComponent))
         #expect(model.pendingSRTExportAdRequest?.shouldShowAd == false)
         #expect(model.pendingSRTExportAdRequest?.format == MonetizationAdFormat.none)
         #expect(recorder.events.first?.1["decision_reason"] == .string("save_probability_skip_20_percent"))
     }
 
-    @Test func requestSRTExportSkipsAdGateWhenSaveAdOverrideDisablesAd() {
-        let model = ContentViewModel(previewMode: false, srtSaveAdGateOverride: false)
+    @Test func requestSRTExportSkipsAdGateWhenSaveAdOverrideDisablesAd() throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            srtSaveAdGateOverride: false
+        )
         model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
 
         model.requestSRTExport()
 
+        let localProjectURL = try #require(model.loadedAISSProjectURL)
         #expect(model.srtExportAdGatePresentation == nil)
-        #expect(model.isSRTExportPresented == true)
-        #expect(model.statusMessage == AppUIStrings.srtExportRequestedMessage)
+        #expect(model.isSRTExportPresented == false)
+        #expect(localProjectURL.deletingLastPathComponent().standardizedFileURL.path == localProject.directory.standardizedFileURL.path)
+        #expect(model.statusMessage == AppUIStrings.localProjectSavedMessage(localProjectURL.lastPathComponent))
         #expect(model.pendingSRTExportAdRequest?.shouldShowAd == false)
         #expect(model.pendingSRTExportAdRequest?.format == MonetizationAdFormat.none)
     }
 
-    @Test func continuingSRTExportAdGateCompletesPlaceholderAndOpensExporter() async {
+    @Test func continuingSRTExportAdGateCompletesPlaceholderAndSavesManagedProject() async throws {
         let recorder = AutomationEventRecorder()
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            recorder.append(event, fields: fields)
-        })
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
         let configuration = AdMobRuntimeConfiguration.current()
         model.subtitles = SubtitleSegment.examples
 
@@ -163,10 +183,13 @@ extension ContentViewModelTests {
         await waitForViewModelTasks()
         let events = recorder.events
 
+        let localProjectURL = try #require(model.loadedAISSProjectURL)
+        let localFinalURL = try #require(model.projectEditableFinalTrackURL)
         #expect(model.srtExportAdGatePresentation == nil)
-        #expect(model.isSRTExportPresented == true)
-        #expect(model.srtExportFilename == "edited_subtitles.srt")
-        #expect(model.statusMessage == AppUIStrings.srtExportRequestedMessage)
+        #expect(model.isSRTExportPresented == false)
+        #expect(localProjectURL.deletingLastPathComponent().standardizedFileURL.path == localProject.directory.standardizedFileURL.path)
+        #expect(FileManager.default.fileExists(atPath: localFinalURL.path))
+        #expect(model.statusMessage == AppUIStrings.localProjectSavedMessage(localProjectURL.lastPathComponent))
         let adEvent = events.first { $0.0 == "ad_adapter_result" }
         #expect(adEvent?.1["provider"] == .string(AdMobAdapterProvider.admob.rawValue))
         #expect(adEvent?.1["placement"] == .string(MonetizationAdPlacement.srtExport.rawValue))
@@ -175,6 +198,8 @@ extension ContentViewModelTests {
         #expect(adEvent?.1["status"] == .string(AdMobAdapterResultStatus.completed.rawValue))
         #expect(adEvent?.1["purchase_state"] == .string("free"))
         #expect(adEvent?.1["context"] == .string("srt_export"))
+        let localSaveEvent = events.first { $0.0 == "local_project_saved" }
+        #expect(localSaveEvent?.1["reason"] == .string("save_action"))
     }
 
     @Test func unavailableSRTExportAdFallsBackToExporter() async {
@@ -380,11 +405,14 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func premiumSRTExportPromptsForSpeakerColorSaveWhenSpeakerAssignmentsExist() async {
+    @Test func premiumSRTExportPromptsForSpeakerColorSaveWhenSpeakerAssignmentsExist() async throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
         let model = ContentViewModel(
             previewMode: false,
             monetizationState: .removeAdsActive,
-            editorInterfaceSettings: EditorInterfaceSettings(subtitleSaveFormat: .speakerColorTags)
+            editorInterfaceSettings: EditorInterfaceSettings(subtitleSaveFormat: .speakerColorTags),
+            localProjectStore: localProject.store
         )
         model.subtitles = [
             SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello", speaker: "00")
@@ -399,9 +427,13 @@ extension ContentViewModelTests {
 
         model.confirmSpeakerTaggedSRTSave(useSpeakerColors: true)
 
+        let localProjectURL = try #require(model.loadedAISSProjectURL)
+        let localFinalURL = try #require(model.projectEditableFinalTrackURL)
+        let savedLocalFinal = try String(contentsOf: localFinalURL, encoding: .utf8)
         #expect(model.subtitleSpeakerSavePrompt == nil)
-        #expect(model.isSRTExportPresented == true)
-        #expect(model.srtExportDocument.content.contains("<font color=\"#579DFF\">Hello</font>"))
+        #expect(model.isSRTExportPresented == false)
+        #expect(localProjectURL.deletingLastPathComponent().standardizedFileURL.path == localProject.directory.standardizedFileURL.path)
+        #expect(savedLocalFinal.contains("<font color=\"#579DFF\">Hello</font>"))
     }
 
     @Test func freeFCPXMLExportStopsAtPremiumRequirement() {
@@ -567,8 +599,13 @@ extension ContentViewModelTests {
         #expect(FileManager.default.fileExists(atPath: packageURL.path) == false)
     }
 
-    @Test func freeSRTExportSkipsSpeakerColorSavePromptAndExportsPlainSRT() async {
-        let model = ContentViewModel(previewMode: false)
+    @Test func freeSRTExportSkipsSpeakerColorSavePromptAndExportsPlainSRT() async throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store
+        )
         model.subtitles = [
             SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello", speaker: "00")
         ]
@@ -577,9 +614,11 @@ extension ContentViewModelTests {
         model.continueSRTExportAfterAdGate()
         await waitForViewModelTasks()
 
+        let localFinalURL = try #require(model.projectEditableFinalTrackURL)
+        let savedLocalFinal = try String(contentsOf: localFinalURL, encoding: .utf8)
         #expect(model.subtitleSpeakerSavePrompt == nil)
-        #expect(model.isSRTExportPresented == true)
-        #expect(!model.srtExportDocument.content.contains("<font color="))
+        #expect(model.isSRTExportPresented == false)
+        #expect(!savedLocalFinal.contains("<font color="))
     }
 
     @Test func continuingSRTExportDirectlySavesLoadedSRTFile() async throws {
@@ -1241,6 +1280,10 @@ extension ContentViewModelTests {
             entry.0 == "launch_interstitial_forced_resolve"
                 && entry.1["reason"] == .string("watchdog_timeout")
         })
+        #expect(recorder.events.contains { entry in
+            entry.0 == "launch_interstitial_watchdog_elapsed"
+                && entry.1["reason"] == .string("blocking_timeout_without_ad_cancel")
+        })
     }
 
     @Test func dismissingLaunchInterstitialOverlayImmediatelyReleasesBlocking() async {
@@ -1274,6 +1317,38 @@ extension ContentViewModelTests {
         #expect(recorder.events.contains { entry in
             entry.0 == "launch_interstitial_forced_resolve"
                 && entry.1["reason"] == .string("user_dismissed_overlay")
+        })
+    }
+
+    @Test func launchInterstitialDoesNotRepeatAfterFirstSessionAttempt() async {
+        let recorder = AutomationEventRecorder()
+        let adProbe = SequencedAdMobAdServingProbe(statuses: [.completed, .completed])
+        let model = ContentViewModel(
+            previewMode: false,
+            appEnvironment: AppEnvironment(environment: [
+                "AISS_FORCE_LAUNCH_AD_MODE": "1"
+            ]),
+            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
+            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            adMobAdServing: adProbe,
+            launchInterstitialPresentationOverride: true,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+
+        model.onAppear()
+        await waitForViewModelTasks(until: {
+            adProbe.requests.count == 1 && !model.isLaunchInterstitialBlocking
+        })
+
+        model.onAppear()
+        await waitForViewModelTasks()
+
+        #expect(adProbe.requests.count == 1)
+        #expect(recorder.events.contains { entry in
+            entry.0 == "launch_interstitial_skipped"
+                && entry.1["reason"] == .string("already_attempted_this_session")
         })
     }
 
@@ -1616,8 +1691,14 @@ extension ContentViewModelTests {
         #expect(model.pendingSRTExportAdRequest?.shouldShowAd == true)
     }
 
-    @Test func completingSRTExportAdGateClearsPendingSaveAdRequirement() async {
-        let model = ContentViewModel(previewMode: false, srtSaveAdGateOverride: true)
+    @Test func completingSRTExportAdGateClearsPendingSaveAdRequirement() async throws {
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            srtSaveAdGateOverride: true
+        )
         model.subtitles = [SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")]
 
         model.requestSRTExport()
@@ -1626,9 +1707,11 @@ extension ContentViewModelTests {
         model.continueSRTExportAfterAdGate()
         await waitForViewModelTasks()
 
+        let localProjectURL = try #require(model.loadedAISSProjectURL)
         #expect(model.hasPendingSRTSaveAdRequirement == false)
         #expect(model.srtExportAdGatePresentation == nil)
-        #expect(model.isSRTExportPresented == true)
+        #expect(model.isSRTExportPresented == false)
+        #expect(localProjectURL.deletingLastPathComponent().standardizedFileURL.path == localProject.directory.standardizedFileURL.path)
     }
 
     @Test func removeAdsStateUpdatesPurchaseLabelAndKeepsSaveSummaryWithoutAds() {

@@ -185,6 +185,15 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         return .pending
     }
 
+    static func directPlayheadHandleViewportTranslationX(
+        _ translationX: CGFloat,
+        invertsTrackpadDirection: Bool
+    ) -> CGFloat {
+        // Direct playhead handles follow the finger's physical direction. The
+        // inversion setting only applies to touch-widget panning and scrubbing.
+        translationX
+    }
+
     static func allowsDoubleTap(
         currentTime: CFTimeInterval,
         lastMultiTouchInteractionTime: CFTimeInterval?,

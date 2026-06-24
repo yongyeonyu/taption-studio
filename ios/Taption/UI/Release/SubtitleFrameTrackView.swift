@@ -390,10 +390,25 @@ struct SubtitleFrameTrackView: View {
             .union(renderedBoundaryDragAdjustedSegmentIDsForDisplay)
             .union(renderedLongPressSelectionIDs)
             .union(renderedMergePreviewCandidateSegmentIDs)
+            let clampsBoundaryHandleChromeForCompressedRestore = TimelineBoundaryHandleLayoutIdentity.isCompressedRestoreLayout(
+                visibleSegmentCount: visibleRealBlockLayouts.count,
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth
+            )
+            let effectivePinnedBoundaryControlIDs: Set<UUID> = {
+                guard clampsBoundaryHandleChromeForCompressedRestore else {
+                    return pinnedBoundaryControlIDs
+                }
+                var ids = pinnedBoundaryControlIDs
+                if let restoredLastEditedSubtitleID = context.restoredLastEditedSubtitleID {
+                    ids.insert(restoredLastEditedSubtitleID)
+                }
+                return ids
+            }()
             let onDemandPrimitiveSegmentIDs = TimelineInputRouter.onDemandPrimitiveSegmentIDs(
                 visibleSegmentIDs: visibleRealBlockLayouts.map { $0.block.segment.id },
                 orderedSegments: displaySubtitles,
-                pinnedSegmentIDs: pinnedBoundaryControlIDs,
+                pinnedSegmentIDs: effectivePinnedBoundaryControlIDs,
                 overlappingSegmentIDs: renderedOverlapSegmentIDs,
                 restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID
             )
@@ -412,16 +427,24 @@ struct SubtitleFrameTrackView: View {
                     )
                 )
             }
-            let boundaryControlBlockLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting
+            let boundaryControlBlockLayouts = (TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting
+                || clampsBoundaryHandleChromeForCompressedRestore)
                 ? visibleRealBlockLayouts.filter { onDemandPrimitiveSegmentIDs.boundaryControlSegmentIDs.contains($0.block.segment.id) }
                 : visibleRealBlockLayouts
             let chromeOverlayBlockLayouts: [VisibleBlockLayout] = {
                 guard TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: renderBackend) else {
                     return []
                 }
-                return TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays
+                let candidateLayouts = TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays
                     ? renderBlockLayouts.filter { onDemandPrimitiveSegmentIDs.chromeOverlaySegmentIDs.contains($0.block.segment.id) }
                     : renderBlockLayouts
+                guard renderBackend == .metal else {
+                    return candidateLayouts
+                }
+                return candidateLayouts.filter {
+                    !renderedBoundaryDragAdjustedSegmentIDsForDisplay.contains($0.block.segment.id)
+                        && !renderedMergePreviewCandidateSegmentIDs.contains($0.block.segment.id)
+                }
             }()
             let rendersBoundaryHandleChromeInMetal = renderBackend != .swiftui
                 && TimelineRenderPerformanceTuning.usesMetalBoundaryHandleChrome
@@ -844,7 +867,7 @@ struct SubtitleFrameTrackView: View {
                 if usesUIKitTimelineInputOverlay {
                     TimelineInputOverlayView(
                         packet: renderPacket,
-                        coordinateSpace: .viewport,
+                        coordinateSpace: .content,
                         onPreviewChanged: { inputOverlayPreview = $0 },
                         onCapturedInput: { preview in
                             handleTimelineInputOverlayCapturedInput(
@@ -908,12 +931,9 @@ struct SubtitleFrameTrackView: View {
                     let isOverlappingSegmentBlock = renderedOverlapSegmentIDs.contains(segmentID)
                     let isBoundaryDragAdjustedSegmentBlock = renderedBoundaryDragAdjustedSegmentIDsForDisplay.contains(segmentID)
                     let isInteractionLockedBlock = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
-                    let showsPlayheadTailBlock = TimelineRenderPerformanceTuning.usesSwiftUISegmentPlayheadTailOverlay(
-                        for: renderBackend
-                    ) && PlayheadVisualState.showsContentSegmentTail(
-                        showsPlayheadLine: context.showsPlayheadLine,
-                        isPlaying: context.isPlaying
-                    )
+                    let showsPlayheadTailBlock =
+                        TimelineRenderPerformanceTuning.usesSwiftUISegmentPlayheadTailOverlay(for: renderBackend)
+                        && !context.showsPlayheadLine
                     let playheadContentXBlock = layout.playheadContentX
                     let playheadVisualStateBlock = context.playheadVisualState
                     let segmentBodyLayoutIdentity = "\(block.segment.id.uuidString)-\(preservesKeyboardOnTouch ? "editing" : "normal")"

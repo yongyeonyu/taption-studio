@@ -281,7 +281,7 @@ struct DefaultAdMobAdapter: AdMobAdServing {
                 return Self.duplicateFullScreenResult(for: request)
             }
             let result = await rewarded.show(request)
-            await fullScreenGate.end(token)
+            await fullScreenGate.end(token, startsCoolOff: result.status == .completed)
             return result
         }
 
@@ -292,7 +292,7 @@ struct DefaultAdMobAdapter: AdMobAdServing {
                 return Self.duplicateFullScreenResult(for: request)
             }
             let result = await LiveInterstitialAdCoordinator.shared.show(request)
-            await fullScreenGate.end(token)
+            await fullScreenGate.end(token, startsCoolOff: result.status == .completed)
             return result
         }
         #endif
@@ -362,10 +362,10 @@ actor FullScreenAdPresentationGate {
         return token
     }
 
-    func end(_ token: Token) {
+    func end(_ token: Token, startsCoolOff: Bool = true) {
         guard activeToken == token else { return }
         activeToken = nil
-        guard releaseCoolOffSeconds > 0 else {
+        guard startsCoolOff, releaseCoolOffSeconds > 0 else {
             coolOffUntil = nil
             return
         }

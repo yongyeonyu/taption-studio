@@ -303,6 +303,7 @@ extension ContentViewModel {
         }
         let targetFrame = isTrackpadPlayheadScrub ? rawFrame : snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
+        let deferredPreviewSelectionID = !finished && !syncSelectionDuringPreview ? selectedSubtitleID : nil
         previewTimelinePosition(toFrame: targetFrame)
 
         let now = ProcessInfo.processInfo.systemUptime
@@ -322,6 +323,9 @@ extension ContentViewModel {
                 exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished),
                 clearsSelection: false
             )
+        }
+        if !finished && !syncSelectionDuringPreview {
+            selectedSubtitleID = deferredPreviewSelectionID
         }
         if finished || syncSelectionDuringPreview {
             syncTimelineNavigationSelection(

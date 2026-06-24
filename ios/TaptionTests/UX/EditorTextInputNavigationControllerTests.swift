@@ -7,6 +7,21 @@ struct EditorTextInputNavigationControllerTests {
     private static let retentionReleaseWaitNanoseconds: UInt64 = 1_700_000_000
     private static let boundaryDragReleaseWaitNanoseconds: UInt64 = 800_000_000
     private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 1_600_000_000
+    private static let asyncReleasePollingStepNanoseconds: UInt64 = 20_000_000
+
+    @MainActor
+    private static func waitForRelease(
+        timeoutNanoseconds: UInt64,
+        condition: @escaping @MainActor () -> Bool
+    ) async {
+        var elapsed: UInt64 = 0
+        while elapsed < timeoutNanoseconds {
+            if condition() { return }
+            await Task.yield()
+            try? await Task.sleep(nanoseconds: asyncReleasePollingStepNanoseconds)
+            elapsed += asyncReleasePollingStepNanoseconds
+        }
+    }
 
     @MainActor
     @Test func subtitleEditorTransferPreservesKeyboardUntilTargetFocusArrives() async {
@@ -663,7 +678,10 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.isBoundaryDragKeyboardPreservationActive)
         #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
 
-        try? await Task.sleep(nanoseconds: Self.boundaryDragReleaseWaitNanoseconds)
+        await Self.waitForRelease(
+            timeoutNanoseconds: Self.boundaryDragReleaseWaitNanoseconds + 300_000_000,
+            condition: { !controller.isBoundaryDragKeyboardPreservationActive }
+        )
 
         #expect(!controller.isBoundaryDragKeyboardPreservationActive)
         #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
@@ -695,7 +713,10 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
 
         controller.endBoundaryDragKeyboardPreservation(segmentID: segmentID)
-        try? await Task.sleep(nanoseconds: Self.boundaryDragReleaseWaitNanoseconds)
+        await Self.waitForRelease(
+            timeoutNanoseconds: Self.boundaryDragReleaseWaitNanoseconds + 300_000_000,
+            condition: { !controller.isBoundaryDragKeyboardPreservationActive }
+        )
 
         #expect(!controller.isBoundaryDragKeyboardPreservationActive)
         #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
@@ -812,7 +833,10 @@ struct EditorTextInputNavigationControllerTests {
         controller.prepareSubtitleEditorTransfer(to: gapID)
         controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: gapID)
 
-        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
+        await Self.waitForRelease(
+            timeoutNanoseconds: Self.retentionReleaseWaitNanoseconds + 300_000_000,
+            condition: { !controller.isKeyboardRetentionActive }
+        )
 
         #expect(!controller.isKeyboardRetentionActive)
     }

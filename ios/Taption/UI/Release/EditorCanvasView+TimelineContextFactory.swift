@@ -83,6 +83,7 @@ extension EditorCanvasView {
             trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
             voiceScriptState: voiceScriptState,
             speechRanges: waveformSpeechRanges,
+            waveformLoadState: waveformLoadState,
             isPlayheadSnapped: isPlayheadSnapped,
             forceTrackpadPlayheadMovementMode: KeyboardConfig.shared.forcePlayheadMovementLock,
             isVoiceInputPanelVisible: isVoiceInputPanelVisible,

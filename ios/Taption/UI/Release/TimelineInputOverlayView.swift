@@ -54,13 +54,15 @@ struct TimelineInputOverlayPlayheadRoute: Equatable {
     let updatesScrubFrame: Bool
     let isMovementActive: Bool
     let startsNavigation: Bool
+    let touchOffsetX: CGFloat
 }
 
 enum TimelineInputOverlayPlayheadRoutingPolicy {
     static func route(
         preview: TimelineInputOverlayPreview,
         layout: TimelineViewportLayout,
-        totalFrames: Int
+        totalFrames: Int,
+        activeTouchOffsetX: CGFloat? = nil
     ) -> TimelineInputOverlayPlayheadRoute? {
         guard preview.target == .playhead else { return nil }
         let location = preview.commitUsesActualLocation
@@ -71,7 +73,9 @@ enum TimelineInputOverlayPlayheadRoutingPolicy {
             coordinateSpace: preview.coordinateSpace,
             layout: layout
         )
-        let frame = layout.frame(atViewportX: viewportPoint.x, totalFrames: totalFrames)
+        let touchOffsetX = activeTouchOffsetX ?? (viewportPoint.x - layout.playheadScreenX)
+        let targetViewportX = viewportPoint.x - touchOffsetX
+        let frame = layout.frame(atViewportX: targetViewportX, totalFrames: totalFrames)
         switch preview.phase {
         case .began:
             return TimelineInputOverlayPlayheadRoute(
@@ -79,7 +83,8 @@ enum TimelineInputOverlayPlayheadRoutingPolicy {
                 finished: false,
                 updatesScrubFrame: true,
                 isMovementActive: true,
-                startsNavigation: true
+                startsNavigation: true,
+                touchOffsetX: touchOffsetX
             )
         case .moved:
             return TimelineInputOverlayPlayheadRoute(
@@ -87,7 +92,8 @@ enum TimelineInputOverlayPlayheadRoutingPolicy {
                 finished: false,
                 updatesScrubFrame: true,
                 isMovementActive: true,
-                startsNavigation: false
+                startsNavigation: false,
+                touchOffsetX: touchOffsetX
             )
         case .ended:
             return TimelineInputOverlayPlayheadRoute(
@@ -95,7 +101,8 @@ enum TimelineInputOverlayPlayheadRoutingPolicy {
                 finished: true,
                 updatesScrubFrame: true,
                 isMovementActive: false,
-                startsNavigation: false
+                startsNavigation: false,
+                touchOffsetX: touchOffsetX
             )
         case .cancelled:
             return TimelineInputOverlayPlayheadRoute(
@@ -103,7 +110,8 @@ enum TimelineInputOverlayPlayheadRoutingPolicy {
                 finished: true,
                 updatesScrubFrame: false,
                 isMovementActive: false,
-                startsNavigation: false
+                startsNavigation: false,
+                touchOffsetX: touchOffsetX
             )
         }
     }
@@ -375,7 +383,7 @@ final class TimelineInputOverlayUIView: UIView {
     private var activeBoundaryBehaviorOverride: SubtitleBoundaryDragBehavior?
     private var activeBoundaryLongPressWorkItem: DispatchWorkItem?
     private var activeBoundaryLastPreview: TimelineInputOverlayPreview?
-    private var lastBoundaryTargetSnapshotSignatures: [String: String] = [:]
+    private var boundaryTargetSnapshotThrottle = TimelineDiagnosticsLogThrottle(minimumInterval: 0.05)
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -393,17 +401,37 @@ final class TimelineInputOverlayUIView: UIView {
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
         guard let packet else { return false }
         let router = TimelineInputRouter(packet: packet)
-        let contentPoint = contentCoordinatePoint(from: point)
-        let target = router.hitTest(contentPoint, coordinateSpace: inputCoordinateSpace)
-        let boundaryTarget = router.boundaryHandleTarget(at: contentPoint, coordinateSpace: inputCoordinateSpace)
-        guard bounds.contains(point) || boundaryTarget != nil else {
+        let localPoint = boundsNormalizedPoint(from: point)
+        let target = router.hitTest(localPoint, coordinateSpace: inputCoordinateSpace)
+        let boundaryTarget = router.boundaryHandleTarget(at: localPoint, coordinateSpace: inputCoordinateSpace)
+        let isInsideBounds = bounds.contains(point)
+        guard isInsideBounds || boundaryTarget != nil else {
+            logPointInsideDecision(
+                point: point,
+                localPoint: localPoint,
+                packet: packet,
+                target: target,
+                boundaryTarget: boundaryTarget,
+                isInsideBounds: isInsideBounds,
+                captures: false
+            )
             return false
         }
-        return TimelineInputRouter.overlayCaptureDecision(
+        let captures = TimelineInputRouter.overlayCaptureDecision(
             for: target,
             interactionMode: packet.interactionMode,
             hasBoundaryInputTarget: boundaryTarget != nil
         ) == .capture
+        logPointInsideDecision(
+            point: point,
+            localPoint: localPoint,
+            packet: packet,
+            target: target,
+            boundaryTarget: boundaryTarget,
+            isInsideBounds: isInsideBounds,
+            captures: captures
+        )
+        return captures
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -523,6 +551,9 @@ final class TimelineInputOverlayUIView: UIView {
         if activeCapturedTarget != nil {
             onCapturedInput(preview)
         }
+        let effectiveCaptureDecision: TimelineInputOverlayCaptureDecision = activeCapturedTarget != nil
+            ? .capture
+            : captureDecision
         var fields: [String: AutomationLogValue] = [
             "phase": .string(phase.rawValue),
             "input_kind": .string(sample.kind.rawValue),
@@ -537,7 +568,7 @@ final class TimelineInputOverlayUIView: UIView {
             "commit_location_source": .string(commitUsesActualLocation ? "actual" : "none"),
             "commit_location_x": .double(Double(sample.commitLocation.x)),
             "commit_location_y": .double(Double(sample.commitLocation.y)),
-            "capture_decision": .string(captureDecision == .capture ? "capture" : "pass_through"),
+            "capture_decision": .string(effectiveCaptureDecision == .capture ? "capture" : "pass_through"),
             "render_backend": .string(packet.backend.rawValue),
             "display_hz": .int(packet.metrics.displayHz)
         ]
@@ -577,14 +608,14 @@ final class TimelineInputOverlayUIView: UIView {
     private func contentCoordinateSample(from sample: TimelineInputSample) -> TimelineInputSample {
         TimelineInputSample(
             kind: sample.kind,
-            location: contentCoordinatePoint(from: sample.location),
+            location: boundsNormalizedPoint(from: sample.location),
             timestamp: sample.timestamp,
-            coalescedLocations: sample.coalescedLocations.map { contentCoordinatePoint(from: $0) },
-            predictedLocations: sample.predictedLocations.map { contentCoordinatePoint(from: $0) }
+            coalescedLocations: sample.coalescedLocations.map { boundsNormalizedPoint(from: $0) },
+            predictedLocations: sample.predictedLocations.map { boundsNormalizedPoint(from: $0) }
         )
     }
 
-    private func contentCoordinatePoint(from point: CGPoint) -> CGPoint {
+    private func boundsNormalizedPoint(from point: CGPoint) -> CGPoint {
         CGPoint(x: point.x - bounds.minX, y: point.y - bounds.minY)
     }
 
@@ -596,7 +627,8 @@ final class TimelineInputOverlayUIView: UIView {
               bounds.height > 0 else {
             return
         }
-        if let target = representativeBoundaryTarget(in: packet, bounds: bounds) {
+        let representativeTarget = representativeBoundaryTarget(in: packet, bounds: bounds)
+        if let target = representativeTarget {
             logBoundaryTargetSnapshot(
                 role: "representative",
                 target: target,
@@ -620,21 +652,27 @@ final class TimelineInputOverlayUIView: UIView {
     ) {
         let contentMidpoint = CGPoint(x: target.rect.midX, y: target.rect.midY)
         let windowMidpoint = convert(contentMidpoint, to: nil)
-        let signature = [
+        let identitySignature = [
             role,
             packet.backend.rawValue,
             "\(packet.boundaryInputTargets.count)",
             target.segmentID.uuidString,
             target.edge.rawValue,
-            target.kind.rawValue,
+            target.kind.rawValue
+        ].joined(separator: "|")
+        let geometrySignature = [
             "\(roundedSignatureValue(contentMidpoint.x))",
             "\(roundedSignatureValue(contentMidpoint.y))",
             "\(roundedSignatureValue(windowMidpoint.x))",
             "\(roundedSignatureValue(windowMidpoint.y))",
             "\(roundedSignatureValue(packet.layout.contentOffsetX))"
         ].joined(separator: "|")
-        guard signature != lastBoundaryTargetSnapshotSignatures[role] else { return }
-        lastBoundaryTargetSnapshotSignatures[role] = signature
+        guard boundaryTargetSnapshotThrottle.shouldLog(
+            role: role,
+            identitySignature: identitySignature,
+            geometrySignature: geometrySignature,
+            now: CACurrentMediaTime()
+        ) else { return }
         let overlayWindowRect = convert(bounds, to: nil)
         AutomationLogger.shared.log(
             "timeline_input_overlay_boundary_target_snapshot",
@@ -699,6 +737,45 @@ final class TimelineInputOverlayUIView: UIView {
 
     private func roundedSignatureValue(_ value: CGFloat) -> Int {
         Int((Double(value) * 10).rounded())
+    }
+
+    private func logPointInsideDecision(
+        point: CGPoint,
+        localPoint: CGPoint,
+        packet: TimelineRenderPacket,
+        target: TimelineInputHitTarget,
+        boundaryTarget: TimelineBoundaryHandleInputTarget?,
+        isInsideBounds: Bool,
+        captures: Bool
+    ) {
+        guard TimelineRenderPerformanceTuning.usesTimelineRenderDiagnosticsLogging else {
+            return
+        }
+        var fields: [String: AutomationLogValue] = [
+            "coordinate_space": .string(inputCoordinateSpace.rawValue),
+            "point_x": .double(Double(point.x)),
+            "point_y": .double(Double(point.y)),
+            "local_point_x": .double(Double(localPoint.x)),
+            "local_point_y": .double(Double(localPoint.y)),
+            "bounds_width": .double(Double(bounds.width)),
+            "bounds_height": .double(Double(bounds.height)),
+            "inside_bounds": .bool(isInsideBounds),
+            "captures": .bool(captures),
+            "has_boundary_target": .bool(boundaryTarget != nil),
+            "render_backend": .string(packet.backend.rawValue),
+            "content_offset_x": .double(Double(packet.layout.contentOffsetX))
+        ]
+        if let boundaryTarget {
+            fields["boundary_kind"] = .string(boundaryTarget.kind.rawValue)
+            fields["boundary_edge"] = .string(boundaryTarget.edge.rawValue)
+            fields["boundary_rect_mid_x"] = .double(Double(boundaryTarget.rect.midX))
+            fields["boundary_rect_mid_y"] = .double(Double(boundaryTarget.rect.midY))
+        }
+        fields.merge(
+            TimelineInputRouter.diagnosticFields(target: target),
+            uniquingKeysWith: { _, new in new }
+        )
+        AutomationLogger.shared.log("timeline_input_overlay_point_inside", fields: fields)
     }
 
     private func beginBoundaryLongPressTrackingIfNeeded(

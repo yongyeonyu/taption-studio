@@ -6,13 +6,13 @@ Base branch: `main`
 Immediately previous release: `v01.00.14`
 Release app version: `01.00.15`
 Document version: `01.00.15-ios`
-TestFlight build number: `63`
+TestFlight build number: `64`
 
 ## Summary
 
-v01.00.15 build 63 is the Metal timeline primitive, Phase 8 playback metric,
-and zoomed-playback playhead invariant checkpoint for the Taption iPad subtitle
-editor.
+v01.00.15 build 64 is the subtitle boundary chrome and interaction recovery
+checkpoint on top of the Metal timeline primitive, Phase 8 playback metric, and
+zoomed-playback playhead invariant line for the Taption iPad subtitle editor.
 
 This release packages the latest managed Project browser work, playback/touch
 performance-only optimizations, low-risk source/test layout split, local Taption
@@ -160,9 +160,31 @@ timeline rendering groundwork.
   - Keeps handle/chrome ownership and on-demand mounting behavior intact while
     ensuring segment bodies and boundary primitives are always available for
     layout and input routing in the SwiftUI backend path.
+  - Restores the Metal/UIKit input-overlay boundary route by treating subtitle
+    track overlay touches as content-space input, keeping active captured touches
+    marked as captured through terminal phases, and making automation boundary
+    points follow the latest render-packet content offset.
 
 ## Verification
 
+- Build `64` prep verification:
+  - `git diff --check`
+  - `cd ios && Scripts/validate_version.sh`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' ...`
+    passed in
+    `ios/Reports/Logs/simulator-11-inch-release64-focused-20260624.xcresult`.
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' ...`
+    passed in
+    `ios/Reports/Logs/simulator-13-inch-release64-focused-20260624.xcresult`.
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+    passed with log
+    `ios/Reports/Logs/generic-ios-build-20260624-build64-release.log`.
+- Build `64` TestFlight archive/export/upload:
+  - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-64.xcarchive" ALLOW_PROVISIONING_UPDATES=1 Scripts/archive_testflight.sh`
+  - `cd ios && ARCHIVE_PATH="$PWD/Reports/Archives/Taption-01.00.15-64.xcarchive" EXPORT_PATH="$PWD/Reports/TestFlightExport/01.00.15-64" ALLOW_PROVISIONING_UPDATES=1 Scripts/export_testflight_ipa.sh`
+  - `cd ios && IPA_PATH="$PWD/Reports/TestFlightExport/01.00.15-64/Taption.ipa" Scripts/upload_testflight.sh`
+  - App Store Connect result for build `64`: `VALID` / `INTERNAL_ONLY`,
+    delivery UUID `59f08c8a-8654-454c-a8df-8b6e38f8d2b2`.
 - Build `63` prep verification:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`

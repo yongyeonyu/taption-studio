@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Taption
 
@@ -8,6 +9,55 @@ struct TimelineRenderPerformanceTuningTests {
 
     @Test func timelineRenderBackendDefaultsToSwiftUIFallback() {
         #expect(TimelineRenderPerformanceTuning.defaultTimelineRenderBackend == .swiftui)
+    }
+
+    @Test func launchEnvironmentOverridesCanPersistForDeviceCandidateRuns() {
+        #if DEBUG
+        let suiteName = "TimelineRenderPerformanceTuningTests-\(UUID().uuidString)"
+        let defaults = try! #require(UserDefaults(suiteName: suiteName))
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+
+        let didPersist = TimelineRenderPerformanceTuning.persistLaunchEnvironmentOverrides(
+            environment: [
+                TimelineRenderPerformanceTuning.persistLaunchOverrideFlag: "1",
+                "AISS_TIMELINE_RENDER_BACKEND": "metal",
+                "AISS_PLAYBACK_RENDER_FPS_CAP": "120",
+                "AISS_TIMELINE_UIKIT_INPUT_OVERLAY": "1",
+                "IGNORED_KEY": "value"
+            ],
+            defaults: defaults
+        )
+
+        #expect(didPersist)
+        #expect(
+            TimelineRenderPerformanceTuning.persistedEnvironmentValue(
+                "AISS_TIMELINE_RENDER_BACKEND",
+                defaults: defaults
+            ) == "metal"
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.persistedEnvironmentValue(
+                "AISS_PLAYBACK_RENDER_FPS_CAP",
+                defaults: defaults
+            ) == "120"
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.persistedEnvironmentValue(
+                "IGNORED_KEY",
+                defaults: defaults
+            ) == nil
+        )
+
+        TimelineRenderPerformanceTuning.clearPersistedLaunchEnvironmentOverrides(defaults: defaults)
+        #expect(
+            TimelineRenderPerformanceTuning.persistedEnvironmentValue(
+                "AISS_TIMELINE_RENDER_BACKEND",
+                defaults: defaults
+            ) == nil
+        )
+        #endif
     }
 
     @Test func onDemandTimelineHandleMountingDefaultsToFullVisibleChrome() {
@@ -26,9 +76,9 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.defaultUsesUIKitTimelineInputOverlay == false)
     }
 
-    @Test func renderOnlySubtitleDragPreviewDefaultsToRenderOnlyPath() {
-        #expect(TimelineRenderPerformanceTuning.defaultUsesRenderOnlySubtitleDragPreview)
-        #expect(TimelineRenderPerformanceTuning.usesRenderOnlySubtitleDragPreview(environment: [:]))
+    @Test func renderOnlySubtitleDragPreviewDefaultsToLiveModelPath() {
+        #expect(!TimelineRenderPerformanceTuning.defaultUsesRenderOnlySubtitleDragPreview)
+        #expect(!TimelineRenderPerformanceTuning.usesRenderOnlySubtitleDragPreview(environment: [:]))
         #expect(TimelineRenderPerformanceTuning.usesRenderOnlySubtitleDragPreview(environment: ["AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW": "1"]))
         #expect(!TimelineRenderPerformanceTuning.usesRenderOnlySubtitleDragPreview(environment: ["AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW": "0"]))
     }
@@ -54,6 +104,11 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(!TimelineRenderPerformanceTuning.disablesSubtitleEditorPlaybackScrollAnimation(environment: ["AISS_SUBTITLE_EDITOR_DISABLE_PLAYBACK_SCROLL_ANIMATION": "0"]))
     }
 
+    @Test func metalBoundaryHandleChromeDefaultsToSwiftUIVisualFallback() {
+        #expect(!TimelineRenderPerformanceTuning.defaultUsesMetalBoundaryHandleChrome)
+        #expect(!TimelineRenderPerformanceTuning.usesMetalBoundaryHandleChrome)
+    }
+
     @Test func playbackRenderClockIsolationDefaultsToOptimizedPath() {
         #expect(TimelineRenderPerformanceTuning.usesPlaybackRenderClockIsolation)
     }
@@ -68,10 +123,83 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.defaultPlaybackRenderFPSCap(for: .layer) == 60)
     }
 
-    @Test func swiftUISegmentChromeOverlayMountsOnlyForSwiftUIBackend() {
+    @Test func swiftUISegmentChromeOverlayKeepsMetalOnSwiftUIVisualFallbackWhileMetalChromeIsOff() {
         #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .swiftui))
         #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .layer))
-        #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .metal))
+        #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .metal))
+    }
+
+    @Test func boundaryHandleLayoutIdentityInvalidatesDuringLoadTimeZoomChanges() {
+        let requestID = UUID()
+        let fitKey = TimelineBoundaryHandleLayoutIdentity.key(
+            waveformLoadState: .loading(requestID: requestID),
+            zoomScale: 1,
+            viewportWidth: 1_200,
+            contentWidth: 1_200
+        )
+        let zoomedKey = TimelineBoundaryHandleLayoutIdentity.key(
+            waveformLoadState: .loading(requestID: requestID),
+            zoomScale: 150.03738819635578,
+            viewportWidth: 1_200,
+            contentWidth: 180_045
+        )
+
+        #expect(fitKey != zoomedKey)
+    }
+
+    @Test func boundaryHandleLayoutIdentityInvalidatesWhenVisibleWindowChanges() {
+        let requestID = UUID()
+        let firstWindowKey = TimelineBoundaryHandleLayoutIdentity.key(
+            waveformLoadState: .loading(requestID: requestID),
+            zoomScale: 150.03738819635578,
+            viewportWidth: 1_200,
+            contentWidth: 180_045,
+            visibleSegmentCount: 5,
+            firstVisibleSegmentID: UUID(uuidString: "00000000-0000-0000-0000-000000000001"),
+            lastVisibleSegmentID: UUID(uuidString: "00000000-0000-0000-0000-000000000005")
+        )
+        let nextWindowKey = TimelineBoundaryHandleLayoutIdentity.key(
+            waveformLoadState: .loading(requestID: requestID),
+            zoomScale: 150.03738819635578,
+            viewportWidth: 1_200,
+            contentWidth: 180_045,
+            visibleSegmentCount: 5,
+            firstVisibleSegmentID: UUID(uuidString: "00000000-0000-0000-0000-000000000002"),
+            lastVisibleSegmentID: UUID(uuidString: "00000000-0000-0000-0000-000000000006")
+        )
+
+        #expect(firstWindowKey != nextWindowKey)
+    }
+
+    @Test func boundaryHandleChromeDefersForCompressedRestoreLayout() {
+        #expect(TimelineBoundaryHandleLayoutIdentity.isCompressedRestoreLayout(
+            visibleSegmentCount: 436,
+            viewportWidth: 1_366,
+            contentWidth: 1_366
+        ))
+        #expect(!TimelineBoundaryHandleLayoutIdentity.isCompressedRestoreLayout(
+            visibleSegmentCount: 5,
+            viewportWidth: 1_366,
+            contentWidth: 204_951
+        ))
+    }
+
+    @Test func boundaryHandleLayoutIdentityInvalidatesWhenWaveformFinishesLoading() {
+        let requestID = UUID()
+        let loadingKey = TimelineBoundaryHandleLayoutIdentity.key(
+            waveformLoadState: .loading(requestID: requestID),
+            zoomScale: 150.03738819635578,
+            viewportWidth: 1_200,
+            contentWidth: 180_045
+        )
+        let loadedKey = TimelineBoundaryHandleLayoutIdentity.key(
+            waveformLoadState: .loaded(requestID: requestID, peakCount: 115_228, cacheLevelCount: 8),
+            zoomScale: 150.03738819635578,
+            viewportWidth: 1_200,
+            contentWidth: 180_045
+        )
+
+        #expect(loadingKey != loadedKey)
     }
 
     @Test func swiftUISegmentPlayheadTailOverlayMountsOnlyForSwiftUIBackend() {
@@ -113,7 +241,59 @@ struct TimelineRenderPerformanceTuningTests {
         )
     }
 
-    @Test func swiftUINodeEstimateDropsChromeOverlayForLayerAndMetal() {
+    @Test func swiftUIBoundaryHandleViewsStayMountedForVisualFallbackWithUIKitInputOverlay() {
+        #expect(
+            TimelineRenderPerformanceTuning.mountsSwiftUIBoundaryHandleViews(
+                for: .metal,
+                usesUIKitInputOverlay: true
+            )
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.mountsSwiftUIBoundaryHandleViews(
+                for: .layer,
+                usesUIKitInputOverlay: true
+            )
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.mountsSwiftUIBoundaryHandleViews(
+                for: .swiftui,
+                usesUIKitInputOverlay: true
+            )
+        )
+    }
+
+    @Test func subtitleTrackUIKitInputOverlayDefersToSwiftUIFallbackHandles() {
+        #expect(
+            !TimelineRenderPerformanceTuning.effectiveSubtitleTrackUsesUIKitInputOverlay(
+                for: .metal,
+                requestedUsesUIKitInputOverlay: true,
+                usesMetalBoundaryHandleChrome: false
+            )
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.effectiveSubtitleTrackUsesUIKitInputOverlay(
+                for: .metal,
+                requestedUsesUIKitInputOverlay: true,
+                usesMetalBoundaryHandleChrome: true
+            )
+        )
+        #expect(
+            !TimelineRenderPerformanceTuning.effectiveSubtitleTrackUsesUIKitInputOverlay(
+                for: .swiftui,
+                requestedUsesUIKitInputOverlay: true,
+                usesMetalBoundaryHandleChrome: false
+            )
+        )
+        #expect(
+            !TimelineRenderPerformanceTuning.effectiveSubtitleTrackUsesUIKitInputOverlay(
+                for: .metal,
+                requestedUsesUIKitInputOverlay: false,
+                usesMetalBoundaryHandleChrome: true
+            )
+        )
+    }
+
+    @Test func swiftUINodeEstimateKeepsMetalChromeOverlayWhileMetalHandleChromeFallsBack() {
         #expect(
             TimelineRenderPerformanceTuning.swiftUIOverlayNodeEstimate(
                 backend: .swiftui,
@@ -130,7 +310,7 @@ struct TimelineRenderPerformanceTuningTests {
             TimelineRenderPerformanceTuning.swiftUIOverlayNodeEstimate(
                 backend: .metal,
                 visibleSegmentCount: 10
-            ) == 30
+            ) == 40
         )
     }
 }

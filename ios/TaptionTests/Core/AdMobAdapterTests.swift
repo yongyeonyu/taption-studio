@@ -118,6 +118,32 @@ struct AdMobAdapterTests {
         }
     }
 
+    @Test func fullScreenAdGateDoesNotCoolOffAfterUnavailablePresentation() async {
+        let gate = FullScreenAdPresentationGate(releaseCoolOffSeconds: 0.5)
+        let launchRequest = fullScreenRequest(
+            placement: .appLaunchInterstitial,
+            format: .shortInterstitial,
+            context: "launch"
+        )
+        let fallbackRequest = fullScreenRequest(
+            placement: .appLaunchInterstitial,
+            format: .shortInterstitial,
+            context: "launch-fallback"
+        )
+
+        let token = await gate.begin(launchRequest)
+        #expect(token != nil)
+        if let token {
+            await gate.end(token, startsCoolOff: false)
+        }
+
+        let fallbackToken = await gate.begin(fallbackRequest)
+        #expect(fallbackToken != nil)
+        if let fallbackToken {
+            await gate.end(fallbackToken)
+        }
+    }
+
     @Test func homeBannerFallbackPolicyUsesInternalSampleOnlyForAdMobNoFill() {
         let noFillError = NSError(domain: "com.google.admob", code: 1)
 

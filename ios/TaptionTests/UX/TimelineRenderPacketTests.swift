@@ -53,7 +53,7 @@ struct TimelineRenderPacketTests {
         #expect(packet.backend == .metal)
         #expect(packet.interactionMode == .normal)
         #expect(packet.metrics.visibleSegmentCount == 1)
-        #expect(packet.metrics.swiftUIOverlayNodeEstimate == 3)
+        #expect(packet.metrics.swiftUIOverlayNodeEstimate == 4)
         #expect(packet.metrics.displayHz == 120)
         #expect(packet.rectPrimitives.first?.role == .waveformBaseline)
         #expect(packet.rectPrimitives.first?.rect == CGRect(x: 0, y: 24, width: 200, height: 1))
@@ -800,7 +800,7 @@ struct TimelineRenderPacketTests {
         )
         let router = TimelineInputRouter(packet: packet)
 
-        #expect(router.hitTest(CGPoint(x: 130, y: -68)) == .boundaryHandle(segment.id, .end))
+        #expect(router.hitTest(CGPoint(x: 90, y: -68)) == .boundaryHandle(segment.id, .end))
     }
 
     @Test @MainActor func inputOverlayPointInsideNormalizesBoundsOriginForBoundaryTargets() {
@@ -849,10 +849,10 @@ struct TimelineRenderPacketTests {
         let view = TimelineInputOverlayUIView(frame: CGRect(x: 0, y: 0, width: 200, height: 73))
         view.bounds = CGRect(x: 0, y: -71, width: 200, height: 73)
         view.packet = packet
-        view.inputCoordinateSpace = .content
+        view.inputCoordinateSpace = .viewport
 
         #expect(view.point(inside: CGPoint(x: 18, y: -68), with: nil))
-        #expect(!view.point(inside: CGPoint(x: 180, y: -68), with: nil))
+        #expect(!view.point(inside: CGPoint(x: 120, y: -68), with: nil))
     }
 
     @Test func inputOverlayCapturePolicyPassesSegmentBodyThroughToExistingUI() {
@@ -904,25 +904,25 @@ struct TimelineRenderPacketTests {
         )
     }
 
-    @Test func inputOverlayPlayheadRouteUsesContentCoordinateAndPhaseSemantics() throws {
+    @Test func inputOverlayPlayheadRouteUsesViewportAnchorAndPhaseSemantics() throws {
         let layout = TimelineViewportLayout(
             viewportWidth: 320,
             contentWidth: 1_200,
             contentOffsetX: -240,
-            playheadContentX: 600,
-            playheadScreenX: 360,
-            isPlayheadVisible: false
+            playheadContentX: 400,
+            playheadScreenX: 160,
+            isPlayheadVisible: true
         )
         let began = TimelineInputOverlayPreview(
             phase: .began,
-            actualLocation: CGPoint(x: 360, y: 20),
-            coalescedPreviewLocation: CGPoint(x: 360, y: 20),
+            actualLocation: CGPoint(x: 170, y: 20),
+            coalescedPreviewLocation: CGPoint(x: 170, y: 20),
             predictedPreviewLocation: nil,
-            coordinateSpace: .content,
+            coordinateSpace: .viewport,
             target: .playhead,
             previewTarget: .playhead,
             predictedTarget: nil,
-            commitLocation: CGPoint(x: 360, y: 20),
+            commitLocation: CGPoint(x: 170, y: 20),
             commitUsesActualLocation: false
         )
         let beganRoute = try #require(
@@ -932,7 +932,8 @@ struct TimelineRenderPacketTests {
                 totalFrames: 600
             )
         )
-        #expect(beganRoute.frame == 180)
+        #expect(beganRoute.frame == 200)
+        #expect(beganRoute.touchOffsetX == 10)
         #expect(!beganRoute.finished)
         #expect(beganRoute.updatesScrubFrame)
         #expect(beganRoute.isMovementActive)
@@ -940,24 +941,25 @@ struct TimelineRenderPacketTests {
 
         let ended = TimelineInputOverlayPreview(
             phase: .ended,
-            actualLocation: CGPoint(x: 480, y: 20),
-            coalescedPreviewLocation: CGPoint(x: 360, y: 20),
+            actualLocation: CGPoint(x: 190, y: 20),
+            coalescedPreviewLocation: CGPoint(x: 170, y: 20),
             predictedPreviewLocation: nil,
-            coordinateSpace: .content,
+            coordinateSpace: .viewport,
             target: .playhead,
             previewTarget: .playhead,
             predictedTarget: nil,
-            commitLocation: CGPoint(x: 480, y: 20),
+            commitLocation: CGPoint(x: 190, y: 20),
             commitUsesActualLocation: true
         )
         let endedRoute = try #require(
             TimelineInputOverlayPlayheadRoutingPolicy.route(
                 preview: ended,
                 layout: layout,
-                totalFrames: 600
+                totalFrames: 600,
+                activeTouchOffsetX: beganRoute.touchOffsetX
             )
         )
-        #expect(endedRoute.frame == 240)
+        #expect(endedRoute.frame == 210)
         #expect(endedRoute.finished)
         #expect(endedRoute.updatesScrubFrame)
         #expect(!endedRoute.isMovementActive)
@@ -965,21 +967,22 @@ struct TimelineRenderPacketTests {
 
         let cancelled = TimelineInputOverlayPreview(
             phase: .cancelled,
-            actualLocation: CGPoint(x: 480, y: 20),
-            coalescedPreviewLocation: CGPoint(x: 360, y: 20),
+            actualLocation: CGPoint(x: 190, y: 20),
+            coalescedPreviewLocation: CGPoint(x: 170, y: 20),
             predictedPreviewLocation: nil,
-            coordinateSpace: .content,
+            coordinateSpace: .viewport,
             target: .playhead,
             previewTarget: .playhead,
             predictedTarget: nil,
-            commitLocation: CGPoint(x: 480, y: 20),
+            commitLocation: CGPoint(x: 190, y: 20),
             commitUsesActualLocation: true
         )
         let cancelledRoute = try #require(
             TimelineInputOverlayPlayheadRoutingPolicy.route(
                 preview: cancelled,
                 layout: layout,
-                totalFrames: 600
+                totalFrames: 600,
+                activeTouchOffsetX: beganRoute.touchOffsetX
             )
         )
         #expect(cancelledRoute.finished)
@@ -988,14 +991,14 @@ struct TimelineRenderPacketTests {
 
         let segmentPreview = TimelineInputOverlayPreview(
             phase: .moved,
-            actualLocation: CGPoint(x: 480, y: 20),
-            coalescedPreviewLocation: CGPoint(x: 480, y: 20),
+            actualLocation: CGPoint(x: 190, y: 20),
+            coalescedPreviewLocation: CGPoint(x: 190, y: 20),
             predictedPreviewLocation: nil,
-            coordinateSpace: .content,
+            coordinateSpace: .viewport,
             target: .segment(UUID()),
             previewTarget: .segment(UUID()),
             predictedTarget: nil,
-            commitLocation: CGPoint(x: 480, y: 20),
+            commitLocation: CGPoint(x: 190, y: 20),
             commitUsesActualLocation: false
         )
         #expect(TimelineInputOverlayPlayheadRoutingPolicy.route(

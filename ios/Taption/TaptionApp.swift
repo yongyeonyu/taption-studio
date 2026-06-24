@@ -13,6 +13,13 @@ struct TaptionApp: App {
     @UIApplicationDelegateAdaptor(TaptionAppDelegate.self) private var appDelegate
 
     init() {
+        AutomationLogger.shared.resetSilently()
+        InteractionDiagnosticsLogger.shared.resetSilently()
+        let persistedTimelineRenderOverrides = TimelineRenderPerformanceTuning.persistLaunchEnvironmentOverrides()
+        if !persistedTimelineRenderOverrides {
+            TimelineRenderPerformanceTuning.clearPersistedLaunchEnvironmentOverrides()
+        }
+
         #if os(iOS)
         AudioSessionManager.activatePlaybackSession()
         #endif
@@ -42,6 +49,8 @@ struct TaptionApp: App {
                 ),
                 "preferred_waveform_resolution": .string(resourceProfile.preferredWaveformResolution.rawValue),
                 "low_power_mode": .bool(resourceProfile.lowPowerModeEnabled),
+                "timeline_render_backend": .string(TimelineRenderPerformanceTuning.timelineRenderBackend.rawValue),
+                "timeline_render_override_persisted": .bool(persistedTimelineRenderOverrides),
                 "orientation_policy": .string("landscape_plus_portrait_integrated")
             ]
         )

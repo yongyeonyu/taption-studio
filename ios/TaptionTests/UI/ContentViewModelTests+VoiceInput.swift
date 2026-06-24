@@ -92,6 +92,98 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func waveformSpeechRegionResultDefersRangeCommitWhilePlaybackIsActive() async {
+        let recorder = AutomationEventRecorder()
+        let speechRanges = [
+            WaveformSpeechRange(start: 0.3, end: 0.8),
+            WaveformSpeechRange(start: 1.1, end: 1.6),
+        ]
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let requestID = model.waveformSpeechRegionSession.beginRequest()
+        model.waveformSpeechRegionLoadState = .loading(requestID: requestID, progress: 0.95)
+        model.setPlaybackActive(true)
+
+        let result = WaveformSpeechRegionLoadResult(
+            requestID: requestID,
+            extraction: AudioSpeechRegionExtractionResult(
+                speechRanges: speechRanges,
+                duration: 2,
+                detectorLabel: "WebRTC VAD (BSD)",
+                detectorSource: "webrtc_vad_bsd"
+            ),
+            elapsedMilliseconds: 500,
+            isCancelled: false
+        )
+
+        model.applyWaveformSpeechRegionLoadResult(result, filename: "deferred_vad.mp4")
+
+        #expect(model.waveformSpeechRanges.isEmpty)
+        if case .loading(let currentRequestID, _) = model.waveformSpeechRegionLoadState {
+            #expect(currentRequestID == requestID)
+        } else {
+            Issue.record("Expected VAD state to remain loading while playback is active.")
+        }
+        #expect(recorder.events.contains { $0.0 == "waveform_speech_region_apply_deferred" })
+
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        #expect(model.waveformSpeechRanges.isEmpty)
+
+        model.setPlaybackActive(false)
+
+        await waitForViewModelTasks {
+            model.waveformSpeechRanges == speechRanges
+        }
+
+        #expect(model.waveformSpeechRanges == speechRanges)
+        #expect(recorder.events.contains { $0.0 == "waveform_speech_region_apply_released" })
+        #expect(recorder.events.contains { $0.0 == "waveform_speech_region_loaded" })
+    }
+
+    @Test func waveformSpeechRegionStartDefersWhilePlaybackIsActive() async {
+        let recorder = AutomationEventRecorder()
+        var startCount = 0
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        let waveformRequestID = UUID()
+        let speechRegionRequestID = model.waveformSpeechRegionSession.beginRequest()
+        model.deferWaveformSpeechRegionStartUntilWaveformVisible(
+            waveformRequestID: waveformRequestID,
+            speechRegionRequestID: speechRegionRequestID
+        ) {
+            startCount += 1
+        }
+        model.setPlaybackActive(true)
+
+        model.startPendingWaveformSpeechRegionLoadAfterWaveform(requestID: waveformRequestID)
+
+        #expect(startCount == 0)
+        #expect(recorder.events.contains { $0.0 == "waveform_speech_region_start_deferred_for_playback" })
+
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        #expect(startCount == 0)
+
+        model.setPlaybackActive(false)
+
+        await waitForViewModelTasks {
+            startCount == 1
+        }
+
+        #expect(startCount == 1)
+        #expect(recorder.events.contains { event, fields in
+            event == "waveform_speech_region_load_released"
+                && fields["reason"] == .string("playback_stopped")
+        })
+    }
+
     @Test func mediaOpenCommitsWaveformBeforeSlowVADCompletesAndKeepsProgressVisible() async {
         let recorder = AutomationEventRecorder()
         let speechRanges = [

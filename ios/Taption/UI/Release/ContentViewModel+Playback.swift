@@ -512,6 +512,10 @@ extension ContentViewModel {
             ? playbackPerformanceMonitor.start(now: now, context: context, resource: resource)
             : playbackPerformanceMonitor.stop(now: now, context: context, resource: resource)
         isPlaying = playing
+        if !playing {
+            startPendingWaveformSpeechRegionLoadIfPossible(reason: "playback_stopped")
+            applyPendingWaveformSpeechRegionResultIfPossible(reason: "playback_stopped")
+        }
         logPlaybackPerformanceEvent(event)
     }
 

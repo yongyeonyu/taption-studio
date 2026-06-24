@@ -187,6 +187,7 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
         }
 
         let counter = SpeechRegionInvocationCounter()
+        let gate = SpeechRegionExtractionGate()
         let request = WaveformSpeechRegionLoadRequest(
             requestID: UUID(),
             url: tempURL,
@@ -196,7 +197,7 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
 
         let cancelledTask = WaveformSpeechRegionAsyncLoader.load(request: request) { _ in
             await counter.increment()
-            try? await Task.sleep(nanoseconds: 50_000_000)
+            await gate.wait()
             return AudioSpeechRegionExtractionResult(
                 speechRanges: [cancelledRange],
                 duration: 5,
@@ -209,6 +210,7 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
         }
 
         cancelledTask.cancel()
+        await gate.open()
         let cancelled = await cancelledTask.value
         XCTAssertTrue(cancelled.isCancelled)
 
@@ -348,5 +350,24 @@ private actor SpeechRegionInvocationCounter {
 
     func currentValue() -> Int {
         value
+    }
+}
+
+private actor SpeechRegionExtractionGate {
+    private var isOpen = false
+    private var continuation: CheckedContinuation<Void, Never>?
+
+    func wait() async {
+        if isOpen { return }
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+        }
+    }
+
+    func open() {
+        guard !isOpen else { return }
+        isOpen = true
+        continuation?.resume()
+        continuation = nil
     }
 }

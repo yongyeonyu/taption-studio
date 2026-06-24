@@ -817,7 +817,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func localProjectFolderEntriesAppearInRecentProjectsOnLaunch() throws {
+    @Test func localProjectFolderEntriesAppearInProjectBrowserOnDemand() throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -834,11 +834,11 @@ extension ContentViewModelTests {
             localProjectStore: localProject.store
         )
 
-        let recent = try #require(model.recentProjects.first)
+        let recent = try #require(model.projectBrowserEntries.first)
         #expect(recent.displayName == "Folder Managed")
         #expect(recent.path == projectURL.standardizedFileURL.path)
         #expect(recent.sourceKind == .aissProject)
-        #expect(store.load().first == recent)
+        #expect(store.load().isEmpty)
     }
 
     @Test func openRecentProjectUsesBookmarkResolvedURLWhenStoredPathIsOutdated() throws {

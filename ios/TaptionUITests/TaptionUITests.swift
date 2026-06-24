@@ -12,6 +12,7 @@ final class TaptionUITests: XCTestCase {
     private let localVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
     private let localSrtPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
     private let longScrollbarSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/subtitle_editor_scrollbar_long.srt"
+    private let subtitleChromeGapRestoreSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/subtitle_chrome_gap_restore_repro.srt"
     private let ipadBurstReproBenchVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
     private let ipadBurstReproSrtPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/ipad_keyboard_burst_repro.srt"
     private let longReproVideoPath = "/Users/u_mo_c/Library/Application Support/AI Subtitle Studio/dataset/video_preview_cache/X5_시승기_후반_b412cadc4a33d21adff5_preview_720p_hevc.mp4"
@@ -46,9 +47,10 @@ final class TaptionUITests: XCTestCase {
         // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
-    private func launchAppWithLocalFixture(
+    private func makeUITestApplication(
         forceKeyboardLayout: Bool = false,
         forceHelpScreen: Bool = false,
+        preloadLocalFixture: Bool = true,
         maxPreloadSegments: String = "40",
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
@@ -66,11 +68,7 @@ final class TaptionUITests: XCTestCase {
             at: diagnosticsRoot,
             withIntermediateDirectories: true
         )
-        app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
-        app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = maxPreloadSegments
-        app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = localVideoPath
-        app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
         app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
@@ -81,6 +79,12 @@ final class TaptionUITests: XCTestCase {
         app.launchEnvironment["AISS_INTERACTION_LOG_PATH"] = diagnosticsRoot
             .appendingPathComponent("input.jsonl", isDirectory: false)
             .path
+        if preloadLocalFixture {
+            app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
+            app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = maxPreloadSegments
+            app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = localVideoPath
+            app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
+        }
         for (key, value) in extraEnvironment {
             app.launchEnvironment[key] = value
         }
@@ -92,6 +96,37 @@ final class TaptionUITests: XCTestCase {
         }
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
+        return app
+    }
+
+    private func launchAppWithLocalFixture(
+        forceKeyboardLayout: Bool = false,
+        forceHelpScreen: Bool = false,
+        maxPreloadSegments: String = "40",
+        extraEnvironment: [String: String] = [:]
+    ) -> XCUIApplication {
+        let app = makeUITestApplication(
+            forceKeyboardLayout: forceKeyboardLayout,
+            forceHelpScreen: forceHelpScreen,
+            preloadLocalFixture: true,
+            maxPreloadSegments: maxPreloadSegments,
+            extraEnvironment: extraEnvironment
+        )
+        app.launch()
+        return app
+    }
+
+    private func launchAppFromHome(
+        forceKeyboardLayout: Bool = false,
+        forceHelpScreen: Bool = false,
+        extraEnvironment: [String: String] = [:]
+    ) -> XCUIApplication {
+        let app = makeUITestApplication(
+            forceKeyboardLayout: forceKeyboardLayout,
+            forceHelpScreen: forceHelpScreen,
+            preloadLocalFixture: false,
+            extraEnvironment: extraEnvironment
+        )
         app.launch()
         return app
     }
@@ -157,6 +192,79 @@ final class TaptionUITests: XCTestCase {
         )
     }
 
+    private func waitForTimelineRenderPacketSample(
+        timeout: TimeInterval = 8,
+        since checkpoint: Date? = nil,
+        where predicate: ([String: Any]) -> Bool
+    ) throws -> [String: Any] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastSamples: [[String: Any]] = []
+        while Date() < deadline {
+            let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+            let samples = entries.filter { entry in
+                guard (entry["event"] as? String) == "timeline_render_packet_sample" else {
+                    return false
+                }
+                guard let checkpoint else {
+                    return true
+                }
+                guard let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                    return false
+                }
+                return timestamp >= checkpoint
+            }
+            lastSamples = samples
+            if let sample = samples.last(where: predicate) {
+                return sample
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        throw NSError(
+            domain: "TaptionUITests.TimelineRenderPacketSample",
+            code: 1,
+            userInfo: [
+                NSLocalizedDescriptionKey: "Missing matching timeline_render_packet_sample; samples=\(lastSamples)"
+            ]
+        )
+    }
+
+    private func waitForAutomationEvent(
+        _ expectedEvent: String,
+        timeout: TimeInterval = 8,
+        since checkpoint: Date? = nil,
+        where predicate: (([String: Any]) -> Bool)? = nil
+    ) throws -> [String: Any] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastEntries: [[String: Any]] = []
+        while Date() < deadline {
+            let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
+            let filtered = entries.filter { entry in
+                guard (entry["event"] as? String) == expectedEvent else {
+                    return false
+                }
+                guard let checkpoint else {
+                    return true
+                }
+                guard let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                    return false
+                }
+                return timestamp >= checkpoint
+            }
+            lastEntries = filtered
+            if let entry = filtered.last(where: { predicate?($0) ?? true }) {
+                return entry
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        throw NSError(
+            domain: "TaptionUITests.AutomationEvent",
+            code: 1,
+            userInfo: [
+                NSLocalizedDescriptionKey: "Missing automation event \(expectedEvent); entries=\(lastEntries)"
+            ]
+        )
+    }
+
     private func waitForTimelineInputOverlaySample(
         targetKind: String,
         phase expectedPhase: String? = nil,
@@ -201,6 +309,7 @@ final class TaptionUITests: XCTestCase {
     ) throws -> [String: Any] {
         let deadline = Date().addingTimeInterval(timeout)
         var lastSnapshots: [[String: Any]] = []
+        var lastRenderSummaries: [String] = []
         while Date() < deadline {
             let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? []
             let snapshots = entries.filter {
@@ -216,6 +325,28 @@ final class TaptionUITests: XCTestCase {
                 return timestamp >= checkpoint
             }
             lastSnapshots = snapshots
+            let renderSamples = entries.filter {
+                guard ($0["event"] as? String) == "timeline_render_packet_sample" else {
+                    return false
+                }
+                guard let checkpoint else {
+                    return true
+                }
+                guard let timestamp = diagnosticsTimestamp($0["timestamp"]) else {
+                    return false
+                }
+                return timestamp >= checkpoint
+            }
+            lastRenderSummaries = renderSamples.suffix(5).map { sample in
+                let visibleSegmentCount = sample["visible_segment_count"] as? Int ?? -1
+                let boundaryInputTargetCount = sample["boundary_input_target_count"] as? Int ?? -1
+                let movingModeArrowTargetCount = sample["moving_mode_arrow_target_count"] as? Int ?? -1
+                let arrowTargetCount = sample["arrow_target_count"] as? Int ?? -1
+                let diamondTargetCount = sample["diamond_target_count"] as? Int ?? -1
+                let contentWidth = Int((sample["content_width"] as? Double ?? -1).rounded())
+                let viewportWidth = Int((sample["viewport_width"] as? Double ?? -1).rounded())
+                return "visible=\(visibleSegmentCount),targets=\(boundaryInputTargetCount),movingArrows=\(movingModeArrowTargetCount),arrows=\(arrowTargetCount),diamonds=\(diamondTargetCount),content=\(contentWidth),viewport=\(viewportWidth)"
+            }
             if let snapshot = snapshots.last(where: { snapshot in
                 let contentY = snapshot["boundary_content_mid_y"] as? Double
                 let overlayHeight = snapshot["overlay_window_height"] as? Double
@@ -241,7 +372,7 @@ final class TaptionUITests: XCTestCase {
             domain: "TaptionUITests.TimelineInputOverlayBoundaryTargetSnapshot",
             code: 1,
             userInfo: [
-                NSLocalizedDescriptionKey: "Missing timeline_input_overlay_boundary_target_snapshot kind=\(expectedBoundaryKind ?? "any") allowsMovingMode=\(expectedAllowsMovingMode.map(String.init(describing:)) ?? "any") role=\(expectedSnapshotRole ?? "any"); snapshots=\(lastSnapshots)"
+                NSLocalizedDescriptionKey: "Missing timeline_input_overlay_boundary_target_snapshot kind=\(expectedBoundaryKind ?? "any") allowsMovingMode=\(expectedAllowsMovingMode.map(String.init(describing:)) ?? "any") role=\(expectedSnapshotRole ?? "any"); snapshots=\(lastSnapshots); render_samples=\(lastRenderSummaries)"
             ]
         )
     }
@@ -260,6 +391,50 @@ final class TaptionUITests: XCTestCase {
                 }
                 return timestamp >= checkpoint
             }
+    }
+
+    private func timelineInputOverlayPointInsideSamples(since checkpoint: Date) -> [[String: Any]] {
+        ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
+            .filter { entry in
+                guard (entry["event"] as? String) == "timeline_input_overlay_point_inside",
+                      let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                    return false
+                }
+                return timestamp >= checkpoint
+            }
+    }
+
+    private func latestTimelineRenderContentOffset(backend: String) -> Double? {
+        ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
+            .last {
+                ($0["event"] as? String) == "timeline_render_packet_sample"
+                    && ($0["render_backend"] as? String) == backend
+                    && ($0["content_offset_x"] as? Double) != nil
+            }?["content_offset_x"] as? Double
+    }
+
+    private func timelineBoundaryWindowPoint(
+        from snapshot: [String: Any],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> CGPoint {
+        guard let overlayWindowMinX = snapshot["overlay_window_min_x"] as? Double,
+              let overlayWindowMinY = snapshot["overlay_window_min_y"] as? Double,
+              let boundaryContentY = snapshot["boundary_content_mid_y"] as? Double else {
+            XCTFail("Boundary target snapshot should include overlay origin and content Y: \(snapshot)", file: file, line: line)
+            throw NSError(domain: "TaptionUITests.TimelineInputOverlayBoundaryPoint", code: 1)
+        }
+        guard let boundaryContentX = snapshot["boundary_content_mid_x"] as? Double else {
+            XCTFail("Boundary target snapshot should include content X: \(snapshot)", file: file, line: line)
+            throw NSError(domain: "TaptionUITests.TimelineInputOverlayBoundaryPoint", code: 2)
+        }
+        let renderBackend = snapshot["render_backend"] as? String ?? "metal"
+        let currentContentOffsetX = latestTimelineRenderContentOffset(backend: renderBackend)
+            ?? snapshot["content_offset_x"] as? Double
+            ?? 0
+        let boundaryWindowY = snapshot["boundary_window_mid_y"] as? Double
+            ?? (overlayWindowMinY + boundaryContentY)
+        return CGPoint(x: overlayWindowMinX + boundaryContentX + currentContentOffsetX, y: boundaryWindowY)
     }
 
     private func metalDefaultCandidateEnvironment(
@@ -306,19 +481,22 @@ final class TaptionUITests: XCTestCase {
                 "AISS_SUBTITLE_EDITOR_DISABLE_PLAYBACK_SCROLL_ANIMATION": "1",
                 "AISS_FORCE_LAUNCH_AD_MODE": "0",
                 "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
-                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_AUTOSTART_PLAYBACK_FOR_UI_TESTS": "1"
             ]
         )
     }
 
     private func assertMetalDefaultCandidateRenderSample(
         _ renderSample: [String: Any],
+        expectedUIKitInputOverlayEnabled: Bool = false,
+        expectedSwiftUIOverlayNodesPerSegment: Int = 4,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
         XCTAssertEqual(renderSample["render_backend"] as? String, "metal", file: file, line: line)
         XCTAssertGreaterThanOrEqual(renderSample["display_hz"] as? Int ?? 0, 60, file: file, line: line)
-        XCTAssertEqual(renderSample["uikit_input_overlay_enabled"] as? Bool, true, file: file, line: line)
+        XCTAssertEqual(renderSample["uikit_input_overlay_enabled"] as? Bool, expectedUIKitInputOverlayEnabled, file: file, line: line)
         XCTAssertEqual(renderSample["on_demand_handles_enabled"] as? Bool, true, file: file, line: line)
         XCTAssertEqual(renderSample["on_demand_chrome_overlays_enabled"] as? Bool, true, file: file, line: line)
         XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, true, file: file, line: line)
@@ -330,8 +508,8 @@ final class TaptionUITests: XCTestCase {
         if let visibleSegmentCount, let swiftUINodeCountEstimate {
             XCTAssertEqual(
                 swiftUINodeCountEstimate,
-                visibleSegmentCount * 3,
-                "Metal candidate should not mount SwiftUI segment chrome overlay nodes",
+                visibleSegmentCount * expectedSwiftUIOverlayNodesPerSegment,
+                "Metal candidate should keep the SwiftUI overlay estimate aligned with the requested boundary-handle chrome path",
                 file: file,
                 line: line
             )
@@ -661,6 +839,65 @@ final class TaptionUITests: XCTestCase {
             line: line
         )
         return latestEntries.count
+    }
+
+    private func waitForHittableElement(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists, element.isEnabled, element.isHittable {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return element.exists && element.isEnabled && element.isHittable
+    }
+
+    private func elementDebugSummary(_ element: XCUIElement) -> String {
+        guard element.exists else {
+            return "exists=false"
+        }
+        return "exists=true enabled=\(element.isEnabled) hittable=\(element.isHittable) frame=\(element.frame)"
+    }
+
+    private func startPlaybackFromFooterTransport(
+        app: XCUIApplication,
+        step: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let playButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(playButton.waitForExistence(timeout: 8), "\(step) missing footer play button", file: file, line: line)
+        let centerPlaybackButton = app.descendants(matching: .any)["button.video.center_toggle_panel"].firstMatch
+        let fallbackPlaybackButton = app.descendants(matching: .any)["button.trackpad.special.playback"].firstMatch
+
+        let initialPlaybackToggleCount = playbackToggleEntries().count
+        if waitForHittableElement(playButton, timeout: 4) {
+            playButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else if centerPlaybackButton.waitForExistence(timeout: 4),
+                  waitForHittableElement(centerPlaybackButton, timeout: 4) {
+            centerPlaybackButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else {
+            XCTAssertTrue(
+                fallbackPlaybackButton.waitForExistence(timeout: 8),
+                "\(step) footer play button not hittable and missing center/touch-widget playback fallback; footer=\(elementDebugSummary(playButton)) center=\(elementDebugSummary(centerPlaybackButton))",
+                file: file,
+                line: line
+            )
+            XCTAssertTrue(
+                waitForHittableElement(fallbackPlaybackButton, timeout: 8),
+                "\(step) touch-widget playback fallback not hittable; footer=\(elementDebugSummary(playButton)) fallback=\(elementDebugSummary(fallbackPlaybackButton))",
+                file: file,
+                line: line
+            )
+            fallbackPlaybackButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        _ = waitForPlaybackToggle(
+            after: initialPlaybackToggleCount,
+            isPlaying: true,
+            step: "\(step) footer=\(elementDebugSummary(playButton)) center=\(elementDebugSummary(centerPlaybackButton)) fallback=\(elementDebugSummary(fallbackPlaybackButton))",
+            file: file,
+            line: line
+        )
     }
 
     private func assertRecentNextTouchUsesTouchDownOrdering(step: String) {
@@ -1159,6 +1396,114 @@ final class TaptionUITests: XCTestCase {
         return linkURL.path
     }
 
+    private func srtTimestamp(milliseconds: Int) -> String {
+        let totalMilliseconds = max(0, milliseconds)
+        let hours = totalMilliseconds / 3_600_000
+        let minutes = (totalMilliseconds % 3_600_000) / 60_000
+        let seconds = (totalMilliseconds % 60_000) / 1_000
+        let ms = totalMilliseconds % 1_000
+        return String(format: "%02d:%02d:%02d,%03d", hours, minutes, seconds, ms)
+    }
+
+    private func makeRecentProjectCompressedRestoreFixture(segmentCount: Int = 120) throws -> URL {
+        let fileManager = FileManager.default
+        let directory = fileManager.temporaryDirectory
+            .appendingPathComponent("taption-uitest-projects", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let subtitlesDirectory = directory
+            .appendingPathComponent("Recent Restore Fixture.assets", isDirectory: true)
+            .appendingPathComponent("subtitles", isDirectory: true)
+        try fileManager.createDirectory(at: subtitlesDirectory, withIntermediateDirectories: true)
+
+        let projectURL = directory.appendingPathComponent("Recent Restore Fixture.aissproj", isDirectory: false)
+        let finalSRTURL = subtitlesDirectory.appendingPathComponent("final.srt", isDirectory: false)
+
+        let segmentDurationMilliseconds = 500
+        var srtLines: [String] = []
+        srtLines.reserveCapacity(segmentCount * 4)
+        for index in 0..<segmentCount {
+            let startMilliseconds = index * segmentDurationMilliseconds
+            let endMilliseconds = (index + 1) * segmentDurationMilliseconds
+            srtLines.append(String(index + 1))
+            srtLines.append("\(srtTimestamp(milliseconds: startMilliseconds)) --> \(srtTimestamp(milliseconds: endMilliseconds))")
+            srtLines.append("Recent restore row \(index + 1)")
+            srtLines.append("")
+        }
+        try srtLines.joined(separator: "\n").write(to: finalSRTURL, atomically: true, encoding: .utf8)
+
+        let totalDurationSeconds = Double(segmentCount * segmentDurationMilliseconds) / 1_000
+        let totalFrames = Int((totalDurationSeconds * 30).rounded())
+        let projectContents = """
+        {
+          "project_name": "Recent Restore Fixture",
+          "mode": "single",
+          "video": {
+            "primary_path": "project_video.mp4",
+            "media_kind": "video",
+            "duration_sec": \(String(format: "%.3f", totalDurationSeconds)),
+            "primary_fps": 30,
+            "total_frames": \(totalFrames),
+            "width": 1366,
+            "height": 1024
+          },
+          "timeline": {
+            "total_duration": \(String(format: "%.3f", totalDurationSeconds)),
+            "timebase": {
+              "primary_fps": 30,
+              "total_frames": \(totalFrames)
+            },
+            "tracks": []
+          },
+          "subtitles": {
+            "srt_path": "Recent Restore Fixture.assets/subtitles/final.srt",
+            "storage": "external_srt",
+            "segment_count": \(segmentCount),
+            "external_tracks": {
+              "final": {
+                "key": "final",
+                "path": "Recent Restore Fixture.assets/subtitles/final.srt",
+                "format": "srt",
+                "source": "FINAL",
+                "segment_count": \(segmentCount)
+              }
+            }
+          },
+          "asset_storage": {
+            "mode": "external_srt",
+            "base_dir": "Recent Restore Fixture.assets",
+            "timebase": {
+              "unit": "frame",
+              "primary_fps": 30
+            },
+            "tracks": {
+              "final": {
+                "key": "final",
+                "path": "Recent Restore Fixture.assets/subtitles/final.srt",
+                "format": "srt",
+                "source": "FINAL",
+                "segment_count": \(segmentCount)
+              }
+            }
+          },
+          "editor_state": {
+            "media_files": ["project_video.mp4"],
+            "workspace": {
+              "last_playhead": 0.75,
+              "last_edited_segment": {
+                "cue_index": 2,
+                "start_frame": 15,
+                "end_frame": 30,
+                "start_time": 0.5,
+                "end_time": 1.0
+              }
+            }
+          }
+        }
+        """
+        try projectContents.write(to: projectURL, atomically: true, encoding: .utf8)
+        return projectURL
+    }
+
     private func openHelpScreen(in app: XCUIApplication) {
         XCTAssertTrue(app.buttons[helpTitle].waitForExistence(timeout: 5), "Missing Help button")
         app.buttons[helpTitle].tap()
@@ -1265,6 +1610,23 @@ final class TaptionUITests: XCTestCase {
         summary.name = "\(name)-debug"
         summary.lifetime = .keepAlways
         add(summary)
+    }
+
+    @discardableResult
+    private func writeVisualProofScreenshot(
+        _ screenshot: XCUIScreenshot,
+        baseName: String
+    ) throws -> String {
+        let rawDeviceName = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "simulator"
+        let sanitizedDeviceName = rawDeviceName
+            .replacingOccurrences(of: " ", with: "_")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "(", with: "")
+            .replacingOccurrences(of: ")", with: "")
+        let outputURL = URL(fileURLWithPath: "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots", isDirectory: true)
+            .appendingPathComponent("\(baseName)_\(sanitizedDeviceName).png", isDirectory: false)
+        try screenshot.pngRepresentation.write(to: outputURL, options: .atomic)
+        return outputURL.path
     }
 
     private func assertKeyboardRemainsVisibleWithoutHideEvent(
@@ -1755,9 +2117,18 @@ final class TaptionUITests: XCTestCase {
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
         XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15), "Missing loaded fixture filename")
-        let playButton = app.buttons["button.video.playPause"].firstMatch
-        XCTAssertTrue(playButton.waitForExistence(timeout: 8), "Missing footer play button")
-        playButton.tap()
+        if environment["AISS_AUTOSTART_PLAYBACK_FOR_UI_TESTS"] == "1" {
+            _ = waitForPlaybackToggle(
+                after: -1,
+                isPlaying: true,
+                step: "timeline-playback-60s-\(backend)-autostart"
+            )
+        } else {
+            startPlaybackFromFooterTransport(
+                app: app,
+                step: "timeline-playback-60s-\(backend)-start"
+            )
+        }
 
         let summary = try waitForTimelinePlaybackMetricSummary(
             backend: backend,
@@ -3333,17 +3704,19 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testTimelineInputOverlayMetalBoundaryHandleCandidateSmoke() throws {
+    func testTimelineMetalSubtitleChromeVisualFallbackSnapshot() throws {
         let isolatedVideoPath = isolatedFixtureVideoPath(
             sourcePath: ipadBurstReproBenchVideoPath,
-            linkName: "metal-candidate-boundary-handle.mp4"
+            linkName: "metal-candidate-subtitle-chrome-visual.mp4"
         )
         let app = launchAppWithLocalFixture(
-            maxPreloadSegments: "8",
+            maxPreloadSegments: "12",
             extraEnvironment: metalDefaultCandidateEnvironment(
                 extra: [
                     "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
-                    "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
+                    "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath,
+                    "AISS_TIMELINE_ON_DEMAND_HANDLES": "0",
+                    "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "0"
                 ]
             )
         )
@@ -3353,21 +3726,337 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing edit-mode next button")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
 
+        let secondRow = app.otherElements["row.subtitle_segment.2"].firstMatch
+        XCTAssertTrue(secondRow.waitForExistence(timeout: 5), "Missing row.subtitle_segment.2")
+        secondRow.tap()
+
         let renderSample = try waitForTimelineRenderBackendSample("metal")
-        assertMetalDefaultCandidateRenderSample(renderSample)
+        XCTAssertEqual(renderSample["render_backend"] as? String, "metal")
+        XCTAssertGreaterThanOrEqual(renderSample["display_hz"] as? Int ?? 0, 60)
+        XCTAssertEqual(renderSample["uikit_input_overlay_enabled"] as? Bool, false)
+        XCTAssertEqual(renderSample["on_demand_handles_enabled"] as? Bool, false)
+        XCTAssertEqual(renderSample["on_demand_chrome_overlays_enabled"] as? Bool, false)
+        XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, true)
+
+        let startArrow = app.descendants(matching: .any)["handle.subtitle_arrow.start"].firstMatch
+        let endArrow = app.descendants(matching: .any)["handle.subtitle_arrow.end"].firstMatch
+        let startDiamond = app.descendants(matching: .any)["handle.diamond.start"].firstMatch
+        let endDiamond = app.descendants(matching: .any)["handle.diamond.end"].firstMatch
+
+        XCTAssertTrue(startArrow.waitForExistence(timeout: 5), "Missing start segment arrow handle")
+        XCTAssertTrue(endArrow.waitForExistence(timeout: 5), "Missing end segment arrow handle")
+        XCTAssertTrue(startDiamond.waitForExistence(timeout: 5), "Missing start diamond handle")
+        XCTAssertTrue(endDiamond.waitForExistence(timeout: 5), "Missing end diamond handle")
+
+        let screenshot = XCUIScreen.main.screenshot()
+        let snapshotPath = try writeVisualProofScreenshot(
+            screenshot,
+            baseName: "timeline_metal_subtitle_chrome_visual_fallback"
+        )
+
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "timeline-metal-subtitle-chrome-visual-fallback"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        let pathAttachment = XCTAttachment(string: snapshotPath)
+        pathAttachment.name = "timeline-metal-subtitle-chrome-visual-fallback-path"
+        pathAttachment.lifetime = .keepAlways
+        add(pathAttachment)
+    }
+
+    @MainActor
+    func testTimelineMetalNormalModeSubtitleChromeVisualFallbackSnapshot() throws {
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "8",
+            extraEnvironment: metalDefaultCandidateNormalModeEnvironment(
+                extra: [
+                    "AISS_PRELOAD_SRT_PATH": subtitleChromeGapRestoreSrtPath,
+                    "AISS_FORCE_RESTORED_LAST_EDITED_SEGMENT_INDEX": "1",
+                    "AISS_TIMELINE_ON_DEMAND_HANDLES": "0",
+                    "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "0"
+                ]
+            )
+        )
+
+        let waveformPanel = app.descendants(matching: .any)
+            .matching(identifier: "panel.waveform")
+            .firstMatch
+        let secondRow = app.otherElements["row.subtitle_segment.2"].firstMatch
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(waveformPanel.waitForExistence(timeout: 8), "Missing waveform panel")
+        XCTAssertTrue(secondRow.waitForExistence(timeout: 5), "Missing row.subtitle_segment.2")
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1), "Normal mode should not auto-open the software keyboard")
+
+        secondRow.tap()
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1), "Selecting a row in normal mode should not open the software keyboard")
+
+        let renderSample = try waitForTimelineRenderBackendSample("metal")
+        XCTAssertEqual(renderSample["render_backend"] as? String, "metal")
+        XCTAssertGreaterThanOrEqual(renderSample["display_hz"] as? Int ?? 0, 60)
+        XCTAssertEqual(renderSample["uikit_input_overlay_enabled"] as? Bool, false)
+        XCTAssertEqual(renderSample["on_demand_handles_enabled"] as? Bool, false)
+        XCTAssertEqual(renderSample["on_demand_chrome_overlays_enabled"] as? Bool, false)
+        XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, true)
+        XCTAssertGreaterThanOrEqual(renderSample["visible_gap_segment_count"] as? Int ?? 0, 1)
+        XCTAssertEqual(renderSample["restored_last_edited_visible"] as? Bool, true)
+
+        let startArrow = app.descendants(matching: .any)["handle.subtitle_arrow.start"].firstMatch
+        let endArrow = app.descendants(matching: .any)["handle.subtitle_arrow.end"].firstMatch
+
+        XCTAssertTrue(startArrow.waitForExistence(timeout: 5), "Missing start segment arrow handle in normal mode")
+        XCTAssertTrue(endArrow.waitForExistence(timeout: 5), "Missing end segment arrow handle in normal mode")
+
+        let screenshot = XCUIScreen.main.screenshot()
+        let snapshotPath = try writeVisualProofScreenshot(
+            screenshot,
+            baseName: "timeline_metal_normal_mode_subtitle_chrome_visual_fallback"
+        )
+
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "timeline-metal-normal-mode-subtitle-chrome-visual-fallback"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        let pathAttachment = XCTAttachment(string: snapshotPath)
+        pathAttachment.name = "timeline-metal-normal-mode-subtitle-chrome-visual-fallback-path"
+        pathAttachment.lifetime = .keepAlways
+        add(pathAttachment)
+    }
+
+    @MainActor
+    func testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot() throws {
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "8",
+            extraEnvironment: metalDefaultCandidateNormalModeEnvironment(
+                extra: [
+                    "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath,
+                    "AISS_TIMELINE_ON_DEMAND_HANDLES": "0",
+                    "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "0"
+                ]
+            )
+        )
+
+        let waveformPanel = app.descendants(matching: .any)
+            .matching(identifier: "panel.waveform")
+            .firstMatch
+        let secondRow = app.otherElements["row.subtitle_segment.2"].firstMatch
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(waveformPanel.waitForExistence(timeout: 8), "Missing waveform panel")
+        XCTAssertTrue(secondRow.waitForExistence(timeout: 5), "Missing row.subtitle_segment.2")
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1), "Normal mode should not auto-open the software keyboard")
+
+        secondRow.tap()
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1), "Selecting a row in normal mode should not open the software keyboard")
+
+        let renderSample = try waitForTimelineRenderBackendSample("metal")
+        XCTAssertEqual(renderSample["render_backend"] as? String, "metal")
+        XCTAssertGreaterThanOrEqual(renderSample["display_hz"] as? Int ?? 0, 60)
+        XCTAssertEqual(renderSample["uikit_input_overlay_enabled"] as? Bool, false)
+        XCTAssertEqual(renderSample["on_demand_handles_enabled"] as? Bool, false)
+        XCTAssertEqual(renderSample["on_demand_chrome_overlays_enabled"] as? Bool, false)
+        XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, true)
+
+        let startArrow = app.descendants(matching: .any)["handle.subtitle_arrow.start"].firstMatch
+        let endArrow = app.descendants(matching: .any)["handle.subtitle_arrow.end"].firstMatch
+        let startDiamond = app.descendants(matching: .any)["handle.diamond.start"].firstMatch
+        let endDiamond = app.descendants(matching: .any)["handle.diamond.end"].firstMatch
+
+        XCTAssertTrue(startArrow.waitForExistence(timeout: 5), "Missing start segment arrow handle in normal mode")
+        XCTAssertTrue(endArrow.waitForExistence(timeout: 5), "Missing end segment arrow handle in normal mode")
+        XCTAssertTrue(startDiamond.waitForExistence(timeout: 5), "Missing start diamond handle in normal mode")
+        XCTAssertTrue(endDiamond.waitForExistence(timeout: 5), "Missing end diamond handle in normal mode")
+
+        let screenshot = XCUIScreen.main.screenshot()
+        let snapshotPath = try writeVisualProofScreenshot(
+            screenshot,
+            baseName: "timeline_metal_normal_mode_diamond_chrome_visual_fallback"
+        )
+
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "timeline-metal-normal-mode-diamond-chrome-visual-fallback"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        let pathAttachment = XCTAttachment(string: snapshotPath)
+        pathAttachment.name = "timeline-metal-normal-mode-diamond-chrome-visual-fallback-path"
+        pathAttachment.lifetime = .keepAlways
+        add(pathAttachment)
+    }
+
+    @MainActor
+    func testTimelineMetalRecentProjectRestoreCompressedLayoutKeepsSubtitleChromeVisible() throws {
+        let projectURL = try makeRecentProjectCompressedRestoreFixture()
+        let app = launchAppFromHome(
+            extraEnvironment: metalDefaultCandidateNormalModeEnvironment(
+                extra: [
+                    "AISS_FORCE_RECENT_PROJECTS": "1",
+                    "AISS_FORCE_RECENT_PROJECT_PATH": projectURL.path,
+                    "AISS_TIMELINE_ON_DEMAND_HANDLES": "0",
+                    "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "0"
+                ]
+            )
+        )
+
+        let recentProjectsPanel = app.otherElements["panel.recent_projects"].firstMatch
+        let recentProjectButton = app.buttons["button.recent_project.0"].firstMatch
+        XCTAssertTrue(recentProjectsPanel.waitForExistence(timeout: 8), "Missing recent projects panel on home screen")
+        XCTAssertTrue(recentProjectButton.waitForExistence(timeout: 8), "Missing primary recent project button")
+
+        let openCheckpoint = Date().addingTimeInterval(-0.05)
+        recentProjectButton.tap()
+
+        let projectOpened = try waitForAutomationEvent(
+            "recent_project_opened",
+            timeout: 8,
+            since: openCheckpoint
+        ) { entry in
+            (entry["filename"] as? String) == "Recent Restore Fixture"
+        }
+        XCTAssertEqual(projectOpened["status"] as? String, "requested")
+
+        let projectLoaded = try waitForAutomationEvent(
+            "project_loaded",
+            timeout: 8,
+            since: openCheckpoint
+        ) { entry in
+            (entry["title"] as? String) == "Recent Restore Fixture"
+        }
+        XCTAssertEqual(projectLoaded["restored_last_edited_marker"] as? Bool, true)
+
+        let compressedSample = try waitForTimelineRenderPacketSample(
+            timeout: 12,
+            since: openCheckpoint
+        ) { sample in
+            guard (sample["render_backend"] as? String) == "metal",
+                  let visibleSegmentCount = sample["visible_segment_count"] as? Int,
+                  let viewportWidth = sample["viewport_width"] as? Double,
+                  let contentWidth = sample["content_width"] as? Double else {
+                return false
+            }
+            return visibleSegmentCount > 80 && contentWidth <= viewportWidth + 2.5
+        }
+        XCTAssertGreaterThan((compressedSample["visible_segment_count"] as? Int) ?? 0, 80)
+
+        let restoredVisibleSample = try waitForTimelineRenderPacketSample(
+            timeout: 12,
+            since: openCheckpoint
+        ) { sample in
+            (sample["render_backend"] as? String) == "metal"
+                && (sample["restored_last_edited_visible"] as? Bool) == true
+        }
+        XCTAssertEqual(restoredVisibleSample["restored_last_edited_visible"] as? Bool, true)
+
+        let secondRow = app.otherElements["row.subtitle_segment.2"].firstMatch
+        XCTAssertTrue(secondRow.waitForExistence(timeout: 8), "Missing restored recent-project subtitle row")
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1), "Recent-project restore should stay in normal mode")
+        secondRow.tap()
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1), "Recent-project row tap in normal mode should not open the keyboard")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+
+        let startArrowMatches = app.descendants(matching: .any).matching(identifier: "handle.subtitle_arrow.start")
+        let endArrowMatches = app.descendants(matching: .any).matching(identifier: "handle.subtitle_arrow.end")
+        let startDiamondMatches = app.descendants(matching: .any).matching(identifier: "handle.diamond.start")
+        let endDiamondMatches = app.descendants(matching: .any).matching(identifier: "handle.diamond.end")
+        let startArrow = startArrowMatches.firstMatch
+        let endArrow = endArrowMatches.firstMatch
+        let startDiamond = startDiamondMatches.firstMatch
+        let endDiamond = endDiamondMatches.firstMatch
+
+        XCTAssertTrue(startArrow.waitForExistence(timeout: 5), "Missing start segment arrow handle after recent-project restore")
+        XCTAssertTrue(endArrow.waitForExistence(timeout: 5), "Missing end segment arrow handle after recent-project restore")
+        XCTAssertTrue(startDiamond.waitForExistence(timeout: 5), "Missing start diamond handle after recent-project restore")
+        XCTAssertTrue(endDiamond.waitForExistence(timeout: 5), "Missing end diamond handle after recent-project restore")
+        XCTAssertLessThanOrEqual(
+            startArrowMatches.count,
+            4,
+            "Compressed restore should not mount a dense column of start-arrow handles"
+        )
+        XCTAssertLessThanOrEqual(
+            endArrowMatches.count,
+            4,
+            "Compressed restore should not mount a dense column of end-arrow handles"
+        )
+        XCTAssertLessThanOrEqual(
+            startDiamondMatches.count,
+            8,
+            "Compressed restore should keep start-diamond mounts narrowly scoped"
+        )
+        XCTAssertLessThanOrEqual(
+            endDiamondMatches.count,
+            8,
+            "Compressed restore should keep end-diamond mounts narrowly scoped"
+        )
+
+        let screenshot = XCUIScreen.main.screenshot()
+        let snapshotPath = try writeVisualProofScreenshot(
+            screenshot,
+            baseName: "timeline_recent_project_compressed_restore_chrome"
+        )
+
+        let screenshotAttachment = XCTAttachment(screenshot: screenshot)
+        screenshotAttachment.name = "timeline-recent-project-compressed-restore-chrome"
+        screenshotAttachment.lifetime = .keepAlways
+        add(screenshotAttachment)
+
+        let pathAttachment = XCTAttachment(string: snapshotPath)
+        pathAttachment.name = "timeline-recent-project-compressed-restore-chrome-path"
+        pathAttachment.lifetime = .keepAlways
+        add(pathAttachment)
+
+        let compressedSampleAttachment = XCTAttachment(string: String(describing: compressedSample))
+        compressedSampleAttachment.name = "timeline-recent-project-compressed-sample"
+        compressedSampleAttachment.lifetime = .keepAlways
+        add(compressedSampleAttachment)
+
+        let handleDensityAttachment = XCTAttachment(
+            string: "start_arrows=\(startArrowMatches.count) end_arrows=\(endArrowMatches.count) start_diamonds=\(startDiamondMatches.count) end_diamonds=\(endDiamondMatches.count)"
+        )
+        handleDensityAttachment.name = "timeline-recent-project-compressed-handle-density"
+        handleDensityAttachment.lifetime = .keepAlways
+        add(handleDensityAttachment)
+    }
+
+    @MainActor
+    func testTimelineInputOverlayMetalBoundaryHandleCandidateSmoke() throws {
+        let isolatedVideoPath = isolatedFixtureVideoPath(
+            sourcePath: ipadBurstReproBenchVideoPath,
+            linkName: "metal-candidate-boundary-handle.mp4"
+        )
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "8",
+            extraEnvironment: metalDefaultCandidateEnvironment(
+                extra: [
+                    "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME": "1",
+                    "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
+                    "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
+                ]
+            )
+        )
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let oneFrameScaleButton = app.descendants(matching: .any)["button.trackpad.one_frame_scale"]
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing edit-mode next button")
+        XCTAssertTrue(oneFrameScaleButton.waitForExistence(timeout: 8), "Missing one-frame-scale zoom button for segment-move smoke")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+        oneFrameScaleButton.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+
+        let renderSample = try waitForTimelineRenderBackendSample("metal")
+        assertMetalDefaultCandidateRenderSample(
+            renderSample,
+            expectedUIKitInputOverlayEnabled: true,
+            expectedSwiftUIOverlayNodesPerSegment: 3
+        )
 
         let boundaryTargetSnapshot = try waitForTimelineInputOverlayBoundaryTargetSnapshot()
         let expectedBoundaryKind = boundaryTargetSnapshot["boundary_kind"] as? String ?? ""
-        guard let boundaryContentX = boundaryTargetSnapshot["boundary_content_mid_x"] as? Double,
-              let boundaryContentY = boundaryTargetSnapshot["boundary_content_mid_y"] as? Double,
-              let overlayWindowMinX = boundaryTargetSnapshot["overlay_window_min_x"] as? Double,
-              let overlayWindowMinY = boundaryTargetSnapshot["overlay_window_min_y"] as? Double else {
-            XCTFail("Boundary target snapshot should include window midpoint: \(boundaryTargetSnapshot)")
-            return
-        }
-        let boundaryWindowX = overlayWindowMinX + boundaryContentX
-        let boundaryWindowY = overlayWindowMinY + boundaryContentY
-        let boundaryPoint = CGPoint(x: boundaryWindowX, y: boundaryWindowY)
+        let boundaryPoint = try timelineBoundaryWindowPoint(from: boundaryTargetSnapshot)
+        let boundaryWindowX = boundaryPoint.x
+        let boundaryWindowY = boundaryPoint.y
         XCTAssertTrue(
             app.frame.insetBy(dx: -2, dy: -2).contains(boundaryPoint),
             "Boundary target should be inside the app frame: point=\(boundaryPoint) appFrame=\(app.frame) snapshot=\(boundaryTargetSnapshot)"
@@ -3405,7 +4094,8 @@ final class TaptionUITests: XCTestCase {
                 allowedPhases: ["ended", "cancelled"]
             )
         } catch {
-            XCTFail("Boundary overlay sample missing after dragging snapshot=\(boundaryTargetSnapshot); error=\(error)")
+            let pointInsideSamples = timelineInputOverlayPointInsideSamples(since: dragCheckpoint).suffix(12)
+            XCTFail("Boundary overlay sample missing after dragging snapshot=\(boundaryTargetSnapshot); pointInside=\(pointInsideSamples); error=\(error)")
             return
         }
         XCTAssertEqual(overlaySample["capture_decision"] as? String, "capture")
@@ -3449,6 +4139,7 @@ final class TaptionUITests: XCTestCase {
             maxPreloadSegments: "8",
             extraEnvironment: metalDefaultCandidateEnvironment(
                 extra: [
+                    "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME": "1",
                     "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
                     "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
                 ]
@@ -3461,20 +4152,18 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
 
         let renderSample = try waitForTimelineRenderBackendSample("metal")
-        assertMetalDefaultCandidateRenderSample(renderSample)
+        assertMetalDefaultCandidateRenderSample(
+            renderSample,
+            expectedUIKitInputOverlayEnabled: true,
+            expectedSwiftUIOverlayNodesPerSegment: 3
+        )
 
         let dragCheckpoint = Date().addingTimeInterval(-0.05)
         for index in 0..<20 {
             let boundaryTargetSnapshot = try waitForTimelineInputOverlayBoundaryTargetSnapshot()
-            guard let boundaryContentX = boundaryTargetSnapshot["boundary_content_mid_x"] as? Double,
-                  let boundaryContentY = boundaryTargetSnapshot["boundary_content_mid_y"] as? Double,
-                  let overlayWindowMinX = boundaryTargetSnapshot["overlay_window_min_x"] as? Double,
-                  let overlayWindowMinY = boundaryTargetSnapshot["overlay_window_min_y"] as? Double else {
-                XCTFail("Boundary target snapshot should include window midpoint during repeated drag: \(boundaryTargetSnapshot)")
-                return
-            }
-            let boundaryWindowX = overlayWindowMinX + boundaryContentX
-            let boundaryWindowY = overlayWindowMinY + boundaryContentY
+            let boundaryPoint = try timelineBoundaryWindowPoint(from: boundaryTargetSnapshot)
+            let boundaryWindowX = boundaryPoint.x
+            let boundaryWindowY = boundaryPoint.y
             let handleStart = app.coordinate(
                 withNormalizedOffset: CGVector(
                     dx: (CGFloat(boundaryWindowX) - app.frame.minX) / max(app.frame.width, 1),
@@ -3564,6 +4253,7 @@ final class TaptionUITests: XCTestCase {
             maxPreloadSegments: "8",
             extraEnvironment: metalDefaultCandidateEnvironment(
                 extra: [
+                    "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME": "1",
                     "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
                     "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
                 ]
@@ -3576,7 +4266,11 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
 
         let renderSample = try waitForTimelineRenderBackendSample("metal")
-        assertMetalDefaultCandidateRenderSample(renderSample)
+        assertMetalDefaultCandidateRenderSample(
+            renderSample,
+            expectedUIKitInputOverlayEnabled: true,
+            expectedSwiftUIOverlayNodesPerSegment: 3
+        )
 
         let dragCheckpoint = Date().addingTimeInterval(-0.05)
         for index in 0..<20 {
@@ -3584,15 +4278,9 @@ final class TaptionUITests: XCTestCase {
                 boundaryKind: "diamond",
                 since: runCheckpoint
             )
-            guard let boundaryContentX = boundaryTargetSnapshot["boundary_content_mid_x"] as? Double,
-                  let boundaryContentY = boundaryTargetSnapshot["boundary_content_mid_y"] as? Double,
-                  let overlayWindowMinX = boundaryTargetSnapshot["overlay_window_min_x"] as? Double,
-                  let overlayWindowMinY = boundaryTargetSnapshot["overlay_window_min_y"] as? Double else {
-                XCTFail("Diamond target snapshot should include window midpoint during repeated drag: \(boundaryTargetSnapshot)")
-                return
-            }
-            let boundaryWindowX = overlayWindowMinX + boundaryContentX
-            let boundaryWindowY = overlayWindowMinY + boundaryContentY
+            let boundaryPoint = try timelineBoundaryWindowPoint(from: boundaryTargetSnapshot)
+            let boundaryWindowX = boundaryPoint.x
+            let boundaryWindowY = boundaryPoint.y
             let handleStart = app.coordinate(
                 withNormalizedOffset: CGVector(
                     dx: (CGFloat(boundaryWindowX) - app.frame.minX) / max(app.frame.width, 1),
@@ -3684,6 +4372,7 @@ final class TaptionUITests: XCTestCase {
             maxPreloadSegments: "8",
             extraEnvironment: metalDefaultCandidateEnvironment(
                 extra: [
+                    "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME": "1",
                     "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
                     "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
                 ]
@@ -3696,7 +4385,11 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
 
         let renderSample = try waitForTimelineRenderBackendSample("metal")
-        assertMetalDefaultCandidateRenderSample(renderSample)
+        assertMetalDefaultCandidateRenderSample(
+            renderSample,
+            expectedUIKitInputOverlayEnabled: true,
+            expectedSwiftUIOverlayNodesPerSegment: 3
+        )
 
         let dragCheckpoint = Date().addingTimeInterval(-0.05)
         for index in 0..<20 {
@@ -3706,15 +4399,9 @@ final class TaptionUITests: XCTestCase {
                 snapshotRole: "moving_arrow",
                 since: runCheckpoint
             )
-            guard let boundaryContentX = boundaryTargetSnapshot["boundary_content_mid_x"] as? Double,
-                  let boundaryContentY = boundaryTargetSnapshot["boundary_content_mid_y"] as? Double,
-                  let overlayWindowMinX = boundaryTargetSnapshot["overlay_window_min_x"] as? Double,
-                  let overlayWindowMinY = boundaryTargetSnapshot["overlay_window_min_y"] as? Double else {
-                XCTFail("Moving arrow target snapshot should include window midpoint during repeated segment move: \(boundaryTargetSnapshot)")
-                return
-            }
-            let boundaryWindowX = overlayWindowMinX + boundaryContentX
-            let boundaryWindowY = overlayWindowMinY + boundaryContentY
+            let boundaryPoint = try timelineBoundaryWindowPoint(from: boundaryTargetSnapshot)
+            let boundaryWindowX = boundaryPoint.x
+            let boundaryWindowY = boundaryPoint.y
             let handleStart = app.coordinate(
                 withNormalizedOffset: CGVector(
                     dx: (CGFloat(boundaryWindowX) - app.frame.minX) / max(app.frame.width, 1),

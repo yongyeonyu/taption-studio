@@ -26,6 +26,7 @@ extension ContentViewModel {
         applyForcedTimelineZoomScaleIfNeeded(environment: env)
         applyForcedGlobalCanvasOverlapIfNeeded()
         applyForcedUnsavedChangeMarkersForSnapshotIfNeeded()
+        applyForcedRestoredLastEditedMarkerIfNeeded()
         createPreloadedVoiceInputPlaceholderIfNeeded()
         requestForcedSeekToFirstSubtitleIfNeeded()
         requestForcedAV1TranscodeConfirmationIfNeeded()

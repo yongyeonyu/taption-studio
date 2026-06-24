@@ -18,11 +18,11 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.15 (63)`
+- current release checkpoint: `01.00.15 (64)`
 - release tag: `v01.00.15`
-- latest release commit: `ed643133 Prepare build 63 playback invariants`
-- latest TestFlight result: build `63`, `VALID` / `INTERNAL_ONLY`, delivery UUID `448f0ca2-fd8a-44f1-8da9-c9f48d605ee9`
-- latest connected iPad proof: install / launch succeeded on `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
+- latest release commit: `PENDING_BUILD_64_COMMIT`
+- latest TestFlight result: build `64`, `VALID` / `INTERNAL_ONLY`, delivery UUID `59f08c8a-8654-454c-a8df-8b6e38f8d2b2`
+- latest connected iPad proof: prior install / launch succeeded on `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; build `64` physical install was not refreshed
 - first public release scope: `iPad landscape + iPad portrait integrated edit mode`
 - next device roadmap: `iPhone support`
 

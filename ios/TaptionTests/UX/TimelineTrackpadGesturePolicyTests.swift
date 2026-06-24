@@ -263,6 +263,21 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .slice)
     }
 
+    @Test func directPlayheadHandleIgnoresTrackpadDirectionInversion() {
+        #expect(
+            TimelineTrackpadGesturePolicy.directPlayheadHandleViewportTranslationX(
+                18,
+                invertsTrackpadDirection: false
+            ) == 18
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.directPlayheadHandleViewportTranslationX(
+                18,
+                invertsTrackpadDirection: true
+            ) == 18
+        )
+    }
+
     @Test func playheadDragFrameFilterSuppressesSingleFrameReverseJitter() {
         var filter = PlayheadDragFrameJitterFilter()
         filter.reset(anchorFrame: 100)

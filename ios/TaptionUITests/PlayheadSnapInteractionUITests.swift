@@ -3,8 +3,7 @@ import XCTest
 final class PlayheadSnapInteractionUITests: XCTestCase {
     private let localVideoPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4"
     private let localSrtPath = "/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.srt"
-    private let arrowScreenshotPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/playhead_tail_interaction_verify_latest.png"
-    private let diamondScreenshotPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/playhead_tail_diamond_interaction_verify_latest.png"
+    private let snapshotDirectoryPath = "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots"
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -38,12 +37,20 @@ final class PlayheadSnapInteractionUITests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.4))
 
         let screenshot = XCUIScreen.main.screenshot()
-        try screenshot.pngRepresentation.write(to: URL(fileURLWithPath: arrowScreenshotPath), options: .atomic)
+        let screenshotPath = try writePlayheadProofScreenshot(
+            screenshot,
+            baseName: "playhead_tail_interaction_verify"
+        )
 
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = "playhead-tail-interaction-verify"
         attachment.lifetime = .keepAlways
         add(attachment)
+
+        let pathAttachment = XCTAttachment(string: screenshotPath)
+        pathAttachment.name = "playhead-tail-interaction-verify-path"
+        pathAttachment.lifetime = .keepAlways
+        add(pathAttachment)
     }
 
     @MainActor
@@ -65,12 +72,37 @@ final class PlayheadSnapInteractionUITests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.4))
 
         let screenshot = XCUIScreen.main.screenshot()
-        try screenshot.pngRepresentation.write(to: URL(fileURLWithPath: diamondScreenshotPath), options: .atomic)
+        let screenshotPath = try writePlayheadProofScreenshot(
+            screenshot,
+            baseName: "playhead_tail_diamond_interaction_verify"
+        )
 
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = "playhead-tail-diamond-interaction-verify"
         attachment.lifetime = .keepAlways
         add(attachment)
+
+        let pathAttachment = XCTAttachment(string: screenshotPath)
+        pathAttachment.name = "playhead-tail-diamond-interaction-verify-path"
+        pathAttachment.lifetime = .keepAlways
+        add(pathAttachment)
+    }
+
+    private func writePlayheadProofScreenshot(
+        _ screenshot: XCUIScreenshot,
+        baseName: String
+    ) throws -> String {
+        let rawDeviceName = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? "simulator"
+        let sanitizedDeviceName = rawDeviceName
+            .replacingOccurrences(of: " ", with: "_")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "(", with: "")
+            .replacingOccurrences(of: ")", with: "")
+        let devicePath = "\(snapshotDirectoryPath)/\(baseName)_\(sanitizedDeviceName).png"
+        try screenshot.pngRepresentation.write(to: URL(fileURLWithPath: devicePath), options: .atomic)
+        let latestPath = "\(snapshotDirectoryPath)/\(baseName)_latest.png"
+        try screenshot.pngRepresentation.write(to: URL(fileURLWithPath: latestPath), options: .atomic)
+        return devicePath
     }
 
     private func launchFixture(srtPath: String? = nil) -> XCUIApplication {

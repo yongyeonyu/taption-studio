@@ -513,7 +513,11 @@ struct PlayheadInteractiveSliceOverlay: View {
 
     private func playheadFrame(forHorizontalTranslation translationX: CGFloat) -> Int {
         let layout = playheadDragStartLayout ?? playheadScrubLayout
-        let adjustedTranslation = editorInterfaceSettings.invertsTrackpadDirection ? -translationX : translationX
+        let adjustedTranslation = TimelineTrackpadGesturePolicy
+            .directPlayheadHandleViewportTranslationX(
+                translationX,
+                invertsTrackpadDirection: editorInterfaceSettings.invertsTrackpadDirection
+            )
         let viewportX = layout.playheadScreenX + adjustedTranslation
         return layout.frame(atViewportX: viewportX, totalFrames: timelineTotalFrames)
     }

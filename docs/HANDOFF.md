@@ -14,8 +14,8 @@ session can restart safely without rediscovering the repo structure.
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.15 (63)`
-- latest release commit: `ed643133 Prepare build 63 playback invariants`
+- current release checkpoint: `01.00.15 (64)`
+- latest release commit: `PENDING_BUILD_64_COMMIT`
 - latest release tag: `v01.00.15`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`
@@ -26,17 +26,20 @@ session can restart safely without rediscovering the repo structure.
 
 ## Latest Repository Note
 
-2026-06-23:
+2026-06-24:
 
-- `01.00.15 (63)` is the current playback metric and playhead invariant
-  checkpoint on top of the Metal drawable guard, playback active-subtitle sync,
-  render-only subtitle drag preview, and waveform memoization release line.
-- TestFlight build `63` succeeded with `BUILD-STATUS: VALID`,
+- `01.00.15 (64)` is the current subtitle boundary/input-overlay recovery
+  checkpoint on top of the playback metric and playhead invariant line.
+- TestFlight build `64` succeeded with `BUILD-STATUS: VALID`,
   `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `448f0ca2-fd8a-44f1-8da9-c9f48d605ee9`. The previous accepted TestFlight
-  build was `62`, delivery UUID `29abb853-ab0c-4e7f-856f-16961c985d07`.
+  `59f08c8a-8654-454c-a8df-8b6e38f8d2b2`. The previous accepted TestFlight
+  build was `63`, delivery UUID `448f0ca2-fd8a-44f1-8da9-c9f48d605ee9`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
-  `48` / `01.00.13`, but active release truth is now `01.00.15 (63)`; previous accepted build is `01.00.15 (62)`.
+  `48` / `01.00.13`, but active release truth is now `01.00.15 (64)`;
+  previous accepted build is `01.00.15 (63)`.
+- Build `64` has 11-inch/13-inch focused simulator proof and TestFlight delivery
+  proof. Connected physical iPad install/launch proof was not refreshed for this
+  build.
 - Build/install/upload proof must not be reported as behavior proof. For any new
   edit-mode bug, inspect the newest `ios/Reports/Automation/*-input.jsonl` and
   attached artifact first.

@@ -133,6 +133,11 @@ final class ContentViewModel: ObservableObject {
         let operation: @MainActor () -> Void
     }
 
+    struct PendingWaveformSpeechRegionApply {
+        let result: WaveformSpeechRegionLoadResult
+        let filename: String
+    }
+
     struct LoadedMediaRuntimeOverrides {
         let exportSource: BurnedSubtitleVideoExportSource?
         let waveformSourceID: String?
@@ -374,6 +379,8 @@ final class ContentViewModel: ObservableObject {
     var deferredWaveformStartTask: Task<Void, Never>?
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
     var pendingWaveformSpeechRegionStart: PendingWaveformSpeechRegionStart?
+    var pendingWaveformSpeechRegionApply: PendingWaveformSpeechRegionApply?
+    var pendingWaveformSpeechRegionApplyTask: Task<Void, Never>?
     var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
     var pendingProjectWaveformSpeechRegionCache: AISSProjectWaveformSpeechRegionCache?
     var voiceScriptRecordingExportTask: Task<Void, Never>?
@@ -396,6 +403,7 @@ final class ContentViewModel: ObservableObject {
     var didRequestRemoveAdsEntitlementRestore = false
     var didStartRemoveAdsTransactionUpdates = false
     var didRequestLaunchInterstitial = false
+    var didAttemptLaunchInterstitialThisSession = false
     var didResolveLaunchInterstitialOrdering = false
     var didLoadPremiumProduct = false
     var didForceSRTExportAdGate = false
@@ -689,6 +697,7 @@ final class ContentViewModel: ObservableObject {
         voiceScriptRecordingExportTask?.cancel()
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
+        pendingWaveformSpeechRegionApplyTask?.cancel()
         waveformSpeechRegionDisplayProgressTask?.cancel()
         launchInterstitialTask?.cancel()
         launchInterstitialWatchdogTask?.cancel()
@@ -1245,6 +1254,14 @@ final class ContentViewModel: ObservableObject {
         AutomationLogger.shared.resetSilently()
         InteractionDiagnosticsLogger.shared.discardBufferedRecords()
         let removedUsage = (try? TaptionTemporaryWorkspace.clear()) ?? .empty
+        AutomationLogger.shared.log(
+            "diagnostic_session_started",
+            fields: [
+                "reason": .string("temporary_workspace_cleared"),
+                "timeline_render_backend": .string(TimelineRenderPerformanceTuning.timelineRenderBackend.rawValue),
+                "status": .string("ok")
+            ]
+        )
         recentProjectStore.clear()
         recentProjects = []
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
