@@ -7,6 +7,14 @@
 
 ---
 
+## 🔍 92. Metal default backend switch 롤백 리스크 및 영속 저장 흐름 검토 (2026-06-24)
+- **내용**: Metal default backend switch 작업에 따른 롤백(fallback) 안정성과 런타임 저장(UserDefaults override) 권한 차단 등의 보안 리스크를 진단하고 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 영속 launch override는 `supportsInternalBuildControls`로 내부/TestFlight 계열에 제한됨을 확인했습니다. (2) SwiftUI fallback은 `AISS_TIMELINE_RENDER_BACKEND=swiftui`로 유지됩니다. (3) Render-Only Candidate 테스트/launch helper 정리는 기본 Metal 전환 후에도 rollback proof에 사용할 수 있습니다.
+  - **최적화 대책**: override 격리와 fallback 확인 포인트는 채택합니다. 다만 handoff의 “기본 backend가 `.swiftui`로 유지된다” 판단은 전환 전 stale 판단이므로 채택하지 않습니다.
+  - **덱스 판정**: 수정채택.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_metal_default_switch_rollback_risk_20260624.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_default_switch_rollback_risk_20260624.md)
+
 ## 🔍 91. Taption P0 boundary-crossing stutter and explicit keyboard hide plan (2026-06-24)
 - **내용**: boundary drag stutter 및 explicit keyboard hide preservation 결함의 최고 위험 소유자 경로와 focused test 목록을 정리한 handoff 계획을 수립했습니다.
 - **조치 결과**:

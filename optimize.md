@@ -1,319 +1,266 @@
-# Taption Metal Timeline Optimization Goal
+# Taption Metal Optimization Goal
 
-## Purpose
+이 문서는 Metal 성능 개선 목표와 측정 기준만 담는다. 완료된 패치 설명과
+과거 proof 목록은 여기에 남기지 않는다.
 
-Taption's editor must feel light, immediate, and smooth on real iPad hardware.
-This file tracks only the active optimization goal and remaining work.
+## Objective
 
-Completed patch logs and concrete proof history belong in `docs/test_result.md`,
-result bundles, device logs, release notes, and git history.
+Metal 기본 backend에서 Taption iPad timeline을 더 가볍고 즉각적으로 만든다.
 
-## Active Goal
+최종 상태:
 
-Goal name:
+- 재생 중 timeline 움직임이 부드럽다.
+- 자막 경계/다이아몬드/세그먼트 이동이 첫 터치부터 바로 반응한다.
+- playhead tail, subtitle chrome, waveform, ruler가 깨지지 않는다.
+- keyboard hide, save/ad/project/import/export/VAD/autosave 동작은 변하지
+  않는다.
+- SwiftUI rollback은 유지된다.
 
-`Taption Metal Timeline Responsiveness And Real iPad Validation`
+## Non-Negotiables
 
-Goal target:
+- 기본 backend: `metal`
+- rollback backend: `AISS_TIMELINE_RENDER_BACKEND=swiftui`
+- 기본 off:
+  - `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=0`
+  - `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=0`
+  - `AISS_TIMELINE_ON_DEMAND_HANDLES=0`
+  - `AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS=0`
+  - `AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW=0`
+- public UI text 변경 금지.
+- TestFlight upload, commit, push는 별도 사용자 요청 전까지 금지.
 
-- Keep normal mode and edit mode behavior unchanged.
-- Keep `.swiftui` as the public default until real-device gates pass.
-- Keep `.metal` feature-flagged.
-- Keep SwiftUI fallback available through `AISS_TIMELINE_RENDER_BACKEND=swiftui`.
-- Prove simulator behavior separately from real iPad behavior.
-- Do not claim ProMotion smoothness, Apple Pencil feel, or real iPad CPU/GPU
-  improvement until connected-device proof exists.
+## Performance Targets
 
-Start every continuation with:
+### Simulator Targets
 
-```bash
-git status --short --branch
-ios/Scripts/jammini_watchdog.sh --status
-```
+11-inch and 13-inch iPad simulator:
 
-## Current State
+- default backend diagnostic reports `metal`.
+- 60-second playback metric completes.
+- playhead remains center locked.
+- playhead tail has positive height and is visible.
+- subtitle chrome and diamond chrome remain visible through SwiftUI fallback.
+- frame-drop p95 must not regress against the latest recorded Metal baseline.
+- no new UI smoke failure in boundary/diamond/segment move surfaces.
 
-- 11-inch and 13-inch focused simulator proof exists for the latest subtitle
-  chrome, playhead-tail, input-routing, and live-model drag recovery paths.
-- Generic iOS product build proof exists for the latest recovery batch.
-- Fresh iCloud log `TaptionLogs-20260624-144635.txt` confirms build `64` on
-  iPadOS `26.5`, runtime backend `swiftui`, automation session
-  `784AE18F-DF3B-4138-B7CD-70FE5BD743D4`.
-- The build `64` log drove the `2026-06-24` default-backend P0 patch:
-  boundary drag cache churn was reduced, attached diamond handles were
-  stabilized during drag preview, and explicit keyboard hide now takes priority
-  over focus-preservation collapse handling.
-- 11-inch and 13-inch focused simulator unit proof passed for the boundary cache
-  and explicit keyboard-hide paths.
-- 11-inch and 13-inch UI smoke passed for timeline edit-mode keyboard hide.
-- The latest build has not been installed on the physical iPad because the iPad
-  was reported `unavailable/offline` by device tooling.
-- Real iPad smoothness, first-touch/Pencil feel, and CPU/GPU profiling remain
-  open.
+### Real iPad Targets
 
-## Safe Candidate Flags
+Connected iPad:
 
-Default connected-device candidate launch must not re-enable the broken
-preview-only drag path.
+- latest installed app launches with backend `metal`.
+- app/input log session ids match.
+- `display_hz=120` when hardware reports 120Hz.
+- playback frame-drop p95 is at or below one 120Hz frame budget where measured.
+- CPU p95 is lower than SwiftUI on the same workload, or the no-regression
+  exception is explicitly recorded.
+- boundary drag and diamond drag do not pause when crossing neighboring segment
+  boundaries.
+- keyboard hide completes in edit mode.
+- Apple Pencil or direct touch starts boundary preview without visible delay.
 
-```bash
-AISS_TIMELINE_RENDER_BACKEND=metal
-AISS_TIMELINE_DIAGNOSTICS_LOGGING=1
-AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS=1
-AISS_PLAYBACK_RENDER_FPS_CAP=120
-AISS_TIMELINE_UIKIT_INPUT_OVERLAY=0
-AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=0
-AISS_TIMELINE_ON_DEMAND_HANDLES=0
-AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS=0
-AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW=0
-AISS_DISABLE_SYSTEM_VOLUME_BRIDGE=1
-```
+## Metrics To Capture
 
-Only enable `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1` together with
-`AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1` in a separate explicit overlay
-experiment.
+Playback:
 
-## Remaining Work
+- `render_backend`
+- `display_hz`
+- `playback_sample_count`
+- `frame_drop_p95_ms`
+- `frame_drop_count`
+- `cpu_p95_percent`
+- `process_rss_p95`
+- `playhead_viewport_x`
+- `playhead_tail_height`
 
-### 1. Build 64 iCloud Log Baseline
-
-Status: completed as `2026-06-24` default-backend P0 implementation input.
-
-Use as the next optimization baseline:
-
-- `build_number=64`
-- `timeline_render_backend=swiftui`
-- `timeline_zoom_scale=150.03738819635578` during the reported edit workflow
-- `input_subtitle_boundary_handle` sample count: `1678`
-- active boundary drag sample count: `65`
-- largest same-drag gaps observed:
-  - arrow/single-edge drag: about `384ms`, `303ms`, `225ms`, `150ms`
-  - diamond/paired-boundary drag: about `317ms`, `208ms`, `178ms`, `175ms`
-- keyboard hide preservation observed:
-  - `keyboard_hide` count: `46`
-  - `will_hide` count: `15`
-  - repeated preserved phases from recent focus grace and pending timeline focus
-    acquisition
-
-### 2. Edit-Mode Boundary-Crossing Stutter
-
-Status: completed for focused simulator proof; real iPad reproof pending.
-
-Goal: remove the visible hesitation when a subtitle boundary crosses or nears
-another segment boundary in edit mode.
-
-Hypotheses to separate:
-
-- boundary-control layout identity/remount churn during active drag
-- excessive reset/chrome refresh while adjacent segments enter/leave the pinned
-  boundary-control window
-- diagnostic/render invalidation work competing with drag updates
-- snap/merge candidate recomputation causing frame-update stalls
-
-Completed patch:
-
-- `SubtitleFrameTrackBlockCache` caches stable base blocks and applies drag
-  preview frame ranges without making the preview frames part of the cache key.
-- Base and preview attached diamond handle keys are unioned during active drag
-  so diamond chrome does not disappear while crossing boundaries.
-- Boundary handle logs now include event-gap fields for the next iPad log pass.
-
-Completed proof:
-
-- 11-inch and 13-inch focused unit tests passed for cache preview reuse and
-  stable attached diamond keys.
-- 11-inch and 13-inch UI smoke passed for the default timeline edit
-  interaction path, including end boundary handle drag.
-
-### 3. Edit-Mode Keyboard Hide Completion
-
-Status: completed for focused simulator proof; real iPad reproof pending.
-
-Goal: explicit keyboard hide must complete in edit mode without regressing
-keyboard retention for row navigation and drag preservation.
-
-Hypotheses to separate:
-
-- explicit hide is being treated as a transient focus loss and preserved
-- pending timeline focus acquisition wins after text input registration is gone
-- recent timeline focus grace has no user-intent override
-- final normal-mode transition logs `policy_preserve`, making completion state
-  ambiguous
-
-Completed patch:
-
-- Pending explicit keyboard hide is consumed before recent/pending timeline
-  focus-preservation collapse checks can return early from keyboard did-hide.
-- Navigation-driven transient hide preservation remains unchanged.
-
-Completed proof:
-
-- 11-inch and 13-inch focused unit tests passed for explicit keyboard-hide
-  finalization and refocus suppression.
-- 11-inch and 13-inch UI smoke passed for timeline edit-mode keyboard hide.
-
-### 4. Sequential Metal Rollout Plan
-
-Metal stays feature-flagged and moves forward in gates:
-
-1. `swiftui` baseline:
-   - build `64` iCloud log is the current real-device behavior baseline
-   - default-backend boundary-crossing and keyboard-hide P0 patches are complete
-     for focused simulator proof
-   - fresh real-iPad log reproof remains required
-2. `metal` render-only candidate:
-   - `AISS_TIMELINE_RENDER_BACKEND=metal`
-   - keep UIKit input overlay and Metal boundary chrome off
-   - prove playback, playhead tail, waveform, and normal/edit mode parity
-3. `metal` input candidate:
-   - enable only after default backend interaction bugs are closed
-   - test boundary handle, diamond, whole-segment move, and global canvas input
-4. `metal` boundary chrome candidate:
-   - enable `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1` with
-     `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1`
-   - require boundary crossing and keyboard-hide proof before defaulting
-5. Default switch:
-   - only after simulator, real iPad, touch/Pencil, and CPU/GPU gates pass
-   - requires explicit user approval
-
-### 5. Real iPad Install, Launch, And Fresh Logs
-
-Status: blocked until the connected iPad is available.
-
-Required proof:
-
-- Install the latest build on iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
-- Launch Taption on that iPad.
-- Capture fresh app/input logs after launch.
-- Confirm `app_launched` timestamp is newer than the install.
-- Confirm app/input log session identifiers match.
-- Confirm backend and render flags in fresh logs.
-- Reject stale copied logs.
-
-### 6. Real iPad 120Hz Playback Smoothness
-
-Goal: prove playback movement is smooth on real iPad hardware.
-
-Required proof:
-
-- Fresh real iPad playback run.
-- `display_hz` reports 120 when available.
-- Playback frame-drop p95 is at or below one 120Hz frame budget where measured.
-- Playhead remains center-locked.
-- Playhead tail and handle are not clipped during playback.
-- Waveform and subtitle segments move smoothly in normal mode and edit mode.
-
-### 7. Real iPad First-Touch And Pencil Responsiveness
-
-Goal: prove direct touch and Apple Pencil input start immediately.
-
-Required proof:
-
-- Boundary crossing does not hitch while dragging across neighboring segment
-  edges.
-- Explicit keyboard hide completes in edit mode before Metal input work is
-  promoted.
-- Boundary drag preview starts on first contact.
-- Diamond drag tracks the finger/Pencil without visible lag.
-- Segment length adjustment and whole-segment move update the live model.
-- Global canvas drag preview and commit remain correct.
-- Normal mode and edit mode both pass.
-
-Measure or log:
+Interaction:
 
 - `touch_began_to_preview_ms`
 - `touch_began_to_commit_ms`
+- `drag_changed_delta_ms`
+- `interaction_event_delta_ms`
 - routed target type
-- dropped unsafe keyboard/focus events during drag
+- boundary/diamond/segment target frame before and after drag
 
-Target:
+Render:
 
-- First-contact preview p95 should be at or below `16.7ms`.
+- visible segment count
+- packet count per second
+- static geometry rebuild count
+- SwiftUI overlay node estimate
+- Metal drawable skip count
+- command-buffer or allocation churn if Instruments is used
 
-### 8. Real iPad CPU/GPU/Instruments Pass
+## Work Queue
 
-Goal: prove Metal is lighter or at least not worse on real hardware.
+### 1. Real iPad Metal Proof
+
+Purpose: prove simulator results on actual hardware.
+
+Required sequence:
+
+1. Check latest iCloud log.
+2. Install latest build on connected iPad.
+3. Launch and collect app/input logs.
+4. Confirm backend `metal`.
+5. Run playback workload.
+6. Run boundary/diamond/segment move workload.
+7. Run keyboard hide workload.
+8. Compare with SwiftUI rollback if Metal regresses.
+
+Current gate:
+
+- Latest iCloud log on `2026-06-24 14:46:35 +0900` is
+  `TaptionLogs-20260624-144635.txt`, but that session launched with
+  `timeline_render_backend=swiftui`, so it is not Metal proof.
+- Connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` currently reports
+  `unavailable`; install/launch/log collection must wait for an available
+  device.
+
+### 2. Metal Input Promotion
+
+Only start after real iPad Metal default proof passes.
+
+Candidate flags:
+
+```bash
+AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1
+AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=0
+```
 
 Required proof:
 
-- Compare `swiftui`, `layer`, and `metal` on the same connected-iPad workload
-  when possible.
-- Metal CPU p95 should be at least 15 percent lower than SwiftUI, or a
-  no-regression exception must be explicitly approved.
-- Metal frame-drop p95 must not regress against SwiftUI/layer.
-- Check main-thread time, CPU, GPU/frame pacing, Metal allocation churn,
-  command-buffer pressure, and memory growth.
+- boundary/diamond/segment move on 11-inch simulator
+- same on 13-inch simulator
+- same on real iPad
+- SwiftUI fallback still works
 
-### 9. Backend Default Switch Decision
+### 3. Metal Boundary Chrome Promotion
 
-Metal can become default only when all gates pass:
+Only start after Metal input promotion passes.
 
-- 11-inch simulator playback/input proof passes.
-- 13-inch simulator playback/input proof passes.
-- Real iPad playback proof passes.
-- Real iPad first-touch/drag proof passes.
-- Real iPad CPU/GPU proof shows a win or approved no-regression.
-- Normal mode and edit mode both pass.
-- Save/ad/project/import/export/VAD/autosave behavior is unchanged.
-- SwiftUI fallback remains available and tested.
-- The user approves the default-backend decision.
+Candidate flags:
 
-Until then:
+```bash
+AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1
+AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1
+```
 
-- Keep `.swiftui` as the public default.
-- Keep `.metal` feature-flagged.
+Required proof:
 
-### 10. Simulator Reproof After Future Render/Input Patches
+- selected segment border is correct
+- arrow handles are correct
+- diamond handles are correct
+- playhead tail is not clipped
+- compressed/recent-project restore layout does not corrupt chrome
 
-Run focused proof first, then 11-inch and 13-inch proof when a patch touches
-render, input, playback, or timeline layout.
+## Simulation Validation Matrix
 
-Required simulator surfaces:
+11-inch:
 
-- edit-mode boundary-crossing drag gap
-- edit-mode explicit keyboard hide completion
-- playback 60-second metric comparison
-- global-canvas repeated scrub
-- waveform repeated scrub
-- boundary handle repeated drag
-- diamond repeated drag
-- segment move repeated drag
-- zoom in/out with many visible segments
-- normal-mode waveform plus zoom
-- background/foreground resume
+```bash
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetal()' \
+  '-only-testing:TaptionUITests/TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible()' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineMetalSubtitleChromeVisualFallbackSnapshot()' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot()' \
+  -quiet
+```
 
-Simulator proof remains support evidence only. It does not replace real iPad
-120Hz/Apple Pencil/Instruments proof.
+13-inch:
 
-## Useful Commands
+```bash
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
+  -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetal()' \
+  '-only-testing:TaptionUITests/TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible()' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineMetalSubtitleChromeVisualFallbackSnapshot()' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot()' \
+  -quiet
+```
 
-Connected device:
+Playback metrics:
+
+```bash
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal' \
+  -quiet
+
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
+  -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal' \
+  -quiet
+```
+
+Interaction stress:
+
+```bash
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineInputOverlayMetalBoundaryHandleRepeatedDragTwentySmoke' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineInputOverlayMetalDiamondHandleRepeatedDragTwentySmoke' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineInputOverlayMetalSegmentMoveRepeatedDragTwentySmoke' \
+  -quiet
+```
+
+## Real Device Validation Matrix
+
+Find latest iCloud log:
+
+```bash
+find "$HOME/Library/Mobile Documents" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1
+```
+
+Install:
 
 ```bash
 cd ios && Scripts/list_test_devices.sh
 cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh
-cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E DEVICE_LABEL=ipad-metal-optimize Scripts/collect_device_automation_log.sh
+```
+
+Collect Metal default log:
+
+```bash
+cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E DEVICE_LABEL=ipad-metal-default Scripts/collect_device_automation_log.sh
+```
+
+Collect explicit Metal candidate launch if needed:
+
+```bash
 cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E DEVICE_LABEL=ipad-metal-candidate Scripts/launch_metal_candidate_on_device.sh
 ```
 
-Focused validation:
+Collect SwiftUI rollback comparison:
 
 ```bash
-cd ios && Scripts/validate_version.sh
-cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet
-cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet
-cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' -quiet
+cd ios && AISS_TIMELINE_RENDER_BACKEND=swiftui \
+  DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E \
+  DEVICE_LABEL=ipad-swiftui-rollback \
+  Scripts/collect_device_automation_log.sh
 ```
 
-## Final Acceptance Criteria
+## Rollback Rules
 
-The optimization goal is complete only when:
+Rollback to SwiftUI only when a focused proof shows release-blocking regression:
 
-- Metal default-readiness gates pass.
-- Real iPad 120Hz playback proof passes.
-- Real iPad first-touch and drag proof passes.
-- Real iPad CPU/GPU profiling does not show a blocking regression.
-- Normal mode and edit mode remain behaviorally unchanged.
-- SwiftUI fallback remains available.
-- `docs/test_result.md` contains the concrete final proof.
-- The user approves the final default-backend decision.
+- timeline does not render
+- playback is visibly worse and narrow Metal fix is not obvious
+- boundary/diamond/segment move regresses
+- keyboard hide regresses
+- save/ad/project/import/export/VAD/autosave regresses
+
+Rollback patch:
+
+- set `TimelineRenderPerformanceTuning.defaultTimelineRenderBackend` to
+  `.swiftui`
+- keep explicit Metal launch path available
+- document rollback reason in `docs/test_result.md`
+
+## Closeout Rule
+
+When an item is complete:
+
+- remove it from this file and `implementation_plan.md`
+- record concrete proof in `docs/test_result.md`
+- leave only the next open Metal performance target here

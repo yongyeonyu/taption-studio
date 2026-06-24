@@ -10,6 +10,7 @@ struct SubtitleFrameTrackView: View {
     
     @StateObject var gestureManager = SubtitleFrameTrackGestureManager()
     @State private var blockCache = SubtitleFrameTrackBlockCache()
+    @State private var renderPacketSegmentPrimitiveCache = TimelineRenderPacketSegmentPrimitiveCache()
     @State private var isSweepGestureAllowed = true
     @State var editModeSegmentPanAnchor: SubtitleEditModeSegmentPan.Anchor?
     @State var editModeSegmentPanLastFrame: Int?
@@ -850,7 +851,8 @@ struct SubtitleFrameTrackView: View {
                 longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
                 mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                 palette: editorInterfaceSettings.palette,
-                displayHz: PlaybackRefreshClock.supportedDisplayFPS()
+                displayHz: PlaybackRefreshClock.supportedDisplayFPS(),
+                segmentPrimitiveCache: renderPacketSegmentPrimitiveCache
             )
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)

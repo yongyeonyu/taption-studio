@@ -213,56 +213,37 @@ struct TimelineRenderPacket: Equatable {
         longPressSelectedSegmentIDs: Set<UUID>,
         mergePreviewCandidateSegmentIDs: Set<UUID>,
         palette: EditorChromePalette,
-        displayHz: Int
+        displayHz: Int,
+        segmentPrimitiveCache: TimelineRenderPacketSegmentPrimitiveCache? = nil
     ) -> TimelineRenderPacket {
         let safeTotalFrames = max(1, totalFrames)
         let safeSurfaceHeight = max(1, surfaceHeight)
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let primitives = renderBlocks.map { block in
-            let segmentID = block.segment.id
-            let isSelected = segmentID == selectedSubtitleID
-            let isEditing = segmentID == editingSubtitleID
-            let isActive = segmentID == activeSubtitleID || isSelected || isEditing
-            let isRestoredLastEdited = segmentID == restoredLastEditedSubtitleID
-            let isOverlapping = overlappingSubtitleIDs.contains(segmentID)
-            let isBoundaryDragAdjusted = boundaryDragAdjustedSegmentIDs.contains(segmentID)
-            let isLongPressSelected = longPressSelectedSegmentIDs.contains(segmentID)
-            let isMergePreviewCandidate = mergePreviewCandidateSegmentIDs.contains(segmentID)
-            let style = SegmentTimelineChromeStyleResolver.resolve(
-                segment: block.segment,
-                activeSubtitleID: activeSubtitleID,
-                selectedSubtitleID: selectedSubtitleID,
-                editingSubtitleID: editingSubtitleID,
-                restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
-                overlappingSubtitleIDs: overlappingSubtitleIDs,
-                boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
-                longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
-                mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
-                palette: palette
-            )
-            let startFrame = FrameClockSync.frame(for: block.segment.start, fps: normalizedFPS)
-            let endFrame = max(startFrame + 1, FrameClockSync.frame(for: block.segment.end, fps: normalizedFPS))
-            return TimelineRenderSegmentPrimitive(
-                id: block.id,
-                segmentID: block.segment.id,
-                startFrame: startFrame,
-                endFrame: endFrame,
-                rect: block.rect,
-                isGap: block.segment.isGap,
-                fill: TimelineRenderColor(style.fill),
-                stroke: TimelineRenderColor(style.stroke),
-                lineWidth: style.lineWidth,
-                usesDashedStroke: style.usesDashedStroke,
-                isActive: isActive,
-                isSelected: isSelected,
-                isEditing: isEditing,
-                isRestoredLastEdited: isRestoredLastEdited,
-                isOverlapping: isOverlapping,
-                isBoundaryDragAdjusted: isBoundaryDragAdjusted,
-                isLongPressSelected: isLongPressSelected,
-                isMergePreviewCandidate: isMergePreviewCandidate
-            )
-        }
+        let primitives = segmentPrimitiveCache?.primitives(
+            renderBlocks: renderBlocks,
+            normalizedFPS: normalizedFPS,
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
+            overlappingSubtitleIDs: overlappingSubtitleIDs,
+            boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+            longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            palette: palette
+        ) ?? TimelineRenderPacketSegmentPrimitiveCache.makePrimitives(
+            renderBlocks: renderBlocks,
+            normalizedFPS: normalizedFPS,
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
+            overlappingSubtitleIDs: overlappingSubtitleIDs,
+            boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+            longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            palette: palette
+        )
         let clampedCurrentFrame = FrameClockSync.clampedFrame(currentFrame, totalFrames: safeTotalFrames)
         let playheadRects = Self.playheadRectPrimitives(
             isVisible: layout.isPlayheadVisible,
@@ -478,6 +459,190 @@ struct TimelineRenderPacket: Equatable {
             )
         }
         return rects
+    }
+}
+
+final class TimelineRenderPacketSegmentPrimitiveCache {
+    private struct BlockKey: Equatable {
+        let id: UUID
+        let segmentID: UUID
+        let startFrame: Int
+        let endFrame: Int
+        let isGap: Bool
+        let rect: CGRect
+    }
+
+    private struct Key: Equatable {
+        let blocks: [BlockKey]
+        let activeSubtitleID: UUID?
+        let selectedSubtitleID: UUID?
+        let editingSubtitleID: UUID?
+        let restoredLastEditedSubtitleID: UUID?
+        let overlappingSubtitleIDs: [UUID]
+        let boundaryDragAdjustedSegmentIDs: [UUID]
+        let longPressSelectedSegmentIDs: [UUID]
+        let mergePreviewCandidateSegmentIDs: [UUID]
+        let paletteIsWhiteModeEnabled: Bool
+    }
+
+    private var cachedKey: Key?
+    private var cachedPrimitives: [TimelineRenderSegmentPrimitive] = []
+    private(set) var cacheMissCount = 0
+
+    func primitives(
+        renderBlocks: [SegmentTimelineRenderBlock],
+        normalizedFPS: Double,
+        activeSubtitleID: UUID?,
+        selectedSubtitleID: UUID?,
+        editingSubtitleID: UUID?,
+        restoredLastEditedSubtitleID: UUID?,
+        overlappingSubtitleIDs: Set<UUID>,
+        boundaryDragAdjustedSegmentIDs: Set<UUID>,
+        longPressSelectedSegmentIDs: Set<UUID>,
+        mergePreviewCandidateSegmentIDs: Set<UUID>,
+        palette: EditorChromePalette
+    ) -> [TimelineRenderSegmentPrimitive] {
+        let blockKeys = Self.blockKeys(renderBlocks: renderBlocks, normalizedFPS: normalizedFPS)
+        let key = Key(
+            blocks: blockKeys,
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
+            overlappingSubtitleIDs: sortedUUIDs(overlappingSubtitleIDs),
+            boundaryDragAdjustedSegmentIDs: sortedUUIDs(boundaryDragAdjustedSegmentIDs),
+            longPressSelectedSegmentIDs: sortedUUIDs(longPressSelectedSegmentIDs),
+            mergePreviewCandidateSegmentIDs: sortedUUIDs(mergePreviewCandidateSegmentIDs),
+            paletteIsWhiteModeEnabled: palette.isWhiteModeEnabled
+        )
+        if cachedKey == key {
+            return cachedPrimitives
+        }
+        let primitives = Self.makePrimitives(
+            renderBlocks: renderBlocks,
+            blockKeys: blockKeys,
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
+            overlappingSubtitleIDs: overlappingSubtitleIDs,
+            boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+            longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            palette: palette
+        )
+        cachedKey = key
+        cachedPrimitives = primitives
+        cacheMissCount += 1
+        return primitives
+    }
+
+    static func makePrimitives(
+        renderBlocks: [SegmentTimelineRenderBlock],
+        normalizedFPS: Double,
+        activeSubtitleID: UUID?,
+        selectedSubtitleID: UUID?,
+        editingSubtitleID: UUID?,
+        restoredLastEditedSubtitleID: UUID?,
+        overlappingSubtitleIDs: Set<UUID>,
+        boundaryDragAdjustedSegmentIDs: Set<UUID>,
+        longPressSelectedSegmentIDs: Set<UUID>,
+        mergePreviewCandidateSegmentIDs: Set<UUID>,
+        palette: EditorChromePalette
+    ) -> [TimelineRenderSegmentPrimitive] {
+        makePrimitives(
+            renderBlocks: renderBlocks,
+            blockKeys: blockKeys(renderBlocks: renderBlocks, normalizedFPS: normalizedFPS),
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
+            overlappingSubtitleIDs: overlappingSubtitleIDs,
+            boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+            longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            palette: palette
+        )
+    }
+
+    private static func blockKeys(
+        renderBlocks: [SegmentTimelineRenderBlock],
+        normalizedFPS: Double
+    ) -> [BlockKey] {
+        renderBlocks.map { block in
+            let startFrame = FrameClockSync.frame(for: block.segment.start, fps: normalizedFPS)
+            let endFrame = max(startFrame + 1, FrameClockSync.frame(for: block.segment.end, fps: normalizedFPS))
+            return BlockKey(
+                id: block.id,
+                segmentID: block.segment.id,
+                startFrame: startFrame,
+                endFrame: endFrame,
+                isGap: block.segment.isGap,
+                rect: block.rect
+            )
+        }
+    }
+
+    private static func makePrimitives(
+        renderBlocks: [SegmentTimelineRenderBlock],
+        blockKeys: [BlockKey],
+        activeSubtitleID: UUID?,
+        selectedSubtitleID: UUID?,
+        editingSubtitleID: UUID?,
+        restoredLastEditedSubtitleID: UUID?,
+        overlappingSubtitleIDs: Set<UUID>,
+        boundaryDragAdjustedSegmentIDs: Set<UUID>,
+        longPressSelectedSegmentIDs: Set<UUID>,
+        mergePreviewCandidateSegmentIDs: Set<UUID>,
+        palette: EditorChromePalette
+    ) -> [TimelineRenderSegmentPrimitive] {
+        zip(renderBlocks, blockKeys).map { block, blockKey in
+            let segmentID = block.segment.id
+            let isSelected = segmentID == selectedSubtitleID
+            let isEditing = segmentID == editingSubtitleID
+            let isActive = segmentID == activeSubtitleID || isSelected || isEditing
+            let isRestoredLastEdited = segmentID == restoredLastEditedSubtitleID
+            let isOverlapping = overlappingSubtitleIDs.contains(segmentID)
+            let isBoundaryDragAdjusted = boundaryDragAdjustedSegmentIDs.contains(segmentID)
+            let isLongPressSelected = longPressSelectedSegmentIDs.contains(segmentID)
+            let isMergePreviewCandidate = mergePreviewCandidateSegmentIDs.contains(segmentID)
+            let style = SegmentTimelineChromeStyleResolver.resolve(
+                segment: block.segment,
+                activeSubtitleID: activeSubtitleID,
+                selectedSubtitleID: selectedSubtitleID,
+                editingSubtitleID: editingSubtitleID,
+                restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
+                overlappingSubtitleIDs: overlappingSubtitleIDs,
+                boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+                longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+                mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+                palette: palette
+            )
+            return TimelineRenderSegmentPrimitive(
+                id: block.id,
+                segmentID: block.segment.id,
+                startFrame: blockKey.startFrame,
+                endFrame: blockKey.endFrame,
+                rect: block.rect,
+                isGap: block.segment.isGap,
+                fill: TimelineRenderColor(style.fill),
+                stroke: TimelineRenderColor(style.stroke),
+                lineWidth: style.lineWidth,
+                usesDashedStroke: style.usesDashedStroke,
+                isActive: isActive,
+                isSelected: isSelected,
+                isEditing: isEditing,
+                isRestoredLastEdited: isRestoredLastEdited,
+                isOverlapping: isOverlapping,
+                isBoundaryDragAdjusted: isBoundaryDragAdjusted,
+                isLongPressSelected: isLongPressSelected,
+                isMergePreviewCandidate: isMergePreviewCandidate
+            )
+        }
+    }
+
+    private func sortedUUIDs(_ ids: Set<UUID>) -> [UUID] {
+        ids.sorted { $0.uuidString < $1.uuidString }
     }
 }
 

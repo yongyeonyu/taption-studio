@@ -7,8 +7,9 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.defaultUsesSubtitleSegmentDrawingGroup == false)
     }
 
-    @Test func timelineRenderBackendDefaultsToSwiftUIFallback() {
-        #expect(TimelineRenderPerformanceTuning.defaultTimelineRenderBackend == .swiftui)
+    @Test func timelineRenderBackendDefaultsToMetal() {
+        #expect(TimelineRenderPerformanceTuning.defaultTimelineRenderBackend == .metal)
+        #expect(TimelineRenderPerformanceTuning.defaultPlaybackRenderFPSCap(for: .metal) == 120)
     }
 
     @Test func launchEnvironmentOverridesCanPersistForDeviceCandidateRuns() {
@@ -25,6 +26,7 @@ struct TimelineRenderPerformanceTuningTests {
                 "AISS_TIMELINE_RENDER_BACKEND": "metal",
                 "AISS_PLAYBACK_RENDER_FPS_CAP": "120",
                 "AISS_TIMELINE_UIKIT_INPUT_OVERLAY": "1",
+                "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME": "0",
                 "IGNORED_KEY": "value"
             ],
             defaults: defaults
@@ -45,12 +47,31 @@ struct TimelineRenderPerformanceTuningTests {
         )
         #expect(
             TimelineRenderPerformanceTuning.persistedEnvironmentValue(
+                "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME",
+                defaults: defaults
+            ) == "0"
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.launchOverrideValue(
+                "AISS_TIMELINE_RENDER_BACKEND",
+                environment: [:],
+                defaults: defaults
+            ) == "metal"
+        )
+        #expect(
+            TimelineRenderPerformanceTuning.persistedEnvironmentValue(
                 "IGNORED_KEY",
                 defaults: defaults
             ) == nil
         )
 
-        TimelineRenderPerformanceTuning.clearPersistedLaunchEnvironmentOverrides(defaults: defaults)
+        let didPersistAfterClear = TimelineRenderPerformanceTuning.persistLaunchEnvironmentOverrides(
+            environment: [
+                TimelineRenderPerformanceTuning.clearPersistedOverrideFlag: "1"
+            ],
+            defaults: defaults
+        )
+        #expect(!didPersistAfterClear)
         #expect(
             TimelineRenderPerformanceTuning.persistedEnvironmentValue(
                 "AISS_TIMELINE_RENDER_BACKEND",

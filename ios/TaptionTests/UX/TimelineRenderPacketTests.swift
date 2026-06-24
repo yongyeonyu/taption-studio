@@ -1671,6 +1671,105 @@ struct TimelineRenderPacketTests {
             size: CGSize(width: 1_000, height: 48)
         ))
     }
+
+    @Test func segmentPrimitiveCacheReusesPlayheadOnlyPlaybackTicks() {
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Static")
+        let cache = TimelineRenderPacketSegmentPrimitiveCache()
+        let firstLayout = TimelineViewportLayout(
+            viewportWidth: 200,
+            contentWidth: 1_000,
+            contentOffsetX: -100,
+            playheadContentX: 120,
+            playheadScreenX: 100,
+            isPlayheadVisible: true
+        )
+        let secondLayout = TimelineViewportLayout(
+            viewportWidth: 200,
+            contentWidth: 1_000,
+            contentOffsetX: -180,
+            playheadContentX: 200,
+            playheadScreenX: 100,
+            isPlayheadVisible: true
+        )
+        let renderBlocks = [
+            SegmentTimelineRenderBlock(
+                id: segment.id,
+                segment: segment,
+                rect: CGRect(x: 20, y: 10, width: 80, height: 24)
+            )
+        ]
+        let firstPacket = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: firstLayout,
+            surfaceHeight: 48,
+            totalFrames: 300,
+            currentFrame: 30,
+            fps: 30,
+            renderBlocks: renderBlocks,
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120,
+            segmentPrimitiveCache: cache
+        )
+        #expect(cache.cacheMissCount == 1)
+        let secondPacket = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: secondLayout,
+            surfaceHeight: 48,
+            totalFrames: 300,
+            currentFrame: 60,
+            fps: 30,
+            renderBlocks: renderBlocks,
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120,
+            segmentPrimitiveCache: cache
+        )
+        #expect(cache.cacheMissCount == 1)
+        #expect(firstPacket.segments.first?.segmentID == secondPacket.segments.first?.segmentID)
+        #expect(firstPacket.segments.first?.startFrame == secondPacket.segments.first?.startFrame)
+        #expect(firstPacket.segments.first?.endFrame == secondPacket.segments.first?.endFrame)
+        #expect(firstPacket.segments.first?.rect == secondPacket.segments.first?.rect)
+
+        _ = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: secondLayout,
+            surfaceHeight: 48,
+            totalFrames: 300,
+            currentFrame: 60,
+            fps: 30,
+            renderBlocks: renderBlocks,
+            activeSubtitleID: segment.id,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120,
+            segmentPrimitiveCache: cache
+        )
+        #expect(cache.cacheMissCount == 2)
+    }
 }
 
 private func expectApproximately(_ value: Double, _ expected: Double, tolerance: Double = 0.0001) {

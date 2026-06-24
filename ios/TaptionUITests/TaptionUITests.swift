@@ -473,8 +473,46 @@ final class TaptionUITests: XCTestCase {
         return environment
     }
 
+    private func metalRenderOnlyCandidateEnvironment(
+        extra: [String: String] = [:]
+    ) -> [String: String] {
+        var environment = [
+            "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+            "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+            "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+            "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+            "AISS_TIMELINE_RENDER_BACKEND": "metal",
+            "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1",
+            "AISS_TIMELINE_UIKIT_INPUT_OVERLAY": "0",
+            "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME": "0",
+            "AISS_TIMELINE_ON_DEMAND_HANDLES": "0",
+            "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "0",
+            "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW": "0"
+        ]
+        environment.merge(extra, uniquingKeysWith: { _, new in new })
+        return environment
+    }
+
+    private func metalRenderOnlyCandidateNormalModeEnvironment(
+        extra: [String: String] = [:]
+    ) -> [String: String] {
+        var environment = [
+            "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",
+            "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+            "AISS_TIMELINE_RENDER_BACKEND": "metal",
+            "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1",
+            "AISS_TIMELINE_UIKIT_INPUT_OVERLAY": "0",
+            "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME": "0",
+            "AISS_TIMELINE_ON_DEMAND_HANDLES": "0",
+            "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "0",
+            "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW": "0"
+        ]
+        environment.merge(extra, uniquingKeysWith: { _, new in new })
+        return environment
+    }
+
     private func metalDefaultCandidatePlaybackMetricEnvironment() -> [String: String] {
-        metalDefaultCandidateEnvironment(
+        metalRenderOnlyCandidateEnvironment(
             extra: [
                 "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "0",
                 "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS": "0",
@@ -510,6 +548,34 @@ final class TaptionUITests: XCTestCase {
                 swiftUINodeCountEstimate,
                 visibleSegmentCount * expectedSwiftUIOverlayNodesPerSegment,
                 "Metal candidate should keep the SwiftUI overlay estimate aligned with the requested boundary-handle chrome path",
+                file: file,
+                line: line
+            )
+        }
+    }
+
+    private func assertMetalRenderOnlyCandidateRenderSample(
+        _ renderSample: [String: Any],
+        expectedSwiftUIOverlayNodesPerSegment: Int = 4,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertEqual(renderSample["render_backend"] as? String, "metal", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(renderSample["display_hz"] as? Int ?? 0, 60, file: file, line: line)
+        XCTAssertEqual(renderSample["uikit_input_overlay_enabled"] as? Bool, false, file: file, line: line)
+        XCTAssertEqual(renderSample["on_demand_handles_enabled"] as? Bool, false, file: file, line: line)
+        XCTAssertEqual(renderSample["on_demand_chrome_overlays_enabled"] as? Bool, false, file: file, line: line)
+        XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, false, file: file, line: line)
+        XCTAssertEqual(renderSample["playback_render_fps_cap"] as? Int, 120, file: file, line: line)
+        let visibleSegmentCount = renderSample["visible_segment_count"] as? Int
+        let swiftUINodeCountEstimate = renderSample["swiftui_node_count_estimate"] as? Int
+        XCTAssertNotNil(visibleSegmentCount, file: file, line: line)
+        XCTAssertNotNil(swiftUINodeCountEstimate, file: file, line: line)
+        if let visibleSegmentCount, let swiftUINodeCountEstimate {
+            XCTAssertEqual(
+                swiftUINodeCountEstimate,
+                visibleSegmentCount * expectedSwiftUIOverlayNodesPerSegment,
+                "Metal render-only candidate should keep SwiftUI chrome and input fallback mounted",
                 file: file,
                 line: line
             )
@@ -1984,6 +2050,22 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testTimelineRenderBackendDiagnosticDefaultsToMetal() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        let sample = try waitForTimelineRenderBackendSample("metal")
+        XCTAssertEqual(sample["render_backend"] as? String, "metal")
+        XCTAssertNotNil(sample["visible_segment_count"], "Timeline render sample should include visible_segment_count")
+        XCTAssertNotNil(sample["swiftui_node_count_estimate"], "Timeline render sample should include swiftui_node_count_estimate")
+    }
+
+    @MainActor
     func testTimelineRenderBackendDiagnosticSwiftUI() throws {
         try assertTimelineRenderBackendDiagnostic("swiftui")
     }
@@ -2026,7 +2108,6 @@ final class TaptionUITests: XCTestCase {
     func testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
-                "AISS_TIMELINE_RENDER_BACKEND": "swiftui",
                 "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1",
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
             ]
@@ -2042,7 +2123,7 @@ final class TaptionUITests: XCTestCase {
         playButton.tap()
 
         let samples = try waitForTimelineRenderPacketSamples(
-            backend: "swiftui",
+            backend: "metal",
             minimumFrame: 150,
             timeout: 14
         )
@@ -3197,7 +3278,7 @@ final class TaptionUITests: XCTestCase {
     func testTimelineMetalNormalModeRepeatedWaveformAndZoomSmoke() throws {
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "120",
-            extraEnvironment: metalDefaultCandidateNormalModeEnvironment(
+            extraEnvironment: metalRenderOnlyCandidateNormalModeEnvironment(
                 extra: ["AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath]
             )
         )
@@ -3215,7 +3296,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 1), "Normal mode should not auto-open the software keyboard")
 
         let renderSample = try waitForTimelineRenderBackendSample("metal")
-        assertMetalDefaultCandidateRenderSample(renderSample)
+        assertMetalRenderOnlyCandidateRenderSample(renderSample)
 
         let checkpoint = Date().addingTimeInterval(-0.05)
         for index in 0..<20 {
@@ -3344,7 +3425,7 @@ final class TaptionUITests: XCTestCase {
             "Normal-mode repeated input should exercise a many-segment timeline window: \(renderSamples)"
         )
         if let lastRenderSample = renderSamples.last {
-            assertMetalDefaultCandidateRenderSample(lastRenderSample)
+            assertMetalRenderOnlyCandidateRenderSample(lastRenderSample)
         } else {
             XCTFail("Normal-mode repeated input should include a final Metal render sample")
         }
@@ -3354,7 +3435,7 @@ final class TaptionUITests: XCTestCase {
     func testTimelineMetalBackgroundForegroundResumeKeepsRenderAndInputAlive() throws {
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "120",
-            extraEnvironment: metalDefaultCandidateNormalModeEnvironment(
+            extraEnvironment: metalRenderOnlyCandidateNormalModeEnvironment(
                 extra: ["AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath]
             )
         )
@@ -3371,7 +3452,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(playButton.waitForExistence(timeout: 8), "Missing footer play button")
 
         let initialRenderSample = try waitForTimelineRenderBackendSample("metal")
-        assertMetalDefaultCandidateRenderSample(initialRenderSample)
+        assertMetalRenderOnlyCandidateRenderSample(initialRenderSample)
 
         let playbackToggleCount = playbackToggleEntries().count
         playButton.tap()
@@ -3493,7 +3574,7 @@ final class TaptionUITests: XCTestCase {
             "Background/foreground resume should keep zoom input alive after activation: \(entries.suffix(20))"
         )
         if let lastRenderSample = postResumeRenderSamples.last {
-            assertMetalDefaultCandidateRenderSample(lastRenderSample)
+            assertMetalRenderOnlyCandidateRenderSample(lastRenderSample)
         } else {
             XCTFail("Background/foreground resume should include a final Metal render sample")
         }
@@ -3502,7 +3583,7 @@ final class TaptionUITests: XCTestCase {
     @MainActor
     func testWaveformPanelMetalRepeatedScrubTwentySmoke() throws {
         let app = launchAppWithLocalFixture(
-            extraEnvironment: metalDefaultCandidateEnvironment(
+            extraEnvironment: metalRenderOnlyCandidateEnvironment(
                 extra: ["AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath]
             )
         )
@@ -3516,7 +3597,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
 
         let renderSample = try waitForTimelineRenderBackendSample("metal")
-        assertMetalDefaultCandidateRenderSample(renderSample)
+        assertMetalRenderOnlyCandidateRenderSample(renderSample)
 
         let initialHideCount = keyboardHideCount(app)
         let scrubCheckpoint = Date().addingTimeInterval(-0.05)
@@ -3588,7 +3669,7 @@ final class TaptionUITests: XCTestCase {
     func testTimelineMetalZoomInOutManySegmentsRepeatedSmoke() throws {
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "120",
-            extraEnvironment: metalDefaultCandidateEnvironment(
+            extraEnvironment: metalRenderOnlyCandidateEnvironment(
                 extra: ["AISS_PRELOAD_SRT_PATH": longScrollbarSrtPath]
             )
         )
@@ -3602,7 +3683,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
 
         let initialRenderSample = try waitForTimelineRenderBackendSample("metal")
-        assertMetalDefaultCandidateRenderSample(initialRenderSample)
+        assertMetalRenderOnlyCandidateRenderSample(initialRenderSample)
 
         let initialHideCount = keyboardHideCount(app)
         let zoomCheckpoint = Date().addingTimeInterval(-0.05)
@@ -3697,7 +3778,7 @@ final class TaptionUITests: XCTestCase {
             "Repeated zoom proof should exercise a many-segment timeline window without asserting exact layout counts: \(renderSamples)"
         )
         if let lastRenderSample = renderSamples.last {
-            assertMetalDefaultCandidateRenderSample(lastRenderSample)
+            assertMetalRenderOnlyCandidateRenderSample(lastRenderSample)
         } else {
             XCTFail("Repeated zoom proof should include a final Metal render sample")
         }
@@ -3711,12 +3792,10 @@ final class TaptionUITests: XCTestCase {
         )
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "12",
-            extraEnvironment: metalDefaultCandidateEnvironment(
+            extraEnvironment: metalRenderOnlyCandidateEnvironment(
                 extra: [
                     "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
-                    "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath,
-                    "AISS_TIMELINE_ON_DEMAND_HANDLES": "0",
-                    "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "0"
+                    "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
                 ]
             )
         )
@@ -3736,7 +3815,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertEqual(renderSample["uikit_input_overlay_enabled"] as? Bool, false)
         XCTAssertEqual(renderSample["on_demand_handles_enabled"] as? Bool, false)
         XCTAssertEqual(renderSample["on_demand_chrome_overlays_enabled"] as? Bool, false)
-        XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, true)
+        XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, false)
 
         let startArrow = app.descendants(matching: .any)["handle.subtitle_arrow.start"].firstMatch
         let endArrow = app.descendants(matching: .any)["handle.subtitle_arrow.end"].firstMatch
@@ -3769,12 +3848,10 @@ final class TaptionUITests: XCTestCase {
     func testTimelineMetalNormalModeSubtitleChromeVisualFallbackSnapshot() throws {
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "8",
-            extraEnvironment: metalDefaultCandidateNormalModeEnvironment(
+            extraEnvironment: metalRenderOnlyCandidateNormalModeEnvironment(
                 extra: [
                     "AISS_PRELOAD_SRT_PATH": subtitleChromeGapRestoreSrtPath,
-                    "AISS_FORCE_RESTORED_LAST_EDITED_SEGMENT_INDEX": "1",
-                    "AISS_TIMELINE_ON_DEMAND_HANDLES": "0",
-                    "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "0"
+                    "AISS_FORCE_RESTORED_LAST_EDITED_SEGMENT_INDEX": "1"
                 ]
             )
         )
@@ -3798,7 +3875,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertEqual(renderSample["uikit_input_overlay_enabled"] as? Bool, false)
         XCTAssertEqual(renderSample["on_demand_handles_enabled"] as? Bool, false)
         XCTAssertEqual(renderSample["on_demand_chrome_overlays_enabled"] as? Bool, false)
-        XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, true)
+        XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, false)
         XCTAssertGreaterThanOrEqual(renderSample["visible_gap_segment_count"] as? Int ?? 0, 1)
         XCTAssertEqual(renderSample["restored_last_edited_visible"] as? Bool, true)
 
@@ -3829,11 +3906,9 @@ final class TaptionUITests: XCTestCase {
     func testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot() throws {
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "8",
-            extraEnvironment: metalDefaultCandidateNormalModeEnvironment(
+            extraEnvironment: metalRenderOnlyCandidateNormalModeEnvironment(
                 extra: [
-                    "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath,
-                    "AISS_TIMELINE_ON_DEMAND_HANDLES": "0",
-                    "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "0"
+                    "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
                 ]
             )
         )
@@ -3857,7 +3932,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertEqual(renderSample["uikit_input_overlay_enabled"] as? Bool, false)
         XCTAssertEqual(renderSample["on_demand_handles_enabled"] as? Bool, false)
         XCTAssertEqual(renderSample["on_demand_chrome_overlays_enabled"] as? Bool, false)
-        XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, true)
+        XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, false)
 
         let startArrow = app.descendants(matching: .any)["handle.subtitle_arrow.start"].firstMatch
         let endArrow = app.descendants(matching: .any)["handle.subtitle_arrow.end"].firstMatch
@@ -3890,12 +3965,10 @@ final class TaptionUITests: XCTestCase {
     func testTimelineMetalRecentProjectRestoreCompressedLayoutKeepsSubtitleChromeVisible() throws {
         let projectURL = try makeRecentProjectCompressedRestoreFixture()
         let app = launchAppFromHome(
-            extraEnvironment: metalDefaultCandidateNormalModeEnvironment(
+            extraEnvironment: metalRenderOnlyCandidateNormalModeEnvironment(
                 extra: [
                     "AISS_FORCE_RECENT_PROJECTS": "1",
-                    "AISS_FORCE_RECENT_PROJECT_PATH": projectURL.path,
-                    "AISS_TIMELINE_ON_DEMAND_HANDLES": "0",
-                    "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "0"
+                    "AISS_FORCE_RECENT_PROJECT_PATH": projectURL.path
                 ]
             )
         )

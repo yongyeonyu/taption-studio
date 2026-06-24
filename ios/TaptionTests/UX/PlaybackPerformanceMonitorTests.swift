@@ -152,7 +152,7 @@ struct PlaybackPerformanceMonitorTests {
         #expect(fields["fps"] == .double(29.97))
         #expect(fields["display_fps"] == .int(60))
         #expect(fields["observer_fps"] == .int(30))
-        #expect(fields["render_backend"] == .string("swiftui"))
+        #expect(fields["render_backend"] == .string("metal"))
         #expect(fields["process_cpu_percent"] == .double(6.5))
         #expect(fields["memory_bytes"] == .int(10_000_000_000))
         #expect(fields["available_memory_bytes"] == .int(5_000_000_000))

@@ -16,9 +16,6 @@ struct TaptionApp: App {
         AutomationLogger.shared.resetSilently()
         InteractionDiagnosticsLogger.shared.resetSilently()
         let persistedTimelineRenderOverrides = TimelineRenderPerformanceTuning.persistLaunchEnvironmentOverrides()
-        if !persistedTimelineRenderOverrides {
-            TimelineRenderPerformanceTuning.clearPersistedLaunchEnvironmentOverrides()
-        }
 
         #if os(iOS)
         AudioSessionManager.activatePlaybackSession()

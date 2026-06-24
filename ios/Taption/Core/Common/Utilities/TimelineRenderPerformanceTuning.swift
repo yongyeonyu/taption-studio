@@ -13,7 +13,7 @@ nonisolated enum TimelineRenderPerformanceTuning {
         case optimized
     }
 
-    nonisolated static let defaultTimelineRenderBackend: TimelineRenderBackend = .swiftui
+    nonisolated static let defaultTimelineRenderBackend: TimelineRenderBackend = .metal
     nonisolated static let defaultUsesOnDemandTimelineHandleMounting = false
     nonisolated static let defaultUsesOnDemandTimelineChromeOverlays = false
     nonisolated static let defaultUsesUIKitTimelineInputOverlay = false
@@ -34,6 +34,7 @@ nonisolated enum TimelineRenderPerformanceTuning {
         "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS",
         "AISS_PLAYBACK_RENDER_FPS_CAP",
         "AISS_TIMELINE_UIKIT_INPUT_OVERLAY",
+        "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME",
         "AISS_TIMELINE_ON_DEMAND_HANDLES",
         "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS",
         "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW",
@@ -52,12 +53,15 @@ nonisolated enum TimelineRenderPerformanceTuning {
         environment: [String: String],
         defaults: UserDefaults
     ) -> Bool {
-        #if DEBUG
         if boolValue(rawValue: environment[clearPersistedOverrideFlag], defaultValue: false) {
             clearPersistedLaunchEnvironmentOverrides(defaults: defaults)
+            return false
         }
 
         guard boolValue(rawValue: environment[persistLaunchOverrideFlag], defaultValue: false) else {
+            return false
+        }
+        guard AppEnvironment(environment: environment).supportsInternalBuildControls else {
             return false
         }
 
@@ -71,21 +75,12 @@ nonisolated enum TimelineRenderPerformanceTuning {
             persisted = true
         }
         return persisted
-        #else
-        _ = environment
-        _ = defaults
-        return false
-        #endif
     }
 
     nonisolated static func clearPersistedLaunchEnvironmentOverrides(defaults: UserDefaults = .standard) {
-        #if DEBUG
         for name in persistedOverrideNames {
             defaults.removeObject(forKey: persistedOverrideKey(for: name))
         }
-        #else
-        _ = defaults
-        #endif
     }
 
     nonisolated static var timelineRenderBackend: TimelineRenderBackend {
@@ -343,9 +338,20 @@ nonisolated enum TimelineRenderPerformanceTuning {
         return min(range.upperBound, max(range.lowerBound, value))
     }
 
+    nonisolated static func launchOverrideValue(
+        _ name: String,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        defaults: UserDefaults = .standard
+    ) -> String? {
+        if let rawValue = environment[name]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !rawValue.isEmpty {
+            return rawValue
+        }
+        return persistedEnvironmentValue(name, defaults: defaults)
+    }
+
     private nonisolated static func environmentValue(_ name: String) -> String? {
-        guard let value = getenv(name) else { return nil }
-        return String(cString: value)
+        launchOverrideValue(name)
     }
 
     nonisolated static func persistedOverrideKey(for name: String) -> String {
@@ -353,13 +359,8 @@ nonisolated enum TimelineRenderPerformanceTuning {
     }
 
     nonisolated static func persistedEnvironmentValue(_ name: String, defaults: UserDefaults) -> String? {
-        #if DEBUG
         guard persistedOverrideNames.contains(name) else { return nil }
+        guard AppEnvironment.current.supportsInternalBuildControls else { return nil }
         return defaults.string(forKey: persistedOverrideKey(for: name))
-        #else
-        _ = name
-        _ = defaults
-        return nil
-        #endif
     }
 }

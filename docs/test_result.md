@@ -7,10 +7,85 @@
 
 - date: `2026-06-24`
 - branch: `main`
-- scope: build 65 boundary-crossing and keyboard-hide recovery and TestFlight upload
+- scope: build 65 baseline plus post-build Metal default switch
 - release baseline: `v01.00.15`
 - latest accepted TestFlight baseline: build `65`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `94ddd2dd-519d-4c81-b926-895690a9c2e3`
+
+## Post Build 65 Metal Default Switch Proof For 2026-06-24
+
+- Default timeline backend changed from `swiftui` to `metal`.
+- SwiftUI fallback remains available with
+  `AISS_TIMELINE_RENDER_BACKEND=swiftui`.
+- UIKit input overlay, Metal boundary chrome, on-demand chrome overlays, and
+  render-only drag preview remain disabled by default.
+- Focused unit proof passed on `iPad Air 11-inch (M4)` for default Metal
+  backend, 120 fps Metal cap, persisted launch overrides, render-only drag
+  default, Metal boundary chrome fallback, and playback monitor backend fields.
+- 11-inch focused UI proof passed:
+  `TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetal`,
+  `TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible`,
+  `TaptionUITests/testTimelineMetalSubtitleChromeVisualFallbackSnapshot`, and
+  `TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot`.
+- 13-inch focused UI proof passed on `iPad Air 13-inch (M4)` for the same UI
+  smoke set.
+- Generic iOS build passed:
+  `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+- Real iPad workload proof was not refreshed in this batch.
+- P0 rebaseline rerun passed on `2026-06-24` after the Metal optimization goal
+  started: focused unit proof, 11-inch default Metal UI smoke, 13-inch default
+  Metal UI smoke, 11-inch SwiftUI rollback diagnostic, and generic iOS build
+  all passed. Connected physical iPad remained `unavailable`, so real-device
+  Metal proof is still a separate gate.
+- P1 playback render-cost patch passed:
+  `TimelineRenderPacketSegmentPrimitiveCache` reuses subtitle segment primitives
+  across playhead-only playback ticks and invalidates on segment state/style or
+  geometry changes. Focused `TimelineRenderPacketTests`, `git diff --check`,
+  generic iOS build, 11-inch/13-inch Metal 60-second playback metrics, and
+  11-inch/13-inch subtitle/diamond chrome smoke passed. Metric JSON:
+  `ios/Reports/Phase8Metrics/2026-06-24T101529Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+  baseline CPU p95 `60.6`, drop count `0`;
+  `ios/Reports/Phase8Metrics/2026-06-24T102502Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+  patched CPU p95 `55.9`, drop count `0`;
+  `ios/Reports/Phase8Metrics/2026-06-24T101744Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+  baseline CPU p95 `65.1`, drop count `0`;
+  `ios/Reports/Phase8Metrics/2026-06-24T102708Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+  patched CPU p95 `58.9`, drop count `0`. Connected physical iPad remained
+  `unavailable`, so real-device Metal workload proof remains open.
+- P2 edit interaction stress passed on 11-inch and 13-inch simulators with
+  Metal as the default backend. Covered repeated boundary handle drag,
+  repeated diamond handle drag, and repeated whole-segment move:
+  `/tmp/taption-p2-interaction-11.xcresult` passed in `190.589s`;
+  `/tmp/taption-p2-interaction-13.xcresult` passed in `186.787s`.
+- P3 real-device check is still open. Latest iCloud log found at
+  `/Users/u_mo_c/Library/Mobile Documents/iCloud~com~taption~app/Documents/TaptionLogs/TaptionLogs-20260624-144635.txt`
+  modified `2026-06-24 14:46:35 +0900`, but the app launch reports
+  `timeline_render_backend=swiftui` and playback samples report
+  `render_backend=swiftui`. Connected iPad
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` and iPhone
+  `C44AF739-127D-572D-AD83-417C7E879045` both reported `unavailable`, so
+  latest dirty Metal build install/launch/log proof could not be collected.
+  P4 input/chrome promotion remains gated.
+
+## Post Build 65 Metal Render-Only Candidate Proof For 2026-06-24
+
+- This is the pre-default render-only candidate proof that preceded the Metal
+  default switch above.
+- `Scripts/launch_metal_candidate_on_device.sh` now persists the internal
+  render-only Metal candidate across normal relaunches with UIKit input overlay,
+  Metal boundary chrome, on-demand chrome, and render-only drag preview off.
+- Focused unit proof passed on `iPad Air 11-inch (M4)` for persisted launch
+  overrides and default-safe render flags.
+- 11-inch focused UI proof passed:
+  `TaptionUITests/testTimelineMetalSubtitleChromeVisualFallbackSnapshot`,
+  `TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot`,
+  and `TaptionUITests/testTimelineMetalNormalModeRepeatedWaveformAndZoomSmoke`.
+- 13-inch focused UI proof passed on `iPad Air 13-inch (M4)`:
+  `TaptionUITests/testTimelineMetalSubtitleChromeVisualFallbackSnapshot` and
+  `TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot`.
+- Generic iOS build passed:
+  `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+- Real iPad workload proof was not refreshed in this batch.
 
 ## Build 65 Prep Proof For 2026-06-24
 

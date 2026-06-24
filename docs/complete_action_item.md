@@ -9,6 +9,21 @@
 - 2026-05-27 기준으로 기존 `ACTION_ITEMS.md`의 완료 항목을 이 파일로 이동했다.
 - 이후 완료되는 작업도 같은 방식으로 `ACTION_ITEMS.md`에서 제거한 뒤 여기에 누적한다.
 
+- [x] QUEUE-2026-06-24-METAL-P2: Metal edit interaction smoothness simulator proof
+  - 현재 이슈: Metal 기본 backend에서 자막 경계 길이 조정, 다이아몬드 경계 조정, whole-segment move가 다른 세그먼트 경계/크롬을 지날 때 멈칫하지 않는지 P1 이후 따로 고정할 필요가 있었다.
+  - 이번 배치: 코드 변경 없이 11-inch/13-inch 시뮬레이터에서 repeated boundary handle drag, repeated diamond handle drag, repeated whole-segment move UI smoke를 같은 surface로 재검증했다.
+  - 검증: `iPad Air 11-inch (M4)` focused UI batch 통과(`/tmp/taption-p2-interaction-11.xcresult`, `190.589s`). `iPad Air 13-inch (M4)` focused UI batch 통과(`/tmp/taption-p2-interaction-13.xcresult`, `186.787s`). 최신 iCloud log는 build `64` / backend `swiftui`였고 연결 iPad가 `unavailable`이라 real-device Metal proof와 P4 promotion은 다음 gate로 남겼다.
+
+- [x] QUEUE-2026-06-24-METAL-P1: Metal playback render packet segment primitive cache
+  - 현재 이슈: Metal 기본 backend에서 60-second playback frame drop은 11-inch/13-inch 모두 0이었지만 CPU p95가 각각 60.6 / 65.1로 남아 있어, playhead-only playback tick에서 불필요한 segment primitive/style/color 재생성을 줄일 필요가 있었다.
+  - 이번 배치: `TimelineRenderPacketSegmentPrimitiveCache`를 추가하고 `SubtitleFrameTrackView`가 재생 중 playhead/layout만 바뀌는 tick에서는 segment primitive를 재사용하도록 했다. active/selected/edit/restored/overlap/boundary/merge/palette/block geometry가 바뀌면 cache를 invalidate한다.
+  - 검증: focused `TimelineRenderPacketTests` 통과, 11-inch/13-inch Metal 60-second playback metric 통과, generic iOS build 통과, 11-inch/13-inch subtitle chrome and diamond chrome smoke 통과. CPU p95는 11-inch 60.6 -> 55.9, 13-inch 65.1 -> 58.9로 낮아졌고 frame-drop count는 둘 다 0을 유지했다. 연결 iPad는 `unavailable`이라 real-device proof는 다음 gate로 남겼다.
+
+- [x] QUEUE-2026-06-24-METAL-P0: Metal default backend rebaseline
+  - 현재 이슈: Metal을 기본 timeline backend로 전환한 뒤 P1 성능 최적화에 들어가기 전에 default launch, SwiftUI rollback, playhead tail, subtitle chrome, diamond chrome의 기본 동작을 11-inch/13-inch 시뮬레이터에서 고정해야 했다.
+  - 이번 배치: `TimelineRenderPerformanceTuning.defaultTimelineRenderBackend`가 `.metal`인 상태를 기준으로 focused unit, 11-inch UI smoke, 13-inch UI smoke, SwiftUI rollback diagnostic, generic iOS build를 다시 확인했다.
+  - 검증: `git diff --check` 대상 변경 없음. `TaptionTests/TimelineRenderPerformanceTuningTests/timelineRenderBackendDefaultsToMetal`, `TaptionTests/TimelineRenderPerformanceTuningTests/launchEnvironmentOverridesCanPersistForDeviceCandidateRuns`, `TaptionTests/PlaybackPerformanceMonitorTests/playbackPerformanceEventFieldsUseAutomationLogKeys`, 11-inch/13-inch `TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetal`, `testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible`, `testTimelineMetalSubtitleChromeVisualFallbackSnapshot`, `testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot`, 11-inch `testTimelineRenderBackendDiagnosticSwiftUI`, generic iOS build 통과. 연결 iPad는 `unavailable`이라 real-device proof는 P1 이후 별도 gate로 남겼다.
+
 - [x] QUEUE-2026-06-24-65: `01.00.15 (65)` boundary drag and keyboard-hide TestFlight closeout
   - 현재 이슈: build `64` iCloud log에서 edit-mode boundary drag frame gap과 explicit keyboard hide preservation 문제가 확인되어, default SwiftUI backend에서 최소 수정과 새 TestFlight build packaging이 필요했다.
   - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `65` while keeping marketing version `01.00.15`. Subtitle frame-track block caching now keeps a stable base collection while applying active preview frame ranges, attached diamond keys stay stable during boundary drag, explicit keyboard hide can finalize before focus preservation wins, and boundary handle event-gap diagnostics were added for the next iPad log pass.
