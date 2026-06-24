@@ -93,8 +93,8 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.usesOnDemandTimelineChromeOverlays(environment: ["AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "1"]))
     }
 
-    @Test func uiKitTimelineInputOverlayDefaultsToDisabled() {
-        #expect(TimelineRenderPerformanceTuning.defaultUsesUIKitTimelineInputOverlay == false)
+    @Test func uiKitTimelineInputOverlayDefaultsToReleaseHandlePath() {
+        #expect(!TimelineRenderPerformanceTuning.defaultUsesUIKitTimelineInputOverlay)
     }
 
     @Test func renderOnlySubtitleDragPreviewDefaultsToLiveModelPath() {
@@ -125,7 +125,7 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(!TimelineRenderPerformanceTuning.disablesSubtitleEditorPlaybackScrollAnimation(environment: ["AISS_SUBTITLE_EDITOR_DISABLE_PLAYBACK_SCROLL_ANIMATION": "0"]))
     }
 
-    @Test func metalBoundaryHandleChromeDefaultsToSwiftUIVisualFallback() {
+    @Test func metalBoundaryHandleChromeDefaultsToReleaseHandlePath() {
         #expect(!TimelineRenderPerformanceTuning.defaultUsesMetalBoundaryHandleChrome)
         #expect(!TimelineRenderPerformanceTuning.usesMetalBoundaryHandleChrome)
     }
@@ -134,8 +134,8 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.usesPlaybackRenderClockIsolation)
     }
 
-    @Test func playbackRenderFPSCapDefaultsToStableCadence() {
-        #expect(TimelineRenderPerformanceTuning.playbackRenderFPSCap == 60)
+    @Test func playbackRenderFPSCapDefaultsToMetalCadence() {
+        #expect(TimelineRenderPerformanceTuning.playbackRenderFPSCap == 120)
     }
 
     @Test func metalBackendDefaultsToPromotionCadence() {
@@ -144,7 +144,7 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.defaultPlaybackRenderFPSCap(for: .layer) == 60)
     }
 
-    @Test func swiftUISegmentChromeOverlayKeepsMetalOnSwiftUIVisualFallbackWhileMetalChromeIsOff() {
+    @Test func swiftUISegmentChromeOverlayStaysMountedForDefaultMetalReleaseHandlePath() {
         #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .swiftui))
         #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .layer))
         #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .metal))
@@ -262,7 +262,7 @@ struct TimelineRenderPerformanceTuningTests {
         )
     }
 
-    @Test func swiftUIBoundaryHandleViewsStayMountedForVisualFallbackWithUIKitInputOverlay() {
+    @Test func swiftUIBoundaryHandleViewsStayMountedOnDefaultMetalReleaseHandlePath() {
         #expect(
             TimelineRenderPerformanceTuning.mountsSwiftUIBoundaryHandleViews(
                 for: .metal,
@@ -314,7 +314,7 @@ struct TimelineRenderPerformanceTuningTests {
         )
     }
 
-    @Test func swiftUINodeEstimateKeepsMetalChromeOverlayWhileMetalHandleChromeFallsBack() {
+    @Test func swiftUINodeEstimateKeepsReleaseHandleChromeOnDefaultMetalPath() {
         #expect(
             TimelineRenderPerformanceTuning.swiftUIOverlayNodeEstimate(
                 backend: .swiftui,

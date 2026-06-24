@@ -251,6 +251,17 @@ struct SubtitleBoundaryArrowHandleView: View {
     }
 
     private func resetInteractionState() {
+        let hadInteractionState = longPressWorkItem != nil
+            || dragTouchOffsetX != nil
+            || !dragTouchOffsetSource.isEmpty
+            || lastDispatchedDragFrame != nil
+            || lastDispatchedDragBehavior != nil
+            || isTouchActive
+            || isReleaseGraceActive
+            || isHovered
+            || didSelectByTouch
+            || localIsMovingMode
+            || didBeginKeyboardPreservingTouch
         longPressWorkItem?.cancel()
         longPressWorkItem = nil
         dragTouchOffsetX = nil
@@ -264,7 +275,9 @@ struct SubtitleBoundaryArrowHandleView: View {
         didSelectByTouch = false
         localIsMovingMode = false
         lastLoggedInteractionUptime = nil
-        logHandleInteraction(phase: "reset", behavior: nil, targetFrame: nil, flush: true)
+        if hadInteractionState {
+            logHandleInteraction(phase: "reset", behavior: nil, targetFrame: nil, flush: true)
+        }
         endKeyboardPreservingTouchIfNeeded()
     }
 
@@ -560,6 +573,13 @@ struct DiamondHandleView: View {
     }
 
     private func resetInteractionState() {
+        let hadInteractionState = dragTouchOffsetX != nil
+            || !dragTouchOffsetSource.isEmpty
+            || lastDispatchedDragFrame != nil
+            || isTouchActive
+            || isReleaseGraceActive
+            || isHovered
+            || didBeginKeyboardPreservingTouch
         dragTouchOffsetX = nil
         dragTouchOffsetSource = ""
         lastDispatchedDragFrame = nil
@@ -568,7 +588,9 @@ struct DiamondHandleView: View {
         releaseGraceToken = UUID()
         isHovered = false
         lastLoggedInteractionUptime = nil
-        logHandleInteraction(phase: "reset", targetFrame: nil, flush: true)
+        if hadInteractionState {
+            logHandleInteraction(phase: "reset", targetFrame: nil, flush: true)
+        }
         endKeyboardPreservingTouchIfNeeded()
     }
 

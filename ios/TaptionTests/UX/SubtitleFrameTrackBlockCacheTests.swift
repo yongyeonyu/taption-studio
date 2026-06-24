@@ -66,7 +66,7 @@ struct SubtitleFrameTrackBlockCacheTests {
         #expect(buildCount == 2)
     }
 
-    @Test func reusesBaseCollectionWhileApplyingDragPreviewRanges() {
+    @Test func rebuildsBaseCollectionWhenDragPreviewModeChanges() {
         let cache = SubtitleFrameTrackBlockCache()
         let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "One")
         var buildCount = 0
@@ -95,6 +95,19 @@ struct SubtitleFrameTrackBlockCacheTests {
             buildCount += 1
             return collection(for: segment, startFrame: 0, endFrame: 30)
         }
+        let previewMoved = cache.collection(
+            for: [segment],
+            renderFingerprint: 10,
+            splitPreview: nil,
+            totalFrames: 120,
+            fps: 30,
+            frameRanges: [
+                segment.id: SubtitleBoundaryFrameRange(startFrame: 15, endFrame: 50)
+            ]
+        ) {
+            buildCount += 1
+            return collection(for: segment, startFrame: 0, endFrame: 30)
+        }
         let clearedPreview = cache.collection(
             for: [segment],
             renderFingerprint: 10,
@@ -107,11 +120,13 @@ struct SubtitleFrameTrackBlockCacheTests {
             return collection(for: segment, startFrame: 0, endFrame: 30)
         }
 
-        #expect(buildCount == 1)
+        #expect(buildCount == 3)
         #expect(base.blocks.first?.startFrame == 0)
         #expect(base.blocks.first?.endFrame == 30)
         #expect(preview.blocks.first?.startFrame == 10)
         #expect(preview.blocks.first?.endFrame == 45)
+        #expect(previewMoved.blocks.first?.startFrame == 15)
+        #expect(previewMoved.blocks.first?.endFrame == 50)
         #expect(clearedPreview.blocks.first?.startFrame == 0)
         #expect(clearedPreview.blocks.first?.endFrame == 30)
     }

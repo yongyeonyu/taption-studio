@@ -60,6 +60,14 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         private var appActive = true
         private var appLifecycleObservers: [NSObjectProtocol] = []
         private var pendingDrawWorkItem: DispatchWorkItem?
+        private var drawRequestCount = 0
+        private var drawSkipCount = 0
+        private var commandBufferCommitCount = 0
+        private var pipelineRebuildCount = 0
+        private var staticGeometryRebuildCount = 0
+        private var bufferReallocCount = 0
+        private var lastMetalFrameTraceUptime: TimeInterval = 0
+        private var lastMetalFrameTraceSignature = ""
         var packet: TimelineRenderPacket?
 
         override init() {
@@ -134,31 +142,75 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         }
 
         func draw(in view: MTKView) {
-            guard isAppActive,
-                  Self.isRenderable(view: view),
-                  let device,
-                  let commandQueue,
-                  let drawable = view.currentDrawable,
-                  let descriptor = view.currentRenderPassDescriptor,
-                  let packet else {
+            drawRequestCount += 1
+            let drawStartUptime = CACurrentMediaTime()
+            guard isAppActive else {
+                logMetalFrameSkip(reason: "app_inactive", packet: packet, view: view)
+                return
+            }
+            guard Self.isRenderable(view: view) else {
+                logMetalFrameSkip(reason: "not_renderable", packet: packet, view: view)
+                return
+            }
+            guard let device else {
+                logMetalFrameSkip(reason: "missing_device", packet: packet, view: view)
+                return
+            }
+            guard let commandQueue else {
+                logMetalFrameSkip(reason: "missing_command_queue", packet: packet, view: view)
+                return
+            }
+            guard let packet else {
+                logMetalFrameSkip(reason: "missing_packet", packet: nil, view: view)
+                return
+            }
+            guard let drawable = view.currentDrawable else {
+                logMetalFrameSkip(reason: "missing_drawable", packet: packet, view: view)
+                return
+            }
+            guard let descriptor = view.currentRenderPassDescriptor else {
+                logMetalFrameSkip(reason: "missing_render_pass_descriptor", packet: packet, view: view)
                 return
             }
             if pipelineState == nil {
                 pipelineState = makePipelineState(device: device, pixelFormat: view.colorPixelFormat)
+                pipelineRebuildCount += 1
+                logMetalPipelineTrace(pixelFormat: view.colorPixelFormat, isAvailable: pipelineState != nil)
             }
-            guard let pipelineState else { return }
+            guard let pipelineState else {
+                logMetalFrameSkip(reason: "pipeline_unavailable", packet: packet, view: view)
+                return
+            }
 
-            guard inflightSemaphore.wait(timeout: .now()) == .success else { return }
+            guard inflightSemaphore.wait(timeout: .now()) == .success else {
+                logMetalFrameSkip(reason: "inflight_limit", packet: packet, view: view)
+                return
+            }
             var shouldSignalSemaphore = true
             defer {
                 if shouldSignalSemaphore {
                     inflightSemaphore.signal()
                 }
             }
-            updateStaticVertexBufferIfNeeded(for: packet, size: view.bounds.size, device: device)
-            Self.replacePlayheadVertices(for: packet, size: view.bounds.size, in: &reusablePlayheadVertices)
+            let boundsSize = view.bounds.size
+            let pixelScale = Self.pixelScale(boundsSize: boundsSize, drawableSize: view.drawableSize)
+            let bufferReallocCountBeforeDraw = bufferReallocCount
+            let staticGeometryRebuildCountBeforeDraw = staticGeometryRebuildCount
+            updateStaticVertexBufferIfNeeded(
+                for: packet,
+                size: boundsSize,
+                pixelScale: pixelScale,
+                device: device
+            )
+            Self.replacePlayheadVertices(
+                for: packet,
+                size: boundsSize,
+                pixelScale: pixelScale,
+                in: &reusablePlayheadVertices
+            )
             guard let commandBuffer = commandQueue.makeCommandBuffer(),
                   let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else {
+                logMetalFrameSkip(reason: "command_encoder_unavailable", packet: packet, view: view)
                 return
             }
 
@@ -185,6 +237,14 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
             shouldSignalSemaphore = false
             commandBuffer.present(drawable)
             commandBuffer.commit()
+            commandBufferCommitCount += 1
+            logMetalFrameTrace(
+                packet: packet,
+                view: view,
+                cpuEncodeMilliseconds: (CACurrentMediaTime() - drawStartUptime) * 1000,
+                staticGeometryRebuilt: staticGeometryRebuildCount != staticGeometryRebuildCountBeforeDraw,
+                bufferReallocDelta: bufferReallocCount - bufferReallocCountBeforeDraw
+            )
         }
 
         static func isRenderable(view: MTKView) -> Bool {
@@ -243,12 +303,19 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         private func updateStaticVertexBufferIfNeeded(
             for packet: TimelineRenderPacket,
             size: CGSize,
+            pixelScale: CGFloat,
             device: MTLDevice
         ) {
-            let signature = StaticGeometrySignature(packet: packet, size: size)
+            let signature = StaticGeometrySignature(packet: packet, size: size, pixelScale: pixelScale)
             guard signature != staticGeometrySignature else { return }
             staticGeometrySignature = signature
-            Self.replaceStaticVertices(for: packet, size: size, in: &reusableStaticVertices)
+            staticGeometryRebuildCount += 1
+            Self.replaceStaticVertices(
+                for: packet,
+                size: size,
+                pixelScale: pixelScale,
+                in: &reusableStaticVertices
+            )
             staticVertexCount = reusableStaticVertices.count
             staticVertexBuffer = makeVertexBuffer(
                 for: reusableStaticVertices,
@@ -269,6 +336,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
             if buffer == nil || capacity < byteLength {
                 capacity = Self.roundedBufferCapacity(for: byteLength)
                 buffer = device.makeBuffer(length: capacity, options: .storageModeShared)
+                bufferReallocCount += 1
             }
             guard let buffer else { return nil }
             vertices.withUnsafeBytes { rawBuffer in
@@ -328,18 +396,189 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
             return try? device.makeRenderPipelineState(descriptor: descriptor)
         }
 
+        private func logMetalFrameSkip(reason: String, packet: TimelineRenderPacket?, view: MTKView?) {
+            guard TimelineRenderPerformanceTuning.usesTimelineRenderDiagnosticsLogging else { return }
+            drawSkipCount += 1
+            guard shouldEmitMetalTrace(packet: packet, view: view, reason: reason, force: true) else { return }
+            AutomationLogger.shared.log(
+                "timeline_metal_frame_trace",
+                fields: metalTraceFields(
+                    packet: packet,
+                    view: view,
+                    status: "skipped",
+                    reason: reason,
+                    cpuEncodeMilliseconds: 0,
+                    staticGeometryRebuilt: false,
+                    bufferReallocDelta: 0
+                )
+            )
+            AutomationLogger.shared.log(
+                "timeline_metal_drawable_skip",
+                fields: metalTraceFields(
+                    packet: packet,
+                    view: view,
+                    status: "skipped",
+                    reason: reason,
+                    cpuEncodeMilliseconds: 0,
+                    staticGeometryRebuilt: false,
+                    bufferReallocDelta: 0
+                )
+            )
+        }
+
+        private func logMetalFrameTrace(
+            packet: TimelineRenderPacket,
+            view: MTKView,
+            cpuEncodeMilliseconds: TimeInterval,
+            staticGeometryRebuilt: Bool,
+            bufferReallocDelta: Int
+        ) {
+            guard TimelineRenderPerformanceTuning.usesTimelineRenderDiagnosticsLogging else { return }
+            guard shouldEmitMetalTrace(packet: packet, view: view, reason: "committed") else { return }
+            AutomationLogger.shared.log(
+                "timeline_metal_frame_trace",
+                fields: metalTraceFields(
+                    packet: packet,
+                    view: view,
+                    status: "committed",
+                    reason: "committed",
+                    cpuEncodeMilliseconds: cpuEncodeMilliseconds,
+                    staticGeometryRebuilt: staticGeometryRebuilt,
+                    bufferReallocDelta: bufferReallocDelta
+                )
+            )
+        }
+
+        private func logMetalPipelineTrace(pixelFormat: MTLPixelFormat, isAvailable: Bool) {
+            guard TimelineRenderPerformanceTuning.usesTimelineRenderDiagnosticsLogging else { return }
+            AutomationLogger.shared.log(
+                "timeline_metal_pipeline_rebuilt",
+                fields: [
+                    "trace_schema_version": .int(1),
+                    "screen": .string("editor"),
+                    "render_backend": .string(TimelineRenderBackend.metal.rawValue),
+                    "rebuild_reason": .string("pipeline_state_missing"),
+                    "pixel_format": .int(Int(pixelFormat.rawValue)),
+                    "pipeline_rebuild_count": .int(pipelineRebuildCount),
+                    "pipeline_state_available": .bool(isAvailable),
+                    "pipeline_state_reused": .bool(false),
+                    "status": .string(isAvailable ? "rebuilt" : "failed")
+                ]
+            )
+        }
+
+        private func shouldEmitMetalTrace(
+            packet: TimelineRenderPacket?,
+            view: MTKView?,
+            reason: String,
+            force: Bool = false
+        ) -> Bool {
+            let now = CACurrentMediaTime()
+            let signature = metalTraceSignature(packet: packet, view: view, reason: reason)
+            if force || signature != lastMetalFrameTraceSignature || now - lastMetalFrameTraceUptime >= 1 {
+                lastMetalFrameTraceSignature = signature
+                lastMetalFrameTraceUptime = now
+                return true
+            }
+            return false
+        }
+
+        private func metalTraceSignature(
+            packet: TimelineRenderPacket?,
+            view: MTKView?,
+            reason: String
+        ) -> String {
+            let frameBucket = (packet?.currentFrame ?? 0) / 30
+            let offsetBucket = Int((Double(packet?.layout.contentOffsetX ?? 0) * 10).rounded())
+            let boundsWidth = Int((view?.bounds.width ?? 0).rounded())
+            let boundsHeight = Int((view?.bounds.height ?? 0).rounded())
+            return [
+                reason,
+                "\(frameBucket)",
+                "\(offsetBucket)",
+                "\(packet?.metrics.visibleSegmentCount ?? 0)",
+                "\(boundsWidth)x\(boundsHeight)",
+                "\(staticGeometryRebuildCount)",
+                "\(bufferReallocCount)"
+            ].joined(separator: "|")
+        }
+
+        private func metalTraceFields(
+            packet: TimelineRenderPacket?,
+            view: MTKView?,
+            status: String,
+            reason: String,
+            cpuEncodeMilliseconds: TimeInterval,
+            staticGeometryRebuilt: Bool,
+            bufferReallocDelta: Int
+        ) -> [String: AutomationLogValue] {
+            let bounds = view?.bounds.size ?? .zero
+            let drawable = view?.drawableSize ?? .zero
+            let tailRect = packet?.playhead.rects.first { $0.role == .playheadTail }?.rect
+            let dashedSegmentCount = packet?.segments.filter(\.usesDashedStroke).count ?? 0
+            let selectedSegmentCount = packet?.segments.filter(\.isSelected).count ?? 0
+            let editingSegmentCount = packet?.segments.filter(\.isEditing).count ?? 0
+            let renderSignature = metalTraceSignature(packet: packet, view: view, reason: reason)
+            return [
+                "trace_schema_version": .int(1),
+                "screen": .string("editor"),
+                "screen_mode": .string("editor"),
+                "render_backend": .string(TimelineRenderBackend.metal.rawValue),
+                "render_signature": .string(renderSignature),
+                "status": .string(status),
+                "reason": .string(reason),
+                "skip_reason": .string(status == "skipped" ? reason : ""),
+                "drawable_skipped": .bool(status == "skipped"),
+                "command_buffer_committed": .bool(status == "committed"),
+                "draw_request_count": .int(drawRequestCount),
+                "drawable_request_count": .int(drawRequestCount),
+                "draw_skip_count": .int(drawSkipCount),
+                "drawable_skip_count": .int(drawSkipCount),
+                "command_buffer_commit_count": .int(commandBufferCommitCount),
+                "pipeline_rebuild_count": .int(pipelineRebuildCount),
+                "static_geometry_rebuild_count": .int(staticGeometryRebuildCount),
+                "static_geometry_rebuilt": .bool(staticGeometryRebuilt),
+                "buffer_realloc_count": .int(bufferReallocCount),
+                "buffer_realloc_delta": .int(bufferReallocDelta),
+                "static_vertex_count": .int(staticVertexCount),
+                "playhead_vertex_count": .int(reusablePlayheadVertices.count),
+                "dynamic_vertex_count": .int(reusablePlayheadVertices.count),
+                "cpu_encode_ms": .double(cpuEncodeMilliseconds),
+                "display_hz": .int(packet?.metrics.displayHz ?? view?.window?.screen.maximumFramesPerSecond ?? 0),
+                "playback_render_fps_cap": .int(TimelineRenderPerformanceTuning.playbackRenderFPSCap),
+                "fps_cap": .int(TimelineRenderPerformanceTuning.playbackRenderFPSCap),
+                "bounds_width": .double(Double(bounds.width)),
+                "bounds_height": .double(Double(bounds.height)),
+                "drawable_width": .double(Double(drawable.width)),
+                "drawable_height": .double(Double(drawable.height)),
+                "visible_segment_count": .int(packet?.metrics.visibleSegmentCount ?? 0),
+                "dashed_segment_count": .int(dashedSegmentCount),
+                "selected_segment_count": .int(selectedSegmentCount),
+                "editing_segment_count": .int(editingSegmentCount),
+                "current_frame": .int(packet?.currentFrame ?? 0),
+                "content_offset_x": .double(Double(packet?.layout.contentOffsetX ?? 0)),
+                "playhead_viewport_x": .double(Double(packet?.playhead.viewportX ?? 0)),
+                "playhead_visible": .bool(packet?.playhead.isVisible ?? false),
+                "playhead_tail_height": .double(Double(tailRect?.height ?? 0)),
+                "playhead_tail_min_y": .double(Double(tailRect?.minY ?? 0)),
+                "playhead_tail_max_y": .double(Double(tailRect?.maxY ?? 0))
+            ]
+        }
+
         private static func replaceVertices(
             for packet: TimelineRenderPacket,
             size: CGSize,
+            pixelScale: CGFloat = 1,
             in vertices: inout [TimelineMetalVertex]
         ) {
-            replaceStaticVertices(for: packet, size: size, in: &vertices)
-            appendPlayheadVertices(for: packet, size: size, to: &vertices)
+            replaceStaticVertices(for: packet, size: size, pixelScale: pixelScale, in: &vertices)
+            appendPlayheadVertices(for: packet, size: size, pixelScale: pixelScale, to: &vertices)
         }
 
         private static func replaceStaticVertices(
             for packet: TimelineRenderPacket,
             size: CGSize,
+            pixelScale: CGFloat,
             in vertices: inout [TimelineMetalVertex]
         ) {
             let width = max(1, Float(size.width))
@@ -356,6 +595,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                     color: primitive.fill.simd,
                     width: width,
                     height: height,
+                    pixelScale: pixelScale,
                     to: &vertices
                 )
             }
@@ -365,6 +605,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                     color: segment.fill.simd,
                     width: width,
                     height: height,
+                    pixelScale: pixelScale,
                     to: &vertices
                 )
                 if Self.drawsBaseSegmentStroke(usesDashedStroke: segment.usesDashedStroke) {
@@ -374,6 +615,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                         lineWidth: segment.lineWidth,
                         width: width,
                         height: height,
+                        pixelScale: pixelScale,
                         to: &vertices
                     )
                 }
@@ -384,6 +626,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                     color: primitive.fill.simd,
                     width: width,
                     height: height,
+                    pixelScale: pixelScale,
                     to: &vertices
                 )
             }
@@ -393,6 +636,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                     color: primitive.fill.simd,
                     width: width,
                     height: height,
+                    pixelScale: pixelScale,
                     to: &vertices
                 )
             }
@@ -401,15 +645,17 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         private static func replacePlayheadVertices(
             for packet: TimelineRenderPacket,
             size: CGSize,
+            pixelScale: CGFloat,
             in vertices: inout [TimelineMetalVertex]
         ) {
             vertices.removeAll(keepingCapacity: true)
-            appendPlayheadVertices(for: packet, size: size, to: &vertices)
+            appendPlayheadVertices(for: packet, size: size, pixelScale: pixelScale, to: &vertices)
         }
 
         private static func appendPlayheadVertices(
             for packet: TimelineRenderPacket,
             size: CGSize,
+            pixelScale: CGFloat,
             to vertices: inout [TimelineMetalVertex]
         ) {
             if packet.playhead.isVisible {
@@ -422,6 +668,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                         color: primitive.fill.simd,
                         width: width,
                         height: height,
+                        pixelScale: pixelScale,
                         to: &vertices
                     )
                 }
@@ -441,12 +688,15 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
             color: SIMD4<Float>,
             width: Float,
             height: Float,
+            pixelScale: CGFloat,
             to vertices: inout [TimelineMetalVertex]
         ) {
-            let minX = normalizedX(rect.minX, width: width)
-            let maxX = normalizedX(rect.maxX, width: width)
-            let minY = normalizedY(rect.minY, height: height)
-            let maxY = normalizedY(rect.maxY, height: height)
+            let alignedRect = pixelAlignedRect(rect, scale: pixelScale)
+            guard alignedRect.width > 0, alignedRect.height > 0 else { return }
+            let minX = normalizedX(alignedRect.minX, width: width)
+            let maxX = normalizedX(alignedRect.maxX, width: width)
+            let minY = normalizedY(alignedRect.minY, height: height)
+            let maxY = normalizedY(alignedRect.maxY, height: height)
             vertices.append(TimelineMetalVertex(position: SIMD2(minX, minY), color: color))
             vertices.append(TimelineMetalVertex(position: SIMD2(maxX, minY), color: color))
             vertices.append(TimelineMetalVertex(position: SIMD2(minX, maxY), color: color))
@@ -460,21 +710,23 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
             color: SIMD4<Float>,
             width: Float,
             height: Float,
+            pixelScale: CGFloat,
             to vertices: inout [TimelineMetalVertex]
         ) {
             guard points.count >= 3 else { return }
-            let first = normalizedPoint(points[0], width: width, height: height)
-            for index in 1..<(points.count - 1) {
+            let alignedPoints = points.map { pixelAlignedPoint($0, scale: pixelScale) }
+            let first = normalizedPoint(alignedPoints[0], width: width, height: height)
+            for index in 1..<(alignedPoints.count - 1) {
                 vertices.append(TimelineMetalVertex(position: first, color: color))
                 vertices.append(
                     TimelineMetalVertex(
-                        position: normalizedPoint(points[index], width: width, height: height),
+                        position: normalizedPoint(alignedPoints[index], width: width, height: height),
                         color: color
                     )
                 )
                 vertices.append(
                     TimelineMetalVertex(
-                        position: normalizedPoint(points[index + 1], width: width, height: height),
+                        position: normalizedPoint(alignedPoints[index + 1], width: width, height: height),
                         color: color
                     )
                 )
@@ -487,6 +739,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
             lineWidth: CGFloat,
             width: Float,
             height: Float,
+            pixelScale: CGFloat,
             to vertices: inout [TimelineMetalVertex]
         ) {
             let resolvedLineWidth = max(1, lineWidth)
@@ -495,6 +748,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                 color: color,
                 width: width,
                 height: height,
+                pixelScale: pixelScale,
                 to: &vertices
             )
             appendRectVertices(
@@ -502,6 +756,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                 color: color,
                 width: width,
                 height: height,
+                pixelScale: pixelScale,
                 to: &vertices
             )
             appendRectVertices(
@@ -509,6 +764,7 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                 color: color,
                 width: width,
                 height: height,
+                pixelScale: pixelScale,
                 to: &vertices
             )
             appendRectVertices(
@@ -516,12 +772,64 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                 color: color,
                 width: width,
                 height: height,
+                pixelScale: pixelScale,
                 to: &vertices
             )
         }
 
         static func drawsBaseSegmentStroke(usesDashedStroke: Bool) -> Bool {
             !usesDashedStroke
+        }
+
+        static func pixelScale(boundsSize: CGSize, drawableSize: CGSize) -> CGFloat {
+            guard boundsSize.width > 0, boundsSize.height > 0 else { return 1 }
+            let widthScale = drawableSize.width / boundsSize.width
+            let heightScale = drawableSize.height / boundsSize.height
+            let scale = max(widthScale, heightScale)
+            return scale.isFinite && scale > 0 ? scale : 1
+        }
+
+        static func pixelAlignedPoint(_ point: CGPoint, scale: CGFloat) -> CGPoint {
+            CGPoint(
+                x: pixelAlignedValue(point.x, scale: scale),
+                y: pixelAlignedValue(point.y, scale: scale)
+            )
+        }
+
+        static func pixelAlignedRect(_ rect: CGRect, scale: CGFloat) -> CGRect {
+            guard rect.width > 0, rect.height > 0 else { return .null }
+            let safeScale = scale.isFinite && scale > 0 ? scale : 1
+            let xRange = pixelAlignedRange(lower: rect.minX, upper: rect.maxX, scale: safeScale)
+            let yRange = pixelAlignedRange(lower: rect.minY, upper: rect.maxY, scale: safeScale)
+            return CGRect(
+                x: xRange.min,
+                y: yRange.min,
+                width: max(0, xRange.max - xRange.min),
+                height: max(0, yRange.max - yRange.min)
+            )
+        }
+
+        private static func pixelAlignedRange(
+            lower: CGFloat,
+            upper: CGFloat,
+            scale: CGFloat
+        ) -> (min: CGFloat, max: CGFloat) {
+            let length = upper - lower
+            guard length > 0 else { return (lower, lower) }
+            if length <= 3 {
+                let pixelLength = max(1, (length * scale).rounded())
+                let alignedLength = pixelLength / scale
+                let alignedCenter = pixelAlignedValue((lower + upper) / 2, scale: scale)
+                return (alignedCenter - alignedLength / 2, alignedCenter + alignedLength / 2)
+            }
+            return (
+                floor(lower * scale) / scale,
+                ceil(upper * scale) / scale
+            )
+        }
+
+        private static func pixelAlignedValue(_ value: CGFloat, scale: CGFloat) -> CGFloat {
+            (value * scale).rounded() / scale
         }
 
         private static func roundedBufferCapacity(for byteLength: Int) -> Int {
@@ -586,12 +894,14 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
 
         private struct StaticGeometrySignature: Equatable {
             let size: CGSize
+            let pixelScale: CGFloat
             let rectPrimitives: [TimelineRenderRectPrimitive]
             let polygonPrimitives: [TimelineRenderPolygonPrimitive]
             let segments: [TimelineRenderSegmentPrimitive]
 
-            init(packet: TimelineRenderPacket, size: CGSize) {
+            init(packet: TimelineRenderPacket, size: CGSize, pixelScale: CGFloat = 1) {
                 self.size = size
+                self.pixelScale = pixelScale
                 rectPrimitives = packet.rectPrimitives
                 polygonPrimitives = packet.polygonPrimitives
                 segments = packet.segments

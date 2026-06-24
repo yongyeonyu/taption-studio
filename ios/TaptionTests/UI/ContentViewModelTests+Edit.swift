@@ -179,6 +179,29 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == second.id)
     }
 
+    @Test func waveformScrubUpdatesSelectionDuringPreview() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "waveform-live-selection-scrub.mp4"
+        )
+        model.editorInterfaceSettings.enableMagnetSnapping = false
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+
+        model.scrubWaveform(toFrame: 75, finished: false)
+
+        #expect(model.videoState.currentFrame == 75)
+        #expect(model.selectedSubtitleID == second.id)
+    }
+
     @Test func playbackSyncSelectsSilentGapRow() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")

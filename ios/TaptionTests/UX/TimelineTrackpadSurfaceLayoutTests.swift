@@ -77,6 +77,22 @@ struct TimelineTrackpadSurfaceLayoutTests {
         )
     }
 
+    @Test func portraitKeyboardTrackpadHeightExtendsByKeyboardGap() {
+        #expect(
+            TimelineTrackpadSurfaceLayout.keyboardIntegratedTrackpadHeight(
+                trackpadHeight: 112,
+                bottomExtension: 36
+            ) == 148
+        )
+        #expect(
+            TimelineTrackpadSurfaceLayout.keyboardIntegratedTrackpadHeight(
+                trackpadHeight: 112,
+                bottomExtension: -8
+            ) == 112
+        )
+        #expect(TimelineTrackpadSurfaceLayout.portraitKeyboardPlaybackTransportExtraLift > 0)
+    }
+
     @Test func topPlaybackModeExtendsTrackpadBorderAndTransportLiftTogether() {
         #expect(
             TimelineTrackpadSurfaceLayout.bottomBorderExtension(

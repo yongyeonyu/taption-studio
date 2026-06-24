@@ -178,6 +178,8 @@ struct EditorCanvasView: View {
     @State var keyboardHideBeganWithActiveTextInput = false
     @State var keyboardWasVisibleDuringTextEditingSession = false
     @State var keyboardHideEventCount = 0
+    @State var keyboardHideRequestSequence = 0
+    @State var currentKeyboardHideRequestID = ""
     @State var keyboardHideSuppressedByEscapeUntil: TimeInterval = 0
     @State var editorInteractionDebugSummary = ""
     @State var preservedPendingTimelineFocusSegmentID: UUID?
@@ -903,6 +905,7 @@ struct EditorCanvasView: View {
             return
         }
         keyboardHideEventCount += 1
+        let keyboardHideRequestID = beginKeyboardHideRequestTraceID()
         let willHideBoundaryDragKeyboardPreservationActive =
             textInputNavigationController.isBoundaryDragKeyboardPreservationActive
         let keyboardWillHideContext: String
@@ -925,6 +928,7 @@ struct EditorCanvasView: View {
         let visibleTextInputAvailable =
             textInputNavigationController.activeTextViewIsWindowAttachedForDiagnostics
         let keyboardHideRequestContext = [
+            "keyboard_hide_request_id=\(keyboardHideRequestID)",
             "keyboard_will_hide_context=\(keyboardWillHideContext)",
             "editing_session_target_id=\(editingSessionTargetID?.uuidString ?? "")",
             "active_text_input_segment_id=\(textInputNavigationController.activeSegmentID?.uuidString ?? "")",
@@ -933,6 +937,27 @@ struct EditorCanvasView: View {
             "retention_text_field_first_responder=\(textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics ? 1 : 0)",
             "timeline_viewport_offset_x=\(Double(timelineViewportState.contentOffsetX))"
         ].joined(separator: "|")
+        logKeyboardHideRequestTrace(
+            phase: "will_hide_received",
+            source: "keyboard_notification",
+            requestID: keyboardHideRequestID,
+            fields: [
+                "keyboard_will_hide_context": .string(keyboardWillHideContext),
+                "keyboard_hide_request_context": .string(keyboardHideRequestContext),
+                "editing_session_target_id": .string(editingSessionTargetID?.uuidString ?? ""),
+                "active_text_input_segment_id": .string(
+                    textInputNavigationController.activeSegmentID?.uuidString ?? ""
+                ),
+                "visible_text_input_available": .bool(visibleTextInputAvailable),
+                "active_text_view_is_first_responder": .bool(
+                    textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics
+                ),
+                "keyboard_retention_text_field_is_first_responder": .bool(
+                    textInputNavigationController.keyboardRetentionTextFieldIsFirstResponderForDiagnostics
+                ),
+                "boundary_drag_keyboard_preservation_active": .bool(willHideBoundaryDragKeyboardPreservationActive)
+            ]
+        )
         logEditorInteractionTrace(
             action: "keyboard_hide",
             phase: "will_hide",
@@ -1102,9 +1127,26 @@ struct EditorCanvasView: View {
             keyboardHideBeganWithActiveTextInput = true
             keyboardWasVisibleDuringTextEditingSession = false
             textInputNavigationController.beginExplicitKeyboardHideRequest(
-                for: currentEditingSegmentID
+                for: currentEditingSegmentID,
+                requestID: keyboardHideRequestID
             )
             cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+            logKeyboardHideRequestTrace(
+                phase: "explicit_hide_queued",
+                source: "keyboard_notification",
+                requestID: keyboardHideRequestID,
+                fields: [
+                    "has_editing_session": .bool(hasEditingSession),
+                    "has_focused_text_input": .bool(hasFocusedTextInput),
+                    "has_focus_preservation_blocker": .bool(hasFocusPreservationBlocker),
+                    "has_pending_explicit_keyboard_hide": .bool(hasPendingExplicitKeyboardHide),
+                    "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisition),
+                    "boundary_drag_keyboard_preservation_active": .bool(
+                        isBoundaryDragKeyboardPreservationActive
+                    ),
+                    "keyboard_hide_decision_reason": .string("queue_explicit_hide")
+                ]
+            )
             logEditorInteractionTrace(
                 action: "keyboard_hide",
                 phase: "explicit_keyboard_hide_queued",
@@ -1150,11 +1192,32 @@ struct EditorCanvasView: View {
         }
         if shouldDismissEditing || focusedHideTreatedAsExplicit {
             textInputNavigationController.beginExplicitKeyboardHideRequest(
-                for: currentEditingSegmentID
+                for: currentEditingSegmentID,
+                requestID: keyboardHideRequestID
             )
             cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
             keyboardWasVisibleDuringTextEditingSession = false
         }
+        logKeyboardHideRequestTrace(
+            phase: shouldDismissEditing || focusedHideTreatedAsExplicit
+                ? "will_hide_decision_dismiss"
+                : "will_hide_decision_preserve",
+            source: "keyboard_notification",
+            requestID: keyboardHideRequestID,
+            fields: [
+                "should_dismiss_editing": .bool(shouldDismissEditing || focusedHideTreatedAsExplicit),
+                "focused_hide_treated_as_explicit": .bool(focusedHideTreatedAsExplicit),
+                "has_focus_preservation_blocker": .bool(hasFocusPreservationBlocker),
+                "preserves_keyboard_for_navigation_hide": .bool(preservesKeyboardForNavigationHide),
+                "has_pending_explicit_keyboard_hide": .bool(hasPendingExplicitKeyboardHide),
+                "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisition),
+                "boundary_drag_keyboard_preservation_active": .bool(
+                    isBoundaryDragKeyboardPreservationActive
+                ),
+                "keyboard_height_before_hide_decision": .double(Double(keyboardHeightBeforeDecision)),
+                "keyboard_height_after_hide_decision": .double(Double(keyboardHeight))
+            ]
+        )
         logEditorInteractionTrace(
             action: "keyboard_hide",
             phase: shouldDismissEditing || focusedHideTreatedAsExplicit
@@ -1229,6 +1292,28 @@ struct EditorCanvasView: View {
         guard !suppressKeyboardHideForEscapeIfNeeded() else {
             return
         }
+        let keyboardHideRequestID = ensureKeyboardHideRequestTraceID()
+        logKeyboardHideRequestTrace(
+            phase: "did_hide_received",
+            source: "keyboard_notification",
+            requestID: keyboardHideRequestID,
+            fields: [
+                "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
+                "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
+                "has_pending_explicit_keyboard_hide": .bool(
+                    textInputNavigationController.hasPendingExplicitKeyboardHide
+                ),
+                "keyboard_navigation_interaction_active": .bool(
+                    textInputNavigationController.isKeyboardNavigationInteractionActive
+                ),
+                "blocking_focus_acquisition_for_keyboard_hide": .bool(
+                    textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
+                ),
+                "boundary_drag_keyboard_preservation_active": .bool(
+                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                )
+            ]
+        )
         if textInputNavigationController.hasPendingExplicitKeyboardHide,
            editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil,
            !textInputNavigationController.isKeyboardNavigationInteractionActive {
@@ -1272,6 +1357,31 @@ struct EditorCanvasView: View {
                 flush: true
             )
             dismissActiveSubtitleEditor()
+            return
+        }
+        if textInputNavigationController.hasPendingExplicitKeyboardHide {
+            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
+            clearTimelineNavigationFocusForEditingExit(
+                reason: "explicit_keyboard_hide_did_hide_settled",
+                source: "keyboard_notification"
+            )
+            logEditorInteractionTrace(
+                action: "keyboard_hide",
+                phase: "did_hide_explicit_keyboard_hide_settled",
+                source: "keyboard_notification",
+                fields: [
+                    "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
+                    "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
+                    "has_pending_explicit_keyboard_hide": .bool(true),
+                    "keyboard_hide_prevented": .bool(false),
+                    "keyboard_dismiss_prevented": .bool(false),
+                    "keyboard_finalize_decision_reason": .string("explicit_hide_settled"),
+                    "has_editing_session": .bool(
+                        editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
+                    )
+                ],
+                flush: true
+            )
             return
         }
         if let segmentID = editingTimelineSubtitleID ?? preservedPendingTimelineFocusSegmentID,

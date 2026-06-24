@@ -204,10 +204,13 @@ extension ContentViewModel {
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         let targetFrame = snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
-        guard targetFrame != videoState.currentFrame || finished else { return }
+        guard targetFrame != videoState.currentFrame || finished else {
+            syncTimelineNavigationSelection(targetFrame: targetFrame)
+            return
+        }
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
-        selectedSubtitleID = nil
         previewTimelinePosition(toFrame: targetFrame)
+        syncTimelineNavigationSelection(targetFrame: targetFrame)
         let now = ProcessInfo.processInfo.systemUptime
         let interval = timelineIsExpanded
             ? TimelineScrubSeekPerformancePolicy.minimumPreviewInterval(
@@ -225,7 +228,8 @@ extension ContentViewModel {
         }
         seek(
             toFrame: targetFrame,
-            exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished)
+            exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished),
+            clearsSelection: false
         )
         if finished {
             logAutomation(

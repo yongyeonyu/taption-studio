@@ -96,6 +96,10 @@ struct SubtitleFrameTrackView: View {
             previewFrameRanges: gestureManager.activeBoundaryDragKey == nil ? nil : displayFrameRanges
         )
         let preservesKeyboardOnTouch = context.isTimelineTextEditingOrPreservingKeyboard
+        let suppressVisualEditingHighlight = context.isPlaying
+            || context.isTimelineScrubSessionActive
+            || context.playheadVisualState == .moving
+        let visualEditingSubtitleID = suppressVisualEditingHighlight ? nil : context.editingSubtitleID
 
         let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
         let segmentTopY = (trackHeight / 2) - (segmentBlockHeight / 2)
@@ -385,7 +389,7 @@ struct SubtitleFrameTrackView: View {
             let pinnedBoundaryControlIDs = gestureManager.pinnedSegmentIDs(
                 activeSubtitleID: context.activeSubtitleID,
                 selectedSubtitleID: context.selectedSubtitleID,
-                editingSubtitleID: context.editingSubtitleID,
+                editingSubtitleID: visualEditingSubtitleID,
                 subtitleSelectionMoveState: context.subtitleSelectionMoveState
             )
             .union(renderedBoundaryDragAdjustedSegmentIDsForDisplay)
@@ -844,7 +848,7 @@ struct SubtitleFrameTrackView: View {
                 renderBlocks: visibleRenderBlocks,
                 activeSubtitleID: context.activeSubtitleID,
                 selectedSubtitleID: context.selectedSubtitleID,
-                editingSubtitleID: context.editingSubtitleID,
+                editingSubtitleID: visualEditingSubtitleID,
                 restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID,
                 overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                 boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
@@ -888,7 +892,7 @@ struct SubtitleFrameTrackView: View {
                         renderBlocks: visibleRenderBlocks,
                         activeSubtitleID: context.activeSubtitleID,
                         selectedSubtitleID: context.selectedSubtitleID,
-                        editingSubtitleID: context.editingSubtitleID,
+                        editingSubtitleID: visualEditingSubtitleID,
                         restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID,
                         overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                         boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
@@ -1009,7 +1013,7 @@ struct SubtitleFrameTrackView: View {
                         segment: blockLayout.block.segment,
                         activeSubtitleID: context.activeSubtitleID,
                         selectedSubtitleID: context.selectedSubtitleID,
-                        editingSubtitleID: context.editingSubtitleID,
+                        editingSubtitleID: visualEditingSubtitleID,
                         restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID,
                         overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                         boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,

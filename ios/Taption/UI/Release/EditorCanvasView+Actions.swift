@@ -11,6 +11,9 @@ extension EditorCanvasView {
         var fields = editorInteractionTraceFields(source: source)
         fields["action"] = .string(action)
         fields["phase"] = .string(phase)
+        if action == "keyboard_hide", fields["keyboard_hide_request_id"] == nil {
+            fields["keyboard_hide_request_id"] = .string(currentKeyboardHideRequestID)
+        }
         fields.merge(additionalFields, uniquingKeysWith: { _, new in new })
         if ProcessInfo.processInfo.environment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] == "1" {
             let reason: String
@@ -34,6 +37,45 @@ extension EditorCanvasView {
         }
         InteractionDiagnosticsLogger.shared.log(
             "input_editor_trace",
+            fields: fields,
+            flush: flush
+        )
+    }
+
+    func beginKeyboardHideRequestTraceID() -> String {
+        keyboardHideRequestSequence += 1
+        let sessionPrefix = AutomationLogSession.launchSessionID.prefix(8)
+        let requestID = "keyboard-hide-\(keyboardHideEventCount)-\(keyboardHideRequestSequence)-\(sessionPrefix)"
+        currentKeyboardHideRequestID = requestID
+        return requestID
+    }
+
+    func ensureKeyboardHideRequestTraceID() -> String {
+        guard currentKeyboardHideRequestID.isEmpty else {
+            return currentKeyboardHideRequestID
+        }
+        let sessionPrefix = AutomationLogSession.launchSessionID.prefix(8)
+        let requestID = "keyboard-hide-\(keyboardHideEventCount)-unmatched-\(sessionPrefix)"
+        currentKeyboardHideRequestID = requestID
+        return requestID
+    }
+
+    func logKeyboardHideRequestTrace(
+        phase: String,
+        source: String,
+        requestID: String,
+        fields additionalFields: [String: AutomationLogValue] = [:],
+        flush: Bool = true
+    ) {
+        var fields = editorInteractionTraceFields(source: source)
+        fields["trace_schema_version"] = .int(1)
+        fields["input_kind"] = .string("keyboard_hide_request_trace")
+        fields["action"] = .string("keyboard_hide")
+        fields["phase"] = .string(phase)
+        fields["keyboard_hide_request_id"] = .string(requestID)
+        fields.merge(additionalFields, uniquingKeysWith: { _, new in new })
+        InteractionDiagnosticsLogger.shared.log(
+            "keyboard_hide_request_trace",
             fields: fields,
             flush: flush
         )

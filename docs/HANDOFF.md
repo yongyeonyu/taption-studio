@@ -14,9 +14,9 @@ session can restart safely without rediscovering the repo structure.
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.15 (65)`
-- latest release commit: `00882a31 Prepare build 65 boundary drag and keyboard recovery`
-- latest release tag: `v01.00.15`
+- current release checkpoint: `01.00.16 (66)`
+- latest release commit: `v01.00.16` tag target
+- latest release tag: `v01.00.16`
 - execution queue: `docs/ACTION_ITEMS.md`
 - agent harness: `docs/AGENT_HARNESS.md`
 - completed queue history: `docs/complete_action_item.md`
@@ -26,20 +26,20 @@ session can restart safely without rediscovering the repo structure.
 
 ## Latest Repository Note
 
-2026-06-24:
+2026-06-25:
 
-- `01.00.15 (65)` is the current boundary-crossing and keyboard-hide recovery
-  checkpoint on top of the subtitle boundary/input-overlay recovery line.
-- TestFlight build `65` succeeded with `BUILD-STATUS: VALID`,
+- `01.00.16 (66)` is the current Metal timeline stabilization, scrub-highlight
+  sync, keyboard-hide timeout, and portrait touch-widget polish checkpoint.
+- TestFlight build `66` succeeded with `BUILD-STATUS: VALID`,
   `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `94ddd2dd-519d-4c81-b926-895690a9c2e3`. The previous accepted TestFlight
-  build was `64`, delivery UUID `59f08c8a-8654-454c-a8df-8b6e38f8d2b2`.
+  `d2766875-0f10-4d27-b150-58c376b8a034`. The previous accepted TestFlight
+  build was `65`, delivery UUID `94ddd2dd-519d-4c81-b926-895690a9c2e3`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
-  `48` / `01.00.13`, but active release truth is now `01.00.15 (65)`;
-  previous accepted build is `01.00.15 (64)`.
-- Build `65` has 11-inch/13-inch focused simulator proof and TestFlight delivery
-  proof. Connected physical iPad install/launch proof was not refreshed for this
-  build.
+  `48` / `01.00.13`, but active release truth is now `01.00.16 (66)`;
+  previous accepted build is `01.00.15 (65)`.
+- Build `66` has focused simulator proof, generic iOS build proof, and
+  TestFlight delivery proof. Connected physical iPad install/launch proof was
+  not refreshed for this build.
 - Build/install/upload proof must not be reported as behavior proof. For any new
   edit-mode bug, inspect the newest `ios/Reports/Automation/*-input.jsonl` and
   attached artifact first.

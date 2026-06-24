@@ -30,10 +30,11 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         let originalFrame = edge == .start ? segmentRange.lowerBound : segmentRange.upperBound
         let inferredTotalFrames = FrameClockSync.maxUpperFrame(for: subtitles, fps: normalizedFPS)
         let resolvedTotalFrames = max(1, totalFrames, inferredTotalFrames, requestedFrame, originalFrame)
+        let snapPlayheadFrame = behavior == .singleEdgeMove ? nil : playheadFrame
         if let prioritizedPlayheadFrame = prioritizedPlayheadSnapFrame(
             requestedFrame: requestedFrame,
             originalFrame: originalFrame,
-            playheadFrame: playheadFrame,
+            playheadFrame: snapPlayheadFrame,
             fps: normalizedFPS,
             minimumFrame: 0,
             maximumFrame: resolvedTotalFrames,
@@ -53,7 +54,7 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
             fps: normalizedFPS,
             totalFrames: resolvedTotalFrames,
             excluding: segmentID,
-            playheadFrame: playheadFrame,
+            playheadFrame: snapPlayheadFrame,
             speechRanges: speechRanges
         )
         let result = SubtitleBoundarySnapping.snapResult(

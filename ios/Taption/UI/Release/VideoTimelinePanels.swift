@@ -300,19 +300,25 @@ struct SubtitleSegmentsPanelView: View {
         totalWidth: CGFloat,
         showsControlColumn: Bool = true
     ) -> some View {
-        let layout = TimelineTrackpadSurfaceLayout(
-            totalSize: CGSize(width: totalWidth, height: trackpadHeight),
-            stretchesSpecialArea: false
-        )
         let routesSpecialNavigationToTextEditing = shouldRouteSpecialPreviousNextToTextEditing
         let specialColumnBottomExtension = showsControlColumn
             ? context.portraitSpecialControlColumnBottomExtension
             : 0
-        let requestedSpecialColumnHeight = trackpadHeight + specialColumnBottomExtension
+        let extendedTrackpadHeight = context.keepsTouchWidgetVisibleDuringEditing
+            ? TimelineTrackpadSurfaceLayout.keyboardIntegratedTrackpadHeight(
+                trackpadHeight: trackpadHeight,
+                bottomExtension: specialColumnBottomExtension
+            )
+            : trackpadHeight
+        let layout = TimelineTrackpadSurfaceLayout(
+            totalSize: CGSize(width: totalWidth, height: extendedTrackpadHeight),
+            stretchesSpecialArea: false
+        )
+        let requestedSpecialColumnHeight = extendedTrackpadHeight
         let specialColumnHeight = routesSpecialNavigationToTextEditing
             ? max(requestedSpecialColumnHeight, TimelineTrackpadSurfaceLayout.compactControlColumnHeight)
             : requestedSpecialColumnHeight
-        let touchWidgetVisibleHeight = max(trackpadHeight, specialColumnHeight)
+        let touchWidgetVisibleHeight = max(extendedTrackpadHeight, specialColumnHeight)
         let specialColumnLayout = TimelineTrackpadSurfaceLayout(
             totalSize: CGSize(width: totalWidth, height: specialColumnHeight),
             stretchesSpecialArea: false
@@ -429,7 +435,7 @@ struct SubtitleSegmentsPanelView: View {
                 )
                 .frame(
                     width: speechPanelWidth,
-                    height: max(1, trackpadHeight - 2),
+                    height: max(1, extendedTrackpadHeight - 2),
                     alignment: .topLeading
                 )
                 .clipped()
@@ -438,7 +444,7 @@ struct SubtitleSegmentsPanelView: View {
             }
 
         }
-        .frame(width: mainTrackpadWidth, height: trackpadHeight)
+        .frame(width: mainTrackpadWidth, height: extendedTrackpadHeight)
 
         let trackpadZoomToolbar = segmentToolButtons(viewportWidth: totalWidth)
             .frame(width: specialColumnLayout.zoomToolbarFrame.width, alignment: .trailing)
@@ -508,6 +514,7 @@ struct SubtitleSegmentsPanelView: View {
             "touch_widget_area",
             "\(Int(totalWidth.rounded()))",
             "\(Int(trackpadHeight.rounded()))",
+            "\(Int(extendedTrackpadHeight.rounded()))",
             "\(Int(specialColumnHeight.rounded()))",
             showsControlColumnOnLeft ? "left" : "right",
             usesFloatingPortraitControlColumn ? "portrait_floating" : "inline",
@@ -581,7 +588,15 @@ struct SubtitleSegmentsPanelView: View {
             if !shouldHideLandscapeEditingBoundary {
                 Rectangle()
                     .strokeBorder(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
-                    .frame(width: totalWidth, height: trackpadHeight - 1)
+                    .frame(width: totalWidth, height: extendedTrackpadHeight - 1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if !shouldHideLandscapeEditingBoundary {
+                Rectangle()
+                    .fill(editorInterfaceSettings.palette.touchWidgetBorder)
+                    .frame(width: totalWidth, height: 1)
                     .allowsHitTesting(false)
             }
         }

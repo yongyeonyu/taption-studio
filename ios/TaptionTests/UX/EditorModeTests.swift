@@ -50,4 +50,16 @@ struct EditorModeTests {
         #expect(mode.editingTimelineSubtitleID == nextID)
         #expect(mode.activeEditingSession?.focusState == .transferring)
     }
+
+    @Test func updatingSelectedSubtitleIDPreservesEditingTargetForPlaybackSelection() {
+        let editingID = UUID()
+        let playbackSelectedID = UUID()
+
+        let mode = EditorMode.editingTimeline(segmentID: editingID, focusState: .focused)
+            .updatingSelectedSubtitleID(playbackSelectedID)
+
+        #expect(mode.selectedSubtitleID == playbackSelectedID)
+        #expect(mode.editingTimelineSubtitleID == editingID)
+        #expect(mode.activeEditingSession?.focusState == .focused)
+    }
 }

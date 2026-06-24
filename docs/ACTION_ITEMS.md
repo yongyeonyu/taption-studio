@@ -18,11 +18,11 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.15 (65)`
-- release tag: `v01.00.15`
-- latest release commit: `00882a31 Prepare build 65 boundary drag and keyboard recovery`
-- latest TestFlight result: build `65`, `VALID` / `INTERNAL_ONLY`, delivery UUID `94ddd2dd-519d-4c81-b926-895690a9c2e3`
-- latest connected iPad proof: prior install / launch succeeded on `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; build `65` physical install was not refreshed
+- current release checkpoint: `01.00.16 (66)`
+- release tag: `v01.00.16`
+- latest release commit: `v01.00.16` tag target
+- latest TestFlight result: build `66`, `VALID` / `INTERNAL_ONLY`, delivery UUID `d2766875-0f10-4d27-b150-58c376b8a034`
+- latest connected iPad proof: prior install / launch succeeded on `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; build `66` physical install was not refreshed
 - first public release scope: `iPad landscape + iPad portrait integrated edit mode`
 - next device roadmap: `iPhone support`
 
@@ -65,9 +65,9 @@
 
 - `release closeout residual`
   - 목적:
-    - 01.00.15 이후 남은 App Store / TestFlight / device proof 상태를 분리해 관리한다.
+    - 01.00.16 이후 남은 App Store / TestFlight / device proof 상태를 분리해 관리한다.
   - 현재 상태:
-    - local version/build truth, release note, and TestFlight upload proof are synchronized to 01.00.15 (52).
+    - local version/build truth, release note, and TestFlight upload proof are synchronized to 01.00.16 (66).
     - optional connected iPad behavior proof는 별도 증거로 분리한다.
     - App Store Connect의 심사 제출/메타데이터/monetization proof는 별도 owner gate다.
   - 남은 일:
@@ -148,6 +148,54 @@
     - `ios/Taption/Core/Audio/*`
     - `ios/Taption/UI/Release/SubtitleStylePanelView.swift`
     - `ios/Taption/UI/Release/ContentViewModel.swift`
+
+- `on-device Whisper / WhisperKit auto-caption roadmap`
+  - 목적:
+    - iPad/iPhone에서 비디오 오디오를 외부 서버로 보내지 않고 로컬 Whisper 계열 모델로 자동 자막을 생성할 수 있는지 검토한다.
+    - Apple Speech 기반 auto-caption과 별도로, WhisperKit / whisper.cpp 기반 고품질 로컬 STT 경로를 post-release 기능 후보로 관리한다.
+  - 현재 판단:
+    - Taption의 Swift/iOS 앱 구조에서는 `WhisperKit` / Argmax OSS Swift가 1순위 PoC 후보이고, `whisper.cpp`는 제어권이 더 큰 2순위 후보다.
+    - 모델을 외부에서 다운로드하는 방식은 통과 가능성이 있지만, App Review Guideline 2.5.2 관점에서 모델 파일이 실행 코드가 아닌 고정 ML resource임을 명확히 해야 한다.
+    - 심사 리스크를 낮추려면 Hugging Face latest 직접 다운로드보다 고정 버전 manifest, checksum 검증, 앱 컨테이너 저장, Apple-hosted Background Assets 또는 자체 고정 URL을 우선 검토한다.
+    - user audio/video/subtitle data를 third-party AI service로 전송하지 않는 local-only privacy contract를 App Privacy / Review Notes / in-app copy와 일치시켜야 한다.
+  - 남은 일:
+    1. WhisperKit, whisper.cpp, Apple SpeechAnalyzer/SFSpeechRecognizer local path를 정확도/속도/앱크기/심사 리스크 기준으로 비교
+    2. `DeviceResourceManager`와 `docs/COMPATIBLE_DEVICES.md` 기준으로 iPad/iPhone 모델별 recommended model size 정책 작성
+    3. `tiny` / `base` / `small` / `large-v3-v20240930_626MB` 실기기 로드 시간, 메모리, thermal, battery proof 수집
+    4. 외부 모델 배포 방식을 App Store 심사에 안전한 resource contract로 설계하고 checksum / rollback / partial-download repair 정책 추가
+    5. Review Notes 초안 작성: downloaded model is an on-device ML resource, not executable code; transcription is local-only
+    6. Apple Speech auto-caption beta와 Whisper local auto-caption의 premium gating, Help, Privacy copy 충돌 여부 검토
+  - owner focus:
+    - `ios/Taption/Core/Release/Speech/*`
+    - `ios/Taption/Core/Common/Privacy/PrivacyPermissionCopy.swift`
+    - `ios/Taption/Core/Common/Utilities/DeviceResourceManager.swift`
+    - `ios/Taption/Core/Common/Monetization/MonetizationState.swift`
+    - `ios/Taption/UI/Release/ContentViewModel+Import.swift`
+    - `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift`
+    - `docs/COMPATIBLE_DEVICES.md`
+    - `docs/VALIDATION.md`
+
+- `mobile cut-boundary snap for subtitle boundary drag`
+  - 목적:
+    - 여러 컷을 하나로 이어붙인 영상에서 자막 시작/끝 경계 드래그가 컷 경계에 정확히 스냅되도록 한다.
+    - iPhone/iPad에서는 데스크탑의 dense optical flow 기반 실시간 탐지 대신 가벼운 후보 인덱스 기반 스냅을 우선한다.
+  - 현재 판단:
+    - 1순위는 export/project/sidecar의 exact stitched cut boundary metadata를 읽어 `cut_exact` 스냅 후보로 재사용하는 것이다.
+    - sidecar가 없는 일반 영상은 import/open 직후 저해상도 비동기 pre-scan으로 `cut_detected` 후보만 만들고, 드래그 중에는 영상 분석 없이 기존 boundary snap 후보 조회만 수행한다.
+    - 현재 iOS 스냅 owner는 `SubtitleBoundarySnapCandidate` / `SubtitleBoundarySnapping` 경로이므로 새 기능은 컷 후보를 같은 후보 배열에 주입하는 방향으로 설계한다.
+  - 남은 일:
+    1. 데스크탑 roughcut `stitched_cut_boundaries` / render-plan sidecar 포맷을 iOS import 가능 payload로 정리
+    2. Taption project/subtitle import 경로에서 exact cut-boundary 후보 저장 구조 설계
+    3. `cut_exact` / `cut_detected` candidate kind, priority, threshold 정책 추가
+    4. sidecar 없는 영상용 low-resolution background pre-scan prototype 작성
+    5. boundary drag 중 decode/analysis가 발생하지 않는지 focused performance proof
+  - owner focus:
+    - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
+    - `ios/Taption/UX/Release/SubtitleBoundaryAdjustment+Common.swift`
+    - `ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
+    - `ios/Taption/Core/Files/*`
+    - `/Users/u_mo_c/Downloads/ai_subtitle_studio/core/roughcut/edl_generator.py`
+    - `/Users/u_mo_c/Downloads/ai_subtitle_studio/core/roughcut/renderer_skeleton.py`
 
 ## 우선순위 기준
 

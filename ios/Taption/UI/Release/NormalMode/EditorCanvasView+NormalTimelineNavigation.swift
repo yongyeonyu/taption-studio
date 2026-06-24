@@ -92,7 +92,8 @@ extension EditorCanvasView {
         timelineNavigationFocusFrame = frame
         subtitleEditorScrollFollowSource = .globalCanvas
         // CORE UX: global canvas drag and touch-widget drag must stay on the same navigation path.
-        // During drag, preview is immediate; selection sync is committed on release.
+        // During drag, preview and segment highlight both stay live; text focus transfer
+        // remains deferred until release by suppressTimelineInlineTextFocusDuringUserNavigation.
         timelineSelectionFocusToken = nil
         onScrubTimelineNavigationToFrame(
             frame,
@@ -100,7 +101,7 @@ extension EditorCanvasView {
             !timelineZoomState.isFitToView,
             false,
             false,
-            false
+            true
         )
         if finished {
             isGlobalCanvasScrubSessionActive = false

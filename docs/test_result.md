@@ -5,20 +5,53 @@
 
 ## Current Verification Snapshot
 
-- date: `2026-06-24`
+- date: `2026-06-25`
 - branch: `main`
-- scope: build 65 baseline plus post-build Metal default switch
-- release baseline: `v01.00.15`
-- latest accepted TestFlight baseline: build `65`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `94ddd2dd-519d-4c81-b926-895690a9c2e3`
+- scope: build 66 release closeout, Metal timeline stabilization, scrub
+  highlight sync, keyboard-hide timeout proof, and portrait touch-widget polish
+- release baseline: `v01.00.16`
+- latest accepted TestFlight baseline: build `66`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `d2766875-0f10-4d27-b150-58c376b8a034`
+
+## Release Proof For `01.00.16 (66)`
+
+- Version validation passed:
+  `cd ios && Scripts/validate_version.sh`
+  output: `Version OK: 01.00.16`.
+- `git diff --check` passed.
+- Focused simulator tests passed on `iPad Air 11-inch (M4)`:
+  `TaptionTests/versionMatchesCurrentReleaseCheckpoint`,
+  `ContentViewModelTests/waveformScrubUpdatesSelectionDuringPreview`,
+  `ContentViewModelTests/timelineScrubCanDeferSelectionUntilCommit`,
+  `EditorTextInputNavigationControllerTests/explicitKeyboardHideIntentExpiresWithoutDidHideNotification`,
+  `EditorTextInputNavigationControllerTests/explicitKeyboardHideIntentPreservesFocusTransitionStateUntilDidHideSettles`,
+  `TimelineTrackpadSurfaceLayoutTests/portraitKeyboardTrackpadHeightExtendsByKeyboardGap`,
+  and `TimelineRenderPacketTests`.
+- Generic iOS build passed:
+  `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+- TestFlight archive/export/upload passed:
+  - archive: `ios/Reports/Archives/Taption-01.00.16-66.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.16-66/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.16-66.log`
+  - App Store Connect result: build `66`, `VALID` / `INTERNAL_ONLY`,
+    delivery UUID `d2766875-0f10-4d27-b150-58c376b8a034`
+- Connected iPad logs used for the final scrub-highlight diagnosis:
+  `ios/Reports/Automation/20260625-022501-latest-ipad-scrub-highlight-input.jsonl`
+  and
+  `ios/Reports/Automation/20260625-022501-latest-ipad-scrub-highlight-latest.jsonl`.
+  The log showed global-canvas `changed` events already updated
+  selected/active IDs while stale edit-target state could still remain, so the
+  patch keeps live selection sync and suppresses stale editing-highlight visuals
+  during scrub sessions.
 
 ## Post Build 65 Metal Default Switch Proof For 2026-06-24
 
 - Default timeline backend changed from `swiftui` to `metal`.
 - SwiftUI fallback remains available with
   `AISS_TIMELINE_RENDER_BACKEND=swiftui`.
-- UIKit input overlay, Metal boundary chrome, on-demand chrome overlays, and
-  render-only drag preview remain disabled by default.
+- UIKit input overlay and Metal boundary chrome are now enabled by default;
+  on-demand chrome overlays and render-only drag preview remain disabled by
+  default.
 - Focused unit proof passed on `iPad Air 11-inch (M4)` for default Metal
   backend, 120 fps Metal cap, persisted launch overrides, render-only drag
   default, Metal boundary chrome fallback, and playback monitor backend fields.
@@ -37,6 +70,34 @@
   Metal UI smoke, 11-inch SwiftUI rollback diagnostic, and generic iOS build
   all passed. Connected physical iPad remained `unavailable`, so real-device
   Metal proof is still a separate gate.
+- P0 trace foundation follow-up applied additive events for Metal frame/drawable
+  skip/pipeline rebuild, packet invalidation, render cadence, passive UI state,
+  interaction state, keyboard hide request, focus lifecycle, and text-view
+  lifecycle correlation. UI/UX behavior was intentionally unchanged. Validation
+  passed: `git diff --check`, generic iOS build, and 11-inch focused unit tests
+  for `EditorTextInputNavigationControllerTests`,
+  `TimelineRenderPerformanceTuningTests`, and `TimelineRenderPacketTests`.
+  Latest iCloud log path checked:
+  `/Users/u_mo_c/Library/Mobile Documents/iCloud~com~taption~app/Documents/TaptionLogs/TaptionLogs-20260624-144635.txt`;
+  it is pre-patch evidence, so a fresh real-device/simulator run is still
+  required before using the new trace events for root-cause conclusions.
+- Fresh 23:02 iPad UI/interaction cause-check log was collected from connected
+  iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`:
+  `ios/Reports/Automation/20260624-230616-ipad-real-2302-ui-cause-check-latest.jsonl`
+  and
+  `ios/Reports/Automation/20260624-230616-ipad-real-2302-ui-cause-check-input.jsonl`.
+  Freshness check passed for session
+  `354AD1BB-6774-4538-815F-A1CFE50F1E56`, backend counts `metal: 115`,
+  CPU p50 `51.4%`, CPU p95 `101.1%`, frame-drop count `0`.
+  The installed iPad app does not yet include the new trace foundation
+  (`timeline_metal_frame_trace`, `timeline_ui_state_trace`,
+  `keyboard_hide_request_trace` counts are 0), so the next proof must install
+  the current local build. Existing logs still identify the interaction owner:
+  `timeline_input_overlay_sample=101`, boundary overlay started/cancelled
+  repeatedly, and app-side boundary drag started 10 times with 10
+  `subtitle_boundary_drag_session_cancelled` results. This supports an overlay
+  boundary touch-cancellation / preview-churn root-cause plan rather than a
+  completed visual fix.
 - P1 playback render-cost patch passed:
   `TimelineRenderPacketSegmentPrimitiveCache` reuses subtitle segment primitives
   across playhead-only playback ticks and invalidates on segment state/style or
@@ -57,15 +118,48 @@
   repeated diamond handle drag, and repeated whole-segment move:
   `/tmp/taption-p2-interaction-11.xcresult` passed in `190.589s`;
   `/tmp/taption-p2-interaction-13.xcresult` passed in `186.787s`.
-- P3 real-device check is still open. Latest iCloud log found at
-  `/Users/u_mo_c/Library/Mobile Documents/iCloud~com~taption~app/Documents/TaptionLogs/TaptionLogs-20260624-144635.txt`
-  modified `2026-06-24 14:46:35 +0900`, but the app launch reports
-  `timeline_render_backend=swiftui` and playback samples report
-  `render_backend=swiftui`. Connected iPad
-  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` and iPhone
-  `C44AF739-127D-572D-AD83-417C7E879045` both reported `unavailable`, so
-  latest dirty Metal build install/launch/log proof could not be collected.
-  P4 input/chrome promotion remains gated.
+- P3 real-device Metal log collection passed after the iPad became available.
+  User-reproduced pre-fix local iPad log:
+  `ios/Reports/Automation/20260624-212506-ipad-real-chrome-blur-latest.jsonl`
+  with input log
+  `ios/Reports/Automation/20260624-212506-ipad-real-chrome-blur-input.jsonl`;
+  freshness check passed, session `AC623CD3-6258-442A-AF06-0FF130BC043C`,
+  backend counts `metal: 19`, input session count `907`, frame-drop count `0`.
+- Metal chrome pixel-align patch passed focused proof on `2026-06-24`:
+  `TaptionTests/TimelineRenderPacketTests` in
+  `/tmp/taption-metal-pixel-align.xcresult`, 11-inch UI smoke in
+  `/tmp/taption-metal-pixel-align-ui-11.xcresult`, and 13-inch UI smoke in
+  `/tmp/taption-metal-pixel-align-ui-13.xcresult`. The UI smoke covered
+  zoomed playhead tail, subtitle chrome, diamond chrome, and repeated segment
+  move.
+- Post-fix iPad install/launch passed and fresh local Metal log was collected:
+  `ios/Reports/Automation/20260624-213721-ipad-real-chrome-pixel-align-postfix-latest.jsonl`
+  with input log
+  `ios/Reports/Automation/20260624-213721-ipad-real-chrome-pixel-align-postfix-input.jsonl`;
+  freshness check passed, session `3AABA681-C6EA-4696-BED9-DD688D9D9DED`,
+  backend counts `metal: 1`. Same-device interactive visual confirmation for
+  the reported blur remains the final proof gate.
+- User-reproduced `21:38` iPad symptoms were analyzed from local automation
+  logs:
+  `ios/Reports/Automation/20260624-214441-ipad-real-2138-stale-chrome-keyboard-slow-latest.jsonl`
+  and
+  `ios/Reports/Automation/20260624-214441-ipad-real-2138-stale-chrome-keyboard-slow-input.jsonl`.
+  Root cause was not the Metal body renderer alone: boundary/diamond/arrow
+  chrome and input hit targets were still using the SwiftUI fallback path,
+  producing `4,192` `input_subtitle_boundary_handle` reset events while
+  playback CPU p95 stayed near one full core. Keyboard hide also queued an
+  explicit hide, then cleared the pending hide before didHide settled and fell
+  back to `policy_preserve`.
+- Root-cause patch proof passed focused unit tests on `iPad Air 11-inch (M4)`
+  for `TimelineRenderPerformanceTuningTests`,
+  `EditorTextInputNavigationControllerTests`, `TimelineRenderPacketTests`, and
+  `SubtitleFrameTrackBlockCacheTests`. Focused UI smoke passed on both
+  `iPad Air 11-inch (M4)` and `iPad Air 13-inch (M4)` for repeated boundary
+  drag, repeated whole-segment move, and edit-mode keyboard hide.
+- Post-patch connected iPad install succeeded, but launch/runtime proof is
+  still blocked because the physical iPad was locked. Latest locked-device log
+  snapshot:
+  `ios/Reports/Automation/20260624-221256-ipad-real-postfix-device-locked-log-snapshot-latest.jsonl`.
 
 ## Post Build 65 Metal Render-Only Candidate Proof For 2026-06-24
 
@@ -2073,8 +2167,8 @@
 
 ## Historical Pointers
 
-- Detailed `01.00.15` release note: `docs/releases/RELEASE_v01.00.15.md`
-- Previous `01.00.14` TestFlight upload proof remains in
-  `docs/releases/RELEASE_v01.00.14.md` and prior git history.
+- Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`
+- Previous `01.00.15` TestFlight upload proof remains in
+  `docs/releases/RELEASE_v01.00.15.md` and prior git history.
 - Previous edit-mode stabilization reference: `01.00.13 (48)`, archived in
   `docs/releases/RELEASE_v01.00.13.md` and git history.

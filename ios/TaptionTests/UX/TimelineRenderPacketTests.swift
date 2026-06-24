@@ -1513,6 +1513,35 @@ struct TimelineRenderPacketTests {
         #expect(size.height == 8_192)
     }
 
+    @Test func metalSurfacePixelAlignsThinChromeRectsWithoutSubpixelBlur() {
+        let verticalLine = TimelineMetalSurfaceView.Coordinator.pixelAlignedRect(
+            CGRect(x: 10.2, y: 5.1, width: 1, height: 20.2),
+            scale: 2
+        )
+        let horizontalStroke = TimelineMetalSurfaceView.Coordinator.pixelAlignedRect(
+            CGRect(x: 10.2, y: 4.15, width: 80.4, height: 2.3),
+            scale: 2
+        )
+
+        #expect(verticalLine == CGRect(x: 10, y: 5, width: 1, height: 20.5))
+        #expect(horizontalStroke == CGRect(x: 10, y: 4.25, width: 81, height: 2.5))
+    }
+
+    @Test func metalSurfacePixelScaleUsesDrawableToBoundsRatio() {
+        #expect(
+            TimelineMetalSurfaceView.Coordinator.pixelScale(
+                boundsSize: CGSize(width: 200, height: 48),
+                drawableSize: CGSize(width: 400, height: 96)
+            ) == 2
+        )
+        #expect(
+            TimelineMetalSurfaceView.Coordinator.pixelScale(
+                boundsSize: .zero,
+                drawableSize: CGSize(width: 400, height: 96)
+            ) == 1
+        )
+    }
+
     @Test func metalSurfaceDrawSchedulingDoesNotDelayRenderableFrames() {
         #expect(TimelineMetalSurfaceView.Coordinator.drawScheduleDelay(isRenderable: true, retryCount: 0) == 0)
         #expect(TimelineMetalSurfaceView.Coordinator.drawScheduleDelay(isRenderable: true, retryCount: 2) == 0)

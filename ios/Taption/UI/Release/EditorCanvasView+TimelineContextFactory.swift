@@ -79,6 +79,7 @@ extension EditorCanvasView {
             subtitleSelectionActionState: pendingSubtitleSelectionAction,
             subtitleSelectionMoveState: activeSubtitleSelectionMove,
             playheadVisualState: currentPlayheadVisualState,
+            isTimelineScrubSessionActive: isGlobalCanvasScrubSessionActive || isTrackpadPlayheadScrubSessionActive,
             showsPlayheadLine: !isPlayheadSliceDragActive,
             trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
             voiceScriptState: voiceScriptState,

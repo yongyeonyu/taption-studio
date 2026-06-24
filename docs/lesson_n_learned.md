@@ -13,6 +13,23 @@
 
 ## Lessons
 
+### 2026-06-24
+- Metal timeline chrome은 SwiftUI `strokeBorder`와 같은 픽셀 정렬을 자동으로 해주지 않는다.
+  - 이유: `TimelineRenderRectPrimitive`를 Metal triangle로 바로 변환하면 fractional point 좌표가 Retina pixel grid 중간에 걸리고, 자막 경계선, 이동/merge preview stroke, playhead tail이 흐릿하게 rasterize된다. 시뮬레이터 smoke가 통과해도 실기기 스크린샷에서는 경계가 번지거나 빨간 이동 경계가 어긋나 보일 수 있다.
+  - 원칙: Metal renderer로 넘기는 rect/polygon primitive는 vertex 생성 직전에 device drawable scale 기준으로 pixel-align한다. 얇은 line/stroke는 두께를 보존한 채 중심을 pixel grid에 맞추고, 넓은 fill rect는 edge를 grid에 맞춘다. Metal 기본값 전환 이후 chrome 회귀 closeout은 실기기 스크린샷/로컬 로그까지 분리해 확인한다.
+- Metal backend만 켠 상태를 timeline 전체 Metal화로 착각하지 않는다.
+  - 이유: 실기기 로그에서 `timeline_render_backend=metal`이어도 boundary/diamond/arrow chrome과 input hit target이 SwiftUI fallback에 남으면 `input_subtitle_boundary_handle` reset이 수천 번 발생하고, 빨간 점선/경계 preview가 한 틱 늦게 남거나 흐릿하게 보일 수 있다.
+  - 원칙: Metal 성능/시각 회귀를 닫을 때는 backend 값뿐 아니라 UIKit input overlay, Metal boundary chrome, SwiftUI overlay node estimate, handle reset count를 함께 확인한다. 기본 Metal 전환 이후에는 body renderer와 input/chrome path를 분리해 말하지 않는다.
+- trace foundation은 계획서의 event contract 이름과 실제 emitted event 이름을 먼저 맞춘다.
+  - 이유: `timeline_metal_pipeline_trace`처럼 임의 이름으로 추가하면 빌드는 통과해도 parser, UI test, 다음 agent 실행 계획이 `timeline_metal_pipeline_rebuilt`를 찾지 못해 같은 계측을 다시 구현하게 된다.
+  - 원칙: 새 trace를 추가할 때는 `implementation_plan.md`와 `optimize.md`의 required event name/field를 먼저 대조하고, high-frequency owner(Metal draw loop, packet rebuild, keyboard lifecycle)는 diagnostics flag와 sampling/coalescing을 유지한다.
+- 자막 drag preview cache는 preview mode 진입/해제를 key에 포함해야 한다.
+  - 이유: frame range preview가 비워진 직후 nil-preview base collection을 재사용하면 이전 빨간 이동 경계/점선이 다음 frame까지 남아 사용자에게 "안 없어지는" 것처럼 보인다.
+  - 원칙: preview frame range 전체 값을 cache key에 넣어 매 drag tick마다 rebuild하지 말고, `has preview` 상태만 key에 포함해 preview enter/exit에서만 base collection을 재생성한다.
+- 명시적 keyboard hide intent는 keyboardDidHide settle까지 보존한다.
+  - 이유: explicit hide 직후 focus context가 `.none`으로 바뀌었다고 navigation controller를 먼저 clear하면 pending explicit hide가 사라지고, didHide 단계에서 `policy_preserve`가 다시 선택되어 키보드가 한 번에 닫히지 않거나 다시 올라온다.
+  - 원칙: `hasPendingExplicitKeyboardHide`는 focus transition preservation 조건에 포함하고, didHide finalize에서 별도 `explicit_hide_settled` 경로로 focus reacquisition을 취소한 뒤 닫는다.
+
 ### 2026-06-22
 - 덮치기 / merge / delete action은 팝업 표시보다 commit 이후 edit-session 보존이 더 중요하다.
   - 이유: popup rect를 키보드 위로 올려도 action path가 `.normal` teardown을 타면 키보드가 사라졌다 다시 올라오고, 자막 에디터 커서가 선택된 세그먼트에서 이탈한다.

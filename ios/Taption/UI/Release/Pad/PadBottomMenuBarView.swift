@@ -38,6 +38,7 @@ struct PadBottomMenuBarView: View {
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
     let locksPlaybackTransportToKeyboardEdge: Bool
+    let keyboardLockedTransportExtraLift: CGFloat
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
     let onExit: () -> Void
@@ -75,7 +76,10 @@ struct PadBottomMenuBarView: View {
                 ? landscapeKeyboardEditingTransportScale
                 : 1
             let transportOffsetY = locksPlaybackTransportToKeyboardEdge
-                ? (transportButtonSize * transportScale) - menuBottomPadding - 2
+                ? (transportButtonSize * transportScale)
+                    - menuBottomPadding
+                    - 2
+                    - keyboardLockedTransportExtraLift
                 : -transportLift
             let chromeStyle = editorInterfaceSettings.palette
 

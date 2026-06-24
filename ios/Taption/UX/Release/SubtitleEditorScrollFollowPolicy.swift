@@ -119,6 +119,13 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         }
     }
 
+    nonisolated static func shouldPreserveEditingTargetDuringLiveTimelineNavigation(
+        source: SubtitleEditorScrollFollowSource,
+        isInlineFocusSuppressedDuringNavigation: Bool
+    ) -> Bool {
+        source == .globalCanvas && isInlineFocusSuppressedDuringNavigation
+    }
+
     nonisolated static func keepVisibleTargetOffset(
         rowMinY: CGFloat,
         rowMaxY: CGFloat,

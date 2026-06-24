@@ -1,62 +1,52 @@
-# Taption Metal Optimization Goal
+# Taption Performance-Only Optimization Goal
 
-이 문서는 Metal 성능 개선 목표와 측정 기준만 담는다. 완료된 패치 설명과
-과거 proof 목록은 여기에 남기지 않는다.
+이 문서는 남은 Metal/timeline 최적화의 측정 기준과 실행 matrix만 담는다.
+UI/UX 수정, 과거 proof, 완료된 패치 설명은 여기에 남기지 않는다.
 
 ## Objective
 
-Metal 기본 backend에서 Taption iPad timeline을 더 가볍고 즉각적으로 만든다.
+Metal 기본 backend에서 Taption iPad timeline의 CPU, frame-drop, packet rebuild,
+drawable commit, allocation 비용을 낮춘다.
 
 최종 상태:
 
-- 재생 중 timeline 움직임이 부드럽다.
-- 자막 경계/다이아몬드/세그먼트 이동이 첫 터치부터 바로 반응한다.
-- playhead tail, subtitle chrome, waveform, ruler가 깨지지 않는다.
-- keyboard hide, save/ad/project/import/export/VAD/autosave 동작은 변하지
-  않는다.
+- 같은 workload에서 CPU p95가 이전 Metal baseline보다 낮다.
+- frame drop count와 p95가 baseline보다 나빠지지 않는다.
+- static geometry rebuild와 packet generation 빈도가 줄어든다.
+- Metal drawable/command buffer churn이 줄어든다.
+- memory pressure와 transient allocation이 줄어든다.
 - SwiftUI rollback은 유지된다.
 
 ## Non-Negotiables
 
 - 기본 backend: `metal`
 - rollback backend: `AISS_TIMELINE_RENDER_BACKEND=swiftui`
-- 기본 off:
+- 기본 release-handle fallback:
   - `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=0`
   - `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=0`
+  - 이유: 23:31 iPad 실기 로그에서 UIKit input overlay 경로가
+    `ui_touch_cancelled`를 반복해 boundary length/diamond/whole-segment move를
+    짧게 끊는 회귀가 확인되어, Metal backend는 유지하되 handle owner는
+    `01.00.16` release path로 유지한다.
+- 기본 off:
   - `AISS_TIMELINE_ON_DEMAND_HANDLES=0`
   - `AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS=0`
   - `AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW=0`
 - public UI text 변경 금지.
+- layout/chrome/gesture/keyboard behavior 변경 금지.
 - TestFlight upload, commit, push는 별도 사용자 요청 전까지 금지.
 
-## Performance Targets
+## No-Regression Gates
 
-### Simulator Targets
+다음 항목은 수정 대상이 아니라 성능 패치 후 회귀 여부만 확인하는 gate다.
 
-11-inch and 13-inch iPad simulator:
+- playhead tail, subtitle chrome, waveform, ruler visibility
+- boundary drag, diamond drag, whole-segment move semantics
+- keyboard hide completion
+- save/ad/project/import/export/VAD/autosave behavior
+- SwiftUI rollback launch
 
-- default backend diagnostic reports `metal`.
-- 60-second playback metric completes.
-- playhead remains center locked.
-- playhead tail has positive height and is visible.
-- subtitle chrome and diamond chrome remain visible through SwiftUI fallback.
-- frame-drop p95 must not regress against the latest recorded Metal baseline.
-- no new UI smoke failure in boundary/diamond/segment move surfaces.
-
-### Real iPad Targets
-
-Connected iPad:
-
-- latest installed app launches with backend `metal`.
-- app/input log session ids match.
-- `display_hz=120` when hardware reports 120Hz.
-- playback frame-drop p95 is at or below one 120Hz frame budget where measured.
-- CPU p95 is lower than SwiftUI on the same workload, or the no-regression
-  exception is explicitly recorded.
-- boundary drag and diamond drag do not pause when crossing neighboring segment
-  boundaries.
-- keyboard hide completes in edit mode.
-- Apple Pencil or direct touch starts boundary preview without visible delay.
+이 gate 중 하나라도 깨지면 성능 패치를 되돌리거나 별도 UI/UX bug로 분리한다.
 
 ## Metrics To Capture
 
@@ -67,117 +57,293 @@ Playback:
 - `playback_sample_count`
 - `frame_drop_p95_ms`
 - `frame_drop_count`
+- `cpu_p50_percent`
 - `cpu_p95_percent`
 - `process_rss_p95`
-- `playhead_viewport_x`
-- `playhead_tail_height`
-
-Interaction:
-
-- `touch_began_to_preview_ms`
-- `touch_began_to_commit_ms`
-- `drag_changed_delta_ms`
-- `interaction_event_delta_ms`
-- routed target type
-- boundary/diamond/segment target frame before and after drag
 
 Render:
 
-- visible segment count
 - packet count per second
 - static geometry rebuild count
+- visible segment count
 - SwiftUI overlay node estimate
 - Metal drawable skip count
-- command-buffer or allocation churn if Instruments is used
+- command buffer commits per second
+- Metal buffer realloc count
+- `timeline_metal_frame_trace` count
+- `timeline_metal_drawable_skip` count
+- `timeline_metal_pipeline_rebuilt` count
+- average `cpu_encode_ms`
+- `drawable_skipped / draw_requested` ratio
+- `primitive_cache_hit / primitive_cache_miss` ratio
+
+Interaction workload:
+
+- touch began to preview metric
+- drag changed delta metric
+- input event count per second
+- `input_subtitle_boundary_handle reset count`
+- `timeline_interaction_state_trace` count
+- reset count per drag sequence
+- preview begin to first render packet delta
+
+Memory:
+
+- transient allocation count if available
+- process RSS p95
+- memory pressure stage distribution
+
+Keyboard root-cause:
+
+- `keyboard_hide_request_trace` count
+- one unique `keyboard_hide_request_id` per explicit hide
+- `will_hide -> did_hide` duration
+- focus reacquisition count after explicit hide
+- text view unregister count during hide
+- `policy_preserve` count after explicit hide
+- orphan keyboard frame count after explicit hide
+
+## Trace Event Contract
+
+Required additive events:
+
+- `timeline_metal_frame_trace`
+- `timeline_metal_drawable_skip`
+- `timeline_metal_pipeline_rebuilt`
+- `timeline_packet_invalidation_trace`
+- `timeline_render_cadence_trace`
+- `timeline_ui_state_trace`
+- `timeline_interaction_state_trace`
+- `keyboard_hide_request_trace`
+- `keyboard_focus_lifecycle_trace`
+- `keyboard_text_view_lifecycle_trace`
+- existing `input_trackpad_control_layout`
+- existing `input_subtitle_boundary_handle`
+
+Required shared ids:
+
+- `automation_session_id` for app/input log correlation
+- `playback_session_id` for playback samples and Metal frame traces
+- `drag_sequence_id` for boundary/diamond/segment drag traces
+- `keyboard_hide_request_id` for keyboard hide lifecycle traces
+
+Required schema rule:
+
+- New fields are optional/additive only.
+- Existing event names used by UI tests remain available.
+- High-frequency traces must support sampling or coalescing.
+- Coalescing must record `coalesced_count` and `coalescing_reason`.
+- Existing UI tracking events must be correlated, not replaced.
 
 ## Work Queue
 
-### 1. Real iPad Metal Proof
+### Active Blocker. 2026-06-24 23:02 iPad Overlay Cancel And Chrome Blur
 
-Purpose: prove simulator results on actual hardware.
+This blocker must be resolved before P1/P2 optimization claims are accepted.
+
+Evidence:
+
+- Real-device logs:
+  `ios/Reports/Automation/20260624-230616-ipad-real-2302-ui-cause-check-latest.jsonl`
+  and
+  `ios/Reports/Automation/20260624-230616-ipad-real-2302-ui-cause-check-input.jsonl`.
+- Installed app session: `354AD1BB-6774-4538-815F-A1CFE50F1E56`,
+  backend `metal`, build `65`.
+- The installed app does not include the new trace foundation yet; required
+  events such as `timeline_metal_frame_trace`, `timeline_ui_state_trace`, and
+  `keyboard_hide_request_trace` are absent.
+- Existing evidence still shows interaction churn:
+  `timeline_input_overlay_sample=101`, boundary overlay
+  `began=12`, `moved=10`, `cancelled=12`, and app-side boundary drag started
+  10 times with 10 `subtitle_boundary_drag_session_cancelled` results.
+- Playback metric for the same session reports CPU p95 `101.1%`, CPU p50
+  `51.4%`, backend counts `metal: 115`, and frame-drop count `0`.
+
+Required next action:
+
+1. Install/launch the current trace-enabled local build on the connected iPad.
+2. Reproduce the same boundary/diamond/segment move workload.
+3. Confirm the trace contract events are emitted.
+4. Fix the `TimelineInputOverlayView` active boundary touch cancellation before
+   applying drawable/cadence optimizations.
+
+Do not count P1/P2 performance improvements as valid while this blocker still
+has unclassified boundary drag cancellation.
+
+### P0. Trace Foundation, Fresh Baseline, And Evidence Split
+
+Purpose: add the minimum trace/log layer and establish current performance
+numbers before behavior-preserving patches.
 
 Required sequence:
 
-1. Check latest iCloud log.
-2. Install latest build on connected iPad.
-3. Launch and collect app/input logs.
-4. Confirm backend `metal`.
-5. Run playback workload.
-6. Run boundary/diamond/segment move workload.
-7. Run keyboard hide workload.
-8. Compare with SwiftUI rollback if Metal regresses.
+1. Confirm the trace events listed in Trace Event Contract are present.
+2. Check latest iCloud log path.
+3. If connected iPad is unlocked, install/launch and collect fresh app/input logs.
+4. If iPad is locked/offline, run 11-inch and 13-inch simulator metric tests.
+5. Collect SwiftUI rollback comparison only when Metal is slower or ambiguous.
+6. Record only metrics and caveats in `docs/test_result.md`.
 
-Current gate:
+Do not change behavior in P0. Trace/log emission must be the only app-code
+change.
 
-- Latest iCloud log on `2026-06-24 14:46:35 +0900` is
-  `TaptionLogs-20260624-144635.txt`, but that session launched with
-  `timeline_render_backend=swiftui`, so it is not Metal proof.
-- Connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` currently reports
-  `unavailable`; install/launch/log collection must wait for an available
-  device.
+Can apply together:
 
-### 2. Metal Input Promotion
+- parser/report updates for the newly present trace events
+- fresh Metal baseline collection
+- SwiftUI rollback comparison only when the Metal baseline is slower or unclear
 
-Only start after real iPad Metal default proof passes.
+The additive foundation events are already present. Do not re-add them before
+baseline work. Keep keyboard hide analysis separate from gesture/cadence tuning.
 
-Candidate flags:
+### P1. Packet Invalidation And Cache Lifetime
 
-```bash
-AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1
-AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=0
-```
+Purpose: reduce repeated packet/static geometry work without visible changes.
 
-Required proof:
+Allowed work:
 
-- boundary/diamond/segment move on 11-inch simulator
-- same on 13-inch simulator
-- same on real iPad
-- SwiftUI fallback still works
+- cache key/fingerprint tightening
+- packet primitive reuse
+- static geometry rebuild skip
+- visible-range unchanged fast path
+- playhead-only update fast path
 
-### 3. Metal Boundary Chrome Promotion
+Can apply together:
 
-Only start after Metal input promotion passes.
-
-Candidate flags:
-
-```bash
-AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1
-AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1
-```
+- P4 allocation reuse for the same packet/cache owner
+- `timeline_packet_invalidation_trace`
 
 Required proof:
 
-- selected segment border is correct
-- arrow handles are correct
-- diamond handles are correct
-- playhead tail is not clipped
-- compressed/recent-project restore layout does not corrupt chrome
+- `TimelineRenderPacketTests`
+- `SubtitleFrameTrackBlockCacheTests`
+- 11-inch playback metric
+- 13-inch playback metric
+- no-regression smoke only if touched owner feeds visible timeline output
+
+### P2. Metal Drawable And Cadence Cost
+
+Purpose: reduce draw/commit work when packet state has not changed.
+
+Allowed work:
+
+- skip drawable acquisition for identical render signatures
+- reuse Metal buffers and capacity
+- reduce command-buffer commits for unchanged frames
+- coalesce internal draw requests without changing visible timeline timing
+
+Can apply together:
+
+- `timeline_metal_frame_trace`
+- `timeline_metal_drawable_skip`
+- `timeline_metal_pipeline_rebuilt`
+- `timeline_render_cadence_trace`
+- render-buffer allocation metrics
+
+Required proof:
+
+- focused `TimelineRenderPacketTests` or new render-buffer unit coverage
+- 11-inch playback metric
+- 13-inch playback metric
+- real-device metric if iPad is unlocked
+
+### P3. Diagnostics And Logging Cost
+
+Purpose: keep evidence useful while reducing repeated steady-state logging cost.
+
+Allowed work:
+
+- sampling debug-only events
+- coalescing identical reset/preview/performance events
+- lazy payload construction
+- aggregate metric emission
+
+Can apply together:
+
+- parser/report update
+- high-frequency trace sampling controls
+
+Required proof:
+
+- automation log still contains required app/input/performance events
+- focused diagnostics tests if schema owner changes
+- playback metric no-regression
+
+### P4. Allocation And Memory Churn
+
+Purpose: reduce allocation pressure during playback and drag workloads.
+
+Allowed work:
+
+- reusable arrays/buffers
+- preallocated primitive storage
+- cache eviction tuning
+- temporary object removal
+
+Can apply together:
+
+- P1 packet/cache owner work
+- P2 Metal buffer capacity reuse when the owner is `TimelineMetalSurfaceView`
+
+Required proof:
+
+- focused unit tests for changed cache owner
+- memory/RSS metric comparison
+- playback metric no-regression
+
+## App Behavior Trace Matrix
+
+Launch:
+
+- Required events: `app_launched`, `timeline_ui_state_trace`
+- Required fields: backend, input overlay flag, boundary chrome flag, trace flags,
+  persisted override state
+
+Media/project load:
+
+- Required events: `timeline_render_packet_sample`,
+  `timeline_packet_invalidation_trace`
+- Required fields: visible segment count, render fingerprint, timeline duration,
+  project/session id
+
+Playback:
+
+- Required events: `playback_performance_sample`,
+  `timeline_metal_frame_trace`, `timeline_render_cadence_trace`
+- Required fields: playback session id, current frame, display hz, fps cap,
+  packet changed, draw requested, draw committed, drawable skipped
+
+Boundary/diamond/segment drag:
+
+- Required events: `input_subtitle_boundary_handle`,
+  `timeline_interaction_state_trace`, `timeline_packet_invalidation_trace`
+- Required fields: drag sequence id, segment id, edge, phase, reset count,
+  preview active, packet invalidation reason
+
+Keyboard hide:
+
+- Required events: `input_editor_trace`, `input_text_navigation_lifecycle`,
+  `keyboard_hide_request_trace`, `keyboard_focus_lifecycle_trace`,
+  `keyboard_text_view_lifecycle_trace`
+- Required fields: keyboard hide request id, source, phase, active/focused
+  text input ids, pending explicit hide, first responder state, decision reason
+
+Background/foreground:
+
+- Required events: `timeline_ui_state_trace`, `timeline_render_cadence_trace`
+- Required fields: old/new automation session, backend, render signature,
+  resumed playback state
+- Extra gate: command buffer commit or diagnostics flush must not block the main
+  thread during background/foreground transition.
+
+Zoom and multi-touch:
+
+- Required events: `input_trackpad_control_layout`,
+  `timeline_interaction_state_trace`, `timeline_ui_state_trace`
+- Required fields: zoom scale, viewport offset, interaction lock state,
+  coalesced count, routed target type
 
 ## Simulation Validation Matrix
-
-11-inch:
-
-```bash
-cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
-  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
-  '-only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetal()' \
-  '-only-testing:TaptionUITests/TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible()' \
-  '-only-testing:TaptionUITests/TaptionUITests/testTimelineMetalSubtitleChromeVisualFallbackSnapshot()' \
-  '-only-testing:TaptionUITests/TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot()' \
-  -quiet
-```
-
-13-inch:
-
-```bash
-cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
-  -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' \
-  '-only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetal()' \
-  '-only-testing:TaptionUITests/TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible()' \
-  '-only-testing:TaptionUITests/TaptionUITests/testTimelineMetalSubtitleChromeVisualFallbackSnapshot()' \
-  '-only-testing:TaptionUITests/TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot()' \
-  -quiet
-```
 
 Playback metrics:
 
@@ -193,14 +359,26 @@ cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
   -quiet
 ```
 
-Interaction stress:
+No-regression smoke, only when a changed owner feeds visible timeline output:
 
 ```bash
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetal()' \
+  '-only-testing:TaptionUITests/TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible()' \
   '-only-testing:TaptionUITests/TaptionUITests/testTimelineInputOverlayMetalBoundaryHandleRepeatedDragTwentySmoke' \
-  '-only-testing:TaptionUITests/TaptionUITests/testTimelineInputOverlayMetalDiamondHandleRepeatedDragTwentySmoke' \
   '-only-testing:TaptionUITests/TaptionUITests/testTimelineInputOverlayMetalSegmentMoveRepeatedDragTwentySmoke' \
+  -quiet
+```
+
+Trace contract smoke:
+
+```bash
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetal()' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineInputOverlayMetalBoundaryHandleRepeatedDragTwentySmoke' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineEditModeLandscapeKeyboardHideDismissesEditMode' \
   -quiet
 ```
 
@@ -222,45 +400,42 @@ cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connect
 Collect Metal default log:
 
 ```bash
-cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E DEVICE_LABEL=ipad-metal-default Scripts/collect_device_automation_log.sh
+cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E DEVICE_LABEL=ipad-metal-performance-only Scripts/collect_device_automation_log.sh
 ```
 
-Collect explicit Metal candidate launch if needed:
-
-```bash
-cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E DEVICE_LABEL=ipad-metal-candidate Scripts/launch_metal_candidate_on_device.sh
-```
-
-Collect SwiftUI rollback comparison:
+Collect SwiftUI rollback comparison only when needed:
 
 ```bash
 cd ios && AISS_TIMELINE_RENDER_BACKEND=swiftui \
   DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E \
-  DEVICE_LABEL=ipad-swiftui-rollback \
+  DEVICE_LABEL=ipad-swiftui-performance-rollback \
   Scripts/collect_device_automation_log.sh
 ```
 
-## Rollback Rules
+## Halt And Rollback Rules
 
-Rollback to SwiftUI only when a focused proof shows release-blocking regression:
+Stop performance work and split a separate UI/UX issue when:
 
-- timeline does not render
-- playback is visibly worse and narrow Metal fix is not obvious
-- boundary/diamond/segment move regresses
-- keyboard hide regresses
-- save/ad/project/import/export/VAD/autosave regresses
+- a patch needs layout/chrome/gesture/keyboard behavior changes to pass
+- no-regression smoke shows visible timeline behavior changed
+- save/ad/project/import/export/VAD/autosave behavior regresses
+- SwiftUI rollback no longer launches
+- trace/log additions require changing visible app behavior
+- keyboard lifecycle trace is bundled with gesture/cadence tuning
+- background/foreground trace shows command buffer or diagnostics flush blocking
+  the main thread
 
-Rollback patch:
+Rollback performance patch when:
 
-- set `TimelineRenderPerformanceTuning.defaultTimelineRenderBackend` to
-  `.swiftui`
-- keep explicit Metal launch path available
-- document rollback reason in `docs/test_result.md`
+- CPU p95 or frame-drop p95 regresses without a measured tradeoff
+- memory pressure worsens
+- drawable skip/packet rebuild metrics do not improve and code complexity grows
+- trace overhead makes baseline metrics worse before any optimization patch
 
 ## Closeout Rule
 
 When an item is complete:
 
 - remove it from this file and `implementation_plan.md`
-- record concrete proof in `docs/test_result.md`
-- leave only the next open Metal performance target here
+- record concrete metrics in `docs/test_result.md`
+- leave only the next open performance target here

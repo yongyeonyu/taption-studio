@@ -892,6 +892,38 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func explicitKeyboardHideIntentPreservesFocusTransitionStateUntilDidHideSettles() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        #expect(!controller.shouldPreserveFocusTransitionState)
+
+        controller.beginExplicitKeyboardHideRequest(for: segmentID)
+
+        #expect(controller.hasPendingExplicitKeyboardHide)
+        #expect(controller.shouldPreserveFocusTransitionState)
+        #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: segmentID))
+    }
+
+    @MainActor
+    @Test func explicitKeyboardHideIntentExpiresWithoutDidHideNotification() async {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.beginExplicitKeyboardHideRequest(for: segmentID)
+
+        #expect(controller.hasPendingExplicitKeyboardHide)
+        #expect(controller.shouldPreserveFocusTransitionState)
+        #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: segmentID))
+
+        try? await Task.sleep(nanoseconds: 2_100_000_000)
+
+        #expect(!controller.hasPendingExplicitKeyboardHide)
+        #expect(!controller.shouldPreserveFocusTransitionState)
+        #expect(!controller.shouldSuppressRefocusAfterExplicitHide(for: segmentID))
+    }
+
+    @MainActor
     @Test func explicitKeyboardHideIntentKeepsPendingTransferButSuppressesRefocus() {
         let controller = EditorTextInputNavigationController()
         let targetID = UUID()

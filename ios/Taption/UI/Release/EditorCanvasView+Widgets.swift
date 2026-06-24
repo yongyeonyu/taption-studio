@@ -524,6 +524,7 @@ extension EditorCanvasView {
                     subtitleSelectionActionState: pendingSubtitleSelectionAction,
                     subtitleSelectionMoveState: activeSubtitleSelectionMove,
                     playheadVisualState: currentPlayheadVisualState,
+                    isTimelineScrubSessionActive: isGlobalCanvasScrubSessionActive || isTrackpadPlayheadScrubSessionActive,
                     showsPlayheadLine: !isPlayheadSliceDragActive,
                     trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
                     voiceScriptState: voiceScriptState,
@@ -645,6 +646,10 @@ extension EditorCanvasView {
             let locksPlaybackTransportToKeyboardEdge =
                 keyboardHeight > 80
                 && editingTimelineSubtitleID != nil
+            let keyboardLockedTransportExtraLift =
+                editorUIMode == .portraitEditing
+                    ? TimelineTrackpadSurfaceLayout.portraitKeyboardPlaybackTransportExtraLift
+                    : 0
             let playbackTransportLiftAdjustment = transportLiftAdjustment(
                 subtitleSegmentsFrame: widgetFrame(
                     for: .subtitleSegments,
@@ -768,6 +773,7 @@ extension EditorCanvasView {
                 isPremiumActive: isPremiumActive,
                 transportLiftAdjustment: playbackTransportLiftAdjustment,
                 locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
+                keyboardLockedTransportExtraLift: keyboardLockedTransportExtraLift,
                 selectedMenuID: bottomMenuSelectionID,
                 onHelp: {
                     cancelVoiceInputPanels()

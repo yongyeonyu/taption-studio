@@ -105,6 +105,9 @@ struct TimelinePresentationContext {
     /// Current visual playhead rendering state
     let playheadVisualState: PlayheadVisualState
 
+    /// True while a timeline/playhead scrub session is actively previewing the current frame.
+    let isTimelineScrubSessionActive: Bool
+
     /// Flag indicating whether the playhead line should be drawn on the track
     let showsPlayheadLine: Bool
 

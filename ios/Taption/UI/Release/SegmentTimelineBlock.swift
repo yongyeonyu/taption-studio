@@ -45,6 +45,7 @@ final class SubtitleFrameTrackBlockCache {
         let subtitleCount: Int
         let totalFrames: Int
         let fpsMilliframe: Int
+        let usesFrameRangePreview: Bool
     }
 
     private var cachedKey: Key?
@@ -64,7 +65,8 @@ final class SubtitleFrameTrackBlockCache {
             splitPreview: splitPreview.map(SplitPreviewSignature.init),
             subtitleCount: subtitles.count,
             totalFrames: totalFrames,
-            fpsMilliframe: Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
+            fpsMilliframe: Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded()),
+            usesFrameRangePreview: frameRanges?.isEmpty == false
         )
         if let cachedKey, cachedKey == key, let cachedBaseCollection {
             return Self.collection(

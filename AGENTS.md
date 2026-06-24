@@ -33,17 +33,17 @@
   - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-06-24`
+- 기준 날짜: `2026-06-25`
 - canonical branch: `main`
 - current working branch는 항상 `git status --short --branch`로 확인한다.
 - canonical project identity:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 릴리즈 체크포인트는 `01.00.15 (65)`이다.
-  - latest release commit: `00882a31 Prepare build 65 boundary drag and keyboard recovery`
-  - latest release tag: `v01.00.15`
-  - TestFlight build `65` is `VALID` / `INTERNAL_ONLY`, delivery UUID `94ddd2dd-519d-4c81-b926-895690a9c2e3`.
+  - 현재 릴리즈 체크포인트는 `01.00.16 (66)`이다.
+  - latest release commit: `v01.00.16` tag target
+  - latest release tag: `v01.00.16`
+  - TestFlight build `66` is `VALID` / `INTERNAL_ONLY`, delivery UUID `d2766875-0f10-4d27-b150-58c376b8a034`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
   - 6월 하순 edit-mode stabilization은 keyboard/focus retention, playhead-driven subtitle/editor cursor sync, overwrite popup placement above keyboard, playback stop focus restoration, late-June trace logging, flat 2D capsule-stack app icon refresh를 포함한다.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`과 사용자 artifact를 먼저 확인한다.
@@ -165,16 +165,15 @@ ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 4. release/commit/push 직전에는 최소한 build/install 성공 여부와 dirty 범위를 다시 확인한다.
 
 ## 검증 상태 요약
-- 최신 release proof는 `docs/test_result.md`와 `docs/releases/RELEASE_v01.00.15.md`를 source of truth로 본다.
-- `01.00.15 (65)` release prep에서 확인한 증거:
+- 최신 release proof는 `docs/test_result.md`와 `docs/releases/RELEASE_v01.00.16.md`를 source of truth로 본다.
+- `01.00.16 (66)` release prep에서 확인한 증거:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`
-  - 11-inch/13-inch focused simulator boundary-cache and keyboard-hide unit tests
-  - 11-inch/13-inch default timeline edit interaction and keyboard-hide UI smoke
+  - focused simulator version, scrub-highlight, keyboard-hide timeout, portrait touch-widget, and render-packet tests
   - generic iOS build
   - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
-- 연결된 iPad install / launch proof는 이전 build 기준 증거이며, build `65`에서는 다시 실행하지 않았다.
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.15 (65)`이며, 직전 accepted build는 `01.00.15 (64)`이다.
+- 연결된 iPad install / launch proof는 이전 build 기준 증거이며, build `66`에서는 다시 실행하지 않았다.
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.16 (66)`이며, 직전 accepted build는 `01.00.15 (65)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 실기기 monetization evidence, App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
 
@@ -299,15 +298,19 @@ cd ios && Scripts/write_morning_report.sh
 - `docs/waste_action_item.md`
   - 기각된 실험 및 잘못된 검증법 아카이브
 - `docs/complete_action_item.md`
-  - 완료된 큐 작업 아카이브 (최신 이력만 유지)
+  - 완료된 큐 작업 아카이브 (v01.00.16 릴리즈 이후 최신 hotfix 이력만 유지)
+- `docs/complete_action_item_complete.md`
+  - 완료된 큐 작업 아카이브 (6월 22일 이전 오래된 완료 항목 분리 보존)
 - `docs/old/complete_action_item_old.md`
-  - 오래된 완료 큐 작업 아카이브 (필요할 때만 마지막 순위 참고)
+  - 아주 오래된 완료 큐 작업 아카이브 (필요할 때만 마지막 순위 참고)
 - `docs/development_plan.md`
   - 장기 계획 및 개발 방향성 요약
 - `docs/jammini_history.md`
-  - 잼민이(Antigravity) 세션 진행 이력 (최신 이력만 유지)
+  - 잼민이(Antigravity) 세션 진행 이력 (최근 세션 #90~97 최신 이력만 유지)
+- `docs/jammini_history_complete.md`
+  - 잼민이(Antigravity) 세션 진행 이력 아카이브 (#89 이전 세션 분리 보존)
 - `docs/old/jammini_history_old.md`
-  - 오래된 잼민이 세션 진행 이력 아카이브 (필요할 때만 마지막 순위 참고)
+  - 아주 오래된 잼민이 세션 진행 이력 아카이브 (필요할 때만 마지막 순위 참고)
 - `docs/old/`
   - 그 외 오래되거나 활성 컨텍스트에서 제외된 legacy 명세, 초안, 문서 아카이브 폴더. 현재 코드/active docs로 판단이 안 설 때만 마지막 순위로 참고한다.
 - `docs/releases/`

@@ -14,6 +14,7 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     static let minimumMainTrackpadWidth: CGFloat = 72
     static let topPlaybackBorderBottomExtension: CGFloat = 10
     static let topPlaybackTransportLiftExtension: CGFloat = 10
+    static let portraitKeyboardPlaybackTransportExtraLift: CGFloat = 10
 
     static var controlColumnWidth: CGFloat {
         (3 * toolButtonSize) + 32.2
@@ -79,6 +80,13 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
 
     static func transportLiftExtension(isPlaybackWidgetAtTop: Bool) -> CGFloat {
         isPlaybackWidgetAtTop ? topPlaybackTransportLiftExtension : 0
+    }
+
+    static func keyboardIntegratedTrackpadHeight(
+        trackpadHeight: CGFloat,
+        bottomExtension: CGFloat
+    ) -> CGFloat {
+        max(0, trackpadHeight) + max(0, bottomExtension)
     }
 }
 

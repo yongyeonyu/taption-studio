@@ -183,6 +183,27 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
+    @Test func liveGlobalCanvasNavigationPreservesEditingTargetUntilRelease() {
+        #expect(
+            SubtitleEditorScrollFollowPolicy.shouldPreserveEditingTargetDuringLiveTimelineNavigation(
+                source: .globalCanvas,
+                isInlineFocusSuppressedDuringNavigation: true
+            )
+        )
+        #expect(
+            !SubtitleEditorScrollFollowPolicy.shouldPreserveEditingTargetDuringLiveTimelineNavigation(
+                source: .globalCanvas,
+                isInlineFocusSuppressedDuringNavigation: false
+            )
+        )
+        #expect(
+            !SubtitleEditorScrollFollowPolicy.shouldPreserveEditingTargetDuringLiveTimelineNavigation(
+                source: .timelineTrackpad,
+                isInlineFocusSuppressedDuringNavigation: true
+            )
+        )
+    }
+
     @Test func timelineNavigationWithoutPlayheadFrameStillSuppressesTextTransfer() {
         #expect(
             SubtitleEditorScrollFollowPolicy.shouldSuppressTextTransferForTimelineSelection(

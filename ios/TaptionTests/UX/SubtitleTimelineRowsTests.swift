@@ -1318,7 +1318,7 @@ struct SubtitleTimelineRowsTests {
         #expect(FrameClockSync.segmentFrameRange(for: adjustedCurrent!, fps: 30).upperBound == 75)
     }
 
-    @Test func boundaryDragPreviewSnapsToPlayheadFrame() {
+    @Test func segmentMovePreviewDoesNotSnapToPlayheadFrame() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
 
@@ -1333,8 +1333,8 @@ struct SubtitleTimelineRowsTests {
             behavior: .singleEdgeMove
         )
 
-        #expect(previewRanges[current.id]?.startFrame == 48)
-        #expect(previewRanges[current.id]?.endFrame == 78)
+        #expect(previewRanges[current.id]?.startFrame == 46)
+        #expect(previewRanges[current.id]?.endFrame == 76)
     }
 
     @Test func segmentMovePreviewKeepsMovementAsIntegerFrameRanges() {

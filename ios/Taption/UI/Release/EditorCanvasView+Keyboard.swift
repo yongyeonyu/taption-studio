@@ -101,23 +101,35 @@ extension EditorCanvasView {
                     < suppressTextEditingTransferForTimelineNavigationUntil
             )
         guard !isTimelineNavigationSelection else {
-            let syncedEditingTarget = synchronizeTimelineEditingTargetDuringPlayheadNavigation(
-                to: id,
-                source: "model"
-            )
+            let preservesEditingTargetDuringLiveNavigation =
+                SubtitleEditorScrollFollowPolicy.shouldPreserveEditingTargetDuringLiveTimelineNavigation(
+                    source: subtitleEditorScrollFollowSource,
+                    isInlineFocusSuppressedDuringNavigation: suppressTimelineInlineTextFocusDuringUserNavigation
+                )
+            let syncedEditingTarget = preservesEditingTargetDuringLiveNavigation
+                ? false
+                : synchronizeTimelineEditingTargetDuringPlayheadNavigation(
+                    to: id,
+                    source: "model"
+                )
             if !syncedEditingTarget {
                 editorMode = editorMode.updatingSelectedSubtitleID(id)
             }
             logEditorInteractionTrace(
                 action: "selected_subtitle_change",
-                phase: syncedEditingTarget
-                    ? "timeline_navigation_editing_target_synced"
-                    : "applied_without_text_transfer",
+                phase: preservesEditingTargetDuringLiveNavigation
+                    ? "global_canvas_live_navigation_editing_target_preserved"
+                    : (syncedEditingTarget
+                        ? "timeline_navigation_editing_target_synced"
+                        : "applied_without_text_transfer"),
                 source: "model",
                 fields: [
                     "new_selected_subtitle_id": .string(id.uuidString),
                     "suppressed_text_transfer": .bool(true),
                     "synced_editing_target": .bool(syncedEditingTarget),
+                    "preserved_editing_target_during_live_navigation": .bool(
+                        preservesEditingTargetDuringLiveNavigation
+                    ),
                     "suppression_source": .string(String(describing: subtitleEditorScrollFollowSource)),
                     "timeline_navigation_focus_frame": .int(timelineNavigationFocusFrame ?? -1)
                 ],
@@ -180,41 +192,36 @@ extension EditorCanvasView {
             return false
         }
         let previousEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
-        let syncedEditingTarget = editableTimelineTextTargetID(id) != nil
-        let editingTargetAfter = syncedEditingTarget ? id : previousEditingID
-        if syncedEditingTarget {
-            if previousEditingID != id {
-                textInputNavigationController.prepareSubtitleEditorTransfer(
-                    to: id,
-                    preserveKeyboard: true
-                )
-            } else {
+        let playbackSelectionIsEditable = editableTimelineTextTargetID(id) != nil
+        if let previousEditingID {
+            if previousEditingID == id {
                 textInputNavigationController.keepKeyboardRetentionActive()
             }
             suppressTimelineInlineTextFocusDuringUserNavigation = true
             editorMode = editorMode
                 .updatingSelectedSubtitleID(id)
-                .updatingEditingTarget(id, focusState: .keyboardRetained)
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
-            preservedPendingTimelineFocusSegmentID = id
+            preservedPendingTimelineFocusSegmentID = previousEditingID
             preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
         } else {
             editorMode = editorMode.updatingSelectedSubtitleID(id)
         }
         logEditorInteractionTrace(
             action: "selected_subtitle_change",
-            phase: syncedEditingTarget
-                ? "focus_transfer_suppressed_during_playback_target_synced"
+            phase: playbackSelectionIsEditable
+                ? "focus_transfer_suppressed_during_playback_target_preserved"
                 : "focus_transfer_suppressed_during_playback_no_editable_target",
             source: "playback",
             fields: [
                 "new_selected_subtitle_id": .string(id.uuidString),
                 "previous_editing_id": .string(previousEditingID?.uuidString ?? ""),
                 "editing_target_before": .string(previousEditingID?.uuidString ?? ""),
-                "editing_target_after": .string(editingTargetAfter?.uuidString ?? ""),
-                "synced_editing_target": .bool(syncedEditingTarget),
-                "prepared_playback_transfer_preservation": .bool(syncedEditingTarget && previousEditingID != id),
-                "suppressed_inline_focus_during_playback": .bool(syncedEditingTarget),
+                "editing_target_after": .string(previousEditingID?.uuidString ?? ""),
+                "playback_selection_is_editable": .bool(playbackSelectionIsEditable),
+                "synced_editing_target": .bool(false),
+                "prepared_playback_transfer_preservation": .bool(false),
+                "suppressed_inline_focus_during_playback": .bool(previousEditingID != nil),
+                "preserved_editing_target_during_playback": .bool(previousEditingID != nil),
                 "preserved_editing_session": .bool(true),
                 "active_subtitle_sync_source": .string("playback_active_subtitle_sync")
             ],
