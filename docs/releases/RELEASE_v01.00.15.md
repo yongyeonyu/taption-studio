@@ -6,11 +6,11 @@ Base branch: `main`
 Immediately previous release: `v01.00.14`
 Release app version: `01.00.15`
 Document version: `01.00.15-ios`
-TestFlight build number: `64`
+TestFlight build number: `65`
 
 ## Summary
 
-v01.00.15 build 64 is the subtitle boundary chrome and interaction recovery
+v01.00.15 build 65 is the subtitle boundary-crossing and keyboard-hide recovery
 checkpoint on top of the Metal timeline primitive, Phase 8 playback metric, and
 zoomed-playback playhead invariant line for the Taption iPad subtitle editor.
 
@@ -165,8 +165,33 @@ timeline rendering groundwork.
     marked as captured through terminal phases, and making automation boundary
     points follow the latest render-packet content offset.
 
+- **Build 65 boundary crossing and keyboard-hide recovery**:
+  - Keeps subtitle track block caching stable during active boundary drag by
+    applying preview frame ranges on top of the cached base collection instead
+    of rebuilding blocks for every drag frame.
+  - Keeps attached diamond handle keys stable while preview ranges temporarily
+    separate adjacent segment boundaries.
+  - Lets explicit edit-mode keyboard hide complete before recent/pending
+    timeline focus preservation can keep the editor in keyboard-retention mode.
+  - Adds boundary handle event-gap diagnostics for the next real iPad log pass.
+
 ## Verification
 
+- Build `65` prep verification:
+  - `git diff --check`
+  - `cd ios && Scripts/validate_version.sh`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' ...`
+    passed for version, boundary-cache, diamond-key, and keyboard-hide focused
+    unit tests.
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' ...`
+    passed for the same focused unit set.
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' ...`
+    passed for default timeline edit interaction and edit-mode keyboard-hide UI
+    smoke.
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 13-inch (M5)' ...`
+    passed for the same UI smoke set.
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+    passed.
 - Build `64` prep verification:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`

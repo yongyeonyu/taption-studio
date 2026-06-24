@@ -39,23 +39,16 @@ final class SubtitleFrameTrackBlockCache {
         }
     }
 
-    private struct FrameRangeSignature: Equatable {
-        let id: UUID
-        let startFrame: Int
-        let endFrame: Int
-    }
-
     private struct Key: Equatable {
         let renderFingerprint: Int
         let splitPreview: SplitPreviewSignature?
         let subtitleCount: Int
         let totalFrames: Int
         let fpsMilliframe: Int
-        let frameRanges: [FrameRangeSignature]
     }
 
     private var cachedKey: Key?
-    private var cachedCollection: SegmentTimelineBlockCollection?
+    private var cachedBaseCollection: SegmentTimelineBlockCollection?
 
     func collection(
         for subtitles: [SubtitleSegment],
@@ -71,33 +64,58 @@ final class SubtitleFrameTrackBlockCache {
             splitPreview: splitPreview.map(SplitPreviewSignature.init),
             subtitleCount: subtitles.count,
             totalFrames: totalFrames,
-            fpsMilliframe: Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded()),
-            frameRanges: Self.frameRangeSignature(frameRanges)
+            fpsMilliframe: Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
         )
-        if let cachedKey, cachedKey == key, let cachedCollection {
-            return cachedCollection
+        if let cachedKey, cachedKey == key, let cachedBaseCollection {
+            return Self.collection(
+                cachedBaseCollection,
+                applying: frameRanges,
+                totalFrames: totalFrames
+            )
         }
 
-        let collection = build()
+        let baseCollection = build()
         cachedKey = key
-        cachedCollection = collection
-        return collection
+        cachedBaseCollection = baseCollection
+        return Self.collection(
+            baseCollection,
+            applying: frameRanges,
+            totalFrames: totalFrames
+        )
     }
 
-    private static func frameRangeSignature(
-        _ frameRanges: [UUID: SubtitleBoundaryFrameRange]?
-    ) -> [FrameRangeSignature] {
-        guard let frameRanges, !frameRanges.isEmpty else { return [] }
-        return frameRanges
-            .map {
-                FrameRangeSignature(
-                    id: $0.key,
-                    startFrame: $0.value.startFrame,
-                    endFrame: $0.value.endFrame
+    private static func collection(
+        _ baseCollection: SegmentTimelineBlockCollection,
+        applying frameRanges: [UUID: SubtitleBoundaryFrameRange]?,
+        totalFrames: Int
+    ) -> SegmentTimelineBlockCollection {
+        guard let frameRanges, !frameRanges.isEmpty else {
+            return baseCollection
+        }
+        var blocks: [SegmentTimelineBlock] = []
+        var blocksByID: [UUID: SegmentTimelineBlock] = [:]
+        blocks.reserveCapacity(baseCollection.blocks.count)
+        blocksByID.reserveCapacity(baseCollection.blocksByID.count)
+        for block in baseCollection.blocks {
+            let adjustedBlock: SegmentTimelineBlock
+            if let range = frameRanges[block.id] {
+                let startFrame = FrameClockSync.clampedFrame(range.startFrame, totalFrames: totalFrames)
+                let endFrame = FrameClockSync.clampedFrame(range.endFrame, totalFrames: totalFrames)
+                adjustedBlock = SegmentTimelineBlock(
+                    id: block.id,
+                    segment: block.segment,
+                    startFrame: startFrame,
+                    endFrame: max(startFrame + 1, endFrame)
                 )
+            } else {
+                adjustedBlock = block
             }
-            .sorted { lhs, rhs in
-                lhs.id.uuidString < rhs.id.uuidString
-            }
+            blocks.append(adjustedBlock)
+            blocksByID[adjustedBlock.id] = adjustedBlock
+        }
+        return SegmentTimelineBlockCollection(
+            blocks: blocks,
+            blocksByID: blocksByID
+        )
     }
 }

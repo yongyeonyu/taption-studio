@@ -2,6 +2,24 @@ import Testing
 @testable import Taption
 
 struct SubtitleBoundarySnappingTests {
+    @Test func stableAttachedBoundaryHandleKeysKeepBaseDiamondsDuringDragPreview() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Second")
+        let previewFrameRanges: [UUID: SubtitleBoundaryFrameRange] = [
+            first.id: SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 45),
+            second.id: SubtitleBoundaryFrameRange(startFrame: 60, endFrame: 90)
+        ]
+
+        let keys = SubtitleBoundaryAdjustment.stableAttachedBoundaryHandleKeys(
+            from: [first, second],
+            fps: 30,
+            previewFrameRanges: previewFrameRanges
+        )
+
+        #expect(keys.contains(SubtitleBoundaryHandleKey(segmentID: first.id, edge: .end)))
+        #expect(keys.contains(SubtitleBoundaryHandleKey(segmentID: second.id, edge: .start)))
+    }
+
     @Test func weakerMagnetStrengthReducesBoundarySnapDistance() {
         let candidates = [
             SubtitleBoundarySnapCandidate(frame: 56, segmentID: nil, kind: "subtitle")

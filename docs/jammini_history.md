@@ -7,6 +7,22 @@
 
 ---
 
+## 🔍 91. Taption P0 boundary-crossing stutter and explicit keyboard hide plan (2026-06-24)
+- **내용**: boundary drag stutter 및 explicit keyboard hide preservation 결함의 최고 위험 소유자 경로와 focused test 목록을 정리한 handoff 계획을 수립했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `SubtitleFrameTrackView`의 `blockCache` 비교 키에 `frameRanges`가 포함되어 있어 드래그 매 프레임마다 캐시 미스 및 blocks 재작성이 유발되는 stutter 원인, (2) `will_hide` 시점의 text input registration 소멸에도 불구하고 timeline focus reacquisition이 hide를 보존 상태로 락시키는 keyboard hide preservation 원인을 분석했습니다.
+  - **최적화 대책**: 캐시 키에서 드래그 시 변동하는 frameRanges를 격리하고, `EditorTextInputNavigationController`에 명시적 hide를 식별/분리하는 예외 처리를 제안했습니다.
+  - **덱스 판정**: 수정 채택. Cache-key churn 진단을 반영해 `SubtitleFrameTrackBlockCache`를 안정 base cache + preview frame overlay 구조로 수정했고, explicit keyboard hide 우선순위도 함께 반영했습니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_boundary_stutter_keyboard_hide_plan_20260624.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_boundary_stutter_keyboard_hide_plan_20260624.md)
+
+## 🔍 90. launch/autosave ad-ordering unit failures 테스트 실패 원인 진단 및 대응 제안 (2026-06-24)
+- **내용**: 런칭 광고 재귀 호출과 복구 전면 광고 duplicate placement로 인한 유닛 테스트 실패를 진단하고 대응책을 제시했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `onAppear` 시점에 기동된 첫 번째 런칭 광고 Task가 펜딩 중인 상황에서 비동기 premium restore가 완료되어 `applyRemoveAdsStoreKitResult`가 `scheduleLaunch`를 재차 호출할 때, `didAttempt` 플래그 중복으로 인해 `resolveLaunchInterstitialOrdering()`이 실행되어 blocking이 조기 해제되는 문제, (2) 런칭 광고가 완료되지 않은 상황에서 `requestSubtitleAutosaveRecoveryRestore`가 호출되어 중복 광고로 실패 처리된 후 조기 자막 복구가 일어나는 문제를 진단했습니다.
+  - **최적화 대책**: `scheduleLaunch` 내부에서 런칭 광고가 이미 동작 중인 경우 조기 해제 분기 진입을 방지하는 가드를 추가하고, 테스트 상에서 `requestSubtitleAutosaveRecoveryRestore` 호출 전 런칭 광고 종료(`completeShow`)를 보장하도록 Rebaseline을 제안했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_ad_ordering_unit_failures_20260624.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_ad_ordering_unit_failures_20260624.md)
+
 ## 🔍 89. TaptionTests 유닛 테스트 스위트 10여 개 실패 사례 원인 분석 및 대응 제안 (2026-06-24)
 - **내용**: `TaptionTests` 유닛 테스트 스위트의 10여 개 실패 사례(버전 체크포인트, SRT export, local-project/recent-projects, launch/autosave recovery 등)에 대해 `서린`, `한결` 관점으로 진단하고 분석했습니다.
 - **조치 결과**:

@@ -36,6 +36,16 @@ ios/Scripts/jammini_watchdog.sh --status
 - 11-inch and 13-inch focused simulator proof exists for the latest subtitle
   chrome, playhead-tail, input-routing, and live-model drag recovery paths.
 - Generic iOS product build proof exists for the latest recovery batch.
+- Fresh iCloud log `TaptionLogs-20260624-144635.txt` confirms build `64` on
+  iPadOS `26.5`, runtime backend `swiftui`, automation session
+  `784AE18F-DF3B-4138-B7CD-70FE5BD743D4`.
+- The build `64` log drove the `2026-06-24` default-backend P0 patch:
+  boundary drag cache churn was reduced, attached diamond handles were
+  stabilized during drag preview, and explicit keyboard hide now takes priority
+  over focus-preservation collapse handling.
+- 11-inch and 13-inch focused simulator unit proof passed for the boundary cache
+  and explicit keyboard-hide paths.
+- 11-inch and 13-inch UI smoke passed for timeline edit-mode keyboard hide.
 - The latest build has not been installed on the physical iPad because the iPad
   was reported `unavailable/offline` by device tooling.
 - Real iPad smoothness, first-touch/Pencil feel, and CPU/GPU profiling remain
@@ -65,7 +75,108 @@ experiment.
 
 ## Remaining Work
 
-### 1. Real iPad Install, Launch, And Fresh Logs
+### 1. Build 64 iCloud Log Baseline
+
+Status: completed as `2026-06-24` default-backend P0 implementation input.
+
+Use as the next optimization baseline:
+
+- `build_number=64`
+- `timeline_render_backend=swiftui`
+- `timeline_zoom_scale=150.03738819635578` during the reported edit workflow
+- `input_subtitle_boundary_handle` sample count: `1678`
+- active boundary drag sample count: `65`
+- largest same-drag gaps observed:
+  - arrow/single-edge drag: about `384ms`, `303ms`, `225ms`, `150ms`
+  - diamond/paired-boundary drag: about `317ms`, `208ms`, `178ms`, `175ms`
+- keyboard hide preservation observed:
+  - `keyboard_hide` count: `46`
+  - `will_hide` count: `15`
+  - repeated preserved phases from recent focus grace and pending timeline focus
+    acquisition
+
+### 2. Edit-Mode Boundary-Crossing Stutter
+
+Status: completed for focused simulator proof; real iPad reproof pending.
+
+Goal: remove the visible hesitation when a subtitle boundary crosses or nears
+another segment boundary in edit mode.
+
+Hypotheses to separate:
+
+- boundary-control layout identity/remount churn during active drag
+- excessive reset/chrome refresh while adjacent segments enter/leave the pinned
+  boundary-control window
+- diagnostic/render invalidation work competing with drag updates
+- snap/merge candidate recomputation causing frame-update stalls
+
+Completed patch:
+
+- `SubtitleFrameTrackBlockCache` caches stable base blocks and applies drag
+  preview frame ranges without making the preview frames part of the cache key.
+- Base and preview attached diamond handle keys are unioned during active drag
+  so diamond chrome does not disappear while crossing boundaries.
+- Boundary handle logs now include event-gap fields for the next iPad log pass.
+
+Completed proof:
+
+- 11-inch and 13-inch focused unit tests passed for cache preview reuse and
+  stable attached diamond keys.
+- 11-inch and 13-inch UI smoke passed for the default timeline edit
+  interaction path, including end boundary handle drag.
+
+### 3. Edit-Mode Keyboard Hide Completion
+
+Status: completed for focused simulator proof; real iPad reproof pending.
+
+Goal: explicit keyboard hide must complete in edit mode without regressing
+keyboard retention for row navigation and drag preservation.
+
+Hypotheses to separate:
+
+- explicit hide is being treated as a transient focus loss and preserved
+- pending timeline focus acquisition wins after text input registration is gone
+- recent timeline focus grace has no user-intent override
+- final normal-mode transition logs `policy_preserve`, making completion state
+  ambiguous
+
+Completed patch:
+
+- Pending explicit keyboard hide is consumed before recent/pending timeline
+  focus-preservation collapse checks can return early from keyboard did-hide.
+- Navigation-driven transient hide preservation remains unchanged.
+
+Completed proof:
+
+- 11-inch and 13-inch focused unit tests passed for explicit keyboard-hide
+  finalization and refocus suppression.
+- 11-inch and 13-inch UI smoke passed for timeline edit-mode keyboard hide.
+
+### 4. Sequential Metal Rollout Plan
+
+Metal stays feature-flagged and moves forward in gates:
+
+1. `swiftui` baseline:
+   - build `64` iCloud log is the current real-device behavior baseline
+   - default-backend boundary-crossing and keyboard-hide P0 patches are complete
+     for focused simulator proof
+   - fresh real-iPad log reproof remains required
+2. `metal` render-only candidate:
+   - `AISS_TIMELINE_RENDER_BACKEND=metal`
+   - keep UIKit input overlay and Metal boundary chrome off
+   - prove playback, playhead tail, waveform, and normal/edit mode parity
+3. `metal` input candidate:
+   - enable only after default backend interaction bugs are closed
+   - test boundary handle, diamond, whole-segment move, and global canvas input
+4. `metal` boundary chrome candidate:
+   - enable `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1` with
+     `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1`
+   - require boundary crossing and keyboard-hide proof before defaulting
+5. Default switch:
+   - only after simulator, real iPad, touch/Pencil, and CPU/GPU gates pass
+   - requires explicit user approval
+
+### 5. Real iPad Install, Launch, And Fresh Logs
 
 Status: blocked until the connected iPad is available.
 
@@ -79,7 +190,7 @@ Required proof:
 - Confirm backend and render flags in fresh logs.
 - Reject stale copied logs.
 
-### 2. Real iPad 120Hz Playback Smoothness
+### 6. Real iPad 120Hz Playback Smoothness
 
 Goal: prove playback movement is smooth on real iPad hardware.
 
@@ -92,12 +203,16 @@ Required proof:
 - Playhead tail and handle are not clipped during playback.
 - Waveform and subtitle segments move smoothly in normal mode and edit mode.
 
-### 3. Real iPad First-Touch And Pencil Responsiveness
+### 7. Real iPad First-Touch And Pencil Responsiveness
 
 Goal: prove direct touch and Apple Pencil input start immediately.
 
 Required proof:
 
+- Boundary crossing does not hitch while dragging across neighboring segment
+  edges.
+- Explicit keyboard hide completes in edit mode before Metal input work is
+  promoted.
 - Boundary drag preview starts on first contact.
 - Diamond drag tracks the finger/Pencil without visible lag.
 - Segment length adjustment and whole-segment move update the live model.
@@ -115,7 +230,7 @@ Target:
 
 - First-contact preview p95 should be at or below `16.7ms`.
 
-### 4. Real iPad CPU/GPU/Instruments Pass
+### 8. Real iPad CPU/GPU/Instruments Pass
 
 Goal: prove Metal is lighter or at least not worse on real hardware.
 
@@ -129,7 +244,7 @@ Required proof:
 - Check main-thread time, CPU, GPU/frame pacing, Metal allocation churn,
   command-buffer pressure, and memory growth.
 
-### 5. Backend Default Switch Decision
+### 9. Backend Default Switch Decision
 
 Metal can become default only when all gates pass:
 
@@ -148,13 +263,15 @@ Until then:
 - Keep `.swiftui` as the public default.
 - Keep `.metal` feature-flagged.
 
-### 6. Simulator Reproof After Future Render/Input Patches
+### 10. Simulator Reproof After Future Render/Input Patches
 
 Run focused proof first, then 11-inch and 13-inch proof when a patch touches
 render, input, playback, or timeline layout.
 
 Required simulator surfaces:
 
+- edit-mode boundary-crossing drag gap
+- edit-mode explicit keyboard hide completion
 - playback 60-second metric comparison
 - global-canvas repeated scrub
 - waveform repeated scrub

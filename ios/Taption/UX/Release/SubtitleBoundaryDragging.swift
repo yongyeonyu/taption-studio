@@ -166,6 +166,24 @@ enum SubtitleBoundaryAdjustment {
         return keys
     }
 
+    static func stableAttachedBoundaryHandleKeys(
+        from subtitles: [SubtitleSegment],
+        fps: Double,
+        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
+    ) -> Set<SubtitleBoundaryHandleKey> {
+        let baseKeys = attachedBoundaryHandleKeys(from: subtitles, fps: fps)
+        guard let previewFrameRanges else {
+            return baseKeys
+        }
+        return baseKeys.union(
+            attachedBoundaryHandleKeys(
+                from: subtitles,
+                fps: fps,
+                frameRanges: previewFrameRanges
+            )
+        )
+    }
+
     static func canEnterWholeSegmentMove(
         from subtitles: [SubtitleSegment],
         segmentID: UUID,

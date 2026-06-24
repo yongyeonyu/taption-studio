@@ -66,6 +66,56 @@ struct SubtitleFrameTrackBlockCacheTests {
         #expect(buildCount == 2)
     }
 
+    @Test func reusesBaseCollectionWhileApplyingDragPreviewRanges() {
+        let cache = SubtitleFrameTrackBlockCache()
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "One")
+        var buildCount = 0
+
+        let base = cache.collection(
+            for: [segment],
+            renderFingerprint: 10,
+            splitPreview: nil,
+            totalFrames: 120,
+            fps: 30,
+            frameRanges: nil
+        ) {
+            buildCount += 1
+            return collection(for: segment, startFrame: 0, endFrame: 30)
+        }
+        let preview = cache.collection(
+            for: [segment],
+            renderFingerprint: 10,
+            splitPreview: nil,
+            totalFrames: 120,
+            fps: 30,
+            frameRanges: [
+                segment.id: SubtitleBoundaryFrameRange(startFrame: 10, endFrame: 45)
+            ]
+        ) {
+            buildCount += 1
+            return collection(for: segment, startFrame: 0, endFrame: 30)
+        }
+        let clearedPreview = cache.collection(
+            for: [segment],
+            renderFingerprint: 10,
+            splitPreview: nil,
+            totalFrames: 120,
+            fps: 30,
+            frameRanges: nil
+        ) {
+            buildCount += 1
+            return collection(for: segment, startFrame: 0, endFrame: 30)
+        }
+
+        #expect(buildCount == 1)
+        #expect(base.blocks.first?.startFrame == 0)
+        #expect(base.blocks.first?.endFrame == 30)
+        #expect(preview.blocks.first?.startFrame == 10)
+        #expect(preview.blocks.first?.endFrame == 45)
+        #expect(clearedPreview.blocks.first?.startFrame == 0)
+        #expect(clearedPreview.blocks.first?.endFrame == 30)
+    }
+
     @MainActor
     @Test func renderFingerprintChangesWhenTextChanges() {
         let id = UUID()

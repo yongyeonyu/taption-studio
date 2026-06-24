@@ -1,4 +1,5 @@
 import SwiftUI
+import Foundation
 
 struct DiamondGuideLineView: View {
     var body: some View {
@@ -65,6 +66,7 @@ struct SubtitleBoundaryArrowHandleView: View {
     @State private var didBeginKeyboardPreservingTouch = false
     @State private var lastDispatchedDragFrame: Int?
     @State private var lastDispatchedDragBehavior: SubtitleBoundaryDragBehavior?
+    @State private var lastLoggedInteractionUptime: TimeInterval?
 
     var body: some View {
         let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize
@@ -261,6 +263,7 @@ struct SubtitleBoundaryArrowHandleView: View {
         isHovered = false
         didSelectByTouch = false
         localIsMovingMode = false
+        lastLoggedInteractionUptime = nil
         logHandleInteraction(phase: "reset", behavior: nil, targetFrame: nil, flush: true)
         endKeyboardPreservingTouchIfNeeded()
     }
@@ -287,6 +290,10 @@ struct SubtitleBoundaryArrowHandleView: View {
         extraFields: [String: AutomationLogValue] = [:],
         flush: Bool = false
     ) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let previousUptime = lastLoggedInteractionUptime
+        lastLoggedInteractionUptime = now
+        let eventDeltaMS = previousUptime.map { max(0, Int(((now - $0) * 1000).rounded())) } ?? -1
         var fields: [String: AutomationLogValue] = [
             "screen": .string("editor"),
             "input_kind": .string("touch"),
@@ -307,8 +314,12 @@ struct SubtitleBoundaryArrowHandleView: View {
             "is_release_grace_active": .bool(isReleaseGraceActive),
             "original_edge_frame": .int(self.targetFrame(locationX: originX + (dragTouchOffsetX ?? 0))),
             "drag_touch_offset_initialized": .bool(dragTouchOffsetX != nil),
-            "drag_touch_offset_source": .string(dragTouchOffsetSource)
+            "drag_touch_offset_source": .string(dragTouchOffsetSource),
+            "interaction_event_delta_ms": .int(eventDeltaMS)
         ]
+        if phase == "drag_changed" {
+            fields["drag_changed_delta_ms"] = .int(eventDeltaMS)
+        }
         if let behavior {
             fields["behavior"] = .string(behavior.rawValue)
         }
@@ -430,6 +441,7 @@ struct DiamondHandleView: View {
     @State private var isHovered = false
     @State private var didBeginKeyboardPreservingTouch = false
     @State private var lastDispatchedDragFrame: Int?
+    @State private var lastLoggedInteractionUptime: TimeInterval?
 
     var body: some View {
         Group {
@@ -555,6 +567,7 @@ struct DiamondHandleView: View {
         isReleaseGraceActive = false
         releaseGraceToken = UUID()
         isHovered = false
+        lastLoggedInteractionUptime = nil
         logHandleInteraction(phase: "reset", targetFrame: nil, flush: true)
         endKeyboardPreservingTouchIfNeeded()
     }
@@ -579,6 +592,10 @@ struct DiamondHandleView: View {
         value: DragGesture.Value? = nil,
         flush: Bool = false
     ) {
+        let now = ProcessInfo.processInfo.systemUptime
+        let previousUptime = lastLoggedInteractionUptime
+        lastLoggedInteractionUptime = now
+        let eventDeltaMS = previousUptime.map { max(0, Int(((now - $0) * 1000).rounded())) } ?? -1
         var fields: [String: AutomationLogValue] = [
             "screen": .string("editor"),
             "input_kind": .string("touch"),
@@ -597,8 +614,12 @@ struct DiamondHandleView: View {
             "is_release_grace_active": .bool(isReleaseGraceActive),
             "original_edge_frame": .int(self.targetFrame(locationX: originX + (dragTouchOffsetX ?? 0))),
             "drag_touch_offset_initialized": .bool(dragTouchOffsetX != nil),
-            "drag_touch_offset_source": .string(dragTouchOffsetSource)
+            "drag_touch_offset_source": .string(dragTouchOffsetSource),
+            "interaction_event_delta_ms": .int(eventDeltaMS)
         ]
+        if phase == "drag_changed" {
+            fields["drag_changed_delta_ms"] = .int(eventDeltaMS)
+        }
         if let targetFrame {
             fields["target_frame"] = .int(targetFrame)
             fields["resolved_target_frame"] = .int(targetFrame)

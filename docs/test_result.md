@@ -7,10 +7,26 @@
 
 - date: `2026-06-24`
 - branch: `main`
-- scope: build 64 subtitle boundary/input overlay recovery and TestFlight upload
+- scope: build 65 boundary-crossing and keyboard-hide recovery prep
 - release baseline: `v01.00.15`
 - latest accepted TestFlight baseline: build `64`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `59f08c8a-8654-454c-a8df-8b6e38f8d2b2`
+
+## Build 65 Prep Proof For 2026-06-24
+
+- `git diff --check` passed.
+- `cd ios && Scripts/validate_version.sh` passed.
+- 11-inch focused simulator unit proof passed for release version, boundary
+  cache preview reuse, stable attached diamond keys, explicit keyboard-hide
+  finalization, and refocus suppression.
+- 13-inch focused simulator unit proof passed for the same set.
+- 11-inch UI smoke passed for default timeline edit interaction, including end
+  boundary handle drag and edit-mode keyboard hide.
+- 13-inch UI smoke passed for the same UI smoke set.
+- Generic iOS build passed:
+  `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+- TestFlight archive/export/upload for build `65` is pending in this release
+  loop.
 
 ## Build 64 Release Proof For 2026-06-24
 

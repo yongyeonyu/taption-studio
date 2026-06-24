@@ -81,18 +81,18 @@ struct SubtitleFrameTrackView: View {
                 for: displaySubtitles,
                 totalFrames: totalFrames,
                 fps: fps,
-                frameRanges: displayFrameRanges
+                frameRanges: nil
             )
         }
         let blocks = blockCollection.blocks
-        let attachedDiamondHandleKeys = SubtitleBoundaryAdjustment.attachedBoundaryHandleKeys(
-            from: displaySubtitles,
-            fps: fps,
-            frameRanges: displayFrameRanges
-        )
         let focusedCenterFrame = focusedCenterFrame(
             in: blockCollection.blocksByID,
             totalFrames: totalFrames
+        )
+        let attachedDiamondHandleKeys = SubtitleBoundaryAdjustment.stableAttachedBoundaryHandleKeys(
+            from: displaySubtitles,
+            fps: fps,
+            previewFrameRanges: gestureManager.activeBoundaryDragKey == nil ? nil : displayFrameRanges
         )
         let preservesKeyboardOnTouch = context.isTimelineTextEditingOrPreservingKeyboard
 

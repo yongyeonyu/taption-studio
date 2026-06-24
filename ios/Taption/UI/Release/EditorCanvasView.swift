@@ -1229,20 +1229,6 @@ struct EditorCanvasView: View {
         guard !suppressKeyboardHideForEscapeIfNeeded() else {
             return
         }
-        if let segmentID = editingTimelineSubtitleID ?? preservedPendingTimelineFocusSegmentID,
-           preserveRecentTimelineFocusGraceKeyboardCollapse(
-            segmentID: segmentID,
-            source: "keyboard_did_hide",
-            notificationHeight: nil
-           ) {
-            return
-        }
-        if preservePendingTimelineFocusAcquisitionKeyboardCollapse(
-            source: "keyboard_did_hide",
-            notificationHeight: nil
-        ) {
-            return
-        }
         if textInputNavigationController.hasPendingExplicitKeyboardHide,
            editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil,
            !textInputNavigationController.isKeyboardNavigationInteractionActive {
@@ -1286,6 +1272,20 @@ struct EditorCanvasView: View {
                 flush: true
             )
             dismissActiveSubtitleEditor()
+            return
+        }
+        if let segmentID = editingTimelineSubtitleID ?? preservedPendingTimelineFocusSegmentID,
+           preserveRecentTimelineFocusGraceKeyboardCollapse(
+            segmentID: segmentID,
+            source: "keyboard_did_hide",
+            notificationHeight: nil
+           ) {
+            return
+        }
+        if preservePendingTimelineFocusAcquisitionKeyboardCollapse(
+            source: "keyboard_did_hide",
+            notificationHeight: nil
+        ) {
             return
         }
         let shouldFinalize = KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(

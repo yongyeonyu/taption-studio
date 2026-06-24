@@ -27,7 +27,130 @@ Guardrails:
 
 ## Active Work
 
-### 1. iPad Install And Runtime Proof
+### 1. Build 64 iCloud Log Follow-Up
+
+Status: completed for the default `swiftui` backend on `2026-06-24`; real iPad
+reproof remains pending until a fresh device log is available.
+
+Latest log:
+
+- `/Users/u_mo_c/Library/Mobile Documents/iCloud~com~taption~app/Documents/TaptionLogs/TaptionLogs-20260624-144635.txt`
+- generated at `2026-06-24T05:46:35.979Z`
+- app `01.00.15`, build `64`
+- device `iPad`, iPadOS `26.5`
+- automation session `784AE18F-DF3B-4138-B7CD-70FE5BD743D4`
+- runtime backend `swiftui`
+
+Observed evidence:
+
+- `input_subtitle_boundary_handle` emitted `1678` samples during the session.
+- Active boundary drag samples show frame-update gaps while crossing nearby
+  segment boundaries:
+  - arrow/single-edge drag gaps include about `384ms`, `303ms`, `225ms`,
+    and `150ms`
+  - diamond/paired-boundary drag gaps include about `317ms`, `208ms`,
+    `178ms`, and `175ms`
+- Keyboard hide repeatedly enters preservation paths in edit mode:
+  - `keyboard_hide` count: `46`
+  - `will_hide` count: `15`
+  - preserved phases include `preserved_recent_timeline_focus_grace`,
+    `preserved_pending_timeline_focus_acquisition`, and
+    `did_hide_preserved_pending_focus_reacquisition`
+  - suspicious case: `will_hide` starts with active/focused text input
+    registration false, but the hide is still preserved by timeline focus
+    reacquisition.
+
+Plan-only decisions:
+
+- Treated the iCloud log as the current next-work evidence surface.
+- Patched the owner paths narrowed from the log and Jammini review.
+- Keep this separate from the already completed TestFlight delivery proof.
+
+### 2. Edit-Mode Boundary-Crossing Stutter
+
+Status: completed for focused simulator proof on `2026-06-24`; real iPad
+behavior proof remains pending.
+
+User-visible symptom:
+
+- In edit mode, dragging a subtitle segment boundary across or near another
+  subtitle segment boundary can briefly hesitate.
+
+Evidence from build `64` iCloud log:
+
+- Boundary drag itself is routed and updating, but `drag_changed` samples have
+  visible-size time gaps while the target frame moves through adjacent boundary
+  regions.
+- Large numbers of boundary reset samples suggest handle/chrome remount or
+  boundary-control refresh churn may be contributing to the hesitation.
+
+Primary owner candidates:
+
+- `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
+- `ios/Taption/UI/Release/TimelineInputOverlayView.swift`
+- `ios/Taption/UI/Release/TimelineRenderDiagnosticsView.swift`
+- `ios/Taption/UX/Release/TimelineBoundaryHandleLayoutIdentity.swift`
+- `ios/Taption/UX/Release/TimelineTrackpadGesturePolicy.swift`
+
+Completed changes:
+
+- `SubtitleFrameTrackBlockCache` now keeps a stable base collection and applies
+  active drag preview frame ranges on top, avoiding cache-key churn from every
+  drag frame.
+- Attached diamond handle keys stay stable during boundary drag by unioning base
+  attached keys with preview attached keys.
+- Boundary handle diagnostics now include `interaction_event_delta_ms` and
+  `drag_changed_delta_ms`.
+
+Completed proof:
+
+- 11-inch and 13-inch focused simulator unit tests passed for cache preview
+  reuse and stable attached diamond keys.
+- 11-inch and 13-inch UI smoke passed for the default timeline edit
+  interaction path, including end boundary handle drag.
+
+### 3. Edit-Mode Keyboard Hide Not Completing
+
+Status: completed for focused simulator proof on `2026-06-24`; real iPad
+behavior proof remains pending.
+
+User-visible symptom:
+
+- In edit mode, hiding the software keyboard does not reliably complete.
+
+Evidence from build `64` iCloud log:
+
+- `keyboard_hide` repeatedly transitions through preservation phases while
+  `editor_mode_kind=timeline` and `screen_mode=editor_text_editing`.
+- Several `will_hide` entries report active/focused text input registration as
+  false, but the subsequent hide is still preserved because pending timeline
+  focus acquisition or recent timeline focus grace wins.
+- The final transition reaches normal mode with keyboard height `0`, but still
+  logs `did_hide_preserved` with `policy_preserve`, so the policy wording and
+  state transition are currently ambiguous.
+
+Primary owner candidates:
+
+- `ios/Taption/UX/Release/EditorTextInputNavigationController.swift`
+- `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
+- `ios/Taption/UI/Release/ContentViewModel.swift`
+- `ios/Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift`
+
+Completed changes:
+
+- `finalizeKeyboardDismissIfNeeded()` now consumes pending explicit keyboard
+  hide before recent/pending timeline focus preservation can return early.
+- Existing focus-preservation behavior remains in place for navigation-driven
+  transient hides.
+
+Completed proof:
+
+- 11-inch and 13-inch focused simulator unit tests passed for explicit hide
+  finalization and refocus suppression.
+- 11-inch and 13-inch UI smoke passed for timeline edit-mode keyboard hide
+  dismissing edit mode.
+
+### 4. iPad Install And Runtime Proof
 
 Status: blocked by device availability.
 
@@ -46,7 +169,7 @@ Required proof:
 - user-reported segment length, diamond boundary, whole-segment move, and
   playhead-tail visuals are checked on device
 
-### 2. Full Unit Target Async Harness Stabilization
+### 5. Full Unit Target Async Harness Stabilization
 
 Status: patch present, full target proof still open.
 
@@ -83,7 +206,7 @@ cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
 Then repeat the target split on `iPad Pro 13-inch (M5)` if the 11-inch gate
 passes.
 
-### 3. Full-Scheme Launcher Harness
+### 6. Full-Scheme Launcher Harness
 
 Status: blocked by Xcode launcher/result-bundle behavior.
 
@@ -103,7 +226,7 @@ Remaining validation goal:
 - find a stable full-scheme invocation or keep split target proof as the
   accepted gate for this batch.
 
-### 4. Future Render/Input Patch Reproof
+### 7. Future Render/Input Patch Reproof
 
 Run whenever render, input, playback, timeline layout, or candidate flags change:
 
@@ -116,6 +239,8 @@ Then focused 11-inch and 13-inch proof for the touched owner path.
 
 Required surfaces when relevant:
 
+- edit-mode boundary crossing frame-gap proof
+- edit-mode explicit keyboard hide completion
 - boundary handle repeated drag
 - diamond repeated drag
 - whole-segment move
