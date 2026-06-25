@@ -34,6 +34,31 @@ allocation 비용을 낮춘다.
   - direct CADisplayLink draw coalescing in `TimelineMetalSurfaceView`
   - no raw-pointer vertex writer until a bounded buffer-size proof exists
 
+## 2026-06-25 Post-Build 73 Next Gate
+
+- Fresh 11-inch simulator metric:
+  `ios/Reports/Phase8Metrics/2026-06-25T115842Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+  - `cpu_p95=68.7`, `rss_p95=450461696`, `frame_drop_count=0`,
+    `subtitle_surface_command_buffer_commit_count_max=1728`,
+    `subtitle_surface_static_geometry_rebuild_count_max=4`.
+  - Comparator against the build 72 accepted 11-inch baseline
+    `2026-06-25T101602Z...` failed only on CPU p95 (`64.6 -> 68.7`).
+- Fresh 13-inch simulator metric:
+  `ios/Reports/Phase8Metrics/2026-06-25T120044Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+  - `cpu_p95=72.1`, `rss_p95=478560256`, `frame_drop_count=0`,
+    `subtitle_surface_command_buffer_commit_count_max=1754`,
+    `subtitle_surface_static_geometry_rebuild_count_max=4`.
+  - Comparator against the shutdown-all 13-inch baseline
+    `2026-06-25T075002Z...` failed on CPU/RSS and small Metal counter deltas.
+- Decision:
+  - Do not stack a new runtime P2/P4 candidate on top of build 73 before fresh
+    real-iPad metric/iCloud proof arrives.
+  - Keep `TimelineMetalSurfaceView` CADisplayLink/scheduleDraw changes and
+    dynamic playhead vertex ring buffer deferred.
+  - The next code candidate, once the gate is open, is the smallest safe
+    allocation-only patch: vertex array `reserveCapacity` sizing before any raw
+    pointer or render-layer split experiment.
+
 최종 상태:
 
 - 같은 workload에서 CPU p95가 Metal fallback default baseline보다 낮다.

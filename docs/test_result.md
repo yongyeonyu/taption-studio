@@ -45,6 +45,38 @@
 - Fresh physical iPad behavior proof is still separate. Owner will install
   build 73 from TestFlight, retest blur/move behavior, and upload iCloud logs.
 
+## 2026-06-25 Post-Build 73 Next Performance Gate
+
+- Goal:
+  - Decide whether to stack another Metal runtime P2/P4 optimization candidate
+    after build 73.
+- Fresh 11-inch simulator metric:
+  - Test passed:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal -resultBundlePath /tmp/taption-build73-fresh-metal-60s-11.xcresult -quiet`
+  - JSON:
+    `ios/Reports/Phase8Metrics/2026-06-25T115842Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+  - Result: `cpu_p95=68.7`, `rss_p95=450461696`,
+    `frame_drop_count=0`, `subtitle_surface_command_buffer_commit_count_max=1728`,
+    `subtitle_surface_static_geometry_rebuild_count_max=4`.
+  - Comparator against `2026-06-25T101602Z...` failed on CPU p95
+    (`64.6 -> 68.7`) while RSS/frame drops/counters stayed healthy.
+- Fresh 13-inch simulator metric:
+  - Test passed:
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal -resultBundlePath /tmp/taption-build73-fresh-metal-60s-13.xcresult -quiet`
+  - JSON:
+    `ios/Reports/Phase8Metrics/2026-06-25T120044Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+  - Result: `cpu_p95=72.1`, `rss_p95=478560256`,
+    `frame_drop_count=0`, `subtitle_surface_command_buffer_commit_count_max=1754`,
+    `subtitle_surface_static_geometry_rebuild_count_max=4`.
+  - Comparator against `2026-06-25T075002Z...` failed on CPU/RSS plus small
+    Metal counter deltas.
+- Decision:
+  - Do not add a new runtime P2/P4 candidate before owner build 73 iPad logs or
+    a stable fresh-session simulator baseline.
+  - Jammini review agreed to defer CADisplayLink/scheduleDraw changes and
+    playhead vertex ring buffer. The next allowable code candidate is a small
+    allocation-only `reserveCapacity` sizing patch once the gate is open.
+
 ## 2026-06-25 Current Objective Audit
 
 - Preflight/default assumptions:

@@ -56,6 +56,15 @@ fallback 및 SwiftUI handle/input 계약으로 iPad timeline의 재생, 드래�
   coalesce하는 방향이다. 실기 build 73 로그에서 CPU p95와
   `timeline_metal_frame_trace`/command buffer count를 보고 진행한다.
 
+Post-build 73 gate result:
+
+- 11-inch/13-inch fresh simulator playback tests passed as tests, but comparator
+  gates failed on CPU p95 and small 13-inch counter deltas.
+- Therefore no new runtime Metal scheduling/ring-buffer candidate is active.
+- Next implementation is blocked on fresh real-iPad metric/iCloud proof or a
+  stable fresh-session simulator gate. If opened, start with allocation-only
+  `reserveCapacity` sizing, not raw pointer writes or draw-loop rewiring.
+
 ## Hard Guardrails
 
 성능 목표에서 금지되는 변경:

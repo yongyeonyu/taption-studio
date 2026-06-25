@@ -8,6 +8,13 @@
 
 ---
 
+## 🔍 108. post-build73 next optimization candidate review (2026-06-25)
+- **내용**: Build 73 이후 실제 구현 가능한 저위험 성능 최적화 후보군을 분석하고, 구현 금지 대상과 구현 가능 대상을 분류하여 기획했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **구현 금지**: `TimelineMetalSurfaceView` CADisplayLink coalescing 및 scheduleDraw 변경(과거 퇴행이 증명됨), playhead vertex ring buffer(의존성 및 복잡도 대비 실익 미미). (2) **구현 가능 저위험**: `TimelineRenderPacket` vertex array `reserveCapacity` 할당(bounds checking 및 동적 재할당 차단으로 C-style raw pointer 대비 안전), Grid/VAD static geometry buffer 격리(static rebuild 버퍼 크기 최소화), `InteractionDiagnosticsLogger` background queue 직렬화 이격.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_post_build73_optimization_candidate_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_post_build73_optimization_candidate_20260625.md)
+
 ## 🔍 107. Build 73 blur VAD snap aggressive performance (2026-06-25)
 - **내용**: 실행 중인 Build 73 hotfix에 대한 support review를 수행하여 자막 세그먼트 흐림 현상, singleEdgeMove 시 VAD 스냅 차단 및 1시간 내 가능한 공격적 성능 개선 후보를 기획하고 분석했습니다.
 - **조치 결과**:
