@@ -142,9 +142,10 @@ struct SubtitleFrameTrackView: View {
                 layout: layout,
                 totalFrames: totalFrames
             )
+            let frameGeometry = layout.frameGeometry(totalFrames: totalFrames)
             let visibleBlockLayouts = visibleBlocks.map { block in
-                let startX = layout.xPosition(frame: block.startFrame, totalFrames: totalFrames)
-                let endX = layout.xPosition(frame: block.endFrame, totalFrames: totalFrames)
+                let startX = frameGeometry.xPosition(frame: block.startFrame)
+                let endX = frameGeometry.xPosition(frame: block.endFrame)
                 let showsStartDiamond = attachedDiamondHandleKeys.contains(
                     SubtitleBoundaryHandleKey(segmentID: block.segment.id, edge: .start)
                 )

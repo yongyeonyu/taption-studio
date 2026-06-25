@@ -3,6 +3,37 @@ import SwiftUI
 import UIKit
 import QuartzCore
 
+struct TimelineViewportFrameGeometry: Equatable, Sendable {
+    let contentWidth: CGFloat
+    let contentOffsetX: CGFloat
+    let totalFrames: Int
+    private let frameToContentScale: CGFloat
+    private let contentToFrameScale: CGFloat
+
+    init(contentWidth: CGFloat, contentOffsetX: CGFloat, totalFrames: Int) {
+        self.contentWidth = contentWidth
+        self.contentOffsetX = contentOffsetX
+        self.totalFrames = max(1, totalFrames)
+        let safeContentWidth = max(contentWidth, 1)
+        frameToContentScale = contentWidth / CGFloat(self.totalFrames)
+        contentToFrameScale = CGFloat(self.totalFrames) / safeContentWidth
+    }
+
+    func xPosition(frame: Int) -> CGFloat {
+        frameToContentScale * CGFloat(FrameClockSync.clampedFrame(frame, totalFrames: totalFrames))
+    }
+
+    func viewportX(frame: Int) -> CGFloat {
+        xPosition(frame: frame) + contentOffsetX
+    }
+
+    func frame(atViewportX viewportX: CGFloat) -> Int {
+        let contentX = max(0, min(contentWidth, viewportX - contentOffsetX))
+        let frame = Int((contentX * contentToFrameScale).rounded())
+        return FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
+    }
+}
+
 struct TimelineViewportLayout: Equatable, Sendable {
     let viewportWidth: CGFloat
     let contentWidth: CGFloat
@@ -88,19 +119,23 @@ struct TimelineViewportLayout: Equatable, Sendable {
     }
 
     func xPosition(frame: Int, totalFrames: Int) -> CGFloat {
-        let resolvedTotalFrames = max(1, totalFrames)
-        return contentWidth * CGFloat(FrameClockSync.clampedFrame(frame, totalFrames: resolvedTotalFrames)) / CGFloat(resolvedTotalFrames)
+        frameGeometry(totalFrames: totalFrames).xPosition(frame: frame)
     }
 
     func viewportX(frame: Int, totalFrames: Int) -> CGFloat {
-        xPosition(frame: frame, totalFrames: totalFrames) + contentOffsetX
+        frameGeometry(totalFrames: totalFrames).viewportX(frame: frame)
     }
 
     func frame(atViewportX viewportX: CGFloat, totalFrames: Int) -> Int {
-        let resolvedTotalFrames = max(1, totalFrames)
-        let contentX = max(0, min(contentWidth, viewportX - contentOffsetX))
-        let frame = Int((contentX / max(contentWidth, 1) * CGFloat(resolvedTotalFrames)).rounded())
-        return FrameClockSync.clampedFrame(frame, totalFrames: resolvedTotalFrames)
+        frameGeometry(totalFrames: totalFrames).frame(atViewportX: viewportX)
+    }
+
+    func frameGeometry(totalFrames: Int) -> TimelineViewportFrameGeometry {
+        TimelineViewportFrameGeometry(
+            contentWidth: contentWidth,
+            contentOffsetX: contentOffsetX,
+            totalFrames: totalFrames
+        )
     }
 
     func visibleTimeRange(duration: TimeInterval) -> ClosedRange<TimeInterval> {

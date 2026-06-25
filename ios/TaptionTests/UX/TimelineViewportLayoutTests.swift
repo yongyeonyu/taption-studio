@@ -199,6 +199,21 @@ struct TimelineViewportLayoutTests {
         #expect(layout.frame(atViewportX: targetX, totalFrames: 1_000) == 375)
     }
 
+    @Test func frameGeometryMatchesLayoutCoordinateConversions() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 250,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -503.5)
+        )
+        let geometry = layout.frameGeometry(totalFrames: 1_000)
+
+        #expect(geometry.xPosition(frame: 375) == layout.xPosition(frame: 375, totalFrames: 1_000))
+        #expect(geometry.viewportX(frame: 375) == layout.viewportX(frame: 375, totalFrames: 1_000))
+        #expect(geometry.frame(atViewportX: 996.5) == layout.frame(atViewportX: 996.5, totalFrames: 1_000))
+    }
+
     @Test func visibleTimeRangeFollowsViewportOffset() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
