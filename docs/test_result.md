@@ -7,15 +7,43 @@
 
 - date: `2026-06-25`
 - branch: `main`
-- scope: v01.00.17 build 72 TestFlight closeout, post-release P0 simulator
-  baseline, iCloud behavior-log triage, Phase8 comparator gate refinement, and
-  current release simulator/source proof
+- scope: v01.00.17 build 73 TestFlight closeout, subtitle chrome sharpness
+  restore, singleEdgeMove VAD snap exclusion, visible render-block cache
+  extension, and current release simulator/source proof
 - release baseline: `v01.00.17`
 - latest accepted TestFlight baseline before this batch: build `70`,
   `VALID` / `INTERNAL_ONLY`, delivery UUID
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
-- latest TestFlight result: build `72`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `f5f36fd7-0066-435b-baf7-145b129012a3`
+- latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-25 Build 73 Sharpness/VAD/Cache TestFlight Closeout
+
+- App version remains `01.00.17`; Xcode `CURRENT_PROJECT_VERSION`,
+  `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `73`.
+- The build packages:
+  - subtitle segment Canvas fill/stroke pixel alignment to reduce fractional-edge
+    blur.
+  - subtitle-track playhead tail rendering as a 1-physical-pixel opaque line.
+  - `singleEdgeMove` VAD speech-range snap exclusion while preserving VAD snap
+    for playhead/subtitle-boundary paths.
+  - visible render-block rect caching inside `SubtitleFrameTrackVisibleLayoutCache`.
+- Validation:
+  - `git diff --check`: passed.
+  - `cd ios && Scripts/validate_version.sh`: `Version OK: 01.00.17`.
+  - Focused 11-inch simulator tests passed:
+    `SubtitleFrameTrackGestureManagerTests` and
+    `SubtitleFrameTrackBlockCacheTests`.
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - TestFlight archive / export / upload:
+    - archive: `ios/Reports/Archives/Taption-01.00.17-73.xcarchive`
+    - export: `ios/Reports/TestFlightExport/01.00.17-73/Taption.ipa`
+    - upload log: `ios/Reports/Logs/testflight-upload-01.00.17-73.log`
+    - App Store Connect result: build `73`, `VALID` / `INTERNAL_ONLY`,
+      delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+- Fresh physical iPad behavior proof is still separate. Owner will install
+  build 73 from TestFlight, retest blur/move behavior, and upload iCloud logs.
 
 ## 2026-06-25 Current Objective Audit
 

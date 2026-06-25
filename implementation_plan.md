@@ -24,6 +24,38 @@ fallback 및 SwiftUI handle/input 계약으로 iPad timeline의 재생, 드래�
 - commit, push, archive, TestFlight upload는 사용자가 다시 명시 요청할
   때만 한다.
 
+## 2026-06-25 Build 73 Active Execution
+
+사용자가 iCloud 로그와 실기기 사진을 기반으로 build 73 TestFlight까지
+요청했으므로, 이번 배치는 위 performance-only guardrail의 예외로
+01.00.15-style subtitle chrome 복구와 성능 저감 패치를 함께 처리한다.
+
+적용 범위:
+
+- `SubtitleSegmentTrackCanvasLayer`:
+  - segment fill/stroke rect를 display scale에 맞춰 pixel-align한다.
+  - fractional Canvas edge 때문에 내부 채움과 경계가 흐려지는 증상을 줄인다.
+- `SegmentTimelineBlockView`:
+  - subtitle-track playhead tail을 1 physical pixel opaque line으로 렌더한다.
+  - 반투명 1pt tail이 2x/3x 화면에서 넓은 흐림처럼 보이는 경로를 제거한다.
+- `SubtitleFrameTrackGestureManager+Drag`:
+  - `singleEdgeMove`에서는 VAD speech range snap 후보를 비운다.
+  - playhead scrub 및 일반 subtitle boundary resize의 VAD snap은 유지한다.
+  - iCloud 로그 확인용 `movement_vad_snap_disabled` 및
+    `snap_speech_range_count` 필드를 추가한다.
+- `SubtitleFrameTrackVisibleLayoutCache`:
+  - playhead-only tick에서 visible layout뿐 아니라
+    `SegmentTimelineRenderBlock` rect 배열도 재사용한다.
+
+이번 배치에서 보류한 공격적 후보:
+
+- `TimelineRenderPacket` raw pointer vertex write 최적화는 crash risk가 있어
+  build 73에서는 보류한다.
+- 다음 후보는 Metal dynamic playhead vertex를 ring buffer로 재사용하고,
+  `TimelineMetalSurfaceView` draw scheduling을 CADisplayLink tick과 더 강하게
+  coalesce하는 방향이다. 실기 build 73 로그에서 CPU p95와
+  `timeline_metal_frame_trace`/command buffer count를 보고 진행한다.
+
 ## Hard Guardrails
 
 성능 목표에서 금지되는 변경:

@@ -242,6 +242,8 @@ struct SubtitleFrameTrackBlockCacheTests {
             fps: 30,
             blockCount: blockCount,
             layout: layout,
+            trackHeight: 72,
+            segmentBlockHeight: 36,
             arrowWidth: 24,
             diamondSize: 18,
             frameRanges: nil,
@@ -285,6 +287,13 @@ struct SubtitleFrameTrackBlockCacheTests {
                     arrowStackShift: 0,
                     showsStartDiamond: false,
                     showsEndDiamond: false
+                )
+            ],
+            visibleRenderBlocks: [
+                SegmentTimelineRenderBlock(
+                    id: block.id,
+                    segment: block.segment,
+                    rect: CGRect(x: 0, y: 18, width: 30, height: 36)
                 )
             ]
         )

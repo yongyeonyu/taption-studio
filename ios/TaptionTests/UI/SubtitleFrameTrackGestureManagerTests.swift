@@ -117,6 +117,32 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
     }
 
+    @Test func singleEdgeMoveDisablesSpeechRangeSnapCandidates() {
+        let speechRanges = [
+            WaveformSpeechRange(start: 1.0, end: 2.0),
+            WaveformSpeechRange(start: 3.0, end: 4.0)
+        ]
+
+        #expect(
+            SubtitleFrameTrackGestureManager.snapSpeechRanges(
+                for: .singleEdgeMove,
+                speechRanges: speechRanges
+            ).isEmpty
+        )
+        #expect(
+            SubtitleFrameTrackGestureManager.snapSpeechRanges(
+                for: .singleEdge,
+                speechRanges: speechRanges
+            ) == speechRanges
+        )
+        #expect(
+            SubtitleFrameTrackGestureManager.snapSpeechRanges(
+                for: .pairedBoundary,
+                speechRanges: speechRanges
+            ) == speechRanges
+        )
+    }
+
     @Test func singleGapAttachmentIgnoresFarGapInterior() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")

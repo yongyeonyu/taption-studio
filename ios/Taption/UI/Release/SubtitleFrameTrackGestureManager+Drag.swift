@@ -119,6 +119,10 @@ extension SubtitleFrameTrackGestureManager {
             applyBoundarySnapFeedback(nil)
             return
         }
+        let snapSpeechRanges = Self.snapSpeechRanges(
+            for: behavior,
+            speechRanges: speechRanges
+        )
         let requestedProposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
             segmentID: segmentID,
@@ -144,7 +148,7 @@ extension SubtitleFrameTrackGestureManager {
                 fps: videoState.normalizedFPS,
                 totalFrames: totalFrames,
                 playheadFrame: playheadFrame,
-                speechRanges: speechRanges,
+                speechRanges: snapSpeechRanges,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
@@ -162,7 +166,7 @@ extension SubtitleFrameTrackGestureManager {
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
-            speechRanges: speechRanges,
+            speechRanges: snapSpeechRanges,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -240,7 +244,7 @@ extension SubtitleFrameTrackGestureManager {
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
-            speechRanges: speechRanges,
+            speechRanges: snapSpeechRanges,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -299,6 +303,10 @@ extension SubtitleFrameTrackGestureManager {
             fields.merge(AutomationLogger.snapFields(prefix: "display_snap", feedback: displaySnapFeedback), uniquingKeysWith: { _, new in new })
             fields.merge(AutomationLogger.proposalFields(prefix: "requested_proposal", proposal: requestedProposal), uniquingKeysWith: { _, new in new })
             fields.merge(AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal), uniquingKeysWith: { _, new in new })
+            fields["snap_speech_range_count"] = .int(snapSpeechRanges.count)
+            fields["movement_vad_snap_disabled"] = .bool(
+                behavior == .singleEdgeMove && !speechRanges.isEmpty
+            )
             AutomationLogger.shared.log("subtitle_boundary_drag_preview_updated", fields: fields)
         }
         guard behavior != .singleEdgeMove else { return }
@@ -352,6 +360,10 @@ extension SubtitleFrameTrackGestureManager {
             clearBoundaryDragPreview()
             return
         }
+        let snapSpeechRanges = Self.snapSpeechRanges(
+            for: behavior,
+            speechRanges: speechRanges
+        )
         let requestedProposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
             segmentID: segmentID,
@@ -377,7 +389,7 @@ extension SubtitleFrameTrackGestureManager {
                 fps: videoState.normalizedFPS,
                 totalFrames: totalFrames,
                 playheadFrame: playheadFrame,
-                speechRanges: speechRanges,
+                speechRanges: snapSpeechRanges,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
@@ -395,7 +407,7 @@ extension SubtitleFrameTrackGestureManager {
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
-            speechRanges: speechRanges,
+            speechRanges: snapSpeechRanges,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -419,7 +431,7 @@ extension SubtitleFrameTrackGestureManager {
             fps: videoState.normalizedFPS,
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
-            speechRanges: speechRanges,
+            speechRanges: snapSpeechRanges,
             context: dragContext,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
@@ -475,6 +487,10 @@ extension SubtitleFrameTrackGestureManager {
         fields.merge(AutomationLogger.snapFields(prefix: "resolved_snap", feedback: resolvedSnapFeedback), uniquingKeysWith: { _, new in new })
         fields.merge(AutomationLogger.proposalFields(prefix: "requested_proposal", proposal: requestedProposal), uniquingKeysWith: { _, new in new })
         fields.merge(AutomationLogger.proposalFields(prefix: "release_proposal", proposal: releaseProposal), uniquingKeysWith: { _, new in new })
+        fields["snap_speech_range_count"] = .int(snapSpeechRanges.count)
+        fields["movement_vad_snap_disabled"] = .bool(
+            behavior == .singleEdgeMove && !speechRanges.isEmpty
+        )
         fields["is_overwrite_triggered"] = .bool(releaseProposal?.allowsOverwrite ?? false)
         fields["overwritten_segment_ids"] = .string(AutomationLogger.idList(releaseProposal?.coveredSegmentIDs ?? []))
         fields["result"] = .string(releaseProposal == nil ? "finish_requested" : "merge_popup_requested")
@@ -803,6 +819,10 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) -> Int {
+        let snapSpeechRanges = Self.snapSpeechRanges(
+            for: behavior,
+            speechRanges: speechRanges
+        )
         guard rawTargetFrame != candidateTargetFrame,
               SubtitleSegmentMergeProposal.resolveForDrag(
                 from: source,
@@ -839,7 +859,7 @@ extension SubtitleFrameTrackGestureManager {
             fps: fps,
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
-            speechRanges: speechRanges,
+            speechRanges: snapSpeechRanges,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -859,6 +879,13 @@ extension SubtitleFrameTrackGestureManager {
         // Do not let drag smoothing keep a stale overwrite proposal alive when
         // the user's actual release point only closes a single gap.
         return rawProposal == nil ? rawAdjustedTargetFrame : candidateTargetFrame
+    }
+
+    static func snapSpeechRanges(
+        for behavior: SubtitleBoundaryDragBehavior,
+        speechRanges: [WaveformSpeechRange]
+    ) -> [WaveformSpeechRange] {
+        behavior == .singleEdgeMove ? [] : speechRanges
     }
 }
 

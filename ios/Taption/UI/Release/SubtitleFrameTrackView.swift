@@ -169,6 +169,8 @@ struct SubtitleFrameTrackView: View {
                 fps: fps,
                 blockCount: blocks.count,
                 layout: layout,
+                trackHeight: size.height,
+                segmentBlockHeight: segmentBlockHeight,
                 arrowWidth: arrowSize.width,
                 diamondSize: diamondSize,
                 frameRanges: displayFrameRanges,
@@ -213,11 +215,27 @@ struct SubtitleFrameTrackView: View {
                         showsEndDiamond: showsEndDiamond
                     )
                 }
+                let visibleRenderBlocks: [SegmentTimelineRenderBlock] = visibleBlockLayouts.map { blockLayout in
+                    let resolvedWidth = max(2, abs(blockLayout.endX - blockLayout.startX))
+                    let resolvedX = min(blockLayout.startX, blockLayout.endX)
+                    return SegmentTimelineRenderBlock(
+                        id: blockLayout.id,
+                        segment: blockLayout.block.segment,
+                        rect: CGRect(
+                            x: resolvedX,
+                            y: segmentCenterY - segmentBlockHeight / 2,
+                            width: resolvedWidth,
+                            height: segmentBlockHeight
+                        )
+                    )
+                }
                 return SubtitleFrameTrackVisibleLayoutCache.Result(
-                    visibleBlockLayouts: visibleBlockLayouts
+                    visibleBlockLayouts: visibleBlockLayouts,
+                    visibleRenderBlocks: visibleRenderBlocks
                 )
             }
             let visibleBlockLayouts = visibleLayoutResult.visibleBlockLayouts
+            let visibleRenderBlocks = visibleLayoutResult.visibleRenderBlocks
             let visibleRealBlockLayouts = visibleBlockLayouts
             let visibleRealBlocks = visibleRealBlockLayouts.map(\.block)
             let visibleTimeRange = layout.visibleTimeRange(duration: context.videoState.durationFrameTime)
@@ -445,20 +463,6 @@ struct SubtitleFrameTrackView: View {
                 restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID
             )
             let renderBlockLayouts = visibleBlockLayouts
-            let visibleRenderBlocks: [SegmentTimelineRenderBlock] = renderBlockLayouts.map { blockLayout in
-                let resolvedWidth = max(2, abs(blockLayout.endX - blockLayout.startX))
-                let resolvedX = min(blockLayout.startX, blockLayout.endX)
-                return SegmentTimelineRenderBlock(
-                    id: blockLayout.id,
-                    segment: blockLayout.block.segment,
-                    rect: CGRect(
-                        x: resolvedX,
-                        y: segmentCenterY - segmentBlockHeight / 2,
-                        width: resolvedWidth,
-                        height: segmentBlockHeight
-                    )
-                )
-            }
             let boundaryControlBlockLayouts = (TimelineRenderPerformanceTuning.usesOnDemandTimelineHandleMounting
                 || clampsBoundaryHandleChromeForCompressedRestore)
                 ? visibleRealBlockLayouts.filter { onDemandPrimitiveSegmentIDs.boundaryControlSegmentIDs.contains($0.block.segment.id) }

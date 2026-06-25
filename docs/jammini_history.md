@@ -8,6 +8,13 @@
 
 ---
 
+## 🔍 107. Build 73 blur VAD snap aggressive performance (2026-06-25)
+- **내용**: 실행 중인 Build 73 hotfix에 대한 support review를 수행하여 자막 세그먼트 흐림 현상, singleEdgeMove 시 VAD 스냅 차단 및 1시간 내 가능한 공격적 성능 개선 후보를 기획하고 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **자막 세그먼트 흐림**: `TimelineMetalSurfaceView`에서 `contentsScale` 동기화가 누락되어 이중 스케일링으로 흐려지는 원인을 짚었으며, 얇은 선 그리기 시 pixelAlignedRect 오프셋 헬퍼를 분리하는 정밀 선명도 픽셀 정렬 가이드라인을 제시했습니다. (2) **singleEdgeMove snap 차단**: `SubtitleBoundarySnapFeedback`에서 `behavior == .singleEdgeMove` 시 `speechRanges`로 빈 배열 `[]`을 넘겨 VAD 스냅을 차단하는 극소 위험 대안을 도출했습니다. (3) **성능 개선 후보**: 세그먼트 블록의 `.id` 고정화를 통한 SwiftUI 뷰 트리 파괴 방지(후보 A) 및 array append bounds checking 우회를 위한 unsafe pointer 최적화(후보 B)를 비교 분석하고 위험도를 평가했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_build73_hotfix_performance_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_build73_hotfix_performance_20260625.md)
+
 ## 🔍 106. Build 71 CPU first-pass dirty tree cache candidate audit (2026-06-25)
 - **내용**: 현재 dirty tree의 CPU first-pass 결과(cpu_p95 69.0)가 official baseline 대비 실패한 상황에서, 플레이헤드 단독 이동 시 visibleBlocks/visibleBlockLayouts strict invalidation cache 후보 적용의 타당성을 분석했습니다.
 - **조치 결과**:

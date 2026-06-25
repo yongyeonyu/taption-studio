@@ -9,6 +9,31 @@ Metal 기본 backend와 01.00.15-style 2D subtitle renderer fallback 및 SwiftUI
 handle/input 계약에서 Taption iPad timeline의 CPU, frame-drop, packet rebuild,
 allocation 비용을 낮춘다.
 
+## 2026-06-25 Build 73 Accepted Patch
+
+이번 TestFlight 배치에는 실기 사진/로그 기반 UI 회귀 복구와 저위험 성능 패치를
+같이 포함한다.
+
+- Accepted:
+  - subtitle segment Canvas fill/stroke pixel alignment
+  - subtitle-track playhead tail 1 physical pixel opaque rendering
+  - `singleEdgeMove` VAD speech-range snap 후보 차단
+  - visible-layout cache result에 `SegmentTimelineRenderBlock` rect 배열 포함
+- Expected impact:
+  - segment interior/border/tail blur 감소
+  - subtitle move 중 VAD boundary snap 튐 제거
+  - playhead-only playback tick에서 visible render-block array rebuild 감소
+- Proof required after owner install:
+  - iCloud log must show build `73`, `movement_vad_snap_disabled=true` for
+    `singleEdgeMove` events with `snap_speech_range_count=0`.
+  - Playback samples should be compared against build 71/72 CPU p95 and
+    command-buffer counters.
+  - Owner screenshot should verify segment fill/border/tail are crisp.
+- Deferred aggressive candidates:
+  - Metal dynamic playhead vertex ring buffer
+  - direct CADisplayLink draw coalescing in `TimelineMetalSurfaceView`
+  - no raw-pointer vertex writer until a bounded buffer-size proof exists
+
 최종 상태:
 
 - 같은 workload에서 CPU p95가 Metal fallback default baseline보다 낮다.

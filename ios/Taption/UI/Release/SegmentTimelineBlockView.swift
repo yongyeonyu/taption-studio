@@ -77,6 +77,7 @@ struct SegmentTimelineBlockView: View {
     @State var lastLongPressUpdateDirection: SubtitleSegmentSelectionActionState.Direction?
     @State var didPrimeTouchSelection = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
     private let textCommitDebounceNanoseconds: UInt64 = 180_000_000
 
     init(
@@ -589,11 +590,10 @@ struct SegmentTimelineBlockView: View {
                         for: playheadVisualState,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
                     )
-                    .opacity(PlayheadVisualState.subtitleTrackSegmentTailOpacity)
                 )
-                .frame(width: 1, height: segmentBlockHeightForTimeline)
+                .frame(width: subtitleTrackTailPixelWidth, height: segmentBlockHeightForTimeline)
                 .position(
-                    x: min(max(0, localX), displayWidth),
+                    x: pixelAlignedSubtitleTrackTailX(localX),
                     y: segmentBlockHeightForTimeline / 2
                 )
                 .allowsHitTesting(false)
@@ -603,6 +603,16 @@ struct SegmentTimelineBlockView: View {
 
     private var segmentBlockHeightForTimeline: CGFloat {
         EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
+    }
+
+    private var subtitleTrackTailPixelWidth: CGFloat {
+        1 / max(1, displayScale)
+    }
+
+    private func pixelAlignedSubtitleTrackTailX(_ localX: CGFloat) -> CGFloat {
+        let scale = max(1, displayScale)
+        let clampedX = min(max(0, localX), displayWidth)
+        return round(clampedX * scale) / scale
     }
 
     private func scheduleTextCommit(for newValue: String) {

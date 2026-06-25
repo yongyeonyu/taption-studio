@@ -172,6 +172,7 @@ struct SubtitleSegmentTrackCanvasLayer: View {
     let longPressSelectedSegmentIDs: Set<UUID>
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         Canvas(rendersAsynchronously: false) { context, size in
@@ -206,12 +207,22 @@ struct SubtitleSegmentTrackCanvasLayer: View {
         in size: CGSize,
         context: inout GraphicsContext
     ) {
-        guard block.rect.minX <= size.width, block.rect.maxX >= 0 else { return }
-        let path = Path(block.rect)
+        let scale = max(1, displayScale)
+        let fillRect = Self.pixelAlignedFillRect(block.rect, scale: scale)
+        guard fillRect.minX <= size.width,
+              fillRect.maxX >= 0,
+              fillRect.width > 0,
+              fillRect.height > 0 else {
+            return
+        }
+        let path = Path(fillRect)
         let style = visualStyle(for: block.segment)
         context.fill(path, with: .color(style.fill))
         let strokeInset = style.lineWidth / 2
-        let strokeRect = block.rect.insetBy(dx: strokeInset, dy: strokeInset)
+        let strokeRect = Self.pixelAlignedStrokeRect(
+            fillRect.insetBy(dx: strokeInset, dy: strokeInset),
+            scale: scale
+        )
         guard strokeRect.width > 0, strokeRect.height > 0 else { return }
         let strokeStyle = StrokeStyle(
             lineWidth: style.lineWidth,
@@ -241,6 +252,35 @@ struct SubtitleSegmentTrackCanvasLayer: View {
             stroke: chromeStyle.stroke,
             lineWidth: chromeStyle.lineWidth,
             usesDashedStroke: chromeStyle.usesDashedStroke
+        )
+    }
+
+    private static func pixelAlignedFillRect(_ rect: CGRect, scale: CGFloat) -> CGRect {
+        let resolvedScale = max(1, scale)
+        let pixel = 1 / resolvedScale
+        let minX = floor(rect.minX * resolvedScale) / resolvedScale
+        let minY = floor(rect.minY * resolvedScale) / resolvedScale
+        let maxX = ceil(rect.maxX * resolvedScale) / resolvedScale
+        let maxY = ceil(rect.maxY * resolvedScale) / resolvedScale
+        return CGRect(
+            x: minX,
+            y: minY,
+            width: max(pixel, maxX - minX),
+            height: max(pixel, maxY - minY)
+        )
+    }
+
+    private static func pixelAlignedStrokeRect(_ rect: CGRect, scale: CGFloat) -> CGRect {
+        let resolvedScale = max(1, scale)
+        let minX = round(rect.minX * resolvedScale) / resolvedScale
+        let minY = round(rect.minY * resolvedScale) / resolvedScale
+        let maxX = round(rect.maxX * resolvedScale) / resolvedScale
+        let maxY = round(rect.maxY * resolvedScale) / resolvedScale
+        return CGRect(
+            x: min(minX, maxX),
+            y: min(minY, maxY),
+            width: abs(maxX - minX),
+            height: abs(maxY - minY)
         )
     }
 

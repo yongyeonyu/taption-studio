@@ -159,6 +159,8 @@ final class SubtitleFrameTrackVisibleLayoutCache {
         private let viewportWidthUnit: Int
         private let contentWidthUnit: Int
         private let contentOffsetXUnit: Int
+        private let trackHeightUnit: Int
+        private let segmentBlockHeightUnit: Int
         private let arrowWidthUnit: Int
         private let diamondSizeUnit: Int
         private let frameRanges: [FrameRangeSignature]
@@ -172,6 +174,8 @@ final class SubtitleFrameTrackVisibleLayoutCache {
             fps: Double,
             blockCount: Int,
             layout: TimelineViewportLayout,
+            trackHeight: CGFloat,
+            segmentBlockHeight: CGFloat,
             arrowWidth: CGFloat,
             diamondSize: CGFloat,
             frameRanges: [UUID: SubtitleBoundaryFrameRange]?,
@@ -186,6 +190,8 @@ final class SubtitleFrameTrackVisibleLayoutCache {
             self.viewportWidthUnit = Self.quantized(layout.viewportWidth)
             self.contentWidthUnit = Self.quantized(layout.contentWidth)
             self.contentOffsetXUnit = Self.quantized(layout.contentOffsetX)
+            self.trackHeightUnit = Self.quantized(trackHeight)
+            self.segmentBlockHeightUnit = Self.quantized(segmentBlockHeight)
             self.arrowWidthUnit = Self.quantized(arrowWidth)
             self.diamondSizeUnit = Self.quantized(diamondSize)
             self.frameRanges = Self.frameRangeSignatures(frameRanges)
@@ -228,6 +234,7 @@ final class SubtitleFrameTrackVisibleLayoutCache {
 
     struct Result {
         let visibleBlockLayouts: [SubtitleFrameTrackView.VisibleBlockLayout]
+        let visibleRenderBlocks: [SegmentTimelineRenderBlock]
     }
 
     private var cachedKey: Key?
