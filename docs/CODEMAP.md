@@ -3,80 +3,127 @@
 짧게 파일 owner를 찾기 위한 문서다. 새 채팅 부트스트랩은 `AGENTS.md`가 맡고, 이 문서는 구현 직전 빠르게 파일을 집을 때만 쓴다.
 
 ## Entry Points
-- `Taption/TaptionApp.swift`
-- `Taption/ContentView.swift`
-- `Taption/UI/Editor/ContentViewModel.swift`
+- `ios/Taption/TaptionApp.swift`
+- `ios/Taption/ContentView.swift`
+- `ios/Taption/UI/Release/ContentViewModel.swift`
 
-## Current Hot Surfaces
+## NLE Owner Map
 
-### Touch Widget / Timeline
-- `Taption/UI/Editor/TimelineTrackpadView.swift`
-  - touch-widget drag lifecycle, completion settle, playhead finalize
-- `Taption/UX/Editor/TimelineTrackpadGesturePolicy.swift`
-  - one-finger / pinch intent split, dead zone, sensitivity
-- `Taption/UX/Editor/TimelineTrackpadCompletionPolicy.swift`
-  - drag 종료 시 마지막 frame 유지 정책
-- `Taption/UX/Editor/TimelineViewportState.swift`
-  - edge follow, natural center return, viewport focusing
-- `Taption/UI/Editor/TimelineViewportCanvas.swift`
-  - waveform / ruler / viewport scrub gesture mapping
-- `Taption/UI/Editor/VideoTimelinePanels.swift`
-  - waveform, ruler, subtitle segment track, playhead visuals, popup hooks
+### MediaSessionOwner
+- `ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift`
+  - media identity, loaded asset metadata, source FPS update path
+- `ios/Taption/UI/Release/ContentViewModel+Import.swift`
+- `ios/Taption/UI/Release/ContentViewModel+ProjectImports.swift`
 
-### Subtitle Segment / Split / Boundary
-- `Taption/UX/Editor/SubtitleBoundaryDragging.swift`
-- `Taption/UX/Editor/SubtitleBoundarySnapping.swift`
-- `Taption/UI/Editor/SubtitleTextSliceControlView.swift`
-- `Taption/UI/Editor/TouchWidgetPopupViews.swift`
-- `Taption/UI/Editor/TimelineSubtitleSegmentVisuals.swift`
+### PlaybackClockOwner
+- `ios/Taption/UX/Release/PlaybackRefreshClock.swift`
+  - AVPlayer observer cadence policy; must follow source FPS
+- `ios/Taption/UX/Release/VideoPlaybackUXController.swift`
+  - AVPlayer periodic observer install/reinstall and playback diagnostics
+- `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
+  - low-frequency playback state integration and play-time publishing
+- `ios/Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift`
+- `ios/Taption/UX/Release/PlaybackPerformanceMonitor.swift`
 
-### Undo / Redo Focus
-- `Taption/UX/Editor/SubtitleEditHistoryFocusResolver.swift`
-- `Taption/UI/Editor/ContentViewModel.swift`
-- `Taption/UI/Editor/EditorCanvasView.swift`
+### TimelineRenderSurfaceOwner
+- `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
+  - viewport layout, display-link visual clock, waveform/timeline surface
+- `ios/Taption/UI/Release/SegmentTimelineBlockView.swift`
+  - subtitle segment block fallback surface and hit/label composition
+- `ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift`
+  - subtitle chrome policy, cached/static layer routing
+- `ios/Taption/UX/Release/SubtitleOverlayPresentationMetrics.swift`
+  - preview/export subtitle overlay geometry policy
 
-### Import / Open File
-- `Taption/Core/Files/PairedFileResolver.swift`
-- `Taption/UI/Editor/ContentViewModel.swift`
-- search symbols:
-  - `handleImportedFiles`
-  - `handleImportResult`
+### TimelineInteractionOwner
+- `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager.swift`
+- `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager+Drag.swift`
+- `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager+Move.swift`
+- `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager+Merge.swift`
+- `ios/Taption/UX/Release/SubtitleBoundaryDragging.swift`
+  - preview ranges vs semantic row mutation contracts
 
-### Voice Input
-- `Taption/UI/Editor/ContentViewModel.swift`
-- `Taption/Core/Speech/VoiceSegmentSpeechInput.swift`
-- `Taption/Core/Speech/VoiceInputLiveVADCapture.swift`
-- `Taption/Core/Speech/AppleSpeechAutoCaptionPlan.swift`
+### TimelineDocumentOwner / EditorCommandOwner
+- `ios/Taption/UI/Release/ContentViewModel+SubtitleEdit.swift`
+- `ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
+- `ios/Taption/UI/Release/ContentViewModel+SubtitleMerge.swift`
+- `ios/Taption/UI/Release/ContentViewModel+SubtitleSegmentEdit.swift`
+- `ios/Taption/UI/Release/ContentViewModel+Autosave.swift`
+- `ios/Taption/UX/Release/FrameClockSync.swift`
+- `ios/Taption/UX/Common/PlaybackSync/PlaybackSubtitleSync.swift`
+
+### TextFocusOwner
+- `ios/Taption/UI/Release/EditorCanvasView.swift`
+- `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
+- `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift`
+- `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift`
+- `ios/Taption/UX/Release/SubtitleEditHistoryFocusResolver.swift`
+
+### ExportRenderOwner
+- `ios/Taption/UI/Release/ContentViewModel+Export.swift`
+- `ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift`
+- `ios/Taption/UI/Release/ContentViewModel+ForcedExports.swift`
+- `ios/Taption/UX/Release/SubtitleOverlayPresentationMetrics.swift`
+
+### DiagnosticsOwner
+- `ios/Taption/UX/Release/PlaybackPerformanceMonitor.swift`
+- `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
+- `ios/Reports/`
+
+### MediaCodecRouteOwner
+- current AV1 files:
+  - `ios/Taption/Core/Release/Media/AV1HEVCTranscodingService.swift`
+  - `ios/Taption/Core/Release/Media/AV1HEVCTranscodeConfigurations.swift`
+  - `ios/Taption/Core/Release/Media/AV1HEVCAVFoundationExportSupport.swift`
+  - `ios/Taption/Core/Release/Media/AV1VLCVideoOnlyHEVCTranscoder.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift`
+- target route-owner directory:
+  - `ios/Taption/Core/Codecs/`
+  - this directory does not exist yet and is the C7 scaffold target
 
 ## Tests By Topic
 
-### Touch Widget / Timeline
-- `TaptionTests/UX/TimelineTrackpadGesturePolicyTests.swift`
-- `TaptionTests/UX/TimelineTrackpadCompletionPolicyTests.swift`
-- `TaptionTests/UX/TimelineViewportStateTests.swift`
-- `TaptionTests/UX/SubtitleTimelineNavigationFocusTests.swift`
+### C1 Baseline UX
+- `ios/TaptionTests/UX/SubtitleBoundaryArrowLayoutPolicyTests.swift`
+- `ios/TaptionTests/UX/SubtitleBoundaryHandleVisualPolicyTests.swift`
+- `ios/TaptionTests/UX/SubtitleTrackSnapGuideFramePolicyTests.swift`
+- `ios/TaptionTests/UX/KeyboardNavigationOverlayPolicyTests.swift`
 
-### Import
-- `TaptionTests/Core/PairedFileResolverTests.swift`
-- `TaptionTests/UI/ContentViewModelTests.swift`
+### C3 Playback Clock
+- `ios/TaptionTests/UX/PlaybackRefreshClockTests.swift`
+- `ios/TaptionTests/UX/PlaybackPerformanceMonitorTests.swift`
+- `ios/TaptionTests/UX/PlaybackSubtitleSyncTests.swift`
+- `ios/TaptionTests/UX/VideoPlaybackUXControllerTests.swift`
+- `ios/TaptionTests/UI/LightweightVideoPlayerViewTests.swift`
 
-### Split / Boundary / Snapping
-- `TaptionTests/UX/SubtitleTimelineRowsTests.swift`
+### C4 Render Surface
+- `ios/TaptionTests/UX/TimelineViewportLayoutTests.swift`
+- `ios/TaptionTests/UX/PlayheadVisualStateTests.swift`
+- `ios/TaptionTests/UX/SegmentTimelineChromeStyleResolverTests.swift`
 
-### Undo / Redo Focus
-- `TaptionTests/UX/SubtitleEditHistoryFocusResolverTests.swift`
-- `TaptionTests/UI/ContentViewModelTests.swift`
+### C5 Interaction
+- `ios/TaptionTests/UI/SubtitleFrameTrackGestureManagerTests.swift`
+- `ios/TaptionTests/UX/TimelineTrackpadGesturePolicyTests.swift`
+- `ios/TaptionTests/UX/TimelineTrackpadCompletionPolicyTests.swift`
+- `ios/TaptionTests/UX/SubtitleTimelineRowsTests.swift`
+- `ios/TaptionUITests/PlayheadSnapInteractionUITests.swift`
 
-### UI Smoke
-- `TaptionUITests/TaptionUITests.swift`
+### C6 Text Focus
+- `ios/TaptionTests/UX/SubtitleEditHistoryFocusResolverTests.swift`
+- `ios/TaptionTests/UX/EditorTextInputNavigationControllerTests.swift`
+- `ios/TaptionUITests/TaptionUITests.swift`
+
+### C7 Codec Route
+- `ios/TaptionTests/Core/VideoPlaybackCodecRegistrationTests.swift`
+- `ios/TaptionTests/Core/Export/BurnedSubtitleVideoEncodingPolicyTests.swift`
 
 ## Reference Commands
 ```bash
-rg "handleImportedFiles|handleImportResult|scrub|playhead|retry|undo|redo" Taption
+rg "PlaybackRefreshClock|VideoPlaybackUXController|TimelineViewportCanvas|SubtitleFrameTrackGestureManager|AV1HEVC" ios/Taption
 ```
 
 ```bash
-xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
 ```
 
 ## Maintenance Rule
