@@ -6,11 +6,18 @@ enum PlaybackSubtitleSync {
         currentFrame: Int,
         fps: Double
     ) -> UUID? {
-        return FrameClockSync.activeSegmentID(
+        FrameClockSync.activeSegmentID(
             in: subtitles,
             currentFrame: currentFrame,
             fps: fps
         )
+    }
+
+    static func activeSubtitleID(
+        in index: FrameClockSegmentIndex,
+        currentFrame: Int
+    ) -> UUID? {
+        index.activeSegmentID(currentFrame: currentFrame)
     }
 
     static func resolvedActiveSubtitleID(
@@ -29,6 +36,21 @@ enum PlaybackSubtitleSync {
         return selectedSubtitleID
     }
 
+    static func resolvedActiveSubtitleID(
+        in index: FrameClockSegmentIndex,
+        currentFrame: Int,
+        selectedSubtitleID: UUID?,
+        isPlaying: Bool
+    ) -> UUID? {
+        let playbackID = activeSubtitleID(in: index, currentFrame: currentFrame)
+        guard !isPlaying,
+              let selectedSubtitleID,
+              index.contains(id: selectedSubtitleID) else {
+            return playbackID
+        }
+        return selectedSubtitleID
+    }
+
 
     static func activeSubtitleText(
         in subtitles: [SubtitleSegment],
@@ -36,6 +58,19 @@ enum PlaybackSubtitleSync {
     ) -> String {
         guard let activeSubtitleID,
               let active = subtitles.first(where: { $0.id == activeSubtitleID && !$0.isGap }) else {
+            return ""
+        }
+
+        return SubtitleLineDisplayPolicy.activeSubtitleText(for: active)
+    }
+
+    static func activeSubtitleText(
+        in index: FrameClockSegmentIndex,
+        activeSubtitleID: UUID?
+    ) -> String {
+        guard let activeSubtitleID,
+              let active = index.segment(id: activeSubtitleID),
+              !active.isGap else {
             return ""
         }
 

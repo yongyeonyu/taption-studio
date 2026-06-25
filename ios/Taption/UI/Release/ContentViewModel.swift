@@ -273,6 +273,8 @@ final class ContentViewModel: ObservableObject {
         let timelineDurationFrameTime: TimeInterval
         let editorSubtitles: [SubtitleSegment]
         let timelineSubtitles: [SubtitleSegment]
+        let displayedSubtitleFrameIndex: FrameClockSegmentIndex
+        let timelineSubtitleFrameIndex: FrameClockSegmentIndex
         let subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot
         let overlappingSubtitleIDs: Set<UUID>
     }
@@ -764,6 +766,14 @@ final class ContentViewModel: ObservableObject {
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: rows,
             timelineSubtitles: correctedSubtitles.isEmpty ? [] : rows,
+            displayedSubtitleFrameIndex: FrameClockSegmentIndex(
+                subtitles: correctedSubtitles,
+                fps: normalizedFPS
+            ),
+            timelineSubtitleFrameIndex: FrameClockSegmentIndex(
+                subtitles: correctedSubtitles.isEmpty ? [] : rows,
+                fps: normalizedFPS
+            ),
             subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot(
                 displayRows: correctedSubtitles.isEmpty ? [] : rows,
                 exportRows: correctedSubtitles
@@ -800,6 +810,14 @@ final class ContentViewModel: ObservableObject {
 
     var timelineSubtitles: [SubtitleSegment] {
         return timelineDerivedState().timelineSubtitles
+    }
+
+    var displayedSubtitleFrameIndex: FrameClockSegmentIndex {
+        return timelineDerivedState().displayedSubtitleFrameIndex
+    }
+
+    var timelineSubtitleFrameIndex: FrameClockSegmentIndex {
+        return timelineDerivedState().timelineSubtitleFrameIndex
     }
 
     var subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot {
@@ -839,16 +857,15 @@ final class ContentViewModel: ObservableObject {
 
     var activeSubtitleText: String {
         PlaybackSubtitleSync.activeSubtitleText(
-            in: displayedSubtitles,
+            in: displayedSubtitleFrameIndex,
             activeSubtitleID: activeSubtitleID
         )
     }
 
     var activeSubtitleID: UUID? {
         PlaybackSubtitleSync.resolvedActiveSubtitleID(
-            in: displayedSubtitles,
+            in: displayedSubtitleFrameIndex,
             currentFrame: videoState.currentFrame,
-            fps: videoState.fps,
             selectedSubtitleID: selectedSubtitleID,
             isPlaying: isPlaying
         )

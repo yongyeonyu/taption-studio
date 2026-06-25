@@ -13,10 +13,32 @@ struct PlaybackSubtitleSyncTests {
         #expect(PlaybackSubtitleSync.activeSubtitleID(in: [gap, first, second], currentFrame: 90, fps: 30) == second.id)
     }
 
+    @Test func frameIndexFindsActiveSubtitleByFrameIncludingSilenceRows() {
+        let gap = SubtitleSegment(index: 0, start: 0, end: 1, text: "", isGap: true)
+        let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3, end: 4, text: "Second")
+        let index = FrameClockSegmentIndex(subtitles: [gap, first, second], fps: 30)
+
+        #expect(PlaybackSubtitleSync.activeSubtitleID(in: index, currentFrame: 15) == gap.id)
+        #expect(PlaybackSubtitleSync.activeSubtitleID(in: index, currentFrame: 30) == first.id)
+        #expect(PlaybackSubtitleSync.activeSubtitleID(in: index, currentFrame: 60) == nil)
+        #expect(PlaybackSubtitleSync.activeSubtitleID(in: index, currentFrame: 90) == second.id)
+    }
+
+    @Test func frameIndexPreservesLinearSourceOrderForOverlaps() {
+        let first = SubtitleSegment(index: 2, start: 0, end: 2, text: "First")
+        let second = SubtitleSegment(index: 1, start: 0.5, end: 1.5, text: "Second")
+        let index = FrameClockSegmentIndex(subtitles: [first, second], fps: 30)
+
+        #expect(FrameClockSync.activeSegmentID(in: [first, second], currentFrame: 30, fps: 30) == first.id)
+        #expect(PlaybackSubtitleSync.activeSubtitleID(in: index, currentFrame: 30) == first.id)
+    }
+
     @Test func playbackFrameWinsOverManualSelectionOnlyWhilePlaying() {
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
         let subtitles = [first, second]
+        let index = FrameClockSegmentIndex(subtitles: subtitles, fps: 30)
 
         #expect(
             PlaybackSubtitleSync.resolvedActiveSubtitleID(
@@ -36,6 +58,22 @@ struct PlaybackSubtitleSyncTests {
                 isPlaying: true
             ) == second.id
         )
+        #expect(
+            PlaybackSubtitleSync.resolvedActiveSubtitleID(
+                in: index,
+                currentFrame: 75,
+                selectedSubtitleID: first.id,
+                isPlaying: false
+            ) == first.id
+        )
+        #expect(
+            PlaybackSubtitleSync.resolvedActiveSubtitleID(
+                in: index,
+                currentFrame: 75,
+                selectedSubtitleID: first.id,
+                isPlaying: true
+            ) == second.id
+        )
     }
 
     @Test func activeSubtitleTextMatchesEditorDisplayText() {
@@ -44,5 +82,9 @@ struct PlaybackSubtitleSyncTests {
 
         #expect(PlaybackSubtitleSync.activeSubtitleText(in: [subtitle, gap], activeSubtitleID: subtitle.id) == "Line")
         #expect(PlaybackSubtitleSync.activeSubtitleText(in: [subtitle, gap], activeSubtitleID: gap.id) == "")
+
+        let index = FrameClockSegmentIndex(subtitles: [subtitle, gap], fps: 30)
+        #expect(PlaybackSubtitleSync.activeSubtitleText(in: index, activeSubtitleID: subtitle.id) == "Line")
+        #expect(PlaybackSubtitleSync.activeSubtitleText(in: index, activeSubtitleID: gap.id) == "")
     }
 }

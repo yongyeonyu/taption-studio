@@ -7,6 +7,149 @@ enum FrameRoundingMode: Sendable {
     case ceil
 }
 
+struct FrameClockSegmentIndex: Equatable, Sendable {
+    struct Entry: Equatable, Sendable {
+        let id: UUID
+        let sourceOrder: Int
+        let segmentIndex: Int
+        let lowerBound: Int
+        let upperBound: Int
+        let segment: SubtitleSegment
+
+        func contains(frame: Int) -> Bool {
+            frame >= lowerBound && frame < upperBound
+        }
+    }
+
+    private let entriesByLowerBound: [Entry]
+    private let prefixMaxUpperBound: [Int]
+    private let firstEntry: Entry?
+    private let lastEntry: Entry?
+    private let entriesByID: [UUID: Entry]
+
+    init(subtitles: [SubtitleSegment], fps: Double) {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        var entries: [Entry] = []
+        entries.reserveCapacity(subtitles.count)
+        var idMap: [UUID: Entry] = [:]
+        idMap.reserveCapacity(subtitles.count)
+
+        for (sourceOrder, segment) in subtitles.enumerated() {
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
+            let entry = Entry(
+                id: segment.id,
+                sourceOrder: sourceOrder,
+                segmentIndex: segment.index,
+                lowerBound: range.lowerBound,
+                upperBound: range.upperBound,
+                segment: segment
+            )
+            entries.append(entry)
+            idMap[segment.id] = entry
+        }
+
+        entriesByLowerBound = entries.sorted { lhs, rhs in
+            if lhs.lowerBound != rhs.lowerBound {
+                return lhs.lowerBound < rhs.lowerBound
+            }
+            if lhs.segmentIndex != rhs.segmentIndex {
+                return lhs.segmentIndex < rhs.segmentIndex
+            }
+            return lhs.sourceOrder < rhs.sourceOrder
+        }
+
+        var prefix: [Int] = []
+        prefix.reserveCapacity(entriesByLowerBound.count)
+        var maxUpper = Int.min
+        for entry in entriesByLowerBound {
+            maxUpper = max(maxUpper, entry.upperBound)
+            prefix.append(maxUpper)
+        }
+        prefixMaxUpperBound = prefix
+
+        firstEntry = entries.min { lhs, rhs in
+            if lhs.lowerBound != rhs.lowerBound {
+                return lhs.lowerBound < rhs.lowerBound
+            }
+            if lhs.segmentIndex != rhs.segmentIndex {
+                return lhs.segmentIndex < rhs.segmentIndex
+            }
+            return lhs.sourceOrder < rhs.sourceOrder
+        }
+
+        lastEntry = entries.max { lhs, rhs in
+            if lhs.upperBound != rhs.upperBound {
+                return lhs.upperBound < rhs.upperBound
+            }
+            if lhs.segmentIndex != rhs.segmentIndex {
+                return lhs.segmentIndex < rhs.segmentIndex
+            }
+            return lhs.sourceOrder < rhs.sourceOrder
+        }
+
+        entriesByID = idMap
+    }
+
+    var isEmpty: Bool {
+        entriesByLowerBound.isEmpty
+    }
+
+    func activeSegmentID(currentFrame: Int) -> UUID? {
+        activeEntry(currentFrame: currentFrame)?.id
+    }
+
+    func segment(id: UUID) -> SubtitleSegment? {
+        entriesByID[id]?.segment
+    }
+
+    func contains(id: UUID) -> Bool {
+        entriesByID[id] != nil
+    }
+
+    private func activeEntry(currentFrame: Int) -> Entry? {
+        guard !entriesByLowerBound.isEmpty else {
+            return nil
+        }
+
+        let normalizedCurrentFrame = max(0, currentFrame)
+        if let firstEntry, normalizedCurrentFrame < firstEntry.lowerBound {
+            return firstEntry
+        }
+        if let lastEntry, normalizedCurrentFrame >= lastEntry.upperBound {
+            return lastEntry
+        }
+
+        var index = upperBound(forLowerBound: normalizedCurrentFrame) - 1
+        var best: Entry?
+        while index >= 0 {
+            if prefixMaxUpperBound[index] <= normalizedCurrentFrame {
+                break
+            }
+            let entry = entriesByLowerBound[index]
+            if entry.contains(frame: normalizedCurrentFrame),
+               best == nil || entry.sourceOrder < best!.sourceOrder {
+                best = entry
+            }
+            index -= 1
+        }
+        return best
+    }
+
+    private func upperBound(forLowerBound frame: Int) -> Int {
+        var low = 0
+        var high = entriesByLowerBound.count
+        while low < high {
+            let mid = (low + high) >> 1
+            if entriesByLowerBound[mid].lowerBound <= frame {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return low
+    }
+}
+
 enum FrameClockSync {
     private struct FrameTimebase: Sendable {
         let frameDurationValue: Int64
@@ -84,48 +227,8 @@ enum FrameClockSync {
     }
 
     nonisolated static func activeSegmentID(in subtitles: [SubtitleSegment], currentFrame: Int, fps: Double) -> UUID? {
-        guard !subtitles.isEmpty else {
-            return nil
-        }
-
-        let normalizedFPS = normalizeFPS(fps)
-        let normalizedCurrentFrame = max(0, currentFrame)
-
-        var firstSegment: (id: UUID, index: Int, lower: Int)? = nil
-        var lastSegment: (id: UUID, index: Int, upper: Int)? = nil
-
-        for segment in subtitles {
-            let range = segmentFrameRange(for: segment, fps: normalizedFPS)
-
-            if normalizedCurrentFrame >= range.lowerBound && normalizedCurrentFrame < range.upperBound {
-                return segment.id
-            }
-
-            if let currentFirst = firstSegment {
-                if range.lowerBound < currentFirst.lower || (range.lowerBound == currentFirst.lower && segment.index < currentFirst.index) {
-                    firstSegment = (id: segment.id, index: segment.index, lower: range.lowerBound)
-                }
-            } else {
-                firstSegment = (id: segment.id, index: segment.index, lower: range.lowerBound)
-            }
-
-            if let currentLast = lastSegment {
-                if range.upperBound > currentLast.upper || (range.upperBound == currentLast.upper && segment.index > currentLast.index) {
-                    lastSegment = (id: segment.id, index: segment.index, upper: range.upperBound)
-                }
-            } else {
-                lastSegment = (id: segment.id, index: segment.index, upper: range.upperBound)
-            }
-        }
-
-        if let first = firstSegment, normalizedCurrentFrame < first.lower {
-            return first.id
-        }
-        if let last = lastSegment, normalizedCurrentFrame >= last.upper {
-            return last.id
-        }
-
-        return nil
+        FrameClockSegmentIndex(subtitles: subtitles, fps: fps)
+            .activeSegmentID(currentFrame: currentFrame)
     }
 
     static func clockText(frame: Int, fps: Double) -> String {
