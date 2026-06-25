@@ -40,10 +40,10 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 릴리즈 체크포인트는 `01.00.16 (67)`이다.
+  - 현재 릴리즈 체크포인트는 `01.00.16 (68)`이다.
   - latest release commit: `v01.00.16` tag target
   - latest release tag: `v01.00.16`
-  - TestFlight build `67` is `VALID` / `INTERNAL_ONLY`, delivery UUID `c02c5daa-a180-46f3-881f-ce6aa5736cfd`.
+  - TestFlight build `68` is `VALID` / `INTERNAL_ONLY`, delivery UUID `0d8b83ed-620e-4d57-95a0-2f5400f03929`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
   - 6월 하순 edit-mode stabilization은 keyboard/focus retention, playhead-driven subtitle/editor cursor sync, overwrite popup placement above keyboard, playback stop focus restoration, late-June trace logging, flat 2D capsule-stack app icon refresh를 포함한다.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`과 사용자 artifact를 먼저 확인한다.
@@ -166,14 +166,14 @@ ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 
 ## 검증 상태 요약
 - 최신 release proof는 `docs/test_result.md`와 `docs/releases/RELEASE_v01.00.16.md`를 source of truth로 본다.
-- `01.00.16 (67)` release prep에서 확인한 증거:
+- `01.00.16 (68)` release prep에서 확인한 증거:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`
   - focused simulator version, scrub-highlight, keyboard-hide timeout, portrait touch-widget, and render-packet tests
   - generic iOS build
   - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
-- 연결된 iPad install / launch proof는 이전 build 기준 증거이며, build `67`에서는 아직 다시 실행하지 않았다.
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.16 (67)`이며, 직전 accepted build는 `01.00.16 (66)`이다.
+- 연결된 iPad install / launch proof는 이전 build 기준 증거이며, build `68`에서는 아직 다시 실행하지 않았다.
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.16 (68)`이며, 직전 accepted build는 `01.00.16 (67)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 실기기 monetization evidence, App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
 

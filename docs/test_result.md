@@ -7,14 +7,47 @@
 
 - date: `2026-06-25`
 - branch: `main`
-- scope: build 67 TestFlight closeout plus 2026-06-25 Metal timeline default
-  with 01.00.15-style SwiftUI subtitle handle/chrome fallback
+- scope: build 68 P1/P4 timeline packet/static-geometry cache optimization
+  TestFlight closeout
 - release baseline: `v01.00.16`
-- latest accepted TestFlight baseline before this batch: build `66`,
+- latest accepted TestFlight baseline before this batch: build `67`,
   `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `d2766875-0f10-4d27-b150-58c376b8a034`
-- latest TestFlight result: build `67`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `c02c5daa-a180-46f3-881f-ce6aa5736cfd`
+  `c02c5daa-a180-46f3-881f-ce6aa5736cfd`
+- latest TestFlight result: build `68`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `0d8b83ed-620e-4d57-95a0-2f5400f03929`
+
+## 2026-06-25 Build 68 P1/P4 Optimization TestFlight Closeout
+
+- Change:
+  - `TimelineRenderPacketSegmentPrimitiveCache` now uses block count and block
+    fingerprint checks before deep block-array equality.
+  - `TimelineRenderPacket` now carries a static-geometry fingerprint, and
+    `TimelineMetalSurfaceView` compares that fingerprint instead of retaining
+    full rect/polygon/segment arrays for static-buffer reuse checks.
+  - Xcode `CURRENT_PROJECT_VERSION` advanced from `67` to `68` for the
+    TestFlight upload.
+- Verification passed:
+  - `git diff --check`
+  - `cd ios && Scripts/validate_version.sh`: `Version OK: 01.00.16`
+  - Focused tests on `iPad Air 11-inch (M4)`:
+    `TaptionTests/TimelineRenderPacketTests`,
+    `TaptionTests/SubtitleFrameTrackBlockCacheTests`, and
+    `TaptionTests/TimelineRenderPerformanceTuningTests`.
+    Result bundle:
+    `/tmp/taption-build68-focused-20260625114220.xcresult`.
+  - Generic iOS build:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - TestFlight archive / export / upload:
+    - archive: `ios/Reports/Archives/Taption-01.00.16-68.xcarchive`
+    - export: `ios/Reports/TestFlightExport/01.00.16-68/Taption.ipa`
+    - upload log: `ios/Reports/Logs/testflight-upload-01.00.16-68.log`
+    - App Store Connect result: build `68`, `VALID` / `INTERNAL_ONLY`,
+      delivery UUID `0d8b83ed-620e-4d57-95a0-2f5400f03929`
+- Caveat:
+  - Connected iPad/iPhone remained unavailable in this session, so this is
+    simulator/build/TestFlight proof, not physical-device behavior proof.
+  - The existing UIKit input overlay + Metal boundary chrome candidate UI gate
+    remains separate from this performance/TestFlight closeout.
 
 ## 2026-06-25 Metal Timeline Default With SwiftUI Fallback Chrome
 
@@ -73,6 +106,127 @@
     - upload log: `ios/Reports/Logs/testflight-upload-01.00.16-67.log`
     - App Store Connect result: build `67`, `VALID` / `INTERNAL_ONLY`,
       delivery UUID `c02c5daa-a180-46f3-881f-ce6aa5736cfd`
+
+## 2026-06-25 Build 67 P0 Simulator Baseline Refresh
+
+- Scope:
+  - P0 fresh-baseline refresh for the current `01.00.16 (67)` state after the
+    Metal default + 01.00.15-style SwiftUI fallback handle/chrome TestFlight
+    closeout.
+  - Connected physical iPad and iPhone were still `unavailable`; latest iCloud
+    `TaptionLogs-*.txt` lookup returned no path, so this is simulator fallback
+    evidence only.
+- Verification passed:
+  - `git status --short --branch`: `## main...origin/main`
+  - `ios/Scripts/jammini_watchdog.sh --status`: canonical conversation matched
+    the active conversation.
+  - Current defaults checked in
+    `TimelineRenderPerformanceTuning`: backend `metal`, UIKit input overlay
+    disabled, Metal boundary chrome disabled, on-demand handles/chrome disabled,
+    and render-only drag preview disabled.
+  - `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
+    `iPad Air 11-inch (M4)`:
+    `ios/Reports/Phase8Metrics/2026-06-25T021202Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=61.4`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=547209216`, `max_elapsed_ms=58593`.
+  - `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
+    `iPad Air 13-inch (M4)`:
+    `ios/Reports/Phase8Metrics/2026-06-25T021358Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=62.2`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=501891072`, `max_elapsed_ms=58563`.
+- Next execution target:
+  - Continue with the remaining P1/P4 static-geometry rebuild and visible-range
+    fast-path work. Do not treat this simulator fallback baseline as physical
+    iPad behavior proof.
+
+## 2026-06-25 Build 67 P1/P4 Block Fingerprint Micro-Optimization
+
+- Change:
+  - `TimelineRenderPacketSegmentPrimitiveCache` now stores a block count and
+    block fingerprint ahead of the full block-key array. Cache key matching
+    checks cheap scalar/fingerprint fields before falling back to block-array
+    equality, avoiding deep block comparison on obvious style/state or geometry
+    mismatches.
+  - This preserves segment rects, chrome, drag semantics, keyboard/focus
+    behavior, and packet output. It is a narrow P1/P4 cache comparison
+    improvement, not the full visible-range fast-path closeout.
+- Focused verification passed:
+  - `git diff --check`
+  - `TaptionTests/TimelineRenderPacketTests`,
+    `TaptionTests/SubtitleFrameTrackBlockCacheTests`, and
+    `TaptionTests/TimelineRenderPerformanceTuningTests` on
+    `iPad Air 11-inch (M4)`.
+  - Generic iOS build:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- Build 67 simulator metric comparison against the P0 refresh above:
+  - 11-inch metric file:
+    `ios/Reports/Phase8Metrics/2026-06-25T022130Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=56.5`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=539869184`, `max_elapsed_ms=58593`.
+    Compared with the build 67 P0 11-inch baseline, CPU p95 improved from
+    `61.4` to `56.5`; frame drops stayed `0`; RSS p95 decreased from
+    `547209216` to `539869184`.
+  - 13-inch metric file:
+    `ios/Reports/Phase8Metrics/2026-06-25T022328Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=58.5`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=512114688`, `max_elapsed_ms=58660`.
+    Compared with the build 67 P0 13-inch baseline, CPU p95 improved from
+    `62.2` to `58.5`; frame drops stayed `0`; RSS p95 increased from
+    `501891072` to `512114688`, so RSS remains a mixed simulator signal rather
+    than a memory-win claim.
+- Caveat:
+  - Connected iPad/iPhone remained `unavailable`; this is simulator fallback
+    proof only.
+
+## 2026-06-25 Build 67 P1/P4 Static Geometry Fingerprint Follow-Up
+
+- Change:
+  - `TimelineRenderPacket` now computes a static-geometry fingerprint from the
+    rect primitives, polygon primitives, and rendered segment geometry/style at
+    packet creation time.
+  - `TimelineMetalSurfaceView.Coordinator.StaticGeometrySignature` now compares
+    `size`, `pixelScale`, and the packet static-geometry fingerprint instead of
+    retaining and deeply comparing the full rect/polygon/segment arrays on each
+    static-buffer check.
+  - The fingerprint excludes playhead/current-frame/layout-offset state, so
+    playhead-only playback ticks continue to reuse static geometry while segment
+    rect/style changes still invalidate the static buffer.
+- Focused verification passed:
+  - `git diff --check`
+  - `TaptionTests/TimelineRenderPacketTests`,
+    `TaptionTests/SubtitleFrameTrackBlockCacheTests`, and
+    `TaptionTests/TimelineRenderPerformanceTuningTests` on
+    `iPad Air 11-inch (M4)`.
+  - Generic iOS build:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- Build 67 simulator metric comparison against the P0 refresh above:
+  - 11-inch metric file:
+    `ios/Reports/Phase8Metrics/2026-06-25T022936Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=56.8`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=548028416`, `max_elapsed_ms=58527`.
+    Compared with the build 67 P0 11-inch baseline, CPU p95 improved from
+    `61.4` to `56.8`; frame drops stayed `0`; RSS p95 is effectively flat/slightly
+    higher (`547209216` -> `548028416`), so this is not a memory-win claim.
+  - 13-inch metric file:
+    `ios/Reports/Phase8Metrics/2026-06-25T023134Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=55.7`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=494747648`, `max_elapsed_ms=58689`.
+    Compared with the build 67 P0 13-inch baseline, CPU p95 improved from
+    `62.2` to `55.7`; frame drops stayed `0`; RSS p95 decreased from
+    `501891072` to `494747648`.
+- Caveat:
+  - Connected iPad/iPhone remained `unavailable`; this is simulator fallback
+    proof only.
+  - Visible timeline no-regression smoke is not fully closed. The 11-inch batch
+    for default backend diagnostic, zoomed playback playhead/tail,
+    input-overlay boundary repeated drag, and input-overlay segment move
+    repeated drag passed 3 of 4 tests, but
+    `TaptionUITests/testTimelineInputOverlayMetalBoundaryHandleRepeatedDragTwentySmoke`
+    failed. A solo rerun also failed with terminal overlay samples `3/20`.
+    Because this is the UIKit input overlay + Metal boundary chrome candidate
+    path, not the default SwiftUI fallback handle path, keep it as a separate
+    UI/interaction gate and do not treat this P1/P4 patch as full no-regression
+    closeout.
 
 ## 2026-06-25 P1/P4 Packet Cache Micro-Optimization
 

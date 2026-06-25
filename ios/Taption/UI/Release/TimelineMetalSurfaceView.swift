@@ -902,16 +902,12 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         private struct StaticGeometrySignature: Equatable {
             let size: CGSize
             let pixelScale: CGFloat
-            let rectPrimitives: [TimelineRenderRectPrimitive]
-            let polygonPrimitives: [TimelineRenderPolygonPrimitive]
-            let segments: [TimelineRenderSegmentPrimitive]
+            let packetStaticGeometryFingerprint: Int
 
             init(packet: TimelineRenderPacket, size: CGSize, pixelScale: CGFloat = 1) {
                 self.size = size
                 self.pixelScale = pixelScale
-                rectPrimitives = packet.rectPrimitives
-                polygonPrimitives = packet.polygonPrimitives
-                segments = packet.segments
+                packetStaticGeometryFingerprint = packet.staticGeometryFingerprint
             }
         }
     }

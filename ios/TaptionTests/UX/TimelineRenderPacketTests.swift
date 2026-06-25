@@ -1710,6 +1710,8 @@ struct TimelineRenderPacketTests {
             displayHz: 120
         )
 
+        #expect(firstPacket.staticGeometryFingerprint == secondPacket.staticGeometryFingerprint)
+        #expect(firstPacket.staticGeometryFingerprint != changedSegmentPacket.staticGeometryFingerprint)
         #expect(TimelineMetalSurfaceView.Coordinator.hasSameStaticGeometry(
             firstPacket,
             secondPacket,
@@ -1770,6 +1772,7 @@ struct TimelineRenderPacketTests {
             segmentPrimitiveCache: cache
         )
         #expect(cache.cacheMissCount == 1)
+        #expect(cache.blockArrayDeepCompareCount == 0)
         let secondPacket = TimelineRenderPacket.make(
             backend: .metal,
             interactionMode: .normal,
@@ -1792,6 +1795,7 @@ struct TimelineRenderPacketTests {
             segmentPrimitiveCache: cache
         )
         #expect(cache.cacheMissCount == 1)
+        #expect(cache.blockArrayDeepCompareCount == 1)
         #expect(firstPacket.segments.first?.segmentID == secondPacket.segments.first?.segmentID)
         #expect(firstPacket.segments.first?.startFrame == secondPacket.segments.first?.startFrame)
         #expect(firstPacket.segments.first?.endFrame == secondPacket.segments.first?.endFrame)
@@ -1819,6 +1823,82 @@ struct TimelineRenderPacketTests {
             segmentPrimitiveCache: cache
         )
         #expect(cache.cacheMissCount == 2)
+        #expect(cache.blockArrayDeepCompareCount == 1)
+    }
+
+    @Test func segmentPrimitiveCacheSkipsDeepBlockCompareWhenGeometryFingerprintChanges() {
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Static")
+        let cache = TimelineRenderPacketSegmentPrimitiveCache()
+        let layout = TimelineViewportLayout(
+            viewportWidth: 200,
+            contentWidth: 1_000,
+            contentOffsetX: -100,
+            playheadContentX: 120,
+            playheadScreenX: 100,
+            isPlayheadVisible: true
+        )
+        let firstBlocks = [
+            SegmentTimelineRenderBlock(
+                id: segment.id,
+                segment: segment,
+                rect: CGRect(x: 20, y: 10, width: 80, height: 24)
+            )
+        ]
+        let shiftedBlocks = [
+            SegmentTimelineRenderBlock(
+                id: segment.id,
+                segment: segment,
+                rect: CGRect(x: 21, y: 10, width: 80, height: 24)
+            )
+        ]
+
+        _ = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: layout,
+            surfaceHeight: 48,
+            totalFrames: 300,
+            currentFrame: 30,
+            fps: 30,
+            renderBlocks: firstBlocks,
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120,
+            segmentPrimitiveCache: cache
+        )
+        #expect(cache.cacheMissCount == 1)
+        #expect(cache.blockArrayDeepCompareCount == 0)
+
+        _ = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: layout,
+            surfaceHeight: 48,
+            totalFrames: 300,
+            currentFrame: 60,
+            fps: 30,
+            renderBlocks: shiftedBlocks,
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120,
+            segmentPrimitiveCache: cache
+        )
+        #expect(cache.cacheMissCount == 2)
+        #expect(cache.blockArrayDeepCompareCount == 0)
     }
 
     @Test func segmentPrimitiveCacheReusesSortedUUIDSetSignatures() {

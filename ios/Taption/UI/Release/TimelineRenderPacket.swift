@@ -186,6 +186,7 @@ struct TimelineRenderPacket: Equatable {
     let boundaryInputTargets: [TimelineBoundaryHandleInputTarget]
     let playhead: TimelineRenderPlayheadPrimitive
     let metrics: TimelineRenderMetrics
+    let staticGeometryFingerprint: Int
 
     static func make(
         backend: TimelineRenderBackend,
@@ -258,6 +259,12 @@ struct TimelineRenderPacket: Equatable {
         let metalPreviewStrokePrimitives = backend == .metal
             ? Self.metalPreviewStrokeRectPrimitives(for: primitives)
             : []
+        let finalRectPrimitives = rectPrimitives + metalPreviewStrokePrimitives
+        let staticGeometryFingerprint = Self.staticGeometryFingerprint(
+            rectPrimitives: finalRectPrimitives,
+            polygonPrimitives: polygonPrimitives,
+            segments: primitives
+        )
         return TimelineRenderPacket(
             backend: backend,
             interactionMode: interactionMode,
@@ -268,7 +275,7 @@ struct TimelineRenderPacket: Equatable {
             selectedSubtitleID: selectedSubtitleID,
             editingSubtitleID: editingSubtitleID,
             restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
-            rectPrimitives: rectPrimitives + metalPreviewStrokePrimitives,
+            rectPrimitives: finalRectPrimitives,
             polygonPrimitives: polygonPrimitives,
             segments: primitives,
             boundaryInputTargets: boundaryInputTargets,
@@ -286,8 +293,56 @@ struct TimelineRenderPacket: Equatable {
                     visibleSegmentCount: primitives.count
                 ),
                 displayHz: displayHz
-            )
+            ),
+            staticGeometryFingerprint: staticGeometryFingerprint
         )
+    }
+
+    private static func staticGeometryFingerprint(
+        rectPrimitives: [TimelineRenderRectPrimitive],
+        polygonPrimitives: [TimelineRenderPolygonPrimitive],
+        segments: [TimelineRenderSegmentPrimitive]
+    ) -> Int {
+        var hasher = Hasher()
+        hasher.combine(rectPrimitives.count)
+        for primitive in rectPrimitives {
+            hasher.combine(primitive.role)
+            combine(primitive.rect, into: &hasher)
+            combine(primitive.fill, into: &hasher)
+        }
+        hasher.combine(polygonPrimitives.count)
+        for primitive in polygonPrimitives {
+            hasher.combine(primitive.role)
+            hasher.combine(primitive.points.count)
+            for point in primitive.points {
+                hasher.combine(point.x)
+                hasher.combine(point.y)
+            }
+            combine(primitive.fill, into: &hasher)
+        }
+        hasher.combine(segments.count)
+        for segment in segments {
+            combine(segment.rect, into: &hasher)
+            combine(segment.fill, into: &hasher)
+            combine(segment.stroke, into: &hasher)
+            hasher.combine(segment.lineWidth)
+            hasher.combine(segment.usesDashedStroke)
+        }
+        return hasher.finalize()
+    }
+
+    private static func combine(_ rect: CGRect, into hasher: inout Hasher) {
+        hasher.combine(rect.minX)
+        hasher.combine(rect.minY)
+        hasher.combine(rect.width)
+        hasher.combine(rect.height)
+    }
+
+    private static func combine(_ color: TimelineRenderColor, into hasher: inout Hasher) {
+        hasher.combine(color.red)
+        hasher.combine(color.green)
+        hasher.combine(color.blue)
+        hasher.combine(color.alpha)
     }
 
     private static func metalPreviewStrokeRectPrimitives(
@@ -479,7 +534,9 @@ final class TimelineRenderPacketSegmentPrimitiveCache {
         let rect: CGRect
     }
 
-    private struct Key: Equatable {
+    private struct Key {
+        let blockCount: Int
+        let blockFingerprint: Int
         let blocks: [BlockKey]
         let activeSubtitleID: UUID?
         let selectedSubtitleID: UUID?
@@ -490,6 +547,24 @@ final class TimelineRenderPacketSegmentPrimitiveCache {
         let longPressSelectedSegmentIDs: [UUID]
         let mergePreviewCandidateSegmentIDs: [UUID]
         let paletteIsWhiteModeEnabled: Bool
+
+        func matches(_ other: Key, didCompareBlocks: inout Bool) -> Bool {
+            guard blockCount == other.blockCount,
+                  blockFingerprint == other.blockFingerprint,
+                  activeSubtitleID == other.activeSubtitleID,
+                  selectedSubtitleID == other.selectedSubtitleID,
+                  editingSubtitleID == other.editingSubtitleID,
+                  restoredLastEditedSubtitleID == other.restoredLastEditedSubtitleID,
+                  overlappingSubtitleIDs == other.overlappingSubtitleIDs,
+                  boundaryDragAdjustedSegmentIDs == other.boundaryDragAdjustedSegmentIDs,
+                  longPressSelectedSegmentIDs == other.longPressSelectedSegmentIDs,
+                  mergePreviewCandidateSegmentIDs == other.mergePreviewCandidateSegmentIDs,
+                  paletteIsWhiteModeEnabled == other.paletteIsWhiteModeEnabled else {
+                return false
+            }
+            didCompareBlocks = true
+            return blocks == other.blocks
+        }
     }
 
     private struct SortedUUIDSnapshot {
@@ -502,6 +577,7 @@ final class TimelineRenderPacketSegmentPrimitiveCache {
     private var sortedUUIDSnapshots: [UUIDSetKey: SortedUUIDSnapshot] = [:]
     private(set) var cacheMissCount = 0
     private(set) var uuidSetSortCount = 0
+    private(set) var blockArrayDeepCompareCount = 0
 
     func primitives(
         renderBlocks: [SegmentTimelineRenderBlock],
@@ -518,6 +594,8 @@ final class TimelineRenderPacketSegmentPrimitiveCache {
     ) -> [TimelineRenderSegmentPrimitive] {
         let blockKeys = Self.blockKeys(renderBlocks: renderBlocks, normalizedFPS: normalizedFPS)
         let key = Key(
+            blockCount: blockKeys.count,
+            blockFingerprint: Self.blockFingerprint(blockKeys),
             blocks: blockKeys,
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: selectedSubtitleID,
@@ -529,8 +607,15 @@ final class TimelineRenderPacketSegmentPrimitiveCache {
             mergePreviewCandidateSegmentIDs: sortedUUIDs(mergePreviewCandidateSegmentIDs, for: .mergePreviewCandidate),
             paletteIsWhiteModeEnabled: palette.isWhiteModeEnabled
         )
-        if cachedKey == key {
-            return cachedPrimitives
+        if let cachedKey {
+            var didCompareBlocks = false
+            let isCacheHit = key.matches(cachedKey, didCompareBlocks: &didCompareBlocks)
+            if didCompareBlocks {
+                blockArrayDeepCompareCount += 1
+            }
+            if isCacheHit {
+                return cachedPrimitives
+            }
         }
         let primitives = Self.makePrimitives(
             renderBlocks: renderBlocks,
@@ -595,6 +680,23 @@ final class TimelineRenderPacketSegmentPrimitiveCache {
                 rect: block.rect
             )
         }
+    }
+
+    private static func blockFingerprint(_ keys: [BlockKey]) -> Int {
+        var hasher = Hasher()
+        hasher.combine(keys.count)
+        for key in keys {
+            hasher.combine(key.id)
+            hasher.combine(key.segmentID)
+            hasher.combine(key.startFrame)
+            hasher.combine(key.endFrame)
+            hasher.combine(key.isGap)
+            hasher.combine(key.rect.minX)
+            hasher.combine(key.rect.minY)
+            hasher.combine(key.rect.width)
+            hasher.combine(key.rect.height)
+        }
+        return hasher.finalize()
     }
 
     private static func makePrimitives(
