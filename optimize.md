@@ -251,7 +251,10 @@ Progress:
 
 - 2026-06-25: applied a narrow P1/P4 micro-optimization that reuses sorted UUID
   set signatures inside `TimelineRenderPacketSegmentPrimitiveCache`. This does
-  not close wider static geometry rebuild or visible-range fast-path work.
+  not close visible-range fast-path work.
+- 2026-06-25: applied `TimelineRenderPacket.staticGeometryFingerprint` and
+  O(1) `TimelineMetalSurfaceView.StaticGeometrySignature` comparison. Build 68
+  proof and metrics are recorded in `docs/test_result.md`.
 
 Required proof:
 
@@ -287,6 +290,15 @@ Required proof:
 - 13-inch playback metric
 - real-device metric if iPad is unlocked
 
+Rejected candidate:
+
+- 2026-06-25: rendered-output signature based drawable/command-buffer skip was
+  tried, measured, reverted, and recorded in `docs/test_result.md` because the
+  13-inch no-regression gate failed.
+- 2026-06-25: displayScale lookup caching in `TimelineMetalSurfaceView` was
+  tried, measured, reverted, and recorded in `docs/test_result.md` because
+  CPU p95 did not give a clean no-regression/win signal.
+
 ### P3. Diagnostics And Logging Cost
 
 Purpose: keep evidence useful while reducing repeated steady-state logging cost.
@@ -308,6 +320,12 @@ Required proof:
 - automation log still contains required app/input/performance events
 - focused diagnostics tests if schema owner changes
 - playback metric no-regression
+
+Rejected candidate:
+
+- 2026-06-25: `TimelineRenderDiagnosticsView` geometry-only throttle was tried,
+  measured, reverted, and recorded in `docs/test_result.md` because playback
+  metric no-regression evidence was not strong enough.
 
 ### P4. Allocation And Memory Churn
 

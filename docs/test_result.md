@@ -7,14 +7,118 @@
 
 - date: `2026-06-25`
 - branch: `main`
-- scope: build 68 P1/P4 timeline packet/static-geometry cache optimization
-  TestFlight closeout
+- scope: build 69 rejected P2/P3 candidate documentation and TestFlight
+  closeout
 - release baseline: `v01.00.16`
-- latest accepted TestFlight baseline before this batch: build `67`,
+- latest accepted TestFlight baseline before this batch: build `68`,
   `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `c02c5daa-a180-46f3-881f-ce6aa5736cfd`
-- latest TestFlight result: build `68`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `0d8b83ed-620e-4d57-95a0-2f5400f03929`
+  `0d8b83ed-620e-4d57-95a0-2f5400f03929`
+- latest TestFlight result: build `69`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `d919d7ee-8d38-4b46-b9a2-41b6a97cfbef`
+
+## 2026-06-25 Build 69 Rejected Candidate Documentation TestFlight Closeout
+
+- Change:
+  - Xcode `CURRENT_PROJECT_VERSION` and `AppVersion.initialBuildNumber`
+    advanced from `68` to `69` for the TestFlight upload.
+  - Build 69 packages the build 68 app-code baseline plus the rejected P2/P3
+    optimization evidence below. No reverted candidate app logic remains in the
+    worktree.
+- Verification passed:
+  - `git diff --check`
+  - `cd ios && Scripts/validate_version.sh`: `Version OK: 01.00.16`
+  - TestFlight archive / export / upload:
+    - archive: `ios/Reports/Archives/Taption-01.00.16-69.xcarchive`
+    - export: `ios/Reports/TestFlightExport/01.00.16-69/Taption.ipa`
+    - upload log: `ios/Reports/Logs/testflight-upload-01.00.16-69.log`
+    - App Store Connect result: build `69`, `VALID` / `INTERNAL_ONLY`,
+      delivery UUID `d919d7ee-8d38-4b46-b9a2-41b6a97cfbef`
+- Caveat:
+  - This is package/upload proof only. The build 69 changes are version/docs
+    packaging plus recorded rejected-candidate evidence, not new physical-device
+    behavior proof.
+
+## 2026-06-25 Build 68 P2/P3 Rejected Candidate Evidence
+
+- Scope:
+  - Continued `implementation_plan.md` -> `optimize.md` execution after build
+    68. Both candidates below were reverted because they did not satisfy the
+    metric/no-regression gate. No code from these candidates remains in the
+    worktree.
+- Rejected P2/P4 candidate:
+  - Candidate: skip `TimelineMetalSurfaceView` drawable acquisition and command
+    buffer commit when a new packet had the same rendered-output signature as
+    the last committed frame.
+  - Focused `TimelineRenderPacketTests` passed after correcting the render
+    output contract:
+    `/tmp/taption-p2-render-output-signature-rerun-20260625115731.xcresult`.
+  - 11-inch playback metric passed:
+    `ios/Reports/Phase8Metrics/2026-06-25T025948Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=55.9`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=485670912`, `max_elapsed_ms=58497`.
+  - 13-inch playback metric regressed twice:
+    `ios/Reports/Phase8Metrics/2026-06-25T030144Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    reports `cpu_p95=65.3`, and rerun
+    `ios/Reports/Phase8Metrics/2026-06-25T030805Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    reports `cpu_p95=71.5`; both had `frame_drop_count=0`.
+  - Visible smoke batch
+    `/tmp/taption-p2-render-output-visible-smoke-11.xcresult` passed 3 of 4;
+    the failing test was the already-separated UIKit input overlay + Metal
+    boundary chrome candidate path
+    `testTimelineInputOverlayMetalBoundaryHandleRepeatedDragTwentySmoke`, with
+    terminal overlay samples `8/20`.
+- Rejected P3 candidate:
+  - Candidate: apply `TimelineDiagnosticsLogThrottle` to
+    `TimelineRenderDiagnosticsView` so diagnostics geometry-only changes are
+    sampled while event names and payload schema stay intact.
+  - Focused `TimelineDiagnosticsLogThrottleTests` and generic iOS build passed.
+  - 11-inch playback metric
+    `ios/Reports/Phase8Metrics/2026-06-25T031354Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=59.8`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=523419648`, `max_elapsed_ms=58596`.
+  - 13-inch playback metric
+    `ios/Reports/Phase8Metrics/2026-06-25T031552Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=64.0`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=500219904`, `max_elapsed_ms=58436`.
+  - Because CPU p95 did not give a clean no-regression signal against the build
+    68 P1/P4 baseline, this candidate was reverted instead of kept.
+- Rejected P2 display-scale candidate:
+  - Candidate: route `TimelineMetalSurfaceView.updateUIView` and scheduled draw
+    through a coordinator-level drawable-scale helper that prefers
+    `traitCollection.displayScale` and only uses cached/fallback scale when the
+    trait scale is unavailable.
+  - Jammini QA review was recorded in
+    `.agents/sentinel/handoffs/review_display_scale_caching_qa_20260625.md`;
+    accepted guidance: avoid fixed global scale caching and require invalidation
+    awareness for external-display, split-view, and nil-window cases.
+  - Focused `TimelineRenderPacketTests` and generic iOS build passed:
+    `/tmp/taption-p2-display-scale-cache-tests.xcresult`.
+  - Playback metrics did not provide a clean no-regression signal:
+    `ios/Reports/Phase8Metrics/2026-06-25T032601Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=61.6`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=499646464`, `max_elapsed_ms=58630`; and
+    `ios/Reports/Phase8Metrics/2026-06-25T032801Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=65.1`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=494665728`, `max_elapsed_ms=58527`.
+  - Because CPU p95 still failed the clean build 68 no-regression/win gate, this
+    candidate was reverted instead of kept.
+- Post-revert same-session baseline:
+  - After reverting the P2/P3 candidates and leaving no app-code diff,
+    `/tmp/taption-build68-post-revert-baseline-11.xcresult` produced
+    `ios/Reports/Phase8Metrics/2026-06-25T033324Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    with `sample_count=30`, `cpu_p95=55.3`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=498532352`, `max_elapsed_ms=58537`.
+  - `/tmp/taption-build68-post-revert-baseline-13.xcresult` produced
+    `ios/Reports/Phase8Metrics/2026-06-25T033529Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    with `sample_count=30`, `cpu_p95=55.4`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=511639552`, `max_elapsed_ms=58667`.
+  - This post-revert baseline supports treating the display-scale candidate's
+    `cpu_p95=61.6/65.1` result as a rejected candidate signal rather than a
+    general simulator slowdown.
+- Current next target:
+  - Keep P2/P3 open. Prefer smaller candidates with same-session before/after
+    repeated measurement, especially on 13-inch where simulator CPU variance
+    exposed false-positive risk.
 
 ## 2026-06-25 Build 68 P1/P4 Optimization TestFlight Closeout
 

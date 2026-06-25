@@ -360,7 +360,10 @@ static geometry rebuild를 줄인다.
 - 2026-06-25: `TimelineRenderPacketSegmentPrimitiveCache`가 stable non-empty UUID
   set의 sorted signature를 재사용하도록 P1/P4 micro-optimization 적용.
   CPU/frame-drop simulator fallback proof는 `docs/test_result.md`에 기록했고,
-  wider static geometry rebuild 감소는 계속 open이다.
+- 2026-06-25: `TimelineRenderPacket.staticGeometryFingerprint`와
+  `TimelineMetalSurfaceView.StaticGeometrySignature` O(1) 비교 적용.
+  build 68 proof와 측정값은 `docs/test_result.md`에 기록했다.
+  visible-range unchanged fast path는 계속 open이다.
 
 금지:
 
@@ -390,6 +393,16 @@ static geometry rebuild를 줄인다.
 - visible playhead position, playback time mapping, scroll-follow behavior 변경
 - 120Hz 지원 기기에서 사용자에게 보이는 refresh 정책 변경
 
+진행:
+
+- 2026-06-25: rendered-output signature 기반 drawable/command-buffer skip
+  후보는 13-inch playback metric no-regression gate를 통과하지 못해 폐기하고
+  원복했다. 수치와 result bundle은 `docs/test_result.md`에만 남겼다.
+- 2026-06-25: `updateUIView` displayScale lookup caching 후보는 focused
+  test/generic build는 통과했지만 11-inch/13-inch playback metric에서 clean
+  no-regression/win 신호가 없어 폐기하고 원복했다. 수치와 Jammini QA
+  review는 `docs/test_result.md`에만 남겼다.
+
 ### P3. Diagnostics And Logging Cost
 
 목표: 실기 로그 증거는 유지하되 steady-state 성능을 잡아먹는 반복 로그 비용을
@@ -413,6 +426,12 @@ static geometry rebuild를 줄인다.
 
 - 사용자용 log export UI 변경
 - 기존 automation test가 의존하는 핵심 event schema 삭제
+
+진행:
+
+- 2026-06-25: `TimelineRenderDiagnosticsView` geometry-only throttle 후보는
+  playback metric no-regression gate가 약해 폐기하고 원복했다. 수치와
+  result bundle은 `docs/test_result.md`에만 남겼다.
 
 ### P4. Allocation And Memory Churn
 
@@ -474,25 +493,13 @@ Jammini review 반영 메모(2026-06-24):
 - **현상**: 드래그 인터랙션 시 `updateUIView`가 초당 60~120회 빈번히 호출되며, 매번 `scheduleDraw`에서 `pendingDrawWorkItem.cancel()` 후 `DispatchQueue.main.async`를 통해 draw를 예약하여 dispatch allocation churn이 발생함.
 - **개선**: 드래그 중이거나 CADisplayLink가 active 상태인 동안에는 dispath queue 예약을 우회하고, displayLink tick callback 내에서 `draw()`를 직접 트리거하도록 coalescing 가드를 구축하여 CPU p95% 및 thread overhead를 절감한다.
 
-### 2. `TimelineRenderPacket` static geometry signature 비교 O(1) 최적화 (P1/P4 연계)
-- **현상**: `StaticGeometrySignature`가 `[TimelineRenderSegmentPrimitive]` 배열 전체를 매 frame마다 deep Equatable O(N) 비교를 수행하여 CPU baseline을 소모함.
-- **개선**: segment count, visible segment IDs의 1차원 hash, contentOffsetBucket 등의 O(1) 정적 비교 키 조합으로 signature 비교 구조를 단순화하여 cache validation 비용을 최소화한다.
-
 ### 3. explicit hide transition 도중 신규 focus 선점 가드 (Keyboard 연계)
 - **현상**: explicit hide request가 진행 중(`hasPendingExplicitKeyboardHide == true`)인 과도기 동안, 사용자가 다른 segment를 탭하여 새 editing focus를 요청할 때 transition state contention이 발생할 수 있음.
 - **개선**: explicit hide 중 새로운 focus 탭 이벤트 유입 시 기존 pending hide request를 명시적으로 취소(cancel)하고, 신규 focus acquisition으로 즉시 강제 전환하는 transition routing policy를 명시한다.
 
-### 4. `StaticGeometrySignature` deep Equatable 비교의 완전한 O(1) fingerprint화 (P1/P4 연계)
-- **현상**: `StaticGeometrySignature`가 size, pixelScale, rectPrimitives, polygonPrimitives, segments 등 모든 정적 Primitive와 Segment 배열의 전체 항목을 매 프레임 Equatable 비교하여 O(N)의 CPU baseline을 점유함.
-- **개선**: `TimelineRenderPacket` 생성 시점 또는 Segment 변경 시점에 고유의 정적 지오메트리 64-bit fingerprint 해시값(`staticGeometryFingerprint` 등)을 생성하고, Signature 비교 연산 시 해당 단일 해시값 하나만 O(1)로 단순 비교하도록 구현을 구체화한다.
-
 ### 5. 플레이헤드 dynamic vertex 버퍼 `memcpy` 및 reallocation churn 최소화 (P2/P4 연계)
 - **현상**: `reusablePlayheadVertices`가 매 `draw` 틱마다 CPU에서 재생성(rebuild)되고 dynamic `makeVertexBuffer`를 통해 GPU Memory에 `memcpy` 방식으로 복사되어 allocation 및 CPU-GPU sync 오버헤드가 발생함.
 - **개선**: playhead는 단순히 layout 상의 고정된 형태의 1~3개 직사각형이므로, 매 프레임 vertex array를 rebuild하여 메모리 복사하는 대신, vertex shader에 uniform parameter 형태로 `playheadViewportX` 및 playhead state(isVisible 등)를 넘겨 vertex shader 내부에서 geometry transform을 처리하여 dynamic copy 및 버퍼 재할당 churn을 방지한다.
-
-### 6. `updateUIView` 내 UIKit displayScale lookup (main-thread block) 비용 절감 (P2 연계)
-- **현상**: `updateUIView`가 초당 수십~수백 번 동작할 때마다 `configureDrawableSize` 내부에서 `view.window?.screen.scale` 및 `UIScreen.main.scale`을 호출하여 UIKit main-thread lookup 비용이 반복 수반됨.
-- **개선**: `UIScreen.main.scale` lookup을 update 틱마다 실행하지 않고 scale 값을 layout 시점에 1회 local caching 하거나, `traitCollection.displayScale`을 direct referencing 하도록 수정하여 main thread block overhead를 최소화한다.
 
 ## Completion Rule
 
