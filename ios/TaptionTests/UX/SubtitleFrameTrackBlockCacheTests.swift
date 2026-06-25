@@ -144,6 +144,76 @@ struct SubtitleFrameTrackBlockCacheTests {
         #expect(ContentViewModel.subtitleRenderFingerprint(for: first) != ContentViewModel.subtitleRenderFingerprint(for: second))
     }
 
+    @Test func visibleLayoutCacheIgnoresPlayheadOnlyMovement() {
+        let cache = SubtitleFrameTrackVisibleLayoutCache()
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "One")
+        let block = SegmentTimelineBlock(
+            id: segment.id,
+            segment: segment,
+            startFrame: 0,
+            endFrame: 30
+        )
+        var buildCount = 0
+
+        _ = cache.result(
+            for: visibleLayoutKey(
+                layout: timelineLayout(playheadContentX: 10, playheadScreenX: 10),
+                blockCount: 1
+            )
+        ) {
+            buildCount += 1
+            return visibleLayoutResult(for: block)
+        }
+        _ = cache.result(
+            for: visibleLayoutKey(
+                layout: timelineLayout(playheadContentX: 75, playheadScreenX: 75),
+                blockCount: 1
+            )
+        ) {
+            buildCount += 1
+            return visibleLayoutResult(for: block)
+        }
+
+        #expect(buildCount == 1)
+        #expect(cache.cacheHitCount == 1)
+        #expect(cache.cacheMissCount == 1)
+    }
+
+    @Test func visibleLayoutCacheInvalidatesWhenViewportGeometryChanges() {
+        let cache = SubtitleFrameTrackVisibleLayoutCache()
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "One")
+        let block = SegmentTimelineBlock(
+            id: segment.id,
+            segment: segment,
+            startFrame: 0,
+            endFrame: 30
+        )
+        var buildCount = 0
+
+        _ = cache.result(
+            for: visibleLayoutKey(
+                layout: timelineLayout(viewportWidth: 300, contentWidth: 600),
+                blockCount: 1
+            )
+        ) {
+            buildCount += 1
+            return visibleLayoutResult(for: block)
+        }
+        _ = cache.result(
+            for: visibleLayoutKey(
+                layout: timelineLayout(viewportWidth: 320, contentWidth: 640),
+                blockCount: 1
+            )
+        ) {
+            buildCount += 1
+            return visibleLayoutResult(for: block)
+        }
+
+        #expect(buildCount == 2)
+        #expect(cache.cacheHitCount == 0)
+        #expect(cache.cacheMissCount == 2)
+    }
+
     private func collection(
         for segment: SubtitleSegment,
         startFrame: Int,
@@ -158,6 +228,65 @@ struct SubtitleFrameTrackBlockCacheTests {
         return SegmentTimelineBlockCollection(
             blocks: [block],
             blocksByID: [segment.id: block]
+        )
+    }
+
+    private func visibleLayoutKey(
+        layout: TimelineViewportLayout,
+        blockCount: Int
+    ) -> SubtitleFrameTrackVisibleLayoutCache.Key {
+        SubtitleFrameTrackVisibleLayoutCache.Key(
+            renderFingerprint: 10,
+            splitPreview: nil,
+            totalFrames: 300,
+            fps: 30,
+            blockCount: blockCount,
+            layout: layout,
+            arrowWidth: 24,
+            diamondSize: 18,
+            frameRanges: nil,
+            pinnedIDs: [],
+            attachedDiamondHandleKeys: []
+        )
+    }
+
+    private func timelineLayout(
+        viewportWidth: CGFloat = 300,
+        contentWidth: CGFloat = 600,
+        contentOffsetX: CGFloat = 0,
+        playheadContentX: CGFloat = 10,
+        playheadScreenX: CGFloat = 10
+    ) -> TimelineViewportLayout {
+        TimelineViewportLayout(
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            contentOffsetX: contentOffsetX,
+            playheadContentX: playheadContentX,
+            playheadScreenX: playheadScreenX,
+            isPlayheadVisible: true
+        )
+    }
+
+    private func visibleLayoutResult(
+        for block: SegmentTimelineBlock
+    ) -> SubtitleFrameTrackVisibleLayoutCache.Result {
+        SubtitleFrameTrackVisibleLayoutCache.Result(
+            visibleBlockLayouts: [
+                SubtitleFrameTrackView.VisibleBlockLayout(
+                    id: block.id,
+                    block: block,
+                    startX: 0,
+                    endX: 30,
+                    width: 30,
+                    visualX: 0,
+                    visualWidth: 30,
+                    arrowInset: 0,
+                    arrowStackOffset: 0,
+                    arrowStackShift: 0,
+                    showsStartDiamond: false,
+                    showsEndDiamond: false
+                )
+            ]
         )
     }
 }

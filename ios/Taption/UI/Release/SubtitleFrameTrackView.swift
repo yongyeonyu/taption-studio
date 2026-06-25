@@ -1,6 +1,12 @@
 import SwiftUI
 import Combine
 
+nonisolated enum TimelineSegmentBodyIdentity {
+    static func bodyID(for segmentID: UUID) -> String {
+        "\(segmentID.uuidString)-body"
+    }
+}
+
 struct SubtitleFrameTrackView: View {
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
@@ -10,6 +16,7 @@ struct SubtitleFrameTrackView: View {
     
     @StateObject var gestureManager = SubtitleFrameTrackGestureManager()
     @State private var blockCache = SubtitleFrameTrackBlockCache()
+    @State private var visibleLayoutCache = SubtitleFrameTrackVisibleLayoutCache()
     @State private var renderPacketSegmentPrimitiveCache = TimelineRenderPacketSegmentPrimitiveCache()
     @State private var isSweepGestureAllowed = true
     @State var editModeSegmentPanAnchor: SubtitleEditModeSegmentPan.Anchor?
@@ -152,45 +159,65 @@ struct SubtitleFrameTrackView: View {
                 sourceFrameRanges: sourceFrameRangesForPreviewComparison,
                 previewFrameRanges: activeDragPreviewFrameRanges
             )
-            let visibleBlocks = visibleTimelineBlocks(
-                blocks,
-                blockLookup: blockCollection.blocksByID,
-                pinnedIDs: pinnedSegmentIDs(
-                    extraPinnedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDs
-                ),
-                layout: layout,
-                totalFrames: totalFrames
+            let pinnedVisibleLayoutIDs = pinnedSegmentIDs(
+                extraPinnedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDs
             )
-            let visibleBlockLayouts = visibleBlocks.map { block in
-                let startX = layout.xPosition(frame: block.startFrame, totalFrames: totalFrames)
-                let endX = layout.xPosition(frame: block.endFrame, totalFrames: totalFrames)
-                let showsStartDiamond = attachedDiamondHandleKeys.contains(
-                    SubtitleBoundaryHandleKey(segmentID: block.segment.id, edge: .start)
+            let visibleLayoutKey = SubtitleFrameTrackVisibleLayoutCache.Key(
+                renderFingerprint: context.subtitleRenderFingerprint,
+                splitPreview: context.splitPreview,
+                totalFrames: totalFrames,
+                fps: fps,
+                blockCount: blocks.count,
+                layout: layout,
+                arrowWidth: arrowSize.width,
+                diamondSize: diamondSize,
+                frameRanges: displayFrameRanges,
+                pinnedIDs: pinnedVisibleLayoutIDs,
+                attachedDiamondHandleKeys: attachedDiamondHandleKeys
+            )
+            let visibleLayoutResult = visibleLayoutCache.result(for: visibleLayoutKey) {
+                let visibleBlocks = visibleTimelineBlocks(
+                    blocks,
+                    blockLookup: blockCollection.blocksByID,
+                    pinnedIDs: pinnedVisibleLayoutIDs,
+                    layout: layout,
+                    totalFrames: totalFrames
                 )
-                let showsEndDiamond = attachedDiamondHandleKeys.contains(
-                    SubtitleBoundaryHandleKey(segmentID: block.segment.id, edge: .end)
-                )
-                let chromeLayout = SegmentTimelineBlockChromeLayoutPolicy.resolve(
-                    startX: startX,
-                    endX: endX,
-                    arrowWidth: arrowSize.width,
-                    diamondSize: diamondSize
-                )
-                return VisibleBlockLayout(
-                    id: block.id,
-                    block: block,
-                    startX: startX,
-                    endX: endX,
-                    width: chromeLayout.width,
-                    visualX: chromeLayout.visualX,
-                    visualWidth: chromeLayout.visualWidth,
-                    arrowInset: chromeLayout.arrowInset,
-                    arrowStackOffset: chromeLayout.arrowStackOffset,
-                    arrowStackShift: chromeLayout.arrowStackShift,
-                    showsStartDiamond: showsStartDiamond,
-                    showsEndDiamond: showsEndDiamond
+                let visibleBlockLayouts = visibleBlocks.map { block in
+                    let startX = layout.xPosition(frame: block.startFrame, totalFrames: totalFrames)
+                    let endX = layout.xPosition(frame: block.endFrame, totalFrames: totalFrames)
+                    let showsStartDiamond = attachedDiamondHandleKeys.contains(
+                        SubtitleBoundaryHandleKey(segmentID: block.segment.id, edge: .start)
+                    )
+                    let showsEndDiamond = attachedDiamondHandleKeys.contains(
+                        SubtitleBoundaryHandleKey(segmentID: block.segment.id, edge: .end)
+                    )
+                    let chromeLayout = SegmentTimelineBlockChromeLayoutPolicy.resolve(
+                        startX: startX,
+                        endX: endX,
+                        arrowWidth: arrowSize.width,
+                        diamondSize: diamondSize
+                    )
+                    return VisibleBlockLayout(
+                        id: block.id,
+                        block: block,
+                        startX: startX,
+                        endX: endX,
+                        width: chromeLayout.width,
+                        visualX: chromeLayout.visualX,
+                        visualWidth: chromeLayout.visualWidth,
+                        arrowInset: chromeLayout.arrowInset,
+                        arrowStackOffset: chromeLayout.arrowStackOffset,
+                        arrowStackShift: chromeLayout.arrowStackShift,
+                        showsStartDiamond: showsStartDiamond,
+                        showsEndDiamond: showsEndDiamond
+                    )
+                }
+                return SubtitleFrameTrackVisibleLayoutCache.Result(
+                    visibleBlockLayouts: visibleBlockLayouts
                 )
             }
+            let visibleBlockLayouts = visibleLayoutResult.visibleBlockLayouts
             let visibleRealBlockLayouts = visibleBlockLayouts
             let visibleRealBlocks = visibleRealBlockLayouts.map(\.block)
             let visibleTimeRange = layout.visibleTimeRange(duration: context.videoState.durationFrameTime)
@@ -942,7 +969,6 @@ struct SubtitleFrameTrackView: View {
                         TimelineRenderPerformanceTuning.usesSwiftUISegmentPlayheadTailOverlay(for: renderBackend)
                     let playheadContentXBlock = layout.playheadContentX
                     let playheadVisualStateBlock = context.playheadVisualState
-                    let segmentBodyLayoutIdentity = "\(block.segment.id.uuidString)-\(preservesKeyboardOnTouch ? "editing" : "normal")"
 
                     SegmentTimelineBlockView(
                         block: block,
@@ -1006,7 +1032,7 @@ struct SubtitleFrameTrackView: View {
                             : blockLayout.visualX + blockLayout.visualWidth / 2,
                         y: segmentCenterY
                     )
-                    .id("\(segmentID)-body-\(segmentBodyLayoutIdentity)")
+                    .id(TimelineSegmentBodyIdentity.bodyID(for: segmentID))
                 }
                 ForEach(chromeOverlayBlockLayouts) { blockLayout in
                     SegmentTimelineChromeOverlayView(

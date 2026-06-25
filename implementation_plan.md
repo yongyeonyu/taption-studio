@@ -588,6 +588,33 @@ cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
 
 다음 작업자는 현재 구현된 Metal 및 Keyboard hide trace 구조에서 아래 추가 성능 튜닝 및 안정성 확보 작업을 순차적으로 검토한다:
 
+Build 71 iPad CPU p95 개선 실행 메모(2026-06-25):
+- **근거 로그**: `TaptionLogs-20260625-182726.txt`에서 timeline backend는 `metal`이고,
+  재생 중 `process_cpu_percent`는 min/avg/p95/max `13.2/76.0/94.4/98.1`,
+  RSS는 `239.8~283.6MB`, frame-drop evidence는 없었다.
+- **현재 판단**: Metal 미사용이 아니라 재생 tick 동안 SwiftUI timeline 계산이 계속 돌고,
+  편집모드 진입/전환 시 focus/keyboard/editor/layout event burst가 겹치는 구조를
+  우선 줄인다.
+- **실행 순서**:
+  1. `SubtitleFrameTrackView`의 segment body `.id`를 edit/normal mode에 따라
+     바꾸지 않고 segment 기준 stable identity로 고정한다.
+  2. `SegmentTimelineBlockView`의 중복 async text-focus acquisition을
+     coalescing하여 같은 run-loop 안에서 동일 segment focus 요청이 여러 번 쌓이지
+     않게 한다.
+  3. `SubtitleFrameTrackVisibleLayoutCache`를 추가해 playhead-only tick에서
+     `visibleBlocks/visibleBlockLayouts` 파생 배열 계산을 재사용한다. cache key는
+     `playheadContentX/playheadScreenX`를 제외하고 viewport/content geometry,
+     render fingerprint, preview frame ranges, pinned IDs, attached diamond
+     handles를 포함한다.
+- **적용 결과**: 11-inch Metal playback 60s metric
+  `2026-06-25T101602Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+  기준 diagnostics baseline 대비 comparator `status=pass`, CPU p95
+  `65.5 -> 64.6`, frame drops `0`, RSS `514244608 -> 501350400`,
+  Metal commit/static max `1751 -> 1743`.
+- **보류**: 전면 Metal 이전, drawable skip 재시도, immediate `scheduleDraw`,
+  logger batch/cache, playhead shader uniform 전환은 기존 회귀/검증 부담 때문에
+  Instruments 또는 fresh metric proof 전에는 재시도하지 않는다.
+
 Jammini review 반영 메모(2026-06-24):
 - **현재 보존 baseline**: Dex 최신 변경은 `pixelAlignedRect` / `pixelAlignedPoint` 기반 Metal chrome pixel-grid 정렬, explicit keyboard hide 중 focus-preserve 루프 차단, `timeline_metal_frame_trace` 계열 trace foundation, 기본 timeline backend `metal` 승격을 포함한다.
 - **다음 튜닝 후보**: 아래 4~6번은 최신 diff 기준으로 식별된 순수 성능/안정성 후보이며, UI/UX 노출 동작을 바꾸지 않는 범위에서 측정값과 focused test를 먼저 확보한다.

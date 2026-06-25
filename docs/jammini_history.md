@@ -8,6 +8,27 @@
 
 ---
 
+## 🔍 106. Build 71 CPU first-pass dirty tree cache candidate audit (2026-06-25)
+- **내용**: 현재 dirty tree의 CPU first-pass 결과(cpu_p95 69.0)가 official baseline 대비 실패한 상황에서, 플레이헤드 단독 이동 시 visibleBlocks/visibleBlockLayouts strict invalidation cache 후보 적용의 타당성을 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: **보류 (DEFER)** 판정. (1) 시뮬레이터 CPU 지표의 높은 환경 노이즈로 인해 official baseline과의 신뢰성 있는 비교가 불가능하여, fresh-session baseline 재구축이 선행되어야 합니다. (2) `visibleTimelineBlocks`와 layout의 결합을 분리하여 `playheadContentX` 변경 시에만 캐시 미스를 방지하는 키 분리 설계가 먼저 정밀 검증되어야 합니다. (3) **최소 검증 게이트**: 시뮬레이터 shutdown-all 또는 실기기 iPad를 통한 cooled baseline 갱신, playhead 단독 변경 시 hit 및 viewport 변경 시 무효화를 확인하는 `SubtitleFrameTrackBlockCacheTests` 구현을 정의했습니다.
+  - **덱스 판정**: 수정채택. cooled pre-cache metric을 먼저 확보한 뒤, playhead-only 변경은 hit하고 viewport/content geometry 변경은 miss하는 `SubtitleFrameTrackVisibleLayoutCache` 정책 테스트와 런타임 캐시를 적용했습니다. 최종 11-inch Metal playback metric `2026-06-25T101602Z...`는 diagnostics baseline 대비 comparator `status=pass`입니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_playhead_only_cache_candidate_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_playhead_only_cache_candidate_20260625.md)
+
+## 🔍 105. build71 playback CPU 80-98 percent improvement meeting (2026-06-25)
+- **내용**: 최신 iCloud build 71 로그의 재생 중 고빈도 포커스/레이아웃 이벤트 폭발(burst)과 높은 CPU p95(94.4%) 현상을 분석하여 근본적인 개선 방향을 기획했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **안전한 개선안**: 고빈도 `input_text_focus` 및 `control_column_height` 로깅의 디바운싱 및 background queue 직렬화 이격, 레이아웃 높이 진동 갱신 디바운싱(Hysteresis 가드) 설정. (2) **리스크 큰 개선안**: 광고 배너 고정 및 키보드 애니메이션 중 scroll-follow 비활성화. (3) **버릴 아이디어**: scheduleDraw main-thread 동기 호출 강제(기각됨), playhead vertex shader 전환. (4) **실행 순서**: 로깅 비동기 이격 -> 높이 Hysteresis 가드 적용 -> Time Profiler 실측 및 Baseline 설정 순서 제시.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_playback_cpu_improvement_meeting_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_playback_cpu_improvement_meeting_20260625.md)
+
+## 🔍 104. edit-mode handle parity and SwiftUI UI stutter triage (2026-06-25)
+- **내용**: 최신 iCloud build 71 로그를 분석하여 편집모드와 일반모드의 핸들 영역 터치 타겟 너비의 구조적 차이와 SwiftUI UI stutter(버벅임)를 유발하는 뷰 트리 재생성 원인을 분석하고 경량화 후보를 도출했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **터치 타겟 축소**: 일반모드의 72pt 대비 편집모드에서는 16pt로 대폭 축소되어 조작 감도가 떨어지는 원인을 파악했습니다. (2) **뷰 트리 재빌드**: 편집모드 스위칭 시 세그먼트 바디의 `.id`가 변경되어 전체 뷰가 Deinit/Init되는 구조적 병목을 규명했습니다. (3) **대안 제안**: ID 스위칭을 제거하여 뷰 트리를 보존하고, 편집모드의 최소 터치 타겟 크기를 32pt 등으로 확보할 것을 제안했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_edit_mode_handles_stutter_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_edit_mode_handles_stutter_20260625.md)
+
 ## 🔍 103. current dirty tree closeout risk audit (2026-06-25)
 - **내용**: 현재 적용된 dirty tree를 대상으로 `implementation_plan.md`/`optimize.md` 의 순차 실행 closeout을 위한 가이드라인 totalFrames, edit-mode playback focus follow, Phase8 스크립트 비교 무결성 관점의 False-Confidence Risk를 `서린` 관점으로 감사하고 요약했습니다.
 - **조치 결과**:

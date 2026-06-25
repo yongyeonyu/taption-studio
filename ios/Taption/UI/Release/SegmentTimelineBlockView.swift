@@ -1,6 +1,20 @@
 import SwiftUI
 import Combine
 
+nonisolated enum TimelineTextFocusRequestPolicy {
+    static func shouldRequestTextFocus(
+        isTextEditing: Bool,
+        suppressesTextFocusAcquisition: Bool,
+        isTextFocused: Bool,
+        isRequestPending: Bool
+    ) -> Bool {
+        isTextEditing
+            && !suppressesTextFocusAcquisition
+            && !isTextFocused
+            && !isRequestPending
+    }
+}
+
 struct SegmentTimelineBlockView: View {
     let block: SegmentTimelineBlock
     let isActive: Bool
@@ -56,6 +70,7 @@ struct SegmentTimelineBlockView: View {
     @State var longPressMoveAnchorStartFrame: Int?
     @State var bodyMoveFrameSmoother = SubtitleDragFrameSmoother.immediateResponse()
     @State var isTextFocused: Bool
+    @State private var isTextFocusRequestPending = false
     @State var pendingTextCommitTask: Task<Void, Never>?
     @State var isLongPressMergeActive = false
     @State var lastLongPressUpdateFrame: Int?
@@ -299,14 +314,10 @@ struct SegmentTimelineBlockView: View {
         .onChange(of: isTextEditing) { _, editing in
             if editing {
                 draftText = block.segment.text
-                guard !suppressesTextFocusAcquisition else {
-                    return
-                }
-                DispatchQueue.main.async {
-                    isTextFocused = true
-                }
+                requestTextFocusIfNeeded()
             } else {
                 flushPendingTextCommit()
+                isTextFocusRequestPending = false
                 isTextFocused = false
             }
         }
@@ -324,19 +335,14 @@ struct SegmentTimelineBlockView: View {
         .onAppear {
             guard isTextEditing else { return }
             draftText = block.segment.text
-            guard !suppressesTextFocusAcquisition else { return }
-            DispatchQueue.main.async {
-                isTextFocused = true
-            }
+            requestTextFocusIfNeeded()
         }
         .onChange(of: suppressesTextFocusAcquisition) { _, suppresses in
             guard !suppresses,
                   isTextEditing else {
                 return
             }
-            DispatchQueue.main.async {
-                isTextFocused = true
-            }
+            requestTextFocusIfNeeded()
         }
         .onChange(of: focusedEditingSegmentID) { _, focusedID in
             guard focusedID == block.segment.id,
@@ -344,12 +350,34 @@ struct SegmentTimelineBlockView: View {
                   !suppressesTextFocusAcquisition else {
                 return
             }
-            DispatchQueue.main.async {
-                isTextFocused = true
-            }
+            requestTextFocusIfNeeded()
         }
         .onDisappear {
             flushPendingTextCommit()
+        }
+    }
+
+    private func requestTextFocusIfNeeded() {
+        guard TimelineTextFocusRequestPolicy.shouldRequestTextFocus(
+            isTextEditing: isTextEditing,
+            suppressesTextFocusAcquisition: suppressesTextFocusAcquisition,
+            isTextFocused: isTextFocused,
+            isRequestPending: isTextFocusRequestPending
+        ) else {
+            return
+        }
+        isTextFocusRequestPending = true
+        DispatchQueue.main.async {
+            isTextFocusRequestPending = false
+            guard TimelineTextFocusRequestPolicy.shouldRequestTextFocus(
+                isTextEditing: isTextEditing,
+                suppressesTextFocusAcquisition: suppressesTextFocusAcquisition,
+                isTextFocused: isTextFocused,
+                isRequestPending: false
+            ) else {
+                return
+            }
+            isTextFocused = true
         }
     }
 

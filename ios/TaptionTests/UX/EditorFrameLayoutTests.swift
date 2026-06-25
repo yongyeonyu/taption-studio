@@ -99,6 +99,27 @@ struct EditorFrameLayoutTests {
         #expect(mappedPreference.topHeightFraction == preference.topHeightFraction)
     }
 
+    @Test func landscapeEditingVideoResizeHandleUsesNormalCornerFrameContract() throws {
+        let layout = try #require(EditorFrameLayout.landscapeEditing(
+            containerSize: CGSize(width: 1000, height: 800),
+            topReservedHeight: 100,
+            keyboardHeight: 300
+        ))
+        let videoFrame = try #require(layout.slot(for: .videoPlayer)?.frame)
+        let handleFrame = EditorLayoutCornerHandlePolicy.frameForVideoBottomLeft(
+            videoFrame: videoFrame,
+            containerSize: layout.containerSize
+        )
+
+        #expect(handleFrame.size == CGSize(
+            width: EditorLayoutSplitHandleMetrics.handleSize,
+            height: EditorLayoutSplitHandleMetrics.handleSize
+        ))
+        #expect(handleFrame.minX == videoFrame.minX)
+        #expect(handleFrame.maxY == videoFrame.maxY)
+        #expect(handleFrame.minY == videoFrame.maxY - EditorLayoutSplitHandleMetrics.handleSize)
+    }
+
     @Test func landscapeEditingFramesOnlyAllowPlaybackToOverlapCenter() throws {
         let layout = try #require(EditorFrameLayout.landscapeEditing(
             containerSize: CGSize(width: 1366, height: 1024),

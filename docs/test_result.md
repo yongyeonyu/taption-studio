@@ -7,15 +7,15 @@
 
 - date: `2026-06-25`
 - branch: `main`
-- scope: v01.00.17 build 71 TestFlight closeout, post-release P0 simulator
+- scope: v01.00.17 build 72 TestFlight closeout, post-release P0 simulator
   baseline, iCloud behavior-log triage, Phase8 comparator gate refinement, and
   current release simulator/source proof
 - release baseline: `v01.00.17`
 - latest accepted TestFlight baseline before this batch: build `70`,
   `VALID` / `INTERNAL_ONLY`, delivery UUID
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
-- latest TestFlight result: build `71`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `9690dd88-f21c-4157-ad58-2fe100631658`
+- latest TestFlight result: build `72`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `f5f36fd7-0066-435b-baf7-145b129012a3`
 
 ## 2026-06-25 Current Objective Audit
 
@@ -36,8 +36,11 @@
     current dirty tree.
   - Comparator helper passed: `python3 ios/Scripts/test_compare_phase8_metrics.py`
     (`12` tests; latest rerun also passed on 2026-06-25 17:36 KST).
-  - No new runtime optimization candidate is accepted on top of the current dirty
-    tree because simulator CPU p95 remains unstable.
+  - Build 72 accepts the visible-layout cache follow-up after cooled baseline
+    comparison: final 11-inch Metal playback metric `2026-06-25T101602Z...`
+    passed diagnostics baseline with CPU p95 `65.5 -> 64.6`, RSS
+    `514244608 -> 501350400`, frame drops `0`, and Metal commit/static max
+    `1751 -> 1743`.
 - P2/P4 drawable/cadence:
   - New runtime candidates remain on hold until real-iPad metric proof or a fresh
     cooled simulator baseline is available.
@@ -51,9 +54,39 @@
     verified in the current dirty tree but still need a new installed-build iCloud
     log to prove on-device.
 - Closeout:
-  - Build 71 archive/export/upload proof is complete and TestFlight is `VALID`.
+  - Build 72 archive/export/upload proof is complete and TestFlight is `VALID`.
   - Fresh physical iPad behavior proof is still separate because the connected
     iPad/iPhone remained `unavailable`.
+
+## 2026-06-25 Build 72 CPU/Handle Follow-Up TestFlight Closeout
+
+- App version remains `01.00.17`; Xcode `CURRENT_PROJECT_VERSION`,
+  `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `72`.
+- The build packages edit-mode corner handle parity, stable subtitle segment
+  body identity, duplicate text-focus request coalescing, and
+  `SubtitleFrameTrackVisibleLayoutCache` for playhead-only playback ticks.
+- Validation:
+  - `cd ios && Scripts/validate_version.sh`: `Version OK: 01.00.17`
+  - Focused 11-inch simulator tests passed:
+    `TaptionTests/versionMatchesCurrentReleaseCheckpoint`,
+    `SubtitleFrameTrackBlockCacheTests`,
+    `TimelineSubtitleSegmentTouchSelectionPolicyTests`,
+    `EditorWidgetLayoutTests`, and `EditorFrameLayoutTests`.
+  - Final 11-inch Metal playback metric:
+    `ios/Reports/Phase8Metrics/2026-06-25T101602Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    with comparator `status=pass` against diagnostics baseline
+    `2026-06-25T061141Z...`.
+  - Generic iOS build:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - TestFlight archive / export / upload:
+    - archive: `ios/Reports/Archives/Taption-01.00.17-72.xcarchive`
+    - export: `ios/Reports/TestFlightExport/01.00.17-72/Taption.ipa`
+    - upload log: `ios/Reports/Logs/testflight-upload-01.00.17-72.log`
+    - App Store Connect result: build `72`, `VALID` / `INTERNAL_ONLY`,
+      delivery UUID `f5f36fd7-0066-435b-baf7-145b129012a3`
+- Fresh physical iPad behavior proof is still separate because the connected
+  iPad/iPhone were unavailable locally. Owner can install build 72 from
+  TestFlight and upload iCloud logs.
 
 ## 2026-06-25 Build 70 iCloud Behavior Log Triage
 
@@ -3160,6 +3193,61 @@
   yet. Current failure log:
   `ios/Reports/Logs/device-install-20260624-live-drag-metal-autostart.log`;
   underlying Xcode destination failure log: `ios/Reports/Logs/device-build.log`.
+
+## 2026-06-25 Build 71 CPU-P95 Visible Layout Cache Follow-Up
+
+- Latest iCloud baseline used for the issue report:
+  `~/Library/Mobile Documents/iCloud~com~taption~app/Documents/TaptionLogs/TaptionLogs-20260625-182726.txt`.
+  It reported `timeline_render_backend=metal`, playback CPU min/avg/p95/max
+  `13.2/76.0/94.4/98.1`, RSS `239.8~283.6MB`, and no frame-drop evidence.
+- Applied CPU-stutter reduction in the dirty tree:
+  `SubtitleFrameTrackView` now keeps segment body identity stable across
+  edit/normal keyboard-preserving mode, and `SegmentTimelineBlockView` coalesces
+  duplicate async text-focus acquisition requests. The second step adds
+  `SubtitleFrameTrackVisibleLayoutCache`, which reuses visible segment layout
+  arrays across playhead-only ticks while invalidating on viewport/content
+  geometry, preview frame ranges, pinned IDs, and attached diamond handle changes.
+- Focused validation passed:
+  `TaptionTests/SubtitleFrameTrackBlockCacheTests`,
+  `TaptionTests/TimelineSubtitleSegmentTouchSelectionPolicyTests`,
+  `TaptionTests/EditorWidgetLayoutTests`, and
+  `TaptionTests/EditorFrameLayoutTests` on iPad Air 11-inch (M4). `git diff
+  --check` and generic iOS build also passed.
+- Intermediate 11-inch simulator metric after the first-pass patch:
+  `ios/Reports/Phase8Metrics/2026-06-25T095600Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+  with `cpu_p95=69.0`, `frame_drop_count=0`, `frame_drop_p95_ms=0`,
+  `rss_p95=496025600`, `timeline_render_packet_sample_count=60`,
+  `metal_command_buffer_commit_count_max=1764`,
+  `metal_static_geometry_rebuild_count_max=1764`,
+  `subtitle_surface_command_buffer_commit_count_max=1758`,
+  and `subtitle_surface_static_geometry_rebuild_count_max=4`.
+- Comparator status:
+  compared with the diagnostics baseline
+  `2026-06-25T061141Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`,
+  the candidate still fails `cpu_p95` (`65.5 -> 69.0`) and global Metal
+  counter tolerance (`+13` vs `+10`). Compared with the later dirty 11-inch run
+  `2026-06-25T075157Z...`, CPU improved (`78.9 -> 69.0`) and RSS improved, but
+  command/static counters still exceed tolerance.
+- Cooled pre-cache rerun:
+  `ios/Reports/Phase8Metrics/2026-06-25T100418Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+  still failed against the diagnostics baseline with `cpu_p95=69.7`,
+  `rss_p95=518963200`, `metal_command_buffer_commit_count_max=1774`, and
+  `metal_static_geometry_rebuild_count_max=1774`.
+- Final 11-inch simulator metric after visible-layout cache and duplicate result
+  array removal:
+  `ios/Reports/Phase8Metrics/2026-06-25T101602Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+  with `cpu_p95=64.6`, `frame_drop_count=0`, `frame_drop_p95_ms=0`,
+  `rss_p95=501350400`, `timeline_render_packet_sample_count=59`,
+  `metal_command_buffer_commit_count_max=1743`,
+  `metal_static_geometry_rebuild_count_max=1743`,
+  `subtitle_surface_command_buffer_commit_count_max=1727`,
+  and `subtitle_surface_static_geometry_rebuild_count_max=4`.
+- Final comparator status: passed against diagnostics baseline
+  `2026-06-25T061141Z...` (`cpu_p95 65.5 -> 64.6`, RSS
+  `514244608 -> 501350400`, Metal commit/static max `1751 -> 1743`) and passed
+  against the cooled pre-cache run `2026-06-25T100418Z...` (`cpu_p95 69.7 ->
+  64.6`, RSS `518963200 -> 501350400`, subtitle surface command buffer max
+  `1761 -> 1727`).
 
 ## Historical Pointers
 

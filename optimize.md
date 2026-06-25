@@ -674,6 +674,16 @@ Subtitle-surface split field proof:
   proof that static vertex construction is still a meaningful cost center;
   layer separation is a wider render-ownership change and must wait until the
   current 13-inch metric gate is stable again.
+- 2026-06-25 visible-layout cache follow-up: after a cooled 11-inch pre-cache
+  rerun still failed (`cpu_p95=69.7`), `SubtitleFrameTrackVisibleLayoutCache`
+  was added with a key that excludes playhead-only position fields and includes
+  viewport/content geometry, preview ranges, pinned IDs, and attached diamond
+  handles. Focused cache policy tests passed, generic iOS build passed, and
+  final 11-inch Metal playback metric
+  `2026-06-25T101602Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+  passed the diagnostics baseline comparator (`cpu_p95 65.5 -> 64.6`,
+  RSS `514244608 -> 501350400`, Metal commit/static max `1751 -> 1743`,
+  frame drops `0`).
 
 ## Closeout Rule
 
