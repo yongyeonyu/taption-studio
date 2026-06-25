@@ -3,13 +3,12 @@ import SwiftUI
 enum SubtitleTrackSnapGuideFramePolicy {
     static func segmentMoveGuideFrame(
         isGapCandidateInSegmentMove: Bool,
-        enableMagnetSnapping: Bool,
         insertionCursorFrame: Int?
     ) -> Int? {
-        guard enableMagnetSnapping, !isGapCandidateInSegmentMove else {
-            return nil
-        }
-        return insertionCursorFrame
+        // The insertion cursor is an internal move-resolution aid, not a user
+        // snap guide. Rendering it made whole-segment moves look magnetized
+        // even when snapping was disabled.
+        return nil
     }
 
     static func resolvedFrame(

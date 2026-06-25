@@ -3,76 +3,6 @@ import Testing
 @testable import Taption
 
 struct PlaybackPerformanceMonitorTests {
-    @Test func playbackPublishPolicySkipsPlayingTimeOnlyTicks() {
-        let current = VideoPresentationState(
-            currentTime: 1.0,
-            duration: 10,
-            currentFrame: 30,
-            totalFrames: 300,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "clip.mov"
-        )
-        var next = current
-        next.currentTime = 1.01
-
-        #expect(!PlaybackTimelineStatePublishPolicy.shouldPublish(
-            current: current,
-            next: next,
-            isPlaying: true,
-            activeSubtitleChanged: false
-        ))
-        #expect(PlaybackTimelineStatePublishPolicy.shouldPublish(
-            current: current,
-            next: next,
-            isPlaying: false,
-            activeSubtitleChanged: false
-        ))
-    }
-
-    @Test func playbackPublishPolicyKeepsVisibleFrameAndSubtitleChanges() {
-        let current = VideoPresentationState(
-            currentTime: 1.0,
-            duration: 10,
-            currentFrame: 30,
-            totalFrames: 300,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "clip.mov"
-        )
-        var nextFrame = current
-        nextFrame.currentTime = 1.02
-        nextFrame.currentFrame = 31
-
-        #expect(PlaybackTimelineStatePublishPolicy.shouldPublish(
-            current: current,
-            next: nextFrame,
-            isPlaying: true,
-            activeSubtitleChanged: false
-        ))
-        #expect(PlaybackTimelineStatePublishPolicy.shouldPublish(
-            current: current,
-            next: current,
-            isPlaying: true,
-            activeSubtitleChanged: true
-        ))
-    }
-
-    @Test func playbackPerformanceSamplingSkipsActiveSubtitleTransitionTick() {
-        #expect(PlaybackPerformanceSamplingPolicy.shouldSampleInterval(
-            isPlaying: true,
-            activeSubtitleChanged: false
-        ))
-        #expect(!PlaybackPerformanceSamplingPolicy.shouldSampleInterval(
-            isPlaying: false,
-            activeSubtitleChanged: false
-        ))
-        #expect(!PlaybackPerformanceSamplingPolicy.shouldSampleInterval(
-            isPlaying: true,
-            activeSubtitleChanged: true
-        ))
-    }
-
     @Test func playbackPerformanceMonitorSamplesStartIntervalAndStop() {
         var monitor = PlaybackPerformanceMonitor(sampleInterval: 2.0)
         let context = PlaybackPerformanceContext(
@@ -97,35 +27,119 @@ struct PlaybackPerformanceMonitorTests {
         #expect(start?.isPlaying == true)
         #expect(monitor.isActive)
 
-        var intervalSampleCount = 0
-        func countedResource() -> PlaybackResourceSample {
-            intervalSampleCount += 1
-            return resource
-        }
-
-        var intervalContextCount = 0
-        func countedContext() -> PlaybackPerformanceContext {
-            intervalContextCount += 1
-            return context
-        }
-
-        let tooSoon = monitor.sampleIfNeeded(now: 11, context: countedContext(), resource: countedResource())
+        let tooSoon = monitor.sampleIfNeeded(now: 11, context: context, resource: resource)
         #expect(tooSoon == nil)
-        #expect(intervalContextCount == 0)
-        #expect(intervalSampleCount == 0)
 
-        let interval = monitor.sampleIfNeeded(now: 12.2, context: countedContext(), resource: countedResource())
+        let interval = monitor.sampleIfNeeded(now: 12.2, context: context, resource: resource)
         #expect(interval?.reason == "interval")
         #expect(interval?.sampleIndex == 2)
         #expect(interval?.elapsedMilliseconds == 2200)
-        #expect(intervalContextCount == 1)
-        #expect(intervalSampleCount == 1)
 
         let stop = monitor.stop(now: 13, context: context, resource: resource)
         #expect(stop?.reason == "stop")
         #expect(stop?.sampleIndex == 3)
         #expect(stop?.isPlaying == false)
         #expect(!monitor.isActive)
+    }
+
+    @Test func playbackPerformanceMonitorDefersIntervalContextAndResourceUntilSampleIsDue() {
+        var monitor = PlaybackPerformanceMonitor(sampleInterval: 2.0)
+        let context = PlaybackPerformanceContext(
+            currentFrame: 30,
+            totalFrames: 300,
+            fps: 30,
+            displayFPS: 120,
+            observerFPS: 120
+        )
+        let resource = PlaybackResourceSample(
+            memoryBytes: 8_000_000_000,
+            availableMemoryBytes: 4_000_000_000,
+            processRSSBytes: 200_000_000,
+            processVirtualBytes: 500_000_000,
+            processCPUPercent: 12.4
+        )
+        _ = monitor.start(now: 10, context: context, resource: resource)
+
+        var contextCallCount = 0
+        var resourceCallCount = 0
+        let tooSoon = monitor.sampleIfNeeded(
+            now: 11,
+            context: {
+                contextCallCount += 1
+                return context
+            }(),
+            resource: {
+                resourceCallCount += 1
+                return resource
+            }()
+        )
+        #expect(tooSoon == nil)
+        #expect(contextCallCount == 0)
+        #expect(resourceCallCount == 0)
+
+        let interval = monitor.sampleIfNeeded(
+            now: 12.1,
+            context: {
+                contextCallCount += 1
+                return context
+            }(),
+            resource: {
+                resourceCallCount += 1
+                return resource
+            }()
+        )
+        #expect(interval?.reason == "interval")
+        #expect(contextCallCount == 1)
+        #expect(resourceCallCount == 1)
+    }
+
+    @Test func playbackTimelinePublishPolicySkipsPlaybackCurrentTimeOnlyTicks() {
+        let current = VideoPresentationState.preview
+        var next = current
+        next.currentTime += 0.004
+
+        #expect(
+            !PlaybackTimelineStatePublishPolicy.shouldPublish(
+                current: current,
+                next: next,
+                isPlaying: true,
+                activeSubtitleChanged: false
+            )
+        )
+
+        #expect(
+            PlaybackTimelineStatePublishPolicy.shouldPublish(
+                current: current,
+                next: next,
+                isPlaying: false,
+                activeSubtitleChanged: false
+            )
+        )
+    }
+
+    @Test func playbackTimelinePublishPolicyKeepsFrameAndSubtitleChangesVisible() {
+        let current = VideoPresentationState.preview
+        var next = current
+        next.currentFrame += 1
+        next.currentTime += 0.004
+
+        #expect(
+            PlaybackTimelineStatePublishPolicy.shouldPublish(
+                current: current,
+                next: next,
+                isPlaying: true,
+                activeSubtitleChanged: false
+            )
+        )
+
+        #expect(
+            PlaybackTimelineStatePublishPolicy.shouldPublish(
+                current: current,
+                next: current,
+                isPlaying: true,
+                activeSubtitleChanged: true
+            )
+        )
     }
 
     @Test func playbackPerformanceEventFieldsUseAutomationLogKeys() {
@@ -152,7 +166,6 @@ struct PlaybackPerformanceMonitorTests {
         #expect(fields["fps"] == .double(29.97))
         #expect(fields["display_fps"] == .int(60))
         #expect(fields["observer_fps"] == .int(30))
-        #expect(fields["render_backend"] == .string("metal"))
         #expect(fields["process_cpu_percent"] == .double(6.5))
         #expect(fields["memory_bytes"] == .int(10_000_000_000))
         #expect(fields["available_memory_bytes"] == .int(5_000_000_000))

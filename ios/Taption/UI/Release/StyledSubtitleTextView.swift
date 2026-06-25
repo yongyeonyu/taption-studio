@@ -42,16 +42,11 @@ struct StyledSubtitleTextView: View {
         let horizontalPadding = normalized.isBackgroundEnabled ? backgroundHorizontalPadding(for: normalized) : 0
         let verticalPadding = normalized.isBackgroundEnabled ? backgroundVerticalPadding(for: normalized) : 0
         let fitBackgroundWidth = fitBackgroundWidth(for: normalized)
-        let shouldMeasureLineWidths = shouldMeasureLineWidths(
-            lineCount: decoratedLines.count,
-            settings: normalized
-        )
-        let lineFrameWidth: CGFloat? = shouldMeasureLineWidths ? longestLineFrameWidth(for: decoratedLines, settings: normalized) : nil
+        let lineFrameWidth = longestLineFrameWidth(for: decoratedLines, settings: normalized)
         subtitleContent(
             settings: normalized,
             decoratedLines: decoratedLines,
-            lineFrameWidth: lineFrameWidth,
-            shouldMeasureLineWidths: shouldMeasureLineWidths
+            lineFrameWidth: lineFrameWidth
         )
         .multilineTextAlignment(textAlignment(for: effectiveAlignment))
         .padding(.horizontal, fitBackgroundWidth == nil ? horizontalPadding : 0)
@@ -78,39 +73,31 @@ struct StyledSubtitleTextView: View {
     private func subtitleContent(
         settings: SubtitleStyleSettings,
         decoratedLines: [SpeakerDecoratedTextLine],
-        lineFrameWidth: CGFloat?,
-        shouldMeasureLineWidths: Bool
+        lineFrameWidth: CGFloat?
     ) -> some View {
         VStack(
             alignment: frameHorizontalAlignment(for: effectiveAlignment),
             spacing: resolvedLineSpacing(for: settings)
         ) {
             ForEach(decoratedLines, id: \.index) { line in
-                measuredSubtitleLine(
+                subtitleLine(
                     line,
-                    settings: settings,
-                    shouldMeasureLineWidths: shouldMeasureLineWidths
+                    settings: settings
+                )
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(
+                            key: SubtitleLineWidthPreferenceKey.self,
+                            value: [line.index: proxy.size.width]
+                        )
+                    }
                 )
                 .frame(width: lineFrameWidth, alignment: frameAlignment(for: effectiveAlignment))
             }
         }
-        .modifier(SubtitleLineWidthPreferenceObserver(
-            isEnabled: shouldMeasureLineWidths,
-            measuredLineWidths: $measuredLineWidths
-        ))
-    }
-
-    @ViewBuilder
-    private func measuredSubtitleLine(
-        _ line: SpeakerDecoratedTextLine,
-        settings: SubtitleStyleSettings,
-        shouldMeasureLineWidths: Bool
-    ) -> some View {
-        subtitleLine(line, settings: settings)
-            .modifier(SubtitleLineWidthPreferenceEmitter(
-                lineIndex: line.index,
-                isEnabled: shouldMeasureLineWidths
-            ))
+        .onPreferenceChange(SubtitleLineWidthPreferenceKey.self) { nextWidths in
+            measuredLineWidths = nextWidths
+        }
     }
 
     private func subtitleFont(for settings: SubtitleStyleSettings) -> Font {
@@ -260,16 +247,6 @@ struct StyledSubtitleTextView: View {
         return min(maximumWidth, contentWidth)
     }
 
-    private func shouldMeasureLineWidths(
-        lineCount: Int,
-        settings: SubtitleStyleSettings
-    ) -> Bool {
-        SubtitleLineWidthMeasurementPolicy.requiresMeasuredLineWidths(
-            lineCount: lineCount,
-            iconAlignmentMode: settings.iconAlignmentMode
-        )
-    }
-
     private func estimatedLineWidth(
         for line: SpeakerDecoratedTextLine,
         settings: SubtitleStyleSettings
@@ -363,45 +340,6 @@ struct SubtitleLineWidthPreferenceKey: PreferenceKey {
 
     static func reduce(value: inout [Int: CGFloat], nextValue: () -> [Int: CGFloat]) {
         value.merge(nextValue(), uniquingKeysWith: { _, next in next })
-    }
-}
-
-private struct SubtitleLineWidthPreferenceEmitter: ViewModifier {
-    let lineIndex: Int
-    let isEnabled: Bool
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if isEnabled {
-            content.background(
-                GeometryReader { proxy in
-                    Color.clear.preference(
-                        key: SubtitleLineWidthPreferenceKey.self,
-                        value: [lineIndex: proxy.size.width]
-                    )
-                }
-            )
-        } else {
-            content
-        }
-    }
-}
-
-private struct SubtitleLineWidthPreferenceObserver: ViewModifier {
-    let isEnabled: Bool
-    @Binding var measuredLineWidths: [Int: CGFloat]
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if isEnabled {
-            content.onPreferenceChange(SubtitleLineWidthPreferenceKey.self) { nextWidths in
-                if measuredLineWidths != nextWidths {
-                    measuredLineWidths = nextWidths
-                }
-            }
-        } else {
-            content
-        }
     }
 }
 

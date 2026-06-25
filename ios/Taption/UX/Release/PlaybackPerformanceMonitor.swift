@@ -6,7 +6,6 @@ struct PlaybackPerformanceContext: Equatable, Sendable {
     let fps: Double
     let displayFPS: Int
     let observerFPS: Int
-    var renderBackend: String = TimelineRenderPerformanceTuning.timelineRenderBackend.rawValue
 }
 
 struct PlaybackPerformanceEvent: Equatable, Sendable {
@@ -30,7 +29,6 @@ struct PlaybackPerformanceEvent: Equatable, Sendable {
             "fps": .double(round2(context.fps)),
             "display_fps": .int(context.displayFPS),
             "observer_fps": .int(context.observerFPS),
-            "render_backend": .string(context.renderBackend),
             "process_cpu_percent": .double(round2(resource.processCPUPercent)),
             "memory_bytes": .int(resource.memoryBytes),
             "available_memory_bytes": .int(resource.availableMemoryBytes),

@@ -3,7 +3,6 @@ import CoreGraphics
 
 nonisolated enum SubtitleEditorSelectionFollowBehavior: Equatable, Sendable {
     case center
-    case bottom
     case keepVisible(padding: CGFloat)
 }
 
@@ -20,7 +19,6 @@ nonisolated struct SubtitleEditorVisibleTargetRequest: Equatable, Sendable {
     nonisolated enum Reason: Equatable, Sendable {
         case editingTimeline
         case editingSubtitleEditor
-        case playbackTimelineSelection
         case selected
     }
 
@@ -34,18 +32,8 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
     nonisolated static func visibleTarget(
         editingTimelineSubtitleID: UUID?,
         editingSubtitleEditorID: UUID?,
-        selectedSubtitleID: UUID?,
-        prefersPlaybackTimelineSelection: Bool = false
+        selectedSubtitleID: UUID?
     ) -> SubtitleEditorVisibleTargetRequest? {
-        if prefersPlaybackTimelineSelection,
-           editingTimelineSubtitleID != nil,
-           let selectedSubtitleID {
-            return SubtitleEditorVisibleTargetRequest(
-                id: selectedSubtitleID,
-                reason: .playbackTimelineSelection
-            )
-        }
-
         if let editingTimelineSubtitleID {
             return SubtitleEditorVisibleTargetRequest(
                 id: editingTimelineSubtitleID,
@@ -70,13 +58,6 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         return nil
     }
 
-    nonisolated static func editingTargetToPreserveDuringPlaybackStart(
-        editingTimelineSubtitleID: UUID?,
-        editingSubtitleEditorID: UUID?
-    ) -> UUID? {
-        editingTimelineSubtitleID ?? editingSubtitleEditorID
-    }
-
     nonisolated static func shouldFollowNavigationFrame(
         selectedSubtitleID: UUID?,
         activeSubtitleID: UUID?,
@@ -93,20 +74,6 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
     }
 
     nonisolated static func selectionFollowBehavior(
-        target: SubtitleEditorVisibleTargetRequest?,
-        source: SubtitleEditorScrollFollowSource
-    ) -> SubtitleEditorSelectionFollowBehavior {
-        switch target?.reason {
-        case .editingTimeline, .editingSubtitleEditor, .playbackTimelineSelection:
-            return .bottom
-        case .selected, .none:
-            break
-        }
-
-        return selectionFollowBehavior(source: source)
-    }
-
-    nonisolated static func selectionFollowBehavior(
         source: SubtitleEditorScrollFollowSource
     ) -> SubtitleEditorSelectionFollowBehavior {
         switch source {
@@ -118,17 +85,13 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
     }
 
     nonisolated static func shouldAnimateSelectionFollow(
-        source: SubtitleEditorScrollFollowSource,
-        isPlaying: Bool = false
+        source: SubtitleEditorScrollFollowSource
     ) -> Bool {
-        guard !isPlaying else {
-            return false
-        }
         switch source {
         case .globalCanvas, .timelineTrackpad, .keyboardNavigation:
-            return false
+            false
         case .none, .historyEdit, .editorSelection:
-            return true
+            true
         }
     }
 
@@ -150,13 +113,6 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         case .none, .historyEdit, .editorSelection, .keyboardNavigation:
             return false
         }
-    }
-
-    nonisolated static func shouldPreserveEditingTargetDuringLiveTimelineNavigation(
-        source: SubtitleEditorScrollFollowSource,
-        isInlineFocusSuppressedDuringNavigation: Bool
-    ) -> Bool {
-        source == .globalCanvas && isInlineFocusSuppressedDuringNavigation
     }
 
     nonisolated static func keepVisibleTargetOffset(

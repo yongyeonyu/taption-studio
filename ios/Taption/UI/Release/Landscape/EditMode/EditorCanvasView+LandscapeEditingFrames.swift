@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 extension EditorCanvasView {
     func resolvedLandscapeEditingVideoStartX(
@@ -192,6 +193,7 @@ extension EditorCanvasView {
                         )
                     },
                     activeSubtitleText: activeSubtitleText,
+                    playTimePublisher: playTimePublisher,
                     verticalScale: 1
                 )
                 .frame(height: waveformHeight)
@@ -210,9 +212,11 @@ extension EditorCanvasView {
     @ViewBuilder
     private func landscapeEditingVideoResizeHandle(layout: EditorFrameLayout) -> some View {
         if let videoSlot = layout.slot(for: .videoPlayer) {
-            let handleFrame = EditorLayoutCornerHandlePolicy.frameForVideoBottomLeft(
-                videoFrame: videoSlot.frame,
-                containerSize: layout.containerSize
+            let handleSize = LandscapeEditingVideoCornerHandleView.touchTargetSize
+            let handleX = max(0, videoSlot.frame.minX - handleSize)
+            let handleY = min(
+                layout.containerSize.height - handleSize,
+                videoSlot.frame.maxY
             )
             LandscapeEditingVideoCornerHandleView(
                 videoStartX: videoSlot.percentRect.minX,
@@ -222,8 +226,8 @@ extension EditorCanvasView {
             .allowsHitTesting(true)
             .zIndex(10_000)
             .position(
-                x: handleFrame.midX,
-                y: handleFrame.midY
+                x: handleX + (handleSize / 2),
+                y: handleY + (handleSize / 2)
             )
         }
     }
@@ -343,7 +347,13 @@ extension EditorCanvasView {
 }
 
 private struct LandscapeEditingVideoCornerHandleView: View {
-    static let touchTargetSize: CGFloat = EditorLayoutCornerHandlePolicy.touchTargetSize
+    static let touchTargetSize: CGFloat = 96
+    private static let visibleCornerXInset: CGFloat = 6
+    private static let visibleCornerYInset: CGFloat = 24
+    private static let visibleHandleOffset = CGSize(
+        width: EditorLayoutSplitHandleMetrics.handleSize - visibleCornerXInset,
+        height: -visibleCornerYInset
+    )
 
     let videoStartX: CGFloat
     let frameWidth: CGFloat
@@ -356,15 +366,21 @@ private struct LandscapeEditingVideoCornerHandleView: View {
     private let dragSensitivity: CGFloat = 1.55
 
     var body: some View {
-        LShapeHandle(isActive: isDragActive)
-            .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
-            .frame(width: Self.touchTargetSize, height: Self.touchTargetSize, alignment: .topLeading)
-            .contentShape(Rectangle())
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
-            .accessibilityHint("Drag horizontally to resize the video player")
-            .accessibilityIdentifier("handle.video.bottom_left_resize")
-            .highPriorityGesture(cornerDragGesture, including: .all)
+        ZStack(alignment: .topTrailing) {
+            LShapeHandle(isActive: isDragActive)
+                .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
+                // Keep the larger touch target where it is, but pin the visible elbow
+                // of the handle to the video frame's lower-left corner.
+                .offset(Self.visibleHandleOffset)
+        }
+        .frame(width: Self.touchTargetSize, height: Self.touchTargetSize, alignment: .topTrailing)
+        .background(Color.black.opacity(0.001))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
+        .accessibilityHint("Drag horizontally to resize the video player")
+        .accessibilityIdentifier("handle.video.bottom_left_resize")
+        .highPriorityGesture(cornerDragGesture, including: .all)
     }
 
     private var cornerDragGesture: some Gesture {

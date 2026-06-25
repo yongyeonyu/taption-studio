@@ -50,30 +50,6 @@ struct SubtitleTrackSnapGuideFramePolicyTests {
         #expect(frame == 90)
     }
 
-    @Test func boundaryWholeMoveGuideIgnoresJumpingInsertionCursorWhenPreviewBoundaryIsStable() {
-        let segmentID = UUID()
-        let frame = SubtitleTrackSnapGuideFramePolicy.resolvedFrame(
-            isGapCandidateInSegmentMove: false,
-            isSingleSegmentMoveActive: true,
-            snapFeedback: SubtitleBoundarySnapFeedback(
-                segmentID: segmentID,
-                edge: .end,
-                behavior: .singleEdgeMove,
-                snapFrame: 334,
-                candidateKind: "subtitle"
-            ),
-            activeBoundaryDragFrame: 334,
-            sourceFrameRanges: [
-                segmentID: SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 141)
-            ],
-            previewFrameRanges: [
-                segmentID: SubtitleBoundaryFrameRange(startFrame: 85, endFrame: 226)
-            ]
-        )
-
-        #expect(frame == 226)
-    }
-
     @Test func gapSuppressionStillHidesSingleSegmentMoveGuide() {
         let segmentID = UUID()
         let frame = SubtitleTrackSnapGuideFramePolicy.resolvedFrame(
@@ -123,30 +99,18 @@ struct SubtitleTrackSnapGuideFramePolicyTests {
         #expect(dragFrame == 17)
     }
 
-    @Test func singleSegmentMoveRendersInsertionCursorGuide() {
+    @Test func singleSegmentMoveDoesNotRenderInternalInsertionCursor() {
         let frame = SubtitleTrackSnapGuideFramePolicy.segmentMoveGuideFrame(
             isGapCandidateInSegmentMove: false,
-            enableMagnetSnapping: true,
             insertionCursorFrame: 45
         )
 
-        #expect(frame == 45)
+        #expect(frame == nil)
     }
 
-    @Test func singleSegmentMoveGuideUsesAdjacentSubtitleInsertionCursor() {
+    @Test func singleSegmentMoveGuideKeepsInsertionCursorHidden() {
         let frame = SubtitleTrackSnapGuideFramePolicy.segmentMoveGuideFrame(
             isGapCandidateInSegmentMove: false,
-            enableMagnetSnapping: true,
-            insertionCursorFrame: 430
-        )
-
-        #expect(frame == 430)
-    }
-
-    @Test func singleSegmentMoveGuideStaysHiddenWhenMagnetSnappingIsOff() {
-        let frame = SubtitleTrackSnapGuideFramePolicy.segmentMoveGuideFrame(
-            isGapCandidateInSegmentMove: false,
-            enableMagnetSnapping: false,
             insertionCursorFrame: 430
         )
 
@@ -156,7 +120,6 @@ struct SubtitleTrackSnapGuideFramePolicyTests {
     @Test func singleSegmentMoveGuideStillHidesSuppressedGapCandidate() {
         let frame = SubtitleTrackSnapGuideFramePolicy.segmentMoveGuideFrame(
             isGapCandidateInSegmentMove: true,
-            enableMagnetSnapping: true,
             insertionCursorFrame: 430
         )
 

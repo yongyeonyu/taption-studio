@@ -40,7 +40,7 @@ extension SubtitleBoundaryAdjustment {
                 targetStartFrame: targetStartFrame,
                 fps: normalizedFPS,
                 totalFrames: totalFrames,
-                playheadFrame: nil,
+                playheadFrame: playheadFrame,
                 context: SubtitleBoundaryDragContext(
                     rows: rows,
                     ranges: ranges,
@@ -76,7 +76,7 @@ extension SubtitleBoundaryAdjustment {
             ranges: ranges,
             totalFrames: resolvedTotalFrames,
             excluding: segmentID,
-            playheadFrame: nil
+            playheadFrame: playheadFrame
         )
         let originalRanges = ranges
         let neighborMinimumFrames = minimumFrames
@@ -330,7 +330,7 @@ extension SubtitleBoundaryAdjustment {
             ranges: ranges,
             totalFrames: resolvedTotalFrames,
             excluding: segmentID,
-            playheadFrame: nil
+            playheadFrame: playheadFrame
         )
         let snapCandidates = suppressGapCandidateSnap
             ? baseSnapCandidates.filter { $0.kind != "gap" }

@@ -1,5 +1,4 @@
 import SwiftUI
-import Foundation
 
 struct DiamondGuideLineView: View {
     var body: some View {
@@ -47,7 +46,6 @@ struct SubtitleBoundaryArrowHandleView: View {
     let touchTargetHeight: CGFloat
     let visualOffsetY: CGFloat
     let preservesKeyboardOnTouch: Bool
-    var showsVisualChrome = true
     let onTouchBegan: () -> Void
     let onTouchEnded: () -> Void
     let onBeginDrag: (SubtitleBoundaryDragBehavior) -> Void
@@ -64,9 +62,6 @@ struct SubtitleBoundaryArrowHandleView: View {
     @State private var localIsMovingMode = false
     @State private var longPressWorkItem: DispatchWorkItem? = nil
     @State private var didBeginKeyboardPreservingTouch = false
-    @State private var lastDispatchedDragFrame: Int?
-    @State private var lastDispatchedDragBehavior: SubtitleBoundaryDragBehavior?
-    @State private var lastLoggedInteractionUptime: TimeInterval?
 
     var body: some View {
         let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize
@@ -80,19 +75,17 @@ struct SubtitleBoundaryArrowHandleView: View {
 
         ZStack {
             Rectangle().fill(Color.clear)
-            if showsVisualChrome {
-                SubtitleBoundaryArrowShape(edge: edge)
-                    .fill(Color(arrowVisualState.fill))
-                    .overlay(
-                        SubtitleBoundaryArrowShape(edge: edge)
-                            .stroke(Color.black.opacity(0.94), lineWidth: isInteractionActive ? 1.4 : 1)
-                    )
-                    .frame(
-                        width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
-                        height: BoundaryHandleInteractionTuning.arrowVisibleHeight
-                    )
-                    .offset(x: arrowOffsetX, y: visualOffsetY)
-            }
+            SubtitleBoundaryArrowShape(edge: edge)
+                .fill(Color(arrowVisualState.fill))
+                .overlay(
+                    SubtitleBoundaryArrowShape(edge: edge)
+                        .stroke(Color.black.opacity(0.94), lineWidth: isInteractionActive ? 1.4 : 1)
+                )
+                .frame(
+                    width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+                    height: BoundaryHandleInteractionTuning.arrowVisibleHeight
+                )
+                .offset(x: arrowOffsetX, y: visualOffsetY)
         }
         .frame(
             width: expandedWidth,
@@ -201,12 +194,6 @@ struct SubtitleBoundaryArrowHandleView: View {
                 
                 let behavior: SubtitleBoundaryDragBehavior = localIsMovingMode ? .singleEdgeMove : .singleEdge
                 let targetFrame = targetFrame(locationX: value.location.x)
-                guard targetFrame != lastDispatchedDragFrame
-                    || behavior != lastDispatchedDragBehavior else {
-                    return
-                }
-                lastDispatchedDragFrame = targetFrame
-                lastDispatchedDragBehavior = behavior
                 logHandleInteraction(
                     phase: wasFirstDragChange ? "drag_begin" : "drag_changed",
                     behavior: behavior,
@@ -231,8 +218,6 @@ struct SubtitleBoundaryArrowHandleView: View {
                 onDragEnded(targetFrame, behavior)
                 dragTouchOffsetX = nil
                 dragTouchOffsetSource = ""
-                lastDispatchedDragFrame = nil
-                lastDispatchedDragBehavior = nil
                 endTouchFeedbackWithGrace()
                 didSelectByTouch = false
                 localIsMovingMode = false
@@ -251,33 +236,17 @@ struct SubtitleBoundaryArrowHandleView: View {
     }
 
     private func resetInteractionState() {
-        let hadInteractionState = longPressWorkItem != nil
-            || dragTouchOffsetX != nil
-            || !dragTouchOffsetSource.isEmpty
-            || lastDispatchedDragFrame != nil
-            || lastDispatchedDragBehavior != nil
-            || isTouchActive
-            || isReleaseGraceActive
-            || isHovered
-            || didSelectByTouch
-            || localIsMovingMode
-            || didBeginKeyboardPreservingTouch
         longPressWorkItem?.cancel()
         longPressWorkItem = nil
         dragTouchOffsetX = nil
         dragTouchOffsetSource = ""
-        lastDispatchedDragFrame = nil
-        lastDispatchedDragBehavior = nil
         isTouchActive = false
         isReleaseGraceActive = false
         releaseGraceToken = UUID()
         isHovered = false
         didSelectByTouch = false
         localIsMovingMode = false
-        lastLoggedInteractionUptime = nil
-        if hadInteractionState {
-            logHandleInteraction(phase: "reset", behavior: nil, targetFrame: nil, flush: true)
-        }
+        logHandleInteraction(phase: "reset", behavior: nil, targetFrame: nil, flush: true)
         endKeyboardPreservingTouchIfNeeded()
     }
 
@@ -303,10 +272,6 @@ struct SubtitleBoundaryArrowHandleView: View {
         extraFields: [String: AutomationLogValue] = [:],
         flush: Bool = false
     ) {
-        let now = ProcessInfo.processInfo.systemUptime
-        let previousUptime = lastLoggedInteractionUptime
-        lastLoggedInteractionUptime = now
-        let eventDeltaMS = previousUptime.map { max(0, Int(((now - $0) * 1000).rounded())) } ?? -1
         var fields: [String: AutomationLogValue] = [
             "screen": .string("editor"),
             "input_kind": .string("touch"),
@@ -327,12 +292,8 @@ struct SubtitleBoundaryArrowHandleView: View {
             "is_release_grace_active": .bool(isReleaseGraceActive),
             "original_edge_frame": .int(self.targetFrame(locationX: originX + (dragTouchOffsetX ?? 0))),
             "drag_touch_offset_initialized": .bool(dragTouchOffsetX != nil),
-            "drag_touch_offset_source": .string(dragTouchOffsetSource),
-            "interaction_event_delta_ms": .int(eventDeltaMS)
+            "drag_touch_offset_source": .string(dragTouchOffsetSource)
         ]
-        if phase == "drag_changed" {
-            fields["drag_changed_delta_ms"] = .int(eventDeltaMS)
-        }
         if let behavior {
             fields["behavior"] = .string(behavior.rawValue)
         }
@@ -440,7 +401,6 @@ struct DiamondHandleView: View {
     let contentWidth: CGFloat
     let totalFrames: Int
     let preservesKeyboardOnTouch: Bool
-    var showsVisualChrome = true
     let onTouchBegan: () -> Void
     let onTouchEnded: () -> Void
     let onBeginDrag: () -> Void
@@ -453,25 +413,15 @@ struct DiamondHandleView: View {
     @State private var releaseGraceToken = UUID()
     @State private var isHovered = false
     @State private var didBeginKeyboardPreservingTouch = false
-    @State private var lastDispatchedDragFrame: Int?
-    @State private var lastLoggedInteractionUptime: TimeInterval?
 
     var body: some View {
-        Group {
-            if showsVisualChrome {
-                DesktopLikeDiamondView(visualState: diamondVisualState)
-                    .frame(width: 18, height: 18)
-                    .scaleEffect(CGFloat(diamondVisualState.scale))
-                    .shadow(
-                        color: Color(diamondVisualState.fill).opacity(diamondShadowOpacity),
-                        radius: diamondShadowRadius
-                    )
-            } else {
-                Rectangle()
-                    .fill(Color.clear)
-                    .frame(width: 18, height: 18)
-            }
-        }
+        DesktopLikeDiamondView(visualState: diamondVisualState)
+            .frame(width: 18, height: 18)
+            .scaleEffect(CGFloat(diamondVisualState.scale))
+            .shadow(
+                color: Color(diamondVisualState.fill).opacity(diamondShadowOpacity),
+                radius: diamondShadowRadius
+            )
             .frame(
                 width: BoundaryHandleInteractionTuning.touchTargetSize,
                 height: BoundaryHandleInteractionTuning.touchTargetSize
@@ -536,8 +486,6 @@ struct DiamondHandleView: View {
                     onBeginDrag()
                 }
                 let targetFrame = targetFrame(locationX: value.location.x)
-                guard targetFrame != lastDispatchedDragFrame else { return }
-                lastDispatchedDragFrame = targetFrame
                 logHandleInteraction(
                     phase: wasFirstDragChange ? "drag_begin" : "drag_changed",
                     targetFrame: targetFrame,
@@ -556,7 +504,6 @@ struct DiamondHandleView: View {
                 onDragEnded(targetFrame)
                 dragTouchOffsetX = nil
                 dragTouchOffsetSource = ""
-                lastDispatchedDragFrame = nil
                 endTouchFeedbackWithGrace()
                 endKeyboardPreservingTouchIfNeeded()
             }
@@ -573,24 +520,13 @@ struct DiamondHandleView: View {
     }
 
     private func resetInteractionState() {
-        let hadInteractionState = dragTouchOffsetX != nil
-            || !dragTouchOffsetSource.isEmpty
-            || lastDispatchedDragFrame != nil
-            || isTouchActive
-            || isReleaseGraceActive
-            || isHovered
-            || didBeginKeyboardPreservingTouch
         dragTouchOffsetX = nil
         dragTouchOffsetSource = ""
-        lastDispatchedDragFrame = nil
         isTouchActive = false
         isReleaseGraceActive = false
         releaseGraceToken = UUID()
         isHovered = false
-        lastLoggedInteractionUptime = nil
-        if hadInteractionState {
-            logHandleInteraction(phase: "reset", targetFrame: nil, flush: true)
-        }
+        logHandleInteraction(phase: "reset", targetFrame: nil, flush: true)
         endKeyboardPreservingTouchIfNeeded()
     }
 
@@ -614,10 +550,6 @@ struct DiamondHandleView: View {
         value: DragGesture.Value? = nil,
         flush: Bool = false
     ) {
-        let now = ProcessInfo.processInfo.systemUptime
-        let previousUptime = lastLoggedInteractionUptime
-        lastLoggedInteractionUptime = now
-        let eventDeltaMS = previousUptime.map { max(0, Int(((now - $0) * 1000).rounded())) } ?? -1
         var fields: [String: AutomationLogValue] = [
             "screen": .string("editor"),
             "input_kind": .string("touch"),
@@ -636,12 +568,8 @@ struct DiamondHandleView: View {
             "is_release_grace_active": .bool(isReleaseGraceActive),
             "original_edge_frame": .int(self.targetFrame(locationX: originX + (dragTouchOffsetX ?? 0))),
             "drag_touch_offset_initialized": .bool(dragTouchOffsetX != nil),
-            "drag_touch_offset_source": .string(dragTouchOffsetSource),
-            "interaction_event_delta_ms": .int(eventDeltaMS)
+            "drag_touch_offset_source": .string(dragTouchOffsetSource)
         ]
-        if phase == "drag_changed" {
-            fields["drag_changed_delta_ms"] = .int(eventDeltaMS)
-        }
         if let targetFrame {
             fields["target_frame"] = .int(targetFrame)
             fields["resolved_target_frame"] = .int(targetFrame)
@@ -712,64 +640,6 @@ enum BoundaryHandleInteractionTuning {
     static let mergeProposalPauseSnapDistance: Int = 4
 }
 
-enum TimelineBoundaryHandleInputTargetFactory {
-    static func diamond(
-        segmentID: UUID,
-        edge: SubtitleBoundaryEdge,
-        center: CGPoint,
-        originX: CGFloat? = nil
-    ) -> TimelineBoundaryHandleInputTarget {
-        let size = BoundaryHandleInteractionTuning.touchTargetSize
-        return TimelineBoundaryHandleInputTarget(
-            segmentID: segmentID,
-            edge: edge,
-            kind: .diamond,
-            initialBehavior: .pairedBoundary,
-            allowsMovingMode: false,
-            originX: originX,
-            rect: CGRect(
-                x: center.x - size / 2,
-                y: center.y - size / 2,
-                width: size,
-                height: size
-            )
-        )
-    }
-
-    static func arrow(
-        segmentID: UUID,
-        edge: SubtitleBoundaryEdge,
-        originX: CGFloat,
-        centerX: CGFloat,
-        touchTargetCenterY: CGFloat,
-        touchTargetHeight: CGFloat,
-        preservesKeyboardOnTouch: Bool,
-        allowsMovingMode: Bool
-    ) -> TimelineBoundaryHandleInputTarget {
-        let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize
-        let compactEditingWidth = BoundaryHandleInteractionTuning.arrowVisibleWidth + 4
-        let extraWidth: CGFloat = preservesKeyboardOnTouch ? 0 : 20
-        let expandedWidth = preservesKeyboardOnTouch
-            ? compactEditingWidth
-            : originalWidth + extraWidth
-        let offsetX = edge == .start ? (extraWidth / 2) : -(extraWidth / 2)
-        return TimelineBoundaryHandleInputTarget(
-            segmentID: segmentID,
-            edge: edge,
-            kind: .arrow,
-            initialBehavior: .singleEdge,
-            allowsMovingMode: allowsMovingMode,
-            originX: originX,
-            rect: CGRect(
-                x: centerX + offsetX - expandedWidth / 2,
-                y: touchTargetCenterY - touchTargetHeight / 2,
-                width: expandedWidth,
-                height: touchTargetHeight
-            )
-        )
-    }
-}
-
 struct DesktopLikeDiamondView: View {
     let visualState: SubtitleBoundaryHandleVisualState
 
@@ -803,160 +673,5 @@ struct DiamondShape: Shape {
         path.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
         path.closeSubpath()
         return path
-    }
-}
-
-struct TimelineBoundaryHandleRenderPrimitives {
-    var rects: [TimelineRenderRectPrimitive] = []
-    var polygons: [TimelineRenderPolygonPrimitive] = []
-
-    var isEmpty: Bool {
-        rects.isEmpty && polygons.isEmpty
-    }
-
-    mutating func append(_ other: TimelineBoundaryHandleRenderPrimitives) {
-        rects.append(contentsOf: other.rects)
-        polygons.append(contentsOf: other.polygons)
-    }
-}
-
-@MainActor
-enum SubtitleBoundaryHandlePrimitiveFactory {
-    static func diamondGuide(
-        x: CGFloat,
-        minY: CGFloat,
-        height: CGFloat
-    ) -> TimelineBoundaryHandleRenderPrimitives {
-        let safeHeight = max(0, height)
-        guard safeHeight > 0 else { return TimelineBoundaryHandleRenderPrimitives() }
-        var rects: [TimelineRenderRectPrimitive] = []
-        let dashHeight: CGFloat = 2
-        let dashGap: CGFloat = 4
-        let color = TimelineRenderColor(red: 1, green: 1, blue: 1, alpha: 0.34)
-        var y = minY
-        let maxY = minY + safeHeight
-        while y < maxY {
-            let height = min(dashHeight, maxY - y)
-            rects.append(
-                TimelineRenderRectPrimitive(
-                    role: .diamondGuide,
-                    rect: CGRect(x: x - 0.35, y: y, width: 0.7, height: height),
-                    fill: color
-                )
-            )
-            y += dashHeight + dashGap
-        }
-        return TimelineBoundaryHandleRenderPrimitives(rects: rects)
-    }
-
-    static func diamond(
-        center: CGPoint,
-        visualState: SubtitleBoundaryHandleVisualState
-    ) -> TimelineBoundaryHandleRenderPrimitives {
-        let size = CGFloat(18 * visualState.scale)
-        let strokeWidth: CGFloat = visualState.isHighlighted ? 1.8 : 1.2
-        let outerRect = CGRect(
-            x: center.x - size / 2,
-            y: center.y - size / 2,
-            width: size,
-            height: size
-        )
-        let innerRect = outerRect.insetBy(dx: strokeWidth, dy: strokeWidth)
-        let fillAlpha = visualState.fill == .fluorescentRed ? 0.7 : 1.0
-        return TimelineBoundaryHandleRenderPrimitives(
-            rects: [
-                TimelineRenderRectPrimitive(
-                    role: .diamondMark,
-                    rect: CGRect(x: center.x - 4, y: center.y - 0.5, width: 8, height: 1),
-                    fill: TimelineRenderColor(red: 0, green: 0, blue: 0, alpha: 0.82)
-                )
-            ],
-            polygons: [
-                TimelineRenderPolygonPrimitive(
-                    role: .diamondStroke,
-                    points: diamondPoints(in: outerRect),
-                    fill: TimelineRenderColor(red: 0, green: 0, blue: 0, alpha: 0.94)
-                ),
-                TimelineRenderPolygonPrimitive(
-                    role: .diamondFill,
-                    points: diamondPoints(in: innerRect),
-                    fill: color(visualState.fill, alpha: fillAlpha)
-                )
-            ]
-        )
-    }
-
-    static func boundaryArrow(
-        edge: SubtitleBoundaryEdge,
-        center: CGPoint,
-        size: CGSize,
-        visualState: SubtitleBoundaryHandleVisualState
-    ) -> TimelineBoundaryHandleRenderPrimitives {
-        let lineWidth: CGFloat = visualState.isHighlighted ? 1.4 : 1
-        let outerRect = CGRect(
-            x: center.x - size.width / 2,
-            y: center.y - size.height / 2,
-            width: size.width,
-            height: size.height
-        )
-        let innerRect = outerRect.insetBy(dx: lineWidth, dy: lineWidth)
-        return TimelineBoundaryHandleRenderPrimitives(
-            polygons: [
-                TimelineRenderPolygonPrimitive(
-                    role: .boundaryArrowStroke,
-                    points: arrowPoints(edge: edge, in: outerRect),
-                    fill: TimelineRenderColor(red: 0, green: 0, blue: 0, alpha: 0.94)
-                ),
-                TimelineRenderPolygonPrimitive(
-                    role: .boundaryArrowFill,
-                    points: arrowPoints(edge: edge, in: innerRect),
-                    fill: color(visualState.fill)
-                )
-            ]
-        )
-    }
-
-    private static func diamondPoints(in rect: CGRect) -> [CGPoint] {
-        [
-            CGPoint(x: rect.midX, y: rect.minY),
-            CGPoint(x: rect.maxX, y: rect.midY),
-            CGPoint(x: rect.midX, y: rect.maxY),
-            CGPoint(x: rect.minX, y: rect.midY)
-        ]
-    }
-
-    private static func arrowPoints(
-        edge: SubtitleBoundaryEdge,
-        in rect: CGRect
-    ) -> [CGPoint] {
-        let centerY = rect.midY
-        let headX = edge == .start ? rect.minX : rect.maxX
-        let neckX = edge == .start
-            ? rect.minX + rect.width * SubtitleBoundaryArrowMetrics.headToNeckWidthRatio
-            : rect.maxX - rect.width * SubtitleBoundaryArrowMetrics.headToNeckWidthRatio
-        let tailX = edge == .start ? rect.maxX : rect.minX
-        let shaftTopY = centerY - rect.height * SubtitleBoundaryArrowMetrics.shaftHalfHeightRatio
-        let shaftBottomY = centerY + rect.height * SubtitleBoundaryArrowMetrics.shaftHalfHeightRatio
-        return [
-            CGPoint(x: headX, y: centerY),
-            CGPoint(x: neckX, y: rect.minY),
-            CGPoint(x: neckX, y: shaftTopY),
-            CGPoint(x: tailX, y: shaftTopY),
-            CGPoint(x: tailX, y: shaftBottomY),
-            CGPoint(x: neckX, y: shaftBottomY),
-            CGPoint(x: neckX, y: rect.maxY)
-        ]
-    }
-
-    private static func color(
-        _ rgb: SubtitleBoundaryHandleRGB,
-        alpha: CGFloat = 1
-    ) -> TimelineRenderColor {
-        TimelineRenderColor(
-            red: CGFloat(rgb.red),
-            green: CGFloat(rgb.green),
-            blue: CGFloat(rgb.blue),
-            alpha: alpha
-        )
     }
 }

@@ -66,10 +66,6 @@ nonisolated enum PlayheadVisualState: Sendable {
         CGFloat(playheadLineOpacity) * CGFloat(subtitleTrackSegmentTailDimOpacityScale)
     }
 
-    static func showsContentSegmentTail(showsPlayheadLine: Bool, isPlaying: Bool) -> Bool {
-        showsPlayheadLine && !isPlaying
-    }
-
     static func subtitleTrackSegmentTailLocalX(
         playheadContentX: CGFloat,
         segmentStartX: CGFloat,

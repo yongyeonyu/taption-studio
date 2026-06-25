@@ -118,11 +118,11 @@ extension ContentViewModel {
         } else {
             // A stale scrub preview frame can pin the timeline even after playback resumes.
             activeTimelineScrubPreviewFrame = nil
+            if !preservingSelectionForEditing {
+                selectedSubtitleID = nil
+            }
             playbackController.play()
             setPlaybackActive(true)
-            if !preservingSelectionForEditing {
-                _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: videoState.currentFrame)
-            }
         }
         logAutomation(
             "video_playback_toggled",
@@ -204,13 +204,10 @@ extension ContentViewModel {
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         let targetFrame = snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
-        guard targetFrame != videoState.currentFrame || finished else {
-            syncTimelineNavigationSelection(targetFrame: targetFrame)
-            return
-        }
+        guard targetFrame != videoState.currentFrame || finished else { return }
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
+        selectedSubtitleID = nil
         previewTimelinePosition(toFrame: targetFrame)
-        syncTimelineNavigationSelection(targetFrame: targetFrame)
         let now = ProcessInfo.processInfo.systemUptime
         let interval = timelineIsExpanded
             ? TimelineScrubSeekPerformancePolicy.minimumPreviewInterval(
@@ -228,8 +225,7 @@ extension ContentViewModel {
         }
         seek(
             toFrame: targetFrame,
-            exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished),
-            clearsSelection: false
+            exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished)
         )
         if finished {
             logAutomation(
@@ -297,17 +293,15 @@ extension ContentViewModel {
         finished: Bool,
         timelineIsExpanded: Bool = false,
         avoidEdgeSubtitleSelection: Bool = false,
-        isTrackpadPlayheadScrub: Bool = false,
-        syncSelectionDuringPreview: Bool = true
+        isTrackpadPlayheadScrub: Bool = false
     ) {
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         if isTrackpadPlayheadScrub {
-            setPlayheadSnapped(false)
+            isPlayheadSnapped = false
         }
         let targetFrame = isTrackpadPlayheadScrub ? rawFrame : snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
-        let deferredPreviewSelectionID = !finished && !syncSelectionDuringPreview ? selectedSubtitleID : nil
         previewTimelinePosition(toFrame: targetFrame)
 
         let now = ProcessInfo.processInfo.systemUptime
@@ -328,15 +322,10 @@ extension ContentViewModel {
                 clearsSelection: false
             )
         }
-        if !finished && !syncSelectionDuringPreview {
-            selectedSubtitleID = deferredPreviewSelectionID
-        }
-        if finished || syncSelectionDuringPreview {
-            syncTimelineNavigationSelection(
-                targetFrame: targetFrame,
-                allowEdgeFallback: !avoidEdgeSubtitleSelection
-            )
-        }
+        syncTimelineNavigationSelection(
+            targetFrame: targetFrame,
+            allowEdgeFallback: !avoidEdgeSubtitleSelection
+        )
         if finished {
             logAutomation(
                 "timeline_navigation_scrubbed",
@@ -347,7 +336,7 @@ extension ContentViewModel {
 
     private func snapPlayheadFrameToVAD(_ frame: Int, timelineIsExpanded: Bool) -> Int {
         guard editorInterfaceSettings.enableMagnetSnapping else {
-            setPlayheadSnapped(false)
+            isPlayheadSnapped = false
             return frame
         }
         let fps = videoState.totalFrames > 0 ? videoState.normalizedFPS : 30
@@ -369,7 +358,7 @@ extension ContentViewModel {
             }
         }
 
-        setPlayheadSnapped(bestSnapFrame != frame)
+        isPlayheadSnapped = (bestSnapFrame != frame)
         return bestSnapFrame
     }
 

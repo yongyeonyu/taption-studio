@@ -1,23 +1,13 @@
-# BRIEFING — 2026-06-14T08:48:00+09:00
+# BRIEFING — 2026-06-25T23:27:31+09:00
 
 ## Mission
-Coordinate codebase review for drag scaling/move UX reduction.
+Coordinate resolution of CPU p95 bottlenecks, visual blurring, SwiftUI invalidation issues, and boundary stutter in the subtitle editor.
 
 ## 🔒 My Identity
 - Archetype: sentinel
 - Working directory: /Users/u_mo_c/Documents/taption/.agents/sentinel
-- Orchestrator: 3651176c-332d-405e-bf3d-109360974335
+- Orchestrator: a84a94cd-a3af-43bf-8576-bb4e2122f572
 - Victory Auditor: TBD
-- All Core Source Reviewer: f8c31ba4-72df-47d9-a336-74670d31601f
-- All UX Source Reviewer: 4ba4ed2a-a750-49d0-8b5c-96a424da3161
-- All UI Source Reviewer: 8b17e869-e260-4fd5-b99c-2f1a12ae638e
-- All Tests Source Reviewer: 85f99409-009f-4105-ba71-d8496e5805ce
-- Whole Segment Move Cursor Reviewer: c949f9f8-80be-450f-9f4e-852b2551967f
-- Whole Segment Move Cursor Specialist Subagent: 6366cea6-b8ac-4658-9508-a569701c2ffb
-- Drag-and-Drop UX Reviewer: 0e071d50-11f7-4fb7-8e54-4160cc644049
-- Subtitle Move UX Redesign Reviewer: 8bd74f17-4f3f-4d4f-84f4-51ca12ac7963
-- Editor Workflow Reviewer: 4c17ff86-24c3-404b-9a32-49b8cdd4af59
-- Drag Scaling Reviewer: TBD
 
 ## 🔒 Key Constraints
 - No technical decisions — relay only
@@ -26,7 +16,7 @@ Coordinate codebase review for drag scaling/move UX reduction.
 - Do not write code or make technical decisions
 
 ## User Context
-- **Last user request**: Read and review drag scaling / move UX reduction paths. Identify which paths to lock and which preview source to use as box anchor. Create analysis.md and handoff.md inside /Users/u_mo_c/Documents/taption/.agents/reviewer_yujin_drag_scaling_review/.
+- **Last user request**: Optimize playback CPU usage (p95 <= 65%), restore playhead/border blur-free drawing, isolate 120Hz SwiftUI invalidation, organize canvas drawing paths, and eliminate stutter on boundary crossings.
 - **Pending clarifications**: none
 - **Delivered results**:
   - Playhead snap, trackpad inversion, silence parity, help webview, settings locale reset, editor touch dismiss.
@@ -43,7 +33,7 @@ Coordinate codebase review for drag scaling/move UX reduction.
   - Review on drag scaling and move UX reduction complete.
 
 ## Project Status
-- **Phase**: complete (review handoff delivered)
+- **Phase**: in progress
 
 ## Victory Audit Status
 - **Triggered**: no
@@ -55,8 +45,3 @@ Coordinate codebase review for drag scaling/move UX reduction.
 - /Users/u_mo_c/Documents/taption/.agents/ORIGINAL_REQUEST.md — Verification copy of the user request.
 - /Users/u_mo_c/Documents/taption/.agents/sentinel/BRIEFING.md — Current status and sentinel state tracking.
 - /Users/u_mo_c/Documents/taption/.agents/sentinel/handoff.md — Handoff report.
-- /Users/u_mo_c/Documents/taption/.agents/reviewer_yujin_drag_drop_ux/ — Drag and drop UX review workspace.
-- /Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/20260614-075300-drag-drop-ux.md — Detail report for drag-and-drop UX.
-- /Users/u_mo_c/Documents/taption/.agents/reviewer_yujin_yellow_box_red_line/ — Yellow box vs red line UX review workspace.
-- /Users/u_mo_c/Documents/taption/.agents/reviewer_yujin_workflow_review/ — Editor workflow review workspace.
-- /Users/u_mo_c/Documents/taption/.agents/reviewer_yujin_drag_scaling_review/ — Drag scaling workflow review workspace.

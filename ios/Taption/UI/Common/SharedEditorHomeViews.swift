@@ -69,10 +69,8 @@ struct HomeRecentProjectsView: View {
 struct ProjectBrowserView: View {
     let entries: [RecentProjectEntry]
     let onOpenProject: (RecentProjectEntry) -> Void
-    let onDeleteProject: (RecentProjectEntry) -> Void
     let onImportProjectFile: () -> Void
     let onDismiss: () -> Void
-    @State private var metadataByEntryID: [String: ProjectBrowserEntryMetadata] = [:]
 
     var body: some View {
         NavigationStack {
@@ -91,30 +89,38 @@ struct ProjectBrowserView: View {
                 } else {
                     Section {
                         ForEach(entries) { entry in
-                            let metadata = metadataByEntryID[entry.id] ?? ProjectBrowserEntryMetadataResolver.fallback(for: entry)
                             Button {
                                 onOpenProject(entry)
                             } label: {
-                                ProjectBrowserRowView(entry: entry, metadata: metadata)
+                                HStack(spacing: 12) {
+                                    Image(systemName: "doc.text.fill")
+                                        .font(.system(size: 18, weight: .semibold))
+                                        .foregroundStyle(Color.accentColor)
+                                        .frame(width: 28)
+
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(entry.displayName)
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+
+                                        Text(entry.folderDisplayName)
+                                            .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                            .foregroundStyle(.secondary)
+                                            .lineLimit(1)
+                                            .truncationMode(.middle)
+                                    }
+
+                                    Spacer(minLength: 8)
+
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .bold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .frame(minHeight: 48)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
-                            .accessibilityHint("\(metadata.updatedAtText), \(metadata.videoInfoText), \(metadata.subtitleInfoText)")
-                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button(role: .destructive) {
-                                    onDeleteProject(entry)
-                                } label: {
-                                    Label(AppUIStrings.projectBrowserDeleteTitle, systemImage: "trash")
-                                }
-                                .accessibilityIdentifier("button.project_browser.delete")
-                            }
-                            .contextMenu {
-                                Button(role: .destructive) {
-                                    onDeleteProject(entry)
-                                } label: {
-                                    Label(AppUIStrings.projectBrowserDeleteTitle, systemImage: "trash")
-                                }
-                            }
                         }
                     }
                 }
@@ -131,80 +137,6 @@ struct ProjectBrowserView: View {
             }
         }
         .accessibilityIdentifier("sheet.project_browser")
-        .task(id: entries.map(\.id)) {
-            await refreshMetadata(for: entries)
-        }
-    }
-
-    @MainActor
-    private func refreshMetadata(for entries: [RecentProjectEntry]) async {
-        let resolvedMetadata = await Task.detached(priority: .userInitiated) {
-            Dictionary(
-                entries.map { entry in
-                    (entry.id, ProjectBrowserEntryMetadataResolver.resolve(for: entry))
-                },
-                uniquingKeysWith: { first, _ in first }
-            )
-        }.value
-        metadataByEntryID = resolvedMetadata
-    }
-}
-
-private struct ProjectBrowserRowView: View {
-    let entry: RecentProjectEntry
-    let metadata: ProjectBrowserEntryMetadata
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "doc.text.fill")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 28)
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text(entry.displayName)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                Text(entry.folderDisplayName)
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    metadataLine(systemImage: "calendar", text: metadata.updatedAtText)
-                    metadataLine(systemImage: "video.fill", text: metadata.videoInfoText)
-                    metadataLine(systemImage: "text.bubble.fill", text: metadata.subtitleInfoText)
-                }
-                .padding(.top, 1)
-            }
-
-            Spacer(minLength: 8)
-
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.tertiary)
-        }
-        .frame(minHeight: 82)
-        .contentShape(Rectangle())
-    }
-
-    private func metadataLine(systemImage: String, text: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: systemImage)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 12, height: 12)
-
-            Text(text)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .minimumScaleFactor(0.82)
-        }
     }
 }
 

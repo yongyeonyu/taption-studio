@@ -199,21 +199,6 @@ struct VideoPlayerPanelView: View {
                         }
                     }
                 }
-                .overlay {
-                    if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
-                        // Route B (UIKit overlay): active when preservesKeyboardOnTouch == true
-                        // (text editing session live). Keep this below interactive chrome overlays so
-                        // video info, frame jump, and volume controls remain tappable.
-                        VideoWidgetKeyboardPreservingTouchOverlay(
-                            isActive: preservesKeyboardOnTouch,
-                            onTouchBegan: beginKeyboardPreservingTouchIfNeeded,
-                            onTouchEnded: endKeyboardPreservingTouchIfNeeded,
-                            onTap: handleCenterPlaybackToggle
-                        )
-                        .frame(width: videoContentRect.width, height: videoContentRect.height)
-                        .position(x: videoContentRect.midX, y: videoContentRect.midY)
-                    }
-                }
                 .overlay(alignment: .bottomTrailing) {
                     VideoSourceStatusView(
                         videoState: videoState,
@@ -265,6 +250,24 @@ struct VideoPlayerPanelView: View {
                             .padding(.trailing, volumeSliderTrailingPadding)
                     }
                 }
+                .overlay {
+                    if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
+                        // Route B (UIKit overlay): active when preservesKeyboardOnTouch == true
+                        // (text editing session live). isActive=false sets isUserInteractionEnabled=false
+                        // so this overlay is completely inert in non-editing mode and route A owns the tap.
+                        // This overlay has no accessibility identifier because XCTest cannot directly
+                        // target UIKit views; use the AutomationLogger "video_center_playback_button_tapped"
+                        // event with preserves_keyboard_on_touch=true to verify delivery on real device.
+                        VideoWidgetKeyboardPreservingTouchOverlay(
+                            isActive: preservesKeyboardOnTouch,
+                            onTouchBegan: beginKeyboardPreservingTouchIfNeeded,
+                            onTouchEnded: endKeyboardPreservingTouchIfNeeded,
+                            onTap: handleCenterPlaybackToggle
+                        )
+                        .frame(width: videoContentRect.width, height: videoContentRect.height)
+                        .position(x: videoContentRect.midX, y: videoContentRect.midY)
+                    }
+                }
                 .simultaneousGesture(keyboardPreservingTouchGesture)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("panel.video_player")
@@ -314,14 +317,6 @@ struct VideoPlayerPanelView: View {
 
     private func handleCenterPlaybackToggle() {
         guard isVideoLoaded else { return }
-        AutomationLogger.shared.log(
-            "video_center_playback_button_tapped",
-            fields: [
-                "has_player": .bool(player != nil),
-                "is_video_loaded": .bool(isVideoLoaded),
-                "preserves_keyboard_on_touch": .bool(preservesKeyboardOnTouch)
-            ]
-        )
         showCenterPlaybackOverlay(symbolName: isPlaying ? "pause.fill" : "play.fill")
         onTogglePlayback()
     }
@@ -423,16 +418,7 @@ private final class SystemVolumeBridge {
     }
 
     private static var isDisabledForCurrentProcess: Bool {
-        if ProcessInfo.processInfo.environment[disabledEnvironmentKey] == "1" {
-            return true
-        }
-        #if DEBUG
-        return UserDefaults.standard.string(
-            forKey: TimelineRenderPerformanceTuning.persistedOverrideKey(for: disabledEnvironmentKey)
-        ) == "1"
-        #else
-        return false
-        #endif
+        ProcessInfo.processInfo.environment[disabledEnvironmentKey] == "1"
     }
 
     @MainActor
@@ -627,9 +613,6 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: TouchView, context: Context) {
-        if !isActive {
-            uiView.cancelActiveTouchForDeactivation()
-        }
         uiView.isUserInteractionEnabled = isActive
         uiView.onTouchBegan = onTouchBegan
         uiView.onTouchEnded = onTouchEnded
@@ -681,20 +664,9 @@ struct VideoWidgetKeyboardPreservingTouchOverlay: UIViewRepresentable {
             endTouchIfNeeded()
         }
 
-        override func willMove(toWindow newWindow: UIWindow?) {
-            if newWindow == nil {
-                cancelActiveTouchForDeactivation()
-            }
-            super.willMove(toWindow: newWindow)
-        }
-
         override func removeFromSuperview() {
-            cancelActiveTouchForDeactivation()
-            super.removeFromSuperview()
-        }
-
-        func cancelActiveTouchForDeactivation() {
             endTouchIfNeeded()
+            super.removeFromSuperview()
         }
 
         private func beginTouchIfNeeded() {
@@ -850,7 +822,6 @@ struct VerticalVolumeSlider: View {
 
     @State private var isDraggingVolume = false
     @State private var isKeyboardPreservingTouchActive = false
-    @State private var volumeInteractionEndSequence = 0
 
     private var volumeSliderInteractionHeight: CGFloat {
         volumeTrackHeight + volumeSliderTrackVerticalPadding * 2
@@ -934,9 +905,6 @@ struct VerticalVolumeSlider: View {
             }
         )
         .onDisappear {
-            cancelPendingInteractionEnd()
-            isDraggingVolume = false
-            isInteracting = false
             endKeyboardPreservingTouchIfNeeded()
             VolumeSliderWindowOverlayManager.shared.uninstall()
         }
@@ -1052,7 +1020,6 @@ struct VerticalVolumeSlider: View {
 
     /// UIKit 제스처 시작 시 호출 — isInteracting 활성화
     private func applyVolumeInteractionStart() {
-        cancelPendingInteractionEnd()
         beginKeyboardPreservingTouchIfNeeded()
         if !isInteracting {
             withAnimation(.easeInOut(duration: 0.2)) {
@@ -1077,19 +1044,12 @@ struct VerticalVolumeSlider: View {
     }
 
     private func endInteractionSoon() {
-        volumeInteractionEndSequence += 1
-        let sequence = volumeInteractionEndSequence
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            guard volumeInteractionEndSequence == sequence else { return }
             withAnimation(.easeInOut(duration: 0.2)) {
                 isInteracting = false
             }
             endKeyboardPreservingTouchIfNeeded()
         }
-    }
-
-    private func cancelPendingInteractionEnd() {
-        volumeInteractionEndSequence += 1
     }
 
     private func beginKeyboardPreservingTouchIfNeeded() {

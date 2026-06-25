@@ -21,9 +21,6 @@ struct TimelineRulerView: View {
             let totalFrames = max(totalFrames, 1)
             let fps = videoState.normalizedFPS
             let width = max(proxy.size.width, 1)
-            let renderBackend = TimelineRenderSurfaceView.resolvedBackend(
-                TimelineRenderPerformanceTuning.timelineRenderBackend
-            )
             let visibleFrameRange = layout.visibleFrameRange(totalFrames: totalFrames)
             let startFrame = FrameClockSync.clampedFrame(visibleFrameRange.lowerBound, totalFrames: totalFrames)
             let endFrame = max(startFrame + 1, FrameClockSync.clampedFrame(visibleFrameRange.upperBound, totalFrames: totalFrames))
@@ -96,43 +93,30 @@ struct TimelineRulerView: View {
             }()
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(editorInterfaceSettings.palette.panelBackground)
-                if renderBackend == .swiftui {
-                    Canvas(rendersAsynchronously: true) { context, size in
-                        var frameTickPath = Path()
-                        for x in frameTickPixelPositions {
-                            frameTickPath.move(to: CGPoint(x: x, y: 33))
-                            frameTickPath.addLine(to: CGPoint(x: x, y: 43))
-                        }
-                        context.stroke(
-                            frameTickPath,
-                            with: .color(editorInterfaceSettings.palette.mutedText.opacity(0.76)),
-                            lineWidth: 1
-                        )
-
-                        var secondTickPath = Path()
-                        for x in secondTickPixelPositions {
-                            secondTickPath.move(to: CGPoint(x: x, y: 18.5))
-                            secondTickPath.addLine(to: CGPoint(x: x, y: 43.5))
-                        }
-                        context.stroke(
-                            secondTickPath,
-                            with: .color(editorInterfaceSettings.palette.primaryText.opacity(0.92)),
-                            lineWidth: 1
-                        )
+                Canvas(rendersAsynchronously: true) { context, size in
+                    var frameTickPath = Path()
+                    for x in frameTickPixelPositions {
+                        frameTickPath.move(to: CGPoint(x: x, y: 33))
+                        frameTickPath.addLine(to: CGPoint(x: x, y: 43))
                     }
-                    .allowsHitTesting(false)
-                } else {
-                    TimelineRenderSurfaceView(
-                        packet: rulerRenderPacket(
-                            backend: renderBackend,
-                            width: width,
-                            height: max(1, proxy.size.height),
-                            frameTickPixelPositions: frameTickPixelPositions,
-                            secondTickPixelPositions: secondTickPixelPositions
-                        )
+                    context.stroke(
+                        frameTickPath,
+                        with: .color(editorInterfaceSettings.palette.mutedText.opacity(0.76)),
+                        lineWidth: 1
                     )
-                    .allowsHitTesting(false)
+
+                    var secondTickPath = Path()
+                    for x in secondTickPixelPositions {
+                        secondTickPath.move(to: CGPoint(x: x, y: 18.5))
+                        secondTickPath.addLine(to: CGPoint(x: x, y: 43.5))
+                    }
+                    context.stroke(
+                        secondTickPath,
+                        with: .color(editorInterfaceSettings.palette.primaryText.opacity(0.92)),
+                        lineWidth: 1
+                    )
                 }
+                .allowsHitTesting(false)
 
                 ForEach(secondMarkRenderData) { mark in
                     if resolvedSecondLabels.contains(mark.second) {
@@ -240,84 +224,5 @@ struct TimelineRulerView: View {
         let visibleSpan = max(1, visibleEndFrame - visibleStartFrame)
         let ratio = CGFloat(clampedFrame - visibleStartFrame) / CGFloat(visibleSpan)
         return width * ratio
-    }
-
-    private func rulerRenderPacket(
-        backend: TimelineRenderBackend,
-        width: CGFloat,
-        height: CGFloat,
-        frameTickPixelPositions: [CGFloat],
-        secondTickPixelPositions: [CGFloat]
-    ) -> TimelineRenderPacket {
-        let packetLayout = TimelineViewportLayout(
-            viewportWidth: width,
-            contentWidth: width,
-            contentOffsetX: 0,
-            playheadContentX: 0,
-            playheadScreenX: 0,
-            isPlayheadVisible: false
-        )
-        return TimelineRenderPacket.make(
-            backend: backend,
-            interactionMode: .normal,
-            layout: packetLayout,
-            surfaceHeight: height,
-            rectPrimitives: TimelineRulerPrimitiveFactory.tickPrimitives(
-                frameTickPixelPositions: frameTickPixelPositions,
-                secondTickPixelPositions: secondTickPixelPositions,
-                palette: editorInterfaceSettings.palette
-            ),
-            totalFrames: 1,
-            currentFrame: 0,
-            fps: videoState.normalizedFPS,
-            renderBlocks: [],
-            activeSubtitleID: nil,
-            selectedSubtitleID: nil,
-            editingSubtitleID: nil,
-            restoredLastEditedSubtitleID: nil,
-            overlappingSubtitleIDs: [],
-            boundaryDragAdjustedSegmentIDs: [],
-            longPressSelectedSegmentIDs: [],
-            mergePreviewCandidateSegmentIDs: [],
-            palette: editorInterfaceSettings.palette,
-            displayHz: PlaybackRefreshClock.supportedDisplayFPS()
-        )
-    }
-}
-
-@MainActor
-enum TimelineRulerPrimitiveFactory {
-    static func tickPrimitives(
-        frameTickPixelPositions: [CGFloat],
-        secondTickPixelPositions: [CGFloat],
-        palette: EditorChromePalette
-    ) -> [TimelineRenderRectPrimitive] {
-        var primitives: [TimelineRenderRectPrimitive] = []
-        primitives.reserveCapacity(frameTickPixelPositions.count + secondTickPixelPositions.count)
-        let frameTickColor = TimelineRenderColor(palette.mutedText.opacity(0.76))
-        let secondTickColor = TimelineRenderColor(palette.primaryText.opacity(0.92))
-
-        for x in frameTickPixelPositions {
-            guard x.isFinite else { continue }
-            primitives.append(
-                TimelineRenderRectPrimitive(
-                    role: .rulerFrameTick,
-                    rect: CGRect(x: x - 0.5, y: 33, width: 1, height: 10),
-                    fill: frameTickColor
-                )
-            )
-        }
-
-        for x in secondTickPixelPositions {
-            guard x.isFinite else { continue }
-            primitives.append(
-                TimelineRenderRectPrimitive(
-                    role: .rulerSecondTick,
-                    rect: CGRect(x: x - 0.5, y: 18.5, width: 1, height: 25),
-                    fill: secondTickColor
-                )
-            )
-        }
-        return primitives
     }
 }

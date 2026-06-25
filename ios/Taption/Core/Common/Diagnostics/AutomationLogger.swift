@@ -44,10 +44,6 @@ nonisolated struct AutomationLogRecord: Encodable, Sendable {
     }
 }
 
-nonisolated enum AutomationLogSession {
-    nonisolated static let launchSessionID = UUID().uuidString
-}
-
 final class AutomationLogger: @unchecked Sendable {
     static let shared = AutomationLogger(outputURL: AutomationLogger.defaultOutputURL())
 
@@ -68,14 +64,10 @@ final class AutomationLogger: @unchecked Sendable {
     }
 
     func log(_ event: String, fields: [String: AutomationLogValue] = [:]) {
-        var resolvedFields = fields
-        if resolvedFields["automation_session_id"] == nil {
-            resolvedFields["automation_session_id"] = .string(AutomationLogSession.launchSessionID)
-        }
         let record = AutomationLogRecord(
             event: event,
             timestamp: Self.timestampString(from: clock()),
-            fields: resolvedFields
+            fields: fields
         )
         append(record)
     }

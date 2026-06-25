@@ -231,7 +231,6 @@ extension ContentViewModel {
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: "video_metadata")
             autoRepairImportedSubtitleErrorsIfNeeded(context: "video_metadata")
             createPreloadedVoiceInputPlaceholderIfNeeded()
-            autostartPlaybackForUITestsIfNeeded()
         }
     
         func applyProjectTimelineMetadata(_ mappedFields: AISSProjectMappedFields) {
@@ -265,7 +264,6 @@ extension ContentViewModel {
             }
             snapSpeechRangesToFPS(fps)
             createPreloadedVoiceInputPlaceholderIfNeeded()
-            autostartPlaybackForUITestsIfNeeded()
         }
     
         struct LoadedMediaPlayerLogContext {
@@ -354,12 +352,7 @@ extension ContentViewModel {
             videoState = VideoPresentationState.empty
             videoState.sourceName = context.sourceName
     
-            let projectSpeechRegionCache = pendingProjectWaveformSpeechRegionCache
             let loadSession = beginMediaLoadSession()
-            let restoredProjectSpeechRegions = restoreProjectWaveformSpeechRegionCacheIfPossible(
-                projectSpeechRegionCache,
-                sourceName: context.sourceName
-            )
     
             prepareLoadedMediaPlayerIfNeeded(
                 for: context.playbackAsset,
@@ -370,8 +363,7 @@ extension ContentViewModel {
                 source: context.playerLogContext.source
             )
     
-            if !restoredProjectSpeechRegions,
-               let speechRegionRequestID = loadSession.speechRegionRequestID {
+            if let speechRegionRequestID = loadSession.speechRegionRequestID {
                 deferWaveformSpeechRegionStartUntilWaveformVisible(
                     waveformRequestID: loadSession.waveformRequestID,
                     speechRegionRequestID: speechRegionRequestID
@@ -400,10 +392,7 @@ extension ContentViewModel {
                     Task { @MainActor in
                         guard let self else { return }
                         self.syncPlaybackState(currentTime: currentTime)
-                        let playbackIsActive = self.playbackController.isPlaying
-                        if self.isPlaying != playbackIsActive {
-                            self.setPlaybackActive(playbackIsActive)
-                        }
+                        self.setPlaybackActive(self.playbackController.isPlaying)
                     }
                 },
                 onPlaybackDiagnostic: { [weak self] event in
@@ -498,26 +487,4 @@ extension ContentViewModel {
                 options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
             )
         }
-
-        func autostartPlaybackForUITestsIfNeeded() {
-            guard ProcessInfo.processInfo.environment["AISS_AUTOSTART_PLAYBACK_FOR_UI_TESTS"] == "1",
-                  player != nil,
-                  !isPlaying else {
-                return
-            }
-            activeTimelineScrubPreviewFrame = nil
-            playbackController.play()
-            setPlaybackActive(true)
-            _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: videoState.currentFrame)
-            logAutomation(
-                "video_playback_toggled",
-                fields: [
-                    "is_playing": .bool(isPlaying),
-                    "playback_toggle_context": .string("uitest_autostart"),
-                    "preserved_editing_session": .bool(false),
-                    "cleared_stale_scrub_preview": .bool(false),
-                    "source": .string("AISS_AUTOSTART_PLAYBACK_FOR_UI_TESTS")
-                ]
-            )
-        }
-    }
+}

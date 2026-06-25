@@ -21,21 +21,7 @@ enum TaptionTemporaryWorkspace {
         fileManager: FileManager = .default,
         baseDirectoryURL: URL? = nil
     ) -> URL {
-        (baseDirectoryURL ?? defaultBaseDirectory(fileManager: fileManager))
-            .appendingPathComponent(rootFolderName, isDirectory: true)
-    }
-
-    private nonisolated static func defaultBaseDirectory(
-        fileManager: FileManager = .default
-    ) -> URL {
-        fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
-            ?? fileManager.temporaryDirectory
-    }
-
-    nonisolated static func legacyRootDirectory(
-        fileManager: FileManager = .default
-    ) -> URL {
-        fileManager.temporaryDirectory
+        (baseDirectoryURL ?? fileManager.temporaryDirectory)
             .appendingPathComponent(rootFolderName, isDirectory: true)
     }
 
@@ -77,30 +63,6 @@ enum TaptionTemporaryWorkspace {
     ) -> URL {
         rootDirectory(fileManager: fileManager, baseDirectoryURL: baseDirectoryURL)
             .appendingPathComponent("Voice", isDirectory: true)
-    }
-
-    nonisolated static func recentProjectsDirectory(
-        fileManager: FileManager = .default,
-        baseDirectoryURL: URL? = nil
-    ) -> URL {
-        rootDirectory(fileManager: fileManager, baseDirectoryURL: baseDirectoryURL)
-            .appendingPathComponent("RecentProjects", isDirectory: true)
-    }
-
-    nonisolated static func recentProjectsStoreURL(
-        fileManager: FileManager = .default,
-        baseDirectoryURL: URL? = nil
-    ) -> URL {
-        recentProjectsDirectory(fileManager: fileManager, baseDirectoryURL: baseDirectoryURL)
-            .appendingPathComponent("recent_projects.json", isDirectory: false)
-    }
-
-    nonisolated static func legacyRecentProjectsStoreURL(
-        fileManager: FileManager = .default
-    ) -> URL {
-        legacyRootDirectory(fileManager: fileManager)
-            .appendingPathComponent("RecentProjects", isDirectory: true)
-            .appendingPathComponent("recent_projects.json", isDirectory: false)
     }
 
     nonisolated static func ensureDirectory(

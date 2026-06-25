@@ -8,48 +8,6 @@ struct TimelineSubtitleSegmentTouchSelectionPolicyTests {
     private let secondID = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
     private let thirdID = UUID(uuidString: "00000000-0000-0000-0000-000000000003")!
 
-    @Test func segmentBodyIdentityDoesNotDependOnKeyboardPreservingMode() {
-        let bodyID = TimelineSegmentBodyIdentity.bodyID(for: firstID)
-
-        #expect(bodyID == TimelineSegmentBodyIdentity.bodyID(for: firstID))
-        #expect(bodyID == "\(firstID.uuidString)-body")
-        #expect(!bodyID.contains("editing"))
-        #expect(!bodyID.contains("normal"))
-    }
-
-    @Test func textFocusRequestPolicyCoalescesPendingAndFocusedRequests() {
-        #expect(TimelineTextFocusRequestPolicy.shouldRequestTextFocus(
-            isTextEditing: true,
-            suppressesTextFocusAcquisition: false,
-            isTextFocused: false,
-            isRequestPending: false
-        ))
-        #expect(!TimelineTextFocusRequestPolicy.shouldRequestTextFocus(
-            isTextEditing: true,
-            suppressesTextFocusAcquisition: false,
-            isTextFocused: false,
-            isRequestPending: true
-        ))
-        #expect(!TimelineTextFocusRequestPolicy.shouldRequestTextFocus(
-            isTextEditing: true,
-            suppressesTextFocusAcquisition: false,
-            isTextFocused: true,
-            isRequestPending: false
-        ))
-        #expect(!TimelineTextFocusRequestPolicy.shouldRequestTextFocus(
-            isTextEditing: true,
-            suppressesTextFocusAcquisition: true,
-            isTextFocused: false,
-            isRequestPending: false
-        ))
-        #expect(!TimelineTextFocusRequestPolicy.shouldRequestTextFocus(
-            isTextEditing: false,
-            suppressesTextFocusAcquisition: false,
-            isTextFocused: false,
-            isRequestPending: false
-        ))
-    }
-
     @Test func primeSelectionRequiresInteractiveUnselectedSubtitle() {
         #expect(
             TimelineSubtitleSegmentTouchSelectionPolicy.shouldPrimeSelection(

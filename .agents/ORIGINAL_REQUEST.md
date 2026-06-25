@@ -135,3 +135,67 @@ The user request is: 자막 이동 모드를 과감히 축소해서 '화살표 �
 Create the files inside `/Users/u_mo_c/Documents/taption/.agents/reviewer_yujin_drag_scaling_review/`:
 1. `analysis.md` (detailed explanation of which paths to lock, which preview source to use as box anchor, minimum patch location, UX/workflow risks)
 2. `handoff.md` (structured handoff: Observation, Logic Chain, Caveats, Conclusion ending with DEX_REVIEW_READY)
+
+## Follow-up — 2026-06-25T23:27:31+09:00
+
+Taption iPad subtitle editor의 현재 dirty tree (build 73 기준)에서 재생 중 CPU p95 101% 병목, 플레이헤드 꼬리/자막 경계 blur, 120Hz SwiftUI invalidation 폭발, 자막 경계 바운더리 돌파 시 stutter를 종합적으로 해결한다. sync/time/frame 로직 변경이 허용되지만, 120Hz timeline cadence는 유지해야 한다.
+
+Working directory: /Users/u_mo_c/Documents/taption
+Integrity mode: development
+
+## Critical Architectural Constraints (from lesson_n_learned.md)
+
+아래 규칙은 실기기 iPad에서 반복적으로 증명된 교훈이며, 이번 최적화에서 반드시 준수해야 한다:
+
+1. **120Hz cadence는 절대 낮추지 않는다.** CPU 압력을 줄이기 위해 60Hz cap을 거는 것은 금지. 120Hz를 유지하면서 tick당 작업량을 줄여야 한다.
+2. **Timeline panes는 하나의 playback render clock을 공유한다.** waveform과 subtitle pane이 각각 CADisplayLink를 소유하지 않는다.
+3. **Subtitle segment border와 playhead body tail은 하나의 2D renderer owner가 그린다.** SubtitleSegmentTrackCanvasLayer가 segment fill/border를 그리면 playhead body tail도 같은 Canvas가 그린다.
+4. **1 physical pixel line은 pixel center에 정렬한다** — `(floor(x * scale) + 0.5) / scale`. Edge 정렬이 아닌 center 정렬.
+5. **Hard 2D chrome은 filled rect primitive로 그린다** — `context.stroke(Path(...))` 사용 금지. 대신 pixel-aligned filled rect를 사용한다.
+6. **Canvas border는 opaque-composited color를 사용한다** — 반투명 stroke 및 상시 `compositingGroup()` 금지.
+7. **Playback 중 editing cursor(UITextView)는 자막 경계마다 이동하지 않는다.** Selection/visual chrome만 따라가고, 실제 text-view editing target 이동은 playback 정지 후 1회만 수행한다.
+8. **재생 중 inline text focus acquisition 금지.** 정지 시점에만 지연 복구한다.
+9. **Pixel-align the timeline motion transform, not only the primitives inside it.** 부모 SwiftUI `transformEffect`의 fractional x offset도 `displayScale` 기준으로 정렬한다.
+10. **AVPlayerLayer는 이미 GPU 재생 경로이다.** 커스텀 Metal 재생 렌더러를 만들기 전에 CPU-side sync churn을 먼저 줄인다.
+
+## Requirements
+
+### R1. CPU p95 저감
+재생 중 메인 스레드 CPU 점유율을 현재 p95 101%에서 p95 65% 이하로 낮춘다. 120Hz timeline cadence를 유지하면서 `addPeriodicTimeObserver` 콜백 빈도, SwiftUI `videoState` 배포 빈도, `emitPlaybackDiagnostic` 메인 스레드 연산을 최적화하여 메인 스레드 부하를 절감한다.
+
+### R2. Playhead tail / segment border blur-free 복원
+SubtitleSegmentTrackCanvasLayer가 segment fill, border, playhead body tail을 모두 pixel-aligned filled rect로 그려서, 정지 상태 및 재생 중 모든 프레임에서 iPad Retina 해상도(2x/2.2x) 기준 blur가 발생하지 않도록 한다. 부모 viewport transform도 displayScale 기준으로 정렬한다.
+
+### R3. 120Hz SwiftUI invalidation 격리
+playback tick마다 SwiftUI 뷰 트리 전체가 무효화되는 구조를 개선한다. `videoState` @Published 변경이 waveform/ruler/subtitle track 전체를 body 재평가하지 않도록 하되, 120Hz render cadence 자체는 유지한다. Timeline panes가 하나의 playback render clock을 공유하도록 한다.
+
+### R4. Canvas 드로잉 경로 정리
+`Canvas(rendersAsynchronously: true)` 전환 시 발생하는 드래그/스크롤 중 렌더링 프레임 불일치 blur 리스크를 해결한다. 동기 Canvas가 blur-free chrome을 보장하는 기본 경로로 유지되거나, 비동기 Canvas를 사용하되 pixel-locked drawing이 깨지지 않는 방법을 구현한다.
+
+### R5. 자막 경계 바운더리 돌파 시 stutter 제거
+재생 중 자막 세그먼트 경계를 통과할 때 발생하는 시각적 버벅임(stutter)을 제거한다. `selectedSubtitleID` 변경, active subtitle sync, keyboard focus churn이 메인 스레드에 병목을 주지 않도록 한다. Playback 중 editing target(UITextView)은 이동하지 않고 selection visual만 따라가며, 정지 시 1회 복구한다.
+
+## Acceptance Criteria
+
+### CPU Performance
+- [ ] 실기기 iPad에서 60초 연속 재생 후 `playback_performance_sample` 로그의 `process_cpu_p95` ≤ 65
+- [ ] 120Hz timeline render cadence가 로그 `effective_render_fps` ≥ 110으로 유지됨
+- [ ] `emitPlaybackDiagnostic` 연산이 메인 스레드에서 실행되지 않음 (background queue 격리 확인)
+
+### Pixel-Aligned Blur-Free Chrome
+- [ ] 정지 상태에서 프레임 68, 90, 125, 147, 169, 204, 283에 playhead tail과 segment top border가 blur 없이 선명하게 표시됨 (실기기 iPad 스크린샷 증거)
+- [ ] 드래그 중 VAD boundary에서 playhead tail이 gray로 표시되지 않고 정상 green 유지
+- [ ] `context.stroke(Path(...))` 호출이 SubtitleSegmentTrackCanvasLayer의 hard chrome 경로에 존재하지 않음
+
+### SwiftUI Invalidation
+- [ ] playback tick에서 `SegmentTimelineBlockView.body` 재평가 횟수가 자막 경계 통과 시에만 발생 (초당 0~3회 수준, 30회/초 아님)
+- [ ] waveform/ruler pane이 독립 CADisplayLink 대신 공유 render clock을 사용
+
+### Boundary Stutter
+- [ ] 재생 중 자막 경계 통과 시 `text_view_dismantled_unregistered` / `keyboardWillHide` / `reacquire` 이벤트 시퀀스가 발생하지 않음
+- [ ] playback 중 `editingTimelineSubtitleID` 변경이 0회 (정지 후에만 변경)
+
+### Build / Test
+- [ ] `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` 성공
+- [ ] 기존 단위 테스트 모두 통과
+- [ ] 실기기 iPad 설치 및 60초 재생 테스트 성공

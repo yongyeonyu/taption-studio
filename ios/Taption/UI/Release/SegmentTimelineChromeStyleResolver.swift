@@ -1,18 +1,10 @@
 import SwiftUI
-import UIKit
 
 struct SegmentTimelineChromeStyle {
-    static let boundaryAdjustedDashLength: CGFloat = 4
-    static let boundaryAdjustedDashGapLength: CGFloat = 3
-
     let fill: Color
     let stroke: Color
     let lineWidth: CGFloat
     let usesDashedStroke: Bool
-
-    static var boundaryAdjustedDashPattern: [CGFloat] {
-        [boundaryAdjustedDashLength, boundaryAdjustedDashGapLength]
-    }
 }
 
 enum SegmentTimelineChromeStyleResolver {
@@ -21,7 +13,6 @@ enum SegmentTimelineChromeStyleResolver {
         activeSubtitleID: UUID?,
         selectedSubtitleID: UUID?,
         editingSubtitleID: UUID?,
-        restoredLastEditedSubtitleID: UUID? = nil,
         overlappingSubtitleIDs: Set<UUID>,
         boundaryDragAdjustedSegmentIDs: Set<UUID>,
         longPressSelectedSegmentIDs: Set<UUID>,
@@ -34,7 +25,6 @@ enum SegmentTimelineChromeStyleResolver {
         let isOverlap = overlappingSubtitleIDs.contains(segmentID)
         let isBoundaryAdjusted = boundaryDragAdjustedSegmentIDs.contains(segmentID)
         let isMergePreview = mergePreviewCandidateSegmentIDs.contains(segmentID)
-        let isRestoredLastEdited = segmentID == restoredLastEditedSubtitleID
         let active = isActive(
             segment,
             activeSubtitleID: activeSubtitleID,
@@ -67,9 +57,6 @@ enum SegmentTimelineChromeStyleResolver {
                 )
                 .opacity(0.95)
             }
-            if isRestoredLastEdited {
-                return Color(red: 1.0, green: 0.05, blue: 0.05).opacity(0.98)
-            }
             if isGap {
                 return active ? palette.selectedGapStroke : palette.gapStroke
             }
@@ -83,10 +70,7 @@ enum SegmentTimelineChromeStyleResolver {
 
         let lineWidth: CGFloat = {
             if isOverlap || isBoundaryAdjusted {
-                return 2
-            }
-            if isRestoredLastEdited {
-                return 2.6
+                return 2.3
             }
             if isMergePreview {
                 return 2
@@ -119,7 +103,6 @@ struct SegmentTimelineChromeOverlayView: View {
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let editingSubtitleID: UUID?
-    let restoredLastEditedSubtitleID: UUID?
     let overlappingSubtitleIDs: Set<UUID>
     let boundaryDragAdjustedSegmentIDs: Set<UUID>
     let longPressSelectedSegmentIDs: Set<UUID>
@@ -132,7 +115,6 @@ struct SegmentTimelineChromeOverlayView: View {
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: selectedSubtitleID,
             editingSubtitleID: editingSubtitleID,
-            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
             overlappingSubtitleIDs: overlappingSubtitleIDs,
             boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
             longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
@@ -145,11 +127,7 @@ struct SegmentTimelineChromeOverlayView: View {
                 RoundedRectangle(cornerRadius: 0)
                     .strokeBorder(
                         style.stroke,
-                        style: StrokeStyle(
-                            lineWidth: style.lineWidth,
-                            dash: SegmentTimelineChromeStyle.boundaryAdjustedDashPattern,
-                            dashPhase: 0
-                        )
+                        style: StrokeStyle(lineWidth: style.lineWidth, dash: [4, 3], dashPhase: 0)
                     )
             } else {
                 RoundedRectangle(cornerRadius: 0)
@@ -166,16 +144,14 @@ struct SubtitleSegmentTrackCanvasLayer: View {
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let editingSubtitleID: UUID?
-    let restoredLastEditedSubtitleID: UUID?
     let overlappingSubtitleIDs: Set<UUID>
     let boundaryDragAdjustedSegmentIDs: Set<UUID>
     let longPressSelectedSegmentIDs: Set<UUID>
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        Canvas(rendersAsynchronously: false) { context, size in
+        Canvas(rendersAsynchronously: true) { context, size in
             for block in orderedBlocks {
                 draw(block: block, in: size, context: &context)
             }
@@ -207,29 +183,10 @@ struct SubtitleSegmentTrackCanvasLayer: View {
         in size: CGSize,
         context: inout GraphicsContext
     ) {
-        let scale = max(1, displayScale)
-        let fillRect = Self.pixelAlignedFillRect(block.rect, scale: scale)
-        guard fillRect.minX <= size.width,
-              fillRect.maxX >= 0,
-              fillRect.width > 0,
-              fillRect.height > 0 else {
-            return
-        }
-        let path = Path(fillRect)
+        guard block.rect.minX <= size.width, block.rect.maxX >= 0 else { return }
+        let path = Path(block.rect)
         let style = visualStyle(for: block.segment)
         context.fill(path, with: .color(style.fill))
-        let strokeInset = style.lineWidth / 2
-        let strokeRect = Self.pixelAlignedStrokeRect(
-            fillRect.insetBy(dx: strokeInset, dy: strokeInset),
-            scale: scale
-        )
-        guard strokeRect.width > 0, strokeRect.height > 0 else { return }
-        let strokeStyle = StrokeStyle(
-            lineWidth: style.lineWidth,
-            dash: style.usesDashedStroke ? SegmentTimelineChromeStyle.boundaryAdjustedDashPattern : [],
-            dashPhase: 0
-        )
-        context.stroke(Path(strokeRect), with: .color(style.stroke), style: strokeStyle)
     }
 
     private func visualStyle(for segment: SubtitleSegment) -> BlockVisualStyle {
@@ -238,57 +195,17 @@ struct SubtitleSegmentTrackCanvasLayer: View {
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: selectedSubtitleID,
             editingSubtitleID: editingSubtitleID,
-            restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
             overlappingSubtitleIDs: overlappingSubtitleIDs,
             boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
             longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
             mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
             palette: editorInterfaceSettings.palette
         )
-        return BlockVisualStyle(
-            fill: chromeStyle.fill.timelineOpaqueComposited(
-                over: editorInterfaceSettings.palette.panelBackground
-            ),
-            stroke: chromeStyle.stroke,
-            lineWidth: chromeStyle.lineWidth,
-            usesDashedStroke: chromeStyle.usesDashedStroke
-        )
-    }
-
-    private static func pixelAlignedFillRect(_ rect: CGRect, scale: CGFloat) -> CGRect {
-        let resolvedScale = max(1, scale)
-        let pixel = 1 / resolvedScale
-        let minX = floor(rect.minX * resolvedScale) / resolvedScale
-        let minY = floor(rect.minY * resolvedScale) / resolvedScale
-        let maxX = ceil(rect.maxX * resolvedScale) / resolvedScale
-        let maxY = ceil(rect.maxY * resolvedScale) / resolvedScale
-        return CGRect(
-            x: minX,
-            y: minY,
-            width: max(pixel, maxX - minX),
-            height: max(pixel, maxY - minY)
-        )
-    }
-
-    private static func pixelAlignedStrokeRect(_ rect: CGRect, scale: CGFloat) -> CGRect {
-        let resolvedScale = max(1, scale)
-        let minX = round(rect.minX * resolvedScale) / resolvedScale
-        let minY = round(rect.minY * resolvedScale) / resolvedScale
-        let maxX = round(rect.maxX * resolvedScale) / resolvedScale
-        let maxY = round(rect.maxY * resolvedScale) / resolvedScale
-        return CGRect(
-            x: min(minX, maxX),
-            y: min(minY, maxY),
-            width: abs(maxX - minX),
-            height: abs(maxY - minY)
-        )
+        return BlockVisualStyle(fill: chromeStyle.fill)
     }
 
     struct BlockVisualStyle {
         let fill: Color
-        let stroke: Color
-        let lineWidth: CGFloat
-        let usesDashedStroke: Bool
     }
 }
 
@@ -300,46 +217,5 @@ private extension View {
         } else {
             self
         }
-    }
-}
-
-private extension Color {
-    func timelineOpaqueComposited(over background: Color) -> Color {
-        guard let foregroundRGBA = UIColor(self).timelineRGBA,
-              let backgroundRGBA = UIColor(background).timelineRGBA else {
-            return self
-        }
-        let foregroundAlpha = foregroundRGBA.alpha
-        let backgroundAlpha = backgroundRGBA.alpha
-        let outputAlpha = foregroundAlpha + backgroundAlpha * (1 - foregroundAlpha)
-        guard outputAlpha > 0 else {
-            return Color(red: 0, green: 0, blue: 0)
-        }
-        let red = (
-            foregroundRGBA.red * foregroundAlpha
-                + backgroundRGBA.red * backgroundAlpha * (1 - foregroundAlpha)
-        ) / outputAlpha
-        let green = (
-            foregroundRGBA.green * foregroundAlpha
-                + backgroundRGBA.green * backgroundAlpha * (1 - foregroundAlpha)
-        ) / outputAlpha
-        let blue = (
-            foregroundRGBA.blue * foregroundAlpha
-                + backgroundRGBA.blue * backgroundAlpha * (1 - foregroundAlpha)
-        ) / outputAlpha
-        return Color(red: red, green: green, blue: blue)
-    }
-}
-
-private extension UIColor {
-    var timelineRGBA: (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat)? {
-        var red: CGFloat = 0
-        var green: CGFloat = 0
-        var blue: CGFloat = 0
-        var alpha: CGFloat = 0
-        guard getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
-            return nil
-        }
-        return (red, green, blue, alpha)
     }
 }

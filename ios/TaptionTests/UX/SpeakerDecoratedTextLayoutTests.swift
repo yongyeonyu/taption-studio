@@ -24,27 +24,6 @@ struct SpeakerDecoratedTextLayoutTests {
         )
     }
 
-    @Test func lineWidthMeasurementOnlyRunsWhenLongestLineFrameIsNeeded() {
-        #expect(
-            SubtitleLineWidthMeasurementPolicy.requiresMeasuredLineWidths(
-                lineCount: 1,
-                iconAlignmentMode: .off
-            ) == false
-        )
-        #expect(
-            SubtitleLineWidthMeasurementPolicy.requiresMeasuredLineWidths(
-                lineCount: 2,
-                iconAlignmentMode: .off
-            )
-        )
-        #expect(
-            SubtitleLineWidthMeasurementPolicy.requiresMeasuredLineWidths(
-                lineCount: 1,
-                iconAlignmentMode: .longestLine
-            )
-        )
-    }
-
     @Test func repeatedSpeakerAcrossTwoLinesDecoratesOnlyFirstLine() {
         let segment = SubtitleSegment(
             index: 1,

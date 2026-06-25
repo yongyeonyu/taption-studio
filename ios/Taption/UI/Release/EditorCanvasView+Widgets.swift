@@ -1,5 +1,6 @@
 import SwiftUI
 import AVKit
+import Combine
 
 extension EditorCanvasView {
     func widgetFrame(
@@ -314,8 +315,7 @@ extension EditorCanvasView {
         topReservedHeight: CGFloat,
         containerHeight: CGFloat
     ) -> some View {
-        Group {
-            switch kind {
+        switch kind {
         case .subtitleEditor:
             let suppressSubtitleEditorRowTextFocus = editingTimelineSubtitleID != nil
                 || isTimelineSubtitleTextFocused
@@ -327,8 +327,7 @@ extension EditorCanvasView {
                 visibleTarget: SubtitleEditorScrollFollowPolicy.visibleTarget(
                     editingTimelineSubtitleID: editingTimelineSubtitleID,
                     editingSubtitleEditorID: editingSubtitleEditorID,
-                    selectedSubtitleID: selectedSubtitleID,
-                    prefersPlaybackTimelineSelection: isPlaying
+                    selectedSubtitleID: selectedSubtitleID
                 ),
                 navigationFocusFrame: timelineNavigationFocusFrame,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,
@@ -355,7 +354,6 @@ extension EditorCanvasView {
                 suppressRowTextFocus: suppressSubtitleEditorRowTextFocus,
                 allowsActiveAutoScroll: subtitleListAllowsActiveAutoScroll,
                 scrollFollowSource: subtitleEditorScrollFollowSource,
-                isPlaying: isPlaying,
                 keyboardNavigationController: textInputNavigationController,
                 editorLayoutForScrollbarResize: padLandscapeLayout,
                 onEditorLayoutResizePreferenceChanged: { preference in
@@ -371,8 +369,24 @@ extension EditorCanvasView {
                     EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
                 }
             }
+            .environment(\.editorInterfaceSettings, editorInterfaceSettings)
         case .videoPlayer:
             let preservesVideoKeyboardOnTouch = isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
+            let handleVideoCenterPlaybackTap = {
+                AutomationLogger.shared.log(
+                    "video_center_playback_button_tapped",
+                    fields: [
+                        "has_player": .bool(player != nil),
+                        "is_video_loaded": .bool(isVideoLoaded),
+                        "preserves_keyboard_on_touch": .bool(preservesVideoKeyboardOnTouch)
+                    ]
+                )
+                if preservesVideoKeyboardOnTouch {
+                    togglePlaybackFromSubtitleEditingTimeline()
+                } else {
+                    togglePlaybackFromNormalTimeline(source: "video_center")
+                }
+            }
             VideoPlayerPanelView(
                 player: player,
                 videoState: videoState,
@@ -380,7 +394,9 @@ extension EditorCanvasView {
                 isPlaying: isPlaying,
                 activeSubtitleText: activeSubtitleText,
                 subtitleStyleSettings: effectiveSubtitleStyleSettings,
-                activeSubtitleSegment: activeSubtitleSegment,
+                activeSubtitleSegment: activeSubtitleID.flatMap { id in
+                    editorSubtitles.first(where: { $0.id == id })
+                },
                 isPremiumActive: isPremiumActive,
                 shouldInterceptEditingDismiss: false,
                 onDismissEditingTouch: {
@@ -393,7 +409,7 @@ extension EditorCanvasView {
                     if isEditingOrRetainingKeyboard(editorUIMode: editorUIMode) {
                         togglePlaybackFromSubtitleEditingTimeline()
                     } else {
-                        togglePlaybackFromNormalTimeline(source: "video_center")
+                        togglePlaybackFromNormalTimeline(source: "video_widget")
                     }
                 },
                 onSeekZero: onSeekZero,
@@ -402,10 +418,30 @@ extension EditorCanvasView {
             )
             // .clipped() removed: blocks UIKit gesture delivery to volume slider
             .overlay {
+                GeometryReader { proxy in
+                    if isVideoLoaded {
+                        Button(action: handleVideoCenterPlaybackTap) {
+                            Rectangle()
+                                .fill(Color.white.opacity(0.001))
+                        }
+                        .frame(
+                            width: max(44, proxy.size.width - 80),
+                            height: max(44, proxy.size.height)
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(AppUIStrings.videoCenterPlaybackToggleTitle)
+                        .accessibilityIdentifier("button.video.center_toggle")
+                    }
+                }
+            }
+            .overlay {
                 if isPendingSliceDraftInteractionPresented {
                     EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
                 }
             }
+            .environment(\.editorInterfaceSettings, editorInterfaceSettings)
         case .waveform:
             let bottomMenuCanvasFrame = widgetFrame(
                 for: .bottomMenu,
@@ -448,6 +484,7 @@ extension EditorCanvasView {
                     )
                 },
                 activeSubtitleText: activeSubtitleText,
+                playTimePublisher: playTimePublisher,
                 verticalScale: verticalScale
             )
             .overlay {
@@ -455,6 +492,7 @@ extension EditorCanvasView {
                     EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
                 }
             }
+            .environment(\.editorInterfaceSettings, editorInterfaceSettings)
         case .subtitleSegments:
             let preservesTimelineTextEditing = editingTimelineSubtitleID != nil
             let resolvedKeyboardNavigationMode = activeKeyboardNavigationMode
@@ -494,15 +532,14 @@ extension EditorCanvasView {
             SubtitleSegmentsPanelView(
                 context: TimelinePresentationContext(
                     subtitles: timelineSubtitles,
-                    subtitleRenderFingerprint: timelineRenderFingerprint,
                     videoState: videoState,
+                    playTimePublisher: playTimePublisher,
                     timelineTotalFrames: timelineTotalFrames,
                     isVideoLoaded: isVideoLoaded,
                     isPremiumActive: isPremiumActive,
                     isBetaMode: ProductSurfaceGatingPolicy.exposesBetaTools(surfaceMode),
                     activeSubtitleID: activeSubtitleID,
                     selectedSubtitleID: selectedSubtitleID,
-                    restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
                     overlappingSubtitleIDs: overlappingSubtitleIDs,
                     unsavedSubtitleChanges: unsavedSubtitleChanges,
                     selectionFocusToken: timelineSelectionFocusToken,
@@ -525,12 +562,10 @@ extension EditorCanvasView {
                     subtitleSelectionActionState: pendingSubtitleSelectionAction,
                     subtitleSelectionMoveState: activeSubtitleSelectionMove,
                     playheadVisualState: currentPlayheadVisualState,
-                    isTimelineScrubSessionActive: isGlobalCanvasScrubSessionActive || isTrackpadPlayheadScrubSessionActive,
                     showsPlayheadLine: !isPlayheadSliceDragActive,
                     trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
                     voiceScriptState: voiceScriptState,
                     speechRanges: waveformSpeechRanges,
-                    waveformLoadState: waveformLoadState,
                     isPlayheadSnapped: isPlayheadSnapped,
                     forceTrackpadPlayheadMovementMode: KeyboardConfig.shared.forcePlayheadMovementLock,
                     isVoiceInputPanelVisible: isVoiceInputPanelVisible,
@@ -568,7 +603,6 @@ extension EditorCanvasView {
                     onConfirmSubtitleSelectionOverwrite: confirmSubtitleSelectionOverwrite,
                     onConfirmDeleteSubtitleSelection: confirmDeleteSubtitleSelection,
                     onRequestSubtitleSelectionActionFromDrag: requestSubtitleSelectionAction,
-                    onBeginSubtitleBoundaryKeyboardPreservation: beginSubtitleBoundaryKeyboardPreservationFromTimeline,
                     onBeginSubtitleBoundaryDrag: beginSubtitleBoundaryDragFromTimeline,
                     onFinishSubtitleBoundaryDrag: finishSubtitleBoundaryDragFromTimeline,
                     onCancelSubtitleBoundaryDrag: cancelSubtitleBoundaryDragFromTimeline,
@@ -638,6 +672,7 @@ extension EditorCanvasView {
                 )
             )
             .zIndex(isPortraitIntegratedEditMode ? 2 : 0)
+            .environment(\.editorInterfaceSettings, editorInterfaceSettings)
         case .bottomMenu:
             let bottomMenuCanvasFrame = widgetFrame(
                 for: .bottomMenu,
@@ -647,10 +682,6 @@ extension EditorCanvasView {
             let locksPlaybackTransportToKeyboardEdge =
                 keyboardHeight > 80
                 && editingTimelineSubtitleID != nil
-            let keyboardLockedTransportExtraLift =
-                editorUIMode == .portraitEditing
-                    ? TimelineTrackpadSurfaceLayout.portraitKeyboardPlaybackTransportExtraLift
-                    : 0
             let playbackTransportLiftAdjustment = transportLiftAdjustment(
                 subtitleSegmentsFrame: widgetFrame(
                     for: .subtitleSegments,
@@ -774,7 +805,6 @@ extension EditorCanvasView {
                 isPremiumActive: isPremiumActive,
                 transportLiftAdjustment: playbackTransportLiftAdjustment,
                 locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
-                keyboardLockedTransportExtraLift: keyboardLockedTransportExtraLift,
                 selectedMenuID: bottomMenuSelectionID,
                 onHelp: {
                     cancelVoiceInputPanels()
@@ -791,10 +821,10 @@ extension EditorCanvasView {
                     onExit()
                 }
             )
+            .environment(\.editorInterfaceSettings, editorInterfaceSettings)
         case .keyboardEditBar:
             KeyboardEditBarView()
+                .environment(\.editorInterfaceSettings, editorInterfaceSettings)
         }
-        }
-        .environment(\.editorInterfaceSettings, editorInterfaceSettings)
     }
 }

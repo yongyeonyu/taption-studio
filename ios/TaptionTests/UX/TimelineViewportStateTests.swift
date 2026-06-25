@@ -68,28 +68,6 @@ struct TimelineViewportStateTests {
         #expect(state.contentOffsetX == -380)
     }
 
-    @Test func cancelledPanRestartsFromCurrentOffset() {
-        var state = TimelineViewportState(contentOffsetX: -1_000)
-        state.beginPan(resolvedContentOffsetX: state.contentOffsetX)
-        state.updatePan(
-            translationX: -120,
-            viewportWidth: 1_000,
-            contentWidth: 4_000,
-            playheadContentX: 2_000
-        )
-        #expect(state.contentOffsetX == -1_120)
-
-        state.cancelPan()
-        state.updatePan(
-            translationX: -20,
-            viewportWidth: 1_000,
-            contentWidth: 4_000,
-            playheadContentX: 2_000
-        )
-
-        #expect(state.contentOffsetX == -1_140)
-    }
-
     @Test func trackpadPanInvertsTouchTranslationForNaturalControl() {
         var state = TimelineViewportState(contentOffsetX: -1_000)
         state.beginPan(resolvedContentOffsetX: state.contentOffsetX)

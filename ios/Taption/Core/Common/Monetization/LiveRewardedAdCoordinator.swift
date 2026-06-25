@@ -18,8 +18,6 @@ final class LiveRewardedAdCoordinator: NSObject {
     private var activeRequest: AdMobAdapterRequest?
     private var activeContinuation: CheckedContinuation<AdMobAdapterResult, Never>?
     private var didEarnReward = false
-    private var presentationTimeoutTask: Task<Void, Never>?
-    private let presentationTimeoutNanos: UInt64 = 12_000_000_000
 
     func prepare(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
         guard request.shouldShowAd,
@@ -119,7 +117,6 @@ final class LiveRewardedAdCoordinator: NSObject {
             activeContinuation = continuation
             activeRewardedAd = ad
             ad.fullScreenContentDelegate = self
-            schedulePresentationTimeout(for: request)
             ad.present(from: rootViewController) { [weak self] in
                 Task { @MainActor [weak self] in
                     self?.didEarnReward = true
@@ -129,7 +126,6 @@ final class LiveRewardedAdCoordinator: NSObject {
     }
 
     private func finishCurrentRequest(status: AdMobAdapterResultStatus, message: String) {
-        cancelPresentationTimeoutTask()
         guard let continuation = activeContinuation,
               let request = activeRequest else {
             activeContinuation = nil
@@ -146,37 +142,6 @@ final class LiveRewardedAdCoordinator: NSObject {
             returning: Self.result(for: request, status: status, message: message)
         )
         didEarnReward = false
-    }
-
-    private func schedulePresentationTimeout(for request: AdMobAdapterRequest) {
-        cancelPresentationTimeoutTask()
-        let placement = request.placement
-        let context = request.context
-        let timeoutNanos = presentationTimeoutNanos
-        presentationTimeoutTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: timeoutNanos)
-            guard !Task.isCancelled else { return }
-            await MainActor.run { [weak self] in
-                guard let self,
-                      let activeRequest,
-                      activeRequest.placement == placement,
-                      activeRequest.context == context,
-                      activeContinuation != nil else { return }
-                if let presentedController = Self.topViewController(),
-                   presentedController.presentingViewController != nil {
-                    presentedController.dismiss(animated: true)
-                }
-                finishCurrentRequest(
-                    status: .failed,
-                    message: "Rewarded ad presentation timed out."
-                )
-            }
-        }
-    }
-
-    private func cancelPresentationTimeoutTask() {
-        presentationTimeoutTask?.cancel()
-        presentationTimeoutTask = nil
     }
 
     @MainActor

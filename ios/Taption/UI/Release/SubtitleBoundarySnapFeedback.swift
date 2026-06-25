@@ -30,11 +30,10 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         let originalFrame = edge == .start ? segmentRange.lowerBound : segmentRange.upperBound
         let inferredTotalFrames = FrameClockSync.maxUpperFrame(for: subtitles, fps: normalizedFPS)
         let resolvedTotalFrames = max(1, totalFrames, inferredTotalFrames, requestedFrame, originalFrame)
-        let snapPlayheadFrame = behavior == .singleEdgeMove ? nil : playheadFrame
         if let prioritizedPlayheadFrame = prioritizedPlayheadSnapFrame(
             requestedFrame: requestedFrame,
             originalFrame: originalFrame,
-            playheadFrame: snapPlayheadFrame,
+            playheadFrame: playheadFrame,
             fps: normalizedFPS,
             minimumFrame: 0,
             maximumFrame: resolvedTotalFrames,
@@ -54,7 +53,7 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
             fps: normalizedFPS,
             totalFrames: resolvedTotalFrames,
             excluding: segmentID,
-            playheadFrame: snapPlayheadFrame,
+            playheadFrame: playheadFrame,
             speechRanges: speechRanges
         )
         let result = SubtitleBoundarySnapping.snapResult(
@@ -310,71 +309,19 @@ struct SubtitleBoundarySnapFeedbackView: View {
 
     var body: some View {
         let height = max(1, bottomY - topY)
-        let accent = Color(red: 1.0, green: 0.04, blue: 0.08)
+        let accent = Color(red: 1.0, green: 0.08, blue: 0.12).opacity(0.94)
         Path { path in
-            path.move(to: CGPoint(x: 0.5, y: 0))
-            path.addLine(to: CGPoint(x: 0.5, y: height))
+            path.move(to: CGPoint(x: 0.4, y: 0))
+            path.addLine(to: CGPoint(x: 0.4, y: height))
         }
         .stroke(
             accent,
-            style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [6, 3])
+            style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [5, 4])
         )
-        .frame(width: 4, height: height)
+        .frame(width: 2, height: height)
         .position(x: xPosition, y: topY + height / 2)
-        .shadow(color: accent.opacity(0.6), radius: 2, x: 0, y: 0)
+        .shadow(color: accent.opacity(0.45), radius: 1.5, x: 0, y: 0)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-}
-
-enum SubtitleBoundarySnapFeedbackPrimitiveFactory {
-    static func guidePrimitives(
-        xPosition: CGFloat,
-        topY: CGFloat,
-        bottomY: CGFloat,
-        role: TimelineRenderPrimitiveRole
-    ) -> [TimelineRenderRectPrimitive] {
-        guard role == .snapFeedbackGuide || role == .insertionCursor else {
-            return []
-        }
-        let height = max(1, bottomY - topY)
-        let haloLineWidth: CGFloat = 5
-        let coreLineWidth: CGFloat = 3
-        let dashLength: CGFloat = 6
-        let gapLength: CGFloat = 3
-        let haloColor = TimelineRenderColor(red: 1.0, green: 0.04, blue: 0.08, alpha: 0.32)
-        let coreColor = TimelineRenderColor(red: 1.0, green: 0.04, blue: 0.08, alpha: 1)
-        var primitives: [TimelineRenderRectPrimitive] = []
-        var y = topY
-        let maxY = topY + height
-        while y < maxY {
-            let dashHeight = min(dashLength, maxY - y)
-            primitives.append(
-                TimelineRenderRectPrimitive(
-                    role: role,
-                    rect: CGRect(
-                        x: xPosition - haloLineWidth / 2,
-                        y: y,
-                        width: haloLineWidth,
-                        height: dashHeight
-                    ),
-                    fill: haloColor
-                )
-            )
-            primitives.append(
-                TimelineRenderRectPrimitive(
-                    role: role,
-                    rect: CGRect(
-                        x: xPosition - coreLineWidth / 2,
-                        y: y,
-                        width: coreLineWidth,
-                        height: dashHeight
-                    ),
-                    fill: coreColor
-                )
-            )
-            y += dashLength + gapLength
-        }
-        return primitives
     }
 }

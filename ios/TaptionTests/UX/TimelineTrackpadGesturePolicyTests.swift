@@ -231,22 +231,6 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .playheadDrag)
     }
 
-    @Test func playheadHandleSmallHorizontalIntentStartsDirectPlayheadDrag() {
-        let decision = TimelineTrackpadGesturePolicy.playheadHandleDragIntent(
-            translation: CGSize(width: 7, height: 1)
-        )
-
-        #expect(decision == .playheadDrag)
-    }
-
-    @Test func playheadHandleSmallVerticalMotionStillWaitsForSliceThreshold() {
-        let decision = TimelineTrackpadGesturePolicy.playheadHandleDragIntent(
-            translation: CGSize(width: 1, height: 7)
-        )
-
-        #expect(decision == .pending)
-    }
-
     @Test func playheadHandleDownwardIntentOwnsSliceReveal() {
         let decision = TimelineTrackpadGesturePolicy.playheadHandleDragIntent(
             translation: CGSize(width: 4, height: 18)
@@ -261,21 +245,6 @@ struct TimelineTrackpadGesturePolicyTests {
         )
 
         #expect(decision == .slice)
-    }
-
-    @Test func directPlayheadHandleIgnoresTrackpadDirectionInversion() {
-        #expect(
-            TimelineTrackpadGesturePolicy.directPlayheadHandleViewportTranslationX(
-                18,
-                invertsTrackpadDirection: false
-            ) == 18
-        )
-        #expect(
-            TimelineTrackpadGesturePolicy.directPlayheadHandleViewportTranslationX(
-                18,
-                invertsTrackpadDirection: true
-            ) == 18
-        )
     }
 
     @Test func playheadDragFrameFilterSuppressesSingleFrameReverseJitter() {

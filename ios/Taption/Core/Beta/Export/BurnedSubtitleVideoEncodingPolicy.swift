@@ -130,7 +130,7 @@ enum BurnedSubtitleVideoEncodingPolicy {
         }
 
         let uniquePresetCandidates = Array(NSOrderedSet(array: presetCandidates)) as? [String] ?? presetCandidates
-        let allowsMultiPass = false
+        let allowsMultiPass = deviceProfile.tierLabel != "safe"
         let progressPollNanoseconds: UInt64
         switch deviceProfile.tierLabel {
         case "high":

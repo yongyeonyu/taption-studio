@@ -15,7 +15,7 @@ nonisolated struct SubtitleAutosaveBackupContext: Codable, Equatable, Sendable {
     }
 }
 
-nonisolated struct SubtitleAutosaveBackupMetadata: Codable, Equatable, Sendable {
+struct SubtitleAutosaveBackupMetadata: Codable, Equatable, Sendable {
     let savedAt: Date
     let trigger: String
     let sourceDisplayName: String
@@ -28,19 +28,19 @@ nonisolated struct SubtitleAutosaveBackupMetadata: Codable, Equatable, Sendable 
     let subtitleMetadata: SubtitleMetadataSidecar?
 }
 
-nonisolated struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
+struct SubtitleAutosaveBackupEnvironment: Codable, Equatable, Sendable {
     let playheadFrame: Int
     let zoomScale: Double
     let editHistory: SubtitleEditHistory?
 }
 
-nonisolated struct SubtitleAutosaveBackupFileSet: Equatable, Sendable {
+struct SubtitleAutosaveBackupFileSet: Equatable, Sendable {
     let srtURL: URL
     let metadataURL: URL
     let envURL: URL
 }
 
-nonisolated struct SubtitleAutosaveBackupSnapshot: Equatable, Sendable {
+struct SubtitleAutosaveBackupSnapshot: Equatable, Sendable {
     let context: SubtitleAutosaveBackupContext
     let metadata: SubtitleAutosaveBackupMetadata
     let srtContent: String
@@ -48,14 +48,14 @@ nonisolated struct SubtitleAutosaveBackupSnapshot: Equatable, Sendable {
     let fileSet: SubtitleAutosaveBackupFileSet
 }
 
-nonisolated struct SubtitleAutosaveBackupStore: Sendable {
+struct SubtitleAutosaveBackupStore: Sendable {
     let baseDirectoryURL: URL
 
     nonisolated init(baseDirectoryURL: URL? = nil) {
         self.baseDirectoryURL = baseDirectoryURL ?? Self.defaultBaseDirectoryURL()
     }
 
-    nonisolated func fileSet(for context: SubtitleAutosaveBackupContext) -> SubtitleAutosaveBackupFileSet {
+    func fileSet(for context: SubtitleAutosaveBackupContext) -> SubtitleAutosaveBackupFileSet {
         let prefix = "\(context.displayStem)-\(context.stableID).autosave"
         return SubtitleAutosaveBackupFileSet(
             srtURL: baseDirectoryURL.appendingPathComponent("\(prefix).srt"),
@@ -64,7 +64,7 @@ nonisolated struct SubtitleAutosaveBackupStore: Sendable {
         )
     }
 
-    nonisolated func writeBackup(
+    func writeBackup(
         for context: SubtitleAutosaveBackupContext,
         metadata: SubtitleAutosaveBackupMetadata,
         srtContent: String,
@@ -85,7 +85,7 @@ nonisolated struct SubtitleAutosaveBackupStore: Sendable {
     }
 
     @discardableResult
-    nonisolated func removeBackup(for context: SubtitleAutosaveBackupContext) throws -> Bool {
+    func removeBackup(for context: SubtitleAutosaveBackupContext) throws -> Bool {
         let fileManager = FileManager.default
         let fileSet = fileSet(for: context)
         var removed = false
@@ -106,7 +106,7 @@ nonisolated struct SubtitleAutosaveBackupStore: Sendable {
         return removed
     }
 
-    nonisolated func latestBackup() throws -> SubtitleAutosaveBackupSnapshot? {
+    func latestBackup() throws -> SubtitleAutosaveBackupSnapshot? {
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: baseDirectoryURL.path) else {
             return nil
@@ -172,7 +172,7 @@ nonisolated struct SubtitleAutosaveBackupStore: Sendable {
         return String(hash, radix: 16)
     }
 
-    private nonisolated func latestSnapshotIfReadable(
+    private func latestSnapshotIfReadable(
         metadataURL: URL,
         decoder: JSONDecoder
     ) throws -> SubtitleAutosaveBackupSnapshot? {
@@ -216,7 +216,7 @@ nonisolated struct SubtitleAutosaveBackupStore: Sendable {
         }
     }
 
-    private nonisolated static func context(forMetadataURL metadataURL: URL) -> SubtitleAutosaveBackupContext? {
+    private static func context(forMetadataURL metadataURL: URL) -> SubtitleAutosaveBackupContext? {
         let autosavePrefix = metadataURL.deletingPathExtension().lastPathComponent
         guard autosavePrefix.hasSuffix(".autosave") else {
             return nil

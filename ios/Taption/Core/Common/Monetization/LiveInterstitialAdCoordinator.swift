@@ -281,60 +281,6 @@ final class LiveInterstitialAdCoordinator: NSObject {
         }
     }
 
-    @discardableResult
-    func cancelActivePresentation(
-        placement: MonetizationAdPlacement,
-        context: String
-    ) async -> Bool {
-        guard let request = activeRequest,
-              activeContinuation != nil else {
-            AutomationLogger.shared.log(
-                "interstitial_cancel_no_active_request",
-                fields: [
-                    "placement": .string(placement.rawValue),
-                    "context": .string(context),
-                    "has_active_request": .bool(activeRequest != nil),
-                    "has_active_continuation": .bool(activeContinuation != nil)
-                ]
-            )
-            return false
-        }
-        guard request.placement == placement else {
-            AutomationLogger.shared.log(
-                "interstitial_cancel_ignored_placement_mismatch",
-                fields: [
-                    "placement": .string(placement.rawValue),
-                    "active_placement": .string(request.placement.rawValue),
-                    "context": .string(context),
-                    "request_id": .string(activePresentationToken?.uuidString ?? "")
-                ]
-            )
-            return false
-        }
-
-        let requestID = activePresentationToken?.uuidString ?? ""
-        AutomationLogger.shared.log(
-            "interstitial_cancel_requested",
-            fields: [
-                "placement": .string(request.placement.rawValue),
-                "context": .string(context),
-                "request_id": .string(requestID),
-                "has_active_interstitial": .bool(activeInterstitial != nil),
-                "has_presented_callback": .bool(hasActivePresentationAppeared)
-            ]
-        )
-        dismissPresentedControllerIfNeeded(
-            reason: context,
-            request: request,
-            requestID: requestID
-        )
-        finishCurrentRequest(
-            status: .failed,
-            message: "Interstitial presentation cancelled by app watchdog."
-        )
-        return true
-    }
-
     private func cancelPresentationTimeoutTask() {
         presentationTimeoutTask?.cancel()
         presentationTimeoutTask = nil
@@ -472,11 +418,6 @@ final class LiveInterstitialAdCoordinator: NSObject {
                     "presented_timeout_retry": .int(presentedTimeoutRetryCount)
                 ]
             )
-            dismissPresentedControllerIfNeeded(
-                reason: "presented_timeout",
-                request: request,
-                requestID: presentationToken.uuidString
-            )
             finishCurrentRequest(
                 status: .failed,
                 message: message
@@ -557,49 +498,10 @@ final class LiveInterstitialAdCoordinator: NSObject {
             "interstitial_show_timeout waiting_for_did_present placement=\(request.placement.rawValue, privacy: .public)"
         )
 
-        let staleInterstitialMessage = "Interstitial presentation timed out before did-present callback; forcing request to clear."
-        dismissPresentedControllerIfNeeded(
-            reason: "present_callback_timeout",
-            request: request,
-            requestID: presentationToken.uuidString
-        )
-        finishCurrentRequest(status: .failed, message: staleInterstitialMessage)
-        return
-
-    }
-
-    private func dismissPresentedControllerIfNeeded(
-        reason: String,
-        request: AdMobAdapterRequest,
-        requestID: String
-    ) {
-        guard let controller = Self.topViewController(),
-              controller.presentingViewController != nil else {
-            AutomationLogger.shared.log(
-                "interstitial_presented_controller_dismiss_skipped",
-                fields: [
-                    "placement": .string(request.placement.rawValue),
-                    "context": .string(request.context),
-                    "reason": .string(reason),
-                    "request_id": .string(requestID),
-                    "has_top_controller": .bool(Self.topViewController() != nil)
-                ]
-            )
+            let staleInterstitialMessage = "Interstitial presentation timed out before did-present callback; forcing request to clear."
+            finishCurrentRequest(status: .failed, message: staleInterstitialMessage)
             return
-        }
 
-        let controllerName = String(describing: type(of: controller))
-        AutomationLogger.shared.log(
-            "interstitial_presented_controller_dismiss_requested",
-            fields: [
-                "placement": .string(request.placement.rawValue),
-                "context": .string(request.context),
-                "reason": .string(reason),
-                "request_id": .string(requestID),
-                "controller": .string(controllerName)
-            ]
-        )
-        controller.dismiss(animated: true)
     }
 
     private static func connectedWindowSceneCount() -> Int {

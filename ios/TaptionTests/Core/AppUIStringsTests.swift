@@ -41,8 +41,6 @@ struct AppUIStringsTests {
             AppUIStrings.projectFinalTrackSaveFailed("permission denied"),
             AppUIStrings.localProjectSavedMessage("Project.aissproj"),
             AppUIStrings.localProjectSaveFailed("permission denied"),
-            AppUIStrings.localProjectDeletedMessage("Project.aissproj"),
-            AppUIStrings.localProjectDeleteFailed("permission denied"),
             AppUIStrings.openRecentProjectAccessibility("sample.aissproj"),
             AppUIStrings.openManagedProjectAccessibility("sample.aissproj"),
             AppUIStrings.recentProjectsTitle,
@@ -50,12 +48,6 @@ struct AppUIStringsTests {
             AppUIStrings.projectBrowserEmptyTitle,
             AppUIStrings.projectBrowserEmptyDetail,
             AppUIStrings.projectBrowserImportTitle,
-            AppUIStrings.projectBrowserDeleteTitle,
-            AppUIStrings.projectBrowserPhotoLibraryVideoInfo,
-            AppUIStrings.projectBrowserSubtitleInfoUnavailable,
-            AppUIStrings.projectBrowserUpdatedAt("2026-06-22 13:40"),
-            AppUIStrings.projectBrowserVideoInfo("sample.mov - 1920x1080 - 30 fps - 0:12"),
-            AppUIStrings.projectBrowserSubtitleInfo(count: 2),
             AppUIStrings.recentProjectUnavailableMessage,
             AppUIStrings.editorLayoutHorizontalResizeHandleTitle,
             AppUIStrings.editorLayoutHorizontalResizeHandleHint,
@@ -282,8 +274,6 @@ struct AppUIStringsTests {
     }
 
     @Test func autosaveRecoveryStringsStayEnglishAndActionable() {
-        #expect(AppUIStrings.projectBrowserDeleteTitle == "Delete")
-        #expect(AppUIStrings.localProjectDeletedMessage("Project.aissproj") == "Project deleted: Project.aissproj")
         #expect(AppUIStrings.subtitleAutosaveRecoveryTitle == "Restore Autosave Backup")
         #expect(AppUIStrings.subtitleAutosaveRecoveryRestoreTitle == "Restore")
         #expect(AppUIStrings.subtitleAutosaveRecoveryLaterTitle == "Later")

@@ -83,32 +83,6 @@ struct TimelineViewportLayoutTests {
         #expect(layout.isPlayheadVisible)
     }
 
-    @Test func renderIsolationKeepsContentLayoutOnSourceFrameWhileMotionUsesFractionalFrame() {
-        let zoomState = TimelineZoomState(scale: 4)
-        let viewportState = TimelineViewportState(contentOffsetX: -180)
-        let contentLayout = TimelineViewportRenderIsolationPolicy.contentLayout(
-            viewportWidth: 1_000,
-            currentFrame: 600,
-            totalFrames: 1_200,
-            zoomState: zoomState,
-            viewportState: viewportState,
-            followsPlaybackCentered: true
-        )
-        let motionLayout = TimelineViewportRenderIsolationPolicy.motionLayout(
-            viewportWidth: 1_000,
-            renderFrame: 600.5,
-            totalFrames: 1_200,
-            zoomState: zoomState,
-            viewportState: viewportState,
-            followsPlaybackCentered: true
-        )
-
-        #expect(contentLayout.contentOffsetX == -1_500)
-        #expect(contentLayout.playheadScreenX == 500)
-        #expect(abs(motionLayout.contentOffsetX + 1_501.666_667) < 0.001)
-        #expect(motionLayout.playheadScreenX == 500)
-    }
-
     @Test func playbackFollowKeepsPlayheadCenteredWhenCenterIsReachable() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,

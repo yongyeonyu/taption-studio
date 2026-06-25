@@ -17,6 +17,40 @@
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
 
+## 2026-06-25 Build 73 Local-iPad Log Follow-Up
+
+- Source of truth for this pass:
+  - direct iPad app-container latest log:
+    `ios/Reports/Automation/20260625-222022-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl`
+  - direct iPad app-container input log:
+    `ios/Reports/Automation/20260625-222022-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-input.jsonl`
+  - installed app: `01.00.17 (73)`
+  - session: `AA457CD2-3C19-48DA-9B99-2279C4C78EA7`
+- Findings:
+  - playback CPU remained saturated: p50 `100.5`, p95 `101.1`.
+  - edit-mode playback boundary crossing showed the keyboard churn chain:
+    `playback_edit_cursor_sync -> text_view_dismantled_unregistered ->
+    keyboardWillHide -> didHide -> focus reacquire`.
+- Fixes applied:
+  - preserve the live timeline `UITextView` owner while playback is active.
+  - move the actual edit target once after playback stops instead of every
+    subtitle boundary.
+  - opaque-composite Canvas subtitle stroke over the panel background.
+  - avoid default per-segment `compositingGroup()` when Canvas owns chrome.
+- Validation:
+  - `git diff --check`: passed.
+  - Focused simulator tests passed:
+    `TimelineRenderPerformanceTuningTests`, `TimelineRenderPacketTests`,
+    `EditorModeTests`, and two focused playback active-subtitle
+    `ContentViewModelTests`.
+  - Generic iOS build passed.
+  - Connected iPad install/launch passed.
+  - Fresh launch-only iPad log was collected:
+    `ios/Reports/Automation/20260625-223003-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl`,
+    session `FABBEA06-CAF8-41B4-B1C9-08F41575E208`.
+  - Playback behavior proof for this new patch still requires owner retest on
+    the installed iPad.
+
 ## 2026-06-25 Build 73 Sharpness/VAD/Cache TestFlight Closeout
 
 - App version remains `01.00.17`; Xcode `CURRENT_PROJECT_VERSION`,
@@ -3308,6 +3342,182 @@
   against the cooled pre-cache run `2026-06-25T100418Z...` (`cpu_p95 69.7 ->
   64.6`, RSS `518963200 -> 501350400`, subtitle surface command buffer max
   `1761 -> 1727`).
+
+## 2026-06-25 Build 73 Real-iPad Aggressive Sharpness And CPU Follow-Up
+
+- Direct local iPad app-container log was collected from
+  `ios/Reports/Automation/20260625-212146-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl`
+  with matching input log
+  `ios/Reports/Automation/20260625-212146-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-input.jsonl`.
+- The installed app was `01.00.17 (73)`, session
+  `2D0246A6-94CE-4166-94D2-17C9949E216E`, launched at
+  `2026-06-25T12:15:46Z`; latest Mac iCloud package was stale build 72 and was
+  not used as the active proof.
+- Real-iPad playback metric still showed high CPU: p50 `87.7`, p95 `93.2`.
+  `timeline_metal_frame_trace` count was `0`, so trace logging was not the
+  active CPU cause.
+- Interaction logs showed drag churn: `subtitle_boundary_drag_preview_updated=256`
+  and `input_subtitle_boundary_handle=392`.
+- Applied aggressive fix batch:
+  - segment Canvas border stroke replaced with pixel-locked filled edge rects
+  - dashed adjusted borders now use deterministic filled dash rects
+  - subtitle-track playhead tail x-position now centers on a physical pixel
+  - rightward whole-segment move covered-row guide now requires interior travel
+    hysteresis before switching to the covered row end
+  - default Metal playback render cap remains `120`; the attempted `60` cap was
+    rejected because owner-visible screen stutter was too severe
+  - playback performance context reports the effective capped display FPS
+- User-visible correction: 120Hz is now preserved as a hard default UX contract;
+  the next CPU fixes must reduce playback/video/sync cost without lowering
+  cadence.
+- Focused validation passed:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/SubtitleFrameTrackGestureManagerTests -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -quiet`.
+- `git diff --check` passed.
+- Generic iOS build passed:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+
+### 120Hz GPU-Path Playback Sync Follow-Up
+
+- Static code path review confirmed `LightweightVideoPlayerView` uses
+  `AVPlayerLayer`, so the video presentation path is already hardware/GPU
+  backed by AVFoundation.
+- Applied CPU-side playback sync reduction while preserving 120Hz:
+  - removed redundant `Task { @MainActor ... }` hop from the AVPlayer time
+    observer callback
+  - added a duplicate playing-frame active-subtitle sync fast-return before
+    `timelineDerivedState()` cache derivation
+- Focused validation passed:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/LightweightVideoPlayerViewTests -only-testing:TaptionTests/VideoPlaybackUXControllerTests -only-testing:TaptionTests/PlaybackPerformanceMonitorTests -only-testing:TaptionTests/ContentViewModelTests/playbackActiveSubtitleSyncUsesCachedSignatureForDuplicateFrame -only-testing:TaptionTests/ContentViewModelTests/playbackActiveSubtitleSyncRechecksSameFrameAfterExternalSelectionChange -only-testing:TaptionTests/ContentViewModelTests/playbackSyncSkipsTimeOnlyTickWithoutPublishingViewModel -quiet`.
+- Generic iOS build passed after the sync patch.
+- Connected iPad install/launch passed, and fresh app-container log was collected:
+  `ios/Reports/Automation/20260625-214309-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl`.
+  This log has fresh launch proof but no playback sample yet; owner playback
+  workload proof remains pending.
+
+### 120Hz GPU Compositor Safe-Offload Follow-Up
+
+- Applied safe GPU/compositor ownership cleanup:
+  - removed repeated decoder-registration call from
+    `LightweightVideoPlayerView.updateUIView`
+  - pinned `AVPlayerLayer` as opaque, async drawing, non-rasterized, fixed scale,
+    and no edge antialiasing
+- Reviewed and rejected `Canvas(rendersAsynchronously: true)` for
+  `SubtitleSegmentTrackCanvasLayer` default path because Jammini flagged stale
+  offscreen buffer / thin-line blur risk against the 01.00.15 chrome contract.
+- Focused validation passed:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/LightweightVideoPlayerViewTests -only-testing:TaptionTests/VideoPlaybackUXControllerTests -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -quiet`.
+- `git diff --check` passed.
+- Generic iOS build passed:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+- Connected iPad install/launch passed after the safe-offload patch:
+  `Scripts/install_connected_device.sh` installed and launched on
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
+- Fresh app-container log was collected:
+  `ios/Reports/Automation/20260625-215141-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl`.
+  The log confirms app `01.00.17 (73)`, session
+  `D146F47E-A9D1-4ABA-A7F5-CE4AD2814EC9`, backend `metal`, and
+  `playback_sample_count=0`; owner playback proof remains pending.
+
+### Subtitle Tail/Segment Border Blur Follow-Up
+
+- Owner reported rest-frame blur at frames `68`, `90`, `125`, `147`, `169`,
+  `204`, and `283`, specifically where the subtitle-track playhead tail touched
+  the segment top border. Owner also reported a touch-held VAD-boundary state
+  where the tail could appear gray and then turn green after release.
+- Applied fix:
+  - `SegmentTimelineBlockView` no longer owns subtitle body playhead tail chrome
+  - `SubtitleSegmentTrackCanvasLayer` now owns the subtitle body tail when the
+    2D subtitle renderer owns segment fill/border chrome
+  - the tail rect is 1 physical pixel wide, pixel-centered, and excludes the
+    top/bottom border pixels
+  - the subtitle body tail uses normal playhead green regardless of snap/moving
+    state
+  - `TimelineMetalSurfaceView` still filters packet tail when the 2D subtitle
+    renderer owns the body tail, preventing duplicate Metal + Canvas tails
+- Focused validation passed:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -only-testing:TaptionTests/TimelineRenderPacketTests -quiet`.
+- `git diff --check` passed.
+- Generic iOS build passed:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+- Connected iPad install/launch passed, and fresh app-container log was
+  collected:
+  `ios/Reports/Automation/20260625-220017-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl`.
+  This confirms session `13CA31F6-6BD2-4B70-BA2C-EB8DB716DDA1`, app
+  `01.00.17 (73)`, and backend `metal`; owner visual proof on the listed frames
+  is pending.
+
+### Subtitle Tail Jitter / Boundary Hitch / Edit Cursor Follow Follow-Up
+
+- Owner reported tail jitter still remained, subtitle segment boundary crossing
+  visibly hitched, and edit-mode playback needed to move the editing cursor with
+  the changing subtitle segment. Sync/time/frame logic was not changed.
+- Applied render-only fixes:
+  - subtitle-track playhead line now receives `displayScale` from
+    `SubtitleFrameTrackView` and uses 1 physical pixel width only for that path
+  - Metal playhead line/tail use edge-aligned filled-rect vertices
+  - SwiftUI segment body blocks no longer receive chrome-only active/selected/
+    overlap/drag-adjusted flags when the 2D Canvas owns subtitle chrome
+- Applied edit-mode playback cursor fix:
+  - playback selection changes now move the timeline editing target to the new
+    active subtitle with `.keyboardRetained`
+  - text focus acquisition remains suppressed while playing and is restored by
+    the existing playback-stop path
+- Focused validation passed:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/TimelineRenderPacketTests -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -only-testing:TaptionTests/EditorModeTests -only-testing:TaptionTests/ContentViewModelTests/playbackActiveSubtitleSyncUsesCachedSignatureForDuplicateFrame -only-testing:TaptionTests/ContentViewModelTests/playbackActiveSubtitleWinsOverSelectedRowWhilePlaying -quiet`.
+- `git diff --check` passed.
+- Generic iOS build passed:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+- Connected iPad install/launch passed, and fresh app-container log was
+  collected:
+  `ios/Reports/Automation/20260625-221439-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl`.
+  This confirms session `AA457CD2-3C19-48DA-9B99-2279C4C78EA7`, app
+  `01.00.17 (73)`, and backend `metal`; owner visual proof remains pending.
+
+### Shared 120Hz Timeline Render Clock Follow-Up
+
+- Owner requested the next optimization after real-iPad playback still felt
+  slow. The latest useful local iPad playback log before this patch was build
+  `01.00.17 (73)` and showed CPU p95 around 100% during playback.
+- Applied CPU-side timeline optimization without lowering the 120Hz contract:
+  - `EditorCanvasView` now owns one shared `TimelinePlaybackRenderClock`
+  - `SubtitleFrameTrackView` drives/configures/stops that clock
+  - `WaveformPanelView` observes the same clock and no longer owns a separate
+    120Hz display link
+  - sync/time/frame calculations were not changed
+- Focused validation passed:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/TimelineViewportLayoutTests -only-testing:TaptionTests/TimelineRenderPerformanceTuningTests -quiet`.
+- `git diff --check` passed.
+- Generic iOS build passed:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+- Connected iPad install/launch passed, and fresh app-container log was
+  collected:
+  `ios/Reports/Automation/20260625-224255-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E-latest.jsonl`.
+  This confirms session `8EEA1CCB-31DE-4264-92E4-9E8AF88A0B07`, app
+  `01.00.17 (73)`, backend `metal`, and `playback_sample_count=0`; fresh owner
+  playback CPU proof remains pending.
+
+### Pixel-Snapped Timeline Motion Follow-Up
+
+- Owner requested the next optimization after the shared 120Hz render clock
+  patch. The target was the remaining blur/jitter pattern where subtitle-track
+  hard lines and playhead tail can still land between physical pixels.
+- Applied render-only visual motion fix:
+  - added `TimelineViewportPixelAlignmentPolicy`
+  - `TimelineViewportRenderLayer` now aligns visual content offset to
+    `displayScale`
+  - the viewport playhead x is derived from the aligned content offset and
+    aligned to the same pixel grid
+  - waveform/ruler pinned counter-offsets use the same pixel alignment policy
+  - sync/time/frame calculations were not changed
+- Focused validation passed:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/TimelineViewportLayoutTests -only-testing:TaptionTests/TimelineRenderPacketTests -quiet`.
+- `git diff --check` passed.
+- Generic iOS build passed:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+- Connected iPad build/install passed, but app launch was blocked because the
+  physical iPad was locked:
+  `FBSOpenApplicationServiceErrorDomain ... reason: Locked`.
+  Therefore this batch has install proof, not fresh launch/playback proof.
 
 ## Historical Pointers
 

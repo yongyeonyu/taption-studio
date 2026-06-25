@@ -24,7 +24,6 @@ extension ContentViewModel {
                 totalFrames: editableTimelineTotalFrames
             )
         }
-        lastSubtitleDragModelPreviewSignature = nil
         timelineDragSession = .boundary(SubtitleBoundaryDragSession(
             segmentID: segmentID,
             edge: edge,
@@ -59,7 +58,6 @@ extension ContentViewModel {
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames
         )
-        lastSubtitleDragModelPreviewSignature = nil
         timelineDragSession = .segmentMove(SubtitleSegmentMoveSession(
             segmentID: segmentID,
             originalSubtitles: subtitles,
@@ -84,33 +82,11 @@ extension ContentViewModel {
 
     func updateSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int) {
         let source = subtitleSegmentMoveSource(segmentID: segmentID)
-        let signature = SubtitleDragModelPreviewSignature(
-            kind: .segmentMove,
-            primaryID: segmentID,
-            selectedIDs: [],
-            edge: nil,
-            behavior: nil,
-            targetFrame: targetStartFrame
-        )
-        guard shouldApplySubtitleDragModelPreview(signature) else { return }
         let rows = movedSubtitleRows(
             from: source,
             segmentID: segmentID,
             targetStartFrame: targetStartFrame
         )
-        if usesRenderOnlySubtitleDragModelPreview {
-            applySubtitleDragRenderOnlyPreview(
-                rows,
-                event: "subtitle_segment_move_render_preview_applied",
-                primaryID: segmentID,
-                selectedIDs: [],
-                edge: nil,
-                behavior: nil,
-                targetFrame: targetStartFrame,
-                sourceCount: source.count
-            )
-            return
-        }
         guard rows != subtitles else { return }
         subtitles = rows
         selectedSubtitleID = segmentID
@@ -139,8 +115,6 @@ extension ContentViewModel {
             targetStartFrame: targetStartFrame
         )
         timelineDragSession = nil
-        lastSubtitleDragModelPreviewSignature = nil
-        clearSubtitleDragRenderOnlyPreview()
         selectedSubtitleID = segmentID
         guard rows != before else {
             subtitles = before
@@ -181,7 +155,6 @@ extension ContentViewModel {
             fps: videoState.normalizedFPS,
             totalFrames: editableTimelineTotalFrames
         )
-        lastSubtitleDragModelPreviewSignature = nil
         timelineDragSession = .selectionMove(SubtitleSelectionMoveSession(
             selection: selection,
             originalSubtitles: subtitles,
@@ -205,33 +178,11 @@ extension ContentViewModel {
 
     func updateSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int) {
         let source = subtitleSelectionMoveSource(selection)
-        let signature = SubtitleDragModelPreviewSignature(
-            kind: .selectionMove,
-            primaryID: selection.anchorSegmentID,
-            selectedIDs: selection.selectedSegmentIDs,
-            edge: nil,
-            behavior: nil,
-            targetFrame: targetStartFrame
-        )
-        guard shouldApplySubtitleDragModelPreview(signature) else { return }
         let rows = movedSubtitleSelectionRows(
             from: source,
             selection: selection,
             targetStartFrame: targetStartFrame
         )
-        if usesRenderOnlySubtitleDragModelPreview {
-            applySubtitleDragRenderOnlyPreview(
-                rows,
-                event: "subtitle_selection_move_render_preview_applied",
-                primaryID: selection.anchorSegmentID,
-                selectedIDs: selection.selectedSegmentIDs,
-                edge: nil,
-                behavior: nil,
-                targetFrame: targetStartFrame,
-                sourceCount: source.count
-            )
-            return
-        }
         guard rows != subtitles else { return }
         subtitles = rows
         selectedSubtitleID = selection.anchorSegmentID
@@ -257,8 +208,6 @@ extension ContentViewModel {
             targetStartFrame: targetStartFrame
         )
         timelineDragSession = nil
-        lastSubtitleDragModelPreviewSignature = nil
-        clearSubtitleDragRenderOnlyPreview()
         selectedSubtitleID = selection.anchorSegmentID
         guard rows != before else {
             subtitles = before
@@ -293,15 +242,6 @@ extension ContentViewModel {
         targetFrame: Int
     ) {
         let source = subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: behavior)
-        let signature = SubtitleDragModelPreviewSignature(
-            kind: .boundary,
-            primaryID: segmentID,
-            selectedIDs: [],
-            edge: edge,
-            behavior: behavior,
-            targetFrame: targetFrame
-        )
-        guard shouldApplySubtitleDragModelPreview(signature) else { return }
         let adjustedTargetFrame = singleGapCloseAdjustedTargetFrame(
             from: source,
             segmentID: segmentID,
@@ -316,19 +256,6 @@ extension ContentViewModel {
             behavior: behavior,
             targetFrame: adjustedTargetFrame
         )
-        if usesRenderOnlySubtitleDragModelPreview {
-            applySubtitleDragRenderOnlyPreview(
-                rows,
-                event: "subtitle_boundary_drag_render_preview_applied",
-                primaryID: segmentID,
-                selectedIDs: [],
-                edge: edge,
-                behavior: behavior,
-                targetFrame: adjustedTargetFrame,
-                sourceCount: source.count
-            )
-            return
-        }
         guard rows != subtitles else { return }
         subtitles = rows
         selectedSubtitleID = segmentID
@@ -356,8 +283,6 @@ extension ContentViewModel {
             targetFrame: adjustedTargetFrame
         )
         timelineDragSession = nil
-        lastSubtitleDragModelPreviewSignature = nil
-        clearSubtitleDragRenderOnlyPreview()
         selectedSubtitleID = segmentID
         guard rows != before else {
             subtitles = before
@@ -387,8 +312,6 @@ extension ContentViewModel {
 
     func cancelSubtitleBoundaryDrag() {
         timelineDragSession = nil
-        lastSubtitleDragModelPreviewSignature = nil
-        clearSubtitleDragRenderOnlyPreview()
         logAutomation("subtitle_boundary_drag_cancelled", fields: ["status": .string("ok")])
     }
 
@@ -500,56 +423,6 @@ extension ContentViewModel {
 
     func subtitleBoundaryDragSource(segmentID: UUID, edge: SubtitleBoundaryEdge) -> [SubtitleSegment] {
         subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: .pairedBoundary)
-    }
-
-    func shouldApplySubtitleDragModelPreview(_ signature: SubtitleDragModelPreviewSignature) -> Bool {
-        guard signature != lastSubtitleDragModelPreviewSignature else { return false }
-        lastSubtitleDragModelPreviewSignature = signature
-        return true
-    }
-
-    var usesRenderOnlySubtitleDragModelPreview: Bool {
-        subtitleDragRenderOnlyPreviewOverride
-            ?? TimelineRenderPerformanceTuning.usesRenderOnlySubtitleDragPreview
-    }
-
-    func applySubtitleDragRenderOnlyPreview(
-        _ rows: [SubtitleSegment],
-        event: String,
-        primaryID: UUID,
-        selectedIDs: [UUID],
-        edge: SubtitleBoundaryEdge?,
-        behavior: SubtitleBoundaryDragBehavior?,
-        targetFrame: Int,
-        sourceCount: Int
-    ) {
-        if rows != subtitleDragPreviewSubtitles {
-            subtitleDragPreviewSubtitles = rows
-            invalidateTimelineCache()
-            subtitleDragPreviewRevision &+= 1
-        }
-        selectedSubtitleID = primaryID
-        logAutomation(
-            event,
-            fields: [
-                "primary_segment_id": .string(primaryID.uuidString),
-                "selected_segment_ids": .string(AutomationLogger.idList(selectedIDs)),
-                "edge": .string(edge?.rawValue ?? ""),
-                "behavior": .string(behavior?.rawValue ?? ""),
-                "target_frame": .int(targetFrame),
-                "source_count": .int(sourceCount),
-                "preview_count": .int(rows.count),
-                "reason": .string("render_only_preview"),
-                "status": .string("ok")
-            ]
-        )
-    }
-
-    func clearSubtitleDragRenderOnlyPreview() {
-        guard subtitleDragPreviewSubtitles != nil else { return }
-        subtitleDragPreviewSubtitles = nil
-        invalidateTimelineCache()
-        subtitleDragPreviewRevision &+= 1
     }
 
     func subtitleBoundaryDragSource(

@@ -46,8 +46,6 @@ nonisolated struct AdMobAdapterRequest: Equatable, Codable, Sendable {
 }
 
 nonisolated struct AdMobAdapterResult: Equatable, Codable, Sendable {
-    nonisolated static let duplicateFullScreenAdMessage = "Full-screen ad presentation is already active."
-
     let status: AdMobAdapterResultStatus
     let provider: AdMobAdapterProvider
     let placement: MonetizationAdPlacement
@@ -149,20 +147,6 @@ struct ExportAdGatePresentation: Equatable, Sendable {
 protocol AdMobAdServing: Sendable {
     nonisolated func prepareAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult
     nonisolated func showAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult
-    nonisolated func cancelActiveAdPresentation(
-        placement: MonetizationAdPlacement,
-        context: String
-    ) async
-}
-
-extension AdMobAdServing {
-    nonisolated func cancelActiveAdPresentation(
-        placement: MonetizationAdPlacement,
-        context: String
-    ) async {
-        _ = placement
-        _ = context
-    }
 }
 
 enum AdMobAdUnitCatalog {
@@ -227,7 +211,7 @@ enum AdMobAdUnitCatalog {
         switch decision.placement {
         case .homeBanner:
             adUnit = homeBannerUnit()
-        case .appLaunchInterstitial, .srtExport, .autosaveRecovery, .sessionExit:
+        case .appLaunchInterstitial, .srtExport, .sessionExit:
             adUnit = interstitialUnit(for: decision.placement)
         case .helpBanner:
             adUnit = placeholderUnit(for: decision.placement)
@@ -246,7 +230,6 @@ enum AdMobAdUnitCatalog {
 struct DefaultAdMobAdapter: AdMobAdServing {
     private let placeholder = PlaceholderAdMobAdapter()
     private let rewarded = LiveRewardedAdCoordinator.shared
-    private let fullScreenGate = FullScreenAdPresentationGate.shared
 
     nonisolated init() {}
 
@@ -277,99 +260,16 @@ struct DefaultAdMobAdapter: AdMobAdServing {
         if !isRunningUITests,
            request.adUnit?.provider == .admob,
            request.format == .rewardedThirtySeconds {
-            guard let token = await fullScreenGate.begin(request) else {
-                return Self.duplicateFullScreenResult(for: request)
-            }
-            let result = await rewarded.show(request)
-            await fullScreenGate.end(token, startsCoolOff: result.status == .completed)
-            return result
+            return await rewarded.show(request)
         }
 
         if !isRunningUITests,
            request.adUnit?.provider == .admob,
            request.format == .shortInterstitial {
-            guard let token = await fullScreenGate.begin(request) else {
-                return Self.duplicateFullScreenResult(for: request)
-            }
-            let result = await LiveInterstitialAdCoordinator.shared.show(request)
-            await fullScreenGate.end(token, startsCoolOff: result.status == .completed)
-            return result
+            return await LiveInterstitialAdCoordinator.shared.show(request)
         }
         #endif
         return await placeholder.showAd(request)
-    }
-
-    nonisolated func cancelActiveAdPresentation(
-        placement: MonetizationAdPlacement,
-        context: String
-    ) async {
-        #if canImport(GoogleMobileAds)
-        await LiveInterstitialAdCoordinator.shared.cancelActivePresentation(
-            placement: placement,
-            context: context
-        )
-        #else
-        _ = placement
-        _ = context
-        #endif
-    }
-
-    private nonisolated static func duplicateFullScreenResult(for request: AdMobAdapterRequest) -> AdMobAdapterResult {
-        AdMobAdapterResult(
-            status: .failed,
-            provider: request.adUnit?.provider ?? .placeholder,
-            placement: request.placement,
-            format: request.format,
-            adUnitID: request.adUnit?.adUnitID ?? "",
-            requiredWatchSeconds: request.requiredWatchSeconds,
-            message: AdMobAdapterResult.duplicateFullScreenAdMessage
-        )
-    }
-}
-
-actor FullScreenAdPresentationGate {
-    nonisolated static let shared = FullScreenAdPresentationGate()
-    nonisolated static let defaultReleaseCoolOffSeconds: TimeInterval = 0.5
-
-    struct Token: Equatable, Sendable {
-        let id: UUID
-        let placement: MonetizationAdPlacement
-        let context: String
-    }
-
-    private var activeToken: Token?
-    private var coolOffUntil: Date?
-    private let releaseCoolOffSeconds: TimeInterval
-
-    init(releaseCoolOffSeconds: TimeInterval = FullScreenAdPresentationGate.defaultReleaseCoolOffSeconds) {
-        self.releaseCoolOffSeconds = max(0, releaseCoolOffSeconds)
-    }
-
-    func begin(_ request: AdMobAdapterRequest) -> Token? {
-        let currentDate = Date()
-        if let coolOffUntil {
-            guard currentDate >= coolOffUntil else { return nil }
-            self.coolOffUntil = nil
-        }
-
-        guard activeToken == nil else { return nil }
-        let token = Token(
-            id: UUID(),
-            placement: request.placement,
-            context: request.context
-        )
-        activeToken = token
-        return token
-    }
-
-    func end(_ token: Token, startsCoolOff: Bool = true) {
-        guard activeToken == token else { return }
-        activeToken = nil
-        guard startsCoolOff, releaseCoolOffSeconds > 0 else {
-            coolOffUntil = nil
-            return
-        }
-        coolOffUntil = Date().addingTimeInterval(releaseCoolOffSeconds)
     }
 }
 

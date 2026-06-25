@@ -79,6 +79,7 @@ enum TimelineTrackpadPanDirection {
 }
 
 struct TimelineTrackpadTouchSurface: UIViewRepresentable {
+    @Binding var touchPoints: [TimelineTrackpadTouchPoint]
     let accessibilityLabel: String
     let accessibilityValue: String
     let editorInterfaceSettings: EditorInterfaceSettings
@@ -115,7 +116,9 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     }
 
     private func updateCallbacks(on view: TimelineTrackpadUIView) {
-        view.editorInterfaceSettings = editorInterfaceSettings
+        view.onTouchPointsChanged = { points in
+            touchPoints = points
+        }
         view.preservesKeyboardOnTouch = preservesKeyboardOnTouch
         view.onKeyboardPreservingTouchBegan = onKeyboardPreservingTouchBegan
         view.onKeyboardPreservingTouchEnded = onKeyboardPreservingTouchEnded
@@ -164,6 +167,7 @@ final class TimelineTrackpadUIView: UIView {
         case pinch
     }
 
+    var onTouchPointsChanged: ([TimelineTrackpadTouchPoint]) -> Void = { _ in }
     var preservesKeyboardOnTouch = false
     var onKeyboardPreservingTouchBegan: () -> Void = {}
     var onKeyboardPreservingTouchEnded: () -> Void = {}
@@ -182,11 +186,6 @@ final class TimelineTrackpadUIView: UIView {
     var onPlayheadDragChanged: (CGPoint) -> Void = { _ in }
     var onPlayheadDragEnded: (CGPoint) -> Void = { _ in }
     var onPlayheadMovementModeChanged: (Bool) -> Void = { _ in }
-    var editorInterfaceSettings: EditorInterfaceSettings = EditorInterfaceSettings() {
-        didSet {
-            updateTouchPointLayerStyle()
-        }
-    }
 
     private var activeTouches: [UITouch: CGPoint] = [:]
     private var startTouchPoints: [UITouch: CGPoint] = [:]
@@ -209,7 +208,8 @@ final class TimelineTrackpadUIView: UIView {
     private var suppressedTouchSequence: SuppressedTouchSequence = .none
     private var isKeyboardPreservingTouchActive = false
     private var lastPublishedTouchPoints: [TimelineTrackpadTouchPoint] = []
-    private var touchPointLayers: [Int: CAShapeLayer] = [:]
+    private var pendingTouchPoints: [TimelineTrackpadTouchPoint] = []
+    private var hasPendingTouchPointPublish = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -225,23 +225,11 @@ final class TimelineTrackpadUIView: UIView {
         singleFingerPlayheadHoldWorkItem?.cancel()
     }
 
-    override func willMove(toWindow newWindow: UIWindow?) {
-        if newWindow == nil {
-            cancelActiveInteractionForViewRemoval()
-        }
-        super.willMove(toWindow: newWindow)
-    }
-
     private func configureView() {
         backgroundColor = .clear
         isOpaque = false
         isExclusiveTouch = false
         isMultipleTouchEnabled = true
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        updateTouchPointLayers(points: lastPublishedTouchPoints)
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -659,51 +647,6 @@ final class TimelineTrackpadUIView: UIView {
         }
     }
 
-    private func cancelActiveInteractionForViewRemoval() {
-        let shouldResetSliceOffset = mode == .twoFingerPending || mode == .twoFingerSlice
-        let hasTouchState = !activeTouches.isEmpty
-            || !startTouchPoints.isEmpty
-            || mode != .none
-            || suppressedTouchSequence != .none
-            || isKeyboardPreservingTouchActive
-            || isPlayheadMovementModeActive
-            || !lastPublishedTouchPoints.isEmpty
-            || !touchPointLayers.isEmpty
-        guard hasTouchState else { return }
-
-        cancelSingleFingerPlayheadHoldLock()
-        activeTouches.removeAll()
-        startTouchPoints.removeAll()
-        mode = .none
-        lastPanTranslationX = 0
-        lastPanLocation = .zero
-        panTranslationCarryoverX = 0
-        pinchStartDistance = 1
-        lastPinchMagnification = 1
-        twoFingerStartCentroid = .zero
-        twoFingerLatestCentroid = .zero
-        lastPlayheadDragLocation = .zero
-        didEmitPlayheadDragChange = false
-        suppressedTouchSequence = .none
-        if shouldResetSliceOffset {
-            resetTwoFingerSliceVisualOffset()
-        }
-        setPlayheadMovementModeActive(false)
-        endKeyboardPreservingTouchIfNeeded()
-        clearTouchPointLayersForViewRemoval()
-    }
-
-    private func clearTouchPointLayersForViewRemoval() {
-        lastPublishedTouchPoints = []
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for touchLayer in touchPointLayers.values {
-            touchLayer.removeFromSuperlayer()
-        }
-        touchPointLayers.removeAll()
-        CATransaction.commit()
-    }
-
     private func emitTwoFingerSliceVisualOffset() {
         onTwoFingerSliceVisualOffsetChanged(
             TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
@@ -796,61 +739,31 @@ final class TimelineTrackpadUIView: UIView {
         return start.distance(to: current)
     }
 
-    private func refreshTouchPoints(immediate _: Bool = false) {
+    private func refreshTouchPoints(immediate: Bool = false) {
         let points = activeTouches.map { touch, point in
             TimelineTrackpadTouchPoint(id: ObjectIdentifier(touch).hashValue, position: point)
         }
         .sorted { $0.id < $1.id }
         guard points != lastPublishedTouchPoints else { return }
-        lastPublishedTouchPoints = points
-        updateTouchPointLayers(points: points)
-    }
-
-    private func updateTouchPointLayers(points: [TimelineTrackpadTouchPoint]) {
-        let activeIDs = Set(points.map(\.id))
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let staleIDs = touchPointLayers.keys.filter { !activeIDs.contains($0) }
-        for id in staleIDs {
-            guard let layer = touchPointLayers[id] else { continue }
-            layer.removeFromSuperlayer()
-            touchPointLayers[id] = nil
+        pendingTouchPoints = points
+        if immediate {
+            hasPendingTouchPointPublish = false
+            publishPendingTouchPoints()
+            return
         }
-
-        for point in points {
-            let touchLayer = touchPointLayers[point.id] ?? makeTouchPointLayer()
-            if touchLayer.superlayer == nil {
-                layer.addSublayer(touchLayer)
-            }
-            touchPointLayers[point.id] = touchLayer
-            touchLayer.frame = CGRect(
-                x: point.position.x - 15,
-                y: point.position.y - 15,
-                width: 30,
-                height: 30
-            )
-        }
-        CATransaction.commit()
-    }
-
-    private func makeTouchPointLayer() -> CAShapeLayer {
-        let touchLayer = CAShapeLayer()
-        touchLayer.path = UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 30, height: 30)).cgPath
-        touchLayer.lineWidth = 1
-        updateTouchPointLayerStyle(touchLayer)
-        return touchLayer
-    }
-
-    private func updateTouchPointLayerStyle() {
-        for layer in touchPointLayers.values {
-            updateTouchPointLayerStyle(layer)
+        guard !hasPendingTouchPointPublish else { return }
+        hasPendingTouchPointPublish = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.hasPendingTouchPointPublish = false
+            self.publishPendingTouchPoints()
         }
     }
 
-    private func updateTouchPointLayerStyle(_ touchLayer: CAShapeLayer) {
-        touchLayer.fillColor = UIColor(editorInterfaceSettings.palette.accentTrackpadTouchFill).cgColor
-        touchLayer.strokeColor = UIColor(editorInterfaceSettings.palette.accentTrackpadTouchStroke).cgColor
+    private func publishPendingTouchPoints() {
+        guard pendingTouchPoints != lastPublishedTouchPoints else { return }
+        lastPublishedTouchPoints = pendingTouchPoints
+        onTouchPointsChanged(pendingTouchPoints)
     }
 
     private func logTouchInput(phase: String, changedTouchCount: Int, flush: Bool = false) {

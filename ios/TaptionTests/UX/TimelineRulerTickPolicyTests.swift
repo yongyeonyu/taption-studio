@@ -1,4 +1,3 @@
-import CoreGraphics
 import Testing
 @testable import Taption
 
@@ -209,27 +208,5 @@ struct TimelineRulerTickPolicyTests {
         )
 
         #expect(labels == Set([0, 3]))
-    }
-
-    @MainActor
-    @Test func rulerPrimitiveFactoryBuildsFrameAndSecondTickRects() throws {
-        let primitives = TimelineRulerPrimitiveFactory.tickPrimitives(
-            frameTickPixelPositions: [0, 8, .nan],
-            secondTickPixelPositions: [0, 32, .infinity],
-            palette: EditorChromePalette(isWhiteModeEnabled: false)
-        )
-
-        #expect(primitives.count == 4)
-        let frameTicks = primitives.filter { $0.role == .rulerFrameTick }
-        #expect(frameTicks.map(\.rect) == [
-            CGRect(x: -0.5, y: 33, width: 1, height: 10),
-            CGRect(x: 7.5, y: 33, width: 1, height: 10)
-        ])
-
-        let secondTicks = primitives.filter { $0.role == .rulerSecondTick }
-        #expect(secondTicks.map(\.rect) == [
-            CGRect(x: -0.5, y: 18.5, width: 1, height: 25),
-            CGRect(x: 31.5, y: 18.5, width: 1, height: 25)
-        ])
     }
 }

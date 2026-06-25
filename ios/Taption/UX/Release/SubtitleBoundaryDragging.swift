@@ -41,21 +41,6 @@ enum TimelineDragSession: Equatable, Sendable {
     }
 }
 
-enum SubtitleDragModelPreviewKind: String, Equatable, Sendable {
-    case boundary
-    case segmentMove
-    case selectionMove
-}
-
-struct SubtitleDragModelPreviewSignature: Equatable, Sendable {
-    let kind: SubtitleDragModelPreviewKind
-    let primaryID: UUID
-    let selectedIDs: [UUID]
-    let edge: SubtitleBoundaryEdge?
-    let behavior: SubtitleBoundaryDragBehavior?
-    let targetFrame: Int
-}
-
 struct SubtitleBoundaryDragContext: Equatable, Sendable {
     let rows: [SubtitleSegment]
     let ranges: [UUID: SubtitleBoundaryFrameRange]
@@ -164,24 +149,6 @@ enum SubtitleBoundaryAdjustment {
             }
         }
         return keys
-    }
-
-    static func stableAttachedBoundaryHandleKeys(
-        from subtitles: [SubtitleSegment],
-        fps: Double,
-        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
-    ) -> Set<SubtitleBoundaryHandleKey> {
-        let baseKeys = attachedBoundaryHandleKeys(from: subtitles, fps: fps)
-        guard let previewFrameRanges else {
-            return baseKeys
-        }
-        return baseKeys.union(
-            attachedBoundaryHandleKeys(
-                from: subtitles,
-                fps: fps,
-                frameRanges: previewFrameRanges
-            )
-        )
     }
 
     static func canEnterWholeSegmentMove(

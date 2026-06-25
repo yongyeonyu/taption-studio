@@ -32,6 +32,7 @@ struct TimelineTrackpadView: View {
     let onKeyboardNavigationTouchEnded: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
+    @State private var touchPoints: [TimelineTrackpadTouchPoint] = []
     @State private var isPlayheadMovementModeActive = false
     @State private var lastNotifiedFocusFrame: Int?
     @State private var panGlobalCanvasAnchor: (frame: Int, x: CGFloat)?
@@ -56,6 +57,7 @@ struct TimelineTrackpadView: View {
                     .fill(editorInterfaceSettings.palette.touchWidgetBase)
                 TimelineTrackpadDotPatternView(touchPointEdgeInset: touchPointEdgeInset)
                 TimelineTrackpadTouchSurface(
+                    touchPoints: $touchPoints,
                     accessibilityLabel: AppUIStrings.timelineTrackpadTitle,
                     accessibilityValue: interactionState.trackpadAccessibilityValue(
                         baseHint: trackpadAccessibilityHint
@@ -139,6 +141,7 @@ struct TimelineTrackpadView: View {
                     }
                 )
                 .allowsHitTesting(interactionState.allowsTrackpadGestures)
+                touchPointLayer
             }
             .overlay {
                 if showsBorder {
@@ -149,11 +152,15 @@ struct TimelineTrackpadView: View {
         }
         .onChange(of: interactionState) { _, nextState in
             if !nextState.allowsTrackpadGestures {
-                resetTransientInteractionState()
+                touchPoints = []
+                isPlayheadMovementModeActive = false
+                lastNotifiedFocusFrame = nil
+                panGlobalCanvasAnchor = nil
+                playheadDetailDragAnchor = nil
+                playheadDragFrameJitterFilter.reset()
+                onTwoFingerSliceVisualOffsetChanged(0)
+                onPlayheadMovementModeChanged(false)
             }
-        }
-        .onDisappear {
-            resetTransientInteractionState()
         }
     }
 
@@ -167,15 +174,18 @@ struct TimelineTrackpadView: View {
         forcePlayheadMovementMode || isPlayheadMovementModeActive
     }
 
-    private func resetTransientInteractionState() {
-        isPlayheadMovementModeActive = false
-        lastNotifiedFocusFrame = nil
-        panGlobalCanvasAnchor = nil
-        playheadDetailDragAnchor = nil
-        playheadDragFrameJitterFilter.reset()
-        zoomState.cancelPinch()
-        onTwoFingerSliceVisualOffsetChanged(0)
-        onPlayheadMovementModeChanged(false)
+    private var touchPointLayer: some View {
+        ForEach(touchPoints) { point in
+            Circle()
+                .fill(editorInterfaceSettings.palette.accentTrackpadTouchFill)
+                .overlay(
+                    Circle()
+                        .stroke(editorInterfaceSettings.palette.accentTrackpadTouchStroke, lineWidth: 1)
+                )
+                .frame(width: 30, height: 30)
+                .position(point.position)
+                .allowsHitTesting(false)
+        }
     }
 
     private func beginPan(
@@ -214,7 +224,6 @@ struct TimelineTrackpadView: View {
         touchSurfaceWidth: CGFloat,
         layout: TimelineViewportLayout
     ) {
-        defer { panGlobalCanvasAnchor = nil }
         navigateTrackpadLikeGlobalCanvas(
             at: location,
             touchSurfaceWidth: touchSurfaceWidth,

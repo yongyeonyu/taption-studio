@@ -28,7 +28,6 @@ struct SubtitleEditorPanelView: View {
     let suppressRowTextFocus: Bool
     let allowsActiveAutoScroll: Bool
     let scrollFollowSource: SubtitleEditorScrollFollowSource
-    let isPlaying: Bool
     let keyboardNavigationController: EditorTextInputNavigationController
     let editorLayoutForScrollbarResize: EditorPadLandscapeLayout?
     let onEditorLayoutResizePreferenceChanged: (EditorWidgetLayoutPreference) -> Void
@@ -141,11 +140,8 @@ struct SubtitleEditorPanelView: View {
                                             guard let targetID = newValue?.id else { return }
                                             scrollTo(
                                                 id: targetID,
-                                                target: newValue,
                                                 animated: SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
-                                                    source: scrollFollowSource,
-                                                    isPlaying: isPlaying
-                                                        && TimelineRenderPerformanceTuning.disablesSubtitleEditorPlaybackScrollAnimation
+                                                    source: scrollFollowSource
                                                 ),
                                                 source: scrollFollowSource,
                                                 proxy: proxy
@@ -178,7 +174,6 @@ struct SubtitleEditorPanelView: View {
                                             }
                                             scrollTo(
                                                 id: newValue,
-                                                target: nil,
                                                 animated: true,
                                                 source: scrollFollowSource,
                                                 proxy: proxy
@@ -200,7 +195,6 @@ struct SubtitleEditorPanelView: View {
                                             }
                                             scrollTo(
                                                 id: activeSubtitleID,
-                                                target: nil,
                                                 animated: true,
                                                 source: scrollFollowSource,
                                                 proxy: proxy
@@ -251,7 +245,6 @@ struct SubtitleEditorPanelView: View {
         }
         scrollTo(
             id: targetID,
-            target: visibleTarget,
             animated: animated,
             source: scrollFollowSource,
             proxy: proxy
@@ -260,12 +253,11 @@ struct SubtitleEditorPanelView: View {
 
     private func scrollTo(
         id: UUID,
-        target: SubtitleEditorVisibleTargetRequest?,
         animated: Bool,
         source: SubtitleEditorScrollFollowSource,
         proxy: ScrollViewProxy
     ) {
-        switch SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(target: target, source: source) {
+        switch SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(source: source) {
         case .center:
             if animated {
                 withAnimation(.easeOut(duration: 0.14)) {
@@ -276,18 +268,6 @@ struct SubtitleEditorPanelView: View {
                 transaction.animation = nil
                 withTransaction(transaction) {
                     scrollPosition = ScrollPosition(id: id, anchor: .center)
-                }
-            }
-        case .bottom:
-            if animated {
-                withAnimation(.easeOut(duration: 0.14)) {
-                    scrollPosition = ScrollPosition(id: id, anchor: .bottom)
-                }
-            } else {
-                var transaction = Transaction()
-                transaction.animation = nil
-                withTransaction(transaction) {
-                    scrollPosition = ScrollPosition(id: id, anchor: .bottom)
                 }
             }
         case let .keepVisible(padding):

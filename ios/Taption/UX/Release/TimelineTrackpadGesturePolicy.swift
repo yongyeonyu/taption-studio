@@ -31,11 +31,8 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let singleFingerPanHighVelocityThreshold: CGFloat = 24
     static let singleFingerPlayheadHoldDeadZone: CGFloat = 12
     static let playheadHandleAxisTranslationThreshold: CGFloat = 8
-    static let playheadHandleDragMinimumDistance: CGFloat = 1
-    static let playheadHandleHorizontalTranslationThreshold: CGFloat = 6
-    static let playheadHandleVerticalTranslationThreshold: CGFloat = 8
     static let playheadHandleAxisDominanceRatio: CGFloat = 1.2
-    static let playheadAxisArbitrationThreshold: CGFloat = 4
+    static let playheadAxisArbitrationThreshold = playheadHandleAxisTranslationThreshold
     static let playheadAxisDominanceRatio = playheadHandleAxisDominanceRatio
     static let doubleTapInterval: TimeInterval = 0.35
     static let doubleTapMaximumDistance: CGFloat = 24
@@ -159,8 +156,6 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static func playheadHandleDragIntent(
         translation: CGSize,
         axisTranslationThreshold: CGFloat = Self.playheadHandleAxisTranslationThreshold,
-        horizontalTranslationThreshold: CGFloat = Self.playheadHandleHorizontalTranslationThreshold,
-        verticalTranslationThreshold: CGFloat = Self.playheadHandleVerticalTranslationThreshold,
         axisDominanceRatio: CGFloat = Self.playheadHandleAxisDominanceRatio
     ) -> PlayheadHandleDragIntentDecision {
         let dx = translation.width
@@ -168,30 +163,21 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         let absoluteX = abs(dx)
         let absoluteY = abs(dy)
 
-        guard max(absoluteX, absoluteY) >= min(axisTranslationThreshold, horizontalTranslationThreshold) else {
+        guard max(absoluteX, absoluteY) >= axisTranslationThreshold else {
             return .pending
         }
 
-        if absoluteY >= verticalTranslationThreshold,
+        if absoluteY >= axisTranslationThreshold,
            absoluteY > absoluteX * axisDominanceRatio {
             return .slice
         }
 
-        if absoluteX >= horizontalTranslationThreshold,
+        if absoluteX >= axisTranslationThreshold,
            absoluteX > absoluteY * axisDominanceRatio {
             return .playheadDrag
         }
 
         return .pending
-    }
-
-    static func directPlayheadHandleViewportTranslationX(
-        _ translationX: CGFloat,
-        invertsTrackpadDirection: Bool
-    ) -> CGFloat {
-        // Direct playhead handles follow the finger's physical direction. The
-        // inversion setting only applies to touch-widget panning and scrubbing.
-        translationX
     }
 
     static func allowsDoubleTap(

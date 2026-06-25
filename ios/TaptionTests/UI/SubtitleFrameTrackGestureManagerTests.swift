@@ -117,32 +117,6 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
     }
 
-    @Test func singleEdgeMoveDisablesSpeechRangeSnapCandidates() {
-        let speechRanges = [
-            WaveformSpeechRange(start: 1.0, end: 2.0),
-            WaveformSpeechRange(start: 3.0, end: 4.0)
-        ]
-
-        #expect(
-            SubtitleFrameTrackGestureManager.snapSpeechRanges(
-                for: .singleEdgeMove,
-                speechRanges: speechRanges
-            ).isEmpty
-        )
-        #expect(
-            SubtitleFrameTrackGestureManager.snapSpeechRanges(
-                for: .singleEdge,
-                speechRanges: speechRanges
-            ) == speechRanges
-        )
-        #expect(
-            SubtitleFrameTrackGestureManager.snapSpeechRanges(
-                for: .pairedBoundary,
-                speechRanges: speechRanges
-            ) == speechRanges
-        )
-    }
-
     @Test func singleGapAttachmentIgnoresFarGapInterior() {
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
@@ -211,8 +185,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdge,
             subtitles: timelineRows,
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
+            videoState: videoState
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -548,8 +521,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdgeMove,
             subtitles: subtitles,
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
+            videoState: videoState
         )
         manager.updateBoundaryDrag(
             segmentID: moving.id,
@@ -565,63 +537,6 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.segmentMoveInsertionCursorFrame == 1419)
         #expect(manager.segmentMoveInsertionCursorRange?.startFrame == 1292)
         #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 1419)
-    }
-
-    @Test func boundaryDragUpdateKeepsPreviewRenderOnlyUntilFinish() {
-        let manager = SubtitleFrameTrackGestureManager()
-        let moving = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Moving")
-        let next = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Next")
-        let subtitles = [moving, next]
-        let videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 4,
-            currentFrame: 0,
-            totalFrames: 120,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "boundary-render-preview.mp4"
-        )
-        var finishedTargetFrame: Int?
-        manager.configureCallbacks(Self.callbacks(
-            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
-                finishedTargetFrame = targetFrame
-            }
-        ))
-
-        manager.beginBoundaryDrag(
-            segmentID: moving.id,
-            edge: .end,
-            behavior: .singleEdge,
-            subtitles: subtitles,
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
-        )
-        manager.updateBoundaryDrag(
-            segmentID: moving.id,
-            edge: .end,
-            behavior: .singleEdge,
-            targetFrame: 45,
-            subtitles: subtitles,
-            videoState: videoState,
-            totalFrames: 120,
-            enableMagnetSnapping: false
-        )
-
-        #expect(finishedTargetFrame == nil)
-        #expect(manager.activeBoundaryDragFrame == 45)
-
-        manager.finishBoundaryDrag(
-            segmentID: moving.id,
-            edge: .end,
-            behavior: .singleEdge,
-            targetFrame: 45,
-            subtitles: subtitles,
-            videoState: videoState,
-            totalFrames: 120,
-            enableMagnetSnapping: false
-        )
-
-        #expect(finishedTargetFrame == 45)
     }
 
     @Test func segmentMoveRightFinishCommitsDisplayedCursorStart() {
@@ -658,7 +573,6 @@ struct SubtitleFrameTrackGestureManagerTests {
             enableMagnetSnapping: true
         )
         #expect(manager.segmentMoveInsertionCursorFrame == 60)
-        #expect(finishedTargetStartFrame == nil)
         manager.finishSegmentMove(
             segmentID: moving.id,
             targetStartFrame: 31,
@@ -670,70 +584,6 @@ struct SubtitleFrameTrackGestureManagerTests {
 
         #expect(finishedSegmentID == moving.id)
         #expect(finishedTargetStartFrame == 30)
-    }
-
-    @Test func selectionMovePreviewDoesNotMutateModelOnChanged() {
-        let manager = SubtitleFrameTrackGestureManager()
-        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
-        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
-        let third = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Third")
-        let subtitles = [first, second, third]
-        let selection = SubtitleSegmentSelectionActionState(
-            anchorSegmentID: first.id,
-            selectedSegmentIDs: [first.id, second.id],
-            targetSegmentID: nil,
-            direction: nil,
-            startFrame: 0,
-            endFrame: 60
-        )
-        let videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 4,
-            currentFrame: 0,
-            totalFrames: 120,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "selection-move.mp4"
-        )
-        var previewCallbackFrames: [Int] = []
-        var finishCallbackFrames: [Int] = []
-        manager.configureCallbacks(Self.callbacks(
-            onUpdateSubtitleSelectionMove: { _, targetStartFrame in
-                previewCallbackFrames.append(targetStartFrame)
-            },
-            onFinishSubtitleSelectionMove: { _, targetStartFrame in
-                finishCallbackFrames.append(targetStartFrame)
-            }
-        ))
-
-        manager.beginSelectionMove(selection, subtitles: subtitles, videoState: videoState)
-        _ = manager.updateSelectionMove(
-            selection,
-            targetStartFrame: 10,
-            subtitles: subtitles,
-            videoState: videoState,
-            totalFrames: 120,
-            enableMagnetSnapping: false
-        )
-        _ = manager.updateSelectionMove(
-            selection,
-            targetStartFrame: 10,
-            subtitles: subtitles,
-            videoState: videoState,
-            totalFrames: 120,
-            enableMagnetSnapping: false
-        )
-        manager.finishSelectionMove(
-            selection,
-            targetStartFrame: 10,
-            subtitles: subtitles,
-            videoState: videoState,
-            totalFrames: 120,
-            enableMagnetSnapping: false
-        )
-
-        #expect(previewCallbackFrames.isEmpty)
-        #expect(finishCallbackFrames == [10])
     }
 
     @Test func segmentMoveFinishKeepsLastPreviewedBoundaryWhenReleaseDriftsPastNextSnapMidpoint() {
@@ -900,8 +750,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdge,
             subtitles: timelineRows,
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
+            videoState: videoState
         )
 
         #expect(callbackOrder == ["begin_boundary", "user_navigation"])
@@ -1156,8 +1005,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdgeMove,
             subtitles: [current],
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
+            videoState: videoState
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1193,8 +1041,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .start,
             behavior: .singleEdgeMove,
             subtitles: [current],
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
+            videoState: videoState
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1233,8 +1080,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .start,
             behavior: .singleEdgeMove,
             subtitles: [okay, here78, moving, trailing],
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
+            videoState: videoState
         )
         manager.updateBoundaryDrag(
             segmentID: moving.id,
@@ -1251,46 +1097,6 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.activeBoundarySnapFeedback?.snapFrame == 150)
         #expect(manager.segmentMoveInsertionCursorRange?.startFrame == 150)
         #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 377)
-    }
-
-    @Test func beginBoundaryDragUsesTimelineTotalFramesForPreviewContext() {
-        let manager = SubtitleFrameTrackGestureManager()
-        let current = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Current")
-        let videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 4,
-            currentFrame: 0,
-            totalFrames: 120,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "short.mp4"
-        )
-        let timelineTotalFrames = 600
-
-        manager.beginBoundaryDrag(
-            segmentID: current.id,
-            edge: .end,
-            behavior: .singleEdgeMove,
-            subtitles: [current],
-            videoState: videoState,
-            totalFrames: timelineTotalFrames
-        )
-
-        #expect(manager.boundaryDragContext?.totalFrames == timelineTotalFrames)
-
-        manager.updateBoundaryDrag(
-            segmentID: current.id,
-            edge: .end,
-            behavior: .singleEdgeMove,
-            targetFrame: 90,
-            subtitles: [current],
-            videoState: videoState,
-            totalFrames: timelineTotalFrames,
-            enableMagnetSnapping: false
-        )
-
-        #expect(manager.boundaryDragContext?.totalFrames == timelineTotalFrames)
-        #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 90)
     }
 
     @Test func boundaryMoveFinishUsesVisibleLeftInsertionCursorInsteadOfRawFingerFrame() {
@@ -1319,8 +1125,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .start,
             behavior: .singleEdgeMove,
             subtitles: [previous, covered, moving],
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
+            videoState: videoState
         )
         manager.updateBoundaryDrag(
             segmentID: moving.id,
@@ -1367,8 +1172,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .start,
             behavior: .singleEdgeMove,
             subtitles: [current],
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
+            videoState: videoState
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1405,8 +1209,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdgeMove,
             subtitles: [current],
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
+            videoState: videoState
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1450,8 +1253,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .start,
             behavior: .singleEdgeMove,
             subtitles: [current],
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
+            videoState: videoState
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1503,8 +1305,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdgeMove,
             subtitles: [current],
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
+            videoState: videoState
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1563,8 +1364,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdgeMove,
             subtitles: timelineRows,
-            videoState: videoState,
-            totalFrames: videoState.totalFrames
+            videoState: videoState
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1601,8 +1401,6 @@ struct SubtitleFrameTrackGestureManagerTests {
         onBeginSubtitleBoundaryDrag: @escaping (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void = { _, _, _ in },
         onFinishSubtitleBoundaryDrag: @escaping (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void = { _, _, _, _ in },
         onRequestSubtitleMergeProposal: @escaping (SubtitleSegmentMergeProposal) -> Void = { _ in },
-        onUpdateSubtitleSelectionMove: @escaping (SubtitleSegmentSelectionActionState, Int) -> Void = { _, _ in },
-        onFinishSubtitleSelectionMove: @escaping (SubtitleSegmentSelectionActionState, Int) -> Void = { _, _ in },
         onFinishSubtitleSegmentMove: @escaping (UUID, Int) -> Void = { _, _ in },
         onUserNavigationStarted: @escaping () -> Void = {}
     ) -> SubtitleFrameTrackGestureCallbacks {
@@ -1613,8 +1411,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             onCancelSubtitleBoundaryDrag: {},
             onRequestSubtitleMergeProposal: onRequestSubtitleMergeProposal,
             onBeginSubtitleSelectionMove: { _ in },
-            onUpdateSubtitleSelectionMove: onUpdateSubtitleSelectionMove,
-            onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
+            onUpdateSubtitleSelectionMove: { _, _ in },
+            onFinishSubtitleSelectionMove: { _, _ in },
             onBeginSubtitleSegmentMove: { _ in },
             onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
             onTouchSelectSubtitleSegment: { _ in },

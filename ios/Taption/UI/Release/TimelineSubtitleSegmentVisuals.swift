@@ -80,11 +80,7 @@ struct TimelineSubtitleSegmentStaticTileView: View {
                 RoundedRectangle(cornerRadius: 0)
                     .stroke(
                         style.stroke,
-                        style: StrokeStyle(
-                            lineWidth: style.lineWidth,
-                            dash: SegmentTimelineChromeStyle.boundaryAdjustedDashPattern,
-                            dashPhase: 0
-                        )
+                        style: StrokeStyle(lineWidth: style.lineWidth, dash: [4, 3], dashPhase: 0)
                     )
             } else {
                 RoundedRectangle(cornerRadius: 0)

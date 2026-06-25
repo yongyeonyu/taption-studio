@@ -7,21 +7,6 @@ struct EditorTextInputNavigationControllerTests {
     private static let retentionReleaseWaitNanoseconds: UInt64 = 1_700_000_000
     private static let boundaryDragReleaseWaitNanoseconds: UInt64 = 800_000_000
     private static let focusAcquisitionReleaseWaitNanoseconds: UInt64 = 1_600_000_000
-    private static let asyncReleasePollingStepNanoseconds: UInt64 = 20_000_000
-
-    @MainActor
-    private static func waitForRelease(
-        timeoutNanoseconds: UInt64,
-        condition: @escaping @MainActor () -> Bool
-    ) async {
-        var elapsed: UInt64 = 0
-        while elapsed < timeoutNanoseconds {
-            if condition() { return }
-            await Task.yield()
-            try? await Task.sleep(nanoseconds: asyncReleasePollingStepNanoseconds)
-            elapsed += asyncReleasePollingStepNanoseconds
-        }
-    }
 
     @MainActor
     @Test func subtitleEditorTransferPreservesKeyboardUntilTargetFocusArrives() async {
@@ -678,10 +663,11 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.isBoundaryDragKeyboardPreservationActive)
         #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
 
-        await Self.waitForRelease(
-            timeoutNanoseconds: Self.boundaryDragReleaseWaitNanoseconds + 300_000_000,
-            condition: { !controller.isBoundaryDragKeyboardPreservationActive }
-        )
+        var elapsed1: UInt64 = 0
+        while controller.isBoundaryDragKeyboardPreservationActive && elapsed1 < 2_000_000_000 {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            elapsed1 += 50_000_000
+        }
 
         #expect(!controller.isBoundaryDragKeyboardPreservationActive)
         #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
@@ -713,10 +699,11 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
 
         controller.endBoundaryDragKeyboardPreservation(segmentID: segmentID)
-        await Self.waitForRelease(
-            timeoutNanoseconds: Self.boundaryDragReleaseWaitNanoseconds + 300_000_000,
-            condition: { !controller.isBoundaryDragKeyboardPreservationActive }
-        )
+        var elapsed2: UInt64 = 0
+        while controller.isBoundaryDragKeyboardPreservationActive && elapsed2 < 2_000_000_000 {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            elapsed2 += 50_000_000
+        }
 
         #expect(!controller.isBoundaryDragKeyboardPreservationActive)
         #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
@@ -833,10 +820,7 @@ struct EditorTextInputNavigationControllerTests {
         controller.prepareSubtitleEditorTransfer(to: gapID)
         controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: gapID)
 
-        await Self.waitForRelease(
-            timeoutNanoseconds: Self.retentionReleaseWaitNanoseconds + 300_000_000,
-            condition: { !controller.isKeyboardRetentionActive }
-        )
+        try? await Task.sleep(nanoseconds: Self.retentionReleaseWaitNanoseconds)
 
         #expect(!controller.isKeyboardRetentionActive)
     }
@@ -889,38 +873,6 @@ struct EditorTextInputNavigationControllerTests {
         #expect(!controller.isKeyboardRetentionActive)
         #expect(controller.consumeExplicitKeyboardHideIfReady(focusedSegmentID: segmentID))
         #expect(!controller.hasPendingExplicitKeyboardHide)
-    }
-
-    @MainActor
-    @Test func explicitKeyboardHideIntentPreservesFocusTransitionStateUntilDidHideSettles() {
-        let controller = EditorTextInputNavigationController()
-        let segmentID = UUID()
-
-        #expect(!controller.shouldPreserveFocusTransitionState)
-
-        controller.beginExplicitKeyboardHideRequest(for: segmentID)
-
-        #expect(controller.hasPendingExplicitKeyboardHide)
-        #expect(controller.shouldPreserveFocusTransitionState)
-        #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: segmentID))
-    }
-
-    @MainActor
-    @Test func explicitKeyboardHideIntentExpiresWithoutDidHideNotification() async {
-        let controller = EditorTextInputNavigationController()
-        let segmentID = UUID()
-
-        controller.beginExplicitKeyboardHideRequest(for: segmentID)
-
-        #expect(controller.hasPendingExplicitKeyboardHide)
-        #expect(controller.shouldPreserveFocusTransitionState)
-        #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: segmentID))
-
-        try? await Task.sleep(nanoseconds: 2_100_000_000)
-
-        #expect(!controller.hasPendingExplicitKeyboardHide)
-        #expect(!controller.shouldPreserveFocusTransitionState)
-        #expect(!controller.shouldSuppressRefocusAfterExplicitHide(for: segmentID))
     }
 
     @MainActor

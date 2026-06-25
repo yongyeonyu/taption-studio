@@ -131,7 +131,6 @@ extension ContentViewModel {
         lumaPreparedDirectoryURL = nil
         lumaTrackPrompt = nil
         isLumaExportPickerPresented = false
-        lastSubtitleDragModelPreviewSignature = nil
         cancelWaveformLoad(resetState: true)
         playbackController.clear()
         clearActiveImportSecurityScopes()
@@ -142,21 +141,18 @@ extension ContentViewModel {
         selectedVideoURL = nil
         selectedPhotoLibraryVideoIdentifier = nil
         loadedMediaRuntimeOverrides = nil
-        pendingProjectWaveformSpeechRegionCache = nil
         selectedSrtURL = nil
         player = nil
         subtitles = []
         projectReferenceTracks = []
         loadedAISSProjectURL = nil
         projectEditableFinalTrackURL = nil
-        restoredLastEditedSubtitleID = nil
         selectedSubtitleID = nil
         waveformPeaks = []
         waveformSpeechRanges = []
         waveformCache = .empty
         videoState = .empty
         lastPlaybackActiveSubtitleID = nil
-        lastPlaybackActiveSubtitleSyncSignature = nil
         metadataRequestID = UUID()
         waveformRequestID = UUID()
         isImportPickerPresented = false
@@ -170,7 +166,6 @@ extension ContentViewModel {
         pendingSRTSaveFormat = nil
         pendingSRTExportAdRequest = nil
         srtExportStatusBeforeRequest = nil
-        clearSubtitleDragRenderOnlyPreview()
         timelineDragSession = nil
         setPlaybackActive(false)
         resetSubtitleEditHistory()
@@ -273,10 +268,10 @@ extension ContentViewModel {
     }
 
     func syncPlaybackState(currentTime: TimeInterval) {
-        setPlayheadSnapped(false)
+        isPlayheadSnapped = false
         if let previewFrame = activeTimelineScrubPreviewFrame {
             let previewState = TimelinePlayerSync.synchronizedTimelineState(
-                from: videoState,
+                from: silentVideoState,
                 targetFrame: previewFrame
             )
             let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: previewState.currentFrame)
@@ -284,21 +279,21 @@ extension ContentViewModel {
                 for: previewState,
                 activeSubtitleChanged: activeSubtitleChanged
             )
-            guard PlaybackTimelineStatePublishPolicy.shouldPublish(
-                current: videoState,
-                next: previewState,
-                isPlaying: isPlaying,
-                activeSubtitleChanged: activeSubtitleChanged
-            ) else {
-                return
+            silentVideoState = previewState
+            if isPlaying {
+                playTimePublisher.send((currentTime: previewState.currentTime, currentFrame: previewState.currentFrame))
+                if activeSubtitleChanged {
+                    videoState = previewState
+                }
+            } else {
+                videoState = previewState
             }
-            videoState = previewState
             return
         }
 
         if let adjustedLoopTime = applySelectedSubtitleLoopIfNeeded(currentTime: currentTime) {
             let loopState = TimelinePlayerSync.synchronizedState(
-                from: videoState,
+                from: silentVideoState,
                 currentTime: adjustedLoopTime
             )
             let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: loopState.currentFrame)
@@ -306,20 +301,20 @@ extension ContentViewModel {
                 for: loopState,
                 activeSubtitleChanged: activeSubtitleChanged
             )
-            guard PlaybackTimelineStatePublishPolicy.shouldPublish(
-                current: videoState,
-                next: loopState,
-                isPlaying: isPlaying,
-                activeSubtitleChanged: activeSubtitleChanged
-            ) else {
-                return
+            silentVideoState = loopState
+            if isPlaying {
+                playTimePublisher.send((currentTime: loopState.currentTime, currentFrame: loopState.currentFrame))
+                if activeSubtitleChanged {
+                    videoState = loopState
+                }
+            } else {
+                videoState = loopState
             }
-            videoState = loopState
             return
         }
 
         let nextState = TimelinePlayerSync.synchronizedState(
-            from: videoState,
+            from: silentVideoState,
             currentTime: currentTime,
             preservingScrubPreviewFrame: activeTimelineScrubPreviewFrame
         )
@@ -328,99 +323,46 @@ extension ContentViewModel {
             for: nextState,
             activeSubtitleChanged: activeSubtitleChanged
         )
-        guard PlaybackTimelineStatePublishPolicy.shouldPublish(
-            current: videoState,
-            next: nextState,
-            isPlaying: isPlaying,
-            activeSubtitleChanged: activeSubtitleChanged
-        ) else {
-            return
+        silentVideoState = nextState
+        if isPlaying {
+            playTimePublisher.send((currentTime: nextState.currentTime, currentFrame: nextState.currentFrame))
+            if activeSubtitleChanged {
+                videoState = nextState
+            }
+        } else {
+            videoState = nextState
         }
-        videoState = nextState
     }
 
     @discardableResult
     func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
-        let capturesSyncDiagnostics = TimelineRenderPerformanceTuning.usesTimelinePlaybackHitchDiagnostics
-        let syncStartUptime = capturesSyncDiagnostics ? ProcessInfo.processInfo.systemUptime : 0
-        let timelineState = timelineDerivedState()
-        let timelineStateElapsedMilliseconds = capturesSyncDiagnostics
-            ? max(0, (ProcessInfo.processInfo.systemUptime - syncStartUptime) * 1000)
-            : 0
-        let syncSignature = PlaybackActiveSubtitleSyncSignature(
+        let selectionRows = timelineSubtitles
+        let nextID = PlaybackSubtitleSync.activeSubtitleID(
+            in: selectionRows,
             currentFrame: currentFrame,
-            timelineRenderFingerprint: timelineState.timelineRenderFingerprint,
-            selectedSubtitleID: selectedSubtitleID
+            fps: videoState.fps
         )
-        if pendingPlaybackSelectionOverride == nil,
-           syncSignature == lastPlaybackActiveSubtitleSyncSignature {
-            return false
-        }
-
-        let selectionRows = timelineState.timelineSubtitles
-        let rangeIndex = timelineState.playbackSubtitleRangeIndex
-        let indexedEntry = rangeIndex.activeEntry(currentFrame: currentFrame)
-        let nextID: UUID?
-        if rangeIndex.isOrderedNonOverlapping {
-            nextID = indexedEntry?.id
-        } else {
-            nextID = rangeIndex.activeSubtitleID(
-                currentFrame: currentFrame,
-                fallbackSubtitles: selectionRows,
-                fps: videoState.fps
-            )
-        }
         let selectionID = selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
-        let selectionChanged = selectedSubtitleID != selectionID
         if selectedSubtitleID != selectionID {
             selectedSubtitleID = selectionID
         }
-        lastPlaybackActiveSubtitleSyncSignature = PlaybackActiveSubtitleSyncSignature(
-            currentFrame: currentFrame,
-            timelineRenderFingerprint: timelineState.timelineRenderFingerprint,
-            selectedSubtitleID: selectedSubtitleID
-        )
         guard nextID != lastPlaybackActiveSubtitleID else {
             return false
         }
         lastPlaybackActiveSubtitleID = nextID
-        guard capturesSyncDiagnostics else {
-            return true
-        }
         var fields: [String: AutomationLogValue] = [
             "current_frame": .int(currentFrame),
             "status": .string(nextID == nil ? "none" : "ok")
         ]
-        fields["selection_changed"] = .bool(selectionChanged)
-        fields["used_indexed_entry"] = .bool(indexedEntry != nil && rangeIndex.isOrderedNonOverlapping)
-        fields["timeline_state_elapsed_ms"] = .double(Self.roundSyncDiagnosticMilliseconds(timelineStateElapsedMilliseconds))
         if let nextID,
-           let indexedEntry,
-           indexedEntry.id == nextID,
-           selectionRows.indices.contains(indexedEntry.sourceIndex) {
-            let segment = selectionRows[indexedEntry.sourceIndex]
-            fields["segment_id"] = .string(nextID.uuidString)
-            fields["index"] = .int(segment.index)
-            fields["start_frame"] = .int(indexedEntry.startFrame)
-            fields["end_frame"] = .int(indexedEntry.endFrame)
-        } else if let nextID,
-                  let segment = selectionRows.first(where: { $0.id == nextID }) {
+           let segment = selectionRows.first(where: { $0.id == nextID }) {
             fields["segment_id"] = .string(nextID.uuidString)
             fields["index"] = .int(segment.index)
             fields["start_frame"] = .int(FrameClockSync.frame(for: segment.start, fps: videoState.fps, mode: .floor))
             fields["end_frame"] = .int(FrameClockSync.frame(for: segment.end, fps: videoState.fps, mode: .ceil))
         }
-        let syncElapsedMilliseconds = max(
-            0,
-            (ProcessInfo.processInfo.systemUptime - syncStartUptime) * 1000
-        )
-        fields["sync_elapsed_ms"] = .double(Self.roundSyncDiagnosticMilliseconds(syncElapsedMilliseconds))
         logAutomation("playback_active_subtitle_synced", fields: fields)
         return true
-    }
-
-    private static func roundSyncDiagnosticMilliseconds(_ value: Double) -> Double {
-        (value * 100).rounded() / 100
     }
 
     func armPlaybackSelectionOverride(
@@ -470,7 +412,7 @@ extension ContentViewModel {
             selectedSubtitleID = nil
             pendingPlaybackSelectionOverride = nil
         }
-        setPlayheadSnapped(false)
+        isPlayheadSnapped = false
         let targetState = TimelinePlayerSync.synchronizedTimelineState(
             from: videoState,
             targetFrame: frame
@@ -513,8 +455,7 @@ extension ContentViewModel {
             : playbackPerformanceMonitor.stop(now: now, context: context, resource: resource)
         isPlaying = playing
         if !playing {
-            startPendingWaveformSpeechRegionLoadIfPossible(reason: "playback_stopped")
-            applyPendingWaveformSpeechRegionResultIfPossible(reason: "playback_stopped")
+            videoState = silentVideoState
         }
         logPlaybackPerformanceEvent(event)
     }
@@ -653,14 +594,15 @@ extension ContentViewModel {
     }
 
     func playbackPerformanceContext(for state: VideoPresentationState) -> PlaybackPerformanceContext {
-        PlaybackPerformanceContext(
+        let displayFPS = PlaybackRefreshClock.supportedDisplayFPS()
+        return PlaybackPerformanceContext(
             currentFrame: state.currentFrame,
             totalFrames: state.totalFrames,
             fps: state.normalizedFPS,
-            displayFPS: PlaybackRefreshClock.supportedDisplayFPS(),
+            displayFPS: displayFPS,
             observerFPS: PlaybackRefreshClock.observerFPS(
                 forSourceFPS: state.normalizedFPS,
-                displayFPS: PlaybackRefreshClock.supportedDisplayFPS()
+                displayFPS: displayFPS
             )
         )
     }

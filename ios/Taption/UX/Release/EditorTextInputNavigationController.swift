@@ -33,7 +33,6 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var lastKeyboardPreservingTouchUptime: TimeInterval = 0
     private(set) var pendingExplicitKeyboardHideSegmentID: UUID?
     private(set) var pendingExplicitKeyboardHideUptime: TimeInterval = 0
-    private(set) var pendingExplicitKeyboardHideRequestID = ""
     @Published private(set) var isKeyboardRetentionActive = false
 
     var onMoveUp: (() -> Void)?
@@ -836,8 +835,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     var shouldPreserveFocusTransitionState: Bool {
-        hasPendingExplicitKeyboardHide
-            || pendingSubtitleEditorTransferTargetID != nil
+        pendingSubtitleEditorTransferTargetID != nil
             || queuedVerticalNavigationTargetID != nil
             || keyboardNavigationInteractionSourceID != nil
             || keyboardNavigationResignShieldSegmentID != nil
@@ -901,10 +899,9 @@ final class EditorTextInputNavigationController: ObservableObject {
         boundaryDragKeyboardPreservationSegmentID != nil
     }
 
-    func beginExplicitKeyboardHideRequest(for segmentID: UUID?, requestID: String? = nil) {
+    func beginExplicitKeyboardHideRequest(for segmentID: UUID?) {
         pendingExplicitKeyboardHideSegmentID = segmentID ?? activeSegmentID
         pendingExplicitKeyboardHideUptime = ProcessInfo.processInfo.systemUptime
-        pendingExplicitKeyboardHideRequestID = requestID ?? pendingExplicitKeyboardHideRequestID
         let wasBlockingFocusAcquisition = isBlockingFocusAcquisitionForKeyboardHide
         let wasSettledFocusedSegment = isSettledFocusedSegmentForKeyboardHide
         cancelPendingKeyboardRetentionRelease()
@@ -918,7 +915,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         logLifecycle(
             phase: "explicit_keyboard_hide_queued",
             fields: [
-                "keyboard_hide_request_id": .string(pendingExplicitKeyboardHideRequestID),
                 "segment_id": .string(pendingExplicitKeyboardHideSegmentID?.uuidString ?? ""),
                 "blocking_focus_acquisition_for_keyboard_hide": .bool(wasBlockingFocusAcquisition),
                 "settled_focus_segment_for_keyboard_hide": .bool(wasSettledFocusedSegment)
@@ -952,7 +948,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         logLifecycle(
             phase: "explicit_keyboard_hide_consumed_after_transition",
             fields: [
-                "keyboard_hide_request_id": .string(pendingExplicitKeyboardHideRequestID),
                 "focused_segment_id": .string(focusedSegmentID?.uuidString ?? ""),
                 "segment_id": .string(pendingExplicitKeyboardHideSegmentID?.uuidString ?? "")
             ],
@@ -965,7 +960,6 @@ final class EditorTextInputNavigationController: ObservableObject {
     func clearExplicitKeyboardHideRequest() {
         pendingExplicitKeyboardHideSegmentID = nil
         pendingExplicitKeyboardHideUptime = 0
-        pendingExplicitKeyboardHideRequestID = ""
     }
 
     func hadRecentKeyboardPreservingTouch(
@@ -1157,8 +1151,6 @@ final class EditorTextInputNavigationController: ObservableObject {
             "keyboard_preservation_reason": .string(
                 isBoundaryDragKeyboardPreservationActive ? "boundary_drag_active" : ""
             ),
-            "keyboard_hide_request_id": .string(pendingExplicitKeyboardHideRequestID),
-            "pending_explicit_keyboard_hide_request_id": .string(pendingExplicitKeyboardHideRequestID),
             "pending_explicit_keyboard_hide_id": .string(pendingExplicitKeyboardHideSegmentID?.uuidString ?? ""),
             "has_pending_explicit_keyboard_hide": .bool(hasPendingExplicitKeyboardHide),
             "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisitionForKeyboardHide),
@@ -1183,31 +1175,5 @@ final class EditorTextInputNavigationController: ObservableObject {
             fields: fields,
             flush: flush
         )
-        if Self.shouldMirrorFocusLifecycleTrace(phase: phase) {
-            var focusFields = fields
-            focusFields["input_kind"] = .string("keyboard_focus_lifecycle_trace")
-            InteractionDiagnosticsLogger.shared.log(
-                "keyboard_focus_lifecycle_trace",
-                fields: focusFields,
-                flush: flush
-            )
-        }
-        if phase.hasPrefix("text_view_") {
-            var textViewFields = fields
-            textViewFields["input_kind"] = .string("keyboard_text_view_lifecycle_trace")
-            InteractionDiagnosticsLogger.shared.log(
-                "keyboard_text_view_lifecycle_trace",
-                fields: textViewFields,
-                flush: flush
-            )
-        }
-    }
-
-    private static func shouldMirrorFocusLifecycleTrace(phase: String) -> Bool {
-        phase.contains("focus")
-            || phase.contains("keyboard")
-            || phase.contains("explicit_keyboard_hide")
-            || phase.contains("navigation")
-            || phase.contains("transfer")
     }
 }

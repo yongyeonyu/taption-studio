@@ -12,36 +12,6 @@ struct LocalAISSProjectSaveRequest {
     let selectedPhotoLibraryVideoIdentifier: String?
     let selectedPhotoLibraryVideoDisplayName: String?
     let existingProjectURL: URL?
-    let lastEditedSegmentHint: AISSProjectLastEditedSegment?
-    let waveformSpeechRegionCache: AISSProjectWaveformSpeechRegionCache?
-
-    init(
-        projectName: String,
-        subtitles: [SubtitleSegment],
-        referenceTracks: [AISSProjectReferenceTrackSnapshot],
-        speakerColorMode: SRTSpeakerColorMode,
-        styleSettings: SubtitleStyleSettings,
-        videoState: VideoPresentationState,
-        selectedVideoURL: URL?,
-        selectedPhotoLibraryVideoIdentifier: String?,
-        selectedPhotoLibraryVideoDisplayName: String?,
-        existingProjectURL: URL?,
-        lastEditedSegmentHint: AISSProjectLastEditedSegment? = nil,
-        waveformSpeechRegionCache: AISSProjectWaveformSpeechRegionCache? = nil
-    ) {
-        self.projectName = projectName
-        self.subtitles = subtitles
-        self.referenceTracks = referenceTracks
-        self.speakerColorMode = speakerColorMode
-        self.styleSettings = styleSettings
-        self.videoState = videoState
-        self.selectedVideoURL = selectedVideoURL
-        self.selectedPhotoLibraryVideoIdentifier = selectedPhotoLibraryVideoIdentifier
-        self.selectedPhotoLibraryVideoDisplayName = selectedPhotoLibraryVideoDisplayName
-        self.existingProjectURL = existingProjectURL
-        self.lastEditedSegmentHint = lastEditedSegmentHint
-        self.waveformSpeechRegionCache = waveformSpeechRegionCache
-    }
 }
 
 struct LocalAISSProjectSaveResult: Equatable {
@@ -55,17 +25,6 @@ struct LocalAISSProjectSaveResult: Equatable {
 struct LocalAISSProjectFile: Equatable, Sendable {
     let url: URL
     let modifiedAt: Date
-}
-
-enum LocalAISSProjectStoreError: LocalizedError, Equatable {
-    case unmanagedProjectURL
-
-    var errorDescription: String? {
-        switch self {
-        case .unmanagedProjectURL:
-            return "Project is outside the managed project folder."
-        }
-    }
 }
 
 struct LocalAISSProjectStore {
@@ -90,7 +49,7 @@ struct LocalAISSProjectStore {
         guard let url else { return false }
         let projectPath = projectDirectoryURL.standardizedFileURL.path
         let candidatePath = url.standardizedFileURL.path
-        return candidatePath.hasPrefix(projectPath + "/")
+        return candidatePath == projectPath || candidatePath.hasPrefix(projectPath + "/")
     }
 
     func projectFiles() -> [LocalAISSProjectFile] {
@@ -116,28 +75,6 @@ struct LocalAISSProjectStore {
                 return lhs.url.lastPathComponent < rhs.url.lastPathComponent
             }
             return lhs.modifiedAt > rhs.modifiedAt
-        }
-    }
-
-    func deleteProject(at url: URL) throws {
-        let projectURL = url.standardizedFileURL
-        guard projectURL.pathExtension.lowercased() == "aissproj",
-              projectURL.deletingLastPathComponent().standardizedFileURL.path == projectDirectoryURL.standardizedFileURL.path,
-              isManagedProjectURL(projectURL) else {
-            throw LocalAISSProjectStoreError.unmanagedProjectURL
-        }
-
-        let assetsURL = projectURL
-            .deletingLastPathComponent()
-            .appendingPathComponent(
-                "\(projectURL.deletingPathExtension().lastPathComponent).assets",
-                isDirectory: true
-            )
-        if fileManager.fileExists(atPath: projectURL.path) {
-            try fileManager.removeItem(at: projectURL)
-        }
-        if fileManager.fileExists(atPath: assetsURL.path) {
-            try fileManager.removeItem(at: assetsURL)
         }
     }
 
@@ -268,15 +205,6 @@ struct LocalAISSProjectStore {
             guard let key = track["key"] as? String else { continue }
             tracks[key] = track
         }
-        var workspace: [String: Any] = [
-            "last_playhead": request.videoState.currentFrameTime
-        ]
-        if let lastEditedSegmentHint = request.lastEditedSegmentHint {
-            workspace["last_edited_segment"] = lastEditedSegmentManifest(lastEditedSegmentHint)
-        }
-        if let waveformSpeechRegionCache = request.waveformSpeechRegionCache {
-            workspace["waveform_speech_regions"] = waveformSpeechRegionManifest(waveformSpeechRegionCache)
-        }
 
         return [
             "app": "taption",
@@ -360,51 +288,10 @@ struct LocalAISSProjectStore {
                         }
                     )
                 ],
-                "workspace": workspace
-            ]
-        ]
-    }
-
-    private func lastEditedSegmentManifest(_ hint: AISSProjectLastEditedSegment) -> [String: Any] {
-        var manifest: [String: Any] = [
-            "segment_id": hint.segmentID,
-            "text_hash": hint.textHash
-        ]
-        if let cueIndex = hint.cueIndex {
-            manifest["cue_index"] = cueIndex
-        }
-        if let startFrame = hint.startFrame {
-            manifest["start_frame"] = startFrame
-        }
-        if let endFrame = hint.endFrame {
-            manifest["end_frame"] = endFrame
-        }
-        if let startTime = hint.startTime {
-            manifest["start_time"] = startTime
-        }
-        if let endTime = hint.endTime {
-            manifest["end_time"] = endTime
-        }
-        if let playheadFrame = hint.playheadFrame {
-            manifest["playhead_frame"] = playheadFrame
-        }
-        return manifest
-    }
-
-    private func waveformSpeechRegionManifest(_ cache: AISSProjectWaveformSpeechRegionCache) -> [String: Any] {
-        [
-            "schema": cache.schema.isEmpty ? AISSProjectWaveformSpeechRegionCache.schema : cache.schema,
-            "detector_label": cache.detectorLabel,
-            "detector_source": cache.detectorSource,
-            "duration_sec": max(0, cache.duration),
-            "fps": FrameClockSync.normalizeFPS(cache.fps),
-            "range_count": cache.ranges.count,
-            "ranges": cache.ranges.map { range in
-                [
-                    "start": max(0, range.start),
-                    "end": max(0, range.end)
+                "workspace": [
+                    "last_playhead": request.videoState.currentFrameTime
                 ]
-            }
+            ]
         ]
     }
 

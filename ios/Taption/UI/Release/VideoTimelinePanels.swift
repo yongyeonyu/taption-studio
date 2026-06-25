@@ -97,9 +97,7 @@ struct SubtitleSegmentsPanelView: View {
 
                         SubtitleGlobalCanvasView(
                             subtitles: context.subtitles,
-                            subtitleRenderFingerprint: context.subtitleRenderFingerprint,
                             overlappingSubtitleIDs: context.overlappingSubtitleIDs,
-                            restoredLastEditedSubtitleID: context.restoredLastEditedSubtitleID,
                             videoState: context.videoState,
                             totalFrames: context.timelineTotalFrames,
                             navigationFocusFrame: context.navigationFocusFrame,
@@ -108,10 +106,7 @@ struct SubtitleSegmentsPanelView: View {
                             followsPlaybackCentered: context.followsPlaybackCentered,
                             showsPlayheadIndicator: !context.keepsTouchWidgetVisibleDuringEditing,
                             prefersHighPriorityScrubGesture: !context.isTimelineTextEditingOrPreservingKeyboard,
-                            preservesKeyboardDuringScrub: context.isTimelineTextEditingOrPreservingKeyboard,
                             onUserNavigationStarted: callbacks.onUserNavigationStarted,
-                            onKeyboardNavigationTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
-                            onKeyboardNavigationTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                             onScrubFrame: callbacks.onScrubToFrame
                         )
                         .frame(height: metrics.globalCanvasHeight)
@@ -300,25 +295,19 @@ struct SubtitleSegmentsPanelView: View {
         totalWidth: CGFloat,
         showsControlColumn: Bool = true
     ) -> some View {
+        let layout = TimelineTrackpadSurfaceLayout(
+            totalSize: CGSize(width: totalWidth, height: trackpadHeight),
+            stretchesSpecialArea: false
+        )
         let routesSpecialNavigationToTextEditing = shouldRouteSpecialPreviousNextToTextEditing
         let specialColumnBottomExtension = showsControlColumn
             ? context.portraitSpecialControlColumnBottomExtension
             : 0
-        let extendedTrackpadHeight = context.keepsTouchWidgetVisibleDuringEditing
-            ? TimelineTrackpadSurfaceLayout.keyboardIntegratedTrackpadHeight(
-                trackpadHeight: trackpadHeight,
-                bottomExtension: specialColumnBottomExtension
-            )
-            : trackpadHeight
-        let layout = TimelineTrackpadSurfaceLayout(
-            totalSize: CGSize(width: totalWidth, height: extendedTrackpadHeight),
-            stretchesSpecialArea: false
-        )
-        let requestedSpecialColumnHeight = extendedTrackpadHeight
+        let requestedSpecialColumnHeight = trackpadHeight + specialColumnBottomExtension
         let specialColumnHeight = routesSpecialNavigationToTextEditing
             ? max(requestedSpecialColumnHeight, TimelineTrackpadSurfaceLayout.compactControlColumnHeight)
             : requestedSpecialColumnHeight
-        let touchWidgetVisibleHeight = max(extendedTrackpadHeight, specialColumnHeight)
+        let touchWidgetVisibleHeight = max(trackpadHeight, specialColumnHeight)
         let specialColumnLayout = TimelineTrackpadSurfaceLayout(
             totalSize: CGSize(width: totalWidth, height: specialColumnHeight),
             stretchesSpecialArea: false
@@ -435,7 +424,7 @@ struct SubtitleSegmentsPanelView: View {
                 )
                 .frame(
                     width: speechPanelWidth,
-                    height: max(1, extendedTrackpadHeight - 2),
+                    height: max(1, trackpadHeight - 2),
                     alignment: .topLeading
                 )
                 .clipped()
@@ -444,7 +433,7 @@ struct SubtitleSegmentsPanelView: View {
             }
 
         }
-        .frame(width: mainTrackpadWidth, height: extendedTrackpadHeight)
+        .frame(width: mainTrackpadWidth, height: trackpadHeight)
 
         let trackpadZoomToolbar = segmentToolButtons(viewportWidth: totalWidth)
             .frame(width: specialColumnLayout.zoomToolbarFrame.width, alignment: .trailing)
@@ -514,7 +503,6 @@ struct SubtitleSegmentsPanelView: View {
             "touch_widget_area",
             "\(Int(totalWidth.rounded()))",
             "\(Int(trackpadHeight.rounded()))",
-            "\(Int(extendedTrackpadHeight.rounded()))",
             "\(Int(specialColumnHeight.rounded()))",
             showsControlColumnOnLeft ? "left" : "right",
             usesFloatingPortraitControlColumn ? "portrait_floating" : "inline",
@@ -588,15 +576,7 @@ struct SubtitleSegmentsPanelView: View {
             if !shouldHideLandscapeEditingBoundary {
                 Rectangle()
                     .strokeBorder(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
-                    .frame(width: totalWidth, height: extendedTrackpadHeight - 1)
-                    .allowsHitTesting(false)
-            }
-        }
-        .overlay(alignment: .bottomLeading) {
-            if !shouldHideLandscapeEditingBoundary {
-                Rectangle()
-                    .fill(editorInterfaceSettings.palette.touchWidgetBorder)
-                    .frame(width: totalWidth, height: 1)
+                    .frame(width: totalWidth, height: trackpadHeight - 1)
                     .allowsHitTesting(false)
             }
         }
@@ -1159,7 +1139,6 @@ private final class TimelineDragPreviewClockTargetProxy: NSObject {
 final class TimelineDragPreviewClock: ObservableObject {
     private var displayLink: CADisplayLink?
     private var pendingBoundaryFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
-    private var lastEmittedBoundaryFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
     private var displayFPS = PlaybackRefreshClock.fallbackDisplayFPS
     private var isInteractionActive = false
     private var onBoundaryFrameRanges: (([UUID: SubtitleBoundaryFrameRange]) -> Void)?
@@ -1179,7 +1158,6 @@ final class TimelineDragPreviewClock: ObservableObject {
 
     func beginInteraction() {
         isInteractionActive = true
-        lastEmittedBoundaryFrameRanges = nil
         startIfNeeded()
     }
 
@@ -1189,15 +1167,13 @@ final class TimelineDragPreviewClock: ObservableObject {
     }
 
     func scheduleBoundaryFrameRanges(_ ranges: [UUID: SubtitleBoundaryFrameRange]) {
-        guard pendingBoundaryFrameRanges != ranges,
-              lastEmittedBoundaryFrameRanges != ranges else { return }
+        guard pendingBoundaryFrameRanges != ranges else { return }
         pendingBoundaryFrameRanges = ranges
         startIfNeeded()
     }
 
     func clearBoundaryFrameRanges() {
         pendingBoundaryFrameRanges = nil
-        lastEmittedBoundaryFrameRanges = nil
         stopIfIdle()
     }
 
@@ -1205,7 +1181,6 @@ final class TimelineDragPreviewClock: ObservableObject {
         displayLink?.invalidate()
         displayLink = nil
         pendingBoundaryFrameRanges = nil
-        lastEmittedBoundaryFrameRanges = nil
         isInteractionActive = false
     }
 
@@ -1245,7 +1220,6 @@ final class TimelineDragPreviewClock: ObservableObject {
     fileprivate func displayLinkDidTick() {
         if let ranges = pendingBoundaryFrameRanges {
             pendingBoundaryFrameRanges = nil
-            lastEmittedBoundaryFrameRanges = ranges
             onBoundaryFrameRanges?(ranges)
         }
         stopIfIdle()

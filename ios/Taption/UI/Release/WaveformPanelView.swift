@@ -21,6 +21,7 @@ struct WaveformPanelView: View {
     let onPlayheadScrubActivityChanged: (Bool) -> Void
     let onScrubToFrame: ((Int, Bool) -> Void)?
     let activeSubtitleText: String
+    let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
     var verticalScale: CGFloat = 1
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -52,7 +53,7 @@ struct WaveformPanelView: View {
                         onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
                         onPlayheadLongPress: onRequestFrameJump,
                         activeSubtitleText: activeSubtitleText,
-                        emitsPlaybackHitchDiagnostics: false
+                        playTimePublisher: playTimePublisher
                     ) { layout, size in
                         let rulerHeight = TimelineWaveformPlayheadMetrics.scaledRulerHeight(verticalScale: verticalScale)
                         let rulerDividerHeight = TimelineWaveformPlayheadMetrics.rulerDividerHeight
@@ -126,7 +127,6 @@ struct WaveformPanelView: View {
                 identifier: "panel.timeline"
             )
         }
-        .accessibilityIdentifier("panel.waveform")
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(editorInterfaceSettings.palette.panelBackground)

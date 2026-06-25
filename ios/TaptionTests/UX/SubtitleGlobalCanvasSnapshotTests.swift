@@ -85,49 +85,6 @@ struct SubtitleGlobalCanvasSnapshotTests {
         #expect(snapshot.viewportEndFraction == 0.625)
     }
 
-    @Test func trustedTotalFramesSkipsSubtitleDurationInference() {
-        let subtitle = SubtitleSegment(index: 1, start: 0, end: 10, text: "Long")
-        let snapshot = SubtitleGlobalCanvasSnapshot.make(
-            subtitles: [subtitle],
-            currentFrame: 15,
-            totalFrames: 30,
-            fps: 30,
-            overlappingSubtitleIDs: [],
-            zoomState: TimelineZoomState(),
-            viewportState: TimelineViewportState(),
-            viewportWidth: 300,
-            followsPlaybackCentered: false,
-            trustsRequestedTotalFrames: true
-        )
-
-        #expect(snapshot.totalFrames == 30)
-        #expect(snapshot.segments.first?.endFrame == 30)
-    }
-
-    @Test func segmentCacheInvalidatesWhenRenderFingerprintChanges() {
-        let cache = SubtitleGlobalCanvasSegmentCache()
-        let id = UUID()
-        let first = SubtitleSegment(id: id, index: 1, start: 0, end: 1, text: "One")
-        let second = SubtitleSegment(id: id, index: 1, start: 0, end: 2, text: "One")
-
-        _ = cache.segmentLanes(
-            subtitles: [first],
-            renderFingerprint: 1,
-            totalFrames: 90,
-            fps: 30,
-            overlappingSubtitleIDs: []
-        )
-        let lanes = cache.segmentLanes(
-            subtitles: [second],
-            renderFingerprint: 2,
-            totalFrames: 90,
-            fps: 30,
-            overlappingSubtitleIDs: []
-        )
-
-        #expect(lanes.allSegments.first?.endFrame == 60)
-    }
-
     @Test func globalCanvasSeekMapsViewportXToFrame() {
         let snapshot = SubtitleGlobalCanvasSnapshot.make(
             subtitles: [],
@@ -206,65 +163,6 @@ struct SubtitleGlobalCanvasSnapshotTests {
         #expect(snapshot.overlapCount == 0)
         #expect(snapshot.silenceSegments.allSatisfy { $0.lane == .silence })
         #expect(snapshot.subtitleSegments.allSatisfy { $0.lane == .subtitle })
-    }
-
-    @MainActor
-    @Test func globalCanvasPrimitiveFactoryBuildsLanesSegmentsViewportAndPlayhead() throws {
-        let restoredID = UUID()
-        let snapshot = SubtitleGlobalCanvasSnapshot(
-            totalFrames: 120,
-            playheadFrame: 30,
-            playheadFraction: 0.25,
-            viewportStartFraction: 0.125,
-            viewportEndFraction: 0.625,
-            silenceSegments: [
-                SubtitleGlobalCanvasSegment(
-                    id: "silence",
-                    subtitleID: UUID(),
-                    lane: .silence,
-                    isOverlapping: false,
-                    startFrame: 0,
-                    endFrame: 12,
-                    startFraction: 0,
-                    endFraction: 0.1
-                )
-            ],
-            subtitleSegments: [
-                SubtitleGlobalCanvasSegment(
-                    id: "subtitle",
-                    subtitleID: restoredID,
-                    lane: .subtitle,
-                    isOverlapping: true,
-                    startFrame: 24,
-                    endFrame: 48,
-                    startFraction: 0.2,
-                    endFraction: 0.4
-                )
-            ],
-            overlapCount: 1,
-            segments: []
-        )
-
-        let primitives = SubtitleGlobalCanvasPrimitiveFactory.rectPrimitives(
-            snapshot: snapshot,
-            rect: CGRect(x: 0, y: 0, width: 200, height: 40),
-            showsPlayheadIndicator: true,
-            restoredLastEditedSubtitleID: restoredID,
-            editorInterfaceSettings: EditorInterfaceSettings()
-        )
-
-        #expect(primitives.first?.role == .globalCanvasBackground)
-        let silence = try #require(primitives.first { $0.role == .globalCanvasSilenceSegment })
-        #expect(silence.rect == CGRect(x: 0, y: 15, width: 20, height: 8.5))
-
-        let subtitle = try #require(primitives.first { $0.role == .globalCanvasSubtitleSegment })
-        #expect(subtitle.rect == CGRect(x: 40, y: 28.5, width: 40, height: 8.5))
-
-        #expect(primitives.contains { $0.role == .globalCanvasRestoredMarker })
-        #expect(primitives.filter { $0.role == .globalCanvasViewportStroke }.count == 4)
-
-        let playhead = try #require(primitives.first { $0.role == .globalCanvasPlayhead })
-        #expect(playhead.rect == CGRect(x: 49.75, y: 2, width: 1.5, height: 35))
     }
 }
 

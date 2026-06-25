@@ -46,18 +46,6 @@ struct AutomationLoggerTests {
         #expect(lines[1].contains(#""event":"screen_viewed""#))
     }
 
-    @Test func automationLogCarriesLaunchSessionID() throws {
-        let url = temporaryLogURL()
-        let logger = AutomationLogger(outputURL: url)
-
-        try logger.reset()
-        logger.log("app_launched", fields: ["version": .string("00.00.00")])
-
-        let records = try readRecords(from: url)
-        #expect(records.count == 1)
-        #expect((records[0]["automation_session_id"] as? String)?.isEmpty == false)
-    }
-
     @Test func pathTailKeepsOnlyFilename() {
         let url = URL(fileURLWithPath: "/Users/example/private/movie.srt")
         #expect(AutomationLogger.pathTail(url) == "movie.srt")
@@ -101,23 +89,6 @@ struct AutomationLoggerTests {
 
         let records = try readRecords(from: url)
         #expect(records.count == 8)
-        #expect((records[0]["automation_session_id"] as? String)?.isEmpty == false)
-    }
-
-    @Test func interactionDiagnosticsResetClearsStaleFileAndSequence() throws {
-        let url = temporaryLogURL(filename: "input.jsonl")
-        let logger = InteractionDiagnosticsLogger(outputURL: url)
-
-        logger.log("input_touch_trackpad", fields: ["index": .int(1)], flush: true)
-        #expect(FileManager.default.fileExists(atPath: url.path))
-
-        logger.resetSilently()
-        #expect(!FileManager.default.fileExists(atPath: url.path))
-
-        logger.log("input_touch_trackpad", fields: ["index": .int(2)], flush: true)
-        let records = try readRecords(from: url)
-        #expect(records.count == 1)
-        #expect(records[0]["log_sequence"] as? Int == 0)
     }
 
     @MainActor

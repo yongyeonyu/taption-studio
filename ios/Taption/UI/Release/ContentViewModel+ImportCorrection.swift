@@ -66,7 +66,7 @@ extension ContentViewModel {
 
     private struct ImportedSubtitleFrameSegment {
         let segment: SubtitleSegment
-        var startFrame: Int
+        let startFrame: Int
         var endFrame: Int
     }
 
@@ -160,103 +160,13 @@ extension ContentViewModel {
                     if lhs.end != rhs.end { return lhs.end < rhs.end }
                     return lhs.index < rhs.index
                 }
-            return SubtitleTimelineRows.renumber(
-                absorbingShortImportedSilenceGapsInRawSegments(sorted, fps: normalizedFPS)
-            )
+            return SubtitleTimelineRows.renumber(sorted)
         } else {
-            let normalized = absorbingShortImportedSilenceGapsInFrameSegments(
-                importedSubtitleFrameSegments(from: segments, fps: normalizedFPS)
-            )
+            let normalized = importedSubtitleFrameSegments(from: segments, fps: normalizedFPS)
             return SubtitleTimelineRows.renumber(
                 subtitleSegments(from: normalized, fps: normalizedFPS)
             )
         }
-    }
-
-    private func absorbingShortImportedSilenceGapsInRawSegments(
-        _ sortedSegments: [SubtitleSegment],
-        fps: Double
-    ) -> [SubtitleSegment] {
-        guard sortedSegments.count > 1 else { return sortedSegments }
-
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        var adjusted = sortedSegments
-        for index in adjusted.indices.dropFirst() {
-            let previousIndex = adjusted.index(before: index)
-            let previousEndFrame = FrameClockSync.frame(
-                for: adjusted[previousIndex].end,
-                fps: normalizedFPS,
-                mode: .nearest
-            )
-            let currentStartFrame = FrameClockSync.frame(
-                for: adjusted[index].start,
-                fps: normalizedFPS,
-                mode: .nearest
-            )
-            guard let attachment = shortImportedSilenceGapAttachment(forGapFrames: currentStartFrame - previousEndFrame) else {
-                continue
-            }
-
-            let newPreviousEndFrame = previousEndFrame + attachment.leftFrames
-            let newCurrentStartFrame = currentStartFrame - attachment.rightFrames
-            adjusted[previousIndex] = replacingImportedSegmentTiming(
-                adjusted[previousIndex],
-                start: adjusted[previousIndex].start,
-                end: FrameClockSync.time(for: newPreviousEndFrame, fps: normalizedFPS)
-            )
-            adjusted[index] = replacingImportedSegmentTiming(
-                adjusted[index],
-                start: FrameClockSync.time(for: newCurrentStartFrame, fps: normalizedFPS),
-                end: adjusted[index].end
-            )
-        }
-        return adjusted
-    }
-
-    private func absorbingShortImportedSilenceGapsInFrameSegments(
-        _ frameSegments: [ImportedSubtitleFrameSegment]
-    ) -> [ImportedSubtitleFrameSegment] {
-        guard frameSegments.count > 1 else { return frameSegments }
-
-        var adjusted = frameSegments
-        for index in adjusted.indices.dropFirst() {
-            let previousIndex = adjusted.index(before: index)
-            guard let attachment = shortImportedSilenceGapAttachment(
-                forGapFrames: adjusted[index].startFrame - adjusted[previousIndex].endFrame
-            ) else {
-                continue
-            }
-            adjusted[previousIndex].endFrame += attachment.leftFrames
-            adjusted[index].startFrame -= attachment.rightFrames
-        }
-        return adjusted
-    }
-
-    private func shortImportedSilenceGapAttachment(
-        forGapFrames gapFrames: Int
-    ) -> (leftFrames: Int, rightFrames: Int)? {
-        guard gapFrames > 0, gapFrames <= 4 else { return nil }
-        let leftFrames = min(2, (gapFrames + 1) / 2)
-        let rightFrames = min(2, gapFrames - leftFrames)
-        return (leftFrames, rightFrames)
-    }
-
-    private func replacingImportedSegmentTiming(
-        _ segment: SubtitleSegment,
-        start: TimeInterval,
-        end: TimeInterval
-    ) -> SubtitleSegment {
-        SubtitleSegment(
-            id: segment.id,
-            index: segment.index,
-            start: max(0, start.isFinite ? start : 0),
-            end: max(0, end.isFinite ? end : 0),
-            text: segment.text,
-            speaker: segment.speaker,
-            speakerLineAssignments: segment.speakerLineAssignments,
-            isGap: segment.isGap,
-            source: segment.source
-        )
     }
 
     func repairedImportedSubtitleErrors(

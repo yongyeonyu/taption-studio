@@ -102,14 +102,13 @@ enum MonetizationAdPlacement: String, Codable, CaseIterable, Sendable {
     case srtExport = "srt_export"
     case videoExport = "video_export"
     case subtitleVideoExport = "subtitle_video_export"
-    case autosaveRecovery = "autosave_recovery"
     case sessionExit = "session_exit"
 
     nonisolated var isExportGate: Bool {
         switch self {
         case .srtExport, .videoExport, .subtitleVideoExport:
             return true
-        case .appLaunchInterstitial, .homeBanner, .helpBanner, .autosaveRecovery, .sessionExit:
+        case .appLaunchInterstitial, .homeBanner, .helpBanner, .sessionExit:
             return false
         }
     }
@@ -118,7 +117,7 @@ enum MonetizationAdPlacement: String, Codable, CaseIterable, Sendable {
         switch self {
         case .homeBanner, .helpBanner:
             return true
-        case .appLaunchInterstitial, .srtExport, .videoExport, .subtitleVideoExport, .autosaveRecovery, .sessionExit:
+        case .appLaunchInterstitial, .srtExport, .videoExport, .subtitleVideoExport, .sessionExit:
             return false
         }
     }
@@ -251,7 +250,7 @@ enum MonetizationPolicy {
 
     nonisolated static func freePlanFormat(for placement: MonetizationAdPlacement) -> MonetizationAdFormat {
         switch placement {
-        case .appLaunchInterstitial, .autosaveRecovery:
+        case .appLaunchInterstitial:
             return .shortInterstitial
         case .srtExport:
             return .shortInterstitial

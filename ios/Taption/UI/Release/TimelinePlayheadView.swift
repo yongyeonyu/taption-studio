@@ -199,12 +199,12 @@ struct TimelineViewportPlayheadView: View {
                 ? Color(red: 1.0, green: 0.1, blue: 0.1)
                 : accent
             let isWaveformPlayhead = showsMarker && lineEndY == nil
-            let showsSubtitleBodyTail = showsLine && !showsMarker && lineEndY != nil
+            let rulerHeight = CGFloat(46)
             let handleTopY = isWaveformPlayhead
-                ? TimelineWaveformPlayheadMetrics.waveformHandleTopY(canvasHeight: proxy.size.height, lineEndY: lineEndY)
+                ? rulerHeight
                 : max(0, markerY - CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter / 2))
             let handleHeight = isWaveformPlayhead
-                ? TimelineWaveformPlayheadMetrics.waveformAreaHeight(canvasHeight: proxy.size.height, lineEndY: lineEndY)
+                ? max(0, resolvedLineHeight - rulerHeight)
                 : max(
                     CGFloat(PlayheadVisualState.playheadHandleWidth),
                     resolvedLineHeight - handleTopY
@@ -224,16 +224,6 @@ struct TimelineViewportPlayheadView: View {
                         .fill(lineColor.opacity(PlayheadVisualState.playheadLineOpacity))
                         .frame(width: 1, height: resolvedLineHeight)
                         .position(x: clampedXPosition, y: resolvedLineHeight / 2)
-                }
-                if showsSubtitleBodyTail {
-                    let tailStartY = min(max(0, resolvedLineHeight), proxy.size.height)
-                    let tailHeight = max(0, proxy.size.height - tailStartY)
-                    Rectangle()
-                        .fill(lineColor.opacity(PlayheadVisualState.subtitleTrackSegmentTailOpacity))
-                        .frame(width: 1, height: tailHeight)
-                        .position(x: clampedXPosition, y: tailStartY + tailHeight / 2)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
                 }
                 if showsMarker {
                     RoundedRectangle(
@@ -423,7 +413,7 @@ struct PlayheadInteractiveSliceOverlay: View {
     }
 
     private var playheadSliceGesture: some Gesture {
-        DragGesture(minimumDistance: TimelineTrackpadGesturePolicy.playheadHandleDragMinimumDistance, coordinateSpace: .local)
+        DragGesture(minimumDistance: TimelineTrackpadGesturePolicy.playheadHandleAxisTranslationThreshold, coordinateSpace: .local)
             .onChanged { value in
                 if dragIntent == .pending {
                     switch TimelineTrackpadGesturePolicy.playheadHandleDragIntent(translation: value.translation) {
@@ -513,11 +503,7 @@ struct PlayheadInteractiveSliceOverlay: View {
 
     private func playheadFrame(forHorizontalTranslation translationX: CGFloat) -> Int {
         let layout = playheadDragStartLayout ?? playheadScrubLayout
-        let adjustedTranslation = TimelineTrackpadGesturePolicy
-            .directPlayheadHandleViewportTranslationX(
-                translationX,
-                invertsTrackpadDirection: editorInterfaceSettings.invertsTrackpadDirection
-            )
+        let adjustedTranslation = editorInterfaceSettings.invertsTrackpadDirection ? -translationX : translationX
         let viewportX = layout.playheadScreenX + adjustedTranslation
         return layout.frame(atViewportX: viewportX, totalFrames: timelineTotalFrames)
     }

@@ -8,35 +8,6 @@ nonisolated enum EditorLayoutSplitHandleMetrics {
     static let horizontalHandleLength: CGFloat = 92 * 0.7
 }
 
-nonisolated enum EditorLayoutCornerHandlePolicy {
-    static var touchTargetSize: CGFloat { EditorLayoutSplitHandleMetrics.handleSize }
-
-    static func frameForVideoBottomLeft(
-        videoFrame: CGRect,
-        containerSize: CGSize? = nil
-    ) -> CGRect {
-        let size = touchTargetSize
-        let unclampedFrame = CGRect(
-            x: videoFrame.minX,
-            y: videoFrame.maxY - size,
-            width: size,
-            height: size
-        )
-        guard let containerSize else {
-            return unclampedFrame
-        }
-
-        let maxX = max(0, containerSize.width - size)
-        let maxY = max(0, containerSize.height - size)
-        return CGRect(
-            x: min(max(0, unclampedFrame.minX), maxX),
-            y: min(max(0, unclampedFrame.minY), maxY),
-            width: size,
-            height: size
-        )
-    }
-}
-
 nonisolated enum EditorWaveformLayoutMetrics {
     static let subtitleSegmentsTopSpacing: CGFloat = 8
     static let landscapeKeyboardEditingSurfaceHeightScale: CGFloat = 0.9
@@ -127,13 +98,12 @@ nonisolated struct EditorPadLandscapeLayout: Equatable {
 
     var cornerHandleFrame: CGRect {
         let videoPlayerMinX = topHorizontalInset + subtitleWidth + splitHandleReservedWidth
-        return EditorLayoutCornerHandlePolicy.frameForVideoBottomLeft(
-            videoFrame: CGRect(
-                x: videoPlayerMinX,
-                y: 0,
-                width: videoWidth,
-                height: topHeight
-            )
+        let videoPlayerMaxY = topHeight
+        return CGRect(
+            x: videoPlayerMinX,
+            y: videoPlayerMaxY - EditorLayoutSplitHandleMetrics.handleSize,
+            width: EditorLayoutSplitHandleMetrics.handleSize,
+            height: EditorLayoutSplitHandleMetrics.handleSize
         )
     }
 

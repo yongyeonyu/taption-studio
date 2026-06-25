@@ -8,6 +8,20 @@
 
 ---
 
+## 🔍 110. GPU compositor offload patch review (2026-06-25)
+- **내용**: `LightweightVideoPlayerView` 및 `SegmentTimelineChromeStyleResolver` 변경 사항에 대해 코덱 등록 제거, AVPlayerLayer compositor 플래그 고정, SubtitleSegmentTrackCanvasLayer의 비동기 드로잉 전환이 blur-free 01.00.15 chrome/input contract나 playback responsiveness를 깨뜨릴 수 있는지 감사하고 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **코덱 등록 제거**: `updateUIView` 내 글로벌 디코더 재등록 제거는 성능상 이점이 크며 타당함(Adopt). (2) **compositor 플래그 고정**: `drawsAsynchronously = true` 등은 기기 회전 시 화면 찢어짐이나 스터터를 방지하는 핵심 고정이므로 유지 필수(Hold). (3) **비동기 드로잉 전환**: `Canvas(rendersAsynchronously: true)` 전환은 성능을 개선하지만 드래그/스크롤 시 렌더링 프레임 불일치로 자막 테두리 번짐(Blur) 리스크를 야기하므로 실기기 검증 전까지 보류 권장(Hold).
+  - **덱스 판정**: 수정채택. `updateUIView` 코덱 등록 제거와 `AVPlayerLayer` compositor 플래그 고정은 채택했고, `Canvas(rendersAsynchronously: true)`는 01.00.15 blur-free chrome 계약을 깨뜨릴 위험이 있어 되돌리고 보류했습니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_gpu_compositor_offload_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_gpu_compositor_offload_20260625.md)
+
+## 🔍 109. video playback GPU path and CPU 90 percent bottleneck review (2026-06-25)
+- **내용**: `LightweightVideoPlayerView`의 `AVPlayerLayer` GPU 가속 정상 사용 상태를 확인하고, 120Hz ProMotion 환경 하에서의 CPU 90% 병목 현상 완화를 위한 공격적이지만 안전한 개선 후보 3개를 기획 및 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **AVPlayerLayer GPU 가속 검증**: `LightweightPlayerLayerView`의 `layerClass` 오버라이드 및 `drawsAsynchronously = true` 설정 등을 통해 GPU/하드웨어 디코딩 경로가 정상적으로 동작함을 판정했습니다. (2) **개선 후보 1 (옵저버 주기 디커플링 & 플레이헤드 보간)**: 재생 주기 옵저버를 30Hz 이하로 완화하여 메인 스레드 갱신 틱을 낮추고, 디스플레이 렌더 영역에서는 프레임 보간으로 플레이헤드 스무싱 처리. (3) **개선 후보 2 (메인 큐 갱신 디바운스 및 격리)**: 재생 시간 갱신 시 전체 뷰 갱신을 억제하고 자막 전환 등 주요 시점에만 선택적으로 UI 레이아웃 갱신. (4) **개선 후보 3 (진단 로깅 억제 및 비동기 분리)**: `emitPlaybackDiagnostic` 연산(JSON 포매팅 포함)을 백그라운드로 이격하고 재생 중 중복 진단 억제.
+  - **덱스 판정**: 수정채택. AVPlayerLayer GPU 경로 확인 결론과 후보 2의 메인 큐 갱신 격리 방향을 채택했고, 120Hz를 유지한 채 time observer의 불필요한 MainActor hop과 same-frame active subtitle sync cache rebuild를 먼저 제거했습니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_video_playback_gpu_path_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_video_playback_gpu_path_20260625.md)
+
 ## 🔍 108. post-build73 next optimization candidate review (2026-06-25)
 - **내용**: Build 73 이후 실제 구현 가능한 저위험 성능 최적화 후보군을 분석하고, 구현 금지 대상과 구현 가능 대상을 분류하여 기획했습니다.
 - **조치 결과**:

@@ -540,7 +540,6 @@ struct EditorWidgetLayoutTests {
     @Test func padLandscapeLayoutExposesCornerSplitHandle() throws {
         let size = CGSize(width: 1200, height: 800)
         let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
-        let videoFrame = try #require(layout.specs.first(where: { $0.kind == .videoPlayer })?.frame)
 
         #expect(abs(layout.horizontalSplitX - 721) < 0.001)
         #expect(layout.verticalSplitY == 344)
@@ -548,7 +547,6 @@ struct EditorWidgetLayoutTests {
         #expect(layout.cornerHandleFrame.height == 30)
         #expect(layout.cornerHandleFrame.minX == layout.topHorizontalInset + layout.subtitleWidth + layout.splitHandleReservedWidth)
         #expect(layout.cornerHandleFrame.maxY == layout.topHeight)
-        #expect(layout.cornerHandleFrame == EditorLayoutCornerHandlePolicy.frameForVideoBottomLeft(videoFrame: videoFrame))
         #expect(layout.preference.subtitleWidthFraction == 0.60)
         #expect(layout.preference.topHeightFraction == 0.43)
     }

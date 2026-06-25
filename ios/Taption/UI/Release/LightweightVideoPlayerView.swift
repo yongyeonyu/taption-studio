@@ -13,7 +13,6 @@ struct LightweightVideoPlayerView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: LightweightPlayerLayerView, context: Context) {
-        VideoPlaybackCodecRegistration.registerSupplementalDecodersForPlayback()
         if uiView.playerLayer.player !== player {
             uiView.playerLayer.player = player
         }
@@ -50,8 +49,13 @@ final class LightweightPlayerLayerView: UIView {
         contentMode = .scaleAspectFit
         playerLayer.backgroundColor = UIColor.black.cgColor
         playerLayer.videoGravity = .resizeAspect
+        playerLayer.isOpaque = true
         playerLayer.needsDisplayOnBoundsChange = false
         playerLayer.drawsAsynchronously = true
+        playerLayer.allowsEdgeAntialiasing = false
+        playerLayer.shouldRasterize = false
+        playerLayer.contentsScale = UIScreen.main.scale
+        playerLayer.rasterizationScale = UIScreen.main.scale
         playerLayer.minificationFilter = .linear
         playerLayer.magnificationFilter = .linear
     }

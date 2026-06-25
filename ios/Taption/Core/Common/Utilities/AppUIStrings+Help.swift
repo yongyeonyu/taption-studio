@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated extension AppUIStrings {
+extension AppUIStrings {
     static let helpMenuTitle = "Help"
     static let helpScreenTitle = "Help Guide"
     static let helpScreenSubtitle = "Feature guide for the mobile subtitle editor."

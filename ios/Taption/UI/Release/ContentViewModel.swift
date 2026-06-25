@@ -133,11 +133,6 @@ final class ContentViewModel: ObservableObject {
         let operation: @MainActor () -> Void
     }
 
-    struct PendingWaveformSpeechRegionApply {
-        let result: WaveformSpeechRegionLoadResult
-        let filename: String
-    }
-
     struct LoadedMediaRuntimeOverrides {
         let exportSource: BurnedSubtitleVideoExportSource?
         let waveformSourceID: String?
@@ -152,6 +147,7 @@ final class ContentViewModel: ObservableObject {
 
     let previewMode: Bool
     let subtitleEditHapticProvider: HapticFeedbackProviding
+    let playTimePublisher = PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>()
 
     @Published var player: AVPlayer?
     @Published var selectedVideoURL: URL?
@@ -162,15 +158,16 @@ final class ContentViewModel: ObservableObject {
             invalidateSubtitleCaches()
         }
     }
-    @Published var subtitleDragPreviewRevision = 0
     @Published var isImportPickerPresented = false
     @Published var isProjectBrowserPresented = false
     @Published var isCompanionAccessPickerPresented = false
     @Published var statusMessage: String
     @Published var isPlaying = false
     @Published var isSelectedSubtitleLoopPlaybackActive = false
+    var silentVideoState: VideoPresentationState
     @Published var videoState: VideoPresentationState {
         didSet {
+            silentVideoState = videoState
             let oldSignature = TimelineCacheSignature(
                 sourceFingerprint: 0,
                 fpsMilliframe: Int((FrameClockSync.normalizeFPS(oldValue.normalizedFPS) * 1000).rounded()),
@@ -243,7 +240,6 @@ final class ContentViewModel: ObservableObject {
     @Published var projectReferenceTracks: [AISSProjectReferenceTrackSnapshot]
     @Published var loadedAISSProjectURL: URL?
     @Published var projectEditableFinalTrackURL: URL?
-    @Published var restoredLastEditedSubtitleID: UUID?
     @Published var recentProjects: [RecentProjectEntry]
     @Published var voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
     @Published var voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
@@ -273,13 +269,10 @@ final class ContentViewModel: ObservableObject {
         let signature: TimelineCacheSignature
         let displayedSubtitles: [SubtitleSegment]
         let displayedSubtitleIndexByID: [UUID: Int]
-        let displayedPlaybackSubtitleRangeIndex: PlaybackSubtitleRangeIndex
         let timelineTotalFrames: Int
         let timelineDurationFrameTime: TimeInterval
         let editorSubtitles: [SubtitleSegment]
         let timelineSubtitles: [SubtitleSegment]
-        let timelineRenderFingerprint: Int
-        let playbackSubtitleRangeIndex: PlaybackSubtitleRangeIndex
         let subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot
         let overlappingSubtitleIDs: Set<UUID>
     }
@@ -305,18 +298,6 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    struct PlaybackActiveSubtitleSyncSignature: Equatable {
-        let currentFrame: Int
-        let timelineRenderFingerprint: Int
-        let selectedSubtitleID: UUID?
-    }
-
-    struct ActiveSubtitlePresentation: Equatable {
-        let id: UUID?
-        let text: String
-        let segment: SubtitleSegment?
-    }
-
     var subtitleEditHistory = SubtitleEditHistory()
     var savedSubtitleBaseline: SubtitleSavedChangeBaseline
     var savedSubtitleStyleBaseline: SubtitleStyleSettings
@@ -331,20 +312,13 @@ final class ContentViewModel: ObservableObject {
     var pendingSRTExportAdRequest: AdMobAdapterRequest?
     var hasPendingSRTSaveAdRequirement = false
     var pendingSubtitleVideoExportAdGate: PendingSubtitleVideoExportAdGate?
-    var pendingAutosaveRecoveryAdRequest: AdMobAdapterRequest?
-    var activeFullScreenAdPlacement: MonetizationAdPlacement?
-    var activeFullScreenAdContext: String?
     var fcpxmlExportPreparedSidecarURL: URL?
     var fcpxmlExportPreparedDirectoryURL: URL?
     var lumaProjectPreparationTask: Task<Void, Never>?
     var lumaProjectPreparationID: UUID?
     var lumaPreparedDirectoryURL: URL?
     var timelineDragSession: TimelineDragSession?
-    var lastSubtitleDragModelPreviewSignature: SubtitleDragModelPreviewSignature?
-    var subtitleDragRenderOnlyPreviewOverride: Bool?
-    var subtitleDragPreviewSubtitles: [SubtitleSegment]?
     var lastPlaybackActiveSubtitleID: UUID?
-    var lastPlaybackActiveSubtitleSyncSignature: PlaybackActiveSubtitleSyncSignature?
     var pendingPlaybackSelectionOverride: PendingPlaybackSelectionOverride?
     let playbackController = VideoPlaybackUXController()
     let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
@@ -379,14 +353,10 @@ final class ContentViewModel: ObservableObject {
     var deferredWaveformStartTask: Task<Void, Never>?
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
     var pendingWaveformSpeechRegionStart: PendingWaveformSpeechRegionStart?
-    var pendingWaveformSpeechRegionApply: PendingWaveformSpeechRegionApply?
-    var pendingWaveformSpeechRegionApplyTask: Task<Void, Never>?
     var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
-    var pendingProjectWaveformSpeechRegionCache: AISSProjectWaveformSpeechRegionCache?
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
     var launchInterstitialTask: Task<Void, Never>?
-    var launchInterstitialWatchdogTask: Task<Void, Never>?
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
     var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
@@ -403,7 +373,6 @@ final class ContentViewModel: ObservableObject {
     var didRequestRemoveAdsEntitlementRestore = false
     var didStartRemoveAdsTransactionUpdates = false
     var didRequestLaunchInterstitial = false
-    var didAttemptLaunchInterstitialThisSession = false
     var didResolveLaunchInterstitialOrdering = false
     var didLoadPremiumProduct = false
     var didForceSRTExportAdGate = false
@@ -421,7 +390,6 @@ final class ContentViewModel: ObservableObject {
     var dismissedSubtitleImportRepairFingerprint: Int?
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?
-    var subtitleAutosaveGeneration = 0
     var subtitleVideoExportTask: Task<Void, Never>?
     var didCheckSubtitleAutosaveRecovery = false
     var pendingSubtitleAutosaveRecoverySnapshot: SubtitleAutosaveBackupSnapshot?
@@ -474,7 +442,7 @@ final class ContentViewModel: ObservableObject {
         editorInterfaceUserSettingsStore: EditorInterfaceUserSettingsStore? = nil,
         subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore? = nil,
         subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore = SubtitleAutosaveBackupStore(),
-        subtitleAutosaveDebounceInterval: TimeInterval = 10,
+        subtitleAutosaveDebounceInterval: TimeInterval = 30,
         subtitleAutosaveRecoveryEnabled: Bool? = nil,
         voiceSegmentSpeechTranscriber: (any VoiceSegmentSpeechTranscribing)? = nil,
         voiceInputLiveVADCapturer: (any VoiceInputLiveVADCapturing)? = nil,
@@ -494,7 +462,6 @@ final class ContentViewModel: ObservableObject {
         let resolvedEditorInterfaceSettingsStore = editorInterfaceSettingsStore ?? EditorInterfaceSettingsStore()
         let resolvedEditorInterfaceUserSettingsStore = editorInterfaceUserSettingsStore ?? EditorInterfaceUserSettingsStore()
         let resolvedSubtitleStyleUserSettingsStore = subtitleStyleUserSettingsStore ?? SubtitleStyleUserSettingsStore()
-        Self.prepareUserVisibleStorage(localProjectStore: resolvedLocalProjectStore)
         _ = CustomFontLibraryCatalog.registeredSnapshot(forceReload: true)
         let initialSubtitleStyleSettings = Self.initialSubtitleStyleSettings(
             defaultSettings: subtitleStyleSettings,
@@ -528,6 +495,7 @@ final class ContentViewModel: ObservableObject {
         self.savedSubtitleBaseline = SubtitleSavedChangeBaseline(previewMode ? SubtitleSegment.examples : [])
         self.statusMessage = previewMode ? AppUIStrings.previewStatusMessage : AppUIStrings.defaultStatusMessage
         self.videoState = previewMode ? .preview : .empty
+        self.silentVideoState = previewMode ? .preview : .empty
         self.waveformPeaks = previewMode ? Self.previewWaveformPeaks : []
         self.srtExportFilename = SRTExport.defaultFilename(for: nil)
         self.baseMonetizationState = monetizationState
@@ -581,7 +549,6 @@ final class ContentViewModel: ObservableObject {
         self.projectReferenceTracks = []
         self.loadedAISSProjectURL = nil
         self.projectEditableFinalTrackURL = nil
-        self.restoredLastEditedSubtitleID = nil
         self.voiceInputSpeechSessionState = nil
         self.voiceInputLiveVADSessionState = nil
         self.voiceScriptState = VoiceScriptAuthoringState()
@@ -591,7 +558,7 @@ final class ContentViewModel: ObservableObject {
         self.temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
         let forcedRecentProjects = Self.forcedRecentProjectsFromEnvironment()
         self.recentProjects = forcedRecentProjects.isEmpty
-            ? resolvedRecentProjectStore.load()
+            ? resolvedRecentProjectStore.mergeManagedProjects(resolvedLocalProjectStore.projectFiles())
             : forcedRecentProjects
         self.waveformLoader = waveformLoader
         self.speechRegionLoader = speechRegionLoader
@@ -661,19 +628,6 @@ final class ContentViewModel: ObservableObject {
         invalidateTimelineCache()
     }
 
-    private nonisolated static func prepareUserVisibleStorage(
-        localProjectStore: LocalAISSProjectStore
-    ) {
-        let temporaryRoot = TaptionTemporaryWorkspace.rootDirectory()
-        try? TaptionTemporaryWorkspace.ensureDirectory(temporaryRoot)
-        try? TaptionTemporaryWorkspace.ensureDirectory(localProjectStore.projectDirectoryURL)
-
-        var excludedTemporaryRoot = temporaryRoot
-        var resourceValues = URLResourceValues()
-        resourceValues.isExcludedFromBackup = true
-        try? excludedTemporaryRoot.setResourceValues(resourceValues)
-    }
-
     deinit {
         mediaOpenPreparationTask?.cancel()
         waveformLoadTask?.cancel()
@@ -697,27 +651,15 @@ final class ContentViewModel: ObservableObject {
         voiceScriptRecordingExportTask?.cancel()
         waveformSpeechRegionSession.loadTask?.cancel()
         waveformSpeechRegionSession.deferredStartTask?.cancel()
-        pendingWaveformSpeechRegionApplyTask?.cancel()
         waveformSpeechRegionDisplayProgressTask?.cancel()
         launchInterstitialTask?.cancel()
-        launchInterstitialWatchdogTask?.cancel()
-        activeImportSecurityScopedURLs.forEach { $0.stopAccessingSecurityScopedResource() }
-        activeImportSecurityScopedURLs = []
-        activeCompanionFolderAccesses.forEach { $0.stopAccessingIfNeeded() }
-        activeCompanionFolderAccesses = []
         if let progressObserver = progressObserver {
             NotificationCenter.default.removeObserver(progressObserver)
         }
     }
 
-    func invalidateTimelineCache() {
+    private func invalidateTimelineCache() {
         timelineCache = nil
-        lastPlaybackActiveSubtitleSyncSignature = nil
-    }
-
-    func setPlayheadSnapped(_ snapped: Bool) {
-        guard isPlayheadSnapped != snapped else { return }
-        isPlayheadSnapped = snapped
     }
 
     private func invalidatePlayheadSnapCandidateCache() {
@@ -754,29 +696,8 @@ final class ContentViewModel: ObservableObject {
         return hasher.finalize()
     }
 
-    static func subtitleRenderFingerprint(for subtitles: [SubtitleSegment]) -> Int {
-        var hasher = Hasher()
-        hasher.combine(subtitles.count)
-        for subtitle in subtitles {
-            hasher.combine(subtitle.id)
-            hasher.combine(subtitle.index)
-            hasher.combine(subtitle.start.bitPattern)
-            hasher.combine(subtitle.end.bitPattern)
-            hasher.combine(subtitle.text)
-            hasher.combine(subtitle.speaker)
-            hasher.combine(subtitle.speakerLineAssignments?.count ?? -1)
-            subtitle.speakerLineAssignments?.forEach { hasher.combine($0) }
-            hasher.combine(subtitle.isGap)
-            hasher.combine(subtitle.source)
-        }
-        return hasher.finalize()
-    }
-
     private func timelineSourceSubtitles() -> [SubtitleSegment] {
-        if let subtitleDragPreviewSubtitles {
-            return subtitleDragPreviewSubtitles
-        }
-        return subtitles.isEmpty && previewMode ? SubtitleSegment.examples : subtitles
+        subtitles.isEmpty && previewMode ? SubtitleSegment.examples : subtitles
     }
 
     var quantizationCorrectionFPS: Double? {
@@ -839,21 +760,10 @@ final class ContentViewModel: ObservableObject {
             signature: signature,
             displayedSubtitles: correctedSubtitles,
             displayedSubtitleIndexByID: displayedSubtitleIndexByID,
-            displayedPlaybackSubtitleRangeIndex: PlaybackSubtitleRangeIndex(
-                subtitles: correctedSubtitles,
-                fps: normalizedFPS
-            ),
             timelineTotalFrames: timelineTotalFrames,
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: rows,
             timelineSubtitles: correctedSubtitles.isEmpty ? [] : rows,
-            timelineRenderFingerprint: Self.subtitleRenderFingerprint(
-                for: correctedSubtitles.isEmpty ? [] : rows
-            ),
-            playbackSubtitleRangeIndex: PlaybackSubtitleRangeIndex(
-                subtitles: correctedSubtitles.isEmpty ? [] : rows,
-                fps: normalizedFPS
-            ),
             subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot(
                 displayRows: correctedSubtitles.isEmpty ? [] : rows,
                 exportRows: correctedSubtitles
@@ -892,14 +802,6 @@ final class ContentViewModel: ObservableObject {
         return timelineDerivedState().timelineSubtitles
     }
 
-    var timelineRenderFingerprint: Int {
-        return timelineDerivedState().timelineRenderFingerprint
-    }
-
-    var playbackSubtitleRangeIndex: PlaybackSubtitleRangeIndex {
-        return timelineDerivedState().playbackSubtitleRangeIndex
-    }
-
     var subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot {
         return timelineDerivedState().subtitleIndexSnapshot
     }
@@ -936,39 +838,15 @@ final class ContentViewModel: ObservableObject {
     }
 
     var activeSubtitleText: String {
-        activeSubtitlePresentation.text
-    }
-
-    var activeSubtitleSegment: SubtitleSegment? {
-        activeSubtitlePresentation.segment
-    }
-
-    var activeSubtitleID: UUID? {
-        activeSubtitlePresentation.id
-    }
-
-    var activeSubtitlePresentation: ActiveSubtitlePresentation {
-        let timelineState = timelineDerivedState()
-        guard let activeSubtitleID = resolvedActiveSubtitleID(using: timelineState),
-              let activeIndex = timelineState.displayedSubtitleIndexByID[activeSubtitleID],
-              timelineState.displayedSubtitles.indices.contains(activeIndex) else {
-            return ActiveSubtitlePresentation(id: nil, text: "", segment: nil)
-        }
-        let active = timelineState.displayedSubtitles[activeIndex]
-        guard !active.isGap else {
-            return ActiveSubtitlePresentation(id: activeSubtitleID, text: "", segment: nil)
-        }
-        return ActiveSubtitlePresentation(
-            id: activeSubtitleID,
-            text: SubtitleLineDisplayPolicy.activeSubtitleText(for: active),
-            segment: active
+        PlaybackSubtitleSync.activeSubtitleText(
+            in: displayedSubtitles,
+            activeSubtitleID: activeSubtitleID
         )
     }
 
-    private func resolvedActiveSubtitleID(using timelineState: TimelineCache) -> UUID? {
+    var activeSubtitleID: UUID? {
         PlaybackSubtitleSync.resolvedActiveSubtitleID(
-            rangeIndex: timelineState.displayedPlaybackSubtitleRangeIndex,
-            fallbackSubtitles: timelineState.displayedSubtitles,
+            in: displayedSubtitles,
             currentFrame: videoState.currentFrame,
             fps: videoState.fps,
             selectedSubtitleID: selectedSubtitleID,
@@ -1110,10 +988,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     var projectBrowserEntries: [RecentProjectEntry] {
-        recentProjectStore.managedProjectEntries(
-            localProjectStore.projectFiles(),
-            currentEntries: recentProjects
-        ).filter { entry in
+        recentProjects.filter { entry in
             guard entry.sourceKind == .aissProject else { return false }
             let resolvedURL = recentProjectStore.resolvedURL(for: entry)
             return localProjectStore.isManagedProjectURL(resolvedURL)
@@ -1144,7 +1019,7 @@ final class ContentViewModel: ObservableObject {
     }
 
     func refreshManagedProjectEntries() {
-        recentProjects = recentProjectStore.load()
+        recentProjects = recentProjectStore.mergeManagedProjects(localProjectStore.projectFiles())
     }
 
     func onAppear() {
@@ -1219,10 +1094,8 @@ final class ContentViewModel: ObservableObject {
         projectReferenceTracks = []
         loadedAISSProjectURL = nil
         projectEditableFinalTrackURL = nil
-        restoredLastEditedSubtitleID = nil
         selectedSubtitleID = nil
         lastPlaybackActiveSubtitleID = nil
-        lastPlaybackActiveSubtitleSyncSignature = nil
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
         statusMessage = AppUIStrings.autoCaptionImportedMessage(subtitles.count)
@@ -1254,16 +1127,6 @@ final class ContentViewModel: ObservableObject {
         AutomationLogger.shared.resetSilently()
         InteractionDiagnosticsLogger.shared.discardBufferedRecords()
         let removedUsage = (try? TaptionTemporaryWorkspace.clear()) ?? .empty
-        AutomationLogger.shared.log(
-            "diagnostic_session_started",
-            fields: [
-                "reason": .string("temporary_workspace_cleared"),
-                "timeline_render_backend": .string(TimelineRenderPerformanceTuning.timelineRenderBackend.rawValue),
-                "status": .string("ok")
-            ]
-        )
-        recentProjectStore.clear()
-        recentProjects = []
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
         statusMessage = AppUIStrings.temporaryStorageClearedMessage(
             bytes: ByteCountFormatter.string(

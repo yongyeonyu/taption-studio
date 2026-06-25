@@ -12,7 +12,6 @@ final class VolumeSliderWindowOverlayManager: NSObject {
     private var trackVerticalPadding: CGFloat = 6
     private(set) var currentVolume: Float = 1.0
     private var overlayFrame: CGRect = .zero
-    private var isDraggingOverlay = false
 
     var onDragBegan: (() -> Void)?
     var onVolumeChanged: ((Float) -> Void)?
@@ -84,7 +83,6 @@ final class VolumeSliderWindowOverlayManager: NSObject {
     }
 
     func uninstall() {
-        isDraggingOverlay = false
         overlayView?.removeFromSuperview()
         overlayView = nil
         isInstalled = false
@@ -101,7 +99,6 @@ final class VolumeSliderWindowOverlayManager: NSObject {
 
         switch gr.state {
         case .began:
-            isDraggingOverlay = true
             AutomationLogger.shared.log(
                 "video_panel_volume_slider_uikit_pan_began",
                 fields: [
@@ -116,13 +113,11 @@ final class VolumeSliderWindowOverlayManager: NSObject {
             onVolumeChanged?(newVol)
 
         case .changed:
-            guard isDraggingOverlay else { return }
             let newVol = h > 0 ? Float(min(max(1.0 - loc.y / h, 0), 1)) : currentVolume
             currentVolume = newVol
             onVolumeChanged?(newVol)
 
         case .ended, .cancelled:
-            guard isDraggingOverlay else { return }
             let newVol = h > 0 ? Float(min(max(1.0 - loc.y / h, 0), 1)) : currentVolume
             AutomationLogger.shared.log(
                 "video_panel_volume_slider_uikit_pan_ended",
@@ -134,7 +129,6 @@ final class VolumeSliderWindowOverlayManager: NSObject {
             )
             currentVolume = newVol
             onDragEnded?(newVol)
-            isDraggingOverlay = false
 
         default: break
         }

@@ -1,5 +1,4 @@
 import AVFoundation
-import Combine
 import CoreGraphics
 import Foundation
 import UIKit
@@ -142,64 +141,6 @@ extension ContentViewModelTests {
         model.scrubTimelineNavigation(toFrame: 45, finished: false)
 
         #expect(model.selectedSubtitleID == expectedGapID)
-    }
-
-    @Test func timelineScrubCanDeferSelectionUntilCommit() {
-        let model = ContentViewModel(previewMode: false)
-        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
-        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 4,
-            currentFrame: 0,
-            totalFrames: 120,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "deferred-selection-scrub.mp4"
-        )
-        model.editorInterfaceSettings.enableMagnetSnapping = false
-        model.subtitles = [first, second]
-        model.selectedSubtitleID = first.id
-
-        model.scrubTimelineNavigation(
-            toFrame: 75,
-            finished: false,
-            syncSelectionDuringPreview: false
-        )
-
-        #expect(model.videoState.currentFrame == 75)
-        #expect(model.selectedSubtitleID == first.id)
-
-        model.scrubTimelineNavigation(
-            toFrame: 75,
-            finished: true,
-            syncSelectionDuringPreview: false
-        )
-
-        #expect(model.selectedSubtitleID == second.id)
-    }
-
-    @Test func waveformScrubUpdatesSelectionDuringPreview() {
-        let model = ContentViewModel(previewMode: false)
-        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
-        let second = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Second")
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 4,
-            currentFrame: 0,
-            totalFrames: 120,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "waveform-live-selection-scrub.mp4"
-        )
-        model.editorInterfaceSettings.enableMagnetSnapping = false
-        model.subtitles = [first, second]
-        model.selectedSubtitleID = first.id
-
-        model.scrubWaveform(toFrame: 75, finished: false)
-
-        #expect(model.videoState.currentFrame == 75)
-        #expect(model.selectedSubtitleID == second.id)
     }
 
     @Test func playbackSyncSelectsSilentGapRow() {
@@ -398,231 +339,16 @@ extension ContentViewModelTests {
         model.subtitles = [first, second]
 
         model.scrubWaveform(toFrame: 15, finished: false)
-        var activePresentation = model.activeSubtitlePresentation
         #expect(model.activeSubtitleID == first.id)
         #expect(model.activeSubtitleText == "First")
-        #expect(model.activeSubtitleSegment?.id == first.id)
-        #expect(activePresentation.id == first.id)
-        #expect(activePresentation.text == "First")
-        #expect(activePresentation.segment?.id == first.id)
 
         model.scrubWaveform(toFrame: 45, finished: false)
-        activePresentation = model.activeSubtitlePresentation
         #expect(model.activeSubtitleID == nil)
         #expect(model.activeSubtitleText == "")
-        #expect(model.activeSubtitleSegment == nil)
-        #expect(activePresentation.id == nil)
-        #expect(activePresentation.text == "")
-        #expect(activePresentation.segment == nil)
 
         model.scrubWaveform(toFrame: 75, finished: false)
-        activePresentation = model.activeSubtitlePresentation
         #expect(model.activeSubtitleID == second.id)
         #expect(model.activeSubtitleText == "Second")
-        #expect(model.activeSubtitleSegment?.id == second.id)
-        #expect(activePresentation.id == second.id)
-        #expect(activePresentation.text == "Second")
-        #expect(activePresentation.segment?.id == second.id)
-    }
-
-    @Test func playbackActiveSubtitleSyncSkipsDuplicateFrameWithoutRelogging() {
-        let diagnosticsKey = "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS"
-        let previousDiagnosticsValue = getenv(diagnosticsKey).map { String(cString: $0) }
-        setenv(diagnosticsKey, "1", 1)
-        defer {
-            if let previousDiagnosticsValue {
-                setenv(diagnosticsKey, previousDiagnosticsValue, 1)
-            } else {
-                unsetenv(diagnosticsKey)
-            }
-        }
-
-        let recorder = AutomationEventRecorder()
-        let model = ContentViewModel(
-            previewMode: false,
-            automationLogger: { event, fields in
-                recorder.append(event, fields: fields)
-            }
-        )
-        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
-        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 4,
-            currentFrame: 0,
-            totalFrames: 120,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "sync-cache.mp4"
-        )
-        model.subtitles = [first, second]
-
-        let firstSyncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
-        let duplicateSyncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
-
-        #expect(firstSyncChangedActive == true)
-        #expect(duplicateSyncChangedActive == false)
-        #expect(model.selectedSubtitleID == first.id)
-        #expect(model.activeSubtitleID == first.id)
-        #expect(
-            recorder.events.filter { $0.0 == "playback_active_subtitle_synced" }.count == 1
-        )
-        let firstSyncFields = recorder.events.first { $0.0 == "playback_active_subtitle_synced" }?.1
-        #expect(firstSyncFields?["selection_changed"] == .bool(true))
-        #expect(firstSyncFields?["used_indexed_entry"] == .bool(true))
-        #expect(firstSyncFields?["sync_elapsed_ms"] != nil)
-        #expect(firstSyncFields?["timeline_state_elapsed_ms"] != nil)
-
-        let secondSyncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75)
-
-        #expect(secondSyncChangedActive == true)
-        #expect(model.selectedSubtitleID == second.id)
-        #expect(model.activeSubtitleID == second.id)
-        #expect(
-            recorder.events.filter { $0.0 == "playback_active_subtitle_synced" }.count == 2
-        )
-    }
-
-    @Test func playbackActiveSubtitleSyncSkipsAutomationLogWhenHitchDiagnosticsDisabled() {
-        let diagnosticsKey = "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS"
-        let previousDiagnosticsValue = getenv(diagnosticsKey).map { String(cString: $0) }
-        setenv(diagnosticsKey, "0", 1)
-        defer {
-            if let previousDiagnosticsValue {
-                setenv(diagnosticsKey, previousDiagnosticsValue, 1)
-            } else {
-                unsetenv(diagnosticsKey)
-            }
-        }
-
-        let recorder = AutomationEventRecorder()
-        let model = ContentViewModel(
-            previewMode: false,
-            automationLogger: { event, fields in
-                recorder.append(event, fields: fields)
-            }
-        )
-        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 4,
-            currentFrame: 0,
-            totalFrames: 120,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "sync-cache.mp4"
-        )
-        model.subtitles = [first]
-
-        let syncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
-
-        #expect(syncChangedActive == true)
-        #expect(model.selectedSubtitleID == first.id)
-        #expect(model.activeSubtitleID == first.id)
-        #expect(
-            recorder.events.filter { $0.0 == "playback_active_subtitle_synced" }.isEmpty
-        )
-    }
-
-    @Test func playbackActiveSubtitleSyncRechecksSameFrameAfterExternalSelectionChange() {
-        let diagnosticsKey = "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS"
-        let previousDiagnosticsValue = getenv(diagnosticsKey).map { String(cString: $0) }
-        setenv(diagnosticsKey, "1", 1)
-        defer {
-            if let previousDiagnosticsValue {
-                setenv(diagnosticsKey, previousDiagnosticsValue, 1)
-            } else {
-                unsetenv(diagnosticsKey)
-            }
-        }
-
-        let recorder = AutomationEventRecorder()
-        let model = ContentViewModel(
-            previewMode: false,
-            automationLogger: { event, fields in
-                recorder.append(event, fields: fields)
-            }
-        )
-        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
-        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 4,
-            currentFrame: 15,
-            totalFrames: 120,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "sync-cache.mp4"
-        )
-        model.subtitles = [first, second]
-
-        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
-        model.selectedSubtitleID = second.id
-
-        let sameFrameSelectionSyncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
-
-        #expect(sameFrameSelectionSyncChangedActive == false)
-        #expect(model.selectedSubtitleID == first.id)
-        #expect(model.activeSubtitleID == first.id)
-        #expect(
-            recorder.events.filter { $0.0 == "playback_active_subtitle_synced" }.count == 1
-        )
-    }
-
-    @Test func playbackActiveSubtitleSyncDoesNotCoalescePendingOverrideExpiration() {
-        let model = ContentViewModel(previewMode: false)
-        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 4,
-            currentFrame: 15,
-            totalFrames: 120,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "sync-cache.mp4"
-        )
-        model.subtitles = [first]
-
-        _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
-        model.pendingPlaybackSelectionOverride = ContentViewModel.PendingPlaybackSelectionOverride(
-            segmentID: first.id,
-            expectedFrameRange: 15...15,
-            expiresUptime: ProcessInfo.processInfo.systemUptime - 1
-        )
-
-        let expiredOverrideSyncChangedActive = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15)
-
-        #expect(expiredOverrideSyncChangedActive == false)
-        #expect(model.pendingPlaybackSelectionOverride == nil)
-        #expect(model.selectedSubtitleID == first.id)
-        #expect(model.activeSubtitleID == first.id)
-    }
-
-    @Test func playbackSyncSkipsTimeOnlyTickWithoutPublishingViewModel() {
-        let model = ContentViewModel(previewMode: false)
-        model.videoState = VideoPresentationState(
-            currentTime: 1.0,
-            duration: 10,
-            currentFrame: 30,
-            totalFrames: 300,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "sync-publish.mp4"
-        )
-        model.isPlaying = true
-        model.isPlayheadSnapped = false
-
-        var publishCount = 0
-        let cancellable = model.objectWillChange.sink {
-            publishCount += 1
-        }
-
-        model.syncPlaybackState(currentTime: 1.01)
-
-        #expect(model.videoState.currentFrame == 30)
-        #expect(abs(model.videoState.currentTime - 1.0) < 0.0001)
-        #expect(publishCount == 0)
-        _ = cancellable
     }
 
     @Test func globalCanvasTimelineNavigationKeepsSubtitleEditorFocusSynced() {
@@ -1341,49 +1067,6 @@ extension ContentViewModelTests {
         #expect(model.subtitles[0].speaker == "S3")
     }
 
-    @Test func mergeSubtitleProposalClearsRenderOnlyDragPreview() {
-        let model = ContentViewModel(previewMode: false)
-        model.subtitleDragRenderOnlyPreviewOverride = true
-        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
-        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
-        let current = SubtitleSegment(index: 3, start: 3.0, end: 4.0, text: "Current", speaker: "S3")
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 5,
-            currentFrame: 0,
-            totalFrames: 150,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "sample.mp4"
-        )
-        model.subtitles = [first, second, current]
-        model.beginSubtitleSegmentMove(segmentID: current.id)
-        model.updateSubtitleSegmentMove(segmentID: current.id, targetStartFrame: 0)
-        #expect(model.subtitleDragPreviewSubtitles != nil)
-
-        let proposal = SubtitleSegmentMergeProposal(
-            leftSegmentID: first.id,
-            rightSegmentID: current.id,
-            keepSegmentID: current.id,
-            coveredSegmentIDs: [first.id, second.id],
-            selectedSegmentIDs: [first.id, second.id, current.id],
-            draggedSegmentID: current.id,
-            target: .previous,
-            proposedStartFrame: 0,
-            proposedEndFrame: 120,
-            previewSubtitles: [
-                SubtitleSegment(id: current.id, index: 1, start: 0.0, end: 4.0, text: current.text, speaker: current.speaker)
-            ]
-        )
-
-        model.mergeSubtitleSegments(proposal)
-
-        #expect(model.subtitleDragPreviewSubtitles == nil)
-        #expect(model.subtitles.count == 1)
-        #expect(model.timelineSubtitles.first(where: { $0.id == current.id })?.text == "First Second Current")
-        #expect(model.subtitles[0].text == "First Second Current")
-    }
-
     @Test func mergeSubtitleProposalMultiLineKeepsOneLinePerMergedSubtitle() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Subtitle 1")
@@ -1509,50 +1192,6 @@ extension ContentViewModelTests {
         #expect(model.subtitles[0].end == 1.5)
         #expect(model.subtitles[1].start == 1.5)
         #expect(model.subtitles[1].end == 5.0)
-    }
-
-    @Test func overwriteSubtitleProposalClearsRenderOnlyDragPreview() {
-        let model = ContentViewModel(previewMode: false)
-        model.subtitleDragRenderOnlyPreviewOverride = true
-        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
-        let second = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Second")
-        let outer = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Outer")
-        let current = SubtitleSegment(index: 4, start: 4.0, end: 5.0, text: "Current")
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 6,
-            currentFrame: 0,
-            totalFrames: 180,
-            fps: 30,
-            resolution: .zero,
-            sourceName: "sample.mp4"
-        )
-        model.subtitles = [first, second, outer, current]
-        model.beginSubtitleSegmentMove(segmentID: current.id)
-        model.updateSubtitleSegmentMove(segmentID: current.id, targetStartFrame: 45)
-        #expect(model.subtitleDragPreviewSubtitles != nil)
-
-        let proposal = SubtitleSegmentMergeProposal(
-            leftSegmentID: second.id,
-            rightSegmentID: current.id,
-            keepSegmentID: current.id,
-            coveredSegmentIDs: [second.id, outer.id],
-            selectedSegmentIDs: [second.id, outer.id, current.id],
-            draggedSegmentID: current.id,
-            target: .previous,
-            proposedStartFrame: 45,
-            proposedEndFrame: 150,
-            previewSubtitles: [
-                SubtitleSegment(id: first.id, index: 1, start: 0.0, end: 1.5, text: "First"),
-                SubtitleSegment(id: current.id, index: 2, start: 1.5, end: 5.0, text: "Current")
-            ]
-        )
-
-        model.deleteCoveredSubtitleSegment(proposal)
-
-        #expect(model.subtitleDragPreviewSubtitles == nil)
-        #expect(model.timelineSubtitles.filter { !$0.isGap }.map(\.text) == ["First", "Current"])
-        #expect(model.subtitles.map(\.text) == ["First", "Current"])
     }
 
     @Test func overwriteSubtitleProposalUsesFallbackForMultiCoveredGrowth() {
@@ -2106,7 +1745,7 @@ extension ContentViewModelTests {
         #expect(model.isPlaying == false)
     }
 
-    @Test func togglePlaybackClearsStaleScrubPreviewSoObservedPlaybackTimeCanAdvancePlayhead() {
+    @Test func togglePlaybackClearsStaleScrubPreviewSoObservedPlaybackTimeCanAdvancePlayhead() async {
         let model = ContentViewModel(previewMode: false)
         let asset = AVURLAsset(url: URL(fileURLWithPath: "/tmp/playback-preview.mov"))
         let video = PhotoLibraryVideoPlaybackAsset(
@@ -2115,6 +1754,7 @@ extension ContentViewModelTests {
             asset: asset
         )
         model.loadPhotoLibraryVideo(video)
+        await waitForViewModelTasks()
         model.videoState = VideoPresentationState(
             currentTime: 0,
             duration: 10,

@@ -1,70 +1,7 @@
-import AVFoundation
 import Testing
 @testable import Taption
 
 struct VoiceInputLiveVADCaptureTests {
-    @Test func liveVADAudioBufferCopyKeepsFloatSamplesIndependentFromSource() throws {
-        let format = try #require(
-            AVAudioFormat(
-                commonFormat: .pcmFormatFloat32,
-                sampleRate: 48_000,
-                channels: 2,
-                interleaved: false
-            )
-        )
-        let source = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4))
-        source.frameLength = 4
-        for channel in 0..<Int(format.channelCount) {
-            let samples = try #require(source.floatChannelData?[channel])
-            for frame in 0..<Int(source.frameLength) {
-                samples[frame] = Float(channel * 10 + frame)
-            }
-        }
-
-        let copy = try #require(VoiceInputLiveVADAudioBufferCopy.makeCopy(of: source))
-        for channel in 0..<Int(format.channelCount) {
-            let samples = try #require(source.floatChannelData?[channel])
-            for frame in 0..<Int(source.frameLength) {
-                samples[frame] = -1
-            }
-        }
-
-        #expect(copy.frameLength == source.frameLength)
-        for channel in 0..<Int(format.channelCount) {
-            let copiedSamples = try #require(copy.floatChannelData?[channel])
-            for frame in 0..<Int(copy.frameLength) {
-                #expect(copiedSamples[frame] == Float(channel * 10 + frame))
-            }
-        }
-    }
-
-    @Test func liveVADAudioBufferCopyKeepsInt16SamplesIndependentFromSource() throws {
-        let format = try #require(
-            AVAudioFormat(
-                commonFormat: .pcmFormatInt16,
-                sampleRate: 16_000,
-                channels: 1,
-                interleaved: false
-            )
-        )
-        let source = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 5))
-        source.frameLength = 5
-        let sourceSamples = try #require(source.int16ChannelData?.pointee)
-        for frame in 0..<Int(source.frameLength) {
-            sourceSamples[frame] = Int16(frame * 100)
-        }
-
-        let copy = try #require(VoiceInputLiveVADAudioBufferCopy.makeCopy(of: source))
-        for frame in 0..<Int(source.frameLength) {
-            sourceSamples[frame] = -1
-        }
-
-        let copiedSamples = try #require(copy.int16ChannelData?.pointee)
-        for frame in 0..<Int(copy.frameLength) {
-            #expect(copiedSamples[frame] == Int16(frame * 100))
-        }
-    }
-
     @Test func speechDecisionSegmenterCreatesSegmentAfterSpeechThenSilence() {
         var segmenter = VoiceInputSpeechDecisionSegmenter(
             minimumSpeechDuration: 0.18,

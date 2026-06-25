@@ -66,21 +66,6 @@ struct ContentView: View {
                         .tint(.white)
                         .progressViewStyle(.circular)
                 )
-                .overlay(alignment: .topTrailing) {
-                    Button {
-                        model.dismissLaunchInterstitialBlockingOverlay()
-                    } label: {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Close ad")
-                    .padding(.top, 18)
-                    .padding(.trailing, 18)
-                }
         }
     }
 
@@ -100,10 +85,6 @@ struct ContentView: View {
             initialDirectoryURL: model.companionAccessInitialDirectoryURL,
             onCompletion: model.handleCompanionFolderImportResult
         )
-    }
-
-    private var importPickerPresentationBinding: Binding<Bool> {
-        model.previewMode ? .constant(false) : $model.isImportPickerPresented
     }
 
     @ViewBuilder
@@ -146,9 +127,6 @@ struct ContentView: View {
             onOpenProject: { entry in
                 model.dismissProjectBrowser()
                 model.openRecentProject(entry)
-            },
-            onDeleteProject: { entry in
-                model.deleteManagedProject(entry)
             },
             onImportProjectFile: {
                 model.dismissProjectBrowser()
@@ -221,13 +199,11 @@ struct ContentView: View {
                 ) { result in
                     model.handleSRTExportCompletion(result)
                 }
-                .modifier(
-                    FileOpenPickerPresenter(
-                        isPresented: importPickerPresentationBinding,
-                        allowedContentTypes: model.importPickerAllowedContentTypes,
-                        allowsMultipleSelection: model.importPickerAllowsMultipleSelection,
-                        onCompletion: model.handleImportPickerResult
-                    )
+                .fileImporter(
+                    isPresented: model.previewMode ? .constant(false) : $model.isImportPickerPresented,
+                    allowedContentTypes: model.importPickerAllowedContentTypes,
+                    allowsMultipleSelection: model.importPickerAllowsMultipleSelection,
+                    onCompletion: model.handleImportPickerResult
                 )
                 .background {
                     Color.clear.sheet(
@@ -346,21 +322,19 @@ struct ContentView: View {
 
     @ViewBuilder
     private var editorCanvasView: some View {
-        let activeSubtitlePresentation = model.activeSubtitlePresentation
         EditorCanvasView(
+            playTimePublisher: model.playTimePublisher,
             statusMessage: model.statusMessage,
             editorSubtitles: model.editorSubtitles,
             editorPanelSubtitles: model.editorPanelSubtitles,
             timelineSubtitles: model.timelineSubtitles,
-            activeSubtitleID: activeSubtitlePresentation.id,
+            activeSubtitleID: model.activeSubtitleID,
             selectedSubtitleID: model.selectedSubtitleID,
-            restoredLastEditedSubtitleID: model.restoredLastEditedSubtitleID,
             subtitleEditHistoryFocusTarget: model.subtitleEditHistoryFocusTarget,
             overlappingSubtitleIDs: model.overlappingSubtitleIDs,
             unsavedSubtitleChanges: model.unsavedSubtitleChanges,
             timelineTotalFrames: model.timelineTotalFrames,
             timelineDuration: model.timelineDurationFrameTime,
-            timelineRenderFingerprint: model.timelineRenderFingerprint,
             isHomeScreen: model.isHomeScreen,
             recentProjects: model.recentProjects,
             homeBannerAdPresentation: model.homeBannerAdPresentation,
@@ -467,8 +441,7 @@ struct ContentView: View {
             subtitleVideoExportProgress: model.subtitleVideoExportProgress,
             isPlaying: model.isPlaying,
             isSelectedSubtitleLoopPlaybackActive: model.isSelectedSubtitleLoopPlaybackActive,
-            activeSubtitleText: activeSubtitlePresentation.text,
-            activeSubtitleSegment: activeSubtitlePresentation.segment,
+            activeSubtitleText: model.activeSubtitleText,
             onOpenFiles: { model.presentFilePicker() },
             onOpenVideo: {
                 Task { @MainActor in
@@ -498,14 +471,13 @@ struct ContentView: View {
             onScrubWaveformToFrame: { frame, finished, timelineIsExpanded in
                 model.scrubWaveform(toFrame: frame, finished: finished, timelineIsExpanded: timelineIsExpanded)
             },
-            onScrubTimelineNavigationToFrame: { frame, finished, timelineIsExpanded, avoidEdgeSubtitleSelection, isTrackpadPlayheadScrub, syncSelectionDuringPreview in
+            onScrubTimelineNavigationToFrame: { frame, finished, timelineIsExpanded, avoidEdgeSubtitleSelection, isTrackpadPlayheadScrub in
                 model.scrubTimelineNavigation(
                     toFrame: frame,
                     finished: finished,
                     timelineIsExpanded: timelineIsExpanded,
                     avoidEdgeSubtitleSelection: avoidEdgeSubtitleSelection,
-                    isTrackpadPlayheadScrub: isTrackpadPlayheadScrub,
-                    syncSelectionDuringPreview: syncSelectionDuringPreview
+                    isTrackpadPlayheadScrub: isTrackpadPlayheadScrub
                 )
             },
             onSaveSRT: { model.requestSRTExport() },
@@ -524,7 +496,7 @@ struct ContentView: View {
                 model.cancelSpeakerTaggedSRTSavePrompt()
             },
             onRestoreSubtitleAutosaveRecovery: {
-                model.requestSubtitleAutosaveRecoveryRestore()
+                model.restoreSubtitleAutosaveRecovery()
             },
             onDismissSubtitleAutosaveRecovery: {
                 model.dismissSubtitleAutosaveRecoveryPrompt()
@@ -607,65 +579,6 @@ struct ContentView: View {
                 model.isPlayheadSnapped = snapped
             }
         )
-    }
-}
-
-private struct FileOpenPickerView: UIViewControllerRepresentable {
-    let allowedContentTypes: [UTType]
-    let allowsMultipleSelection: Bool
-    let onCompletion: (Result<[URL], Error>) -> Void
-
-    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let picker = UIDocumentPickerViewController(
-            forOpeningContentTypes: allowedContentTypes,
-            asCopy: false
-        )
-        picker.allowsMultipleSelection = allowsMultipleSelection
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {
-        uiViewController.allowsMultipleSelection = allowsMultipleSelection
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onCompletion: onCompletion)
-    }
-
-    final class Coordinator: NSObject, UIDocumentPickerDelegate {
-        private let onCompletion: (Result<[URL], Error>) -> Void
-
-        init(onCompletion: @escaping (Result<[URL], Error>) -> Void) {
-            self.onCompletion = onCompletion
-        }
-
-        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-            onCompletion(.success(urls))
-        }
-
-        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-            onCompletion(.failure(CocoaError(.userCancelled)))
-        }
-    }
-}
-
-private struct FileOpenPickerPresenter: ViewModifier {
-    @Binding var isPresented: Bool
-    let allowedContentTypes: [UTType]
-    let allowsMultipleSelection: Bool
-    let onCompletion: (Result<[URL], Error>) -> Void
-
-    func body(content: Content) -> some View {
-        content.background {
-            Color.clear.sheet(isPresented: $isPresented) {
-                FileOpenPickerView(
-                    allowedContentTypes: allowedContentTypes,
-                    allowsMultipleSelection: allowsMultipleSelection,
-                    onCompletion: onCompletion
-                )
-            }
-        }
     }
 }
 

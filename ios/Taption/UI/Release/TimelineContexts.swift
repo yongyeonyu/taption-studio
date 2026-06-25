@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 enum TimelineInteractionMode: String, Equatable, Sendable {
     case normal
@@ -12,11 +13,10 @@ struct TimelinePresentationContext {
     /// List of all subtitle segments to render
     let subtitles: [SubtitleSegment]
 
-    /// Stable render fingerprint for the subtitle rows currently shown by the timeline.
-    let subtitleRenderFingerprint: Int
-
     /// Current video presentation state containing timing and playback details
     let videoState: VideoPresentationState
+
+    let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
 
     /// The total duration of the timeline measured in frames
     let timelineTotalFrames: Int
@@ -35,9 +35,6 @@ struct TimelinePresentationContext {
 
     /// The UUID of the currently selected subtitle segment
     let selectedSubtitleID: UUID?
-
-    /// The UUID of the subtitle segment restored as the last edited project marker
-    let restoredLastEditedSubtitleID: UUID?
 
     /// A set of UUIDs of subtitle segments that overlap with others
     let overlappingSubtitleIDs: Set<UUID>
@@ -105,9 +102,6 @@ struct TimelinePresentationContext {
     /// Current visual playhead rendering state
     let playheadVisualState: PlayheadVisualState
 
-    /// True while a timeline/playhead scrub session is actively previewing the current frame.
-    let isTimelineScrubSessionActive: Bool
-
     /// Flag indicating whether the playhead line should be drawn on the track
     let showsPlayheadLine: Bool
 
@@ -119,10 +113,6 @@ struct TimelinePresentationContext {
 
     /// Recognized speech ranges to display on the waveform/track
     let speechRanges: [WaveformSpeechRange]
-
-    /// Current waveform loading phase. Subtitle timeline chrome uses this to
-    /// invalidate cached handle visuals during load-time zoom/layout changes.
-    let waveformLoadState: WaveformLoadState
 
     /// Flag indicating whether the playhead is currently snapped to VAD
     let isPlayheadSnapped: Bool
@@ -211,7 +201,6 @@ struct TimelineInteractionCallbacks {
     let onConfirmSubtitleSelectionOverwrite: () -> Void
     let onConfirmDeleteSubtitleSelection: () -> Void
     let onRequestSubtitleSelectionActionFromDrag: (SubtitleSegmentSelectionActionState) -> Void
-    let onBeginSubtitleBoundaryKeyboardPreservation: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void
     let onBeginSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void
     let onFinishSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void
     let onCancelSubtitleBoundaryDrag: () -> Void

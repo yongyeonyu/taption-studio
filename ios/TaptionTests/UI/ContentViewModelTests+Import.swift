@@ -128,45 +128,6 @@ extension ContentViewModelTests {
         #expect(model.projectBrowserEntries.allSatisfy { $0.sourceKind == .aissProject })
     }
 
-    @Test func deleteManagedProjectRemovesProjectFileAssetsAndRecentEntry() throws {
-        let localProject = makeLocalProjectStore()
-        let defaults = try #require(UserDefaults(suiteName: "ContentViewModelTests.\(UUID().uuidString)"))
-        let recentStore = RecentProjectStore(defaults: defaults)
-        let saveResult = try localProject.store.save(
-            LocalAISSProjectSaveRequest(
-                projectName: "Delete Managed",
-                subtitles: [SubtitleSegment(index: 1, start: 0, end: 1, text: "Delete")],
-                referenceTracks: [],
-                speakerColorMode: .plain,
-                styleSettings: .desktopDefault,
-                videoState: .empty,
-                selectedVideoURL: nil,
-                selectedPhotoLibraryVideoIdentifier: "PHOTO-ID",
-                selectedPhotoLibraryVideoDisplayName: "Photo.mov",
-                existingProjectURL: nil
-            )
-        )
-        _ = recentStore.recordProject(url: saveResult.projectURL)
-        let model = ContentViewModel(
-            previewMode: false,
-            recentProjectStore: recentStore,
-            localProjectStore: localProject.store
-        )
-        model.presentProjectBrowser()
-        let entry = try #require(model.projectBrowserEntries.first)
-        let assetsURL = saveResult.projectURL
-            .deletingLastPathComponent()
-            .appendingPathComponent("Delete Managed.assets", isDirectory: true)
-
-        model.deleteManagedProject(entry)
-
-        #expect(!FileManager.default.fileExists(atPath: saveResult.projectURL.path))
-        #expect(!FileManager.default.fileExists(atPath: assetsURL.path))
-        #expect(model.projectBrowserEntries.isEmpty)
-        #expect(recentStore.load().isEmpty)
-        #expect(model.statusMessage == AppUIStrings.localProjectDeletedMessage("Delete Managed.aissproj"))
-    }
-
     @Test func importingPlainTextBuildsTwoSecondSubtitleSeedsAndSkipsBlankLines() throws {
         let model = ContentViewModel(previewMode: false)
         let fixture = try makeTextFixture(stem: "script_lines")
@@ -183,109 +144,6 @@ extension ContentViewModelTests {
         #expect(abs(model.subtitles[2].start - 4.0) < 0.0001)
         #expect(abs(model.subtitles[2].end - 6.0) < 0.0001)
         #expect(model.statusMessage == AppUIStrings.loadedTextMessage(1))
-    }
-
-    @Test func importedShortSilenceGapAttachesTwoFramesPerSideBeforeVideoMetadata() throws {
-        let model = ContentViewModel(previewMode: false)
-        let fps = 30.0
-        let first = SubtitleSegment(
-            index: 1,
-            start: 0,
-            end: FrameClockSync.time(for: 30, fps: fps),
-            text: "First"
-        )
-        let second = SubtitleSegment(
-            index: 2,
-            start: FrameClockSync.time(for: 34, fps: fps),
-            end: FrameClockSync.time(for: 64, fps: fps),
-            text: "Second"
-        )
-
-        let normalized = model.normalizedImportedSubtitles([first, second], fps: fps)
-
-        #expect(normalized.count == 2)
-        #expect(FrameClockSync.frame(for: normalized[0].end, fps: fps) == 32)
-        #expect(FrameClockSync.frame(for: normalized[1].start, fps: fps) == 32)
-        let rows = SubtitleTimelineRows.rows(
-            for: normalized,
-            duration: FrameClockSync.time(for: 64, fps: fps),
-            fps: fps,
-            includeLeading: false,
-            includeTrailing: false
-        )
-        #expect(rows.allSatisfy { !$0.isGap })
-    }
-
-    @Test func importedFiveFrameSilenceGapStaysVisibleWithVideoMetadata() throws {
-        let model = ContentViewModel(previewMode: false)
-        let fps = 30.0
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 5,
-            currentFrame: 0,
-            totalFrames: 150,
-            fps: fps,
-            resolution: .zero,
-            sourceName: "gap-threshold.mp4"
-        )
-        let first = SubtitleSegment(
-            index: 1,
-            start: 0,
-            end: FrameClockSync.time(for: 30, fps: fps),
-            text: "First"
-        )
-        let second = SubtitleSegment(
-            index: 2,
-            start: FrameClockSync.time(for: 35, fps: fps),
-            end: FrameClockSync.time(for: 65, fps: fps),
-            text: "Second"
-        )
-
-        let normalized = model.normalizedImportedSubtitles([first, second], fps: fps)
-
-        #expect(normalized.count == 2)
-        #expect(FrameClockSync.frame(for: normalized[0].end, fps: fps) == 30)
-        #expect(FrameClockSync.frame(for: normalized[1].start, fps: fps) == 35)
-        let rows = SubtitleTimelineRows.rows(
-            for: normalized,
-            duration: FrameClockSync.time(for: 65, fps: fps),
-            fps: fps,
-            includeLeading: false,
-            includeTrailing: false
-        )
-        #expect(rows.filter(\.isGap).count == 1)
-    }
-
-    @Test func importedShortSilenceGapAttachesTwoFramesPerSideWithVideoMetadata() throws {
-        let model = ContentViewModel(previewMode: false)
-        let fps = 30.0
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 5,
-            currentFrame: 0,
-            totalFrames: 150,
-            fps: fps,
-            resolution: .zero,
-            sourceName: "gap-attach.mp4"
-        )
-        let first = SubtitleSegment(
-            index: 1,
-            start: 0,
-            end: FrameClockSync.time(for: 30, fps: fps),
-            text: "First"
-        )
-        let second = SubtitleSegment(
-            index: 2,
-            start: FrameClockSync.time(for: 34, fps: fps),
-            end: FrameClockSync.time(for: 64, fps: fps),
-            text: "Second"
-        )
-
-        let normalized = model.normalizedImportedSubtitles([first, second], fps: fps)
-
-        #expect(normalized.count == 2)
-        #expect(FrameClockSync.frame(for: normalized[0].end, fps: fps) == 32)
-        #expect(FrameClockSync.frame(for: normalized[1].start, fps: fps) == 32)
     }
 
     @Test func importingSingleSRTLoadsSameNamedVideoCompanion() throws {
@@ -668,7 +526,7 @@ extension ContentViewModelTests {
         #expect(recorder.events.contains { $0.0 == "recent_project_opened" })
     }
 
-    @Test func loadingPhotoVideoThenSRTRecordsMixedMediaSessionAsRecent() throws {
+    @Test func loadingPhotoVideoThenSRTRecordsMixedMediaSessionAsRecent() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -684,7 +542,8 @@ extension ContentViewModelTests {
         )
 
         model.loadPhotoLibraryVideo(video)
-        #expect(model.recentProjects.isEmpty)
+        await waitForViewModelTasks()
+        #expect(model.recentProjects.isEmpty == false)
 
         #expect(model.loadSrt(from: fixture.srtURL))
 
@@ -695,7 +554,7 @@ extension ContentViewModelTests {
         #expect(recent.photoLibraryVideoIdentifier == "photos-first-id")
     }
 
-    @Test func loadingSRTThenPhotoVideoRecordsMixedMediaSessionAsRecent() throws {
+    @Test func loadingSRTThenPhotoVideoRecordsMixedMediaSessionAsRecent() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -714,6 +573,7 @@ extension ContentViewModelTests {
         #expect(model.recentProjects.isEmpty)
 
         model.loadPhotoLibraryVideo(video)
+        await waitForViewModelTasks()
 
         let recent = try #require(model.recentProjects.first)
         #expect(recent.sourceKind == .mediaSession)
@@ -721,7 +581,7 @@ extension ContentViewModelTests {
         #expect(recent.photoLibraryVideoIdentifier == "photos-second-id")
     }
 
-    @Test func openingRecentMixedMediaSessionDoesNotFallbackToOlderAISSProject() throws {
+    @Test func openingRecentMixedMediaSessionDoesNotFallbackToOlderAISSProject() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -752,6 +612,7 @@ extension ContentViewModelTests {
         #expect(recent.sourceKind == .mediaSession)
 
         model.openRecentProject(recent)
+        await waitForViewModelTasks()
 
         #expect(model.loadedAISSProjectURL == nil)
         #expect(model.selectedSrtURL?.standardizedFileURL.path == mixedFixture.srtURL.standardizedFileURL.path)
@@ -790,7 +651,7 @@ extension ContentViewModelTests {
         #expect(model.recentProjects.first?.photoLibraryVideoIdentifier == "photos-autosave-id")
     }
 
-    @Test func missingRecentProjectIsRemovedAndReportsEnglishStatus() throws {
+    @Test func missingRecentProjectIsRemovedAndReportsEnglishStatus() async throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -809,6 +670,7 @@ extension ContentViewModelTests {
         let entry = try #require(store.recordProject(url: projectURL).first)
 
         model.openRecentProject(entry)
+        await waitForViewModelTasks()
 
         #expect(model.recentProjects.isEmpty)
         #expect(model.statusMessage == AppUIStrings.recentProjectUnavailableMessage)
@@ -817,7 +679,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func localProjectFolderEntriesAppearInProjectBrowserOnDemand() throws {
+    @Test func localProjectFolderEntriesAppearInRecentProjectsOnLaunch() throws {
         let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -834,11 +696,11 @@ extension ContentViewModelTests {
             localProjectStore: localProject.store
         )
 
-        let recent = try #require(model.projectBrowserEntries.first)
+        let recent = try #require(model.recentProjects.first)
         #expect(recent.displayName == "Folder Managed")
         #expect(recent.path == projectURL.standardizedFileURL.path)
         #expect(recent.sourceKind == .aissProject)
-        #expect(store.load().isEmpty)
+        #expect(store.load().first == recent)
     }
 
     @Test func openRecentProjectUsesBookmarkResolvedURLWhenStoredPathIsOutdated() throws {

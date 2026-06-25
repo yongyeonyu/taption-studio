@@ -68,50 +68,6 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
-    @Test func playbackTimelineEditingVisibleTargetFollowsCurrentSelectionAtBottom() {
-        let editingID = UUID()
-        let selectedID = UUID()
-        let target = SubtitleEditorScrollFollowPolicy.visibleTarget(
-            editingTimelineSubtitleID: editingID,
-            editingSubtitleEditorID: nil,
-            selectedSubtitleID: selectedID,
-            prefersPlaybackTimelineSelection: true
-        )
-
-        #expect(target?.id == selectedID)
-        #expect(target?.reason == .playbackTimelineSelection)
-        #expect(
-            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
-                target: target,
-                source: .editorSelection
-            ) == .bottom
-        )
-    }
-
-    @Test func playbackStartPreservesEditingTargetBeforeClearingTimelineFocus() {
-        let timelineID = UUID()
-        let editorID = UUID()
-
-        #expect(
-            SubtitleEditorScrollFollowPolicy.editingTargetToPreserveDuringPlaybackStart(
-                editingTimelineSubtitleID: timelineID,
-                editingSubtitleEditorID: editorID
-            ) == timelineID
-        )
-        #expect(
-            SubtitleEditorScrollFollowPolicy.editingTargetToPreserveDuringPlaybackStart(
-                editingTimelineSubtitleID: nil,
-                editingSubtitleEditorID: editorID
-            ) == editorID
-        )
-        #expect(
-            SubtitleEditorScrollFollowPolicy.editingTargetToPreserveDuringPlaybackStart(
-                editingTimelineSubtitleID: nil,
-                editingSubtitleEditorID: nil
-            ) == nil
-        )
-    }
-
     @Test func globalCanvasNavigationOverridesManualScrollGuard() {
         #expect(
             SubtitleEditorScrollFollowPolicy.shouldFollowNavigationFrame(
@@ -176,27 +132,6 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
-    @Test func playbackSelectionFollowDisablesAnimationWithoutDisablingFollow() {
-        #expect(
-            !SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
-                source: .editorSelection,
-                isPlaying: true
-            )
-        )
-        #expect(
-            !SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
-                source: .historyEdit,
-                isPlaying: true
-            )
-        )
-        #expect(
-            SubtitleEditorScrollFollowPolicy.shouldAnimateSelectionFollow(
-                source: .editorSelection,
-                isPlaying: false
-            )
-        )
-    }
-
     @Test func playheadNavigationSelectionDoesNotSuppressTextTransfer() {
         #expect(
             !SubtitleEditorScrollFollowPolicy.shouldSuppressTextTransferForTimelineSelection(
@@ -223,27 +158,6 @@ struct SubtitleEditorScrollFollowPolicyTests {
                 hasNavigationFocusFrame: true,
                 isInlineFocusSuppressedDuringNavigation: true,
                 isWithinNavigationSuppressionWindow: true
-            )
-        )
-    }
-
-    @Test func liveGlobalCanvasNavigationPreservesEditingTargetUntilRelease() {
-        #expect(
-            SubtitleEditorScrollFollowPolicy.shouldPreserveEditingTargetDuringLiveTimelineNavigation(
-                source: .globalCanvas,
-                isInlineFocusSuppressedDuringNavigation: true
-            )
-        )
-        #expect(
-            !SubtitleEditorScrollFollowPolicy.shouldPreserveEditingTargetDuringLiveTimelineNavigation(
-                source: .globalCanvas,
-                isInlineFocusSuppressedDuringNavigation: false
-            )
-        )
-        #expect(
-            !SubtitleEditorScrollFollowPolicy.shouldPreserveEditingTargetDuringLiveTimelineNavigation(
-                source: .timelineTrackpad,
-                isInlineFocusSuppressedDuringNavigation: true
             )
         )
     }
@@ -299,53 +213,6 @@ struct SubtitleEditorScrollFollowPolicyTests {
             return
         }
 
-        #expect(padding > 0)
-    }
-
-    @Test func editingVisibleTargetFollowsBottomOfSubtitleEditorPanel() {
-        let editingTarget = SubtitleEditorVisibleTargetRequest(
-            id: UUID(),
-            reason: .editingTimeline
-        )
-        #expect(
-            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
-                target: editingTarget,
-                source: .editorSelection
-            ) == .bottom
-        )
-
-        let inlineEditorTarget = SubtitleEditorVisibleTargetRequest(
-            id: UUID(),
-            reason: .editingSubtitleEditor
-        )
-        #expect(
-            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
-                target: inlineEditorTarget,
-                source: .keyboardNavigation
-            ) == .bottom
-        )
-    }
-
-    @Test func selectedVisibleTargetKeepsSourceSpecificFollowBehavior() {
-        let selectedTarget = SubtitleEditorVisibleTargetRequest(
-            id: UUID(),
-            reason: .selected
-        )
-
-        #expect(
-            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
-                target: selectedTarget,
-                source: .editorSelection
-            ) == .center
-        )
-
-        guard case let .keepVisible(padding) = SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
-            target: selectedTarget,
-            source: .keyboardNavigation
-        ) else {
-            Issue.record("Keyboard navigation selection should keep the existing keep-visible behavior.")
-            return
-        }
         #expect(padding > 0)
     }
 

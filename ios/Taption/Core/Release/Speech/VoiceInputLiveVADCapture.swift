@@ -199,36 +199,6 @@ final class MockVoiceInputLiveVADCapturer: VoiceInputLiveVADCapturing {
     }
 }
 
-enum VoiceInputLiveVADAudioBufferCopy {
-    nonisolated static func makeCopy(of source: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-        guard let copy = AVAudioPCMBuffer(
-            pcmFormat: source.format,
-            frameCapacity: max(source.frameCapacity, source.frameLength)
-        ) else {
-            return nil
-        }
-
-        copy.frameLength = source.frameLength
-        let sourceBuffers = UnsafeMutableAudioBufferListPointer(source.mutableAudioBufferList)
-        let destinationBuffers = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
-        guard sourceBuffers.count == destinationBuffers.count else { return nil }
-
-        for index in sourceBuffers.indices {
-            let sourceBuffer = sourceBuffers[index]
-            let byteCount = Int(sourceBuffer.mDataByteSize)
-            destinationBuffers[index].mDataByteSize = sourceBuffer.mDataByteSize
-            guard byteCount > 0 else { continue }
-            guard let sourceData = sourceBuffer.mData,
-                  let destinationData = destinationBuffers[index].mData else {
-                return nil
-            }
-            destinationData.copyMemory(from: sourceData, byteCount: byteCount)
-        }
-
-        return copy
-    }
-}
-
 @MainActor
 final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing {
     private var audioEngine: AVAudioEngine?
@@ -372,14 +342,8 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
 
         inputNode.removeTap(onBus: 0)
         inputNode.installTap(onBus: 0, bufferSize: 1_024, format: format) { [weak self] buffer, _ in
-            guard let bufferCopy = VoiceInputLiveVADAudioBufferCopy.makeCopy(of: buffer) else {
-                Task { @MainActor [weak self] in
-                    self?.finish(with: .failed(.runtimeError), notify: true)
-                }
-                return
-            }
             Task { @MainActor [weak self] in
-                self?.capture(buffer: bufferCopy, format: bufferCopy.format)
+                self?.capture(buffer: buffer, format: format)
             }
         }
 
