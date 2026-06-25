@@ -61,10 +61,10 @@ usage: caffeinate [-disu] [-t timeout] [-w Process ID] [command arguments...]
 ```
 
 `-m` is unsupported here and caused the assertion process to exit immediately.
-The execution protocol was corrected to use:
+The execution protocol was corrected to use a detached long-window assertion:
 
 ```bash
-caffeinate -disu &
+nohup caffeinate -disu -t 86400 >/tmp/taption-nle-caffeinate.log 2>&1 &
 echo $! > .codex_work/caffeinate.pid
 ps -p "$(cat .codex_work/caffeinate.pid)" -o pid=,comm=
 ```
@@ -72,8 +72,8 @@ ps -p "$(cat .codex_work/caffeinate.pid)" -o pid=,comm=
 Current live guard proof:
 
 ```text
-pid=75451
-75451 caffeinate
+pid is recorded in .codex_work/caffeinate.pid
+verify with: ps -p "$(cat .codex_work/caffeinate.pid)" -o pid=,comm=
 ```
 
 ## C0 Agent Outputs
