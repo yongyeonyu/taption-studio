@@ -5,17 +5,37 @@
 
 ## Current Verification Snapshot
 
-- date: `2026-06-25`
+- date: `2026-06-26`
 - branch: `main`
-- scope: v01.00.17 build 73 TestFlight closeout, subtitle chrome sharpness
-  restore, singleEdgeMove VAD snap exclusion, visible render-block cache
-  extension, and current release simulator/source proof
-- release baseline: `v01.00.17`
+- scope: NLE C4 static render surface checkpoint on the v01.00.15 UI/UX
+  preservation lane
+- release baseline: `v01.00.15` UI/UX contract; current app version is not
+  advanced by this checkpoint
 - latest accepted TestFlight baseline before this batch: build `70`,
   `VALID` / `INTERNAL_ONLY`, delivery UUID
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C4 Static Render Surface Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C4_STATIC_RENDER_SURFACE_CHECKPOINT_20260626.md`
+- Change:
+  - subtitle fill `Canvas` now has an equatable static render signature and a
+    rebuild-reason policy.
+  - playhead-only playback ticks are excluded from the static fill signature.
+  - stroke-only preview state remains outside this fill cache slice.
+- Validation:
+  - focused static/chrome tests passed:
+    `ios/Reports/Logs/nle-c4-static-render-surface-focused.log`
+  - focused C4 render/playback guard passed:
+    `ios/Reports/Logs/nle-c4-static-render-surface.log`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c4-generic-ios-build.log`
+- Limits:
+  - no real iPad CPU/blur/jitter proof yet for this checkpoint.
+  - no complete static/dynamic timeline separation claim yet.
 
 ## 2026-06-25 Build 73 Local-iPad Log Follow-Up
 

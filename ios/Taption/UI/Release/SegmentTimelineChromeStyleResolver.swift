@@ -7,6 +7,78 @@ struct SegmentTimelineChromeStyle {
     let usesDashedStroke: Bool
 }
 
+nonisolated struct SegmentTimelineStaticRenderSignature: Equatable {
+    struct Block: Equatable {
+        let id: UUID
+        let rect: CGRect
+        let isGap: Bool
+    }
+
+    let blocks: [Block]
+    let activeSubtitleID: UUID?
+    let selectedSubtitleID: UUID?
+    let editingSubtitleID: UUID?
+    let mergePreviewCandidateSegmentIDs: Set<UUID>
+    let usesWhiteMode: Bool
+
+    static func make(
+        renderBlocks: [SegmentTimelineRenderBlock],
+        activeSubtitleID: UUID?,
+        selectedSubtitleID: UUID?,
+        editingSubtitleID: UUID?,
+        mergePreviewCandidateSegmentIDs: Set<UUID>,
+        usesWhiteMode: Bool
+    ) -> SegmentTimelineStaticRenderSignature {
+        SegmentTimelineStaticRenderSignature(
+            blocks: renderBlocks.map { block in
+                Block(
+                    id: block.id,
+                    rect: block.rect,
+                    isGap: block.segment.isGap
+                )
+            },
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            usesWhiteMode: usesWhiteMode
+        )
+    }
+}
+
+nonisolated enum SegmentTimelineStaticRenderCacheRebuildReason: String, Equatable {
+    case firstRender = "first_render"
+    case geometry = "geometry"
+    case selection = "selection"
+    case mergePreview = "merge_preview"
+    case palette = "palette"
+}
+
+nonisolated enum SegmentTimelineStaticRenderCachePolicy {
+    static func rebuildReason(
+        previous: SegmentTimelineStaticRenderSignature?,
+        current: SegmentTimelineStaticRenderSignature
+    ) -> SegmentTimelineStaticRenderCacheRebuildReason? {
+        guard let previous else { return .firstRender }
+        guard previous != current else { return nil }
+        if previous.blocks != current.blocks {
+            return .geometry
+        }
+        if previous.activeSubtitleID != current.activeSubtitleID ||
+            previous.selectedSubtitleID != current.selectedSubtitleID ||
+            previous.editingSubtitleID != current.editingSubtitleID {
+            return .selection
+        }
+        if previous.mergePreviewCandidateSegmentIDs != current.mergePreviewCandidateSegmentIDs {
+            return .mergePreview
+        }
+        if previous.usesWhiteMode != current.usesWhiteMode {
+            return .palette
+        }
+        return .geometry
+    }
+}
+
 enum SegmentTimelineChromeStyleResolver {
     static func resolve(
         segment: SubtitleSegment,
@@ -148,7 +220,19 @@ struct SubtitleSegmentTrackCanvasLayer: View {
     let boundaryDragAdjustedSegmentIDs: Set<UUID>
     let longPressSelectedSegmentIDs: Set<UUID>
     let mergePreviewCandidateSegmentIDs: Set<UUID>
+    let usesWhiteMode: Bool
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var staticRenderSignature: SegmentTimelineStaticRenderSignature {
+        SegmentTimelineStaticRenderSignature.make(
+            renderBlocks: renderBlocks,
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            usesWhiteMode: usesWhiteMode
+        )
+    }
 
     var body: some View {
         Canvas(rendersAsynchronously: true) { context, size in
@@ -206,6 +290,15 @@ struct SubtitleSegmentTrackCanvasLayer: View {
 
     struct BlockVisualStyle {
         let fill: Color
+    }
+}
+
+extension SubtitleSegmentTrackCanvasLayer: Equatable {
+    static func == (
+        lhs: SubtitleSegmentTrackCanvasLayer,
+        rhs: SubtitleSegmentTrackCanvasLayer
+    ) -> Bool {
+        lhs.staticRenderSignature == rhs.staticRenderSignature
     }
 }
 

@@ -7,8 +7,8 @@ enum FrameRoundingMode: Sendable {
     case ceil
 }
 
-struct FrameClockSegmentIndex: Equatable, Sendable {
-    struct Entry: Equatable, Sendable {
+nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
+    nonisolated struct Entry: Equatable, Sendable {
         let id: UUID
         let sourceOrder: Int
         let segmentIndex: Int

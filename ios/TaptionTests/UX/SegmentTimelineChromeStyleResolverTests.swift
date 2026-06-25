@@ -65,6 +65,67 @@ struct SegmentTimelineChromeStyleResolverTests {
         #expect(style.lineWidth == 2)
     }
 
+    @Test func staticCanvasSignatureIgnoresStrokeOnlyState() {
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
+        let renderBlock = SegmentTimelineRenderBlock(
+            id: segment.id,
+            segment: segment,
+            rect: CGRect(x: 10, y: 20, width: 120, height: 42)
+        )
+
+        let baseline = makeCanvasLayer(renderBlocks: [renderBlock]).staticRenderSignature
+        let strokeOnlyChange = makeCanvasLayer(
+            renderBlocks: [renderBlock],
+            boundaryDragAdjustedSegmentIDs: [segment.id],
+            longPressSelectedSegmentIDs: [segment.id]
+        ).staticRenderSignature
+
+        #expect(baseline == strokeOnlyChange)
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.rebuildReason(
+                previous: baseline,
+                current: strokeOnlyChange
+            ) == nil
+        )
+    }
+
+    @Test func staticCanvasSignatureChangesWhenFillInputsChange() {
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
+        let renderBlock = SegmentTimelineRenderBlock(
+            id: segment.id,
+            segment: segment,
+            rect: CGRect(x: 10, y: 20, width: 120, height: 42)
+        )
+
+        let baseline = makeCanvasLayer(renderBlocks: [renderBlock]).staticRenderSignature
+        let activeChange = makeCanvasLayer(
+            renderBlocks: [renderBlock],
+            activeSubtitleID: segment.id
+        ).staticRenderSignature
+        let geometryChange = makeCanvasLayer(
+            renderBlocks: [
+                SegmentTimelineRenderBlock(
+                    id: segment.id,
+                    segment: segment,
+                    rect: CGRect(x: 11, y: 20, width: 120, height: 42)
+                )
+            ]
+        ).staticRenderSignature
+        let whiteModeChange = makeCanvasLayer(
+            renderBlocks: [renderBlock],
+            usesWhiteMode: true
+        ).staticRenderSignature
+        let mergePreviewChange = makeCanvasLayer(
+            renderBlocks: [renderBlock],
+            mergePreviewCandidateSegmentIDs: [segment.id]
+        ).staticRenderSignature
+
+        #expect(baseline != activeChange)
+        #expect(baseline != geometryChange)
+        #expect(baseline != whiteModeChange)
+        #expect(baseline != mergePreviewChange)
+    }
+
     private func rgba(_ color: Color) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
         let uiColor = UIColor(color)
         var red: CGFloat = 0
@@ -73,5 +134,29 @@ struct SegmentTimelineChromeStyleResolverTests {
         var alpha: CGFloat = 0
         uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         return (red, green, blue, alpha)
+    }
+
+    private func makeCanvasLayer(
+        renderBlocks: [SegmentTimelineRenderBlock],
+        activeSubtitleID: UUID? = nil,
+        selectedSubtitleID: UUID? = nil,
+        editingSubtitleID: UUID? = nil,
+        overlappingSubtitleIDs: Set<UUID> = [],
+        boundaryDragAdjustedSegmentIDs: Set<UUID> = [],
+        longPressSelectedSegmentIDs: Set<UUID> = [],
+        mergePreviewCandidateSegmentIDs: Set<UUID> = [],
+        usesWhiteMode: Bool = false
+    ) -> SubtitleSegmentTrackCanvasLayer {
+        SubtitleSegmentTrackCanvasLayer(
+            renderBlocks: renderBlocks,
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            overlappingSubtitleIDs: overlappingSubtitleIDs,
+            boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+            longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            usesWhiteMode: usesWhiteMode
+        )
     }
 }

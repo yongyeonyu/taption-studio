@@ -11,7 +11,7 @@ struct SegmentTimelineBlock: Identifiable {
     }
 }
 
-struct SegmentTimelineRenderBlock: Identifiable {
+struct SegmentTimelineRenderBlock: Identifiable, Equatable {
     let id: UUID
     let segment: SubtitleSegment
     let rect: CGRect

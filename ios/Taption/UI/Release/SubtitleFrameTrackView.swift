@@ -381,8 +381,10 @@ struct SubtitleFrameTrackView: View {
                     overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                     boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
                     longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
-                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
+                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                    usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
                 )
+                .equatable()
                 .frame(width: layout.contentWidth, height: size.height)
                 ForEach(visibleBlockLayouts) { blockLayout in
                     let block = blockLayout.block
