@@ -55,7 +55,7 @@ UI/interaction blocker를 성능 작업의 no-regression gate로 분리하기 �
 
 - 이 artifact 당시 iPad 앱은 pre-release `01.00.15 (65)` /
   `timeline_render_backend=metal`로 실행 중이었다. 현재 릴리즈 기준은
-  `01.00.16 (66)`이다.
+  `01.00.17 (70)`이다.
 - 세션 `354AD1BB-6774-4538-815F-A1CFE50F1E56`은
   `2026-06-24T14:01:54Z` 시작, 로그 파일은 23:03 KST에 수정되어
   23:02 스크린샷과 시간상 맞다.
@@ -402,6 +402,10 @@ static geometry rebuild를 줄인다.
   test/generic build는 통과했지만 11-inch/13-inch playback metric에서 clean
   no-regression/win 신호가 없어 폐기하고 원복했다. 수치와 Jammini QA
   review는 `docs/test_result.md`에만 남겼다.
+- 2026-06-25: `scheduleDraw` generation-token/immediate draw 후보는
+  focused unit은 통과했지만 같은-session 11-inch/13-inch playback metric에서
+  CPU p95가 `58.7/58.9` -> `62.0/64.9`로 악화되어 폐기하고 원복했다.
+  수치와 Jammini QA review는 `docs/test_result.md`에만 남겼다.
 
 ### P3. Diagnostics And Logging Cost
 
@@ -432,6 +436,11 @@ static geometry rebuild를 줄인다.
 - 2026-06-25: `TimelineRenderDiagnosticsView` geometry-only throttle 후보는
   playback metric no-regression gate가 약해 폐기하고 원복했다. 수치와
   result bundle은 `docs/test_result.md`에만 남겼다.
+- 2026-06-25: `AutomationLogger` batch append 후보는 generic build,
+  focused unit/default diagnostics, diagnostics-on UI smoke는 통과했지만
+  같은-session playback metric에서 CPU p95가 `58.7/58.9` -> `61.2/67.6`로
+  악화되어 폐기하고 원복했다. 수치와 Jammini QA review는
+  `docs/test_result.md`에만 남겼다.
 
 ### P4. Allocation And Memory Churn
 
@@ -492,6 +501,10 @@ Jammini review 반영 메모(2026-06-24):
 ### 1. `TimelineMetalSurfaceView` main queue dispath churn 최적화 (P2 연계)
 - **현상**: 드래그 인터랙션 시 `updateUIView`가 초당 60~120회 빈번히 호출되며, 매번 `scheduleDraw`에서 `pendingDrawWorkItem.cancel()` 후 `DispatchQueue.main.async`를 통해 draw를 예약하여 dispatch allocation churn이 발생함.
 - **개선**: 드래그 중이거나 CADisplayLink가 active 상태인 동안에는 dispath queue 예약을 우회하고, displayLink tick callback 내에서 `draw()`를 직접 트리거하도록 coalescing 가드를 구축하여 CPU p95% 및 thread overhead를 절감한다.
+- **2026-06-25 판정**: `generation-token + immediate draw` 방식은
+  coalescing 약화와 same-session metric regression 때문에 폐기했다. 이
+  항목을 다시 시도하려면 동기 `draw()`가 아니라 기존 async run-loop
+  coalescing을 보존한 측정/trace-only 접근부터 다시 설계한다.
 
 ### 3. explicit hide transition 도중 신규 focus 선점 가드 (Keyboard 연계)
 - **현상**: explicit hide request가 진행 중(`hasPendingExplicitKeyboardHide == true`)인 과도기 동안, 사용자가 다른 segment를 탭하여 새 editing focus를 요청할 때 transition state contention이 발생할 수 있음.

@@ -53,7 +53,7 @@ struct TimelineRenderPacketTests {
         #expect(packet.backend == .metal)
         #expect(packet.interactionMode == .normal)
         #expect(packet.metrics.visibleSegmentCount == 1)
-        #expect(packet.metrics.swiftUIOverlayNodeEstimate == 4)
+        #expect(packet.metrics.swiftUIOverlayNodeEstimate == 3)
         #expect(packet.metrics.displayHz == 120)
         #expect(packet.rectPrimitives.first?.role == .waveformBaseline)
         #expect(packet.rectPrimitives.first?.rect == CGRect(x: 0, y: 24, width: 200, height: 1))
@@ -194,7 +194,7 @@ struct TimelineRenderPacketTests {
         #expect(packet.playhead.frame == 30)
     }
 
-    @Test func metalPacketAddsPreviewStrokePrimitivesAboveSegments() throws {
+    @Test func metalFallbackPacketDoesNotDuplicate2DPreviewStrokePrimitives() {
         let adjusted = SubtitleSegment(index: 1, start: 0, end: 1, text: "Adjusted")
         let merge = SubtitleSegment(index: 2, start: 1, end: 2, text: "Merge")
         let layout = TimelineViewportLayout(
@@ -239,20 +239,10 @@ struct TimelineRenderPacketTests {
 
         let boundaryPreviewRects = packet.rectPrimitives.filter { $0.role == .boundaryDragPreviewStroke }
         let mergePreviewRects = packet.rectPrimitives.filter { $0.role == .mergePreviewStroke }
-        #expect(boundaryPreviewRects.count > 4)
-        #expect(mergePreviewRects.count == 4)
+        #expect(boundaryPreviewRects.isEmpty)
+        #expect(mergePreviewRects.isEmpty)
         #expect(TimelineRenderPrimitiveRole.boundaryDragPreviewStroke.drawsAboveSegments)
         #expect(TimelineRenderPrimitiveRole.mergePreviewStroke.drawsAboveSegments)
-
-        let firstBoundaryDash = try #require(boundaryPreviewRects.first)
-        #expect(firstBoundaryDash.rect == CGRect(x: 10, y: 4, width: 4, height: 2.3))
-        #expect(mergePreviewRects.first?.rect == CGRect(x: 40, y: 4, width: 20, height: 2))
-
-        let topDashes = boundaryPreviewRects
-            .filter { abs($0.rect.minY - 4) < 0.001 && abs($0.rect.height - 2.3) < 0.001 }
-            .sorted { $0.rect.minX < $1.rect.minX }
-        #expect(topDashes.map(\.rect.minX) == [10, 17, 24])
-        #expect(topDashes.map(\.rect.width) == [4, 4, 4])
     }
 
     @Test func nonMetalPacketDoesNotDuplicatePreviewStrokePrimitives() {

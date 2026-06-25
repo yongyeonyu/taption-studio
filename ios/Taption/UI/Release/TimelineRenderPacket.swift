@@ -256,7 +256,7 @@ struct TimelineRenderPacket: Equatable {
             isSnapped: isPlayheadSnapped,
             whiteModeEnabled: whiteModeEnabled
         )
-        let metalPreviewStrokePrimitives = backend == .metal
+        let metalPreviewStrokePrimitives = TimelineRenderPerformanceTuning.usesMetalSubtitleSegmentPrimitives(for: backend)
             ? Self.metalPreviewStrokeRectPrimitives(for: primitives)
             : []
         let finalRectPrimitives = rectPrimitives + metalPreviewStrokePrimitives

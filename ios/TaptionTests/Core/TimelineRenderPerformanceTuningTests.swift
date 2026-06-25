@@ -190,10 +190,16 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(TimelineRenderPerformanceTuning.defaultPlaybackRenderFPSCap(for: .layer) == 60)
     }
 
-    @Test func swiftUISegmentChromeOverlayMountsForSwiftUIFallbackPath() {
-        #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .swiftui))
+    @Test func subtitleTrack2DRendererOwnsSwiftUIAndMetalFallbackPath() {
+        #expect(TimelineRenderPerformanceTuning.usesSubtitleTrack2DRenderer(for: .swiftui))
+        #expect(!TimelineRenderPerformanceTuning.usesSubtitleTrack2DRenderer(for: .layer))
+        #expect(TimelineRenderPerformanceTuning.usesSubtitleTrack2DRenderer(for: .metal))
+        #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .swiftui))
         #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .layer))
-        #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .metal))
+        #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentChromeOverlay(for: .metal))
+        #expect(!TimelineRenderPerformanceTuning.usesMetalSubtitleSegmentPrimitives(for: .swiftui))
+        #expect(!TimelineRenderPerformanceTuning.usesMetalSubtitleSegmentPrimitives(for: .layer))
+        #expect(!TimelineRenderPerformanceTuning.usesMetalSubtitleSegmentPrimitives(for: .metal))
     }
 
     @Test func boundaryHandleLayoutIdentityInvalidatesDuringLoadTimeZoomChanges() {
@@ -269,10 +275,10 @@ struct TimelineRenderPerformanceTuningTests {
         #expect(loadingKey != loadedKey)
     }
 
-    @Test func swiftUISegmentPlayheadTailOverlayMountsOnlyForSwiftUIBackend() {
+    @Test func swiftUISegmentPlayheadTailOverlayMountsFor2DRendererBackends() {
         #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentPlayheadTailOverlay(for: .swiftui))
         #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentPlayheadTailOverlay(for: .layer))
-        #expect(!TimelineRenderPerformanceTuning.usesSwiftUISegmentPlayheadTailOverlay(for: .metal))
+        #expect(TimelineRenderPerformanceTuning.usesSwiftUISegmentPlayheadTailOverlay(for: .metal))
     }
 
     @Test func swiftUIBoundaryHandleHitTargetsRemainFallbackUntilInputOverlayOwnsThem() {
@@ -360,12 +366,12 @@ struct TimelineRenderPerformanceTuningTests {
         )
     }
 
-    @Test func swiftUINodeEstimateKeepsFallbackChromeOnDefaultPath() {
+    @Test func swiftUINodeEstimateKeepsChromeInside2DRendererOnDefaultPath() {
         #expect(
             TimelineRenderPerformanceTuning.swiftUIOverlayNodeEstimate(
                 backend: .swiftui,
                 visibleSegmentCount: 10
-            ) == 40
+            ) == 30
         )
         #expect(
             TimelineRenderPerformanceTuning.swiftUIOverlayNodeEstimate(
@@ -377,7 +383,7 @@ struct TimelineRenderPerformanceTuningTests {
             TimelineRenderPerformanceTuning.swiftUIOverlayNodeEstimate(
                 backend: .metal,
                 visibleSegmentCount: 10
-            ) == 40
+            ) == 30
         )
     }
 }

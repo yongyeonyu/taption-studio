@@ -7,14 +7,48 @@
 
 - date: `2026-06-25`
 - branch: `main`
-- scope: build 69 rejected P2/P3 candidate documentation and TestFlight
-  closeout
-- release baseline: `v01.00.16`
-- latest accepted TestFlight baseline before this batch: build `68`,
+- scope: v01.00.17 build 70 TestFlight closeout for hybrid subtitle timeline
+  renderer ownership
+- release baseline: `v01.00.17`
+- latest accepted TestFlight baseline before this batch: build `69`,
   `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `0d8b83ed-620e-4d57-95a0-2f5400f03929`
-- latest TestFlight result: build `69`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `d919d7ee-8d38-4b46-b9a2-41b6a97cfbef`
+  `d919d7ee-8d38-4b46-b9a2-41b6a97cfbef`
+- latest TestFlight result: build `70`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `664f1d88-dcb7-42e9-9481-68cd20f7732e`
+
+## 2026-06-25 Build 70 Hybrid Subtitle Timeline Renderer TestFlight Closeout
+
+- Change:
+  - App version advanced to `01.00.17`, Xcode `CURRENT_PROJECT_VERSION`
+    advanced to `70`.
+  - Metal remains the default timeline backend, but subtitle segment fill,
+    stroke, resize dashes, segment-move guide, and subtitle-track playhead tail
+    now use the 2D renderer/fallback owner instead of default Metal subtitle
+    primitives.
+  - Timeline diagnostics now include `subtitle_track_2d_renderer_enabled` and
+    `metal_subtitle_segment_primitives_enabled`.
+- Verification passed:
+  - `git diff --check`
+  - `cd ios && Scripts/validate_version.sh`: `Version OK: 01.00.17`
+  - Focused simulator tests on `iPad Air 11-inch (M4)`:
+    - `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint`
+    - `TimelineRenderPerformanceTuningTests`
+    - `TimelineRenderPacketTests`
+    - `SegmentTimelineChromeStyleResolverTests`
+  - Generic iOS build:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - Focused UI smoke:
+    `TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetalFallbackChrome`
+  - TestFlight archive / export / upload:
+    - archive: `ios/Reports/Archives/Taption-01.00.17-70.xcarchive`
+    - export: `ios/Reports/TestFlightExport/01.00.17-70/Taption.ipa`
+    - upload log: `ios/Reports/Logs/testflight-upload-01.00.17-70.log`
+    - App Store Connect result: build `70`, `VALID` / `INTERNAL_ONLY`,
+      delivery UUID `664f1d88-dcb7-42e9-9481-68cd20f7732e`
+- Caveat:
+  - Connected iPad/iPhone were visible but unavailable, so this closeout does
+    not include fresh physical install, screenshot, or iCloud behavior proof.
+    Owner will install build 70 from TestFlight and upload iCloud logs.
 
 ## 2026-06-25 Build 69 Rejected Candidate Documentation TestFlight Closeout
 
@@ -119,6 +153,80 @@
   - Keep P2/P3 open. Prefer smaller candidates with same-session before/after
     repeated measurement, especially on 13-inch where simulator CPU variance
     exposed false-positive risk.
+
+## 2026-06-25 Build 69 P2 scheduleDraw Rejected Candidate Evidence
+
+- Scope:
+  - Tested a narrow `TimelineMetalSurfaceView.scheduleDraw` P2/P4 candidate
+    after build 69. The candidate replaced `DispatchWorkItem` cancellation with
+    generation-token coalescing and allowed immediate main-thread draw only for
+    already-renderable views with an installed delegate.
+  - The candidate was reverted because the same-session playback metric gate
+    regressed on both 11-inch and 13-inch simulators. No app-code diff remains
+    from this candidate.
+- Pre-candidate same-session baseline:
+  - `/tmp/taption-build69-pre-candidate-baseline-11.xcresult` produced
+    `ios/Reports/Phase8Metrics/2026-06-25T035342Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    with `sample_count=30`, `cpu_p95=58.7`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=491814912`, `max_elapsed_ms=58591`.
+  - `/tmp/taption-build69-pre-candidate-baseline-13.xcresult` produced
+    `ios/Reports/Phase8Metrics/2026-06-25T035542Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    with `sample_count=30`, `cpu_p95=58.9`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=483426304`, `max_elapsed_ms=58595`.
+- Candidate proof:
+  - Focused schedule-draw unit slice passed:
+    `/tmp/taption-p2-scheduledraw-unit.xcresult`.
+  - `/tmp/taption-p2-scheduledraw-candidate-11.xcresult` produced
+    `ios/Reports/Phase8Metrics/2026-06-25T035934Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    with `sample_count=30`, `cpu_p95=62.0`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=544292864`, `max_elapsed_ms=58564`.
+  - `/tmp/taption-p2-scheduledraw-candidate-13.xcresult` produced
+    `ios/Reports/Phase8Metrics/2026-06-25T040129Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    with `sample_count=30`, `cpu_p95=64.9`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=501235712`, `max_elapsed_ms=58535`.
+  - Jammini QA review was recorded in
+    `.agents/sentinel/handoffs/review_timeline_metal_schedule_draw_optimization_20260625.md`;
+    accepted guidance: keep async run-loop scheduling because it acts as a
+    coalescing and UIKit/CoreAnimation readiness guard.
+- Decision:
+  - Rejected and reverted. The CPU p95 regression from `58.7/58.9` to
+    `62.0/64.9`, plus the 11-inch RSS p95 increase, fails the P2/P4
+    no-regression gate.
+
+## 2026-06-25 Build 69 P3 AutomationLogger Batch Rejected Candidate Evidence
+
+- Scope:
+  - Tested a narrow P3 candidate that added immediate `AutomationLogger`
+    batch appending and routed `TimelineRenderDiagnosticsView`'s consecutive
+    diagnostic events through one append operation. Event names/schema and
+    immediate log visibility were preserved.
+  - The candidate was reverted because the default Metal playback no-regression
+    gate still worsened on both 11-inch and 13-inch simulators. No app-code diff
+    remains from this candidate.
+- Candidate proof:
+  - Generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - Focused unit/default diagnostics proof passed:
+    `/tmp/taption-p3-automation-logger-batch-unit.xcresult`.
+  - Diagnostics-on UI smoke passed and kept the render backend diagnostic wait
+    loop working:
+    `/tmp/taption-p3-automation-logger-batch-diagnostic-ui-11.xcresult`.
+  - `/tmp/taption-p3-automation-logger-batch-playback-11.xcresult` produced
+    `ios/Reports/Phase8Metrics/2026-06-25T041139Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    with `sample_count=30`, `cpu_p95=61.2`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=501858304`, `max_elapsed_ms=58637`.
+  - `/tmp/taption-p3-automation-logger-batch-playback-13.xcresult` produced
+    `ios/Reports/Phase8Metrics/2026-06-25T041341Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    with `sample_count=30`, `cpu_p95=67.6`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=500989952`, `max_elapsed_ms=58560`.
+  - Jammini QA review was recorded in
+    `.agents/sentinel/handoffs/review_automation_logger_batch_diagnostics_20260625.md`;
+    accepted caution: preserve log order, polling visibility, session IDs, and
+    avoid longer lock contention.
+- Decision:
+  - Rejected and reverted. Despite schema/order proof, CPU p95 regressed against
+    the same-session build 69 baseline from `58.7/58.9` to `61.2/67.6`, so the
+    candidate fails the P3 playback no-regression gate.
 
 ## 2026-06-25 Build 68 P1/P4 Optimization TestFlight Closeout
 

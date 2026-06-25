@@ -40,10 +40,10 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 릴리즈 체크포인트는 `01.00.16 (69)`이다.
-  - latest release commit: `v01.00.16` tag target
-  - latest release tag: `v01.00.16`
-  - TestFlight build `69` is `VALID` / `INTERNAL_ONLY`, delivery UUID `d919d7ee-8d38-4b46-b9a2-41b6a97cfbef`.
+  - 현재 릴리즈 체크포인트는 `01.00.17 (70)`이다.
+  - latest release commit: `v01.00.17` tag target
+  - latest release tag: `v01.00.17`
+  - TestFlight build `70` is `VALID` / `INTERNAL_ONLY`, delivery UUID `664f1d88-dcb7-42e9-9481-68cd20f7732e`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
   - 6월 하순 edit-mode stabilization은 keyboard/focus retention, playhead-driven subtitle/editor cursor sync, overwrite popup placement above keyboard, playback stop focus restoration, late-June trace logging, flat 2D capsule-stack app icon refresh를 포함한다.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`과 사용자 artifact를 먼저 확인한다.
@@ -165,15 +165,15 @@ ios/Scripts/jammini_watchdog.sh --watch --interval-seconds 30
 4. release/commit/push 직전에는 최소한 build/install 성공 여부와 dirty 범위를 다시 확인한다.
 
 ## 검증 상태 요약
-- 최신 release proof는 `docs/test_result.md`와 `docs/releases/RELEASE_v01.00.16.md`를 source of truth로 본다.
-- `01.00.16 (69)` release prep에서 확인한 증거:
+- 최신 release proof는 `docs/test_result.md`와 `docs/releases/RELEASE_v01.00.17.md`를 source of truth로 본다.
+- `01.00.17 (70)` release prep에서 확인한 증거:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`
-  - focused simulator version, scrub-highlight, keyboard-hide timeout, portrait touch-widget, and render-packet tests
+  - focused simulator version, timeline render tuning, render-packet, chrome-style, and Metal fallback diagnostic UI tests
   - generic iOS build
   - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
-- 연결된 iPad install / launch proof는 이전 build 기준 증거이며, build `69`에서는 아직 다시 실행하지 않았다.
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.16 (69)`이며, 직전 accepted build는 `01.00.16 (68)`이다.
+- 연결된 iPad install / launch proof는 이전 build 기준 증거이며, build `70`에서는 기기가 unavailable이라 다시 실행하지 않았다.
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.17 (70)`이며, 직전 accepted build는 `01.00.16 (69)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 실기기 monetization evidence, App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
 
@@ -298,7 +298,7 @@ cd ios && Scripts/write_morning_report.sh
 - `docs/waste_action_item.md`
   - 기각된 실험 및 잘못된 검증법 아카이브
 - `docs/complete_action_item.md`
-  - 완료된 큐 작업 아카이브 (v01.00.16 릴리즈 이후 최신 hotfix 이력만 유지)
+  - 완료된 큐 작업 아카이브 (v01.00.17 릴리즈 이후 최신 hotfix 이력만 유지)
 - `docs/complete_action_item_complete.md`
   - 완료된 큐 작업 아카이브 (6월 22일 이전 오래된 완료 항목 분리 보존)
 - `docs/old/complete_action_item_old.md`

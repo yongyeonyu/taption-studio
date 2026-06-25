@@ -590,11 +590,14 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
         ) {
             let width = max(1, Float(size.width))
             let height = max(1, Float(size.height))
+            let drawsSubtitleSegments = TimelineRenderPerformanceTuning.usesMetalSubtitleSegmentPrimitives(
+                for: packet.backend
+            )
             vertices.removeAll(keepingCapacity: true)
             vertices.reserveCapacity(
                 packet.rectPrimitives.count * 6
                     + packet.polygonPrimitives.reduce(0) { $0 + max(0, $1.points.count - 2) * 3 }
-                    + packet.segments.count * 30
+                    + (drawsSubtitleSegments ? packet.segments.count * 30 : 0)
             )
             for primitive in packet.rectPrimitives where !primitive.role.drawsAboveSegments {
                 appendRectVertices(
@@ -606,25 +609,27 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                     to: &vertices
                 )
             }
-            for segment in packet.segments {
-                appendRectVertices(
-                    rect: segment.rect,
-                    color: segment.fill.simd,
-                    width: width,
-                    height: height,
-                    pixelScale: pixelScale,
-                    to: &vertices
-                )
-                if Self.drawsBaseSegmentStroke(usesDashedStroke: segment.usesDashedStroke) {
-                    appendStrokeVertices(
+            if drawsSubtitleSegments {
+                for segment in packet.segments {
+                    appendRectVertices(
                         rect: segment.rect,
-                        color: segment.stroke.simd,
-                        lineWidth: segment.lineWidth,
+                        color: segment.fill.simd,
                         width: width,
                         height: height,
                         pixelScale: pixelScale,
                         to: &vertices
                     )
+                    if Self.drawsBaseSegmentStroke(usesDashedStroke: segment.usesDashedStroke) {
+                        appendStrokeVertices(
+                            rect: segment.rect,
+                            color: segment.stroke.simd,
+                            lineWidth: segment.lineWidth,
+                            width: width,
+                            height: height,
+                            pixelScale: pixelScale,
+                            to: &vertices
+                        )
+                    }
                 }
             }
             for primitive in packet.polygonPrimitives {
@@ -668,8 +673,9 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
             if packet.playhead.isVisible {
                 let width = max(1, Float(size.width))
                 let height = max(1, Float(size.height))
-                vertices.reserveCapacity(vertices.count + packet.playhead.rects.count * 6)
-                for primitive in packet.playhead.rects {
+                let rects = Self.playheadRectsRenderedInMetal(for: packet)
+                vertices.reserveCapacity(vertices.count + rects.count * 6)
+                for primitive in rects {
                     appendRectVertices(
                         rect: primitive.rect,
                         color: primitive.fill.simd,
@@ -680,6 +686,17 @@ struct TimelineMetalSurfaceView: UIViewRepresentable, TimelineRenderableSurface 
                     )
                 }
             }
+        }
+
+        private static func playheadRectsRenderedInMetal(
+            for packet: TimelineRenderPacket
+        ) -> [TimelineRenderRectPrimitive] {
+            guard TimelineRenderPerformanceTuning.usesSwiftUISegmentPlayheadTailOverlay(
+                for: packet.backend
+            ) else {
+                return packet.playhead.rects
+            }
+            return packet.playhead.rects.filter { $0.role != .playheadTail }
         }
 
         static func hasSameStaticGeometry(

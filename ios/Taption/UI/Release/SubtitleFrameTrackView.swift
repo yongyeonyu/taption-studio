@@ -382,6 +382,9 @@ struct SubtitleFrameTrackView: View {
             }
             let requestedRenderBackend = TimelineRenderPerformanceTuning.timelineRenderBackend
             let renderBackend = TimelineRenderSurfaceView.resolvedBackend(requestedRenderBackend)
+            let usesSubtitleTrack2DRenderer = TimelineRenderPerformanceTuning.usesSubtitleTrack2DRenderer(
+                for: renderBackend
+            )
             let usesUIKitTimelineInputOverlay = TimelineRenderPerformanceTuning.effectiveSubtitleTrackUsesUIKitInputOverlay(
                 for: renderBackend,
                 requestedUsesUIKitInputOverlay: TimelineRenderPerformanceTuning.usesUIKitTimelineInputOverlay,
@@ -455,6 +458,7 @@ struct SubtitleFrameTrackView: View {
             let rendersBoundaryHandleChromeInMetal = renderBackend != .swiftui
                 && TimelineRenderPerformanceTuning.usesMetalBoundaryHandleChrome
             let rendersSnapFeedbackGuideInMetal = renderBackend != .swiftui
+                && !usesSubtitleTrack2DRenderer
             let usesSwiftUIBoundaryHandleHitTargets = TimelineRenderPerformanceTuning.usesSwiftUIBoundaryHandleHitTargets(
                 for: renderBackend,
                 usesUIKitInputOverlay: usesUIKitTimelineInputOverlay
@@ -888,7 +892,7 @@ struct SubtitleFrameTrackView: View {
                         .frame(width: layout.contentWidth, height: size.height)
                         .zIndex(80)
                 }
-                if renderBackend == .swiftui {
+                if usesSubtitleTrack2DRenderer {
                     SubtitleSegmentTrackCanvasLayer(
                         renderBlocks: visibleRenderBlocks,
                         activeSubtitleID: context.activeSubtitleID,
@@ -940,7 +944,6 @@ struct SubtitleFrameTrackView: View {
                     let isInteractionLockedBlock = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
                     let showsPlayheadTailBlock =
                         TimelineRenderPerformanceTuning.usesSwiftUISegmentPlayheadTailOverlay(for: renderBackend)
-                        && !context.showsPlayheadLine
                     let playheadContentXBlock = layout.playheadContentX
                     let playheadVisualStateBlock = context.playheadVisualState
                     let segmentBodyLayoutIdentity = "\(block.segment.id.uuidString)-\(preservesKeyboardOnTouch ? "editing" : "normal")"
@@ -1032,9 +1035,7 @@ struct SubtitleFrameTrackView: View {
                         y: segmentCenterY
                     )
                 }
-                // Temporarily hide the yellow move preview box until the move-mode
-                // preview contract is redesigned and re-enabled.
-                if renderBackend == .swiftui, let snapFeedbackFrame = renderedSnapFeedbackFrame {
+                if usesSubtitleTrack2DRenderer, let snapFeedbackFrame = renderedSnapFeedbackFrame {
                     SubtitleBoundarySnapFeedbackView(
                         xPosition: layout.xPosition(frame: snapFeedbackFrame, totalFrames: totalFrames),
                         topY: segmentCenterY - segmentBlockHeight / 2,

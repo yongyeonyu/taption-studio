@@ -559,7 +559,7 @@ final class TaptionUITests: XCTestCase {
 
     private func assertMetalRenderOnlyCandidateRenderSample(
         _ renderSample: [String: Any],
-        expectedSwiftUIOverlayNodesPerSegment: Int = 4,
+        expectedSwiftUIOverlayNodesPerSegment: Int = 3,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
@@ -2082,9 +2082,11 @@ final class TaptionUITests: XCTestCase {
         XCTAssertNotNil(sample["swiftui_node_count_estimate"], "Timeline render sample should include swiftui_node_count_estimate")
         XCTAssertEqual(sample["uikit_input_overlay_enabled"] as? Bool, false)
         XCTAssertEqual(sample["metal_boundary_handle_chrome_enabled"] as? Bool, false)
+        XCTAssertEqual(sample["subtitle_track_2d_renderer_enabled"] as? Bool, true)
+        XCTAssertEqual(sample["metal_subtitle_segment_primitives_enabled"] as? Bool, false)
         if let visibleSegmentCount = sample["visible_segment_count"] as? Int,
            let swiftUINodeCountEstimate = sample["swiftui_node_count_estimate"] as? Int {
-            XCTAssertEqual(swiftUINodeCountEstimate, visibleSegmentCount * 4)
+            XCTAssertEqual(swiftUINodeCountEstimate, visibleSegmentCount * 3)
         }
         XCTAssertTrue(app.descendants(matching: .any)["handle.subtitle_arrow.start"].firstMatch.waitForExistence(timeout: 5), "Missing start segment arrow handle")
         XCTAssertTrue(app.descendants(matching: .any)["handle.subtitle_arrow.end"].firstMatch.waitForExistence(timeout: 5), "Missing end segment arrow handle")

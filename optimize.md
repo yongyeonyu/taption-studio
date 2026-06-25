@@ -298,6 +298,10 @@ Rejected candidate:
 - 2026-06-25: displayScale lookup caching in `TimelineMetalSurfaceView` was
   tried, measured, reverted, and recorded in `docs/test_result.md` because
   CPU p95 did not give a clean no-regression/win signal.
+- 2026-06-25: `scheduleDraw` generation-token/immediate draw coalescing was
+  tried, measured, reverted, and recorded in `docs/test_result.md` because
+  same-session 11-inch/13-inch CPU p95 regressed from `58.7/58.9` to
+  `62.0/64.9`.
 
 ### P3. Diagnostics And Logging Cost
 
@@ -326,6 +330,10 @@ Rejected candidate:
 - 2026-06-25: `TimelineRenderDiagnosticsView` geometry-only throttle was tried,
   measured, reverted, and recorded in `docs/test_result.md` because playback
   metric no-regression evidence was not strong enough.
+- 2026-06-25: `AutomationLogger` batch append for diagnostics view events was
+  tried, measured, reverted, and recorded in `docs/test_result.md` because
+  same-session 11-inch/13-inch CPU p95 regressed from `58.7/58.9` to
+  `61.2/67.6`.
 
 ### P4. Allocation And Memory Churn
 

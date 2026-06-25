@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SegmentTimelineChromeStyle {
     static let boundaryAdjustedDashLength: CGFloat = 4
@@ -82,7 +83,7 @@ enum SegmentTimelineChromeStyleResolver {
 
         let lineWidth: CGFloat = {
             if isOverlap || isBoundaryAdjusted {
-                return 2.3
+                return 2
             }
             if isRestoredLastEdited {
                 return 2.6
@@ -173,7 +174,7 @@ struct SubtitleSegmentTrackCanvasLayer: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        Canvas(rendersAsynchronously: true) { context, size in
+        Canvas(rendersAsynchronously: false) { context, size in
             for block in orderedBlocks {
                 draw(block: block, in: size, context: &context)
             }
@@ -209,6 +210,15 @@ struct SubtitleSegmentTrackCanvasLayer: View {
         let path = Path(block.rect)
         let style = visualStyle(for: block.segment)
         context.fill(path, with: .color(style.fill))
+        let strokeInset = style.lineWidth / 2
+        let strokeRect = block.rect.insetBy(dx: strokeInset, dy: strokeInset)
+        guard strokeRect.width > 0, strokeRect.height > 0 else { return }
+        let strokeStyle = StrokeStyle(
+            lineWidth: style.lineWidth,
+            dash: style.usesDashedStroke ? SegmentTimelineChromeStyle.boundaryAdjustedDashPattern : [],
+            dashPhase: 0
+        )
+        context.stroke(Path(strokeRect), with: .color(style.stroke), style: strokeStyle)
     }
 
     private func visualStyle(for segment: SubtitleSegment) -> BlockVisualStyle {
@@ -224,11 +234,21 @@ struct SubtitleSegmentTrackCanvasLayer: View {
             mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
             palette: editorInterfaceSettings.palette
         )
-        return BlockVisualStyle(fill: chromeStyle.fill)
+        return BlockVisualStyle(
+            fill: chromeStyle.fill.timelineOpaqueComposited(
+                over: editorInterfaceSettings.palette.panelBackground
+            ),
+            stroke: chromeStyle.stroke,
+            lineWidth: chromeStyle.lineWidth,
+            usesDashedStroke: chromeStyle.usesDashedStroke
+        )
     }
 
     struct BlockVisualStyle {
         let fill: Color
+        let stroke: Color
+        let lineWidth: CGFloat
+        let usesDashedStroke: Bool
     }
 }
 
@@ -240,5 +260,46 @@ private extension View {
         } else {
             self
         }
+    }
+}
+
+private extension Color {
+    func timelineOpaqueComposited(over background: Color) -> Color {
+        guard let foregroundRGBA = UIColor(self).timelineRGBA,
+              let backgroundRGBA = UIColor(background).timelineRGBA else {
+            return self
+        }
+        let foregroundAlpha = foregroundRGBA.alpha
+        let backgroundAlpha = backgroundRGBA.alpha
+        let outputAlpha = foregroundAlpha + backgroundAlpha * (1 - foregroundAlpha)
+        guard outputAlpha > 0 else {
+            return Color(red: 0, green: 0, blue: 0)
+        }
+        let red = (
+            foregroundRGBA.red * foregroundAlpha
+                + backgroundRGBA.red * backgroundAlpha * (1 - foregroundAlpha)
+        ) / outputAlpha
+        let green = (
+            foregroundRGBA.green * foregroundAlpha
+                + backgroundRGBA.green * backgroundAlpha * (1 - foregroundAlpha)
+        ) / outputAlpha
+        let blue = (
+            foregroundRGBA.blue * foregroundAlpha
+                + backgroundRGBA.blue * backgroundAlpha * (1 - foregroundAlpha)
+        ) / outputAlpha
+        return Color(red: red, green: green, blue: blue)
+    }
+}
+
+private extension UIColor {
+    var timelineRGBA: (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat)? {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+            return nil
+        }
+        return (red, green, blue, alpha)
     }
 }

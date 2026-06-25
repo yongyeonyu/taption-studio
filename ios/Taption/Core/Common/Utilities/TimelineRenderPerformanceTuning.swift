@@ -245,11 +245,20 @@ nonisolated enum TimelineRenderPerformanceTuning {
     }
 
     nonisolated static func usesSwiftUISegmentChromeOverlay(for backend: TimelineRenderBackend) -> Bool {
-        backend == .swiftui || (backend == .metal && !usesMetalBoundaryHandleChrome)
+        _ = backend
+        return false
     }
 
     nonisolated static func usesSwiftUISegmentPlayheadTailOverlay(for backend: TimelineRenderBackend) -> Bool {
-        backend == .swiftui
+        usesSubtitleTrack2DRenderer(for: backend)
+    }
+
+    nonisolated static func usesSubtitleTrack2DRenderer(for backend: TimelineRenderBackend) -> Bool {
+        backend == .swiftui || (backend == .metal && !usesMetalBoundaryHandleChrome)
+    }
+
+    nonisolated static func usesMetalSubtitleSegmentPrimitives(for backend: TimelineRenderBackend) -> Bool {
+        backend == .metal && !usesSubtitleTrack2DRenderer(for: backend)
     }
 
     nonisolated static func usesSwiftUIBoundaryHandleHitTargets(
