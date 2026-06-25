@@ -7,6 +7,7 @@ import UIKit
 
 enum PlaybackRefreshClock {
     static let fallbackDisplayFPS = 60
+    static let minimumObserverFPS = 1
     static let minimumDisplayFPS = 30
     static let maximumDisplayFPS = 240
     static let energySavingDisplayFPS = 30
@@ -70,6 +71,10 @@ enum PlaybackRefreshClock {
         forSourceFPS sourceFPS: Double?,
         displayFPS: Int = supportedDisplayFPS()
     ) -> Int {
-        normalizedDisplayFPS(displayFPS)
+        guard let sourceFPS, sourceFPS.isFinite, sourceFPS > 0 else {
+            return observerFPS(forDisplayFPS: displayFPS)
+        }
+        let roundedSourceFPS = Int(sourceFPS.rounded(.toNearestOrAwayFromZero))
+        return min(maximumDisplayFPS, max(minimumObserverFPS, roundedSourceFPS))
     }
 }
