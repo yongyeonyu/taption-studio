@@ -26,6 +26,46 @@
 - first public release scope: `iPad landscape + iPad portrait integrated edit mode`
 - next device roadmap: `iPhone support`
 
+### P0. Architecture Pivot
+
+- `app-wide NLE architecture migration`
+  - 목적:
+    - 01.00.15의 UI/UX 시나리오를 절대 보존하면서 내부 구조를 Final Cut Pro, LumaFusion, CapCut, VLLO 같은 NLE-class 동영상 편집 앱 구조로 완전히 전환한다.
+    - 이 목표의 실행 프로토콜은 `docs/NLE_GOAL_PROTOCOL.md`를 따른다.
+    - media session, 재생 clock, timeline render surface, drag preview transaction, document command/commit, undo/autosave, text focus, export render, diagnostics owner를 분리해 120Hz 체감 성능과 안정성을 같이 확보한다.
+    - 메모리 적재가 아니라 SwiftUI 렌더/무효화 오버헤드가 병목이라는 진단을 기준으로, static/dynamic layer split과 direct 2D surface를 구현한다.
+    - AVPlayer/decoder/periodic observer는 소스 영상 FPS까지만 책임지고, 120Hz 체감은 timeline visual layer에서 처리한다.
+  - 현재 상태:
+    - build 73 Metal/default-renderer 라인은 꼬리 흔들림, 자막 상단 blur, boundary stutter, keyboard churn을 구조적으로 해결하지 못했다.
+    - active 문서 기준은 `docs/NLE_GOAL_PROTOCOL.md`, `implementation_plan.md`, `optimize.md`의 app-wide NLE-style owner separation이다.
+    - renderer swap, walkthrough, handoff, build success, install success는 NLE 전환 완료 증거가 아니다. owner-boundary evidence와 실기기 behavior proof가 있어야 한다.
+  - 남은 일:
+    1. `docs/NLE_GOAL_PROTOCOL.md`의 `GOAL_PACKET`과 `NLE_CHECKPOINT` 형식으로 목표/증거 ledger를 시작
+    2. `v01.00.15` UX를 golden contract로 고정하고 현재 drift를 diff/로그 기준으로 분리
+    3. Dex + Jammini + Codex subagents 병렬 track을 구성하되 write scope와 evidence gate를 분리
+    4. 현재 code owner를 NLE owner map으로 재분류: media session, playback clock, render surface, interaction transaction, document command, text focus, export render, diagnostics
+    5. AVPlayer periodic observer를 source FPS 기반으로 되돌리고, `observer_fps=120`이 30/60fps 영상에서 찍히지 않게 수정
+    6. playback clock을 full SwiftUI `videoState` publish 경로에서 분리
+    7. subtitle hard chrome을 단일 2D render owner로 모으고 pixel-aligned filled rect 계약 유지
+    8. static timeline layer와 dynamic playhead/guide overlay를 분리하고 static cache rebuild reason을 로깅
+    9. active subtitle lookup을 binary search / interval index로 전환하고 per-frame full scan 금지
+    10. active zoom/viewport signature별 frame-to-X map을 사전 계산하고 재생 중 O(1) lookup + layer/surface direct transform으로 플레이헤드 이동
+    11. boundary resize / overwrite / diamond / segment move를 preview transaction + release commit으로 분리
+    12. playback boundary crossing 중 live text focus owner와 keyboard lifecycle이 흔들리지 않게 격리
+    13. export/render geometry와 preview geometry를 shared policy로 묶어 preview/final parity를 보존
+    14. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace를 검증
+  - owner focus:
+    - `implementation_plan.md`
+    - `optimize.md`
+    - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
+    - `ios/Taption/UX/Release/PlaybackRefreshClock.swift`
+    - `ios/Taption/UX/Release/TimelineViewportState.swift`
+    - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
+    - `ios/Taption/UI/Release/SegmentTimelineBlockView.swift`
+    - `ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift`
+    - `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
+    - `ios/Taption/UX/Release/SubtitleBoundaryDragging.swift`
+
 ### P0. First Release Ship Blockers
 
 - `release monetization proof`

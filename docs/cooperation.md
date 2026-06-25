@@ -122,6 +122,34 @@ Do not delegate without explicit approval:
 6. Dex lands the final patch and verifies.
 7. Dex may send changed files back for a second quick review when useful.
 
+## Complete NLE Parallel Protocol
+
+When the owner goal is the complete NLE transition, use
+`docs/NLE_GOAL_PROTOCOL.md` as the goal-level source of truth.
+
+- Parallelize by NLE owner lane:
+  `media_session`, `playback_clock`, `render_surface`,
+  `interaction_transaction`, `document_command`, `text_focus`,
+  `export_render`, `diagnostics`, and `qa_evidence`.
+- Every parallel packet must name:
+  - lane id;
+  - allowed files/modules;
+  - forbidden files/modules;
+  - `v01.00.15` UI/UX baseline;
+  - expected artifact;
+  - stop condition;
+  - validation or skipped-proof requirement.
+- Jammini output needs a physical file handoff before Dex can use it as
+  evidence.
+- Codex subagents may return findings, draft patches, or verification results,
+  but Dex alone resolves conflicts and applies final integration.
+- Do not parallelize final merge, final validation, visible UI/UX decisions,
+  unknown-cause bug fixes before reproduction/hypotheses, subtitle timing or
+  save/load semantics changes, wide folder moves, release/distribution tasks,
+  credentials, account, legal, or ad-console actions.
+- Latest owner request beats queue. `v01.00.15` visible UX beats performance
+  experiments. Current code and fresh logs beat old plans.
+
 ## Routing Discipline
 
 - Apply the smallest process that can still produce a trustworthy answer.

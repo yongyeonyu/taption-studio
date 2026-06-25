@@ -27,11 +27,30 @@ Taption implements the harness through existing repo files:
 | Harness layer | Taption source of truth | What it controls |
 | --- | --- | --- |
 | Project memory | `AGENTS.md`, `docs/README.md`, `docs/PROJECT_STRUCTURE.md`, `docs/CODEMAP.md`, `docs/term_mapping.md`, `docs/lesson_n_learned.md` | Bootstrap state, owner maps, naming, recurring mistakes |
-| Planning | `implementation_plan.md`, `docs/ACTION_ITEMS.md`, `.agents/sentinel/handoffs/*.md` | Active plan, live queue, Jammini support packets |
+| Planning | `docs/NLE_GOAL_PROTOCOL.md`, `implementation_plan.md`, `docs/ACTION_ITEMS.md`, `.agents/sentinel/handoffs/*.md` | Complete NLE goal protocol, active plan, live queue, Jammini support packets |
 | Execution | Owner source files, focused scripts under `ios/Scripts/`, dirty-worktree rules in `AGENTS.md` | Small scoped changes that preserve unrelated work |
 | Review | Jammini physical handoffs plus Dex adoption decision | Support review, risk notes, defer/accept calls |
 | Verified completion | `docs/VALIDATION.md`, `docs/test_case.md`, `docs/test_result.md`, `ios/Reports/` | Focused tests, builds, logs, snapshots, skipped-proof disclosure |
 | Handoff | `docs/HANDOFF.md`, `docs/complete_action_item.md` | Next-session continuity and completed queue history |
+
+## Complete NLE Goal Harness
+
+When the owner sets the goal to "complete NLE transition", the permanent
+protocol is `docs/NLE_GOAL_PROTOCOL.md`.
+
+- Parallelize by NLE owner lane, not by vague feature label.
+- Every lane packet must include lane id, allowed files, forbidden files,
+  `v01.00.15` UX baseline, expected evidence, and stop condition.
+- Dex remains root coordinator, final implementer, verifier, merge arbiter, and
+  owner-facing reporter.
+- Jammini remains bounded support and must provide physical handoff proof before
+  its output is treated as evidence.
+- Codex subagents may research, review, or draft disjoint patches, but they do
+  not own final landing, release, commit, push, or TestFlight/App Store actions.
+- If two lanes touch the same owner file or produce incompatible architecture
+  claims, stop parallel execution and serialize the merge under Dex.
+- Current code and fresh device/log proof beat old plans, walkthroughs, or chat
+  claims.
 
 ## Fixed Review Agents
 
@@ -74,6 +93,8 @@ rejected before using it.
 ### Multi-Track Or Long-Running Work
 
 - Maintain the active plan in `implementation_plan.md`.
+- For complete NLE work, also maintain the goal/phase/evidence rules from
+  `docs/NLE_GOAL_PROTOCOL.md`.
 - Delegate a bounded review or research slice to Jammini when useful.
 - Update plan status as each evidence gate completes.
 - Do not claim done until the requested behavior has proof or the skipped proof

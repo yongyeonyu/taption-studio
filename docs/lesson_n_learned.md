@@ -13,6 +13,147 @@
 
 ## Lessons
 
+### 2026-06-25
+- Complete NLE transition requires a goal protocol, not only a plan.
+  - 이유: `implementation_plan.md`, `optimize.md`, Jammini handoff, walkthrough,
+    build success, install success가 반복적으로 실제 behavior/performance proof와
+    섞이면서 false-done이 생겼다.
+  - 원칙: 완전한 NLE 전환은 `docs/NLE_GOAL_PROTOCOL.md`의 `GOAL_PACKET`,
+    phase gates, 병렬 agent protocol, `NLE_CHECKPOINT`, proof guard
+    preservation을 따른다. Dex가 Jammini/subagent 결과를 직접 검토해
+    채택/수정채택/보류/폐기하기 전에는 증거로 취급하지 않는다.
+- If playhead tail, subtitle segment surface, keyboard focus, and boundary
+  stutter all regress together, treat it as an NLE owner-separation problem.
+  - 이유: build 73에서 Metal/SwiftUI/pixel patch를 개별로 덧대도 꼬리 흔들림,
+    자막 상단 blur, segment surface movement, keyboard hide/show churn이 같이
+    남았다. 공통 원인은 고빈도 playback state가 render, input, document, text
+    focus owner를 함께 흔든 구조였다.
+  - 원칙: renderer 선택보다 먼저 playback clock, timeline render surface,
+    interaction preview transaction, document commit, text focus owner를
+    분리한다. `v01.00.15` UX는 golden contract로 두고 내부 owner만 전문
+    영상 편집기(NLE) 방식으로 재배치한다.
+- NLE-class reference apps define the internal architecture class, not Taption's
+  visible UI.
+  - 이유: Final Cut Pro, LumaFusion, CapCut, VLLO 같은 앱을 기준으로 삼아야
+    하는 것은 retained render surface, owner separation, command transaction,
+    indexed timeline 같은 내부 구조다. UI까지 따라가면 사용자가 이미 확인한
+    01.00.15 자막 편집 시나리오를 다시 깨뜨릴 수 있다.
+  - 원칙: Taption's internals migrate app-wide toward an NLE architecture, but
+    the 01.00.15 UI/UX scenario is frozen. Architecture changes must be hidden
+    behind compatibility seams and rejected if they alter visible behavior.
+- The timeline is slow because SwiftUI is drawing too much, not because subtitle
+  data is missing from memory.
+  - 이유: subtitle start/end frames and waveform geometry are already tiny
+    memory-resident structures. The expensive part is repeatedly asking SwiftUI
+    to diff, measure, lay out, and redraw many timeline blocks when only
+    playback time changed.
+  - 원칙: keep data resident, but remove high-frequency playback from the
+    SwiftUI view invalidation path. Static subtitle/waveform chrome is cached;
+    only dynamic overlays such as playhead, frame/time widgets, and guides move.
+- Precompute frame-to-X coordinates and use indexed subtitle lookup in the
+  playback hot path.
+  - 이유: recomputing geometry and scanning subtitle rows during playback adds
+    CPU noise exactly where the iPad needs 120Hz visual cadence.
+  - 원칙: on media load, zoom, viewport, or scale changes, rebuild
+    frame-to-X caches and subtitle interval indexes. During playback, resolve
+    `currentFrame -> x` with O(1) lookup and current subtitle with binary search
+    or interval index, then update the playhead layer/surface directly.
+- AVPlayer cadence is source-video cadence, not display cadence.
+  - 이유: the latest iPad log showed `observer_fps=120` while playing 29.97fps
+    media and CPU stayed around 100%. That makes AVPlayer/time observation part
+    of the hot UI loop instead of a source-frame anchor.
+  - 원칙: AVPlayer, decoder work, and periodic observation follow source FPS:
+    about 30Hz for 30fps media and 60Hz for 60fps media. iPad Pro 120Hz
+    smoothness belongs to the timeline visual clock and dynamic overlay
+    transform, not to AVPlayer callback frequency.
+- 1 physical pixel line must be centered on the physical pixel, not rounded to
+  the pixel edge.
+  - 이유: SwiftUI `Rectangle().frame(width: 1 / scale).position(x: round(x * scale) / scale)`
+    can put the line center on a pixel edge, so the renderer distributes it
+    across adjacent pixels and the playhead tail still looks blurred.
+  - 원칙: 1px vertical timeline chrome uses `(floor(x * scale) + 0.5) / scale`
+    with edge clamps. Wider filled rects align edges; thin centered lines align
+    centers.
+- Timeline Canvas borders should not use stroked paths for hard subtitle chrome.
+  - 이유: even after rect alignment, `context.stroke(Path(rect), ...)` still
+    rasterizes a centered stroke and can anti-alias the top/bottom subtitle
+    border on real iPad screenshots.
+  - 원칙: hard segment chrome, red adjusted dashes, and playhead-tail-like
+    guides should be drawn as pixel-aligned filled rectangles whenever the
+    desired look is square 2D UI, not vector art.
+- Do not trade away the 120Hz timeline cadence to hide CPU pressure.
+  - 이유: build 73 real-iPad logs showed `process_cpu_p95=93.2` with Metal and
+    no high-frequency Metal trace events, but the immediate 60Hz cap candidate
+    made owner-visible screen stutter worse.
+  - 원칙: 120Hz is a default UX contract for the iPad timeline. CPU work must
+    reduce playback/video/sync cost while preserving the 120Hz cap, and
+    performance logs must report the effective capped render FPS rather than
+    only hardware display FPS.
+- Timeline panes should share one playback render clock instead of each owning
+  a 120Hz `CADisplayLink`.
+  - 이유: waveform and subtitle panes are both playback-centered during
+    editing/playback. If each pane owns a separate display link, the app keeps
+    the nominal 120Hz cap but creates duplicated main-run-loop wakeups and can
+    show slight phase disagreement between ruler/waveform and subtitle chrome.
+  - 원칙: keep 120Hz, but make the subtitle track the render-clock driver and
+    let waveform/ruler panes observe the same clock. Do not solve this by
+    lowering waveform/timeline cadence.
+- Pixel-align the timeline motion transform, not only the primitives inside it.
+  - 이유: segment fills, hard borders, and playhead tails can all be individually
+    pixel-aligned, but a parent SwiftUI `transformEffect` with a fractional x
+    translation can still place the whole subtitle track between physical
+    pixels and recreate the owner-visible blur/jitter.
+  - 원칙: visual timeline content offsets and the playhead screen x used by the
+    viewport render layer must be aligned to `displayScale`. Pinned waveform/
+    ruler counter-offsets must use the same alignment policy so the net
+    transform remains on the device-pixel grid.
+- AVPlayerLayer is already the GPU playback path; do not invent a custom GPU
+  renderer before reducing CPU-side sync churn.
+  - 이유: Taption's `LightweightPlayerLayerView` owns an `AVPlayerLayer`, so the
+    video frame presentation path is already hardware/GPU-backed. The observed
+    120Hz CPU pressure remained while Metal/video rendering was active, which
+    points to main-queue playback sync and SwiftUI invalidation overhead first.
+  - 원칙: preserve `AVPlayerLayer`, remove redundant main-actor hops, and avoid
+    same-frame timeline cache derivation before considering a custom
+    pixel-buffer/Metal playback renderer.
+- Subtitle segment border and subtitle body playhead tail must share one 2D
+  renderer owner.
+  - 이유: if the segment top border is drawn by `SubtitleSegmentTrackCanvasLayer`
+    but the playhead tail is drawn by each SwiftUI `SegmentTimelineBlockView`,
+    the two layers can meet on adjacent physical pixels and look blurred even
+    while stopped on a fixed frame.
+  - 원칙: when the 2D subtitle Canvas owns segment fill/border chrome, it also
+    owns the subtitle body tail. The tail is a 1 physical pixel filled rect,
+    excludes top/bottom border pixels, and keeps the stable normal green color
+    instead of inheriting transient snap/moving state.
+- Filled 2D UI primitives need edge alignment, not stroke-style center
+  alignment.
+  - 이유: Metal `pixelAlignedRect` center-aligns thin rects, which is useful for
+    stroke-like chrome but can expand or shift a 1 physical pixel filled rect.
+    A subtitle playhead line drawn as 1pt while the body tail is 1 physical
+    pixel still jitters at the segment boundary.
+  - 원칙: Taption's lightweight 2D UI path is pixel-edge-aligned filled rect
+    primitives on a single render owner. SwiftUI views stay for text/input;
+    hard chrome, playhead body lines, dashes, and guide bars should be
+    fixed-size filled rect primitives with explicit scale.
+- Playback edit-mode cursor follow must not move the live `UITextView` owner on
+  every subtitle boundary.
+  - 이유: active subtitle boundary changes during playback can move the visual
+    edit target, but build 73 real-iPad logs showed that changing
+    `editingTimelineSubtitleID` during playback dismantles the existing
+    `UITextView`, triggers `keyboardWillHide`, and then reacquires focus.
+  - 원칙: while playing, keep the actual text-view editing owner stable and let
+    selection/active visual chrome follow playback. Move the actual editing
+    target once after playback stops.
+- Hard 2D subtitle chrome should not keep translucent stroke/offscreen
+  compositing in the default path.
+  - 이유: even with pixel-locked filled rects, alpha stroke colors and always-on
+    `compositingGroup()` can pass segment borders through extra blending layers,
+    making the top line look dim or blurred on real iPad screenshots.
+  - 원칙: Canvas-owned hard segment fill/stroke should use opaque-composited
+    colors over the panel background, and per-segment SwiftUI blocks should only
+    use offscreen compositing while they actually draw chrome or move previews.
+
 ### 2026-06-24
 - Metal timeline chrome은 SwiftUI `strokeBorder`와 같은 픽셀 정렬을 자동으로 해주지 않는다.
   - 이유: `TimelineRenderRectPrimitive`를 Metal triangle로 바로 변환하면 fractional point 좌표가 Retina pixel grid 중간에 걸리고, 자막 경계선, 이동/merge preview stroke, playhead tail이 흐릿하게 rasterize된다. 시뮬레이터 smoke가 통과해도 실기기 스크린샷에서는 경계가 번지거나 빨간 이동 경계가 어긋나 보일 수 있다.
@@ -367,6 +508,9 @@
   - 디버깅 방법: `hitTest` override에서 superview 체인을 로깅하여 `clipsToBounds: true`인 부모 뷰를 특정한다. `hitTest` 호출은 되지만 `touchesBegan`이 안 오면 UIKit 부모 뷰의 clipping 문제이다.
   - 해결: 제스처를 UIView가 아닌 `UIWindow`에 직접 추가하여 SwiftUI 터치 체인을 완전 우회한다. `gestureRecognizerShouldBegin`에서 `convert(_:from: window)`로 터치 좌표를 변환하여 슬라이더 영역일 때만 제스처를 활성화한다.
   - 원칙: SwiftUI 안에서 UIKit 제스처가 필요할 때, 뷰 계층 깊이 2단계 이상이면 Window-level 제스처를 우선 고려한다. `_UIInheritedView`의 `clipsToBounds`는 SwiftUI가 내부적으로 관리하므로 직접 제어가 불가능하다.
+- subtitle segment chrome은 성능이 급해도 `drawingGroup` 또는 `Canvas(rendersAsynchronously: true)`를 기본으로 켜지 않는다.
+  - 이유: 두 방식 모두 SwiftUI 드로잉을 별도 텍스처/오프스크린 버퍼로 넘겨 GPU 합성에는 유리할 수 있지만, 1~2px 경계선, 빨간 점선, playhead tail처럼 pixel-locked sharpness가 필요한 요소에서 샘플링 blur나 stale buffer mismatch를 만들 수 있다.
+  - 원칙: 01.00.15와 같은 선명도 계약이 필요한 subtitle track은 pixel-aligned filled rect 경로를 유지한다. GPU 이전은 SwiftUI `drawingGroup` 튜닝이 아니라 동일 pixel contract를 재현하는 dedicated Metal/CALayer owner로만 진행한다.
 
 
 ### 2026-06-05

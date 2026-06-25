@@ -12,6 +12,7 @@ Welcome to the Taption Developer Documentation Hub. This folder contains all the
 - Latest release note: [RELEASE_v01.00.17.md](releases/RELEASE_v01.00.17.md)
 - Latest verification snapshot: [test_result.md](test_result.md)
 - Current live queue: [ACTION_ITEMS.md](ACTION_ITEMS.md)
+- Active architecture goal protocol: [NLE_GOAL_PROTOCOL.md](NLE_GOAL_PROTOCOL.md)
 
 ---
 
@@ -21,13 +22,14 @@ Before writing code or starting a development sprint, review these files in orde
 
 1. **Bootstrap Guide**: [AGENTS.md](../AGENTS.md) (Located at the project root - single source of truth for agent rules and bootstrap state)
 2. **Agent Harness**: [AGENT_HARNESS.md](AGENT_HARNESS.md) (Taption-specific memory, planning, execution, review, and verified-completion workflow)
-3. **Project Structure & Architecture**: [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) (Repo structure, layer rules, and file split guidelines)
-4. **Active Backlog Queue**: [ACTION_ITEMS.md](ACTION_ITEMS.md) (Current task list and priorities)
-5. **Collaboration Contract**: [cooperation.md](cooperation.md) (Dex/Jammini delegation rules, debugging discipline, and evidence checkpoints)
-6. **QA Policy & Test Plan**: [test_case.md](test_case.md) (Test categories, local fixtures, and expected verification criteria)
-7. **Latest Test Results**: [test_result.md](test_result.md) (Validation run logs and reports)
-8. **Handoff & Validation**: [HANDOFF.md](HANDOFF.md), [VALIDATION.md](VALIDATION.md) (Current handoff workflow and closeout checklist)
-9. **Release Checkpoints**: [releases/](releases/) (Chronological folder containing individual release notes, latest: [v01.00.17](releases/RELEASE_v01.00.17.md))
+3. **Complete NLE Goal Protocol**: [NLE_GOAL_PROTOCOL.md](NLE_GOAL_PROTOCOL.md) (complete NLE transition goal activation, phase gates, parallel agent protocol, and evidence ledger)
+4. **Project Structure & Architecture**: [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) (Repo structure, layer rules, and file split guidelines)
+5. **Active Backlog Queue**: [ACTION_ITEMS.md](ACTION_ITEMS.md) (Current task list and priorities)
+6. **Collaboration Contract**: [cooperation.md](cooperation.md) (Dex/Jammini delegation rules, debugging discipline, and evidence checkpoints)
+7. **QA Policy & Test Plan**: [test_case.md](test_case.md) (Test categories, local fixtures, and expected verification criteria)
+8. **Latest Test Results**: [test_result.md](test_result.md) (Validation run logs and reports)
+9. **Handoff & Validation**: [HANDOFF.md](HANDOFF.md), [VALIDATION.md](VALIDATION.md) (Current handoff workflow and closeout checklist)
+10. **Release Checkpoints**: [releases/](releases/) (Chronological folder containing individual release notes, latest: [v01.00.17](releases/RELEASE_v01.00.17.md))
 
 ---
 

@@ -3,6 +3,7 @@
 이 문서는 장기 방향만 남기는 축약 문서다. 현재 실행 기준은 아래 세 문서를 본다.
 
 - 현재 상태 / 새 채팅 부트스트랩: `AGENTS.md`
+- 완전 NLE 전환 goal protocol: `docs/NLE_GOAL_PROTOCOL.md`
 - 현재 queue: `ACTION_ITEMS.md`
 - 장기 출시 로드맵: `docs/MOBILE_RELEASE_ROADMAP.md`
 
@@ -10,3 +11,47 @@
 - iPad 편집 UX 안정화가 TestFlight 준비보다 먼저다
 - 데스크탑 parity는 유지하되 모바일 터치 UX에 맞게 조정한다
 - 앱 사용자 표시 문구는 영어로 유지한다
+- Taption의 장기 구조는 Final Cut Pro, LumaFusion, CapCut, VLLO 같은
+  NLE-class 동영상 편집 앱의 내부 구조로 완전히 전환한다
+- 완전한 NLE 전환은 `docs/NLE_GOAL_PROTOCOL.md`의 phase gate, 병렬
+  에이전트 프로토콜, evidence ledger, false-done 방지 규칙으로만 완료 판정한다
+- `v01.00.15`의 자막 타임라인 조작감은 UX source of truth로 보존한다
+- 성능 개선은 Metal/SwiftUI 중 하나를 고르는 문제가 아니라, playback clock,
+  render surface, interaction transaction, document commit, text focus owner를
+  분리하는 방향으로 진행한다
+- iPad Pro는 화면이 지원하는 최대 재생/타임라인 cadence를 목표로 하며, 60Hz/30Hz
+  cap으로 끊김을 숨기지 않는다
+
+## NLE 구조 전환 원칙
+- Final Cut Pro, LumaFusion, CapCut, VLLO는 내부 구조 reference class다.
+  Taption의 visible UI, 버튼 배치, 자막 편집 시나리오, 터치 제스처, 키보드 흐름은
+  01.00.15 기준을 절대 변경하지 않는다
+- 전환 범위는 timeline renderer 하나가 아니라 앱 전체다. media session, playback
+  clock, timeline render surface, interaction transaction, document command,
+  undo/autosave, text focus, export render, diagnostics/lifecycle owner를 분리한다
+- 자막 타이밍/파형/프레임 범위 데이터는 이미 RAM에 올라온 초경량 데이터로 본다.
+  병목은 데이터 로딩이 아니라 SwiftUI view tree diff/measure/layout/redraw 비용이다
+- AVPlayer는 동영상 소스 프레임 cadence만 책임진다. 30fps 영상이면 AVPlayer/decoder/
+  periodic observer는 30Hz 근처, 60fps 영상이면 60Hz 근처가 기준이며, iPad Pro 120Hz
+  표시를 위해 AVPlayer observer를 120Hz로 올리지 않는다
+- Playback clock은 120Hz visual cadence를 담당하되 SwiftUI 전체 상태를 매 tick
+  갱신하지 않는다
+- 120Hz 부드러움은 timeline visual clock과 dynamic overlay transform이 담당한다.
+  AVPlayer callback은 source-frame anchor일 뿐 display driver가 아니다
+- Timeline render surface는 자막 세그먼트 fill/border, 플레이헤드 꼬리, 빨간 점선,
+  이동 경계선을 하나의 hard 2D owner에서 pixel-aligned filled rect로 그린다
+- Static timeline content와 Dynamic overlay를 분리한다. 자막 상자/파형/배경은 cached
+  bitmap/texture/CALayer content로 유지하고, 플레이헤드/프레임 텍스트/가이드만
+  독립 overlay로 움직인다
+- 타임라인 hot path에서 자막 상자를 개별 SwiftUI View로 계속 재측정하지 않는다.
+  장기 방향은 하나의 retained 2D surface에서 rect/vertex data를 직접 그리는 것이다
+- 현재 자막 검색은 frame range 정렬 데이터 위에서 binary search 또는 interval index를
+  사용한다. 재생 중 전체 자막 배열 순회는 금지한다
+- 영상 로드, 줌, viewport, scale 변경 시 frame-to-X map을 미리 계산하고, 재생 중에는
+  `currentFrame`으로 O(1) 조회한 X 값을 layer/surface transform에 직접 주입한다
+- Interaction layer는 드래그 중 preview transaction을 담당하고, 손을 뗄 때만 document
+  mutation / undo / autosave를 commit한다
+- Text focus owner는 재생 중 자막 경계 통과만으로 live `UITextView`나 키보드를
+  remount/reacquire하지 않는다
+- Metal은 필수 방향이 아니라 render surface 후보 중 하나다. 01.00.15 UX와 실기기
+  pixel/input parity를 증명하기 전까지 release default로 올리지 않는다
