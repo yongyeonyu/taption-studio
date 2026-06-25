@@ -49,8 +49,10 @@ owners:
   - TextFocusOwner
   - ExportRenderOwner
   - DiagnosticsOwner
+  - MediaCodecRouteOwner
 primary_docs:
   - docs/NLE_GOAL_PROTOCOL.md
+  - docs/NLE_EXECUTION_PROTOCOL.md
   - implementation_plan.md
   - optimize.md
   - docs/ACTION_ITEMS.md
@@ -59,6 +61,122 @@ completion_rule: evidence-gated, not claim-gated
 
 Dex must then separate the work into phase, owner, evidence, and parallel
 agent assignments before implementation starts.
+
+For a long-running one-shot migration run, Dex must additionally follow
+`docs/NLE_EXECUTION_PROTOCOL.md`: start a sleep-prevention guard, split work
+into clean checkpoint commits, run simulation/device gates between checkpoints,
+and keep Jammini/Codex subagent lanes disjoint.
+
+## One-Shot Target Protocol
+
+The owner can promote the NLE transition from a standing direction to an active
+finish-this goal. When this happens, Dex treats the run as a single goal with
+multiple evidence checkpoints, not as unrelated patches.
+
+```text
+NLE_TARGET_RUN
+target_id: complete-nle-transition
+objective: finish Taption's NLE architecture transition end-to-end
+baseline_ui_ux: v01.00.15
+execution_doc: docs/NLE_EXECUTION_PROTOCOL.md
+planning_docs:
+  - implementation_plan.md
+  - optimize.md
+  - docs/ACTION_ITEMS.md
+agent_mode: required
+checkpoint_mode: clean-worktree commit/push after each validated lane
+simulation_mode: required before device proof
+device_mode: required for performance, visual smoothness, keyboard/focus, and AV1 claims
+release_mode: separate explicit owner approval
+completion_owner: Dex
+```
+
+`NLE_TARGET_RUN`, `GOAL_PACKET`, `NLE_CHECKPOINT`, and
+`NLE_EXECUTION_CHECKPOINT` share one inherited schema. More specific packets may
+add fields, but must preserve these required fields when applicable:
+
+```text
+COMMON_NLE_PACKET_FIELDS
+target_id:
+checkpoint_id:
+phase:
+lane:
+baseline_tag:
+baseline_commit:
+baseline_build:
+current_commit:
+current_version_build:
+device_id:
+dirty_state_classification:
+allowed_files:
+forbidden_files:
+rollback_point:
+owner_exception:
+artifact_paths:
+commands:
+exit_codes:
+timestamps:
+agent_outputs:
+dex_adoption_status:
+proved:
+partial:
+unproved:
+```
+
+Activation steps:
+
+1. Record the active goal in the current Codex run when the tool is available.
+2. Inspect `git status --short --branch`; if dirty, classify the dirty files as
+   `active target docs`, `current checkpoint code`, or `unrelated owner work`.
+3. Confirm Jammini routing with `ios/Scripts/jammini_watchdog.sh --status`.
+4. Create the initial agent set listed in the Agent Creation Protocol.
+5. Convert the current plan into `NLE_EXECUTION_CHECKPOINT C0`.
+6. Do not start broad code migration until C0 has a clean checkpoint or a
+   written owner-approved dirty-state exception.
+
+Completion steps:
+
+1. Every required checkpoint from `docs/NLE_EXECUTION_PROTOCOL.md` is either
+   complete with proof. A split follow-up counts only if the owner explicitly
+   narrows the active goal; otherwise the run is partial, not complete.
+2. Every spawned agent output is classified as `채택`, `수정채택`, `보류`, or
+   `폐기`.
+3. Simulator proof exists for the integrated app.
+4. Real-device proof exists for all device-only claims.
+5. Final `git diff --stat` is empty or contains only an owner-approved
+   release/handoff artifact.
+6. The final worktree is clean after the last checkpoint commit/push.
+
+## Agent Creation Protocol
+
+For a one-shot target run, agents are not optional. Dex creates a small set of
+parallel reviewers before implementation, then creates workers only when write
+scopes are disjoint.
+
+Initial explorer agents:
+
+| Agent | Question | Output |
+| --- | --- | --- |
+| `Architecture Explorer` | Are NLE owners, seams, and file boundaries complete enough to start? | owner map gaps, rollback risks, phase ordering |
+| `Validation Explorer` | What build/test/simulation/device proof is required per checkpoint? | proof matrix and skipped-proof risks |
+| `Playback Explorer` | How should source FPS, visual cadence, and publish isolation be verified? | hot-path checklist and metric names |
+| `Render/Interaction Explorer` | Which 01.00.15 timeline visuals and gestures need guard tests? | UI/UX drift checklist |
+| `Export/Preview Geometry Explorer` | Do preview geometry and export/burn-in geometry still share a policy? | preview/export parity gaps |
+| `Codec Explorer` | How should TaptionEncoder AV1 -> H.265 route architecture enter Taption? | route owner boundaries and license gates |
+| `QA Evidence Explorer` | What false-done cases must block completion? | stale log, deleted test, reduced suite, and missing artifact audit |
+| `Device Log Analyst` | Are current iPad logs correlated with the current build, device, and playback window? | latest log path, stale-log rejection, metric summary |
+
+Worker agents may start only after C0 when:
+
+- each worker owns a disjoint lane and file set;
+- each worker receives forbidden file/path rules;
+- each worker receives required proof commands;
+- Dex has a merge order and rollback point;
+- no worker is allowed to commit, push, release, or upload.
+
+Jammini should receive one physical handoff packet per checkpoint. If
+`worker_handoff_conversation_id` is blank, Jammini chat ACK is not treated as a
+live route; Dex may still use physical handoff files and Codex subagents.
 
 ## Phase Gates
 
@@ -107,6 +225,18 @@ agent assignments before implementation starts.
   CPU p95, frame-drop evidence, keyboard/focus lifecycle count, render/static
   cache rebuild count, SwiftUI publish count, owner-boundary traces, and manual
   visual proof for segment border/fill/playhead tail.
+
+### G6. Media Codec Route Owner
+
+- Add `MediaCodecRouteOwner` as the extensible source-codec lane.
+- First lane is AV1 input to H.265 / HEVC output.
+- If AV1 hardware decode is unavailable, select software decode.
+- If HEVC hardware encode is unavailable or unsuitable, select software HEVC
+  encode.
+- Output video codec remains H.265 / HEVC; output containers stay MP4/MOV until
+  company policy changes.
+- Future codecs are added as route rows and HW/SW implementations, not ad hoc
+  branches.
 
 ## Parallel Agent Protocol
 
@@ -176,6 +306,7 @@ Use workers only when write scopes are disjoint. Each worker must be told:
 | Document/index/cache | Dex or worker | Architecture + QA | no UI behavior changes |
 | Export parity | Dex or worker | Architecture Explorer | no live-editor mutation |
 | Diagnostics | Dex or worker | QA Evidence Explorer | no hot-path logging without throttle |
+| Media codec routes | Dex or worker | Codec Agent + QA | no timeline UI or export UI redesign |
 
 ## Evidence Ledger
 
@@ -260,6 +391,8 @@ The Complete NLE Transition is not complete until:
 - active subtitle lookup is indexed;
 - frame-to-X or equivalent O(1) coordinate lookup is in the playback hot path;
 - text focus owner is stable through playback boundary crossings;
+- `MediaCodecRouteOwner` can route AV1 input to H.265 / HEVC output and keeps
+  future source codecs additive through the same route model;
 - iPad Pro keeps max visual cadence without AVPlayer observer overdrive;
 - CPU/frame-drop metrics improve on real iPad versus the known broken build 73
   range;

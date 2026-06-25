@@ -1,0 +1,487 @@
+# Complete NLE Execution And Verification Protocol
+
+이 문서는 `docs/NLE_GOAL_PROTOCOL.md`의 완전한 NLE 전환 목표를 실제로
+실행하기 위한 장시간 운영 프로토콜이다. 목표는 큰 전환을 한 번의 연속 실행으로
+밀고 가되, 중간중간 clean worktree checkpoint, simulator/device proof,
+Jammini/Codex subagent 병렬 검토, sleep 방지, codec-lane 확장을 모두 증거로
+남기는 것이다.
+
+## Execution Goal
+
+- Taption의 내부 구조를 NLE owner architecture로 전환한다.
+- `v01.00.15` UI/UX scenario는 계속 golden contract로 유지한다.
+- 실행 중간마다 워크트리를 깨끗하게 만들고 checkpoint commit을 남긴다.
+- 각 checkpoint는 focused build/test/simulation proof를 가진다.
+- Jammini와 Codex subagents를 적극 활용하되 Dex가 최종 merge, 검증, 보고를
+  소유한다.
+- 장시간 실행 중 macOS display sleep / system sleep으로 작업이 끊기지 않게
+  operation guard를 시작한다.
+- media/codec lane에는 TaptionEncoder의 AV1 -> H.265 구조를 우선 편입한다.
+  이후 codec은 같은 route-based 구조로 하나씩 추가한다.
+
+## Long-Running Operation Guard
+
+NLE 장시간 실행을 시작하기 전에 Dex는 sleep 방지 상태를 만든다.
+
+Recommended command:
+
+```bash
+caffeinate -dimsu &
+echo $! > .codex_work/caffeinate.pid
+ps -p "$(cat .codex_work/caffeinate.pid)" -o pid=,comm=
+```
+
+Rules:
+
+- `-d`: display sleep 방지
+- `-i`: idle sleep 방지
+- `-m`: disk sleep 방지
+- `-s`: AC power에서 system sleep 방지
+- `-u`: user activity assertion
+- `.codex_work/caffeinate.pid`는 로컬 scratch이며 커밋하지 않는다.
+- PID file 생성 후 `ps -p "$(cat .codex_work/caffeinate.pid)"`로 생존을 확인한다.
+- 장시간 실행 종료 또는 owner가 중단을 요청하면 `kill "$(cat .codex_work/caffeinate.pid)"`
+  후 pid 파일을 제거한다.
+- sleep guard는 build/test/release proof가 아니다. 단지 execution continuity
+  guard다.
+
+Do not use `caffeinate -w "$$"` for this workflow. A short-lived shell can end
+before the NLE run ends, which can silently drop the assertion.
+
+## Checkpoint Protocol
+
+한 번의 큰 NLE 전환도 다음 checkpoint 단위로 쪼개야 한다.
+
+```text
+NLE_EXECUTION_CHECKPOINT
+id:
+phase:
+lane:
+branch:
+base_commit:
+changed_files:
+jammini_handoffs:
+codex_subagents:
+validation:
+simulation:
+device_logs:
+known_risks:
+commit:
+push:
+next_checkpoint:
+```
+
+This checkpoint format extends the `NLE_CHECKPOINT` in
+`docs/NLE_GOAL_PROTOCOL.md`. Use `NLE_EXECUTION_CHECKPOINT` when the checkpoint
+also includes clean-worktree status, simulation, commit, push, or sleep-guard
+state.
+
+Checkpoint rules:
+
+- 각 checkpoint 시작 시 `git status --short --branch`가 clean이어야 한다.
+- checkpoint 변경 후 `git diff --check`를 통과해야 한다.
+- 가능한 경우 focused unit/build/simulator smoke를 실행한다.
+- checkpoint 완료 시 commit을 만들고 push한다.
+- 다음 checkpoint는 clean worktree에서 시작한다.
+- broad rewrite를 하더라도 checkpoint는 owner lane 기준으로 분리한다.
+- 실패한 checkpoint는 커밋하지 않고 원인/로그/다음 가설을 남긴다.
+
+## Checkpoint Authority
+
+The default repo rule is that commit/push/release need owner approval. For the
+complete NLE one-shot migration, the owner has pre-approved checkpoint
+commit/push as part of the execution mode. That approval is scoped only to
+NLE checkpoint commits that satisfy this protocol.
+
+Still not pre-approved:
+
+- TestFlight upload
+- App Store submission
+- release version/tag creation
+- account, legal, AdMob, payment, tax, or credential actions
+- checkpoint commits that skip validation without recording the skipped proof
+
+If owner instructions change, the latest owner instruction wins.
+
+## Required Checkpoint Sequence
+
+### C0. Bootstrap And Proof Guard Restore
+
+- Confirm clean worktree.
+- If the worktree is dirty, hard-block broad code migration until Dex records a
+  dirty-state classification and either commits the docs/checkpoint batch or
+  writes an owner-approved dirty-state exception in the checkpoint ledger.
+- Confirm Jammini route with `ios/Scripts/jammini_watchdog.sh --status`.
+- Record `canonical_conversation_id`, `worker_handoff_conversation_id`, and
+  whether a physical handoff route is available.
+- If active or worker ids are blank, treat Jammini chat ACK as unavailable and
+  rely only on physical handoff files or Codex subagents until routing is
+  bootstrapped.
+- Start `caffeinate` guard for long execution.
+- Verify `caffeinate` pid is alive.
+- Verify proof guards removed during prior checkpoints have replacements:
+  device log analyzers, minimum playback sample checks, render-surface visual
+  tests, cache rebuild tests, edit/playback sync tests, diagnostics throttle
+  tests.
+
+### C1. Baseline UX Contract
+
+- Re-state `v01.00.15` UI/UX contracts in the active checkpoint.
+- Record golden baseline identity: tag, commit, app version/build, and any
+  available screenshots/videos/logs used as behavior references.
+- Record exact scenarios: arrows, diamonds, resize, overwrite, whole-segment
+  move, red dashed resize preview, red move guide, keyboard hide, edit focus,
+  playback boundary crossing, preview/export geometry parity.
+- Add/restore focused tests or smoke scripts for arrows, diamonds, resize,
+  overwrite, move guide, keyboard hide, and edit focus.
+- No NLE code movement starts until this contract is explicit.
+
+### C2. Owner Map And Seams
+
+- Create or update the NLE owner map:
+  `MediaSessionOwner`, `PlaybackClockOwner`, `TimelineRenderSurfaceOwner`,
+  `TimelineInteractionOwner`, `TimelineDocumentOwner`, `EditorCommandOwner`,
+  `TextFocusOwner`, `ExportRenderOwner`, `DiagnosticsOwner`,
+  `MediaCodecRouteOwner`.
+- Add seams behind existing APIs before moving logic.
+- Simulation proof: generic iOS build plus focused owner tests.
+
+### C3. Playback Clock / Timeline Hot Path
+
+- AVPlayer observer cadence follows source FPS.
+- Timeline visual clock handles device-max cadence.
+- Full SwiftUI `videoState` publish is not the 120Hz visual bus.
+- Simulation proof:
+  - source_fps / observer_fps unit tests
+  - playback publish-count test
+  - simulator timeline playback smoke where feasible
+
+### C4. Render Surface / Static-Dynamic Split
+
+- Static subtitle/waveform/chrome surfaces are cached.
+- Dynamic playhead, frame/time widgets, dashes, and guides move independently.
+- Pixel-aligned hard 2D primitives own segment borders and playhead tail.
+- Simulation proof:
+  - render surface geometry tests
+  - snapshot/pixel analyzer if available
+  - simulator visual smoke
+
+### C5. Interaction Transaction / Document Commit
+
+- Boundary resize, overwrite, diamond drag, whole-segment move update preview
+  transactions during touch.
+- Undo/autosave/index rebuild happen only at commit.
+- Simulation proof:
+  - gesture manager tests
+  - transaction commit-count tests
+  - simulator drag smoke
+
+### C6. Text Focus / Keyboard Owner
+
+- Playback boundary crossing does not remount or reacquire live text editor.
+- Keyboard hide remains explicit and does not re-open unexpectedly.
+- Simulation proof:
+  - text focus lifecycle tests
+  - keyboard hide smoke
+  - edit-mode playback cursor/focus tests
+
+### C7. Media Codec Route Owner / AV1 First
+
+- Import TaptionEncoder's route-based codec architecture concepts into Taption.
+- First supported unsupported-HW source lane is AV1 input.
+- Output video codec remains H.265 / HEVC.
+- If hardware AV1 decode is unavailable, use software decode.
+- If hardware HEVC encode is unavailable or unsuitable, use software HEVC
+  encode.
+- Later codecs must plug into the same route model; do not add one-off codec
+  branches.
+- Distinguish scaffold proof from executable codec proof:
+  - route scaffold proof means inspection, route selection, diagnostics, and
+    tests exist;
+  - AV1 playback/export proof means the actual decode/encode path ran on
+    simulator or device with artifacts;
+  - software codec release proof also requires license, binary-size, App Store
+    review-risk, and real-device evidence.
+
+### C8. Integrated Simulation And Device Proof
+
+- Run generic iOS build.
+- Run focused simulator smoke for playback, drag, edit mode, and media open on
+  the available 11-inch and 13-inch iPad simulator destinations.
+- When connected iPad proof is requested/available, install and collect logs.
+- Correlate every device proof with current app version/build, commit, device
+  id, log path, log timestamp window, and playback sample count.
+- Reject stale logs from older builds or launch-only sessions when the claim is
+  playback, 120Hz feel, blur/jitter, keyboard/focus, or codec behavior.
+- Required runtime evidence:
+  source_fps, observer_fps, display cadence, CPU p95, frame drops, render cache
+  rebuilds, SwiftUI publish count, codec route selected, decode backend, encode
+  backend, output codec, output container.
+
+## Simulation Matrix
+
+Simulator proof cannot close real-iPad behavior or performance gates. It is a
+checkpoint filter before device proof.
+
+| Gate | Command / artifact | Pass condition |
+| --- | --- | --- |
+| Static hygiene | `git diff --check` | no whitespace/patch errors |
+| Generic build | `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` | build exits 0 |
+| 11-inch iPad smoke | focused `xcodebuild test` on `platform=iOS Simulator,name=iPad Air 11-inch (M4)` | touched-owner tests pass |
+| 13-inch iPad smoke | focused `xcodebuild test` on an available 13-inch iPad simulator, usually `platform=iOS Simulator,name=iPad Air 13-inch (M4)`; confirm with `xcrun simctl list devices available` before execution | touched-owner tests pass |
+| Timeline playback | focused playback/publish/observer tests | source FPS observer and no root publish storm |
+| Interaction | focused resize/diamond/move tests or UI smoke | preview ticks and commit counts match contract |
+| Edit focus | focused keyboard/text-focus tests or UI smoke | no unintended hide/reacquire loop |
+| Media open / codec | media inspection and codec route tests | source codec, route, backend, output codec/container match expected |
+
+Artifacts should be recorded in the checkpoint ledger. A simulator pass becomes
+`partial` when the claim is visual sharpness, real CPU, 120Hz feel, keyboard
+hardware behavior, or AV1 device playback/export.
+
+## Final Metric Thresholds
+
+Unless a checkpoint records a stricter owner-approved threshold, the final NLE
+completion claim must satisfy these defaults on the same representative asset
+and device class:
+
+| Metric | Completion threshold |
+| --- | --- |
+| Playback samples | latest real-device proof must include `playback_sample_count > 0`; a performance claim should use at least a 60-second playback window or an explicitly recorded shorter smoke window |
+| AVPlayer observer cadence | observer cadence stays at source-video cadence, with no 120Hz AVPlayer observer path for 30/60fps sources |
+| Visual cadence | ProMotion iPad visual timeline/playhead path reports device-max cadence capability; do not cap the visual path to 30/60Hz as the optimization |
+| CPU p95 | lower than the known broken build 73 range on the same workload; target steady-state p95 is 65% or lower before release-readiness is claimed |
+| Frame drops | no sustained frame-drop bursts during the measured playback window; any drop burst must be tied to a logged non-hot-path event |
+| SwiftUI publish count | high-frequency playback time does not publish through the full editor tree every display tick |
+| Static cache rebuilds | no rebuild on every playback tick; rebuilds must have logged semantic reasons such as zoom, viewport signature, media load, or document commit |
+| Keyboard/focus churn | playback boundary crossing must not hide/reacquire the keyboard or remount the live editor unless the user explicitly requested keyboard hide |
+| Visual chrome | segment fill, top/bottom borders, playhead tail, resize dashes, move guides, arrows, and diamonds require screenshot/pixel or equivalent visual proof before any blur-free/sharpness claim |
+| Codec route | AV1 proof logs source codec, decode backend, encode backend, output codec, output container, and whether the route is hardware, software, or mixed |
+
+These thresholds are checkpoint blockers when the checkpoint makes the
+corresponding claim. They are final-run blockers when the one-shot run claims
+complete.
+
+## Parallel Agent Dispatch
+
+Use Jammini and Codex subagents aggressively, but only by disjoint lane.
+
+### C0 Required Agent Set
+
+C0 must create or assign the initial review set before broad implementation.
+These agents are used to reduce false confidence, not to replace Dex ownership.
+
+| Agent | Type | Scope | Must return |
+| --- | --- | --- | --- |
+| Architecture Explorer | read-only | NLE owners, seams, dependency direction | owner-map gap list, risky shared files, phase ordering |
+| Validation Explorer | read-only | validation docs, tests, simulator/device gates | checkpoint proof matrix and missing artifact list |
+| Playback Explorer | read-only | AVPlayer cadence, visual clock, publish isolation | source FPS vs visual cadence checklist and metrics |
+| Render/Interaction Explorer | read-only | timeline surface, resize, move, arrows, diamonds | 01.00.15 UI/UX guard list and candidate tests |
+| Codec Explorer | read-only | TaptionEncoder AV1 -> H.265 route import | route owner shape, dependency/license gates |
+| QA Evidence Explorer | read-only | false-done and stale proof risk | deleted-test, stale-log, reduced-suite, missing-device-proof audit |
+
+C0 is valid with fewer agents only when Dex records why a lane is deferred.
+Deferred lanes become blockers for the first checkpoint that touches that owner.
+
+### Worker Creation Rules
+
+Codex worker agents may be created after C0 only when the write scope is
+disjoint. Worker packets must include:
+
+- checkpoint id;
+- lane name;
+- exact allowed files or directories;
+- forbidden files or directories;
+- visible UI/UX contracts that must not change;
+- expected proof commands;
+- stop condition;
+- reminder that the worker must not revert unrelated changes;
+- reminder that the worker must not commit, push, tag, release, upload, or
+  change account/App Store/AdMob/legal settings.
+
+If two workers need the same owner file, do not run them in parallel. Serialize
+under Dex and keep only read-only reviewers active.
+
+### Jammini Packets
+
+Send one batched queue packet per checkpoint:
+
+```text
+DEX_TASK_PACKET
+goal: Complete NLE transition
+checkpoint:
+lanes:
+  - architecture_owner_map
+  - qa_false_confidence
+  - device_log_contract
+  - codec_av1_route_review
+lane_id:
+allowed_files:
+forbidden_files:
+proof_commands:
+stop_condition:
+expected_handoff_file:
+dex_adoption_status:
+baseline: v01.00.15 UI/UX
+output: physical handoff under .agents/sentinel/handoffs/
+```
+
+Jammini output is advisory until Dex classifies it as `채택`, `수정채택`, `보류`,
+or `폐기`.
+
+### Codex Subagent Lanes
+
+- `Architecture Agent`: owner map, dependency direction, rollback boundary.
+- `Playback Agent`: source FPS observer, visual clock, publish isolation.
+- `Render Agent`: static/dynamic split, pixel alignment, retained 2D surface.
+- `Interaction Agent`: preview transactions and commit semantics.
+- `Text Focus Agent`: keyboard and live editor lifecycle.
+- `Codec Agent`: TaptionEncoder AV1 route, software fallback, HEVC output.
+- `QA Agent`: deleted proof guards, stale logs, reduced tests, missing
+  simulations.
+
+Workers may edit only disjoint write scopes. Explorers may review overlapping
+areas but must not edit.
+
+## Media Codec Route Owner
+
+Taption must gain a codec architecture that can grow one codec at a time.
+The first imported lane is AV1.
+
+### Source Of Truth
+
+- TaptionEncoder repo: `/Users/u_mo_c/Documents/taption_encoder`
+- TaptionEncoder AGENTS rule: output video codec is fixed to H.265 / HEVC.
+- Current output containers: MP4 and MOV only.
+- Codec implementations stay route-based and portable through explicit
+  `HW_` and `SW_` core files.
+
+### Port Boundary
+
+Taption may import TaptionEncoder architecture concepts and carefully selected
+core code, but it must not blindly import the standalone app shell.
+
+Allowed first:
+
+- codec/core models needed for route selection;
+- codec route planner;
+- media inspector logic;
+- HW/SW algorithm descriptors;
+- capability probes;
+- diagnostic labels and route evidence.
+
+Not allowed without a separate gate:
+
+- TaptionEncoder Home UI;
+- monetization, Stars, Device Info UI, or save-gate surfaces;
+- SwiftVLC/libVLC executable dependency;
+- FFmpeg-family executable dependency;
+- broad output codec selectors;
+- non-H.265 video output routes.
+
+SwiftVLC/libVLC or FFmpeg-family runtime inclusion requires target wiring,
+license notice, binary-size review, App Store review risk review, and real
+device proof before any executable claim is made.
+
+### TaptionEncoder Reference Files
+
+- `TaptionEncoder/Core/Codecs/CodecRoutePlanner.swift`
+- `TaptionEncoder/Core/Codecs/CodecTranscodingRegistry.swift`
+- `TaptionEncoder/Core/Codecs/AV1/HW_AV1HEVCCodecAlgorithm.swift`
+- `TaptionEncoder/Core/Codecs/AV1/SW_AV1HEVCCodecAlgorithm.swift`
+- `TaptionEncoder/Core/Codecs/SW_SoftwareCodecBackendRegistry.swift`
+- `TaptionEncoder/Core/Codecs/SW_FFmpegCodecCommandPlanner.swift`
+- `TaptionEncoder/Core/Encoding/EncoderService.swift`
+- `TaptionEncoder/Core/MediaInspection/MediaInspector.swift`
+- `TaptionEncoder/Core/VideoCore/TaptionVideoEncodingPlan.swift`
+- `TaptionEncoder/Scripts/run_core_codec_truth_checks.sh`
+
+### Taption Target Shape
+
+Add a `MediaCodecRouteOwner` lane with these responsibilities:
+
+- inspect media by codec metadata, not file extension;
+- classify source codec, output codec, container, decode backend, encode
+  backend, and route execution kind;
+- keep output video codec fixed to H.265 / HEVC;
+- prefer hardware decode/encode when available and compatible;
+- use software decode for AV1 when hardware AV1 decode is unavailable;
+- use software HEVC encode when hardware HEVC encode is unavailable,
+  unsupported for settings, or simulator validation requires software;
+- keep route selection visible in diagnostics/logs;
+- preserve audio or explicitly report unsupported audio preservation;
+- expose future codec additions as new route rows, not new ad hoc branches.
+
+Recommended Taption module shape:
+
+- `ios/Taption/Core/Codecs/CodecModels.swift`
+- `ios/Taption/Core/Codecs/MediaInspector.swift`
+- `ios/Taption/Core/Codecs/CodecRoutePlanner.swift`
+- `ios/Taption/Core/Codecs/CodecAlgorithm.swift`
+- `ios/Taption/Core/Codecs/CodecTranscodingRegistry.swift`
+- `ios/Taption/Core/Codecs/Hardware/HW_CodecCapabilityProbe.swift`
+- `ios/Taption/Core/Codecs/Hardware/HW_AppleHEVCCodecAlgorithm.swift`
+- `ios/Taption/Core/Codecs/Software/SW_SoftwareCodecBackendRegistry.swift`
+- `ios/Taption/Core/Codecs/AV1/HW_AV1HEVCCodecAlgorithm.swift`
+- `ios/Taption/Core/Codecs/AV1/SW_AV1HEVCCodecAlgorithm.swift`
+
+Add future codecs in this order:
+
+1. enum / fourCC mapping
+2. route descriptor
+3. HW/SW algorithm descriptor
+4. registry registration
+5. route simulation row
+6. fixture/evidence row
+7. UI readiness label
+
+### AV1 Acceptance Criteria
+
+- AV1 source can be inspected in Taption.
+- Route selection reports AV1 -> H.265.
+- No-HW AV1 decode path selects software decode.
+- No-HW HEVC encode path selects software HEVC encode.
+- Output video codec is HEVC.
+- Output container is MP4 or MOV.
+- The selected route is logged with source codec, decode backend, encode
+  backend, output codec, and container.
+- App Store/license notice risks for bundled software codecs are tracked before
+  release.
+
+## Simulation Protocol
+
+Use simulation as checkpoint proof, not as final device truth.
+
+Minimum simulation tiers:
+
+1. static hygiene: `git diff --check`
+2. build: `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+3. focused tests for touched owners
+4. simulator smoke for timeline playback/drag/edit focus/media open when the
+   changed owner affects UI behavior
+5. real iPad logs/screenshots for performance or visual claims
+
+If a simulation is skipped, record why and what replaces it.
+
+## Commit / Push Policy
+
+- Commit after each clean checkpoint.
+- Commit messages should identify lane and checkpoint, for example:
+  - `refactor: checkpoint playback clock owner`
+  - `refactor: checkpoint render surface owner`
+  - `feat: add av1 codec route owner scaffold`
+- Push after each checkpoint when build/test proof passes.
+- Do not batch unverified code, deleted proof guards, and release changes into
+  the same checkpoint unless the owner explicitly asks for a risk snapshot.
+
+## Final Run Completion
+
+The one-shot NLE migration run is complete only when:
+
+- every checkpoint has a clean commit and push;
+- all NLE owners exist as explicit seams or modules;
+- AV1 codec lane exists and is route-based for future codec additions;
+- software decode/encode fallback policy is documented and tested;
+- simulator proof has run for the integrated app;
+- real-device proof exists for claims about performance, 120Hz smoothness,
+  visual blur/jitter, keyboard/focus, and AV1 playback/export behavior;
+- Dex has classified all Jammini and Codex subagent outputs.

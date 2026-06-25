@@ -9,6 +9,9 @@
 - Jammini 전달은 여러 planning / review / refactor 항목이 걸리면 **큐리스트 1회**로 묶어 보낸다.
 - broad simulator / 전체 기능 테스트는 owner가 직접 요청할 때만 수행한다.
 - 평소 검증은 수정한 부분과 직접 영향 가능성이 있는 owner 범위로 제한한다.
+- 완전 NLE 전환 실행은 `docs/NLE_EXECUTION_PROTOCOL.md`를 따라 sleep guard,
+  clean checkpoint commit/push, simulation gate, Jammini/Codex subagent lane을
+  함께 운영한다.
 
 ## Current Queue
 
@@ -32,28 +35,34 @@
   - 목적:
     - 01.00.15의 UI/UX 시나리오를 절대 보존하면서 내부 구조를 Final Cut Pro, LumaFusion, CapCut, VLLO 같은 NLE-class 동영상 편집 앱 구조로 완전히 전환한다.
     - 이 목표의 실행 프로토콜은 `docs/NLE_GOAL_PROTOCOL.md`를 따른다.
+    - 장시간 실행/체크포인트/시뮬레이션/AV1 codec lane은 `docs/NLE_EXECUTION_PROTOCOL.md`를 따른다.
     - media session, 재생 clock, timeline render surface, drag preview transaction, document command/commit, undo/autosave, text focus, export render, diagnostics owner를 분리해 120Hz 체감 성능과 안정성을 같이 확보한다.
     - 메모리 적재가 아니라 SwiftUI 렌더/무효화 오버헤드가 병목이라는 진단을 기준으로, static/dynamic layer split과 direct 2D surface를 구현한다.
     - AVPlayer/decoder/periodic observer는 소스 영상 FPS까지만 책임지고, 120Hz 체감은 timeline visual layer에서 처리한다.
+    - TaptionEncoder의 AV1 -> H.265 route-based 구조를 Taption의 `MediaCodecRouteOwner` lane으로 편입한다. codec은 한 번에 하나씩 추가하며 첫 대상은 AV1이다.
   - 현재 상태:
     - build 73 Metal/default-renderer 라인은 꼬리 흔들림, 자막 상단 blur, boundary stutter, keyboard churn을 구조적으로 해결하지 못했다.
     - active 문서 기준은 `docs/NLE_GOAL_PROTOCOL.md`, `implementation_plan.md`, `optimize.md`의 app-wide NLE-style owner separation이다.
     - renderer swap, walkthrough, handoff, build success, install success는 NLE 전환 완료 증거가 아니다. owner-boundary evidence와 실기기 behavior proof가 있어야 한다.
   - 남은 일:
     1. `docs/NLE_GOAL_PROTOCOL.md`의 `GOAL_PACKET`과 `NLE_CHECKPOINT` 형식으로 목표/증거 ledger를 시작
-    2. `v01.00.15` UX를 golden contract로 고정하고 현재 drift를 diff/로그 기준으로 분리
-    3. Dex + Jammini + Codex subagents 병렬 track을 구성하되 write scope와 evidence gate를 분리
-    4. 현재 code owner를 NLE owner map으로 재분류: media session, playback clock, render surface, interaction transaction, document command, text focus, export render, diagnostics
-    5. AVPlayer periodic observer를 source FPS 기반으로 되돌리고, `observer_fps=120`이 30/60fps 영상에서 찍히지 않게 수정
-    6. playback clock을 full SwiftUI `videoState` publish 경로에서 분리
-    7. subtitle hard chrome을 단일 2D render owner로 모으고 pixel-aligned filled rect 계약 유지
-    8. static timeline layer와 dynamic playhead/guide overlay를 분리하고 static cache rebuild reason을 로깅
-    9. active subtitle lookup을 binary search / interval index로 전환하고 per-frame full scan 금지
-    10. active zoom/viewport signature별 frame-to-X map을 사전 계산하고 재생 중 O(1) lookup + layer/surface direct transform으로 플레이헤드 이동
-    11. boundary resize / overwrite / diamond / segment move를 preview transaction + release commit으로 분리
-    12. playback boundary crossing 중 live text focus owner와 keyboard lifecycle이 흔들리지 않게 격리
-    13. export/render geometry와 preview geometry를 shared policy로 묶어 preview/final parity를 보존
-    14. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace를 검증
+    2. 장시간 실행 전 `caffeinate` sleep guard를 시작하고 `.codex_work/caffeinate.pid`에 기록
+    3. 각 checkpoint 시작/종료를 clean worktree로 유지하고, focused validation 후 commit/push
+    4. `v01.00.15` UX를 golden contract로 고정하고 현재 drift를 diff/로그 기준으로 분리
+    5. Dex + Jammini + Codex subagents 병렬 track을 구성하되 write scope와 evidence gate를 분리
+    6. 현재 code owner를 NLE owner map으로 재분류: media session, playback clock, render surface, interaction transaction, document command, text focus, export render, diagnostics, media codec route
+    7. AVPlayer periodic observer를 source FPS 기반으로 되돌리고, `observer_fps=120`이 30/60fps 영상에서 찍히지 않게 수정
+    8. playback clock을 full SwiftUI `videoState` publish 경로에서 분리
+    9. subtitle hard chrome을 단일 2D render owner로 모으고 pixel-aligned filled rect 계약 유지
+    10. static timeline layer와 dynamic playhead/guide overlay를 분리하고 static cache rebuild reason을 로깅
+    11. active subtitle lookup을 binary search / interval index로 전환하고 per-frame full scan 금지
+    12. active zoom/viewport signature별 frame-to-X map을 사전 계산하고 재생 중 O(1) lookup + layer/surface direct transform으로 플레이헤드 이동
+    13. boundary resize / overwrite / diamond / segment move를 preview transaction + release commit으로 분리
+    14. playback boundary crossing 중 live text focus owner와 keyboard lifecycle이 흔들리지 않게 격리
+    15. export/render geometry와 preview geometry를 shared policy로 묶어 preview/final parity를 보존
+    16. TaptionEncoder의 route planner/media inspector/HW_SW AV1->HEVC 구조를 참고해 Taption `MediaCodecRouteOwner` scaffold 추가
+    17. AV1 source에서 hardware decode가 없으면 software decode, HEVC encode hardware가 없거나 부적합하면 software HEVC encode로 route
+    18. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
   - owner focus:
     - `implementation_plan.md`
     - `optimize.md`
@@ -65,6 +74,9 @@
     - `ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift`
     - `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
     - `ios/Taption/UX/Release/SubtitleBoundaryDragging.swift`
+    - `ios/Taption/Core/Release/Media/AV1ReaderWriterHEVCTranscoder.swift`
+    - `/Users/u_mo_c/Documents/taption_encoder/TaptionEncoder/Core/Codecs/*`
+    - `/Users/u_mo_c/Documents/taption_encoder/TaptionEncoder/Core/MediaInspection/MediaInspector.swift`
 
 ### P0. First Release Ship Blockers
 

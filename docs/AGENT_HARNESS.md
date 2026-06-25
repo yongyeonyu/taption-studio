@@ -27,7 +27,7 @@ Taption implements the harness through existing repo files:
 | Harness layer | Taption source of truth | What it controls |
 | --- | --- | --- |
 | Project memory | `AGENTS.md`, `docs/README.md`, `docs/PROJECT_STRUCTURE.md`, `docs/CODEMAP.md`, `docs/term_mapping.md`, `docs/lesson_n_learned.md` | Bootstrap state, owner maps, naming, recurring mistakes |
-| Planning | `docs/NLE_GOAL_PROTOCOL.md`, `implementation_plan.md`, `docs/ACTION_ITEMS.md`, `.agents/sentinel/handoffs/*.md` | Complete NLE goal protocol, active plan, live queue, Jammini support packets |
+| Planning | `docs/NLE_GOAL_PROTOCOL.md`, `docs/NLE_EXECUTION_PROTOCOL.md`, `implementation_plan.md`, `docs/ACTION_ITEMS.md`, `.agents/sentinel/handoffs/*.md` | Complete NLE goal/execution protocol, active plan, live queue, Jammini support packets |
 | Execution | Owner source files, focused scripts under `ios/Scripts/`, dirty-worktree rules in `AGENTS.md` | Small scoped changes that preserve unrelated work |
 | Review | Jammini physical handoffs plus Dex adoption decision | Support review, risk notes, defer/accept calls |
 | Verified completion | `docs/VALIDATION.md`, `docs/test_case.md`, `docs/test_result.md`, `ios/Reports/` | Focused tests, builds, logs, snapshots, skipped-proof disclosure |
@@ -36,8 +36,14 @@ Taption implements the harness through existing repo files:
 ## Complete NLE Goal Harness
 
 When the owner sets the goal to "complete NLE transition", the permanent
-protocol is `docs/NLE_GOAL_PROTOCOL.md`.
+protocol is `docs/NLE_GOAL_PROTOCOL.md`. Long-running execution, clean
+checkpoint commits, simulation gates, sleep prevention, and AV1 codec-lane
+execution are governed by `docs/NLE_EXECUTION_PROTOCOL.md`.
 
+- When the owner says this is now the active finish-this goal, use
+  `NLE_TARGET_RUN` from `docs/NLE_GOAL_PROTOCOL.md` as the top-level goal
+  packet. The run must create the C0 required explorer set from
+  `docs/NLE_EXECUTION_PROTOCOL.md` before broad implementation.
 - Parallelize by NLE owner lane, not by vague feature label.
 - Every lane packet must include lane id, allowed files, forbidden files,
   `v01.00.15` UX baseline, expected evidence, and stop condition.
@@ -51,6 +57,9 @@ protocol is `docs/NLE_GOAL_PROTOCOL.md`.
   claims, stop parallel execution and serialize the merge under Dex.
 - Current code and fresh device/log proof beat old plans, walkthroughs, or chat
   claims.
+- For one-shot migration runs, begin with a clean worktree, start the
+  `caffeinate` guard, checkpoint each owner lane with validation, commit/push,
+  and return to a clean worktree before continuing.
 
 ## Fixed Review Agents
 

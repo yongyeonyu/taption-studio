@@ -7,6 +7,11 @@ app-wide NLE-style owner separation이다.
 완전한 NLE 전환 goal activation, phase gates, Jammini/Codex subagent 병렬
 검증, evidence ledger, false-done 방지 규칙은 `docs/NLE_GOAL_PROTOCOL.md`를
 우선 기준으로 삼는다. 이 파일은 그 goal의 성능 측정 기준과 금지선을 보조한다.
+장시간 실행, clean worktree checkpoint, sleep 방지, simulation gate, AV1 codec
+lane은 `docs/NLE_EXECUTION_PROTOCOL.md`를 따른다.
+한 번에 끝내는 active execution은 `docs/NLE_GOAL_PROTOCOL.md`의
+`NLE_TARGET_RUN`으로 선언하고, C0에서 필수 explorer agent set을 만든 뒤
+owner lane 단위로 실행한다.
 
 ## Objective
 
@@ -40,10 +45,16 @@ Taption's 01.00.15 UI/UX scenario unchanged.
 - Do not let playback boundary crossing remount the live text editor or
   reacquire keyboard focus.
 - Commit, push, archive, and TestFlight upload remain separate user-approved
-  steps.
+  steps, except that `docs/NLE_EXECUTION_PROTOCOL.md` pre-approves clean
+  checkpoint commit/push for the complete NLE migration run only.
 - Parallel Jammini/Codex subagent work is required for the complete NLE
   transition, but every support result must be backed by a physical handoff,
   command log, device log, screenshot, or explicit Dex adoption decision.
+- The active NLE run must create the C0 required explorer agents before broad
+  implementation, then create worker agents only for disjoint write scopes.
+- Long-running execution must use the `caffeinate` guard in
+  `docs/NLE_EXECUTION_PROTOCOL.md` and must still close each checkpoint with a
+  clean worktree.
 
 ## NLE-Style Optimization Model
 
@@ -52,6 +63,14 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     readiness, duration, and playback source selection.
   - forbidden: media/player advancement causing editor layout or document
     mutation.
+- `MediaCodecRouteOwner`
+  - target: extensible codec routing for source media inspection, HW/SW decode,
+    H.265/HEVC encode, output container policy, and route diagnostics.
+  - first lane: AV1 input to H.265 / HEVC output, using software decode when
+    hardware AV1 decode is unavailable and software HEVC encode when hardware
+    HEVC encode is unavailable or unsuitable.
+  - forbidden: adding codec-specific one-off branches or non-H.265 video output
+    routes.
 - `PlaybackClockOwner`
   - target: 120Hz-capable visual time on supported iPad hardware.
   - forbidden: using `videoState` as the per-frame visual bus.
@@ -175,9 +194,13 @@ Taption's 01.00.15 UI/UX scenario unchanged.
 - App-wide NLE owner split
   - Move media/session lifecycle, playback visual clock, timeline rendering,
     interaction preview, document commands, text focus, export/render parity,
-    and diagnostics behind explicit owners.
+    diagnostics, and codec route selection behind explicit owners.
   - Keep existing UI surfaces as adapters until each owner proves behavior
     parity with 01.00.15.
+- Codec route expansion
+  - Import TaptionEncoder's route-based codec architecture concepts.
+  - Keep AV1 as the first unsupported-HW source route.
+  - Keep future source codecs additive through route rows and HW/SW algorithms.
 
 ## Deferred Or Rejected
 
@@ -205,6 +228,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
 - `NLE_CHECKPOINT` status for every batch: phase, owner, changed files,
   Jammini/subagent artifacts, tests, device logs, proved/partial/unproved
   fields, and next gate.
+- clean checkpoint status: base commit, current commit, push status, and
+  whether the next checkpoint starts from a clean worktree.
+- sleep guard status during long runs: caffeinate pid, start/stop, and whether
+  it was active for the checkpoint.
 - `display_fps` or display cadence evidence on iPad Pro.
 - `source_fps`, `observer_fps`, and proof that `observer_fps` is bounded by
   source frame cadence rather than display refresh rate.
@@ -221,6 +248,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
 - frame-to-X cache hit rate and rebuild reason.
 - active subtitle lookup mode and per-frame lookup count.
 - direct layer/surface playhead update count vs SwiftUI state publish count.
+- codec route metrics: source codec, output codec, container, decode backend,
+  encode backend, execution kind, and software fallback reason.
 - keyboard hide/focus churn counts only as no-regression signals.
 - manual screenshot proof for segment border/fill and playhead tail sharpness.
 

@@ -22,6 +22,22 @@
     phase gates, 병렬 agent protocol, `NLE_CHECKPOINT`, proof guard
     preservation을 따른다. Dex가 Jammini/subagent 결과를 직접 검토해
     채택/수정채택/보류/폐기하기 전에는 증거로 취급하지 않는다.
+- One-shot NLE migration still needs clean checkpoints and sleep protection.
+  - 이유: 큰 구조 전환을 한 번에 밀어붙이면 중간 산출물, 시뮬레이션 증거,
+    clean worktree 상태가 사라져서 실패 지점을 추적하기 어렵다. 장시간 작업은
+    macOS sleep/display sleep으로 끊길 수도 있다.
+  - 원칙: `docs/NLE_EXECUTION_PROTOCOL.md`에 따라 `caffeinate` guard를 켜고,
+    owner lane별 clean checkpoint commit/push와 simulator/device gate를 남긴다.
+    checkpoint 없는 대규모 변경은 완료가 아니라 위험 snapshot이다.
+- Codec support belongs in a route owner, not scattered media-open branches.
+  - 이유: AV1처럼 hardware codec이 없는 source가 들어오면 decode/encode fallback,
+    output codec/container, App Store/license notice, device capability가 함께
+    흔들린다. 이를 media-open path에 임시 분기로 넣으면 다음 codec을 추가할 때
+    같은 혼란이 반복된다.
+  - 원칙: TaptionEncoder의 route-based 구조를 참고해 Taption에는
+    `MediaCodecRouteOwner`를 둔다. 첫 lane은 AV1 -> H.265 / HEVC이며, hardware
+    AV1 decode가 없으면 software decode, hardware HEVC encode가 없거나 부적합하면
+    software HEVC encode를 선택한다. 출력 비디오 코덱은 H.265 / HEVC로 고정한다.
 - If playhead tail, subtitle segment surface, keyboard focus, and boundary
   stutter all regress together, treat it as an NLE owner-separation problem.
   - 이유: build 73에서 Metal/SwiftUI/pixel patch를 개별로 덧대도 꼬리 흔들림,

@@ -4,6 +4,7 @@
 
 - 현재 상태 / 새 채팅 부트스트랩: `AGENTS.md`
 - 완전 NLE 전환 goal protocol: `docs/NLE_GOAL_PROTOCOL.md`
+- 완전 NLE 전환 execution protocol: `docs/NLE_EXECUTION_PROTOCOL.md`
 - 현재 queue: `ACTION_ITEMS.md`
 - 장기 출시 로드맵: `docs/MOBILE_RELEASE_ROADMAP.md`
 
@@ -15,6 +16,8 @@
   NLE-class 동영상 편집 앱의 내부 구조로 완전히 전환한다
 - 완전한 NLE 전환은 `docs/NLE_GOAL_PROTOCOL.md`의 phase gate, 병렬
   에이전트 프로토콜, evidence ledger, false-done 방지 규칙으로만 완료 판정한다
+- 실제 장시간 실행은 `docs/NLE_EXECUTION_PROTOCOL.md`의 sleep guard,
+  clean worktree checkpoint, simulation gate, commit/push checkpoint 규칙을 따른다
 - `v01.00.15`의 자막 타임라인 조작감은 UX source of truth로 보존한다
 - 성능 개선은 Metal/SwiftUI 중 하나를 고르는 문제가 아니라, playback clock,
   render surface, interaction transaction, document commit, text focus owner를
@@ -55,3 +58,11 @@
   remount/reacquire하지 않는다
 - Metal은 필수 방향이 아니라 render surface 후보 중 하나다. 01.00.15 UX와 실기기
   pixel/input parity를 증명하기 전까지 release default로 올리지 않는다
+- Media/codec owner도 NLE 전환 범위에 포함한다. TaptionEncoder의 route-based
+  codec 구조를 참고해 Taption에는 `MediaCodecRouteOwner`를 만들고, 첫 source
+  codec lane은 AV1 -> H.265 / HEVC로 둔다. 이후 codec은 같은 route model에
+  하나씩 추가한다
+- AV1 영상은 hardware AV1 decode가 없으면 software decode로 재생/처리하고,
+  출력은 hardware HEVC encode가 없거나 부적합하면 software HEVC encode로 H.265
+  결과를 만든다. 출력 비디오 코덱은 H.265 / HEVC 고정이며 MP4/MOV container
+  정책을 우선 유지한다

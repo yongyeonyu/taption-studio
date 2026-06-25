@@ -11,6 +11,13 @@
 Codex subagent 병렬 작업 규칙, evidence ledger, false-done 방지는
 `docs/NLE_GOAL_PROTOCOL.md`를 우선한다.
 
+장시간 실행, sleep 방지, clean worktree checkpoint, simulation gate,
+TaptionEncoder AV1 -> H.265 codec lane 포팅 절차는
+`docs/NLE_EXECUTION_PROTOCOL.md`를 따른다.
+한 번에 끝내는 active run은 `docs/NLE_GOAL_PROTOCOL.md`의 `NLE_TARGET_RUN`
+packet으로 시작하고, C0에서 필수 explorer agent set을 만든 뒤 broad code
+migration으로 넘어간다.
+
 ## Goal
 
 - 기준 commit: `v01.00.15` (`ce0c2c5`, app `01.00.15 (50)`).
@@ -21,6 +28,8 @@ Codex subagent 병렬 작업 규칙, evidence ledger, false-done 방지는
 - reference class: Final Cut Pro, LumaFusion, CapCut, and VLLO-style video
   editor internals. These are architecture references, not UI/UX templates.
 - goal protocol: `docs/NLE_GOAL_PROTOCOL.md`.
+- execution protocol: `docs/NLE_EXECUTION_PROTOCOL.md`.
+- target run packet: `NLE_TARGET_RUN`.
 - UI/UX freeze: the 01.00.15 user scenario, gesture semantics, visual chrome,
   keyboard behavior, and editing flow must not be changed by the migration.
 - Metal UI, UIKit input overlay, Metal boundary chrome, render-only drag
@@ -67,6 +76,13 @@ NLE-like.
   - owns media identity, AVPlayer item lifecycle, source FPS, duration,
     decode/readiness state, and playback source selection.
   - does not publish layout or editor state just because the player advanced.
+- `MediaCodecRouteOwner`
+  - owns source codec inspection, HW/SW decode route selection, H.265/HEVC
+    encode route selection, output container policy, and codec diagnostics.
+  - imports TaptionEncoder's route-based codec architecture one codec at a
+    time. The first lane is AV1 input to H.265 / HEVC output.
+  - keeps future codec support extensible through route rows and HW/SW
+    implementations rather than one-off branches.
 - `EditorCommandOwner`
   - owns semantic edit commands such as trim, overwrite, split, merge, move,
     text edit, undo, redo, autosave, and save.
@@ -224,6 +240,16 @@ proved/partial/unproved status, and the next gate.
      shared layout policies.
    - Keep diagnostics sampled/coalesced so proof does not become a playback
      performance cost.
+9. **Media Codec Route Split**
+   - Add a `MediaCodecRouteOwner` seam based on TaptionEncoder's codec route
+     model.
+   - Start with AV1 source media. If hardware AV1 decode is unavailable, route
+     through software decode. If hardware HEVC encode is unavailable or
+     unsuitable, route through software HEVC encode.
+   - Output video codec remains H.265 / HEVC. Output containers remain MP4/MOV
+     unless company policy changes.
+   - Log source codec, decode backend, encode backend, output codec, and
+     container for every codec route.
 
 ## Build 73 Evidence Status
 
