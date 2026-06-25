@@ -69,11 +69,19 @@ echo $! > .codex_work/caffeinate.pid
 ps -p "$(cat .codex_work/caffeinate.pid)" -o pid=,comm=
 ```
 
+During execution `$!` produced a stale pid once, while the assertion process was
+still alive. The local pid file was corrected with:
+
+```bash
+pgrep -n caffeinate > .codex_work/caffeinate.pid
+ps -p "$(cat .codex_work/caffeinate.pid)" -o pid=,comm=
+```
+
 Current live guard proof:
 
 ```text
-pid is recorded in .codex_work/caffeinate.pid
-verify with: ps -p "$(cat .codex_work/caffeinate.pid)" -o pid=,comm=
+resolved pid=72844
+72844 caffeinate
 ```
 
 ## C0 Agent Outputs
