@@ -26,7 +26,7 @@ NLE 장시간 실행을 시작하기 전에 Dex는 sleep 방지 상태를 만든
 Recommended command:
 
 ```bash
-caffeinate -dimsu &
+caffeinate -disu &
 echo $! > .codex_work/caffeinate.pid
 ps -p "$(cat .codex_work/caffeinate.pid)" -o pid=,comm=
 ```
@@ -35,9 +35,10 @@ Rules:
 
 - `-d`: display sleep 방지
 - `-i`: idle sleep 방지
-- `-m`: disk sleep 방지
 - `-s`: AC power에서 system sleep 방지
 - `-u`: user activity assertion
+- 이 workspace macOS의 `caffeinate` usage는 `[-disu]`다. 지원되지 않는
+  `-m`을 넣으면 assertion이 시작되지 않고 즉시 종료될 수 있다.
 - `.codex_work/caffeinate.pid`는 로컬 scratch이며 커밋하지 않는다.
 - PID file 생성 후 `ps -p "$(cat .codex_work/caffeinate.pid)"`로 생존을 확인한다.
 - 장시간 실행 종료 또는 owner가 중단을 요청하면 `kill "$(cat .codex_work/caffeinate.pid)"`
