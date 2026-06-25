@@ -1,22 +1,25 @@
 # Taption Performance-Only Implementation Plan
 
-이 문서는 `optimize.md`와 함께 남은 Metal/timeline 작업을 **UI/UX 변경 없이
+이 문서는 `optimize.md`와 함께 남은 timeline 성능 작업을 **UI/UX 변경 없이
 성능만 개선**하도록 실행 순서를 고정한다. 완료된 과거 작업 로그는 여기에
 남기지 않고 `docs/test_result.md`에만 기록한다.
 
 ## Goal
 
-Metal 기본 backend를 유지하면서 iPad timeline의 재생, 드래그, 렌더 갱신
-비용을 줄인다.
+Metal timeline 기본 backend를 유지하면서 01.00.15-style SwiftUI fallback
+handle/chrome/input 계약으로 iPad timeline의 재생, 드래그, 렌더 갱신 비용을
+줄인다.
 
 범위:
 
 - 기본 backend는 `metal`.
-- SwiftUI rollback은 `AISS_TIMELINE_RENDER_BACKEND=swiftui`로 유지한다.
-- UIKit input overlay와 Metal boundary chrome은 현재 UI blocker 때문에 기본 off다.
-  Metal backend는 유지하되, boundary length/diamond/segment move owner는
-  `01.00.16` release path와 같은 SwiftUI handle fallback을 기본으로 쓴다.
-- on-demand chrome, render-only drag preview는 별도 측정 전까지 기본 off다.
+- SwiftUI rollback 비교는 `AISS_TIMELINE_RENDER_BACKEND=swiftui`로만 명시한다.
+- UIKit input overlay와 Metal boundary chrome은 현재 코드 기본값 기준으로
+  disabled다. UIKit overlay + Metal boundary chrome 후보 비교가 필요할 때만
+  `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1` 또는
+  `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1`을 명시한다.
+- on-demand chrome, on-demand handles, render-only drag preview는 별도 측정 전까지
+  기본 off다.
 - 앱에 보이는 UI/UX는 바꾸지 않는다.
 - commit, push, archive, TestFlight upload는 사용자가 다시 명시 요청할
   때만 한다.
@@ -34,12 +37,14 @@ Metal 기본 backend를 유지하면서 iPad timeline의 재생, 드래그, 렌�
 검증 중 UI/UX 문제가 발견되면 이 목표에서 고치지 않는다. `docs/test_result.md`
 에 별도 UI/UX follow-up으로 기록하고, 성능 패치는 중단하거나 되돌린다.
 
-## Active UI/Interaction Defect Plan: 2026-06-24 23:02 iPad
+## Closed UI/Interaction Gate: 2026-06-24 23:02 iPad
 
-이 섹션은 위 performance-only guardrail의 일반 실행 대상이 아니라, 현재
-사용자 재현 artifact로 확인된 UI/interaction blocker를 먼저 닫기 위한 선행
-예외 계획이다. 이 blocker가 닫히기 전에는 P1 이후 성능 최적화로 넘어가지
-않는다.
+이 섹션은 위 performance-only guardrail의 실행 대상이 아니라, 과거
+UI/interaction blocker를 성능 작업의 no-regression gate로 분리하기 위한
+기록이다. 현재 코드 기본값은 `metal` + SwiftUI fallback handle/chrome/input
+상태이므로, UIKit input overlay + Metal boundary chrome 후보 경로는 기본값으로
+승격하지 않는다. visible timeline owner를 건드릴 때마다 아래 artifact의 실패
+패턴이 재발하지 않는지 검증한다.
 
 사용자 스크린샷 `IMG_0023.PNG`과 새 실기 로그
 `ios/Reports/Automation/20260624-230616-ipad-real-2302-ui-cause-check-latest.jsonl`
@@ -70,11 +75,9 @@ Metal 기본 backend를 유지하면서 iPad timeline의 재생, 드래그, 렌�
 - playback은 `metal`인데 CPU p95가 `101.1%`이고 frame-drop count는 0이다.
   현재 병목은 GPU frame drop보다 boundary/input overlay와 preview churn 쪽으로 본다.
 
-수정 계획:
+No-regression 확인 항목:
 
-1. 다음 실행 시작점은 현재 iPad에 설치된 trace-enabled 빌드로 같은 23:02
-   boundary/segment move 시나리오를 재현하는 것이다. 새 로그에서 아래 event를
-   우선 확인한다.
+1. fresh baseline에서 아래 event가 계속 수집되는지 확인한다.
    - `timeline_metal_frame_trace`
    - `timeline_metal_drawable_skip`
    - `timeline_ui_state_trace`
@@ -86,45 +89,11 @@ Metal 기본 backend를 유지하면서 iPad timeline의 재생, 드래그, 렌�
    - `timeline_input_overlay_boundary_move_trace`
    - `timeline_input_overlay_boundary_cancel_promoted_to_end`
    - `timeline_input_overlay_boundary_move_mode_cancelled`
-2. `TimelineInputOverlayView`에서 boundary touch cancel 원인을 계측한다.
-   - `touchesCancelled`, `didMoveToWindow`, `dismantleUIView`,
-     `packet didSet`, active target 변경 시점에 `cancel_reason`,
-     `active_boundary_key`, `old/new packet signature`, `bounds`, `coordinate_space`
-     를 남긴다.
-   - 현재 구현은 `touch_sequence_id`, `active_captured_target_key`,
-     `active_boundary_target_key`, `active_touch_packet_signature`,
-     `current_packet_signature`, `move_mode_blocked_reason`을 함께 남긴다.
-3. active boundary drag 중에는 hit target snapshot을 freeze한다.
-   - `activeCapturedBoundaryTarget`이 존재하면 packet 업데이트 후에도 같은
-     `segmentID/edge/kind/originX`를 유지한다.
-   - preview guide 렌더링 때문에 overlay view identity나 bounds가 바뀌지 않게
-     `inputOverlayPreview`와 `TimelineInputOverlayView`의 routing packet 의존을 분리한다.
-   - 현재 구현은 UIKit cancel이 들어와도 이미 `.moved`까지 진행된 boundary
-     touch는 synthetic `.ended`로 승격해 preview clear 전에 finish/commit 경로로
-     보낸다. 승격 여부는 `timeline_input_overlay_boundary_cancel_promoted_to_end`로
-     확인한다.
-4. preview clear를 같은 transaction에서 닫는다.
-   - cancel/ended 시 `onPreviewChanged(nil)` 뒤 render packet에 stale
-     `inputCoalescedPreviewGuide`, dashed/move preview stroke가 남지 않는지
-     `timeline_ui_state_trace`의 `dashed_segment_count`,
-     `boundary_adjusted_segment_count`, `underfilled_segment_count`로 확인한다.
-   - 추가로 `timeline_ui_integrity_trace`의 `abnormal_reasons`에서
-     `boundary_adjusted_without_active_touch`, `dashed_boundary_adjusted_mismatch`,
-     `playhead_tail_zero_height`, `boundary_targets_missing`을 확인한다.
-5. visual chrome blur는 boundary cancel fix 후 다시 판정한다.
-   - cancel churn이 사라졌는데도 흐릿하면 Metal primitive pixel alignment와
-     SwiftUI fallback chrome overlay 중복을 별도 시각 결함으로 분리한다.
-6. 검증 순서:
-   - 완료: `git diff --check`
-   - 완료: generic iOS build
-   - 완료: 11-inch focused `TimelineRenderPacketTests`
-   - 완료: connected iPad install/launch
-   - 완료: connected iPad launch 로그에서 `timeline_ui_integrity_trace` 수집
-   - 남음: 같은 boundary drag, diamond drag, segment move, keyboard hide 시나리오를
-     iPad에서 재현하고 새 trace event로 cancel/packet/move 원인을 확정한다.
-   - 남음: 필요 시 11-inch/13-inch UI smoke로 같은 동작을 보조 확인한다.
-   - 성공 기준: boundary drag `cancelled` 비율이 사라지거나 명확한 user-cancel로만
-     남고, finish/commit 이벤트가 기록되며, CPU p95가 기존 `101.1%`보다 낮아진다.
+2. boundary drag, diamond drag, segment move에서 cancel/packet churn이 재발하면
+   성능 패치 범위에서 고치지 않고 별도 UI/interaction 회귀로 분리한다.
+3. chrome blur나 handle visibility 문제가 재발하면 Metal primitive pixel alignment
+   또는 SwiftUI fallback chrome overlay 중복 여부만 진단하고, 성능 최적화 claim은
+   보류한다.
 
 ## Start Protocol
 
@@ -138,7 +107,7 @@ ios/Scripts/jammini_watchdog.sh --status
 그 다음 현재 성능 기본값을 확인한다.
 
 ```bash
-rg -n "defaultTimelineRenderBackend|defaultUsesUIKitTimelineInputOverlay|defaultUsesMetalBoundaryHandleChrome|AISS_TIMELINE_RENDER_BACKEND" ios/Taption ios/TaptionTests ios/TaptionUITests
+rg -n "defaultTimelineRenderBackend|defaultUsesUIKitTimelineInputOverlay|defaultUsesMetalBoundaryHandleChrome|AISS_TIMELINE_RENDER_BACKEND|AISS_TIMELINE_UIKIT_INPUT_OVERLAY|AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME" ios/Taption ios/TaptionTests ios/TaptionUITests
 ```
 
 Dirty worktree가 있으면 되돌리지 말고, 현재 변경이 performance-only 목표와
@@ -147,9 +116,12 @@ Dirty worktree가 있으면 되돌리지 말고, 현재 변경이 performance-on
 ## Operating Assumptions
 
 - `TimelineRenderPerformanceTuning.defaultTimelineRenderBackend == .metal`
-- `AISS_TIMELINE_RENDER_BACKEND=swiftui` rollback이 계속 가능해야 한다.
-- `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=0`
-- `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=0`
+- `AISS_TIMELINE_RENDER_BACKEND=swiftui`는 rollback 비교 실행에서만 명시한다.
+- `TimelineRenderPerformanceTuning.defaultUsesUIKitTimelineInputOverlay == false`
+- `TimelineRenderPerformanceTuning.defaultUsesMetalBoundaryHandleChrome == false`
+- `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1`과
+  `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1`은 UIKit overlay + Metal chrome
+  후보 비교 실행에서만 명시한다.
 - `AISS_TIMELINE_ON_DEMAND_HANDLES=0`
 - `AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS=0`
 - `AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW=0`
@@ -326,9 +298,13 @@ trace/log를 먼저 추가한다. 이 단계는 관측성 작업이며 앱 동�
 
 ## Execution Order
 
-### P0. Trace Foundation And Fresh Performance Baseline
+### Completed P0. Trace Foundation And Fresh Performance Baseline
 
 목표: UI/UX 수정 없이 관측성을 추가하고 현재 병목을 숫자로 고정한다.
+
+상태: 2026-06-25 simulator fallback baseline 완료. 연결 iPad는 unavailable이라
+real-device gate는 열려 있으며, 수치와 caveat는 `docs/test_result.md`에만
+기록한다. 다음 실행 target은 P1/P4 packet/cache/allocation이다.
 
 작업:
 
@@ -345,7 +321,6 @@ trace/log를 먼저 추가한다. 이 단계는 관측성 작업이며 앱 동�
 `timeline_render_cadence_trace`, `timeline_ui_state_trace`,
 `timeline_interaction_state_trace`, `keyboard_hide_request_trace`,
 `keyboard_focus_lifecycle_trace`, `keyboard_text_view_lifecycle_trace`.
-다음 실행은 새 real-device 또는 simulator baseline 수집부터 시작한다.
 
 필수 지표:
 
@@ -379,6 +354,13 @@ static geometry rebuild를 줄인다.
 - immutable packet/cache 재사용
 - visible range가 같을 때 static geometry rebuild 생략
 - playhead-only tick에서 segment primitive 재사용
+
+진행:
+
+- 2026-06-25: `TimelineRenderPacketSegmentPrimitiveCache`가 stable non-empty UUID
+  set의 sorted signature를 재사용하도록 P1/P4 micro-optimization 적용.
+  CPU/frame-drop simulator fallback proof는 `docs/test_result.md`에 기록했고,
+  wider static geometry rebuild 감소는 계속 open이다.
 
 금지:
 

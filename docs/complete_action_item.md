@@ -9,6 +9,12 @@
 ## 이관 메모
 - 2026-06-24 기준으로 오래된 완료 항목들을 `complete_action_item_complete.md`로 분리 이관했다.
 
+- [x] QUEUE-2026-06-25-67: `01.00.16 (67)` Metal default + SwiftUI fallback chrome TestFlight closeout
+  - 현재 이슈: Metal backend를 기본으로 유지하되, 01.00.15에서 안정적이었던 subtitle segment arrow/diamond handle, boundary chrome, hit target, dashed resize preview, and playhead tail clarity 계약을 TestFlight build로 다시 고정할 필요가 있었다.
+  - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `67` with marketing version `01.00.16`. Metal remains the default timeline body renderer while UIKit input overlay, Metal boundary handle chrome, on-demand chrome, and render-only drag preview stay off by default so SwiftUI fallback handle/chrome/input owns the 01.00.15-style interaction path.
+  - 검증: `git diff --check`, `Scripts/validate_version.sh`, version smoke, focused timeline render/unit tests, 11-inch/13-inch default fallback diagnostic UI smoke, 11-inch fallback chrome snapshots, snapshot analyzer report generation, generic iOS build, TestFlight archive/export/upload 통과. App Store Connect 결과는 build `67`, `VALID` / `INTERNAL_ONLY`, delivery UUID `c02c5daa-a180-46f3-881f-ce6aa5736cfd`.
+  - Device proof: connected iPad/iPhone were `unavailable`, so this batch has TestFlight delivery proof and simulator behavior proof only; physical iPad behavior proof remains separate.
+
 - [x] QUEUE-2026-06-25-66: `01.00.16 (66)` Metal timeline stabilization TestFlight closeout
   - 현재 이슈: Metal 기본 backend 전환 이후 iPad 실기에서 subtitle chrome blur, playhead tail jitter, segment move/resize preview chrome, edit-mode keyboard hide, global canvas scrub highlight, and portrait touch-widget geometry를 release 기준으로 묶어 TestFlight에 올릴 필요가 있었다.
   - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `66` with marketing version `01.00.16`. Metal remains the default timeline backend with SwiftUI rollback, scrub preview keeps live selection highlight, stale editing-target visual highlight is suppressed during scrub sessions, explicit keyboard-hide timeout proof was added, and portrait touch-widget bottom border rendering was fixed for keyboard-integrated geometry.

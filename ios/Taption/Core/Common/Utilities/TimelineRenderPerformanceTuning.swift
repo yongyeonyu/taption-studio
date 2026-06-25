@@ -16,13 +16,13 @@ nonisolated enum TimelineRenderPerformanceTuning {
     nonisolated static let defaultTimelineRenderBackend: TimelineRenderBackend = .metal
     nonisolated static let defaultUsesOnDemandTimelineHandleMounting = false
     nonisolated static let defaultUsesOnDemandTimelineChromeOverlays = false
-    nonisolated static let defaultUsesUIKitTimelineInputOverlay = true
+    nonisolated static let defaultUsesUIKitTimelineInputOverlay = false
     nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
     nonisolated static let defaultUsesRenderOnlySubtitleDragPreview = false
     nonisolated static let defaultUsesTimelineRenderDiagnosticsLogging = false
     nonisolated static let defaultUsesTimelinePlaybackHitchDiagnostics = false
     nonisolated static let defaultDisablesSubtitleEditorPlaybackScrollAnimation = false
-    nonisolated static let defaultUsesMetalBoundaryHandleChrome = true
+    nonisolated static let defaultUsesMetalBoundaryHandleChrome = false
     nonisolated static let defaultPlaybackRenderFPSCap = 60
     nonisolated static let defaultMetalPlaybackRenderFPSCap = 120
     nonisolated static let persistLaunchOverrideFlag = "AISS_PERSIST_TIMELINE_RENDER_OVERRIDES"
@@ -37,6 +37,17 @@ nonisolated enum TimelineRenderPerformanceTuning {
         "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS",
         "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW",
         "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE"
+    ]
+    nonisolated static let persistedTimelineRenderOverrideNames: Set<String> = [
+        "AISS_TIMELINE_RENDER_BACKEND",
+        "AISS_TIMELINE_DIAGNOSTICS_LOGGING",
+        "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS",
+        "AISS_PLAYBACK_RENDER_FPS_CAP",
+        "AISS_TIMELINE_ON_DEMAND_HANDLES",
+        "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS",
+        "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW",
+        "AISS_TIMELINE_UIKIT_INPUT_OVERLAY",
+        "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME"
     ]
 
     nonisolated static func persistLaunchEnvironmentOverrides() -> Bool {
@@ -57,6 +68,7 @@ nonisolated enum TimelineRenderPerformanceTuning {
         }
 
         guard boolValue(rawValue: environment[persistLaunchOverrideFlag], defaultValue: false) else {
+            clearPersistedTimelineRenderOverrides(defaults: defaults)
             return false
         }
         guard AppEnvironment(environment: environment).supportsInternalBuildControls else {
@@ -77,6 +89,12 @@ nonisolated enum TimelineRenderPerformanceTuning {
 
     nonisolated static func clearPersistedLaunchEnvironmentOverrides(defaults: UserDefaults = .standard) {
         for name in persistedOverrideNames {
+            defaults.removeObject(forKey: persistedOverrideKey(for: name))
+        }
+    }
+
+    nonisolated static func clearPersistedTimelineRenderOverrides(defaults: UserDefaults = .standard) {
+        for name in persistedTimelineRenderOverrideNames {
             defaults.removeObject(forKey: persistedOverrideKey(for: name))
         }
     }

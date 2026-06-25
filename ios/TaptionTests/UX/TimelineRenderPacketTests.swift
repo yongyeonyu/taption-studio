@@ -53,7 +53,7 @@ struct TimelineRenderPacketTests {
         #expect(packet.backend == .metal)
         #expect(packet.interactionMode == .normal)
         #expect(packet.metrics.visibleSegmentCount == 1)
-        #expect(packet.metrics.swiftUIOverlayNodeEstimate == 3)
+        #expect(packet.metrics.swiftUIOverlayNodeEstimate == 4)
         #expect(packet.metrics.displayHz == 120)
         #expect(packet.rectPrimitives.first?.role == .waveformBaseline)
         #expect(packet.rectPrimitives.first?.rect == CGRect(x: 0, y: 24, width: 200, height: 1))
@@ -247,6 +247,12 @@ struct TimelineRenderPacketTests {
         let firstBoundaryDash = try #require(boundaryPreviewRects.first)
         #expect(firstBoundaryDash.rect == CGRect(x: 10, y: 4, width: 4, height: 2.3))
         #expect(mergePreviewRects.first?.rect == CGRect(x: 40, y: 4, width: 20, height: 2))
+
+        let topDashes = boundaryPreviewRects
+            .filter { abs($0.rect.minY - 4) < 0.001 && abs($0.rect.height - 2.3) < 0.001 }
+            .sorted { $0.rect.minX < $1.rect.minX }
+        #expect(topDashes.map(\.rect.minX) == [10, 17, 24])
+        #expect(topDashes.map(\.rect.width) == [4, 4, 4])
     }
 
     @Test func nonMetalPacketDoesNotDuplicatePreviewStrokePrimitives() {
@@ -1813,6 +1819,104 @@ struct TimelineRenderPacketTests {
             segmentPrimitiveCache: cache
         )
         #expect(cache.cacheMissCount == 2)
+    }
+
+    @Test func segmentPrimitiveCacheReusesSortedUUIDSetSignatures() {
+        let selected = SubtitleSegment(index: 1, start: 0, end: 1, text: "Selected")
+        let adjusted = SubtitleSegment(index: 2, start: 1, end: 2, text: "Adjusted")
+        let cache = TimelineRenderPacketSegmentPrimitiveCache()
+        let layout = TimelineViewportLayout(
+            viewportWidth: 200,
+            contentWidth: 1_000,
+            contentOffsetX: 0,
+            playheadContentX: 120,
+            playheadScreenX: 120,
+            isPlayheadVisible: false
+        )
+        let renderBlocks = [
+            SegmentTimelineRenderBlock(
+                id: selected.id,
+                segment: selected,
+                rect: CGRect(x: 20, y: 10, width: 80, height: 24)
+            ),
+            SegmentTimelineRenderBlock(
+                id: adjusted.id,
+                segment: adjusted,
+                rect: CGRect(x: 110, y: 10, width: 80, height: 24)
+            )
+        ]
+
+        _ = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: layout,
+            surfaceHeight: 48,
+            totalFrames: 300,
+            currentFrame: 30,
+            fps: 30,
+            renderBlocks: renderBlocks,
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [selected.id],
+            boundaryDragAdjustedSegmentIDs: [adjusted.id],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120,
+            segmentPrimitiveCache: cache
+        )
+        #expect(cache.cacheMissCount == 1)
+        #expect(cache.uuidSetSortCount == 2)
+
+        _ = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: layout,
+            surfaceHeight: 48,
+            totalFrames: 300,
+            currentFrame: 60,
+            fps: 30,
+            renderBlocks: renderBlocks,
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [selected.id],
+            boundaryDragAdjustedSegmentIDs: [adjusted.id],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120,
+            segmentPrimitiveCache: cache
+        )
+        #expect(cache.cacheMissCount == 1)
+        #expect(cache.uuidSetSortCount == 2)
+
+        _ = TimelineRenderPacket.make(
+            backend: .metal,
+            interactionMode: .normal,
+            layout: layout,
+            surfaceHeight: 48,
+            totalFrames: 300,
+            currentFrame: 90,
+            fps: 30,
+            renderBlocks: renderBlocks,
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            restoredLastEditedSubtitleID: nil,
+            overlappingSubtitleIDs: [selected.id],
+            boundaryDragAdjustedSegmentIDs: [selected.id, adjusted.id],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: [],
+            palette: EditorChromePalette(isWhiteModeEnabled: false),
+            displayHz: 120,
+            segmentPrimitiveCache: cache
+        )
+        #expect(cache.cacheMissCount == 2)
+        #expect(cache.uuidSetSortCount == 3)
     }
 }
 

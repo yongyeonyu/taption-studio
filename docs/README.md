@@ -8,7 +8,7 @@ Welcome to the Taption Developer Documentation Hub. This folder contains all the
 
 ## Current Snapshot
 
-- Current release checkpoint: `01.00.16 (66)`
+- Current release checkpoint: `01.00.16 (67)`
 - Latest release note: [RELEASE_v01.00.16.md](releases/RELEASE_v01.00.16.md)
 - Latest verification snapshot: [test_result.md](test_result.md)
 - Current live queue: [ACTION_ITEMS.md](ACTION_ITEMS.md)

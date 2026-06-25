@@ -18,11 +18,11 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.16 (66)`
+- current release checkpoint: `01.00.16 (67)`
 - release tag: `v01.00.16`
 - latest release commit: `v01.00.16` tag target
-- latest TestFlight result: build `66`, `VALID` / `INTERNAL_ONLY`, delivery UUID `d2766875-0f10-4d27-b150-58c376b8a034`
-- latest connected iPad proof: prior install / launch succeeded on `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; build `66` physical install was not refreshed
+- latest TestFlight result: build `67`, `VALID` / `INTERNAL_ONLY`, delivery UUID `c02c5daa-a180-46f3-881f-ce6aa5736cfd`
+- latest connected iPad proof: prior install / launch succeeded on `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; build `67` physical install was not refreshed
 - first public release scope: `iPad landscape + iPad portrait integrated edit mode`
 - next device roadmap: `iPhone support`
 
@@ -67,7 +67,7 @@
   - 목적:
     - 01.00.16 이후 남은 App Store / TestFlight / device proof 상태를 분리해 관리한다.
   - 현재 상태:
-    - local version/build truth, release note, and TestFlight upload proof are synchronized to 01.00.16 (66).
+    - local version/build truth, release note, and TestFlight upload proof are synchronized to 01.00.16 (67).
     - optional connected iPad behavior proof는 별도 증거로 분리한다.
     - App Store Connect의 심사 제출/메타데이터/monetization proof는 별도 owner gate다.
   - 남은 일:

@@ -1,33 +1,35 @@
 # Taption Performance-Only Optimization Goal
 
-이 문서는 남은 Metal/timeline 최적화의 측정 기준과 실행 matrix만 담는다.
+이 문서는 남은 timeline 최적화의 측정 기준과 실행 matrix만 담는다.
 UI/UX 수정, 과거 proof, 완료된 패치 설명은 여기에 남기지 않는다.
 
 ## Objective
 
-Metal 기본 backend에서 Taption iPad timeline의 CPU, frame-drop, packet rebuild,
-drawable commit, allocation 비용을 낮춘다.
+Metal 기본 backend와 01.00.15-style SwiftUI fallback handle/chrome/input
+계약에서 Taption iPad timeline의 CPU, frame-drop, packet rebuild, allocation
+비용을 낮춘다.
 
 최종 상태:
 
-- 같은 workload에서 CPU p95가 이전 Metal baseline보다 낮다.
+- 같은 workload에서 CPU p95가 Metal fallback default baseline보다 낮다.
 - frame drop count와 p95가 baseline보다 나빠지지 않는다.
 - static geometry rebuild와 packet generation 빈도가 줄어든다.
 - Metal drawable/command buffer churn이 줄어든다.
 - memory pressure와 transient allocation이 줄어든다.
-- SwiftUI rollback은 유지된다.
+- UIKit input overlay + Metal boundary chrome 후보 경로는 기본값으로 승격하지 않는다.
 
 ## Non-Negotiables
 
 - 기본 backend: `metal`
-- rollback backend: `AISS_TIMELINE_RENDER_BACKEND=swiftui`
-- 기본 release-handle fallback:
-  - `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=0`
-  - `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=0`
-  - 이유: 23:31 iPad 실기 로그에서 UIKit input overlay 경로가
-    `ui_touch_cancelled`를 반복해 boundary length/diamond/whole-segment move를
-    짧게 끊는 회귀가 확인되어, Metal backend는 유지하되 handle owner는
-    `01.00.16` release path로 유지한다.
+- SwiftUI rollback backend: `AISS_TIMELINE_RENDER_BACKEND=swiftui`
+- 현재 기본 release path:
+  - `TimelineRenderPerformanceTuning.defaultUsesUIKitTimelineInputOverlay == false`
+  - `TimelineRenderPerformanceTuning.defaultUsesMetalBoundaryHandleChrome == false`
+- UIKit overlay + Metal chrome candidate comparison path:
+  - `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1`
+  - `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1`
+  - 이유: 성능 수치가 애매하거나 visible timeline 회귀가 재발할 때,
+    기본 Metal fallback path와 full Metal chrome/input candidate path를 분리 비교한다.
 - 기본 off:
   - `AISS_TIMELINE_ON_DEMAND_HANDLES=0`
   - `AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS=0`
@@ -47,6 +49,28 @@ drawable commit, allocation 비용을 낮춘다.
 - SwiftUI rollback launch
 
 이 gate 중 하나라도 깨지면 성능 패치를 되돌리거나 별도 UI/UX bug로 분리한다.
+
+## False-Confidence Gates
+
+성능 수치가 좋아 보여도 아래 조건 중 하나가 약하면 P1/P2/P4 완료 증거로
+사용하지 않는다.
+
+- Default diagnostic proof와 metric override proof를 구분한다. 기본 경로 증거는
+  backend `metal`, input overlay disabled, Metal boundary chrome disabled,
+  SwiftUI fallback node estimate를 직접 보고해야 하며,
+  `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1` 또는
+  `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1` 실행은 candidate/comparison
+  proof로만 분류한다.
+- Simulator drag smoke는 physical multi-touch cancel proof를 대체하지 못한다.
+  실기기가 unavailable이면 P0/P1 수치는 simulator fallback으로만 기록하고,
+  connected iPad gate는 open으로 남긴다.
+- UIKit overlay와 SwiftUI chrome이 겹치는 owner를 건드리면 단순 재생 metric만
+  보지 말고 boundary drag, diamond drag, whole-segment move smoke를 같이 확인한다.
+- 반복 재생/드래그 테스트가 warm cache만 측정하지 않도록 first render,
+  background/foreground, orientation/viewport change trace에서 cold-start hitch가
+  새로 생기지 않았는지 확인한다.
+- render-only drag preview 또는 deferred model sync owner를 건드리면 FPS 수치와
+  별도로 cancel, autosave, undo history, commit ordering trace를 확인한다.
 
 ## Metrics To Capture
 
@@ -137,9 +161,11 @@ Required schema rule:
 
 ## Work Queue
 
-### Active Blocker. 2026-06-24 23:02 iPad Overlay Cancel And Chrome Blur
+### Closed Gate. 2026-06-24 23:02 iPad Overlay Cancel And Chrome Blur
 
-This blocker must be resolved before P1/P2 optimization claims are accepted.
+This historical blocker is no longer a standing P1/P2 stop condition. Treat it
+as a no-regression gate whenever a performance patch touches visible timeline,
+input overlay, boundary handle, or segment chrome owners.
 
 Evidence:
 
@@ -159,30 +185,38 @@ Evidence:
 - Playback metric for the same session reports CPU p95 `101.1%`, CPU p50
   `51.4%`, backend counts `metal: 115`, and frame-drop count `0`.
 
-Required next action:
+Current gate:
 
-1. Install/launch the current trace-enabled local build on the connected iPad.
-2. Reproduce the same boundary/diamond/segment move workload.
-3. Confirm the trace contract events are emitted.
-4. Fix the `TimelineInputOverlayView` active boundary touch cancellation before
-   applying drawable/cadence optimizations.
+1. Do not use build `65` logs as proof of current behavior.
+2. Fresh baseline must report the current defaults: backend `metal`, input
+   overlay disabled, Metal boundary chrome disabled, and SwiftUI fallback
+   handle/chrome present.
+3. If boundary drag cancellation, diamond/segment move breaks, or chrome blur
+   appears again, stop the performance patch and split a UI/interaction bug.
+4. Only run the `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1` /
+   `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1` comparison as a
+   candidate/negative comparison path.
 
-Do not count P1/P2 performance improvements as valid while this blocker still
-has unclassified boundary drag cancellation.
-
-### P0. Trace Foundation, Fresh Baseline, And Evidence Split
+### Completed P0. Trace Foundation, Fresh Baseline, And Evidence Split
 
 Purpose: add the minimum trace/log layer and establish current performance
 numbers before behavior-preserving patches.
 
+Status: completed on 2026-06-25 with simulator fallback because the connected
+iPad was unavailable. Metrics and caveats live only in `docs/test_result.md`.
+The next open target is P1/P4 packet/cache/allocation work.
+
 Required sequence:
 
 1. Confirm the trace events listed in Trace Event Contract are present.
-2. Check latest iCloud log path.
-3. If connected iPad is unlocked, install/launch and collect fresh app/input logs.
-4. If iPad is locked/offline, run 11-inch and 13-inch simulator metric tests.
-5. Collect SwiftUI rollback comparison only when Metal is slower or ambiguous.
-6. Record only metrics and caveats in `docs/test_result.md`.
+2. Confirm launch/default fields report backend `metal`, input overlay disabled,
+   Metal boundary chrome disabled, and SwiftUI fallback handle/chrome present.
+3. Check latest iCloud log path.
+4. If connected iPad is unlocked, install/launch and collect fresh app/input logs.
+5. If iPad is locked/offline, run 11-inch and 13-inch simulator metric tests.
+6. Collect UIKit-input/Metal-chrome candidate comparison only when the default
+   fallback path is slower, ambiguous, or visibly regressed.
+7. Record only metrics and caveats in `docs/test_result.md`.
 
 Do not change behavior in P0. Trace/log emission must be the only app-code
 change.
@@ -212,6 +246,12 @@ Can apply together:
 
 - P4 allocation reuse for the same packet/cache owner
 - `timeline_packet_invalidation_trace`
+
+Progress:
+
+- 2026-06-25: applied a narrow P1/P4 micro-optimization that reuses sorted UUID
+  set signatures inside `TimelineRenderPacketSegmentPrimitiveCache`. This does
+  not close wider static geometry rebuild or visible-range fast-path work.
 
 Required proof:
 
@@ -364,7 +404,7 @@ No-regression smoke, only when a changed owner feeds visible timeline output:
 ```bash
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
-  '-only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetal()' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetalFallbackChrome' \
   '-only-testing:TaptionUITests/TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible()' \
   '-only-testing:TaptionUITests/TaptionUITests/testTimelineInputOverlayMetalBoundaryHandleRepeatedDragTwentySmoke' \
   '-only-testing:TaptionUITests/TaptionUITests/testTimelineInputOverlayMetalSegmentMoveRepeatedDragTwentySmoke' \
@@ -376,7 +416,7 @@ Trace contract smoke:
 ```bash
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption \
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
-  '-only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetal()' \
+  '-only-testing:TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetalFallbackChrome' \
   '-only-testing:TaptionUITests/TaptionUITests/testTimelineInputOverlayMetalBoundaryHandleRepeatedDragTwentySmoke' \
   '-only-testing:TaptionUITests/TaptionUITests/testTimelineEditModeLandscapeKeyboardHideDismissesEditMode' \
   -quiet

@@ -14,7 +14,7 @@ session can restart safely without rediscovering the repo structure.
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-- current release checkpoint: `01.00.16 (66)`
+- current release checkpoint: `01.00.16 (67)`
 - latest release commit: `v01.00.16` tag target
 - latest release tag: `v01.00.16`
 - execution queue: `docs/ACTION_ITEMS.md`
@@ -28,18 +28,19 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-25:
 
-- `01.00.16 (66)` is the current Metal timeline stabilization, scrub-highlight
+- `01.00.16 (67)` is the current Metal timeline stabilization, scrub-highlight
   sync, keyboard-hide timeout, and portrait touch-widget polish checkpoint.
-- TestFlight build `66` succeeded with `BUILD-STATUS: VALID`,
+- TestFlight build `67` succeeded with `BUILD-STATUS: VALID`,
   `IMPORT-STATUS: VALID`, `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-  `d2766875-0f10-4d27-b150-58c376b8a034`. The previous accepted TestFlight
-  build was `65`, delivery UUID `94ddd2dd-519d-4c81-b926-895690a9c2e3`.
+  `c02c5daa-a180-46f3-881f-ce6aa5736cfd`. The previous accepted TestFlight
+  build was `66`, delivery UUID `d2766875-0f10-4d27-b150-58c376b8a034`.
 - The strongest prior edit-mode behavioral reference remains TestFlight build
-  `48` / `01.00.13`, but active release truth is now `01.00.16 (66)`;
+  `48` / `01.00.13`, but active release truth is now `01.00.16 (67)`;
   previous accepted build is `01.00.15 (65)`.
-- Build `66` has focused simulator proof, generic iOS build proof, and
-  TestFlight delivery proof. Connected physical iPad install/launch proof was
-  not refreshed for this build.
+- Build `67` packages the Metal default plus 01.00.15-style SwiftUI fallback
+  subtitle handle/chrome recovery and has TestFlight delivery proof. Connected
+  physical iPad install/launch proof was not refreshed before this release
+  batch because the device was unavailable.
 - Build/install/upload proof must not be reported as behavior proof. For any new
   edit-mode bug, inspect the newest `ios/Reports/Automation/*-input.jsonl` and
   attached artifact first.

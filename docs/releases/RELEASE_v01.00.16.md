@@ -6,11 +6,11 @@ Base branch: `main`
 Immediately previous release: `v01.00.15`
 Release app version: `01.00.16`
 Document version: `01.00.16-ios`
-TestFlight build number: `66`
+TestFlight build number: `67`
 
 ## Summary
 
-v01.00.16 build 66 is the Metal timeline stabilization and iPad edit-mode
+v01.00.16 build 67 is the Metal timeline stabilization and iPad edit-mode
 polish checkpoint after the v01.00.15 boundary-drag and keyboard-hide recovery
 line.
 
@@ -74,12 +74,12 @@ diagnostics.
 - Generic iOS build passed:
   `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
 - TestFlight archive / export / upload passed:
-  - archive: `ios/Reports/Archives/Taption-01.00.16-66.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.00.16-66/Taption.ipa`
-  - upload log: `ios/Reports/Logs/testflight-upload-01.00.16-66.log`
+  - archive: `ios/Reports/Archives/Taption-01.00.16-67.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.16-67/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.16-67.log`
   - App Store Connect: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`,
     `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-    `d2766875-0f10-4d27-b150-58c376b8a034`
+    `c02c5daa-a180-46f3-881f-ce6aa5736cfd`
 
 ## Notes
 

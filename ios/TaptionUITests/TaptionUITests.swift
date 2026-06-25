@@ -448,6 +448,7 @@ final class TaptionUITests: XCTestCase {
             "AISS_TIMELINE_RENDER_BACKEND": "metal",
             "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1",
             "AISS_TIMELINE_UIKIT_INPUT_OVERLAY": "1",
+            "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME": "1",
             "AISS_TIMELINE_ON_DEMAND_HANDLES": "1",
             "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "1",
             "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW": "1"
@@ -465,6 +466,7 @@ final class TaptionUITests: XCTestCase {
             "AISS_TIMELINE_RENDER_BACKEND": "metal",
             "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1",
             "AISS_TIMELINE_UIKIT_INPUT_OVERLAY": "1",
+            "AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME": "1",
             "AISS_TIMELINE_ON_DEMAND_HANDLES": "1",
             "AISS_TIMELINE_ON_DEMAND_CHROME_OVERLAYS": "1",
             "AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW": "1"
@@ -535,6 +537,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertEqual(renderSample["render_backend"] as? String, "metal", file: file, line: line)
         XCTAssertGreaterThanOrEqual(renderSample["display_hz"] as? Int ?? 0, 60, file: file, line: line)
         XCTAssertEqual(renderSample["uikit_input_overlay_enabled"] as? Bool, expectedUIKitInputOverlayEnabled, file: file, line: line)
+        XCTAssertEqual(renderSample["metal_boundary_handle_chrome_enabled"] as? Bool, true, file: file, line: line)
         XCTAssertEqual(renderSample["on_demand_handles_enabled"] as? Bool, true, file: file, line: line)
         XCTAssertEqual(renderSample["on_demand_chrome_overlays_enabled"] as? Bool, true, file: file, line: line)
         XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, true, file: file, line: line)
@@ -563,6 +566,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertEqual(renderSample["render_backend"] as? String, "metal", file: file, line: line)
         XCTAssertGreaterThanOrEqual(renderSample["display_hz"] as? Int ?? 0, 60, file: file, line: line)
         XCTAssertEqual(renderSample["uikit_input_overlay_enabled"] as? Bool, false, file: file, line: line)
+        XCTAssertEqual(renderSample["metal_boundary_handle_chrome_enabled"] as? Bool, false, file: file, line: line)
         XCTAssertEqual(renderSample["on_demand_handles_enabled"] as? Bool, false, file: file, line: line)
         XCTAssertEqual(renderSample["on_demand_chrome_overlays_enabled"] as? Bool, false, file: file, line: line)
         XCTAssertEqual(renderSample["render_only_drag_preview_enabled"] as? Bool, false, file: file, line: line)
@@ -2050,24 +2054,42 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testTimelineRenderBackendDiagnosticDefaultsToMetal() throws {
+    func testTimelineRenderBackendDiagnosticDefaultsToMetalFallbackChrome() throws {
+        let isolatedVideoPath = isolatedFixtureVideoPath(
+            sourcePath: ipadBurstReproBenchVideoPath,
+            linkName: "metal-default-fallback-diagnostic.mp4"
+        )
         let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "12",
             extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
+                "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath,
                 "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1",
-                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "1"
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
             ]
         )
 
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        let secondRow = app.otherElements["row.subtitle_segment.2"].firstMatch
+        XCTAssertTrue(secondRow.waitForExistence(timeout: 5), "Missing row.subtitle_segment.2")
+        secondRow.tap()
+
         let sample = try waitForTimelineRenderBackendSample("metal")
         XCTAssertEqual(sample["render_backend"] as? String, "metal")
         XCTAssertNotNil(sample["visible_segment_count"], "Timeline render sample should include visible_segment_count")
         XCTAssertNotNil(sample["swiftui_node_count_estimate"], "Timeline render sample should include swiftui_node_count_estimate")
-        XCTAssertEqual(sample["uikit_input_overlay_enabled"] as? Bool, true)
+        XCTAssertEqual(sample["uikit_input_overlay_enabled"] as? Bool, false)
+        XCTAssertEqual(sample["metal_boundary_handle_chrome_enabled"] as? Bool, false)
         if let visibleSegmentCount = sample["visible_segment_count"] as? Int,
            let swiftUINodeCountEstimate = sample["swiftui_node_count_estimate"] as? Int {
-            XCTAssertEqual(swiftUINodeCountEstimate, visibleSegmentCount * 3)
+            XCTAssertEqual(swiftUINodeCountEstimate, visibleSegmentCount * 4)
         }
+        XCTAssertTrue(app.descendants(matching: .any)["handle.subtitle_arrow.start"].firstMatch.waitForExistence(timeout: 5), "Missing start segment arrow handle")
+        XCTAssertTrue(app.descendants(matching: .any)["handle.subtitle_arrow.end"].firstMatch.waitForExistence(timeout: 5), "Missing end segment arrow handle")
+        XCTAssertTrue(app.descendants(matching: .any)["handle.diamond.start"].firstMatch.waitForExistence(timeout: 5), "Missing start diamond handle")
+        XCTAssertTrue(app.descendants(matching: .any)["handle.diamond.end"].firstMatch.waitForExistence(timeout: 5), "Missing end diamond handle")
     }
 
     @MainActor

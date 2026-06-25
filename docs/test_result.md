@@ -7,11 +7,111 @@
 
 - date: `2026-06-25`
 - branch: `main`
-- scope: build 66 release closeout, Metal timeline stabilization, scrub
-  highlight sync, keyboard-hide timeout proof, and portrait touch-widget polish
+- scope: build 67 TestFlight closeout plus 2026-06-25 Metal timeline default
+  with 01.00.15-style SwiftUI subtitle handle/chrome fallback
 - release baseline: `v01.00.16`
-- latest accepted TestFlight baseline: build `66`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `d2766875-0f10-4d27-b150-58c376b8a034`
+- latest accepted TestFlight baseline before this batch: build `66`,
+  `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `d2766875-0f10-4d27-b150-58c376b8a034`
+- latest TestFlight result: build `67`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `c02c5daa-a180-46f3-881f-ce6aa5736cfd`
+
+## 2026-06-25 Metal Timeline Default With SwiftUI Fallback Chrome
+
+- Change:
+  - Default timeline backend is `metal` again for the body/render surface.
+  - UIKit timeline input overlay and Metal boundary handle chrome remain off by
+    default, so subtitle segment arrows, diamond handles, boundary chrome, and
+    hit targets use the 01.00.15-style SwiftUI path.
+  - Any previously persisted timeline-render override is cleared on ordinary
+    launch when `AISS_PERSIST_TIMELINE_RENDER_OVERRIDES` is not explicitly set,
+    preventing an installed iPad build from silently staying on an old
+    timeline-render path.
+- Preflight status:
+  - `git status --short --branch`: `## main...origin/main [ahead 1]`
+  - `ios/Scripts/jammini_watchdog.sh --status`: canonical conversation matched
+    the active conversation, so no bootstrap was needed.
+  - `TimelineRenderPerformanceTuning` current defaults are backend `metal`,
+    UIKit input overlay disabled, Metal boundary chrome disabled, on-demand
+    handles/chrome disabled, and render-only drag preview disabled.
+- Real-device caveat:
+  - Latest iCloud `TaptionLogs-*.txt` lookup returned no path.
+  - `cd ios && Scripts/list_test_devices.sh` listed the connected iPad
+    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` and iPhone
+    `C44AF739-127D-572D-AD83-417C7E879045` as `unavailable`, so real-device
+    install/log proof is still open and this batch used simulator fallback.
+- Verification passed:
+  - `git diff --check`
+  - `cd ios && Scripts/validate_version.sh`
+  - `python3 -m py_compile ios/Scripts/analyze_timeline_visual_snapshot.py`
+  - `TaptionTests/TimelineRenderPerformanceTuningTests` on
+    `iPad Air 11-inch (M4)`
+  - `TaptionTests/TimelineRenderPacketTests` and
+    `TaptionTests/SubtitleFrameTrackBlockCacheTests` on `iPad Air 11-inch (M4)`
+  - `TaptionTests/SubtitleBoundaryHandleVisualPolicyTests` on
+    `iPad Air 11-inch (M4)`
+  - `TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetalFallbackChrome`
+    on `iPad Air 11-inch (M4)`; this confirms backend `metal`,
+    `uikit_input_overlay_enabled=false`, `metal_boundary_handle_chrome_enabled=false`,
+    and SwiftUI subtitle arrow/diamond handle identifiers in the diagnostic
+    sample.
+  - `TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetalFallbackChrome`
+    on `iPad Air 13-inch (M4)`.
+  - `TaptionUITests/testTimelineMetalSubtitleChromeVisualFallbackSnapshot`,
+    `TaptionUITests/testTimelineMetalNormalModeSubtitleChromeVisualFallbackSnapshot`,
+    and `TaptionUITests/testTimelineMetalNormalModeDiamondChromeVisualFallbackSnapshot`
+    on `iPad Air 11-inch (M4)`.
+  - `ios/Scripts/analyze_timeline_visual_snapshot.py
+    ios/Reports/Snapshots/timeline_metal_subtitle_chrome_visual_fallback_iPad_Air_11-inch_M4.png`
+    wrote
+    `ios/Reports/Snapshots/timeline_metal_subtitle_chrome_visual_fallback_iPad_Air_11-inch_M4-visual-analysis.json`.
+  - generic iOS build:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - TestFlight archive / export / upload:
+    - archive: `ios/Reports/Archives/Taption-01.00.16-67.xcarchive`
+    - export: `ios/Reports/TestFlightExport/01.00.16-67/Taption.ipa`
+    - upload log: `ios/Reports/Logs/testflight-upload-01.00.16-67.log`
+    - App Store Connect result: build `67`, `VALID` / `INTERNAL_ONLY`,
+      delivery UUID `c02c5daa-a180-46f3-881f-ce6aa5736cfd`
+
+## 2026-06-25 P1/P4 Packet Cache Micro-Optimization
+
+- Change:
+  - `TimelineRenderPacketSegmentPrimitiveCache` now reuses sorted UUID set
+    signatures for stable overlap / boundary-adjusted / long-press /
+    merge-preview sets instead of sorting the same non-empty set every packet.
+  - Empty sets stay on a no-allocation fast path.
+  - This is a narrow P1/P4 allocation/cache improvement, not a full P1/P4
+    closeout.
+- Focused verification passed:
+  - `git diff --check`
+  - `TaptionTests/TimelineRenderPacketTests` and
+    `TaptionTests/SubtitleFrameTrackBlockCacheTests` on
+    `iPad Air 11-inch (M4)`
+  - final focused rerun of
+    `TimelineRenderPacketTests/segmentPrimitiveCacheReusesSortedUUIDSetSignatures`
+    and
+    `TimelineRenderPacketTests/segmentPrimitiveCacheReusesPlayheadOnlyPlaybackTicks`
+  - generic iOS build:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- P1/P4 simulator metric comparison:
+  - 11-inch final metric file:
+    `ios/Reports/Phase8Metrics/2026-06-25T003427Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=58.1`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=503185408`, `max_elapsed_ms=58562`.
+    Compared with the P0 11-inch baseline, CPU p95 improved from `61.0` to
+    `58.1`; frame drops stayed `0`.
+  - 13-inch final metric file:
+    `ios/Reports/Phase8Metrics/2026-06-25T003205Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=58.8`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=493649920`, `max_elapsed_ms=58569`.
+    Compared with the P0 13-inch baseline, CPU p95 is effectively flat
+    (`58.4` -> `58.8`) and frame drops stayed `0`; RSS is higher in the
+    simulator run and needs real-device or repeated baseline confirmation
+    before any memory-win claim.
+- Caveat:
+  - Connected iPad remained unavailable for this batch, so this is simulator
+    fallback proof only.
 
 ## Release Proof For `01.00.16 (66)`
 

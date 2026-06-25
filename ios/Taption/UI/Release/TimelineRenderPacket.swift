@@ -463,6 +463,13 @@ struct TimelineRenderPacket: Equatable {
 }
 
 final class TimelineRenderPacketSegmentPrimitiveCache {
+    private enum UUIDSetKey: Hashable {
+        case overlapping
+        case boundaryDragAdjusted
+        case longPressSelected
+        case mergePreviewCandidate
+    }
+
     private struct BlockKey: Equatable {
         let id: UUID
         let segmentID: UUID
@@ -485,9 +492,16 @@ final class TimelineRenderPacketSegmentPrimitiveCache {
         let paletteIsWhiteModeEnabled: Bool
     }
 
+    private struct SortedUUIDSnapshot {
+        let ids: Set<UUID>
+        let sortedIDs: [UUID]
+    }
+
     private var cachedKey: Key?
     private var cachedPrimitives: [TimelineRenderSegmentPrimitive] = []
+    private var sortedUUIDSnapshots: [UUIDSetKey: SortedUUIDSnapshot] = [:]
     private(set) var cacheMissCount = 0
+    private(set) var uuidSetSortCount = 0
 
     func primitives(
         renderBlocks: [SegmentTimelineRenderBlock],
@@ -509,10 +523,10 @@ final class TimelineRenderPacketSegmentPrimitiveCache {
             selectedSubtitleID: selectedSubtitleID,
             editingSubtitleID: editingSubtitleID,
             restoredLastEditedSubtitleID: restoredLastEditedSubtitleID,
-            overlappingSubtitleIDs: sortedUUIDs(overlappingSubtitleIDs),
-            boundaryDragAdjustedSegmentIDs: sortedUUIDs(boundaryDragAdjustedSegmentIDs),
-            longPressSelectedSegmentIDs: sortedUUIDs(longPressSelectedSegmentIDs),
-            mergePreviewCandidateSegmentIDs: sortedUUIDs(mergePreviewCandidateSegmentIDs),
+            overlappingSubtitleIDs: sortedUUIDs(overlappingSubtitleIDs, for: .overlapping),
+            boundaryDragAdjustedSegmentIDs: sortedUUIDs(boundaryDragAdjustedSegmentIDs, for: .boundaryDragAdjusted),
+            longPressSelectedSegmentIDs: sortedUUIDs(longPressSelectedSegmentIDs, for: .longPressSelected),
+            mergePreviewCandidateSegmentIDs: sortedUUIDs(mergePreviewCandidateSegmentIDs, for: .mergePreviewCandidate),
             paletteIsWhiteModeEnabled: palette.isWhiteModeEnabled
         )
         if cachedKey == key {
@@ -641,8 +655,17 @@ final class TimelineRenderPacketSegmentPrimitiveCache {
         }
     }
 
-    private func sortedUUIDs(_ ids: Set<UUID>) -> [UUID] {
-        ids.sorted { $0.uuidString < $1.uuidString }
+    private func sortedUUIDs(_ ids: Set<UUID>, for key: UUIDSetKey) -> [UUID] {
+        guard !ids.isEmpty else {
+            return []
+        }
+        if let snapshot = sortedUUIDSnapshots[key], snapshot.ids == ids {
+            return snapshot.sortedIDs
+        }
+        let sortedIDs = ids.sorted { $0.uuidString < $1.uuidString }
+        sortedUUIDSnapshots[key] = SortedUUIDSnapshot(ids: ids, sortedIDs: sortedIDs)
+        uuidSetSortCount += 1
+        return sortedIDs
     }
 }
 
