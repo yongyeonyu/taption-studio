@@ -226,8 +226,34 @@ extension EditorCanvasView {
         willStartPlayback: Bool,
         source: String
     ) {
-        guard willStartPlayback,
-              let staleFocusFrame = timelineNavigationFocusFrame else {
+        guard willStartPlayback else {
+            return
+        }
+        if let editingTargetID = SubtitleEditorScrollFollowPolicy.editingTargetToPreserveDuringPlaybackStart(
+            editingTimelineSubtitleID: editingTimelineSubtitleID,
+            editingSubtitleEditorID: editingSubtitleEditorID
+        ),
+           let preservedFocusFrame = selectionCenterFrame(for: editingTargetID) {
+            let previousFocusFrame = timelineNavigationFocusFrame
+            timelineNavigationFocusFrame = preservedFocusFrame
+            subtitleEditorScrollFollowSource = .editorSelection
+            timelineSelectionFollowBehavior = .center
+            timelineSelectionFocusToken = "playback-edit-preserve:\(editingTargetID.uuidString):\(UUID().uuidString)"
+            logEditorInteractionTrace(
+                action: "timeline_navigation_focus",
+                phase: "preserved_for_editing_playback",
+                source: source,
+                fields: [
+                    "editing_target_id": .string(editingTargetID.uuidString),
+                    "previous_focus_frame": .int(previousFocusFrame ?? -1),
+                    "preserved_focus_frame": .int(preservedFocusFrame),
+                    "current_frame": .int(videoState.currentFrame)
+                ],
+                flush: true
+            )
+            return
+        }
+        guard let staleFocusFrame = timelineNavigationFocusFrame else {
             return
         }
         timelineNavigationFocusFrame = nil

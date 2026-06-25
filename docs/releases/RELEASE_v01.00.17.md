@@ -6,11 +6,11 @@ Base branch: `main`
 Immediately previous release: `v01.00.16`
 Release app version: `01.00.17`
 Document version: `01.00.17-ios`
-TestFlight build number: `70`
+TestFlight build number: `71`
 
 ## Summary
 
-v01.00.17 build 70 is the TestFlight checkpoint for restoring the subtitle
+v01.00.17 build 71 is the TestFlight checkpoint for restoring the subtitle
 timeline visual contract while keeping the Metal timeline backend active.
 
 This release keeps Metal for the dense timeline surface work, but moves subtitle
@@ -53,16 +53,16 @@ sharp 01.00.15-style behavior.
 - Focused simulator UI smoke passed on `iPad Air 11-inch (M4)`:
   - `TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetalFallbackChrome`
 - TestFlight archive / export / upload passed:
-  - archive: `ios/Reports/Archives/Taption-01.00.17-70.xcarchive`
-  - export: `ios/Reports/TestFlightExport/01.00.17-70/Taption.ipa`
-  - upload log: `ios/Reports/Logs/testflight-upload-01.00.17-70.log`
+  - archive: `ios/Reports/Archives/Taption-01.00.17-71.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.17-71/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.17-71.log`
   - App Store Connect: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`,
     `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
-    `664f1d88-dcb7-42e9-9481-68cd20f7732e`
+    `9690dd88-f21c-4157-ad58-2fe100631658`
 
 ## Notes
 
 - The connected iPad and iPhone were visible but unavailable during local proof,
-  so build 70 does not include fresh physical install or screenshot proof.
+  so build 71 does not include fresh physical install or screenshot proof.
 - Owner will install the TestFlight build and upload iCloud logs for behavior
   proof.

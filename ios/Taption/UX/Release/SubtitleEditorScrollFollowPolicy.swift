@@ -20,6 +20,7 @@ nonisolated struct SubtitleEditorVisibleTargetRequest: Equatable, Sendable {
     nonisolated enum Reason: Equatable, Sendable {
         case editingTimeline
         case editingSubtitleEditor
+        case playbackTimelineSelection
         case selected
     }
 
@@ -33,8 +34,18 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
     nonisolated static func visibleTarget(
         editingTimelineSubtitleID: UUID?,
         editingSubtitleEditorID: UUID?,
-        selectedSubtitleID: UUID?
+        selectedSubtitleID: UUID?,
+        prefersPlaybackTimelineSelection: Bool = false
     ) -> SubtitleEditorVisibleTargetRequest? {
+        if prefersPlaybackTimelineSelection,
+           editingTimelineSubtitleID != nil,
+           let selectedSubtitleID {
+            return SubtitleEditorVisibleTargetRequest(
+                id: selectedSubtitleID,
+                reason: .playbackTimelineSelection
+            )
+        }
+
         if let editingTimelineSubtitleID {
             return SubtitleEditorVisibleTargetRequest(
                 id: editingTimelineSubtitleID,
@@ -59,6 +70,13 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         return nil
     }
 
+    nonisolated static func editingTargetToPreserveDuringPlaybackStart(
+        editingTimelineSubtitleID: UUID?,
+        editingSubtitleEditorID: UUID?
+    ) -> UUID? {
+        editingTimelineSubtitleID ?? editingSubtitleEditorID
+    }
+
     nonisolated static func shouldFollowNavigationFrame(
         selectedSubtitleID: UUID?,
         activeSubtitleID: UUID?,
@@ -79,7 +97,7 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         source: SubtitleEditorScrollFollowSource
     ) -> SubtitleEditorSelectionFollowBehavior {
         switch target?.reason {
-        case .editingTimeline, .editingSubtitleEditor:
+        case .editingTimeline, .editingSubtitleEditor, .playbackTimelineSelection:
             return .bottom
         case .selected, .none:
             break

@@ -327,7 +327,8 @@ extension EditorCanvasView {
                 visibleTarget: SubtitleEditorScrollFollowPolicy.visibleTarget(
                     editingTimelineSubtitleID: editingTimelineSubtitleID,
                     editingSubtitleEditorID: editingSubtitleEditorID,
-                    selectedSubtitleID: selectedSubtitleID
+                    selectedSubtitleID: selectedSubtitleID,
+                    prefersPlaybackTimelineSelection: isPlaying
                 ),
                 navigationFocusFrame: timelineNavigationFocusFrame,
                 overlappingSubtitleIDs: overlappingSubtitleIDs,

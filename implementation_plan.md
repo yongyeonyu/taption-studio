@@ -6,9 +6,9 @@
 
 ## Goal
 
-Metal timeline 기본 backend를 유지하면서 01.00.15-style SwiftUI fallback
-handle/chrome/input 계약으로 iPad timeline의 재생, 드래그, 렌더 갱신 비용을
-줄인다.
+Metal timeline 기본 backend를 유지하면서 01.00.15-style 2D subtitle renderer
+fallback 및 SwiftUI handle/input 계약으로 iPad timeline의 재생, 드래그, 렌더
+갱신 비용을 줄인다.
 
 범위:
 
@@ -41,10 +41,10 @@ handle/chrome/input 계약으로 iPad timeline의 재생, 드래그, 렌더 갱�
 
 이 섹션은 위 performance-only guardrail의 실행 대상이 아니라, 과거
 UI/interaction blocker를 성능 작업의 no-regression gate로 분리하기 위한
-기록이다. 현재 코드 기본값은 `metal` + SwiftUI fallback handle/chrome/input
-상태이므로, UIKit input overlay + Metal boundary chrome 후보 경로는 기본값으로
-승격하지 않는다. visible timeline owner를 건드릴 때마다 아래 artifact의 실패
-패턴이 재발하지 않는지 검증한다.
+기록이다. 현재 코드 기본값은 `metal` + 2D subtitle renderer fallback +
+SwiftUI handle/input 상태이므로, UIKit input overlay + Metal boundary chrome
+후보 경로는 기본값으로 승격하지 않는다. visible timeline owner를 건드릴 때마다
+아래 artifact의 실패 패턴이 재발하지 않는지 검증한다.
 
 사용자 스크린샷 `IMG_0023.PNG`과 새 실기 로그
 `ios/Reports/Automation/20260624-230616-ipad-real-2302-ui-cause-check-latest.jsonl`
@@ -55,7 +55,7 @@ UI/interaction blocker를 성능 작업의 no-regression gate로 분리하기 �
 
 - 이 artifact 당시 iPad 앱은 pre-release `01.00.15 (65)` /
   `timeline_render_backend=metal`로 실행 중이었다. 현재 릴리즈 기준은
-  `01.00.17 (70)`이다.
+  `01.00.17 (71)`이다.
 - 세션 `354AD1BB-6774-4538-815F-A1CFE50F1E56`은
   `2026-06-24T14:01:54Z` 시작, 로그 파일은 23:03 KST에 수정되어
   23:02 스크린샷과 시간상 맞다.
@@ -91,9 +91,15 @@ No-regression 확인 항목:
    - `timeline_input_overlay_boundary_move_mode_cancelled`
 2. boundary drag, diamond drag, segment move에서 cancel/packet churn이 재발하면
    성능 패치 범위에서 고치지 않고 별도 UI/interaction 회귀로 분리한다.
-3. chrome blur나 handle visibility 문제가 재발하면 Metal primitive pixel alignment
-   또는 SwiftUI fallback chrome overlay 중복 여부만 진단하고, 성능 최적화 claim은
-   보류한다.
+3. chrome blur나 handle visibility 문제가 재발하면 Metal subtitle primitive
+   중복, 2D subtitle renderer pixel alignment, SwiftUI handle overlay 중복 여부만
+   진단하고, 성능 최적화 claim은 보류한다.
+4. 2026-06-25 iCloud behavior-log fix 후 default-path 11-inch UI smoke
+   `testTimelineRenderBackendDiagnosticDefaultsToMetalFallbackChrome` 및
+   `testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible`는 통과했다.
+   UIKit input overlay + Metal boundary chrome candidate repeated boundary/segment
+   move smoke는 `0/20` terminal overlay samples로 실패했으므로 기본 proof가
+   아니라 negative/candidate 비교로만 유지한다.
 
 ## Start Protocol
 
@@ -119,6 +125,8 @@ Dirty worktree가 있으면 되돌리지 말고, 현재 변경이 performance-on
 - `AISS_TIMELINE_RENDER_BACKEND=swiftui`는 rollback 비교 실행에서만 명시한다.
 - `TimelineRenderPerformanceTuning.defaultUsesUIKitTimelineInputOverlay == false`
 - `TimelineRenderPerformanceTuning.defaultUsesMetalBoundaryHandleChrome == false`
+- `TimelineRenderPerformanceTuning.usesSubtitleTrack2DRenderer(for: .metal) == true`
+- `TimelineRenderPerformanceTuning.usesMetalSubtitleSegmentPrimitives(for: .metal) == false`
 - `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1`과
   `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1`은 UIKit overlay + Metal chrome
   후보 비교 실행에서만 명시한다.
@@ -193,7 +201,8 @@ trace/log를 먼저 추가한다. 이 단계는 관측성 작업이며 앱 동�
     `editing_session_target_id`, `active_subtitle_id`, `viewport_offset_x`,
     `zoom_scale`, `playhead_frame`, `visible_segment_count`,
     `swiftui_overlay_node_estimate`, `uses_uikit_input_overlay`,
-    `uses_metal_boundary_chrome`
+    `uses_metal_boundary_chrome`, `subtitle_track_2d_renderer_enabled`,
+    `metal_subtitle_segment_primitives_enabled`
 - `timeline_interaction_state_trace`
   - fields: `interaction_kind`, `phase`, `segment_id`, `edge`,
     `drag_sequence_id`, `touch_sequence_id`, `preview_active`,
@@ -302,9 +311,10 @@ trace/log를 먼저 추가한다. 이 단계는 관측성 작업이며 앱 동�
 
 목표: UI/UX 수정 없이 관측성을 추가하고 현재 병목을 숫자로 고정한다.
 
-상태: 2026-06-25 simulator fallback baseline 완료. 연결 iPad는 unavailable이라
-real-device gate는 열려 있으며, 수치와 caveat는 `docs/test_result.md`에만
-기록한다. 다음 실행 target은 P1/P4 packet/cache/allocation이다.
+상태: 2026-06-25 build `01.00.17 (70)` simulator fallback baseline refresh
+완료. 연결 iPad는 unavailable이라 real-device gate는 열려 있으며, 수치와
+caveat는 `docs/test_result.md`에만 기록한다. 다음 실행 target은 P1/P4
+packet/cache/allocation이다.
 
 작업:
 
@@ -363,7 +373,75 @@ static geometry rebuild를 줄인다.
 - 2026-06-25: `TimelineRenderPacket.staticGeometryFingerprint`와
   `TimelineMetalSurfaceView.StaticGeometrySignature` O(1) 비교 적용.
   build 68 proof와 측정값은 `docs/test_result.md`에 기록했다.
-  visible-range unchanged fast path는 계속 open이다.
+- 2026-06-25: `TimelineRenderPacketSegmentPrimitiveCache` UUID set signature
+  raw-byte comparator 후보는 focused unit은 통과했지만 build 70 11-inch
+  playback metric에서 CPU p95가 `58.7` -> `62.8`로 악화되어 폐기하고
+  원복했다. Instruments allocation proof 없이 comparator-only 최적화는
+  재시도하지 않는다.
+- 2026-06-25: `TimelineRenderPacketSegmentPrimitiveCache` block signature
+  hit shortcut 후보는 focused unit은 통과했지만 build 70 11-inch/13-inch
+  playback metric에서 CPU p95가 `58.7/58.7` -> `62.9/67.1`로 악화되어
+  폐기하고 원복했다.
+  visible-range unchanged fast path는 계속 open이지만, SwiftUI hit-target
+  layout cache는 Jammini review 기준으로 보류한다.
+- 2026-06-25: Phase8 playback metric baseline/candidate 비교 helper
+  `ios/Scripts/compare_phase8_metrics.py`를 추가했다. helper 자체 테스트는
+  통과했고, build 70 P0 11-inch baseline 대비 raw-byte UUID comparator
+  후보를 `cpu_p95`/`rss_p95` 회귀로 실패 처리했다. 이후 P1/P2/P3 후보는
+  사람이 수동으로 숫자를 읽는 대신 이 gate를 먼저 통과해야 한다.
+- 2026-06-25: Phase8 playback summary JSON에 P2/P4 counter
+  (`timeline_render_packet_sample_count`,
+  `timeline_packet_invalidation_trace_count`,
+  `timeline_render_cadence_trace_count`, `timeline_metal_frame_trace_count`,
+  `timeline_metal_drawable_skip_trace_count`,
+  `metal_command_buffer_commit_count_max`,
+  `metal_static_geometry_rebuild_count_max`, `metal_buffer_realloc_count_max`,
+  `subtitle_surface_timeline_metal_frame_trace_count`,
+  `subtitle_surface_command_buffer_commit_count_max`,
+  `subtitle_surface_static_geometry_rebuild_count_max`,
+  `subtitle_surface_buffer_realloc_count_max`)를 추가했다.
+  11-inch/13-inch diagnostics-enabled metric refresh로 새 baseline JSON을
+  만들었고, optional counter gate self-compare도 통과했다. 후속 11-inch
+  field-proof run에서 global `static_geometry_rebuild_count_max`는 약 1,745지만
+  subtitle-surface rebuild max는 `4`로 낮았다. 따라서 P2/P4의 다음 직접
+  target은 subtitle-track static rebuild가 아니라 command-buffer/draw cadence
+  churn이다.
+- 2026-06-25: `compare_phase8_metrics.py`에 optional diagnostic counter
+  jitter tolerance를 추가했다. 새 11-inch dirty-tree metric
+  `2026-06-25T070904Z...`는 diagnostics-enabled baseline 대비 pass했고,
+  이전 rejected P3 diagnostics-count 후보는 여전히 fail했다. 13-inch dirty
+  tree rerun 2회는 CPU/RSS 또는 Metal counter max gate를 통과하지 못했으므로
+  새 P2/P4 runtime 후보 추가는 보류한다. 다음 단계는 13-inch simulator
+  noise/current-tree regression 분리 또는 real iPad metric proof다.
+- 2026-06-25: comparator tolerance가 false confidence를 만들지 않도록
+  margin 안에서 허용된 counter 증가는 `WARN tolerated_regression`과 JSON
+  `warnings`로 출력하게 보강했다. Tolerance pass는 clean no-regression
+  증거가 아니라 사람이 확인해야 하는 경고 포함 pass로 취급한다.
+- 2026-06-25: detached clean-`HEAD` runtime과 clean runtime + current
+  `TaptionUITests.swift` metric harness를 각각 13-inch에서 측정했다.
+  clean runtime도 CPU p95 gate를 통과하지 못했고, current harness run은
+  Metal counters가 baseline보다 낮아도 CPU p95가 크게 흔들렸다. 따라서
+  13-inch 실패는 dirty runtime UI/focus/guide fix 단독 회귀로 판정하지
+  않는다. 다음 성능 후보 전에는 fresh real-iPad metric을 우선하고, simulator
+  fallback이면 cooled clean-runtime/current-harness baseline부터 다시 잡는다.
+- 2026-06-25: 사용자 업로드 iCloud 로그
+  `TaptionLogs-20260625-142304.txt`에서 편집모드 자막 위젯 focus 유실과
+  오른쪽 `singleEdgeMove` 경계 guide jump를 확인하고 별도 UI 회귀 수정으로
+  분리했다. `beginBoundaryDrag`가 `videoState.totalFrames=5374`로 context를
+  만들고 update/preview는 subtitle timeline `total_frames=35947`을 쓰던
+  좌표계 mismatch를 수정했다. 이는 P1/P2 성능 후보가 아니며, 이후 성능
+  패치가 `SubtitleFrameTrackView` / `SubtitleFrameTrackGestureManager`를
+  건드릴 때 반드시 보존해야 하는 no-regression gate다.
+- 2026-06-25: 같은 dirty tree에서 11-inch/13-inch Phase8 metric을 다시
+  실행했지만 두 comparator 모두 CPU p95만 실패했다. RSS는 낮아졌고
+  frame drop은 `0`, packet/Metal counter deltas는 tolerance 안에 머물렀다.
+  따라서 현 상태에서 새 P1/P2/P4 runtime 후보를 쌓지 않는다. 다음 실행은
+  real-iPad metric proof 또는 cooled simulator baseline 안정화가 먼저다.
+- 2026-06-25: simulator shutdown-all 뒤 재시도해도 11-inch/13-inch 모두
+  CPU p95만 실패했고, Metal frame/commit/static counters는 baseline보다
+  낮거나 tolerance 안이었다. 같은 세션에서 추가 rerun을 반복하지 않는다.
+  새 runtime 후보 평가는 fresh real-iPad metric 또는 fresh-session simulator
+  baseline을 만든 뒤 재개한다.
 
 금지:
 
@@ -392,6 +470,8 @@ static geometry rebuild를 줄인다.
 
 - visible playhead position, playback time mapping, scroll-follow behavior 변경
 - 120Hz 지원 기기에서 사용자에게 보이는 refresh 정책 변경
+- 13-inch metric gate가 불안정한 상태에서 새 drawable/command-buffer 후보를
+  겹쳐 적용하지 않는다.
 
 진행:
 
@@ -406,6 +486,12 @@ static geometry rebuild를 줄인다.
   focused unit은 통과했지만 같은-session 11-inch/13-inch playback metric에서
   CPU p95가 `58.7/58.9` -> `62.0/64.9`로 악화되어 폐기하고 원복했다.
   수치와 Jammini QA review는 `docs/test_result.md`에만 남겼다.
+- 2026-06-25: 이미 commit된 static-only surface에서 static signature가
+  unchanged인 경우 drawable acquisition/command-buffer commit을 생략하는
+  후보는 focused unit/build는 통과했지만 11-inch diagnostics-enabled metric에서
+  `cpu_p95`가 `65.5` -> `69.3`, `rss_p95`가 `514244608` -> `517013504`로
+  악화되어 폐기하고 원복했다. drawable skip count도 `0`이라 이 형태의
+  skip은 재시도하지 않는다.
 
 ### P3. Diagnostics And Logging Cost
 
@@ -441,6 +527,16 @@ static geometry rebuild를 줄인다.
   같은-session playback metric에서 CPU p95가 `58.7/58.9` -> `61.2/67.6`로
   악화되어 폐기하고 원복했다. 수치와 Jammini QA review는
   `docs/test_result.md`에만 남겼다.
+- 2026-06-25: `AutomationLogger.timestampString(from:)` per-thread
+  formatter cache 후보는 focused unit은 통과했지만 build 70 11-inch playback
+  metric에서 CPU p95가 `58.7` -> `65.7`로 악화되어 폐기하고 원복했다.
+  timestamp formatter cache는 Instruments 기반 formatter allocation proof가
+  없는 한 다시 시도하지 않는다.
+- 2026-06-25: `TimelineRenderDiagnosticsView` segment/target count 계산을
+  single-pass helper로 바꾸는 후보는 focused unit/build는 통과했지만 11-inch
+  diagnostics-enabled metric에서 `cpu_p95`가 `65.5` -> `68.1`로 악화되고
+  diagnostics/Metal counters도 증가해 폐기하고 원복했다. segment count filter
+  최적화는 Instruments 병목 증거 없이 재시도하지 않는다.
 
 ### P4. Allocation And Memory Churn
 
@@ -513,6 +609,14 @@ Jammini review 반영 메모(2026-06-24):
 ### 5. 플레이헤드 dynamic vertex 버퍼 `memcpy` 및 reallocation churn 최소화 (P2/P4 연계)
 - **현상**: `reusablePlayheadVertices`가 매 `draw` 틱마다 CPU에서 재생성(rebuild)되고 dynamic `makeVertexBuffer`를 통해 GPU Memory에 `memcpy` 방식으로 복사되어 allocation 및 CPU-GPU sync 오버헤드가 발생함.
 - **개선**: playhead는 단순히 layout 상의 고정된 형태의 1~3개 직사각형이므로, 매 프레임 vertex array를 rebuild하여 메모리 복사하는 대신, vertex shader에 uniform parameter 형태로 `playheadViewportX` 및 playhead state(isVisible 등)를 넘겨 vertex shader 내부에서 geometry transform을 처리하여 dynamic copy 및 버퍼 재할당 churn을 방지한다.
+- **2026-06-25 판정**: handoff
+  `.agents/sentinel/handoffs/review_timeline_metal_playhead_dynamic_vertex_20260625.md`
+  기준으로 즉시 구현은 보류한다. 이 후보는 shader 안에서 CPU
+  `pixelAlignedRect`와 동등한 pixel-grid 정렬을 재구현해야 하고,
+  `usesSwiftUISegmentPlayheadTailOverlay`에 따른 tail 소유권 전환 및
+  추가 uniform binding 비용이 기존 소량 `memcpy`보다 커질 수 있다.
+  재시도 조건은 Instruments Metal API call profiling, playhead sharpness
+  pixel parity, tail-overlay ownership switch proof를 먼저 확보하는 것이다.
 
 ## Completion Rule
 

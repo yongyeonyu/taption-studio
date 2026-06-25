@@ -185,7 +185,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdge,
             subtitles: timelineRows,
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -521,7 +522,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdgeMove,
             subtitles: subtitles,
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
         manager.updateBoundaryDrag(
             segmentID: moving.id,
@@ -565,7 +567,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdge,
             subtitles: subtitles,
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
         manager.updateBoundaryDrag(
             segmentID: moving.id,
@@ -871,7 +874,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdge,
             subtitles: timelineRows,
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
 
         #expect(callbackOrder == ["begin_boundary", "user_navigation"])
@@ -1126,7 +1130,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdgeMove,
             subtitles: [current],
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1162,7 +1167,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .start,
             behavior: .singleEdgeMove,
             subtitles: [current],
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1201,7 +1207,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .start,
             behavior: .singleEdgeMove,
             subtitles: [okay, here78, moving, trailing],
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
         manager.updateBoundaryDrag(
             segmentID: moving.id,
@@ -1218,6 +1225,46 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.activeBoundarySnapFeedback?.snapFrame == 150)
         #expect(manager.segmentMoveInsertionCursorRange?.startFrame == 150)
         #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 377)
+    }
+
+    @Test func beginBoundaryDragUsesTimelineTotalFramesForPreviewContext() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let current = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Current")
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "short.mp4"
+        )
+        let timelineTotalFrames = 600
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdgeMove,
+            subtitles: [current],
+            videoState: videoState,
+            totalFrames: timelineTotalFrames
+        )
+
+        #expect(manager.boundaryDragContext?.totalFrames == timelineTotalFrames)
+
+        manager.updateBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdgeMove,
+            targetFrame: 90,
+            subtitles: [current],
+            videoState: videoState,
+            totalFrames: timelineTotalFrames,
+            enableMagnetSnapping: false
+        )
+
+        #expect(manager.boundaryDragContext?.totalFrames == timelineTotalFrames)
+        #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 90)
     }
 
     @Test func boundaryMoveFinishUsesVisibleLeftInsertionCursorInsteadOfRawFingerFrame() {
@@ -1246,7 +1293,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .start,
             behavior: .singleEdgeMove,
             subtitles: [previous, covered, moving],
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
         manager.updateBoundaryDrag(
             segmentID: moving.id,
@@ -1293,7 +1341,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .start,
             behavior: .singleEdgeMove,
             subtitles: [current],
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1330,7 +1379,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdgeMove,
             subtitles: [current],
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1374,7 +1424,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .start,
             behavior: .singleEdgeMove,
             subtitles: [current],
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1426,7 +1477,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdgeMove,
             subtitles: [current],
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,
@@ -1485,7 +1537,8 @@ struct SubtitleFrameTrackGestureManagerTests {
             edge: .end,
             behavior: .singleEdgeMove,
             subtitles: timelineRows,
-            videoState: videoState
+            videoState: videoState,
+            totalFrames: videoState.totalFrames
         )
         manager.updateBoundaryDrag(
             segmentID: current.id,

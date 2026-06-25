@@ -598,6 +598,19 @@ final class TaptionUITests: XCTestCase {
         let frameDropP95Milliseconds: Double
         let frameDropCount: Int
         let frameDropEvents: [[String: Any]]
+        let timelineRenderPacketSampleCount: Int
+        let timelinePacketInvalidationTraceCount: Int
+        let timelineRenderCadenceTraceCount: Int
+        let timelineMetalFrameTraceCount: Int
+        let timelineMetalDrawableSkipTraceCount: Int
+        let metalCommandBufferCommitCountMax: Int
+        let metalDrawableSkipCountMax: Int
+        let metalStaticGeometryRebuildCountMax: Int
+        let metalBufferReallocCountMax: Int
+        let subtitleSurfaceTimelineMetalFrameTraceCount: Int
+        let subtitleSurfaceCommandBufferCommitCountMax: Int
+        let subtitleSurfaceStaticGeometryRebuildCountMax: Int
+        let subtitleSurfaceBufferReallocCountMax: Int
     }
 
     private func writeTimelinePlaybackMetricSummary(
@@ -634,7 +647,20 @@ final class TaptionUITests: XCTestCase {
             "frame_drop_p95_ms": summary.frameDropP95Milliseconds,
             "frame_drop_count": summary.frameDropCount,
             "frame_drop_p95_source": summary.frameDropCount == 0 ? "no_drop_events" : "drop_events",
-            "frame_drop_events": summary.frameDropEvents
+            "frame_drop_events": summary.frameDropEvents,
+            "timeline_render_packet_sample_count": summary.timelineRenderPacketSampleCount,
+            "timeline_packet_invalidation_trace_count": summary.timelinePacketInvalidationTraceCount,
+            "timeline_render_cadence_trace_count": summary.timelineRenderCadenceTraceCount,
+            "timeline_metal_frame_trace_count": summary.timelineMetalFrameTraceCount,
+            "timeline_metal_drawable_skip_trace_count": summary.timelineMetalDrawableSkipTraceCount,
+            "metal_command_buffer_commit_count_max": summary.metalCommandBufferCommitCountMax,
+            "metal_drawable_skip_count_max": summary.metalDrawableSkipCountMax,
+            "metal_static_geometry_rebuild_count_max": summary.metalStaticGeometryRebuildCountMax,
+            "metal_buffer_realloc_count_max": summary.metalBufferReallocCountMax,
+            "subtitle_surface_timeline_metal_frame_trace_count": summary.subtitleSurfaceTimelineMetalFrameTraceCount,
+            "subtitle_surface_command_buffer_commit_count_max": summary.subtitleSurfaceCommandBufferCommitCountMax,
+            "subtitle_surface_static_geometry_rebuild_count_max": summary.subtitleSurfaceStaticGeometryRebuildCountMax,
+            "subtitle_surface_buffer_realloc_count_max": summary.subtitleSurfaceBufferReallocCountMax
         ]
         let data = try JSONSerialization.data(
             withJSONObject: object,
@@ -693,6 +719,23 @@ final class TaptionUITests: XCTestCase {
         let firstFrame = orderedSamples.compactMap { $0["current_frame"] as? Int }.first ?? 0
         let lastFrame = orderedSamples.compactMap { $0["current_frame"] as? Int }.last ?? firstFrame
         let totalFrames = orderedSamples.compactMap { $0["total_frames"] as? Int }.last ?? 0
+        let firstSampleDate = orderedSamples.compactMap { diagnosticsTimestamp($0["timestamp"]) }.first
+        let lastSampleDate = orderedSamples.compactMap { diagnosticsTimestamp($0["timestamp"]) }.last
+        let metricWindowEntries = entries.filter { entry in
+            guard let firstSampleDate,
+                  let lastSampleDate,
+                  let timestamp = diagnosticsTimestamp(entry["timestamp"]) else {
+                return false
+            }
+            return timestamp >= firstSampleDate.addingTimeInterval(-1)
+                && timestamp <= lastSampleDate.addingTimeInterval(1)
+        }
+        let backendWindowEntries = metricWindowEntries.filter {
+            ($0["render_backend"] as? String) == expectedBackend
+        }
+        let subtitleSurfaceEntries = backendWindowEntries.filter {
+            (Self.maxIntValue(in: [$0], key: "visible_segment_count")) > 0
+        }
         let cpuValues = orderedSamples.compactMap { $0["process_cpu_percent"] as? Double }
         let rssValues = orderedSamples.compactMap { entry -> Double? in
             if let intValue = entry["process_rss_bytes"] as? Int {
@@ -758,12 +801,70 @@ final class TaptionUITests: XCTestCase {
             rssP95: percentile(rssValues, p: 0.95) ?? 0,
             frameDropP95Milliseconds: percentile(frameDrops, p: 0.95) ?? 0,
             frameDropCount: frameDrops.count,
-            frameDropEvents: frameDropEvents
+            frameDropEvents: frameDropEvents,
+            timelineRenderPacketSampleCount: backendWindowEntries.filter {
+                ($0["event"] as? String) == "timeline_render_packet_sample"
+            }.count,
+            timelinePacketInvalidationTraceCount: backendWindowEntries.filter {
+                ($0["event"] as? String) == "timeline_packet_invalidation_trace"
+            }.count,
+            timelineRenderCadenceTraceCount: backendWindowEntries.filter {
+                ($0["event"] as? String) == "timeline_render_cadence_trace"
+            }.count,
+            timelineMetalFrameTraceCount: backendWindowEntries.filter {
+                ($0["event"] as? String) == "timeline_metal_frame_trace"
+            }.count,
+            timelineMetalDrawableSkipTraceCount: backendWindowEntries.filter {
+                ($0["event"] as? String) == "timeline_metal_drawable_skip"
+            }.count,
+            metalCommandBufferCommitCountMax: Self.maxIntValue(
+                in: backendWindowEntries,
+                key: "command_buffer_commit_count"
+            ),
+            metalDrawableSkipCountMax: Self.maxIntValue(
+                in: backendWindowEntries,
+                key: "drawable_skip_count"
+            ),
+            metalStaticGeometryRebuildCountMax: Self.maxIntValue(
+                in: backendWindowEntries,
+                key: "static_geometry_rebuild_count"
+            ),
+            metalBufferReallocCountMax: Self.maxIntValue(
+                in: backendWindowEntries,
+                key: "buffer_realloc_count"
+            ),
+            subtitleSurfaceTimelineMetalFrameTraceCount: subtitleSurfaceEntries.filter {
+                ($0["event"] as? String) == "timeline_metal_frame_trace"
+            }.count,
+            subtitleSurfaceCommandBufferCommitCountMax: Self.maxIntValue(
+                in: subtitleSurfaceEntries,
+                key: "command_buffer_commit_count"
+            ),
+            subtitleSurfaceStaticGeometryRebuildCountMax: Self.maxIntValue(
+                in: subtitleSurfaceEntries,
+                key: "static_geometry_rebuild_count"
+            ),
+            subtitleSurfaceBufferReallocCountMax: Self.maxIntValue(
+                in: subtitleSurfaceEntries,
+                key: "buffer_realloc_count"
+            )
         )
     }
 
     private static func maxElapsedMilliseconds(in samples: [[String: Any]]) -> Int {
         samples.compactMap { $0["elapsed_ms"] as? Int }.max() ?? 0
+    }
+
+    private static func maxIntValue(in entries: [[String: Any]], key: String) -> Int {
+        entries.compactMap { entry -> Int? in
+            if let value = entry[key] as? Int {
+                return value
+            }
+            if let value = entry[key] as? Double {
+                return Int(value)
+            }
+            return nil
+        }.max() ?? 0
     }
 
     private func nearbyDiagnosticsEvents(
@@ -2215,6 +2316,7 @@ final class TaptionUITests: XCTestCase {
     ) throws {
         var environment = [
             "AISS_TIMELINE_RENDER_BACKEND": backend,
+            "AISS_TIMELINE_DIAGNOSTICS_LOGGING": "1",
             "AISS_TIMELINE_PLAYBACK_HITCH_DIAGNOSTICS": "0",
             "AISS_FORCE_LAUNCH_AD_MODE": "0",
             "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE": "1",

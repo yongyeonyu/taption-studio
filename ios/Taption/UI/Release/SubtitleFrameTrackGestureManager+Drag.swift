@@ -6,8 +6,10 @@ extension SubtitleFrameTrackGestureManager {
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior,
         subtitles: [SubtitleSegment],
-        videoState: VideoPresentationState
+        videoState: VideoPresentationState,
+        totalFrames: Int
     ) {
+        let resolvedTotalFrames = max(1, totalFrames)
         let isContinuingSameBoundaryDrag =
             dragSegmentID(from: activeBoundaryDragKey) == segmentID
             && activeBoundaryDragKey?.contains("-\(edge.rawValue)-") == true
@@ -18,12 +20,12 @@ extension SubtitleFrameTrackGestureManager {
             ? (boundaryDragContext ?? SubtitleBoundaryAdjustment.dragContext(
                 from: originalSubtitles,
                 fps: videoState.normalizedFPS,
-                totalFrames: videoState.totalFrames
+                totalFrames: resolvedTotalFrames
             ))
             : SubtitleBoundaryAdjustment.dragContext(
                 from: originalSubtitles,
                 fps: videoState.normalizedFPS,
-                totalFrames: videoState.totalFrames
+                totalFrames: resolvedTotalFrames
             )
         let previewFrameRanges = isContinuingSameBoundaryDrag
             ? (boundaryDragPreviewFrameRanges
@@ -48,7 +50,7 @@ extension SubtitleFrameTrackGestureManager {
             behavior: behavior,
             source: originalSubtitles,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: resolvedTotalFrames
         )
         routeFields["phase"] = .string("begin_callbacks")
         routeFields["is_continuing_same_drag"] = .bool(isContinuingSameBoundaryDrag)
@@ -63,7 +65,7 @@ extension SubtitleFrameTrackGestureManager {
             behavior: behavior,
             source: originalSubtitles,
             fps: videoState.normalizedFPS,
-            totalFrames: videoState.totalFrames
+            totalFrames: resolvedTotalFrames
         )
         fields["is_continuing_same_drag"] = .bool(isContinuingSameBoundaryDrag)
         fields["anchor_frame"] = .int(activeBoundaryDragFrame ?? -1)

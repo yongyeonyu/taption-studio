@@ -198,6 +198,11 @@ extension EditorCanvasView {
                 textInputNavigationController.keepKeyboardRetentionActive()
             }
             suppressTimelineInlineTextFocusDuringUserNavigation = true
+            if playbackSelectionIsEditable {
+                timelineNavigationFocusFrame = selectionCenterFrame(for: id)
+                subtitleEditorScrollFollowSource = .editorSelection
+                timelineSelectionFocusToken = "playback-edit-visible:\(id.uuidString):\(UUID().uuidString)"
+            }
             editorMode = editorMode
                 .updatingSelectedSubtitleID(id)
                 .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)

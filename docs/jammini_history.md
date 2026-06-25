@@ -8,6 +8,41 @@
 
 ---
 
+## 🔍 103. current dirty tree closeout risk audit (2026-06-25)
+- **내용**: 현재 적용된 dirty tree를 대상으로 `implementation_plan.md`/`optimize.md` 의 순차 실행 closeout을 위한 가이드라인 totalFrames, edit-mode playback focus follow, Phase8 스크립트 비교 무결성 관점의 False-Confidence Risk를 `서린` 관점으로 감사하고 요약했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **totalFrames**: singleEdgeMove 내부 totalFrames 불일치 시 스냅 위치 어긋남 은폐 리스크가 있습니다. (2) **focus follow**: 재생 시작 시 bottom 강제 정렬에 따라, 키보드 간섭으로 위젯이 화면에서 여전히 안 보이는 Height Overflow와 재생 시 자막 셀 전환에 따른 뷰포트 Jitter 현상이 UI 테스트에서 탐지되지 않고 패스될 리스크를 짚었습니다. (3) **Phase8 비교 무결성**: compare 스크립트가 허용하는 low-cardinality tolerances(realloc, trace count 등) 및 +/-1초 타임 윈도우 오차로 인해, 실제 성능 Regressions가 유입되었음에도 False-Pass를 반환할 수 있는 위험을 보고했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_current_dirty_tree_closeout_risk_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_current_dirty_tree_closeout_risk_20260625.md)
+
+## 🔍 102. Taption guide/focus fixes patch audit (2026-06-25)
+- **내용**: `TaptionLogs-20260625-142304.txt` iCloud 로그와 현재 변경된 dirty focus/guide fix 코드를 대상으로 1) 스냅 가이드라인 튐, 2) 편집 모드 자막 위젯 포커스 이탈 방지 패치의 안전성을 `한결` 관점으로 감사하고 10줄 Handoff 파일로 요약해 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **가이드선 튐**: `isBoundaryWholeMovePreview` 가드로 `singleEdgeMove` 시에도 preview ranges가 뷰에 잘 전달되어 락이 풀림을 확인했으나, 120Hz 드래그 시 스냅 연산 렌더 틱이 돌게 되어 frame drop(stutter) 우려가 상존합니다. (2) **포커스 유실**: `editingTargetToPreserveDuringPlaybackStart`로 재생 중 포커스를 보존하고 `playbackTimelineSelection` 시 `.bottom` 정렬을 강제했으나, 키보드가 뷰를 가릴 때 셀이 물리적으로 화면 밖으로 이탈하는 Height Overflow 위협이 남음을 확인했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_ipad_log_move_guide_focus_patch_audit_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_ipad_log_move_guide_focus_patch_audit_20260625.md)
+
+## 🔍 101. TimelineMetalSurfaceView P2/P4 next-candidate audit (2026-06-25)
+- **내용**: `implementation_plan.md`/`optimize.md` 상에서 기각(rejected)된 4대 후보군(scheduleDraw immediate, static-only skip, displayScale caching, playhead shader)을 반복하지 않는 다음 타겟으로 2개의 신규 P2/P4 성능 개선 후보를 `한결` 관점으로 코드 검색 및 기획했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **Static Vertex Append Loop Pointer 최적화 (P4)**: `replaceStaticVertices` 내에서 수행되는 Swift Array의 `append` bounds checking을 `withUnsafeMutableBufferPointer` C-style raw pointer offset 쓰기로 우회하여 CPU bound 오버헤드를 극소화하는 방안, (2) **Viewport-Independent Background Grid Vertex Cache 분리 (P2/P4)**: 스크롤 틱마다 무효화되는 static geometry 버퍼 재생성(rebuild) 과정에서 뷰포트 스크롤과 무관한 격자선/VAD floor 레이어를 분리하고 multiple vertex buffers로 바인딩하여 렌더링하도록 렌더 패스를 격리하는 방안을 제안했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_timeline_metal_next_p2_p4_candidates_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_timeline_metal_next_p2_p4_candidates_20260625.md)
+
+## 🔍 100. Taption iCloud log regression evidence - sequence & field level (2026-06-25)
+- **내용**: `TaptionLogs-20260625-142304.txt` 최신 iCloud 로그를 기반으로 1) 오른쪽 자막 이동 시 가이드 선 튐 원인, 2) 편집 모드 자막 위젯 포커스 이탈/소실 원인을 이벤트 순서 및 특정 필드 값 매핑 기준으로 `서린` 관점으로 정밀 조사하고 진단했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **오른쪽 자막 튐**: 드래그 프리뷰 업데이트 시 `"adjusted_target_frame"`은 실시간 갱신되지만, UI 좌표인 `"segment_move_cursor_frame"`은 시작 시점 값(`226` 등)으로 고정되어 락되어 있다가 드래그 프레임이 바뀌는 특정 시점에 갑자기 `"segment_move_cursor_frame"`이 점프하는 원인을 짚어냈습니다. (2) **자막위젯 포커스 소실**: 타임라인 내비게이션(`"action":"timeline_user_navigation"`)이 발생하는 즉시 `"cancels_pending_text_editing_transfer":true`가 트리거되어 `"phase":"focus_transfer_cancelled"`로 포커스가 취소되고, 곧이어 `"timeline_viewport_offset_x"`가 급격히 이동하며 텍스트 에디터 윈도우가 떨어져(`"active_text_view_window_attached":false`) 위젯이 뷰포트 화면 밖으로 이탈하여 유실되는 순서를 확인했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_ipad_log_move_guide_focus_field_sequence_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_ipad_log_move_guide_focus_field_sequence_20260625.md)
+
+## 🔍 99. Taption iCloud log regression evidence (2026-06-25)
+- **내용**: `TaptionLogs-20260625-142304.txt` 최신 iCloud 로그를 기반으로 자막 경계 드래그 튐 현상(`singleEdgeMove` jump) 및 편집 모드 자막 위젯 포커스 이탈/소실 결함에 대해 `서린` 관점으로 False-Confidence Risk를 감사하고 진단했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **singleEdgeMove 스냅 튐**: 드래그 가이드라인 실시간 갱신 차단 가드 제거 시 매 프레임 스냅 연산으로 인한 **타임라인 드랍 프레임(stutter)** 유발 가능성이 큽니다. (2) **자막위젯 포커스 소실**: 포커스 취소 트리거를 무조건 막을 시 위젯이 뷰포트 스크롤 영역 밖으로 벗어난 상황에서도 키보드가 남는 **Ghost Focus** 상태로 유지될 리스크가 있어, 위젯 자동 팔로우 스크롤(`timeline_selection_follow_behavior`) 정합성을 함께 검증해야 함을 분석했습니다.
+  - **덱스 판정**: 검토 대기.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_ipad_log_move_guide_focus_false_confidence_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_ipad_log_move_guide_focus_false_confidence_20260625.md)
+
 ## 🔍 98. release 01.00.16 changed files review (2026-06-25)
 - **내용**: `01.00.16 (66)` 릴리즈 전 changed Swift/tests/docs를 대상으로 timeline scrub highlight, portrait touch-widget bottom line, Metal default/perf trace, keyboard hide, version/doc consistency, TestFlight readiness를 `서린` 관점으로 리뷰했습니다.
 - **조치 결과**:

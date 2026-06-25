@@ -8,8 +8,8 @@ Welcome to the Taption Developer Documentation Hub. This folder contains all the
 
 ## Current Snapshot
 
-- Current release checkpoint: `01.00.16 (67)`
-- Latest release note: [RELEASE_v01.00.16.md](releases/RELEASE_v01.00.16.md)
+- Current release checkpoint: `01.00.17 (71)`
+- Latest release note: [RELEASE_v01.00.17.md](releases/RELEASE_v01.00.17.md)
 - Latest verification snapshot: [test_result.md](test_result.md)
 - Current live queue: [ACTION_ITEMS.md](ACTION_ITEMS.md)
 
@@ -27,7 +27,7 @@ Before writing code or starting a development sprint, review these files in orde
 6. **QA Policy & Test Plan**: [test_case.md](test_case.md) (Test categories, local fixtures, and expected verification criteria)
 7. **Latest Test Results**: [test_result.md](test_result.md) (Validation run logs and reports)
 8. **Handoff & Validation**: [HANDOFF.md](HANDOFF.md), [VALIDATION.md](VALIDATION.md) (Current handoff workflow and closeout checklist)
-9. **Release Checkpoints**: [releases/](releases/) (Chronological folder containing individual release notes, latest: [v01.00.16](releases/RELEASE_v01.00.16.md))
+9. **Release Checkpoints**: [releases/](releases/) (Chronological folder containing individual release notes, latest: [v01.00.17](releases/RELEASE_v01.00.17.md))
 
 ---
 

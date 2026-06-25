@@ -5,9 +5,9 @@ UI/UX 수정, 과거 proof, 완료된 패치 설명은 여기에 남기지 않�
 
 ## Objective
 
-Metal 기본 backend와 01.00.15-style SwiftUI fallback handle/chrome/input
-계약에서 Taption iPad timeline의 CPU, frame-drop, packet rebuild, allocation
-비용을 낮춘다.
+Metal 기본 backend와 01.00.15-style 2D subtitle renderer fallback 및 SwiftUI
+handle/input 계약에서 Taption iPad timeline의 CPU, frame-drop, packet rebuild,
+allocation 비용을 낮춘다.
 
 최종 상태:
 
@@ -25,6 +25,8 @@ Metal 기본 backend와 01.00.15-style SwiftUI fallback handle/chrome/input
 - 현재 기본 release path:
   - `TimelineRenderPerformanceTuning.defaultUsesUIKitTimelineInputOverlay == false`
   - `TimelineRenderPerformanceTuning.defaultUsesMetalBoundaryHandleChrome == false`
+  - `TimelineRenderPerformanceTuning.usesSubtitleTrack2DRenderer(for: .metal) == true`
+  - `TimelineRenderPerformanceTuning.usesMetalSubtitleSegmentPrimitives(for: .metal) == false`
 - UIKit overlay + Metal chrome candidate comparison path:
   - `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1`
   - `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1`
@@ -57,7 +59,8 @@ Metal 기본 backend와 01.00.15-style SwiftUI fallback handle/chrome/input
 
 - Default diagnostic proof와 metric override proof를 구분한다. 기본 경로 증거는
   backend `metal`, input overlay disabled, Metal boundary chrome disabled,
-  SwiftUI fallback node estimate를 직접 보고해야 하며,
+  subtitle 2D renderer enabled, Metal subtitle primitives disabled, SwiftUI
+  handle/input node estimate를 직접 보고해야 하며,
   `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1` 또는
   `AISS_TIMELINE_METAL_BOUNDARY_HANDLE_CHROME=1` 실행은 candidate/comparison
   proof로만 분류한다.
@@ -189,8 +192,9 @@ Current gate:
 
 1. Do not use build `65` logs as proof of current behavior.
 2. Fresh baseline must report the current defaults: backend `metal`, input
-   overlay disabled, Metal boundary chrome disabled, and SwiftUI fallback
-   handle/chrome present.
+   overlay disabled, Metal boundary chrome disabled, subtitle 2D renderer
+   enabled, Metal subtitle primitives disabled, and SwiftUI handle/input
+   fallback present.
 3. If boundary drag cancellation, diamond/segment move breaks, or chrome blur
    appears again, stop the performance patch and split a UI/interaction bug.
 4. Only run the `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1` /
@@ -202,15 +206,17 @@ Current gate:
 Purpose: add the minimum trace/log layer and establish current performance
 numbers before behavior-preserving patches.
 
-Status: completed on 2026-06-25 with simulator fallback because the connected
-iPad was unavailable. Metrics and caveats live only in `docs/test_result.md`.
-The next open target is P1/P4 packet/cache/allocation work.
+Status: refreshed on 2026-06-25 for build `01.00.17 (70)` with simulator
+fallback because the connected iPad was unavailable. Metrics and caveats live
+only in `docs/test_result.md`. The next open target is P1/P4
+packet/cache/allocation work.
 
 Required sequence:
 
 1. Confirm the trace events listed in Trace Event Contract are present.
 2. Confirm launch/default fields report backend `metal`, input overlay disabled,
-   Metal boundary chrome disabled, and SwiftUI fallback handle/chrome present.
+   Metal boundary chrome disabled, subtitle 2D renderer enabled, Metal subtitle
+   primitives disabled, and SwiftUI handle/input fallback present.
 3. Check latest iCloud log path.
 4. If connected iPad is unlocked, install/launch and collect fresh app/input logs.
 5. If iPad is locked/offline, run 11-inch and 13-inch simulator metric tests.
@@ -229,6 +235,54 @@ Can apply together:
 
 The additive foundation events are already present. Do not re-add them before
 baseline work. Keep keyboard hide analysis separate from gesture/cadence tuning.
+
+### Closed Gate. 2026-06-25 iCloud Focus And Move-Guide Regression
+
+This was split from performance work. It is not a P1/P2 optimization candidate,
+but it is a no-regression gate for future timeline/drag performance patches.
+
+Evidence:
+
+- Latest iCloud log:
+  `~/Library/Mobile Documents/iCloud~com~taption~app/Documents/TaptionLogs/TaptionLogs-20260625-142304.txt`.
+- Edit-mode playback cleared subtitle-editor follow state while an editing target
+  was still active: `subtitle_editor_scroll_follow_source=none`,
+  `timeline_navigation_focus_frame=-1`, and focus-transfer cancellations followed.
+- Rightward `singleEdgeMove` used inconsistent frame spaces:
+  `beginBoundaryDrag` route/context logged `videoState.totalFrames=5374`, while
+  update/preview logged subtitle timeline `total_frames=35947`.
+
+Current gate:
+
+1. Playback start must preserve the active edit target's focus frame instead of
+   clearing it while timeline/editor text editing is active.
+2. Edit-mode playback may preserve the text input owner, but the subtitle widget
+   visible target must follow the current playback selection at the bottom.
+3. Boundary whole-move preview/guide rendering must use the moved preview
+   boundary and a drag context created with the same track `totalFrames` used by
+   update/finish.
+4. Any future patch touching `SubtitleFrameTrackView`,
+   `SubtitleFrameTrackGestureManager+Drag`, or subtitle editor scroll-follow
+   policy must rerun the focused gesture/focus policy tests before metric claims.
+
+Verification:
+
+- `TaptionTests/SubtitleFrameTrackGestureManagerTests`
+- `TaptionTests/SubtitleTrackSnapGuideFramePolicyTests`
+- `TaptionTests/SubtitleEditorScrollFollowPolicyTests`
+  passed together in `/tmp/taption-logfix-focused-unit-current-11.xcresult`
+  on the 2026-06-25 current dirty tree.
+- 11-inch default-path UI smoke:
+  `TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetalFallbackChrome`
+  and `TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible`
+  passed in `/tmp/taption-logfix-default-ui-current-11.xcresult`.
+- Latest rerun also passed `git diff --check`,
+  `python3 ios/Scripts/test_compare_phase8_metrics.py`, and a generic iOS build.
+- UIKit input overlay + Metal boundary chrome candidate repeated boundary/segment
+  move smoke failed with `0/20` terminal overlay samples; keep that path as a
+  negative/candidate comparison, not the default proof path.
+- `git diff --check`
+- generic iOS build
 
 ### P1. Packet Invalidation And Cache Lifetime
 
@@ -255,11 +309,27 @@ Progress:
 - 2026-06-25: applied `TimelineRenderPacket.staticGeometryFingerprint` and
   O(1) `TimelineMetalSurfaceView.StaticGeometrySignature` comparison. Build 68
   proof and metrics are recorded in `docs/test_result.md`.
+Rejected candidate:
+
+- 2026-06-25: `TimelineRenderPacketSegmentPrimitiveCache` UUID signature
+  comparator raw-byte candidate was tried, focused unit passed, then reverted
+  and recorded in `docs/test_result.md` because build 70 11-inch playback CPU
+  p95 regressed from `58.7` to `62.8`. Do not retry comparator-only allocation
+  work without Instruments allocation proof.
+- 2026-06-25: `TimelineRenderPacketSegmentPrimitiveCache` block signature
+  hit shortcut was tried, measured, reverted, and recorded in
+  `docs/test_result.md` because build 70 11-inch/13-inch playback CPU p95
+  regressed from `58.7/58.7` to `62.9/67.1`. Do not retry visible/hit-target
+  derived-array caching without a stricter invalidation proof and physical
+  interaction smoke.
 
 Required proof:
 
 - `TimelineRenderPacketTests`
 - `SubtitleFrameTrackBlockCacheTests`
+- 2026-06-25 current dirty-tree source proof:
+  `/tmp/taption-p1p4-core-current-rerun-11.xcresult` (passed, includes
+  `TimelineRenderPerformanceTuningTests`)
 - 11-inch playback metric
 - 13-inch playback metric
 - no-regression smoke only if touched owner feeds visible timeline output
@@ -302,6 +372,17 @@ Rejected candidate:
   tried, measured, reverted, and recorded in `docs/test_result.md` because
   same-session 11-inch/13-inch CPU p95 regressed from `58.7/58.9` to
   `62.0/64.9`.
+- 2026-06-25: committed static-only surface drawable skip was tried, measured,
+  reverted, and recorded in `docs/test_result.md` because 11-inch
+  diagnostics-enabled CPU/RSS regressed (`65.5` -> `69.3`,
+  `514244608` -> `517013504`) while drawable skip count stayed `0`.
+- 2026-06-25: playhead shader/uniform dynamic-vertex replacement is deferred
+  before implementation. Jammini review
+  `.agents/sentinel/handoffs/review_timeline_metal_playhead_dynamic_vertex_20260625.md`
+  found that the candidate must first prove shader-side pixel alignment parity,
+  `usesSwiftUISegmentPlayheadTailOverlay` ownership switching, and Instruments
+  Metal API call overhead. Do not replace the current small dynamic playhead
+  `memcpy` path without those proofs.
 
 ### P3. Diagnostics And Logging Cost
 
@@ -334,6 +415,16 @@ Rejected candidate:
   tried, measured, reverted, and recorded in `docs/test_result.md` because
   same-session 11-inch/13-inch CPU p95 regressed from `58.7/58.9` to
   `61.2/67.6`.
+- 2026-06-25: `AutomationLogger.timestampString(from:)` per-thread
+  ISO8601 formatter cache was tried, measured, reverted, and recorded in
+  `docs/test_result.md` because build 70 11-inch playback CPU p95 regressed
+  from `58.7` to `65.7`. Do not retry this without Instruments evidence that
+  formatter allocation is actually a measured bottleneck.
+- 2026-06-25: `TimelineRenderDiagnosticsView` single-pass segment/target count
+  helper was tried, measured, reverted, and recorded in `docs/test_result.md`
+  because 11-inch diagnostics-enabled CPU p95 regressed from `65.5` to `68.1`
+  and diagnostic/Metal counters also increased. Do not retry this without
+  Instruments evidence that diagnostic count filtering is a measured bottleneck.
 
 ### P4. Allocation And Memory Churn
 
@@ -497,6 +588,92 @@ Rollback performance patch when:
 - memory pressure worsens
 - drawable skip/packet rebuild metrics do not improve and code complexity grows
 - trace overhead makes baseline metrics worse before any optimization patch
+
+Phase8 simulator candidates must be compared with
+`ios/Scripts/compare_phase8_metrics.py` before adoption. The helper is a gate,
+not proof of user-visible improvement; passing it only means the candidate did
+not regress the selected baseline metrics it checks.
+
+Current Phase8 JSON writer now includes P2/P4 render counters:
+`timeline_render_packet_sample_count`,
+`timeline_packet_invalidation_trace_count`,
+`timeline_render_cadence_trace_count`, `timeline_metal_frame_trace_count`,
+`timeline_metal_drawable_skip_trace_count`,
+`metal_command_buffer_commit_count_max`,
+`metal_static_geometry_rebuild_count_max`, `metal_buffer_realloc_count_max`,
+`subtitle_surface_timeline_metal_frame_trace_count`,
+`subtitle_surface_command_buffer_commit_count_max`,
+`subtitle_surface_static_geometry_rebuild_count_max`, and
+`subtitle_surface_buffer_realloc_count_max`.
+The comparator treats these as optional for older files and active for refreshed
+baselines that contain the keys. Drawable-skip counters are checked as
+greater-or-equal; command commit, packet/cadence trace, static rebuild, and
+buffer realloc counters are checked as less-or-equal with small key-specific
+metric-window jitter tolerance. The tolerance is `+1` for sample/cadence trace
+counts, `+10` for global Metal frame/commit/static max counters, `+1` for
+subtitle-surface static rebuild max, and `0` for buffer realloc counters.
+Tolerated counter increases emit `WARN tolerated_regression` and JSON
+`warnings`; treat them as warning-included passes, not clean counter
+no-regression proof.
+Prefer the `subtitle_surface_*` fields when judging subtitle-track renderer
+work; the global Metal counters can also include ruler/empty surfaces.
+
+Current diagnostics-enabled simulator baselines:
+
+- 11-inch: `2026-06-25T061141Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+  with `cpu_p95=65.5`, `frame_drop_count=0`,
+  `metal_command_buffer_commit_count_max=1751`,
+  `metal_static_geometry_rebuild_count_max=1751`,
+  `metal_buffer_realloc_count_max=1`.
+- 13-inch: `2026-06-25T061359Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+  with `cpu_p95=59.3`, `frame_drop_count=0`,
+  `metal_command_buffer_commit_count_max=1756`,
+  `metal_static_geometry_rebuild_count_max=1756`,
+  `metal_buffer_realloc_count_max=1`.
+
+Subtitle-surface split field proof:
+
+- 11-inch: `2026-06-25T063114Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+  emits the new subtitle-surface keys with
+  `subtitle_surface_timeline_metal_frame_trace_count=62`,
+  `subtitle_surface_command_buffer_commit_count_max=1731`,
+  `subtitle_surface_static_geometry_rebuild_count_max=4`, and
+  `subtitle_surface_buffer_realloc_count_max=1`.
+- Do not accept this run as a no-regression performance baseline because its
+  `cpu_p95=75.3` is noisy/regressed. Use it only as proof that the field split
+  works.
+- The current P2/P4 hypothesis is that command-buffer/draw cadence remains the
+  open cost center; visible subtitle-surface static geometry rebuild is not the
+  first target unless the `subtitle_surface_*` counters regress in future
+  candidate runs.
+- 2026-06-25 dirty-tree check: 11-inch passed against the diagnostics-enabled
+  baseline after jitter tolerance, and the old rejected P3 diagnostics-count
+  candidate still failed. 13-inch failed twice on CPU/RSS or Metal counter max,
+  so do not stack a new runtime P2/P4 candidate until that simulator gate is
+  separated from noise or fresh real-iPad metric proof is available.
+- 2026-06-25 isolation check: detached clean-`HEAD` runtime also failed the
+  13-inch CPU/RSS gate in the same session, and clean runtime with only the
+  current metric harness patch showed lower Metal counters but worse CPU p95.
+  Treat the current 13-inch failure as unproven simulator/session noise rather
+  than a dirty runtime regression. New runtime candidates still stay on hold
+  until real-iPad metric proof or a fresh cooled simulator baseline is available.
+- 2026-06-25 later rerun: current dirty-tree 11-inch and 13-inch metric tests
+  both completed, but both failed only `cpu_p95` against diagnostics-enabled
+  baselines. RSS improved, frame drops stayed `0`, and packet/Metal counters
+  stayed within tolerance. This keeps the same hold decision: do not evaluate a
+  new runtime optimization candidate until the simulator CPU gate is stable or
+  real-iPad metric proof is available.
+- 2026-06-25 shutdown-all rerun: 11-inch and 13-inch both repeated CPU-only
+  failures while RSS/frame-drop/counter gates stayed healthy or improved. Do not
+  keep looping same-session simulator reruns; next valid performance gate is
+  fresh real-iPad proof or a fresh-session simulator baseline.
+- 2026-06-25 Jammini next-candidate audit
+  `.agents/sentinel/handoffs/review_timeline_metal_next_p2_p4_candidates_20260625.md`
+  suggested static vertex append pointer writes and viewport-independent layer
+  cache separation. Dex decision: defer both. Pointer writes need Instruments
+  proof that static vertex construction is still a meaningful cost center;
+  layer separation is a wider render-ownership change and must wait until the
+  current 13-inch metric gate is stable again.
 
 ## Closeout Rule
 

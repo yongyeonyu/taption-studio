@@ -3,11 +3,17 @@
 ## 목적
 - `ACTION_ITEMS.md`에서 완료된 항목만 분리해 보관하는 참고용 아카이브다.
 - 현재 실행 큐는 항상 `ACTION_ITEMS.md`만 본다.
-- 이 파일은 최신 릴리즈(v01.00.16) 관련 hotfix 및 6월 하순 이후의 완료 이력만 유지한다.
+- 이 파일은 최신 릴리즈(v01.00.17) 관련 hotfix 및 6월 하순 이후의 완료 이력만 유지한다.
 - 더 오래된 완료 이력은 [complete_action_item_complete.md](complete_action_item_complete.md)로 이관하여 보존한다.
 
 ## 이관 메모
 - 2026-06-24 기준으로 오래된 완료 항목들을 `complete_action_item_complete.md`로 분리 이관했다.
+
+- [x] QUEUE-2026-06-25-71: `01.00.17 (71)` iCloud focus / move-guide TestFlight closeout
+  - 현재 이슈: build `70` iCloud 로그에서 edit-mode playback subtitle-widget focus가 `timeline_navigation_focus_frame=-1`로 사라지고, 오른쪽 `singleEdgeMove`가 drag begin과 preview/release 사이에서 `total_frames=5374` / `35947` 좌표계를 섞어 빨간 경계 guide가 튀는 문제가 확인됐다.
+  - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `71` while keeping marketing version `01.00.17`. Playback-start edit focus preservation, edit-mode playback visible target follow, boundary whole-move preview guide resolution, and `beginBoundaryDrag` track-total-frame routing are packaged for TestFlight.
+  - 검증: `git diff --check`, `Scripts/validate_version.sh`, comparator helper tests, focused version/render/gesture/focus tests, default-path UI smoke, generic iOS build, TestFlight archive/export/upload 통과. App Store Connect 결과는 build `71`, `VALID` / `INTERNAL_ONLY`, delivery UUID `9690dd88-f21c-4157-ad58-2fe100631658`.
+  - Device proof: connected iPad/iPhone were `unavailable`, so physical iPad behavior proof remains separate and will come from owner-uploaded iCloud logs after installing build `71`.
 
 - [x] QUEUE-2026-06-25-67: `01.00.16 (67)` Metal default + SwiftUI fallback chrome TestFlight closeout
   - 현재 이슈: Metal backend를 기본으로 유지하되, 01.00.15에서 안정적이었던 subtitle segment arrow/diamond handle, boundary chrome, hit target, dashed resize preview, and playhead tail clarity 계약을 TestFlight build로 다시 고정할 필요가 있었다.

@@ -7,14 +7,273 @@
 
 - date: `2026-06-25`
 - branch: `main`
-- scope: v01.00.17 build 70 TestFlight closeout for hybrid subtitle timeline
-  renderer ownership
+- scope: v01.00.17 build 71 TestFlight closeout, post-release P0 simulator
+  baseline, iCloud behavior-log triage, Phase8 comparator gate refinement, and
+  current release simulator/source proof
 - release baseline: `v01.00.17`
-- latest accepted TestFlight baseline before this batch: build `69`,
+- latest accepted TestFlight baseline before this batch: build `70`,
   `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `d919d7ee-8d38-4b46-b9a2-41b6a97cfbef`
-- latest TestFlight result: build `70`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `664f1d88-dcb7-42e9-9481-68cd20f7732e`
+  `664f1d88-dcb7-42e9-9481-68cd20f7732e`
+- latest TestFlight result: build `71`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `9690dd88-f21c-4157-ad58-2fe100631658`
+
+## 2026-06-25 Current Objective Audit
+
+- Preflight/default assumptions:
+  - Verified current code defaults remain `metal` with UIKit input overlay off,
+    Metal boundary chrome off, subtitle 2D renderer on, and Metal subtitle
+    primitives off by default.
+  - `ios/Scripts/jammini_watchdog.sh --status` reports the active conversation
+    as canonical.
+- P0 baseline:
+  - Simulator fallback baselines exist for 11-inch and 13-inch because the
+    connected iPad/iPhone are still `unavailable`.
+  - No fresh physical iPad metric/log proof has been collected for the current
+    dirty tree.
+- P1/P4 packet/cache/allocation:
+  - Current source proof passed in
+    `/tmp/taption-p1p4-core-current-rerun-11.xcresult` on the 2026-06-25
+    current dirty tree.
+  - Comparator helper passed: `python3 ios/Scripts/test_compare_phase8_metrics.py`
+    (`12` tests; latest rerun also passed on 2026-06-25 17:36 KST).
+  - No new runtime optimization candidate is accepted on top of the current dirty
+    tree because simulator CPU p95 remains unstable.
+- P2/P4 drawable/cadence:
+  - New runtime candidates remain on hold until real-iPad metric proof or a fresh
+    cooled simulator baseline is available.
+- P3 diagnostics cost:
+  - Comparator warning semantics and optional render-counter fields are in place.
+  - Recent diagnostics-cost candidates remain rejected/reverted in the evidence
+    log; no new accepted P3 runtime patch is active.
+- UI/log regression gate:
+  - Latest iCloud log triage found the edit-mode focus clear and
+    `singleEdgeMove` frame-space mismatch; local fixes are source/build/UI-smoke
+    verified in the current dirty tree but still need a new installed-build iCloud
+    log to prove on-device.
+- Closeout:
+  - Build 71 archive/export/upload proof is complete and TestFlight is `VALID`.
+  - Fresh physical iPad behavior proof is still separate because the connected
+    iPad/iPhone remained `unavailable`.
+
+## 2026-06-25 Build 70 iCloud Behavior Log Triage
+
+- Scope:
+  - User-uploaded iCloud behavior log:
+    `~/Library/Mobile Documents/iCloud~com~taption~app/Documents/TaptionLogs/TaptionLogs-20260625-142304.txt`
+  - Reported symptoms: rightward subtitle move boundary guide jump, and edit-mode
+    subtitle widget focus disappearing from the visible editor area.
+- Log findings:
+  - Edit mode entered with `editing_session_target_id=CA3E161B-...`,
+    `subtitle_editor_scroll_follow_source=editorSelection`,
+    `timeline_navigation_focus_frame=630`, and
+    `timeline_selection_focus_token_present=true`.
+  - Playback-start cleanup then emitted `phase=cleared_for_playback` with the
+    same editing target still active, but `subtitle_editor_scroll_follow_source`
+    fell to `none`, `timeline_navigation_focus_frame=-1`, and
+    `timeline_selection_focus_token_present=false`.
+  - During edit-mode playback selection changes, the code correctly suppressed
+    text-focus transfer to preserve the existing text input target, but it also
+    left subtitle-editor row follow at `subtitle_editor_scroll_follow_source=none`
+    and `timeline_navigation_focus_frame=-1`, so the current playback subtitle
+    did not stay visible in the subtitle widget.
+  - Single-edge move preview logs showed stable preview boundary ranges while
+    `segment_move_cursor_frame` and `display_snap_frame` jumped across adjacent
+    candidate boundaries, matching the visible red guide line jump.
+  - Follow-up audit found the underlying coordinate mismatch: `beginBoundaryDrag`
+    created its drag context with `videoState.totalFrames=5374`, while
+    `updateBoundaryDrag` rendered preview/guide state with the subtitle timeline
+    `total_frames=35947`. That invalidated the begin context for long subtitle
+    timelines and made rightward boundary guides more likely to jump.
+- Fix under validation:
+  - Preserve the active editing target focus frame during playback start instead
+    of clearing timeline navigation focus while a timeline/editor subtitle target
+    is still active.
+  - During edit-mode playback, keep the existing text input target but make the
+    subtitle widget visible target follow the current playback selection at the
+    bottom of the panel.
+  - For boundary whole-move preview chrome, pass the real boundary preview range
+    through the view and resolve the displayed guide from the moved segment
+    preview boundary instead of the jumping insertion cursor.
+  - `SubtitleFrameTrackGestureManager.beginBoundaryDrag` now receives the same
+    track `totalFrames` used by update/finish, so route-order, drag context, and
+    preview rendering stay in one frame coordinate space.
+- Verification passed:
+  - 2026-06-25 17:36-17:38 KST rerun:
+    - `git diff --check`
+    - `python3 ios/Scripts/test_compare_phase8_metrics.py` (`12` tests)
+    - `TaptionTests/SubtitleFrameTrackGestureManagerTests`,
+      `TaptionTests/SubtitleTrackSnapGuideFramePolicyTests`, and
+      `TaptionTests/SubtitleEditorScrollFollowPolicyTests` passed in
+      `/tmp/taption-logfix-focused-unit-current-11.xcresult`.
+    - 11-inch simulator default-path UI smoke passed in
+      `/tmp/taption-logfix-default-ui-current-11.xcresult`.
+    - Generic iOS build passed:
+      `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - Focused simulator unit test on `iPad Air 11-inch (M4)`:
+    `TaptionTests/SubtitleFrameTrackGestureManagerTests`, including
+    `beginBoundaryDragUsesTimelineTotalFramesForPreviewContext`
+  - Focused simulator unit tests on `iPad Air 11-inch (M4)`:
+    `TaptionTests/SubtitleTrackSnapGuideFramePolicyTests` and
+    `TaptionTests/SubtitleEditorScrollFollowPolicyTests`
+  - `git diff --check`
+  - Generic iOS build:
+    `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - 11-inch simulator default-path UI smoke:
+    `TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetalFallbackChrome`
+    and
+    `TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible`
+    passed in `/tmp/taption-logfix-default-ui-smoke-11.xcresult`.
+- Caveat:
+  - One combined focused test invocation hit an Xcode runner bootstrap crash
+    (`Early unexpected exit`, signal `abrt`, exit `65`) before establishing the
+    test connection. The same targets passed when split into
+    `SubtitleFrameTrackGestureManagerTests` and
+    `SubtitleEditorScrollFollowPolicyTests` +
+    `SubtitleTrackSnapGuideFramePolicyTests`.
+  - A candidate-path UI smoke that enabled UIKit input overlay and Metal boundary
+    handle chrome failed because repeated boundary/segment-move overlay terminal
+    samples were `0/20`. That is not the default fallback path under validation
+    here; it remains a negative/candidate comparison path.
+  - This is a source/build verification against the uploaded log. Fresh physical
+    iPad install/run and a new iCloud log are still needed to prove the behavior
+    on-device.
+
+## 2026-06-25 Build 70 Current Dirty-Tree Metric Gate Refresh
+
+- Scope:
+  - Current dirty tree after the iCloud behavior-log fixes and Phase8 comparator
+    counter-tolerance refinement.
+  - No new runtime P2/P4 optimization candidate was added in this batch.
+- Comparator refinement:
+  - `ios/Scripts/compare_phase8_metrics.py` now allows small metric-window
+    jitter for optional diagnostic counters: `+1` diagnostic sample/cadence
+    ticks, `+10` global Metal frame/commit/static maxima, and `+1` subtitle
+    surface static rebuild max.
+  - Tolerated counter increases now emit `WARN tolerated_regression ...` lines
+    and are included in JSON `warnings`, so a comparator pass with margin-used
+    counters is not mistaken for a clean no-counter-regression pass.
+  - The tolerance is intentionally below known rejected deltas. The old rejected
+    P3 diagnostics count candidate
+    `2026-06-25T065146Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    still fails against the diagnostics-enabled 11-inch baseline.
+- Verification passed:
+  - `git diff --check`
+  - `python3 ios/Scripts/test_compare_phase8_metrics.py`: `12` tests passed.
+  - `xcodebuild build-for-testing -project taption.xcodeproj -scheme Taption
+    -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet`
+  - 11-inch `testTimelinePlaybackSixtySecondMetricsMetal` produced
+    `ios/Reports/Phase8Metrics/2026-06-25T070904Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    with `sample_count=30`, `cpu_p95=59.9`, `rss_p95=493486080`,
+    `frame_drop_count=0`, `timeline_metal_frame_trace_count=1818`,
+    `metal_command_buffer_commit_count_max=1756`,
+    `metal_static_geometry_rebuild_count_max=1755`, and comparator pass against
+    `2026-06-25T061141Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`.
+- Verification failed / hold:
+  - 13-inch rerun #1
+    `ios/Reports/Phase8Metrics/2026-06-25T071226Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    failed against `2026-06-25T061359Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    on CPU (`59.3` -> `72.4`) despite counter jitter staying within tolerance.
+  - 13-inch rerun #2
+    `ios/Reports/Phase8Metrics/2026-06-25T071429Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    also failed on CPU/RSS and Metal counter maxima (`cpu_p95=70.3`,
+    `rss_p95=523370496`, `timeline_metal_frame_trace_count=1833`,
+    `metal_command_buffer_commit_count_max=1771`).
+- 13-inch isolation check:
+  - A temporary detached clean-`HEAD` worktree at `3f742af2` was tested without
+    the current dirty runtime fixes. Its stock build-70 UI test generated
+    `ios/Reports/Phase8Metrics/2026-06-25T072029Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    with `cpu_p95=64.5`, `rss_p95=517570560`, and `frame_drop_count=0`, still
+    failing the older non-counter 13-inch baseline.
+  - The same clean runtime with only the current `TaptionUITests.swift` metric
+    counter patch applied generated
+    `ios/Reports/Phase8Metrics/2026-06-25T072306Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    with `cpu_p95=80.5`, `rss_p95=439271424`, `frame_drop_count=0`,
+    `timeline_metal_frame_trace_count=1792`,
+    `metal_command_buffer_commit_count_max=1731`, and
+    `metal_static_geometry_rebuild_count_max=1731`.
+  - Interpretation: the current 13-inch CPU p95 failure is not isolated to the
+    dirty runtime UI/focus/guide fixes. Metal counters were flat or improved in
+    the clean-runtime harness run, while CPU p95 varied sharply, so this is a
+    simulator/session-noise or environment gate issue until real-device or fresh
+    cooled-simulator evidence says otherwise.
+- Decision:
+  - Do not add a new P2/P4 runtime candidate on top of this dirty tree. The next
+    performance step should prefer fresh real-iPad metric proof. If simulator
+    must be used, rerun a cooled clean-runtime/current-harness 13-inch baseline
+    before judging new runtime candidates.
+  - Later same-turn simulator reruns after the `beginBoundaryDrag` total-frame
+    fix still failed only the CPU p95 comparator while preserving RSS, frame
+    drops, and render-counter gates:
+    `ios/Reports/Phase8Metrics/2026-06-25T074544Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    failed `cpu_p95` `65.5` -> `79.1`, and
+    `ios/Reports/Phase8Metrics/2026-06-25T074324Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    failed `cpu_p95` `59.3` -> `69.9`. Both runs had
+    `frame_drop_count=0`, lower `rss_p95` than baseline, and Metal counter
+    deltas within tolerance. Treat this as an unstable simulator CPU gate, not
+    proof that the log-driven UI fix regressed render cadence.
+  - A later shutdown-all simulator rerun repeated the same pattern:
+    `ios/Reports/Phase8Metrics/2026-06-25T075157Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    failed only `cpu_p95` `65.5` -> `78.9`, while RSS improved and Metal
+    frame/commit/static counters were lower than baseline. The 13-inch rerun
+    `ios/Reports/Phase8Metrics/2026-06-25T075002Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    failed only `cpu_p95` `59.3` -> `68.7`, while RSS improved, frame drops
+    stayed `0`, and Metal counters were lower than baseline. New runtime
+    candidates remain on hold until a fresh real-iPad metric or a fresh-session
+    simulator baseline is available.
+- Latest focused source/build verification on the same dirty tree:
+  - `TimelineRenderPacketTests`, `SubtitleFrameTrackBlockCacheTests`, and
+    `TimelineRenderPerformanceTuningTests` passed together on
+    `iPad Air 11-inch (M4)`: `/tmp/taption-p1p4-core-current-rerun-11.xcresult`.
+  - `SubtitleFrameTrackGestureManagerTests`,
+    `SubtitleEditorScrollFollowPolicyTests`, and
+    `SubtitleTrackSnapGuideFramePolicyTests` passed together on
+    `iPad Air 11-inch (M4)`: `/tmp/taption-logfix-focused-unit-11.xcresult`
+    (`66/66` passed).
+  - Default-path UI smoke rerun passed on `iPad Air 11-inch (M4)`:
+    `/tmp/taption-logfix-default-ui-smoke-11.xcresult` (`2/2` passed).
+  - `python3 ios/Scripts/test_compare_phase8_metrics.py` passed (`12` tests).
+  - `git diff --check` passed.
+  - Generic iOS build passed:
+    `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+
+## 2026-06-25 Build 71 iCloud Focus And Move-Guide TestFlight Closeout
+
+- Change:
+  - App version remains `01.00.17`; Xcode `CURRENT_PROJECT_VERSION`,
+    `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `71`.
+  - The build packages the edit-mode playback subtitle-widget focus preservation
+    and `singleEdgeMove` frame-space fix found from the build 70 iCloud log.
+  - Phase8 metric comparator warning semantics and optional render-counter
+    fields remain in the release tree.
+- Verification passed:
+  - `git diff --check`
+  - `cd ios && Scripts/validate_version.sh`: `Version OK: 01.00.17`
+  - `python3 ios/Scripts/test_compare_phase8_metrics.py` (`12` tests)
+  - Focused simulator tests on `iPad Air 11-inch (M4)`:
+    `/tmp/taption-release-01.00.17-71-focused.xcresult`
+    - `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint`
+    - `TimelineRenderPacketTests`
+    - `SubtitleFrameTrackBlockCacheTests`
+    - `TimelineRenderPerformanceTuningTests`
+    - `SubtitleFrameTrackGestureManagerTests`
+    - `SubtitleEditorScrollFollowPolicyTests`
+    - `SubtitleTrackSnapGuideFramePolicyTests`
+  - Focused default-path UI smoke on `iPad Air 11-inch (M4)`:
+    `/tmp/taption-release-01.00.17-71-ui.xcresult`
+    - `TaptionUITests/TaptionUITests/testTimelineRenderBackendDiagnosticDefaultsToMetalFallbackChrome`
+    - `TaptionUITests/TaptionUITests/testZoomedTimelinePlaybackKeepsPlayheadCenteredAndTailVisible`
+  - Generic iOS build:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - TestFlight archive / export / upload:
+    - archive: `ios/Reports/Archives/Taption-01.00.17-71.xcarchive`
+    - export: `ios/Reports/TestFlightExport/01.00.17-71/Taption.ipa`
+    - upload log: `ios/Reports/Logs/testflight-upload-01.00.17-71.log`
+    - App Store Connect result: build `71`, `VALID` / `INTERNAL_ONLY`,
+      delivery UUID `9690dd88-f21c-4157-ad58-2fe100631658`
+- Caveat:
+  - Connected iPad/iPhone were visible but unavailable, so this closeout does
+    not include fresh physical install, screenshot, or new iCloud behavior proof.
+    Owner will install build 71 from TestFlight and upload iCloud logs.
 
 ## 2026-06-25 Build 70 Hybrid Subtitle Timeline Renderer TestFlight Closeout
 
@@ -49,6 +308,277 @@
   - Connected iPad/iPhone were visible but unavailable, so this closeout does
     not include fresh physical install, screenshot, or iCloud behavior proof.
     Owner will install build 70 from TestFlight and upload iCloud logs.
+
+## 2026-06-25 Build 70 P0 Simulator Baseline Refresh
+
+- Scope:
+  - Post-release P0 baseline for `01.00.17 (70)` after the hybrid subtitle
+    timeline renderer ownership change.
+  - Default path is Metal backend with UIKit input overlay disabled, Metal
+    boundary chrome disabled, subtitle 2D renderer enabled, and default Metal
+    subtitle segment primitives disabled.
+  - Connected physical iPad and iPhone were visible but `unavailable`, so this
+    is simulator fallback evidence only.
+- Verification passed:
+  - `git status --short --branch`: `## main...origin/main`
+  - `ios/Scripts/jammini_watchdog.sh --status`: canonical conversation matched
+    the active conversation.
+  - `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
+    `iPad Air 11-inch (M4)`:
+    `ios/Reports/Phase8Metrics/2026-06-25T050401Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=58.7`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=498368512`, `max_elapsed_ms=58626`.
+  - `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
+    `iPad Air 13-inch (M4)`:
+    `ios/Reports/Phase8Metrics/2026-06-25T050600Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=58.7`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=500727808`, `max_elapsed_ms=58629`.
+- Next execution target:
+  - Continue with P1/P4 packet/cache/allocation work from this build 70
+    baseline. Do not treat this simulator fallback baseline as physical iPad
+    behavior proof.
+
+## 2026-06-25 Build 70 Phase8 Metric Comparator Gate Added
+
+- Change:
+  - Added `ios/Scripts/compare_phase8_metrics.py` and focused unit coverage in
+    `ios/Scripts/test_compare_phase8_metrics.py`.
+  - The helper compares Phase8 playback JSON files and fails when candidate
+    `cpu_p95`, `rss_p95`, `frame_drop_count`, `frame_drop_p95_ms`, or
+    `sample_count` regresses from the selected baseline.
+  - Extended `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal`
+    summary JSON with P2/P4 counters for render-packet samples, packet
+    invalidation traces, cadence traces, Metal frame traces, drawable-skip
+    traces, command-buffer commit max, drawable-skip max, static-geometry
+    rebuild max, buffer-realloc max, and subtitle-surface-only Metal counters.
+  - The comparator now fails optional P2/P4 counter regressions when both
+    baseline and candidate JSON files contain the new fields. Drawable-skip
+    counters are checked in the opposite direction: a candidate must not reduce
+    skip count from the selected baseline.
+- Verification passed:
+  - `python3 ios/Scripts/test_compare_phase8_metrics.py`: 11 tests passed.
+  - `cd ios && xcodebuild build-for-testing -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -quiet`
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
+    `iPad Air 11-inch (M4)`:
+    `ios/Reports/Phase8Metrics/2026-06-25T061141Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=65.5`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=514244608`,
+    `timeline_render_packet_sample_count=59`,
+    `timeline_packet_invalidation_trace_count=58`,
+    `timeline_render_cadence_trace_count=59`,
+    `timeline_metal_frame_trace_count=1813`,
+    `timeline_metal_drawable_skip_trace_count=0`,
+    `metal_command_buffer_commit_count_max=1751`,
+    `metal_static_geometry_rebuild_count_max=1751`, and
+    `metal_buffer_realloc_count_max=1`.
+  - `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
+    `iPad Air 13-inch (M4)`:
+    `ios/Reports/Phase8Metrics/2026-06-25T061359Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=59.3`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=507609088`,
+    `timeline_render_packet_sample_count=60`,
+    `timeline_packet_invalidation_trace_count=59`,
+    `timeline_render_cadence_trace_count=60`,
+    `timeline_metal_frame_trace_count=1819`,
+    `timeline_metal_drawable_skip_trace_count=0`,
+    `metal_command_buffer_commit_count_max=1756`,
+    `metal_static_geometry_rebuild_count_max=1756`, and
+    `metal_buffer_realloc_count_max=1`.
+  - Self-compare with `ios/Scripts/compare_phase8_metrics.py` passed for both
+    new 11-inch and 13-inch metric JSON files, including optional P2/P4
+    counters.
+  - Subtitle-surface split field proof on `iPad Air 11-inch (M4)`:
+    `ios/Reports/Phase8Metrics/2026-06-25T063114Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=75.3`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=500137984`,
+    `timeline_metal_frame_trace_count=1807`,
+    `metal_command_buffer_commit_count_max=1745`,
+    `metal_static_geometry_rebuild_count_max=1745`,
+    `subtitle_surface_timeline_metal_frame_trace_count=62`,
+    `subtitle_surface_command_buffer_commit_count_max=1731`,
+    `subtitle_surface_static_geometry_rebuild_count_max=4`, and
+    `subtitle_surface_buffer_realloc_count_max=1`.
+  - Running the helper against the build 70 P0 11-inch baseline and rejected
+    P1/P4 UUID comparator candidate correctly failed with `cpu_p95` `58.7` ->
+    `62.8` and `rss_p95` `498368512` -> `500465664`.
+- Caveat:
+  - This is a metric gate only. It does not improve runtime performance by
+    itself and does not replace 11-inch/13-inch playback metric runs.
+  - These refreshed metrics intentionally enable timeline diagnostics logging,
+    so CPU/RSS should be compared against future diagnostics-enabled candidate
+    runs, not against older non-counter baseline files.
+  - The `2026-06-25T063114Z` run proves the new subtitle-surface fields are
+    emitted, but its `cpu_p95=75.3` is not accepted as a performance
+    no-regression baseline. Treat it as field-proof only.
+  - The split shows the high global `static_geometry_rebuild_count_max` is not
+    coming from the visible subtitle surface in that run. Next P2/P4 work should
+    target command-buffer/draw cadence first, and avoid chasing subtitle-track
+    static geometry rebuild unless subtitle-surface counters regress.
+
+## 2026-06-25 Build 70 P2 Static-Only Drawable Skip Candidate Rejected
+
+- Rejected candidate:
+  - Tested a narrow `TimelineMetalSurfaceView` candidate that skipped drawable
+    acquisition and command-buffer commit for already-committed static-only
+    surfaces when the static geometry signature was unchanged and no Metal
+    playhead vertices were pending.
+  - Intended target was P2/P4 command-buffer/draw cadence without changing
+    visible playhead, subtitle chrome, timing, or gesture behavior.
+- Focused verification before rejection:
+  - `TaptionTests/TimelineRenderPacketTests`
+  - `git diff --check`
+  - Generic iOS build:
+    `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - Candidate `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
+    `iPad Air 11-inch (M4)` passed, metric file
+    `ios/Reports/Phase8Metrics/2026-06-25T064054Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=69.3`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=517013504`,
+    `timeline_metal_frame_trace_count=1801`,
+    `timeline_metal_drawable_skip_trace_count=0`,
+    `metal_command_buffer_commit_count_max=1739`,
+    `metal_drawable_skip_count_max=0`,
+    `metal_static_geometry_rebuild_count_max=1739`,
+    `subtitle_surface_command_buffer_commit_count_max=1728`, and
+    `subtitle_surface_static_geometry_rebuild_count_max=4`.
+  - `ios/Scripts/compare_phase8_metrics.py` against the diagnostics-enabled
+    11-inch baseline
+    `2026-06-25T061141Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    failed: `cpu_p95` `65.5` -> `69.3`, `rss_p95` `514244608` ->
+    `517013504`.
+- Outcome:
+  - Candidate app-code changes were reverted. The small command commit
+    reduction (`1751` -> `1739`) did not produce drawable skip events and did
+    not survive CPU/RSS no-regression.
+  - 13-inch metric was not run after the 11-inch no-regression gate failed.
+  - Do not retry this static-only skip shape without a different proof that the
+    target surface is truly unchanged and that skip events increase.
+
+## 2026-06-25 Build 70 P1/P4 UUID Signature Comparator Candidate Rejected
+
+- Rejected candidate:
+  - Tested a `TimelineRenderPacketSegmentPrimitiveCache` UUID set signature
+    comparator that used raw UUID byte comparison instead of repeatedly
+    materializing `uuidString` values in the comparator.
+  - The change preserved the existing cache-hit contract and did not alter
+    segment geometry, chrome, hit targets, drag semantics, or playback time
+    mapping.
+- Focused verification before rejection:
+  - `TaptionTests/TimelineRenderPacketTests` and
+    `TaptionTests/SubtitleFrameTrackBlockCacheTests` on
+    `iPad Air 11-inch (M4)`.
+  - `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
+    `iPad Air 11-inch (M4)` passed, metric file
+    `ios/Reports/Phase8Metrics/2026-06-25T054802Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=62.8`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=500465664`, `max_elapsed_ms=58596`.
+    Compared with the build 70 P0 11-inch baseline, CPU p95 regressed from
+    `58.7` to `62.8`.
+- Outcome:
+  - Candidate app-code changes were reverted. No UUID comparator code remains
+    in the worktree.
+  - 13-inch metric was not run after the 11-inch no-regression gate failed.
+
+## 2026-06-25 Build 70 P1/P4 Block Signature Candidate Rejected
+
+- Rejected candidate:
+  - Tested a `TimelineRenderPacketSegmentPrimitiveCache` shortcut that trusted
+    the existing block count/fingerprint signature on cache hits, avoiding the
+    repeated `BlockKey` array rebuild and deep block comparison during
+    playhead-only ticks.
+  - Jammini review
+    `.agents/sentinel/handoffs/review_visible_block_derived_cache_20260625.md`
+    flagged full `visibleBlocks` / hit-target layout caching as risky for
+    drag-preview freshness, diamond hit targets, and playback autoscroll sync.
+    Dex applied that review as a boundary and limited the experiment to the
+    render-packet primitive cache only.
+- Focused verification before rejection:
+  - `TaptionTests/TimelineRenderPacketTests` and
+    `TaptionTests/SubtitleFrameTrackBlockCacheTests` passed on
+    `iPad Air 11-inch (M4)`: 48 passed, 0 failed,
+    `/tmp/taption-p1-block-signature-tests.xcresult`.
+  - `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
+    `iPad Air 11-inch (M4)` passed, metric file
+    `ios/Reports/Phase8Metrics/2026-06-25T051453Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=62.9`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=514162688`, `max_elapsed_ms=58566`.
+    Compared with the build 70 P0 11-inch baseline, CPU p95 regressed from
+    `58.7` to `62.9`.
+  - `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
+    `iPad Air 13-inch (M4)` passed, metric file
+    `ios/Reports/Phase8Metrics/2026-06-25T051658Z-iPad Air 13-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=67.1`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=501317632`, `max_elapsed_ms=58493`.
+    Compared with the build 70 P0 13-inch baseline, CPU p95 regressed from
+    `58.7` to `67.1`.
+- Outcome:
+  - Candidate app-code changes were reverted. No block-signature shortcut code
+    remains in the worktree.
+
+## 2026-06-25 Build 70 P3 Timestamp Formatter Candidate Rejected
+
+- Rejected candidate:
+  - Tested a narrow P3 diagnostics-cost candidate that cached
+    `AutomationLogger.timestampString(from:)` ISO8601 formatters per thread
+    using `Thread.current.threadDictionary`, keeping event names and timestamp
+    string schema unchanged.
+  - Jammini review
+    `.agents/sentinel/handoffs/review_automation_logger_timestamp_formatter_20260625.md`
+    supported the per-thread cache shape but required UTC/fractional format
+    parity and thread-safety checks.
+- Focused verification before rejection:
+  - `TaptionTests/AutomationLoggerTests` and
+    `TaptionTests/TimelineRenderPerformanceTuningTests` passed on
+    `iPad Air 11-inch (M4)`: 35 passed, 0 failed,
+    `/tmp/taption-p3-timestamp-formatter-tests-rerun.xcresult`.
+  - `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
+    `iPad Air 11-inch (M4)` passed, metric file
+    `ios/Reports/Phase8Metrics/2026-06-25T052716Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=65.7`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=531234816`, `max_elapsed_ms=58631`.
+    Compared with the build 70 P0 11-inch baseline, CPU p95 regressed from
+    `58.7` to `65.7`.
+- Outcome:
+  - Candidate app-code and test changes were reverted. No timestamp formatter
+    cache code remains in the worktree.
+  - 13-inch metric was not run after the 11-inch no-regression gate failed.
+
+## 2026-06-25 Build 70 P3 Diagnostics Count Single-Pass Candidate Rejected
+
+- Rejected candidate:
+  - Tested a narrow `TimelineRenderDiagnosticsView` candidate that computed
+    repeated segment/target diagnostic counts in one pass instead of using
+    multiple `filter` passes over `packet.segments` and `boundaryInputTargets`.
+  - Event names, field names, and field meanings were preserved.
+- Focused verification before rejection:
+  - `TaptionTests/TimelineRenderPacketTests`
+  - `git diff --check`
+  - Generic iOS build:
+    `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - Candidate `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
+    `iPad Air 11-inch (M4)` passed, metric file
+    `ios/Reports/Phase8Metrics/2026-06-25T065146Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    reports `sample_count=30`, `cpu_p95=68.1`, `frame_drop_count=0`,
+    `frame_drop_p95_ms=0`, `rss_p95=498991104`,
+    `timeline_render_packet_sample_count=60`,
+    `timeline_packet_invalidation_trace_count=59`,
+    `timeline_render_cadence_trace_count=60`,
+    `timeline_metal_frame_trace_count=1829`,
+    `metal_command_buffer_commit_count_max=1766`,
+    `metal_static_geometry_rebuild_count_max=1766`, and
+    `subtitle_surface_static_geometry_rebuild_count_max=4`.
+  - `ios/Scripts/compare_phase8_metrics.py` against the diagnostics-enabled
+    11-inch baseline
+    `2026-06-25T061141Z-iPad Air 11-inch (M4)-metal-timeline_playback_60s.json`
+    failed: `cpu_p95` `65.5` -> `68.1`, with diagnostic trace and Metal commit
+    counters also increasing.
+- Outcome:
+  - Candidate app-code and test changes were reverted. No diagnostics count
+    single-pass helper remains in the worktree.
+  - 13-inch metric was not run after the 11-inch no-regression gate failed.
+  - Do not retry this shape without Instruments evidence that segment count
+    filtering is a measured bottleneck.
 
 ## 2026-06-25 Build 69 Rejected Candidate Documentation TestFlight Closeout
 

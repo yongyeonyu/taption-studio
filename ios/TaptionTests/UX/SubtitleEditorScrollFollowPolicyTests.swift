@@ -68,6 +68,50 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
+    @Test func playbackTimelineEditingVisibleTargetFollowsCurrentSelectionAtBottom() {
+        let editingID = UUID()
+        let selectedID = UUID()
+        let target = SubtitleEditorScrollFollowPolicy.visibleTarget(
+            editingTimelineSubtitleID: editingID,
+            editingSubtitleEditorID: nil,
+            selectedSubtitleID: selectedID,
+            prefersPlaybackTimelineSelection: true
+        )
+
+        #expect(target?.id == selectedID)
+        #expect(target?.reason == .playbackTimelineSelection)
+        #expect(
+            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                target: target,
+                source: .editorSelection
+            ) == .bottom
+        )
+    }
+
+    @Test func playbackStartPreservesEditingTargetBeforeClearingTimelineFocus() {
+        let timelineID = UUID()
+        let editorID = UUID()
+
+        #expect(
+            SubtitleEditorScrollFollowPolicy.editingTargetToPreserveDuringPlaybackStart(
+                editingTimelineSubtitleID: timelineID,
+                editingSubtitleEditorID: editorID
+            ) == timelineID
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.editingTargetToPreserveDuringPlaybackStart(
+                editingTimelineSubtitleID: nil,
+                editingSubtitleEditorID: editorID
+            ) == editorID
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.editingTargetToPreserveDuringPlaybackStart(
+                editingTimelineSubtitleID: nil,
+                editingSubtitleEditorID: nil
+            ) == nil
+        )
+    }
+
     @Test func globalCanvasNavigationOverridesManualScrollGuard() {
         #expect(
             SubtitleEditorScrollFollowPolicy.shouldFollowNavigationFrame(
