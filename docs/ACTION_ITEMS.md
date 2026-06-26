@@ -72,6 +72,7 @@
     - C33에서 real-device analyzer에 `--min-render-packet-samples`를 추가해 playback-only 로그가 timeline render packet producer evidence 없이 통과하지 못하게 했다.
     - C34에서 AV1 -> HEVC artifact proof가 `MediaCodecRouteOwner` route diagnostic contract까지 같은 테스트에서 확인하도록 강화됐다. 이는 non-device route contract proof이며 실기기 backend proof는 아니다.
     - C35에서 `ios/Scripts/run_nle_goal_protocol_preflight.sh`를 추가해 NLE 목표 문서 마커, sleep guard, Jammini canonical route, 핵심 proof script, generic iOS build를 한 번에 확인할 수 있게 했다.
+    - C36에서 `RUN_UI_DRIFT=1` timeline/playback rehearsal과 AV1 route rehearsal을 함께 통과시켰다. stale trackpad UI smoke는 기존 force playhead movement seam을 실제 touch owner에 연결하고 현재 접근성 ID/방향 계약에 맞춰 복구했다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증

@@ -138,7 +138,8 @@ struct TimelineTrackpadView: View {
                     onPlayheadMovementModeChanged: { isActive in
                         isPlayheadMovementModeActive = isActive
                         onPlayheadMovementModeChanged(isActive)
-                    }
+                    },
+                    forcesPlayheadMovementMode: forcePlayheadMovementMode
                 )
                 .allowsHitTesting(interactionState.allowsTrackpadGestures)
                 touchPointLayer

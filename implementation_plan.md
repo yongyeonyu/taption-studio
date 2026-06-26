@@ -415,6 +415,10 @@ proved/partial/unproved status, and the next gate.
      `ios/Scripts/run_nle_goal_protocol_preflight.sh` to verify goal/execution
      doc markers, sleep guard, Jammini canonical route, proof-script health, and
      generic iOS build from one command.
+   - C36 checkpoint: `RUN_UI_DRIFT=1` timeline/playback rehearsal and AV1 route
+     rehearsal passed together after restoring the stale trackpad drag UI smoke
+     to the current zoom-control identifier and forced playhead movement input
+     seam.
 
 ## Build 73 Evidence Status
 

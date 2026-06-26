@@ -439,6 +439,42 @@
   - real iPad 120Hz, CPU, blur/jitter, keyboard/focus, and AV1 backend proof
     remain open.
 
+## 2026-06-26 NLE C36 Full Non-Device Rehearsal
+
+- Source of truth:
+  - `docs/NLE_C36_FULL_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md`
+- Change:
+  - Restored stale trackpad drag UI smoke to current accessibility and input
+    owner contracts.
+  - Wired existing forced playhead movement mode into the UIKit trackpad touch
+    owner for automation/debug use.
+- Validation:
+  - focused trackpad drag UI smoke passed:
+    `ios/Reports/Logs/nle-c36-trackpad-drag-fix-11inch.log`.
+  - full timeline/UI rehearsal with `RUN_UI_DRIFT=1` passed:
+    `ios/Reports/Logs/nle-c36-full-ui-timeline-11inch-owner-suite.log`,
+    `ios/Reports/Logs/nle-c36-full-ui-timeline-13inch-owner-suite.log`,
+    `ios/Reports/Logs/nle-c36-full-ui-timeline-11inch-ui-drift.log`,
+    `ios/Reports/Logs/nle-c36-full-ui-timeline-13inch-ui-drift.log`,
+    `ios/Reports/Logs/nle-c36-full-ui-timeline-device-analyzer-fixture.log`,
+    `ios/Reports/Logs/nle-c36-full-ui-timeline-generic-ios-build.log`.
+  - AV1 route rehearsal passed:
+    `ios/Reports/Logs/nle-c36-av1-route-rehearsal-xctest.log`,
+    `ios/Reports/Logs/nle-c36-av1-route-rehearsal-source-ffprobe.log`,
+    `ios/Reports/Logs/nle-c36-av1-route-rehearsal-output-ffprobe.log`.
+  - AV1 current-path audit tests passed:
+    `ios/Reports/Logs/nle-c36-av1-current-path-tests.log`.
+  - software-codec release-gate tests passed:
+    `ios/Reports/Logs/nle-c36-software-codec-release-gate-tests.log`.
+  - post-doc goal preflight passed:
+    `ios/Reports/Logs/nle-c36-post-doc-preflight-generic-ios-build.log`.
+  - `git diff --check` and shell syntax checks passed.
+- Proof boundary:
+  - integrated simulator/non-device rehearsal only.
+  - real iPad 120Hz smoothness, CPU p95, blur/jitter, keyboard/focus behavior,
+    AV1 backend/thermal behavior, and software-codec release readiness remain
+    open.
+
 ## 2026-06-26 NLE C34 Route Diagnostic Artifact Proof
 
 - Source of truth:

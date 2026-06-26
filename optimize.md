@@ -327,6 +327,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C35 applied rule: protocol docs are not proof unless an executable preflight
     can verify their required markers, continuity guard, routing guard,
     proof-script health, and generic build together.
+  - C36 applied rule: optional UI drift smoke must be exercised before
+    non-device rehearsal wording claims UI/UX guard coverage. Stale UI tests
+    should be repaired to current accessibility/input-owner contracts rather
+    than removed from the proof set.
 
 ## Deferred Or Rejected
 

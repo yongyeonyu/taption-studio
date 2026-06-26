@@ -285,6 +285,11 @@ If owner instructions change, the latest owner instruction wins.
   repeatable goal-protocol preflight. It verifies active protocol markers,
   sleep guard, Jammini canonical routing, core proof scripts, and generic iOS
   build before broader NLE checkpoint work begins.
+- C36 checkpoint: the full non-device rehearsal passed with
+  `RUN_UI_DRIFT=1` timeline/playback rehearsal plus AV1 route rehearsal. The
+  stale trackpad UI smoke was repaired by wiring the existing forced playhead
+  movement seam into the UIKit touch owner and by using the current zoom control
+  identifier/direction contract.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -355,6 +360,9 @@ If owner instructions change, the latest owner instruction wins.
 - C35 checkpoint: NLE target execution now has a top-level preflight runner for
   protocol docs, sleep guard, Jammini route, proof-script health, and generic
   iOS build.
+- C36 checkpoint: full non-device rehearsal now proves the simulator
+  timeline/UI drift guard and AV1 route rehearsal can pass together. Device
+  behavior proof remains blocked until a current connected-iPad log exists.
 
 ### C8. Integrated Simulation And Device Proof
 

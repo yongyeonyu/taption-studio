@@ -101,6 +101,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPlayheadDragChanged: (CGPoint) -> Void
     let onPlayheadDragEnded: (CGPoint) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void
+    let forcesPlayheadMovementMode: Bool
 
     func makeUIView(context: Context) -> TimelineTrackpadUIView {
         let view = TimelineTrackpadUIView()
@@ -137,6 +138,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.onPlayheadDragChanged = onPlayheadDragChanged
         view.onPlayheadDragEnded = onPlayheadDragEnded
         view.onPlayheadMovementModeChanged = onPlayheadMovementModeChanged
+        view.forcesPlayheadMovementMode = forcesPlayheadMovementMode
     }
 
     private func updateAccessibility(on view: TimelineTrackpadUIView) {
@@ -186,6 +188,7 @@ final class TimelineTrackpadUIView: UIView {
     var onPlayheadDragChanged: (CGPoint) -> Void = { _ in }
     var onPlayheadDragEnded: (CGPoint) -> Void = { _ in }
     var onPlayheadMovementModeChanged: (Bool) -> Void = { _ in }
+    var forcesPlayheadMovementMode = false
 
     private var activeTouches: [UITouch: CGPoint] = [:]
     private var startTouchPoints: [UITouch: CGPoint] = [:]
@@ -413,6 +416,13 @@ final class TimelineTrackpadUIView: UIView {
         case .singleFingerPending:
             guard let startPoint = currentSingleTouchStartPoint(),
                   let point = currentSingleTouchPoint() else {
+                return
+            }
+            if forcesPlayheadMovementMode {
+                beginPlayheadDragFromSingleFingerPending(at: startPoint, emitCurrentLocation: false)
+                lastPlayheadDragLocation = point
+                didEmitPlayheadDragChange = true
+                onPlayheadDragChanged(point)
                 return
             }
             let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
