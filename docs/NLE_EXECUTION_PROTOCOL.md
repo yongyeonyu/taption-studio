@@ -309,6 +309,9 @@ If owner instructions change, the latest owner instruction wins.
 - C42 checkpoint: software-codec release approval is now sourced from
   `docs/evidence/software_codec_release_gate.json`, not prose/string markers in
   docs. The current expected state is still `open`.
+- C43 checkpoint: `ios/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh`
+  runs the full non-device protocol path and writes a top-level manifest that
+  links preflight, timeline rehearsal, and AV1 rehearsal proof.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -396,6 +399,8 @@ If owner instructions change, the latest owner instruction wins.
 - C42 checkpoint: future software-codec release approvals must update the
   structured evidence file with `release_ready_intent=true` and resolvable
   evidence refs. Mentioning approval-like marker strings in prose is not proof.
+- C43 checkpoint: when claiming broad non-device NLE rehearsal, cite the
+  top-level runner manifest rather than separate log names alone.
 
 ### C8. Integrated Simulation And Device Proof
 

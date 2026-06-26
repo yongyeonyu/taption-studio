@@ -79,6 +79,7 @@
     - C40에서 timeline/playback rehearsal runner가 `suite_kind=focused_owner_suite`, `is_full_regression=false`, selector 목록을 담은 suite manifest를 남기게 했다.
     - C41에서 `docs/test_result.md` Current Verification Snapshot이 최신 `docs/NLE_C*.md` checkpoint를 가리키는지 확인하는 audit을 추가했다.
     - C42에서 software-codec release gate를 문서 문자열 marker가 아니라 `docs/evidence/software_codec_release_gate.json` 구조화 증거 파일로 판단하게 했다. 현재 gate는 `open`이 정상이다.
+    - C43에서 `ios/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh`를 추가해 preflight, timeline/playback rehearsal, AV1 rehearsal을 한 번에 실행하고 top-level manifest를 남기게 했다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증

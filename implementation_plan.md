@@ -437,6 +437,9 @@ proved/partial/unproved status, and the next gate.
    - C42 checkpoint: software-codec release readiness is now guarded by the
      structured `docs/evidence/software_codec_release_gate.json` schema instead
      of brittle approval strings in documentation prose.
+   - C43 checkpoint: `ios/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh`
+     is the one-shot non-device runner for preflight, timeline/playback
+     rehearsal, AV1 rehearsal, and top-level manifest proof.
 
 ## Build 73 Evidence Status
 

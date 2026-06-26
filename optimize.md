@@ -346,6 +346,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C42 applied rule: software-codec release readiness must come from
     structured evidence with resolvable refs, not approval-like strings in
     docs.
+  - C43 applied rule: broad non-device NLE rehearsal claims must cite the
+    top-level runner manifest, not scattered logs alone.
 
 ## Deferred Or Rejected
 

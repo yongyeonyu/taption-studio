@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C42 software-codec release evidence schema checkpoint on the
+- scope: NLE C43 full non-device goal rehearsal runner checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -559,6 +559,27 @@
 - Proof boundary:
   - selected non-device owner-suite scope proof only.
   - not a full app regression pass.
+
+## 2026-06-26 NLE C43 Full Non-Device Goal Rehearsal Runner
+
+- Source of truth:
+  - `docs/NLE_C43_FULL_NON_DEVICE_GOAL_REHEARSAL_RUNNER_CHECKPOINT_20260626.md`
+- Change:
+  - Added `ios/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh`.
+  - The runner executes goal preflight, timeline/playback rehearsal, AV1
+    rehearsal, and writes a top-level manifest.
+- Validation:
+  - Bash syntax passed.
+  - full non-device runner passed:
+    `ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json`.
+  - timeline suite manifest produced with `run_ui_drift=true`:
+    `ios/Reports/Logs/nle-c43-full-non-device-goal-timeline-suite-manifest.json`.
+  - AV1 rehearsal manifest produced:
+    `ios/Reports/Logs/nle-c43-full-non-device-goal-av1-manifest.json`.
+- Proof boundary:
+  - non-device runner/proof packaging only.
+  - does not prove connected-iPad 120Hz, real-device CPU/thermal, blur/jitter,
+    keyboard/focus stability, or software-codec release readiness.
 
 ## 2026-06-26 NLE C42 Software Codec Release Evidence Schema
 
