@@ -277,7 +277,7 @@ extension ContentViewModelTests {
         #expect(model.subtitles == [previous, current, next])
     }
 
-    @Test func liveSubtitleSelectionMoveReflowsAndCommitsSingleUndoStep() {
+    @Test func liveSubtitleSelectionMoveKeepsDocumentStableUntilReleaseAndCommitsSingleUndoStep() {
         let model = ContentViewModel(previewMode: false)
         let previous = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Previous")
         let current = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Current")
@@ -302,12 +302,8 @@ extension ContentViewModelTests {
         )
 
         model.beginSubtitleSelectionMove(selection)
-        model.updateSubtitleSelectionMove(selection, targetStartFrame: 40)
 
-        let previewCurrent = model.subtitles.first { $0.id == current.id }
-        let previewNext = model.subtitles.first { $0.id == next.id }
-        #expect(FrameClockSync.segmentFrameRange(for: previewCurrent!, fps: 30).lowerBound == 40)
-        #expect(FrameClockSync.segmentFrameRange(for: previewNext!, fps: 30).lowerBound == 100)
+        #expect(model.subtitles == [previous, current, next])
         #expect(model.selectedSubtitleID == current.id)
         #expect(model.canUndoSubtitleEdit == false)
 

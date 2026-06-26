@@ -236,6 +236,8 @@ proved/partial/unproved status, and the next gate.
      only on release.
    - C5b checkpoint: the unused selection-move live update callback was removed
      from timeline UI routing so it cannot reconnect to document mutation.
+   - C5c checkpoint: the legacy ViewModel selection-move update helper was
+     removed; selection move document mutation now happens on finish only.
 7. **Text Focus Split**
    - Playback boundary crossing must not remount the live editor text view.
    - Visual active subtitle can follow playback; actual editing target moves

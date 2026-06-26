@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C5b selection move route checkpoint on the v01.00.15 UI/UX
+- scope: NLE C5c selection move ViewModel checkpoint on the v01.00.15 UI/UX
   preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,28 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C5c Selection Move ViewModel Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C5C_SELECTION_MOVE_VIEWMODEL_CHECKPOINT_20260626.md`
+- Change:
+  - removed the legacy `ContentViewModel.updateSubtitleSelectionMove` helper.
+  - selection move begin now keeps document rows stable; finish remains the
+    commit point.
+- Validation:
+  - static reference check passed: no remaining
+    `updateSubtitleSelectionMove(` matches under `ios/Taption` or
+    `ios/TaptionTests`.
+  - `git diff --check` passed.
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c5c-generic-ios-build.log`
+- Limits:
+  - full `ContentViewModelTests` run is not accepted as proof because unrelated
+    playback/recent-project tests still fail in
+    `ios/Reports/Logs/nle-c5c-selection-viewmodel-transaction.log`.
+  - exact single-test selection executed 0 Swift Testing tests and is not proof.
+  - boundary/single-segment direct update helpers remain for later C5 slices.
 
 ## 2026-06-26 NLE C5b Selection Move Route Checkpoint
 

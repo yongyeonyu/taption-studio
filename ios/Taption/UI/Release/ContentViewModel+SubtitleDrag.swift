@@ -176,30 +176,6 @@ extension ContentViewModel {
         )
     }
 
-    func updateSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int) {
-        let source = subtitleSelectionMoveSource(selection)
-        let rows = movedSubtitleSelectionRows(
-            from: source,
-            selection: selection,
-            targetStartFrame: targetStartFrame
-        )
-        guard rows != subtitles else { return }
-        subtitles = rows
-        selectedSubtitleID = selection.anchorSegmentID
-        logAutomation(
-            "subtitle_selection_move_model_preview_applied",
-            fields: [
-                "anchor_segment_id": .string(selection.anchorSegmentID.uuidString),
-                "selected_segment_ids": .string(AutomationLogger.idList(selection.selectedSegmentIDs)),
-                "selection_count": .int(selection.selectionCount),
-                "moving_segment_count": .int(selection.selectionCount),
-                "target_start_frame": .int(targetStartFrame),
-                "row_count": .int(rows.count),
-                "status": .string("ok")
-            ]
-        )
-    }
-
     func finishSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int) {
         let before = subtitleSelectionMoveSource(selection)
         let rows = movedSubtitleSelectionRows(
