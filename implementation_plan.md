@@ -249,6 +249,8 @@ proved/partial/unproved status, and the next gate.
    - C4k checkpoint: playback render clock keeps the device-max display-link
      cadence but coalesces interpolated-time publishes when the viewport cannot
      move by a physical-pixel threshold.
+   - C4l checkpoint: waveform speech overlay snap/sort/merge is cached by
+     speech-range/FPS signature and no longer runs inside every Canvas draw.
 6. **Interaction Transaction Split**
    - Boundary resize, overwrite, diamond drag, and whole-segment move update a
      preview model during touch.

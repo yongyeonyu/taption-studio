@@ -187,6 +187,9 @@ If owner instructions change, the latest owner instruction wins.
 - The playback render clock may skip publishing interpolated ticks that cannot
   move the viewport/playhead by a physical-pixel threshold, but it must not
   lower the device-max display-link cadence to hide performance issues.
+- Waveform speech overlay snap/sort/merge is stable render data; cache it by
+  speech-range/FPS signature and only slice it by visible window in the draw
+  path.
 - Pixel-aligned hard 2D primitives own segment borders and playhead tail.
 - Simulation proof:
   - render surface geometry tests

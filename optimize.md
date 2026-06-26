@@ -145,6 +145,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C4k applied rule: the playback render clock may coalesce publishes that
     cannot produce a physical-pixel movement, but it must keep the device-max
     display-link cadence available for visible 120Hz motion.
+  - C4l applied rule: speech overlay snap/sort/merge is stable render data and
+    should be cached by speech-range/FPS signature, not repeated in every
+    waveform Canvas draw.
 - Timeline drawing should use one retained drawing surface.
   - The hot path should treat subtitle blocks as primitive rect data, not as
     many independent SwiftUI views.
