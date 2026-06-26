@@ -307,6 +307,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     still not real-device thermal/performance/cancellation proof. Always verify
     the artifact path and ffprobe facts because simulator `launchctl setenv`
     values can survive from older codec checkpoints.
+  - C30 applied rule: codec rehearsal should be a command, not a paste recipe.
+    Use `ios/Scripts/run_av1_hevc_rehearsal.sh` for non-device long-AV1 proof so
+    fixture selection, simulator env, XCTest execution, and ffprobe validation
+    stay coupled.
 
 ## Deferred Or Rejected
 

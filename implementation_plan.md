@@ -326,6 +326,9 @@ proved/partial/unproved status, and the next gate.
      Taption AV1 -> HEVC simulator artifact path and produces a 30-second
      HEVC/hvc1 artifact. This closes only the non-device long-media rehearsal
      gap; real-device thermal/performance/cancellation/retry proof remains open.
+   - C30 checkpoint: `ios/Scripts/run_av1_hevc_rehearsal.sh` now owns the
+     repeatable non-device AV1 rehearsal command, including fresh simulator env
+     setup, XCTest execution, and source/output ffprobe validation.
    - C11 checkpoint: SwiftVLC/libVLC release readiness is now guarded by
      `ios/Scripts/audit_software_codec_release_gate.py`. The gate is
      intentionally open until app Help notice, archive-size approval, App Store
@@ -381,6 +384,9 @@ proved/partial/unproved status, and the next gate.
    - C29 checkpoint: focused AV1 artifact proof should use the XCTest wrapper
      and must verify the copied artifact path plus ffprobe facts, because stale
      simulator `launchctl setenv` values can redirect a test to an older fixture.
+   - C30 checkpoint: future non-device AV1 rehearsal proof should use
+     `ios/Scripts/run_av1_hevc_rehearsal.sh` instead of hand-written command
+     chains.
 
 ## Build 73 Evidence Status
 

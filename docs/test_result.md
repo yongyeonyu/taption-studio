@@ -294,6 +294,31 @@
   - stale simulator `launchctl setenv` values can redirect artifact tests; the
     artifact path and ffprobe facts are mandatory proof.
 
+## 2026-06-26 NLE C30 AV1 Rehearsal Runner
+
+- Source of truth:
+  - `docs/NLE_C30_AV1_REHEARSAL_RUNNER_CHECKPOINT_20260626.md`
+- Change:
+  - added `ios/Scripts/run_av1_hevc_rehearsal.sh` to turn the C29 long-AV1
+    rehearsal into a repeatable proof command.
+  - the runner sets fresh simulator fixture/output environment values, runs the
+    XCTest artifact proof, and verifies source/output `ffprobe` facts.
+- Validation:
+  - script syntax passed:
+    `bash -n ios/Scripts/run_av1_hevc_rehearsal.sh`.
+  - runner passed:
+    `cd ios && Scripts/run_av1_hevc_rehearsal.sh`.
+  - xcode log:
+    `ios/Reports/Logs/nle-c30-av1-rehearsal-xctest.log`.
+  - source ffprobe log:
+    `ios/Reports/Logs/nle-c30-av1-rehearsal-source-ffprobe.log`.
+  - output ffprobe log:
+    `ios/Reports/Logs/nle-c30-av1-rehearsal-output-ffprobe.log`.
+- Proof boundary:
+  - simulator non-device proof only.
+  - connected-iPad thermal/performance/frame-drop/cancellation/retry and
+    software-codec release gates remain open.
+
 ## 2026-06-26 NLE C9 Completion Audit Checkpoint
 
 - Source of truth:
