@@ -135,6 +135,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     points instead.
   - C4g applied rule: thin dynamic playhead-tail primitives should render as
     explicit pixel-aligned rect overlays, not asynchronous Canvas strokes.
+  - C4h applied rule: static subtitle segment fills should be synchronous
+    pixel-aligned fill primitives, not async Canvas paths with fractional edges.
 - Timeline drawing should use one retained drawing surface.
   - The hot path should treat subtitle blocks as primitive rect data, not as
     many independent SwiftUI views.

@@ -163,6 +163,30 @@ struct SegmentTimelineChromeStyleResolverTests {
         ))
     }
 
+    @Test func staticFillRectPolicyPixelAlignsFractionalEdges() {
+        let sourceRect = CGRect(x: 10.21, y: 20.37, width: 120.19, height: 42.23)
+
+        let scale3Rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+            sourceRect,
+            displayScale: 3
+        )
+        let scale22Rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+            sourceRect,
+            displayScale: 2.2
+        )
+
+        #expect(isPixelAligned(scale3Rect.minX, scale: 3))
+        #expect(isPixelAligned(scale3Rect.minY, scale: 3))
+        #expect(isPixelAligned(scale3Rect.maxX, scale: 3))
+        #expect(isPixelAligned(scale3Rect.maxY, scale: 3))
+        #expect(isPixelAligned(scale22Rect.minX, scale: 2.2))
+        #expect(isPixelAligned(scale22Rect.minY, scale: 2.2))
+        #expect(isPixelAligned(scale22Rect.maxX, scale: 2.2))
+        #expect(isPixelAligned(scale22Rect.maxY, scale: 2.2))
+        #expect(scale3Rect.width > 0)
+        #expect(scale22Rect.height > 0)
+    }
+
     private func rgba(_ color: Color) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
         let uiColor = UIColor(color)
         var red: CGFloat = 0
@@ -171,6 +195,10 @@ struct SegmentTimelineChromeStyleResolverTests {
         var alpha: CGFloat = 0
         uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         return (red, green, blue, alpha)
+    }
+
+    private func isPixelAligned(_ value: CGFloat, scale: CGFloat) -> Bool {
+        abs(value * scale - (value * scale).rounded()) < 0.000_001
     }
 
     private func makeCanvasLayer(

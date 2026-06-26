@@ -177,6 +177,8 @@ If owner instructions change, the latest owner instruction wins.
   playback-follow viewport state at playback/seek/interaction transitions.
 - Thin dynamic primitives, especially playhead tails and guide lines, should use
   explicit pixel-aligned rect/layer overlays instead of asynchronous Canvas.
+- Static subtitle segment fill must align its min/max rect edges to the display
+  pixel grid before drawing.
 - Pixel-aligned hard 2D primitives own segment borders and playhead tail.
 - Simulation proof:
   - render surface geometry tests

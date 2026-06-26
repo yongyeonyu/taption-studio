@@ -253,6 +253,7 @@ struct SubtitleSegmentTrackCanvasLayer: View {
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     let usesWhiteMode: Bool
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
 
     var staticRenderSignature: SegmentTimelineStaticRenderSignature {
         SegmentTimelineStaticRenderSignature.make(
@@ -266,7 +267,7 @@ struct SubtitleSegmentTrackCanvasLayer: View {
     }
 
     var body: some View {
-        Canvas(rendersAsynchronously: true) { context, size in
+        Canvas(rendersAsynchronously: false) { context, size in
             for block in orderedBlocks {
                 draw(block: block, in: size, context: &context)
             }
@@ -298,8 +299,12 @@ struct SubtitleSegmentTrackCanvasLayer: View {
         in size: CGSize,
         context: inout GraphicsContext
     ) {
-        guard block.rect.minX <= size.width, block.rect.maxX >= 0 else { return }
-        let path = Path(block.rect)
+        let fillRect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+            block.rect,
+            displayScale: displayScale
+        )
+        guard fillRect.minX <= size.width, fillRect.maxX >= 0 else { return }
+        let path = Path(fillRect)
         let style = visualStyle(for: block.segment)
         context.fill(path, with: .color(style.fill))
     }
@@ -321,6 +326,36 @@ struct SubtitleSegmentTrackCanvasLayer: View {
 
     struct BlockVisualStyle {
         let fill: Color
+    }
+}
+
+nonisolated enum SegmentTimelineStaticFillRectPolicy {
+    static func pixelAlignedRect(
+        _ rect: CGRect,
+        displayScale: CGFloat
+    ) -> CGRect {
+        guard rect.minX.isFinite,
+              rect.minY.isFinite,
+              rect.maxX.isFinite,
+              rect.maxY.isFinite else {
+            return .zero
+        }
+        let scale = max(displayScale, 1)
+        let minimumPixel = 1 / scale
+        let minX = pixelAligned(rect.minX, scale: scale)
+        let minY = pixelAligned(rect.minY, scale: scale)
+        let maxX = pixelAligned(rect.maxX, scale: scale)
+        let maxY = pixelAligned(rect.maxY, scale: scale)
+        return CGRect(
+            x: minX,
+            y: minY,
+            width: max(minimumPixel, maxX - minX),
+            height: max(minimumPixel, maxY - minY)
+        )
+    }
+
+    private static func pixelAligned(_ value: CGFloat, scale: CGFloat) -> CGFloat {
+        (value * scale).rounded() / scale
     }
 }
 

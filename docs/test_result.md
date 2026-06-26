@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C4g playhead tail rect overlay checkpoint on the
+- scope: NLE C4h static segment fill pixel-alignment checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,22 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C4h Static Segment Fill Pixel Alignment Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C4H_STATIC_SEGMENT_FILL_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md`
+- Change:
+  - static subtitle segment fill no longer uses asynchronous Canvas drawing.
+  - fill rect min/max edges are aligned to the display pixel grid before drawing.
+  - dynamic selected-fill overlay was intentionally left for a separate follow-up
+    if visual proof still shows selected-fill softness.
+- Validation:
+  - `git diff --check` passed.
+  - focused static fill/static surface/playhead tests passed:
+    `ios/Reports/Logs/nle-c4h-static-fill-pixel-alignment-tests.log`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c4h-generic-ios-build.log`
 
 ## 2026-06-26 NLE C4g Playhead Tail Rect Overlay Checkpoint
 
