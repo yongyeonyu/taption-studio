@@ -339,6 +339,8 @@ proved/partial/unproved status, and the next gate.
    - C33 checkpoint: `analyze_device_timeline_log.py` can now require render
      packet producer evidence with `--min-render-packet-samples`, preventing
      playback-only logs from passing timeline proof.
+   - C34 checkpoint: AV1 -> HEVC artifact proof now validates
+     `MediaCodecRouteOwner` software-route diagnostics in the same focused test.
    - C11 checkpoint: SwiftVLC/libVLC release readiness is now guarded by
      `ios/Scripts/audit_software_codec_release_gate.py`. The gate is
      intentionally open until app Help notice, archive-size approval, App Store
@@ -406,6 +408,9 @@ proved/partial/unproved status, and the next gate.
    - C33 checkpoint: future iPad log analysis should include
      `--min-render-packet-samples 1` when claiming timeline render surface
      health.
+   - C34 checkpoint: codec artifact proof should verify route diagnostic fields
+     with the output artifact, while real-device backend claims stay blocked
+     until connected-iPad logs exist.
 
 ## Build 73 Evidence Status
 

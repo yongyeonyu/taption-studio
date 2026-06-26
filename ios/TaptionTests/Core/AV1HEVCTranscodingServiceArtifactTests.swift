@@ -14,8 +14,16 @@ struct AV1HEVCTranscodingServiceArtifactTests {
             }
             return
         }
-        let outputCodec = try await AV1HEVCTranscodingServiceArtifactHarness.transcodeAndCopyArtifact()
-        #expect(["hvc1", "hev1"].contains(outputCodec))
+        let proof = try await AV1HEVCTranscodingServiceArtifactHarness.transcodeAndCopyArtifact()
+        #expect(["hvc1", "hev1"].contains(proof.outputCodecFourCC))
+        #expect(proof.outputPathExtension == "mp4")
+        let routeFields = AV1HEVCTranscodingServiceArtifactHarness.av1SoftwareRouteDiagnosticFields()
+        #expect(routeFields["source_codec"] == "av1")
+        #expect(routeFields["output_codec"] == "hevc")
+        #expect(routeFields["output_container"] == "mp4")
+        #expect(routeFields["decode_backend"] == "av1_software_decode")
+        #expect(routeFields["encode_backend"] == "software_hevc_encode")
+        #expect(routeFields["execution_kind"] == "software")
     }
 }
 
@@ -28,12 +36,25 @@ final class AV1HEVCTranscodingServiceArtifactXCTests: XCTestCase {
             }
             throw XCTSkip("Missing AV1 fixture")
         }
-        let outputCodec = try await AV1HEVCTranscodingServiceArtifactHarness.transcodeAndCopyArtifact()
-        XCTAssertTrue(["hvc1", "hev1"].contains(outputCodec))
+        let proof = try await AV1HEVCTranscodingServiceArtifactHarness.transcodeAndCopyArtifact()
+        XCTAssertTrue(["hvc1", "hev1"].contains(proof.outputCodecFourCC))
+        XCTAssertEqual(proof.outputPathExtension, "mp4")
+        let routeFields = AV1HEVCTranscodingServiceArtifactHarness.av1SoftwareRouteDiagnosticFields()
+        XCTAssertEqual(routeFields["source_codec"], "av1")
+        XCTAssertEqual(routeFields["output_codec"], "hevc")
+        XCTAssertEqual(routeFields["output_container"], "mp4")
+        XCTAssertEqual(routeFields["decode_backend"], "av1_software_decode")
+        XCTAssertEqual(routeFields["encode_backend"], "software_hevc_encode")
+        XCTAssertEqual(routeFields["execution_kind"], "software")
     }
 }
 
 private enum AV1HEVCTranscodingServiceArtifactHarness {
+    struct ArtifactProof {
+        let outputCodecFourCC: String
+        let outputPathExtension: String
+    }
+
     enum ArtifactError: Error {
         case missingFixture
         case missingOutputArtifact(URL)
@@ -48,7 +69,7 @@ private enum AV1HEVCTranscodingServiceArtifactHarness {
     }
 
     @MainActor
-    static func transcodeAndCopyArtifact() async throws -> String {
+    static func transcodeAndCopyArtifact() async throws -> ArtifactProof {
         guard let sourceURL = fixtureURL() else {
             throw ArtifactError.missingFixture
         }
@@ -78,7 +99,10 @@ private enum AV1HEVCTranscodingServiceArtifactHarness {
             if isStrictRehearsal {
                 throw ArtifactError.missingStrictArtifactEnvironment
             }
-            return outputCodec
+            return ArtifactProof(
+                outputCodecFourCC: outputCodec,
+                outputPathExtension: result.outputURL.pathExtension
+            )
         }
         try FileManager.default.createDirectory(
             at: artifactURL.deletingLastPathComponent(),
@@ -86,7 +110,21 @@ private enum AV1HEVCTranscodingServiceArtifactHarness {
         )
         try? FileManager.default.removeItem(at: artifactURL)
         try FileManager.default.copyItem(at: result.outputURL, to: artifactURL)
-        return outputCodec
+        return ArtifactProof(
+            outputCodecFourCC: outputCodec,
+            outputPathExtension: result.outputURL.pathExtension
+        )
+    }
+
+    static func av1SoftwareRouteDiagnosticFields() -> [String: String] {
+        MediaCodecRouteOwner.diagnosticFields(
+            for: MediaCodecRouteOwner.routeSelection(
+                sourceCodecLabel: "av01",
+                outputContainer: .mp4,
+                requestedMode: .automatic,
+                hardwareSupport: .softwareOnly
+            )
+        )
     }
 
     static func fixtureURL() -> URL? {

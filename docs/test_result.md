@@ -409,6 +409,36 @@
   - connected-iPad 120Hz, CPU p95, blur/jitter, keyboard/focus proof remains
     open.
 
+## 2026-06-26 NLE C34 Route Diagnostic Artifact Proof
+
+- Source of truth:
+  - `docs/NLE_C34_ROUTE_DIAGNOSTIC_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
+- Change:
+  - AV1 -> HEVC artifact proof now asserts `MediaCodecRouteOwner` diagnostic
+    fields for the software AV1 route in the same focused test.
+  - The artifact proof checks output FourCC, MP4 extension, and route fields
+    together.
+- Validation:
+  - strict AV1 route/artifact runner passed:
+    `ios/Reports/Logs/nle-c34-route-diagnostic-artifact-runner.log`.
+  - xcode log:
+    `ios/Reports/Logs/nle-c34-route-diagnostic-artifact-xctest.log`.
+  - route owner focused tests passed:
+    `ios/Reports/Logs/nle-c34-media-codec-route-owner-tests.log`.
+  - `git diff --check` passed.
+  - version validation passed:
+    `ios/Reports/Logs/nle-c34-validate-version.log`.
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c34-generic-ios-build.log`.
+  - AV1 current-path audit passed:
+    `ios/Reports/Logs/nle-c34-av1-current-path-audit.log`.
+  - software-codec release-gate audit tests passed:
+    `ios/Reports/Logs/nle-c34-software-codec-release-gate-tests.log`.
+- Proof boundary:
+  - simulator non-device route contract proof only.
+  - real iPad backend, thermal/performance, cancellation/retry, and
+    software-codec release readiness remain open.
+
 ## 2026-06-26 NLE C9 Completion Audit Checkpoint
 
 - Source of truth:

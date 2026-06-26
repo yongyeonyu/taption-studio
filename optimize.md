@@ -321,6 +321,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C33 applied rule: analyzer gates must distinguish playback evidence from
     render-surface producer evidence. Playback samples alone are not enough for
     timeline render health claims.
+  - C34 applied rule: codec artifact proof and route diagnostic proof should not
+    drift apart. The focused AV1 artifact path must assert both output facts and
+    route fields.
 
 ## Deferred Or Rejected
 
