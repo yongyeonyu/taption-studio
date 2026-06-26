@@ -42,17 +42,54 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
     }
 
-    @Test func geometrySelectionMergeAndPaletteChangesRebuildStaticSubtitleSurface() {
+    @Test func playbackVisualSelectionDoesNotRebuildStaticSubtitleSurface() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let baseBlock = renderBlock(for: segment, x: 20)
+        let base = staticSignature(renderBlocks: [baseBlock])
+
+        let activeChange = staticSignature(
+            renderBlocks: [baseBlock],
+            activeSubtitleID: segment.id
+        )
+        let selectedChange = staticSignature(
+            renderBlocks: [baseBlock],
+            selectedSubtitleID: segment.id
+        )
+        let editingChange = staticSignature(
+            renderBlocks: [baseBlock],
+            editingSubtitleID: segment.id
+        )
+
+        #expect(base == activeChange)
+        #expect(base == selectedChange)
+        #expect(base == editingChange)
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.rebuildReason(
+                previous: base,
+                current: activeChange
+            ) == nil
+        )
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.rebuildReason(
+                previous: base,
+                current: selectedChange
+            ) == nil
+        )
+        #expect(
+            SegmentTimelineStaticRenderCachePolicy.rebuildReason(
+                previous: base,
+                current: editingChange
+            ) == nil
+        )
+    }
+
+    @Test func geometryMergeAndPaletteChangesRebuildStaticSubtitleSurface() {
         let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
         let baseBlock = renderBlock(for: segment, x: 20)
         let base = staticSignature(renderBlocks: [baseBlock])
 
         let geometryChange = staticSignature(
             renderBlocks: [renderBlock(for: segment, x: 21)]
-        )
-        let selectionChange = staticSignature(
-            renderBlocks: [baseBlock],
-            selectedSubtitleID: segment.id
         )
         let mergePreviewChange = staticSignature(
             renderBlocks: [baseBlock],
@@ -68,12 +105,6 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 previous: base,
                 current: geometryChange
             ) == .geometry
-        )
-        #expect(
-            SegmentTimelineStaticRenderCachePolicy.rebuildReason(
-                previous: base,
-                current: selectionChange
-            ) == .selection
         )
         #expect(
             SegmentTimelineStaticRenderCachePolicy.rebuildReason(
@@ -111,19 +142,20 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
 
         let fields = SegmentTimelineStaticRenderDiagnostics.fields(
-            reason: .selection,
+            reason: .mergePreview,
             rebuildCount: 3,
             signature: signature,
             contentWidth: 123.456
         )
 
-        #expect(fields["reason"] == .string("selection"))
+        #expect(fields["reason"] == .string("merge_preview"))
         #expect(fields["static_rebuild_count"] == .int(3))
         #expect(fields["visible_block_count"] == .int(1))
         #expect(fields["content_width"] == .double(123.46))
         #expect(fields["active_subtitle_id_present"] == .bool(true))
         #expect(fields["selected_subtitle_id_present"] == .bool(false))
         #expect(fields["editing_subtitle_id_present"] == .bool(false))
+        #expect(fields["dynamic_selection_excluded_from_static_signature"] == .bool(true))
         #expect(fields["merge_preview_count"] == .int(1))
         #expect(fields["uses_white_mode"] == .bool(true))
         #expect(fields["status"] == .string("ok"))

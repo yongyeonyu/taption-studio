@@ -399,6 +399,15 @@ struct SubtitleFrameTrackView: View {
                     )
                 }
                 : []
+            let dynamicFillBlockLayouts = visibleBlockLayouts.filter { blockLayout in
+                SegmentTimelineDynamicFillOverlayPolicy.shouldDrawDynamicFill(
+                    segment: blockLayout.block.segment,
+                    activeSubtitleID: context.activeSubtitleID,
+                    selectedSubtitleID: context.selectedSubtitleID,
+                    editingSubtitleID: context.editingSubtitleID,
+                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
+                )
+            }
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)
                 SubtitleSegmentTrackCanvasLayer(
@@ -414,6 +423,25 @@ struct SubtitleFrameTrackView: View {
                 )
                 .equatable()
                 .frame(width: layout.contentWidth, height: size.height)
+                ForEach(dynamicFillBlockLayouts) { blockLayout in
+                    SegmentTimelineDynamicFillOverlayView(
+                        segment: blockLayout.block.segment,
+                        activeSubtitleID: context.activeSubtitleID,
+                        selectedSubtitleID: context.selectedSubtitleID,
+                        editingSubtitleID: context.editingSubtitleID,
+                        mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
+                    )
+                    .frame(
+                        width: blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth,
+                        height: segmentBlockHeight
+                    )
+                    .position(
+                        x: blockLayout.block.segment.isGap
+                            ? blockLayout.startX + blockLayout.width / 2
+                            : blockLayout.visualX + blockLayout.visualWidth / 2,
+                        y: segmentCenterY
+                    )
+                }
                 SubtitleTrackPlayheadTailOverlay(
                     primitives: playheadTailPrimitives,
                     visualState: context.playheadVisualState,

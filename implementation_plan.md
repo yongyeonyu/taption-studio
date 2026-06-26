@@ -227,6 +227,9 @@ proved/partial/unproved status, and the next gate.
      guide overlays.
    - Move playhead and frame widgets through layer transforms or direct surface
      updates instead of SwiftUI-wide state.
+   - C4d checkpoint: playback active/selected/editing subtitle state no longer
+     participates in the static subtitle surface signature; selected/active fill
+     is a dynamic overlay above the static canvas and below text/chrome.
 6. **Interaction Transaction Split**
    - Boundary resize, overwrite, diamond drag, and whole-segment move update a
      preview model during touch.

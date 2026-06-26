@@ -126,6 +126,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     drag previews, and snap indicators.
   - Normal playback must move dynamic overlays without re-rendering static
     subtitle blocks.
+  - C4d applied rule: playback active/selected/editing subtitle state is dynamic
+    surface state, not a static subtitle canvas rebuild input.
 - Timeline drawing should use one retained drawing surface.
   - The hot path should treat subtitle blocks as primitive rect data, not as
     many independent SwiftUI views.

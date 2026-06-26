@@ -21,6 +21,15 @@ nonisolated struct SegmentTimelineStaticRenderSignature: Equatable {
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     let usesWhiteMode: Bool
 
+    static func == (
+        lhs: SegmentTimelineStaticRenderSignature,
+        rhs: SegmentTimelineStaticRenderSignature
+    ) -> Bool {
+        lhs.blocks == rhs.blocks &&
+            lhs.mergePreviewCandidateSegmentIDs == rhs.mergePreviewCandidateSegmentIDs &&
+            lhs.usesWhiteMode == rhs.usesWhiteMode
+    }
+
     static func make(
         renderBlocks: [SegmentTimelineRenderBlock],
         activeSubtitleID: UUID?,
@@ -64,11 +73,6 @@ nonisolated enum SegmentTimelineStaticRenderCachePolicy {
         if previous.blocks != current.blocks {
             return .geometry
         }
-        if previous.activeSubtitleID != current.activeSubtitleID ||
-            previous.selectedSubtitleID != current.selectedSubtitleID ||
-            previous.editingSubtitleID != current.editingSubtitleID {
-            return .selection
-        }
         if previous.mergePreviewCandidateSegmentIDs != current.mergePreviewCandidateSegmentIDs {
             return .mergePreview
         }
@@ -94,6 +98,7 @@ nonisolated enum SegmentTimelineStaticRenderDiagnostics {
             "active_subtitle_id_present": .bool(signature.activeSubtitleID != nil),
             "selected_subtitle_id_present": .bool(signature.selectedSubtitleID != nil),
             "editing_subtitle_id_present": .bool(signature.editingSubtitleID != nil),
+            "dynamic_selection_excluded_from_static_signature": .bool(true),
             "merge_preview_count": .int(signature.mergePreviewCandidateSegmentIDs.count),
             "uses_white_mode": .bool(signature.usesWhiteMode),
             "status": .string("ok")
@@ -302,9 +307,9 @@ struct SubtitleSegmentTrackCanvasLayer: View {
     private func visualStyle(for segment: SubtitleSegment) -> BlockVisualStyle {
         let chromeStyle = SegmentTimelineChromeStyleResolver.resolve(
             segment: segment,
-            activeSubtitleID: activeSubtitleID,
-            selectedSubtitleID: selectedSubtitleID,
-            editingSubtitleID: editingSubtitleID,
+            activeSubtitleID: nil,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
             overlappingSubtitleIDs: overlappingSubtitleIDs,
             boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
             longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
@@ -316,6 +321,63 @@ struct SubtitleSegmentTrackCanvasLayer: View {
 
     struct BlockVisualStyle {
         let fill: Color
+    }
+}
+
+nonisolated enum SegmentTimelineDynamicFillOverlayPolicy {
+    static func shouldDrawDynamicFill(
+        segment: SubtitleSegment,
+        activeSubtitleID: UUID?,
+        selectedSubtitleID: UUID?,
+        editingSubtitleID: UUID?,
+        mergePreviewCandidateSegmentIDs: Set<UUID>
+    ) -> Bool {
+        let segmentID = segment.id
+        let isActive = segmentID == activeSubtitleID ||
+            segmentID == selectedSubtitleID ||
+            segmentID == editingSubtitleID
+        guard isActive else { return false }
+        guard !segment.isGap else { return true }
+        return !mergePreviewCandidateSegmentIDs.contains(segmentID)
+    }
+}
+
+struct SegmentTimelineDynamicFillOverlayView: View {
+    let segment: SubtitleSegment
+    let activeSubtitleID: UUID?
+    let selectedSubtitleID: UUID?
+    let editingSubtitleID: UUID?
+    let mergePreviewCandidateSegmentIDs: Set<UUID>
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Group {
+            if SegmentTimelineDynamicFillOverlayPolicy.shouldDrawDynamicFill(
+                segment: segment,
+                activeSubtitleID: activeSubtitleID,
+                selectedSubtitleID: selectedSubtitleID,
+                editingSubtitleID: editingSubtitleID,
+                mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
+            ) {
+                Rectangle().fill(dynamicFill)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var dynamicFill: Color {
+        SegmentTimelineChromeStyleResolver.resolve(
+            segment: segment,
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            overlappingSubtitleIDs: [],
+            boundaryDragAdjustedSegmentIDs: [],
+            longPressSelectedSegmentIDs: [],
+            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            palette: editorInterfaceSettings.palette
+        ).fill
     }
 }
 

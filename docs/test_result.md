@@ -7,8 +7,8 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C6b playback text-focus UI smoke checkpoint on the v01.00.15 UI/UX
-  preservation lane
+- scope: NLE C4d static/dynamic selection render-surface checkpoint on the
+  v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
 - latest accepted TestFlight baseline before this batch: build `70`,
@@ -16,6 +16,26 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C4d Static/Dynamic Selection Surface Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C4D_STATIC_DYNAMIC_SELECTION_SURFACE_CHECKPOINT_20260626.md`
+- Change:
+  - playback active/selected/editing subtitle state no longer participates in
+    the static subtitle surface signature.
+  - selected/active/editing fill moved to a dynamic overlay above the static
+    canvas and below text/chrome.
+  - static subtitle canvas rebuilds are now limited to geometry,
+    merge-preview-fill, and palette/document-style inputs.
+- Validation:
+  - `git diff --check` passed.
+  - focused static/dynamic surface tests passed:
+    `ios/Reports/Logs/nle-c4d-static-dynamic-selection-surface-tests.log`
+  - adjacent playback/render tests passed:
+    `ios/Reports/Logs/nle-c4d-render-surface-adjacent-tests.log`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c4d-generic-ios-build.log`
 
 ## 2026-06-26 NLE C6b Playback Text Focus UI Smoke Checkpoint
 

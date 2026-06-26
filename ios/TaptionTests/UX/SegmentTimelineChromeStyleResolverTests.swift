@@ -89,7 +89,7 @@ struct SegmentTimelineChromeStyleResolverTests {
         )
     }
 
-    @Test func staticCanvasSignatureChangesWhenFillInputsChange() {
+    @Test func staticCanvasSignatureIgnoresDynamicFillInputs() {
         let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
         let renderBlock = SegmentTimelineRenderBlock(
             id: segment.id,
@@ -101,6 +101,14 @@ struct SegmentTimelineChromeStyleResolverTests {
         let activeChange = makeCanvasLayer(
             renderBlocks: [renderBlock],
             activeSubtitleID: segment.id
+        ).staticRenderSignature
+        let selectedChange = makeCanvasLayer(
+            renderBlocks: [renderBlock],
+            selectedSubtitleID: segment.id
+        ).staticRenderSignature
+        let editingChange = makeCanvasLayer(
+            renderBlocks: [renderBlock],
+            editingSubtitleID: segment.id
         ).staticRenderSignature
         let geometryChange = makeCanvasLayer(
             renderBlocks: [
@@ -120,10 +128,39 @@ struct SegmentTimelineChromeStyleResolverTests {
             mergePreviewCandidateSegmentIDs: [segment.id]
         ).staticRenderSignature
 
-        #expect(baseline != activeChange)
+        #expect(baseline == activeChange)
+        #expect(baseline == selectedChange)
+        #expect(baseline == editingChange)
         #expect(baseline != geometryChange)
         #expect(baseline != whiteModeChange)
         #expect(baseline != mergePreviewChange)
+    }
+
+    @Test func dynamicFillOverlayPolicyOwnsSelectionFillOutsideStaticCanvas() {
+        let segment = SubtitleSegment(index: 1, start: 0, end: 1, text: "Hello")
+        let gap = SubtitleSegment(index: 2, start: 1, end: 2, text: "", isGap: true)
+
+        #expect(SegmentTimelineDynamicFillOverlayPolicy.shouldDrawDynamicFill(
+            segment: segment,
+            activeSubtitleID: nil,
+            selectedSubtitleID: segment.id,
+            editingSubtitleID: nil,
+            mergePreviewCandidateSegmentIDs: []
+        ))
+        #expect(SegmentTimelineDynamicFillOverlayPolicy.shouldDrawDynamicFill(
+            segment: gap,
+            activeSubtitleID: gap.id,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            mergePreviewCandidateSegmentIDs: [gap.id]
+        ))
+        #expect(!SegmentTimelineDynamicFillOverlayPolicy.shouldDrawDynamicFill(
+            segment: segment,
+            activeSubtitleID: segment.id,
+            selectedSubtitleID: nil,
+            editingSubtitleID: nil,
+            mergePreviewCandidateSegmentIDs: [segment.id]
+        ))
     }
 
     private func rgba(_ color: Color) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
