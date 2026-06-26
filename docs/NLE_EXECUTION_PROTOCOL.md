@@ -295,6 +295,9 @@ If owner instructions change, the latest owner instruction wins.
   This is non-device proof only.
 - C23 checkpoint: Dex classified earlier Poincare/Pasteur/Nash subagent outputs
   and current Sentinel/Jammini direct-AV1 notes as `수정채택` or `보류`.
+- C24 checkpoint: Dex classified Hubble/Halley explorer outputs as
+  `수정채택` and selected C25 UI/UX drift guard plus C26 codec preflight as the
+  next executable non-device gates.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -611,6 +614,8 @@ Add future codecs in this order:
   destinations. It does not close the required connected-iPad proof.
 - C23 records agent-artifact classification for completed earlier agents. Fresh
   Hubble/Halley explorer outputs remain pending classification until completion.
+- C24 records Hubble/Halley classification and next-gate selection. It is a
+  governance checkpoint; execution proof begins again at C25.
 
 ## Simulation Protocol
 

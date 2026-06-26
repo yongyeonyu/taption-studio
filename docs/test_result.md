@@ -4370,6 +4370,25 @@
 - Checkpoint doc:
   `docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md`.
 
+## 2026-06-26 NLE C24 Next-Gate Agent Classification
+
+- Hubble read-only explorer: `수정채택`.
+  - Adopted next gate: simulator UI/UX drift guard for snap arrow, snap
+    diamond, edit-mode keyboard retention, and live text input owner stability
+    across playback boundaries.
+  - Renumbered from Hubble's suggested C23 to C25 because C23 already exists.
+- Halley read-only explorer: `수정채택`.
+  - Adopted next gate: AV1/software-codec non-device preflight.
+  - Active AV1 path remains AV1 detection -> HEVC compatibility transcode ->
+    native AVPlayer editing.
+  - Renumbered from Halley's suggested C24 to C26 because C24 is this
+    classification checkpoint.
+- Device-only blockers remain unchanged: current connected-iPad or iCloud log
+  proof is still required for 120Hz/CPU/blur/jitter/keyboard/AV1 long-media
+  claims.
+- Checkpoint doc:
+  `docs/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`

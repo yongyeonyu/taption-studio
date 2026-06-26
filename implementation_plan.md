@@ -360,6 +360,9 @@ proved/partial/unproved status, and the next gate.
    - C23 checkpoint: earlier Poincare/Pasteur/Nash agent artifacts and current
      Sentinel/Jammini direct-AV1 notes were classified by Dex. Fresh
      Hubble/Halley explorer outputs remain pending until completion.
+   - C24 checkpoint: Hubble/Halley outputs were classified as `수정채택`; C25
+     will run simulator UI/UX drift guards and C26 will run AV1/software-codec
+     non-device preflight.
 
 ## Build 73 Evidence Status
 

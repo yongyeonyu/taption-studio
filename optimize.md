@@ -293,6 +293,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     path is safe enough to wait for real-device evidence.
   - C23 applied rule: subagent/Jammini outputs do not become project truth until
     Dex classifies them as adopted, modified-adopted, held, or rejected.
+  - C24 applied rule: keep UI/UX drift validation and codec/software-codec
+    preflight as separate gates so codec work cannot mask timeline regressions.
 
 ## Deferred Or Rejected
 
