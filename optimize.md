@@ -242,6 +242,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C7c boundary: HEVC hardware encode remains unclaimed until proven by an
     encoder-session probe or real export artifact; runtime backend execution is
     still a separate proof gate.
+  - C7d applied rule: HEVC hardware encode support is probed through a tiny
+    hardware-required `VTCompressionSession`.
+  - C7d boundary: this is capability proof only; AV1 playback/export artifact
+    proof remains separate.
 
 ## Deferred Or Rejected
 

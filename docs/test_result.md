@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C7c codec capability probe checkpoint on the
+- scope: NLE C7d HEVC hardware encode probe checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,27 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C7d HEVC Hardware Encode Probe Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C7D_HEVC_HARDWARE_ENCODE_PROBE_CHECKPOINT_20260626.md`
+- Change:
+  - HEVC hardware encode support now uses a tiny hardware-required
+    `VTCompressionSession` probe.
+  - route model keeps falling back to software HEVC encode if the platform
+    cannot create the hardware-required session.
+- Validation:
+  - focused HEVC encode capability tests passed:
+    `ios/Reports/Logs/nle-c7d-media-codec-hevc-encode-probe-tests.log`
+  - version validation passed:
+    `cd ios && Scripts/validate_version.sh`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c7d-generic-ios-build.log`
+- Proof boundary:
+  - this is capability proof only.
+  - executable AV1 playback/export artifact proof and software codec dependency
+    review remain open.
 
 ## 2026-06-26 NLE C7c Codec Capability Probe Checkpoint
 

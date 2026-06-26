@@ -246,6 +246,9 @@ If owner instructions change, the latest owner instruction wins.
 - C7c checkpoint: route diagnostics now use a `MediaCodecCapabilityProbe` for
   AV1 hardware decode support and preserve a conservative `false` default for
   HEVC hardware encode until encoder-session proof exists.
+- C7d checkpoint: HEVC hardware encode support now uses a tiny
+  hardware-required `VTCompressionSession` probe. It is still capability proof,
+  not AV1 export artifact proof.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -499,6 +502,8 @@ Add future codecs in this order:
 - C7c accepted AV1 hardware decode capability probing and capability fields in
   route diagnostics. HEVC hardware encode, executable AV1 artifact proof, and
   software codec dependency review remain open gates.
+- C7d accepted HEVC hardware encode capability probing. Executable AV1
+  artifact proof and software codec dependency review remain open gates.
 
 ## Simulation Protocol
 

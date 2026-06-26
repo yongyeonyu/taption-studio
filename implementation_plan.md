@@ -308,8 +308,9 @@ proved/partial/unproved status, and the next gate.
      `MediaCodecCapabilityProbe`, and route diagnostics include capability
      flags. HEVC hardware encode is still conservative until an explicit
      encoder-session or artifact proof gate lands.
-   - Next C7 gate: add HEVC hardware encode proof and executable AV1 artifact
-     proof in later checkpoints.
+   - C7d checkpoint: HEVC hardware encode support now uses a
+     hardware-required `VTCompressionSession` probe.
+   - Next C7 gate: add executable AV1 artifact proof in a later checkpoint.
 
 ## Build 73 Evidence Status
 

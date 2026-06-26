@@ -109,6 +109,13 @@ struct MediaCodecRouteOwnerTests {
         #expect(!profile.supportsSoftwareHEVCEncode)
     }
 
+    @Test func capabilityProbeCurrentHardwareSupportIsSafeToCall() {
+        let profile = MediaCodecCapabilityProbe.currentHardwareSupport()
+
+        #expect(profile.supportsSoftwareAV1Decode)
+        #expect(profile.supportsSoftwareHEVCEncode)
+    }
+
     @Test func metadataRouteSelectionUsesCodecMetadataNotExtension() {
         let metadata = VideoFileMetadata(
             duration: 10,
