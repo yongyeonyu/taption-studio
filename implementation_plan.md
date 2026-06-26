@@ -329,6 +329,9 @@ proved/partial/unproved status, and the next gate.
    - C12 checkpoint: real-device timeline analysis now has an explicit
      display/observer decoupling gate. 120Hz visual cadence must be proven
      separately from AVPlayer observer cadence for lower-FPS media.
+   - C13 checkpoint: active AV1 wording and owner-flow proof are guarded by
+     `ios/Scripts/audit_av1_current_path.py`; current editor path stays
+     compatibility-transcode, while direct original-AV1 playback is future-gated.
 
 ## Build 73 Evidence Status
 

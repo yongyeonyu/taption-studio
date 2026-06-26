@@ -64,7 +64,7 @@ struct BurnedSubtitleVideoEncodingPolicyTests {
         #expect(policy.progressPollNanoseconds >= 140_000_000)
     }
 
-    @Test func av1SourceUsesDirectPlaybackAndHevcOnlyExportPolicy() {
+    @Test func av1SourceUsesHevcOnlyExportPolicyWithoutExportCompatibilityProxy() {
         let sourceProfile = BurnedSubtitleVideoSourceProfile(
             codec: "AV1",
             bitrate: 12_000_000,

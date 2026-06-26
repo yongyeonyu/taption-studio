@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C12 display/observer decoupling guard checkpoint on the
+- scope: NLE C13 AV1 current path guard checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,28 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C13 AV1 Current Path Guard Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C13_AV1_CURRENT_PATH_GUARD_CHECKPOINT_20260626.md`
+- Change:
+  - added `ios/Scripts/audit_av1_current_path.py`.
+  - added `ios/Scripts/test_audit_av1_current_path.py`.
+  - renamed stale burned-subtitle export-policy test wording.
+  - updated `docs/lesson_n_learned.md` so direct-original-AV1 playback is
+    future-gated, not described as the current release path.
+- Validation:
+  - Python compile passed:
+    `python3 -m py_compile ios/Scripts/audit_av1_current_path.py ios/Scripts/test_audit_av1_current_path.py`.
+  - focused audit tests passed:
+    `ios/Reports/Logs/nle-c13-av1-current-path-tests.log`.
+  - live audit output saved:
+    `ios/Reports/Logs/nle-c13-av1-current-path-audit.json`.
+- Proof boundary:
+  - this is wording and owner-flow proof only.
+  - long-media AV1, thermal behavior, real-device conversion behavior, and
+    software-codec release readiness remain open.
 
 ## 2026-06-26 NLE C12 Display / Observer Decoupling Guard Checkpoint
 

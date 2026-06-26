@@ -401,12 +401,12 @@
 - 자막세그먼트 전체 이동모드는 long-press body/arrow 공통 계약으로 유지한다.
   - 이유: 과거 long-press merge 실험을 막기 위해 `SubtitleSegmentLongPressMergeGesturePolicy.isEnabled = false`로 두면, body long-press 이동모드가 아예 진입하지 않는다. 또 preview frame ranges에서 현재 세그먼트만 원래 위치로 되돌리면 빨간 점선이 "움직이는 세그먼트"가 아니라 주변 압축 결과만 보여줘 사용자가 늘어나는 것처럼 느낀다.
   - 원칙: body/arrow long-press는 같은 `canEnterWholeSegmentMove` 규칙을 공유한다. gap row 자체는 이동하지 않지만, 텍스트 자막세그먼트는 양옆이 자막에 붙었는지/무음인지와 무관하게 어디를 길게 눌러도 전체 이동모드에 진입할 수 있어야 한다. segment move preview는 현재 세그먼트도 fixed-duration moved range로 그린다.
-- AV1 preview/playback은 원본 asset을 유지하되 AVKit controller placeholder 경로로 바꾸지 않는다.
-  - 이유: `AVPlayerViewController`를 패널 preview surface로 쓰면 AV1을 못 그리는 기기에서 QuickTime `Q` placeholder만 보일 수 있다. compatibility HEVC proxy로 교체하면 owner의 AV1 direct playback 계약도 깨진다.
-  - 원칙: import/playback asset은 원본 AV1을 그대로 유지한다. AVPlayer는 타임라인/오디오 기준으로 유지하고, AV1 영상 표시만 SwiftVLC/libVLC `VideoView`로 우회한다. HEVC/H.265 강제는 burned subtitle export policy에서만 처리한다.
-- AV1 pause/scrub 미리보기는 generated thumbnail overlay가 아니라 SwiftVLC `VideoView` 자체를 single source로 둔다.
-  - 이유: libVLC thumbnail request도 AV1 소스에서는 요청 시각이 아니라 첫 프레임을 반환할 수 있다. 이 이미지를 paused/scrub overlay로 올리면 실제 SwiftVLC player가 올바른 시간으로 seek되어도 첫 프레임 이미지가 화면을 가린다.
-  - 원칙: AV1 초기 로드 fallback thumbnail은 허용하되, play/pause/seek/timeline drag가 시작되면 thumbnail task와 image를 즉시 비우고 SwiftVLC player surface만 보이게 한다. 일반 영상의 AVFoundation 경로와 burned subtitle export HEVC/H.265 정책은 그대로 분리한다.
+- AV1 preview/playback 문구는 현재 release path와 direct original-AV1 future gate를 섞지 않는다.
+  - 이유: `AVPlayerViewController`를 패널 preview surface로 쓰면 AV1을 못 그리는 기기에서 QuickTime `Q` placeholder만 보일 수 있다. 반대로 현재 release path는 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer 편집으로 들어가므로, 이를 direct original-AV1 playback이라고 부르면 C9/C11 proof boundary가 무너진다.
+  - 원칙: 현재 release path는 AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다. direct original-AV1 editor playback을 되살릴 경우 별도 checkpoint와 실기기 proof를 요구한다.
+- direct original-AV1 playback future gate를 다시 열 때도 pause/scrub thumbnail overlay를 single source처럼 쓰지 않는다.
+  - 이유: libVLC thumbnail request도 AV1 소스에서는 요청 시각이 아니라 첫 프레임을 반환할 수 있다. 이 이미지를 paused/scrub overlay로 올리면 실제 player가 올바른 시간으로 seek되어도 첫 프레임 이미지가 화면을 가린다.
+  - 원칙: 현재 release path는 HEVC compatibility output을 native AVPlayer로 편집한다. direct original-AV1 playback을 별도 future gate로 되살릴 때만 AV1 초기 로드 fallback thumbnail을 허용하되, play/pause/seek/timeline drag가 시작되면 thumbnail task와 image를 즉시 비우고 실제 playback surface만 보이게 한다.
 - SwiftVLC처럼 GitHub release binary target을 추가한 뒤 Xcode가 `Resolve Package Graph`에서 멈추면 keychain auth lookup을 먼저 의심한다.
   - 이유: SwiftPM의 기본 keychain authorization provider가 공개 GitHub artifact 다운로드 전 `SecItemCopyMatching`에서 블록될 수 있다.
   - 원칙: Taption Xcode wrapper는 기본으로 `-packageAuthorizationProvider netrc`를 붙여 keychain 조회를 피한다. 직접 xcodebuild를 실행할 때도 SwiftVLC package graph가 멈추면 같은 옵션을 먼저 붙인다.
@@ -416,9 +416,9 @@
 - 플로팅 키보드 버튼 터치로는 자막세그먼트/자막에디터 편집모드가 종료되면 안 되지만, 버튼 터치가 끝난 뒤에는 키보드 숨기기 버튼이 즉시 편집모드 종료로 동작해야 한다.
   - 이유: retention을 시작만 하고 끝내지 않으면 빠른 화살표 탭은 안전해 보이지만, 이후 iPad 키보드 숨기기 버튼을 눌렀을 때 stale retention이 `UITextView` resign을 계속 막아 키보드가 다시 올라온다.
   - 원칙: overlay hit-test 단계의 `beginKeyboardNavigationInteraction` 선점은 유지하되, directional/control touch ended에서는 `endKeyboardNavigationInteraction`을 호출한다. software keyboard hide 정책은 stale retention 전체가 아니라 실제 floating navigation interaction/pending transfer만 편집 유지 예외로 본다.
-- AV1 입력 영상 preview/playback은 compatibility HEVC proxy로 교체하지 않고 원본 asset을 직접 플레이어에 연결한다. 다만 자막 입힘 export 출력은 계속 HEVC/H.265로 강제한다.
-  - 이유: proxy 준비 중 direct asset에서 proxy asset으로 바꿔치기하면 preview 소스와 export 소스가 엇갈리고, owner가 요구한 “AV1 직접 재생” 계약을 깨뜨린다.
-  - 원칙: `requiresCompatibilityProxy`는 AV1에서도 false로 유지하고, HEVC 강제는 export session policy에서만 처리한다. hardware AV1 decoder가 없는 기기는 VideoToolbox supplemental/software decoder opt-in을 먼저 수행하며, 이 경로를 AVKit placeholder workaround로 대체하지 않는다.
+- AV1 export policy의 `requiresCompatibilityProxy`와 editor media-open compatibility transcode를 같은 의미로 섞지 않는다.
+  - 이유: `requiresCompatibilityProxy`는 burned-subtitle export policy 안의 proxy flag이며, 현재 editor media-open flow는 AV1을 감지하면 사용자 승인 후 HEVC compatibility output을 만들고 그 결과물을 native AVPlayer에 로드한다.
+  - 원칙: `requiresCompatibilityProxy`는 AV1에서도 false로 유지하고, HEVC 강제는 export session policy에서 처리한다. 현재 editor release path 설명은 compatibility-transcode 기준으로 유지하며, direct original-AV1 playback은 별도 future gate로 분리한다.
 - `singleEdgeMove` 화살표 이동을 일반 body move로 단순 우회하면 안 된다.
   - 이유: 화살표 이동은 길이 유지처럼 보이더라도 기존 `resolvedSingleEdgeGapClosingShiftAdjustment`와 overwrite carry-over 경로를 통해 gap 닫기, 이웃 edge 밀기, magnet snapping 계약을 함께 보존한다. 이 경로를 body move로 바꾸면 `SubtitleTimelineRowsTests`의 gap-close/carry-over 기대값이 한꺼번에 무너진다.
   - 원칙: popup 생성은 `SubtitleSegmentMergeProposal`에서 `singleEdgeMove`를 nil 처리해 막고, frame 조정은 기존 single-edge gap-closing/carry-over path를 유지한다.

@@ -264,6 +264,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C12 applied rule: iPad logs must prove display FPS and AVPlayer observer FPS
     are decoupled for lower-FPS sources. Lowering visible cadence or running the
     AVPlayer observer at display rate cannot pass the NLE proof gate.
+  - C13 applied rule: AV1 optimization claims must preserve the current
+    compatibility-transcode editor path unless a separate direct original-AV1
+    checkpoint is opened and proven.
 
 ## Deferred Or Rejected
 

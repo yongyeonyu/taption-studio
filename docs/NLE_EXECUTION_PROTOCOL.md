@@ -265,6 +265,10 @@ If owner instructions change, the latest owner instruction wins.
   `--require-display-observer-decoupled` so iPad logs must prove 120Hz visual
   cadence without driving AVPlayer observer ticks above source FPS for lower-FPS
   media.
+- C13 checkpoint: `audit_av1_current_path.py` now guards active wording and
+  owner-flow evidence so the current AV1 path stays compatibility transcode to
+  HEVC followed by native AVPlayer editing, not direct original-AV1 editor
+  playback.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -559,6 +563,8 @@ Add future codecs in this order:
   real-device AV1 proof.
 - C12 strengthens the real-device analyzer. Future logs must distinguish source
   FPS, observer FPS, and display FPS before 120Hz/performance claims are accepted.
+- C13 retires stale direct-original-AV1 wording from the active lesson surface
+  and adds a non-device audit guard for the current AV1 editor path.
 
 ## Simulation Protocol
 
