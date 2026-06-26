@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C7b codec route diagnostic logs checkpoint on the
+- scope: NLE C8 integrated simulation checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,27 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C8 Integrated Simulation Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C8_INTEGRATED_SIMULATION_CHECKPOINT_20260626.md`
+- Change:
+  - no app source change in this checkpoint.
+  - recorded integrated focused simulator proof across the current NLE owner
+    lanes.
+- Validation:
+  - version validation passed:
+    `cd ios && Scripts/validate_version.sh`
+  - 11-inch focused owner suite passed:
+    `ios/Reports/Logs/nle-c8-11inch-focused-owner-tests.log`
+  - 13-inch focused owner suite passed:
+    `ios/Reports/Logs/nle-c8-13inch-focused-owner-tests.log`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c8-generic-ios-build.log`
+- Proof boundary:
+  - simulator proof does not close real-iPad 120Hz feel, CPU p95, blur/jitter,
+    keyboard hardware behavior, or AV1 runtime artifact proof.
 
 ## 2026-06-26 NLE C7b Codec Route Diagnostic Logs Checkpoint
 
