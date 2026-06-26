@@ -369,6 +369,8 @@ proved/partial/unproved status, and the next gate.
    - C26 checkpoint: AV1 current-path, software-codec release-gate, simulator
      AV1 -> HEVC artifact, and TaptionEncoder route truth checks passed as
      non-device preflight. Release-ready and real-device AV1 proof remain open.
+   - C27 checkpoint: device-log analyzer fixture rehearsal passed 10 tests, but
+     physical iPad/iPhone and latest iCloud Taption log were still unavailable.
 
 ## Build 73 Evidence Status
 

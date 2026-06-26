@@ -299,6 +299,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     they assert. Diamond handles require attached subtitle boundaries.
   - C26 applied rule: AV1/software-codec preflight can pass while the release
     gate remains open; do not equate current-path truth with release readiness.
+  - C27 applied rule: analyzer readiness is not device proof. It only means the
+    next uploaded iPad log can be rejected or accepted with current guards.
 
 ## Deferred Or Rejected
 

@@ -305,6 +305,8 @@ If owner instructions change, the latest owner instruction wins.
   Taption AV1 -> HEVC simulator artifact test, and TaptionEncoder route truth
   checks passed as non-device preflight. Software-codec release readiness
   remains open.
+- C27 checkpoint: device-log analyzer fixture rehearsal passed 10 tests and
+  physical iPad/iPhone plus latest iCloud Taption log remained unavailable.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -628,6 +630,8 @@ Add future codecs in this order:
   not real-device behavior proof.
 - C26 proves the non-device AV1/software-codec preflight while keeping direct
   original-AV1 playback and software-codec release readiness blocked.
+- C27 proves the analyzer is ready for the next current iPad log. It keeps
+  completion open because no current real-device/iCloud proof exists.
 
 ## Simulation Protocol
 

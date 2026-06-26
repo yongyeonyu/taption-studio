@@ -63,6 +63,7 @@
     - C24에서 Hubble/Halley explorer 결과를 `수정채택`으로 분류하고, 다음 non-device 실행 게이트를 C25 UI/UX drift guard와 C26 AV1/software-codec preflight로 확정했다.
     - C25에서 stale diamond UI test fixture를 붙은 자막 경계 전용 fixture로 수정했고, snap arrow/diamond, edit-mode keyboard retention, playback-boundary live text owner stability UI smoke를 11-inch/13-inch simulator에서 통과시켰다. 이는 simulator proof이며 실기기 proof를 대체하지 않는다.
     - C26에서 AV1 current-path guard, software-codec release-gate audit, Taption AV1 -> HEVC simulator artifact test, TaptionEncoder route truth checks를 통과시켰다. 단 software-codec gate는 현재 `open`이 정상이며 release-ready가 아니다.
+    - C27에서 device timeline analyzer fixture rehearsal 10 tests를 통과시켰고, 연결된 iPad/iPhone은 여전히 `unavailable`, 최신 iCloud Taption log는 없음으로 확인했다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증

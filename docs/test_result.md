@@ -4445,6 +4445,20 @@
 - Checkpoint doc:
   `docs/NLE_C26_AV1_SOFTWARE_CODEC_PREFLIGHT_CHECKPOINT_20260626.md`.
 
+## 2026-06-26 NLE C27 Analyzer Rehearsal And Device Proof Refresh
+
+- Device timeline analyzer fixture rehearsal passed:
+  `ios/Reports/Logs/nle-c27-device-analyzer-fixture-rehearsal.log`.
+  The suite ran `10` tests successfully.
+- `Scripts/list_test_devices.sh` still reports the physical iPad
+  `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` and iPhone
+  `C44AF739-127D-572D-AD83-417C7E879045` as `unavailable`.
+- Latest iCloud Taption log lookup returned no path.
+- This means the analyzer is ready for the next current iPad log, but no
+  real-device NLE completion claim can be made yet.
+- Checkpoint doc:
+  `docs/NLE_C27_ANALYZER_REHEARSAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`
