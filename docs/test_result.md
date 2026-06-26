@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C9 completion audit checkpoint on the
+- scope: NLE C7f TaptionEncoder AV1 fixture artifact proof checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,27 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C7f TaptionEncoder AV1 Fixture Artifact Proof Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C7F_TAPTIONENCODER_AV1_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
+- Change:
+  - reused TaptionEncoder's AV1 MP4 fixture as a cross-repo input for Taption's
+    existing `AV1HEVCTranscodingServiceArtifactTests`.
+  - copied the Taption output artifact to
+    `ios/Reports/Automation/nle-c7f-taptionencoder-av1-to-hevc-output.mp4`.
+- Validation:
+  - source fixture verified by `ffprobe`: `codec_name=av1`,
+    `codec_tag_string=av01`, `320x180`, `30fps`, `duration=2.000000`.
+  - focused artifact test passed:
+    `ios/Reports/Logs/nle-c7f-taptionencoder-av1-hevc-artifact-tests.log`.
+  - output artifact verified by `ffprobe`: `codec_name=hevc`,
+    `codec_tag_string=hvc1`, `320x180`, `30fps`, `duration=2.000000`.
+- Proof boundary:
+  - simulator fixture proof only.
+  - connected-iPad, representative long-media, thermal/performance, and
+    software-codec release evidence remain open.
 
 ## 2026-06-26 NLE C9 Completion Audit Checkpoint
 

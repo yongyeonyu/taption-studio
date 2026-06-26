@@ -318,6 +318,10 @@ proved/partial/unproved status, and the next gate.
      to HEVC followed by native AVPlayer editing. Do not report it as direct
      original-AV1 editor playback. Real-iPad and representative long-media proof
      remain open.
+   - C7f checkpoint: TaptionEncoder's AV1 MP4 fixture now runs through Taption's
+     `AV1HEVCTranscodingService` simulator artifact test and produces an
+     HEVC/hvc1 output artifact. This is stronger cross-repo fixture proof, not a
+     real-iPad or long-media completion gate.
 
 ## Build 73 Evidence Status
 

@@ -254,6 +254,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C9 audit rule: current AV1 opening is compatibility transcode to HEVC before
     native AVPlayer editing. Treat direct original-AV1 editor playback as a
     separate future checkpoint, not as completed current behavior.
+  - C7f applied rule: TaptionEncoder's AV1 MP4 fixture now exercises Taption's
+    same AV1 -> HEVC artifact test and produces an HEVC/hvc1 output. This closes
+    a cross-repo fixture gap, but not real-device or long-media proof.
 
 ## Deferred Or Rejected
 

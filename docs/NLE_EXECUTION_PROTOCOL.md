@@ -252,6 +252,11 @@ If owner instructions change, the latest owner instruction wins.
 - C7e checkpoint: a generated tiny AV1 fixture ran through
   `AV1HEVCTranscodingService` in the simulator and produced an HEVC/hvc1 output
   artifact. This is simulator artifact proof, not connected-iPad proof.
+- C7f checkpoint: a TaptionEncoder AV1 MP4 fixture ran through the same Taption
+  `AV1HEVCTranscodingService` artifact test in the simulator and produced a
+  matching HEVC/hvc1 output artifact. This strengthens cross-repo route evidence
+  but still does not close connected-iPad, long-media, thermal, or release-risk
+  proof.
 
 ### C8. Integrated Simulation And Device Proof
 

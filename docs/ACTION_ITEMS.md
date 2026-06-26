@@ -45,6 +45,7 @@
     - active 문서 기준은 `docs/NLE_GOAL_PROTOCOL.md`, `implementation_plan.md`, `optimize.md`의 app-wide NLE-style owner separation이다.
     - renderer swap, walkthrough, handoff, build success, install success는 NLE 전환 완료 증거가 아니다. owner-boundary evidence와 실기기 behavior proof가 있어야 한다.
     - C0-C8 checkpoint는 내부 owner seam, simulator build/test, AV1 -> HEVC tiny-fixture artifact proof까지 진행됐다.
+    - C7f에서 TaptionEncoder AV1 MP4 fixture를 Taption의 `AV1HEVCTranscodingService`로 변환해 HEVC/hvc1 output artifact를 만들었다. 이는 cross-repo fixture proof이며 실기기/장기미디어 proof는 아니다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. C9 completion audit를 통해 `proved` / `partial` / `unproved` gate를 명시하고 false-complete를 차단
