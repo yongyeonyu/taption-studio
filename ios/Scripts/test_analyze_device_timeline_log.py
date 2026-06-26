@@ -93,6 +93,8 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                 "swiftui",
                 "--min-playback-samples",
                 "1",
+                "--min-render-packet-samples",
+                "1",
                 "--min-display-fps",
                 "120",
                 "--require-observer-source-bound",
@@ -111,8 +113,49 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn('"automation_session_id": "session-1"', result.stdout)
         self.assertIn('"playback_sample_count": 1', result.stdout)
+        self.assertIn('"render_packet_sample_count": 1', result.stdout)
         self.assertIn('"codec_route_record_count": 1', result.stdout)
         self.assertIn('"display_observer_decoupled": true', result.stdout)
+
+    def test_min_render_packet_samples_rejects_playback_only_log(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-render-packet-1",
+                        "timeline_render_backend": "swiftui",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-render-packet-1",
+                        "render_backend": "swiftui",
+                        "is_playing": True,
+                        "source_fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 30,
+                        "process_cpu_percent": 42.5,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--min-render-packet-samples",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("render packet evidence missing samples=0 min=1", result.stdout)
 
     def test_min_playback_samples_rejects_launch_only_log(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

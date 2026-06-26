@@ -383,6 +383,32 @@
   - real iPad 120Hz, CPU p95, blur/jitter, and keyboard/focus behavior remain
     open.
 
+## 2026-06-26 NLE C33 Render Packet Analyzer Guard
+
+- Source of truth:
+  - `docs/NLE_C33_RENDER_PACKET_ANALYZER_GUARD_CHECKPOINT_20260626.md`
+- Change:
+  - added `--min-render-packet-samples` to
+    `ios/Scripts/analyze_device_timeline_log.py`.
+  - analyzer summary now includes `render_packet_sample_count`.
+  - analyzer tests now reject playback-only logs that have no
+    `timeline_render_packet_sample` producer evidence.
+- Validation:
+  - analyzer tests passed:
+    `ios/Reports/Logs/nle-c33-device-analyzer-render-packet-tests-final.log`.
+  - timeline rehearsal runner passed:
+    `ios/Reports/Logs/nle-c33-render-packet-analyzer-rehearsal-runner.log`.
+  - 11-inch owner suite:
+    `ios/Reports/Logs/nle-c33-render-packet-analyzer-rehearsal-11inch-owner-suite.log`.
+  - 13-inch owner suite:
+    `ios/Reports/Logs/nle-c33-render-packet-analyzer-rehearsal-13inch-owner-suite.log`.
+  - generic iOS build:
+    `ios/Reports/Logs/nle-c33-render-packet-analyzer-rehearsal-generic-ios-build.log`.
+- Proof boundary:
+  - analyzer/proof infrastructure only.
+  - connected-iPad 120Hz, CPU p95, blur/jitter, keyboard/focus proof remains
+    open.
+
 ## 2026-06-26 NLE C9 Completion Audit Checkpoint
 
 - Source of truth:

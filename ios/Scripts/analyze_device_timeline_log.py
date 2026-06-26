@@ -52,6 +52,12 @@ def parse_args() -> argparse.Namespace:
         help="Fail unless at least this many playing playback samples exist.",
     )
     parser.add_argument(
+        "--min-render-packet-samples",
+        type=int,
+        default=0,
+        help="Fail unless at least this many timeline render packet samples exist.",
+    )
+    parser.add_argument(
         "--min-display-fps",
         type=float,
         help="Fail unless display_hz/display_fps evidence reaches this value.",
@@ -252,6 +258,7 @@ def main() -> int:
     playback_cache_rebuild_events = 0
     swiftui_publish_events = 0
     playback_samples = 0
+    render_packet_samples = 0
 
     for record in scoped_records:
         backend = record.get("render_backend") or record.get("timeline_render_backend")
@@ -282,6 +289,7 @@ def main() -> int:
                     cpu_values.append(cpu)
 
         if record.get("event") == "timeline_render_packet_sample":
+            render_packet_samples += 1
             visible = numeric(record, "visible_segment_count")
             if visible is not None:
                 visible_counts.append(visible)
@@ -314,6 +322,11 @@ def main() -> int:
         failures.append(
             f"playback workload missing samples={playback_samples} "
             f"min={args.min_playback_samples}"
+        )
+    if render_packet_samples < args.min_render_packet_samples:
+        failures.append(
+            f"render packet evidence missing samples={render_packet_samples} "
+            f"min={args.min_render_packet_samples}"
         )
 
     if args.min_display_fps is not None:
@@ -447,6 +460,7 @@ def main() -> int:
         "observer_fps_max": max(observer_fps_values) if observer_fps_values else None,
         "display_observer_decoupled": display_observer_decoupled,
         "playback_sample_count": playback_samples,
+        "render_packet_sample_count": render_packet_samples,
         "cpu_p50_percent": percentile(cpu_values, 50),
         "cpu_p95_percent": cpu_p95,
         "frame_drop_count": len(drop_values),

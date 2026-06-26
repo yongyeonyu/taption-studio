@@ -274,6 +274,9 @@ If owner instructions change, the latest owner instruction wins.
   repeatable non-device timeline/playback rehearsal gate. It runs the C22 owner
   suite on 11-inch and 13-inch iPad simulators, analyzer fixture tests, and
   generic iOS build. C25 UI drift can be added with `RUN_UI_DRIFT=1`.
+- C33 checkpoint: `analyze_device_timeline_log.py` now supports
+  `--min-render-packet-samples`, so playback-only logs cannot satisfy timeline
+  producer proof without `timeline_render_packet_sample` evidence.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -337,6 +340,8 @@ If owner instructions change, the latest owner instruction wins.
   fixture/output env instead of silently falling back.
 - C32 checkpoint: timeline/playback rehearsal proof is now scriptable and
   repeatable without connected-device access.
+- C33 checkpoint: analyzer proof now distinguishes playback samples from
+  timeline render packet producer evidence.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -674,6 +679,8 @@ Add future codecs in this order:
   stale or missing rehearsal environment can no longer pass as proof.
 - C32 provides a fast no-iPad proof gate for timeline/playback owner health. It
   does not prove hardware 120Hz, CPU, blur/jitter, or keyboard/focus behavior.
+- C33 strengthens the next real-device log review by requiring render packet
+  producer evidence when the caller opts into that gate.
 
 ## Simulation Protocol
 

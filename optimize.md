@@ -318,6 +318,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     Use `ios/Scripts/run_nle_timeline_playback_rehearsal.sh` for repeatable
     owner-suite, analyzer, and generic-build rehearsal while keeping hardware
     behavior claims gated on connected-iPad logs.
+  - C33 applied rule: analyzer gates must distinguish playback evidence from
+    render-surface producer evidence. Playback samples alone are not enough for
+    timeline render health claims.
 
 ## Deferred Or Rejected
 
