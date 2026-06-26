@@ -346,6 +346,8 @@ proved/partial/unproved status, and the next gate.
    - C18 checkpoint: `TimelineViewportLayout.make` accepts a matching frame-to-X
      cache and ignores mismatches, proving cache-fed layout geometry parity
      before live hookup.
+   - C19 checkpoint: `TimelineViewportCanvas` now retains a non-publishing
+     frame-X cache owner and feeds layout creation through the cache.
 
 ## Build 73 Evidence Status
 

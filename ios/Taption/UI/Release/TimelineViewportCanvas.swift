@@ -115,6 +115,27 @@ struct TimelineFrameXCoordinateCacheStore: Sendable {
     }
 }
 
+@MainActor
+private final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
+    private var store = TimelineFrameXCoordinateCacheStore()
+
+    func resolve(
+        contentWidth: CGFloat,
+        totalFrames: Int,
+        displayScale: CGFloat = 0
+    ) -> TimelineFrameXCoordinateCache {
+        store.resolve(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames,
+            displayScale: displayScale
+        )
+    }
+
+    var rebuildCount: Int {
+        store.rebuildCount
+    }
+}
+
 struct TimelineViewportFrameGeometry: Equatable, Sendable {
     let contentWidth: CGFloat
     let contentOffsetX: CGFloat
@@ -500,6 +521,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     @State private var isPlayheadScrubbing = false
     @State private var localPlayheadFrame: Double = 0
     @StateObject private var playbackRenderClock = TimelinePlaybackRenderClock()
+    @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
 
@@ -565,6 +587,11 @@ struct TimelineViewportCanvas<Content: View>: View {
                 totalFrames: totalFrames,
                 isPlaying: isInterpolatingPlayback
             )
+            let frameXCache = frameXCacheOwner.resolve(
+                contentWidth: zoomState.contentWidth(fitting: max(1, proxy.size.width)),
+                totalFrames: totalFrames,
+                displayScale: displayScale
+            )
             let layout = TimelineViewportLayout.make(
                 viewportWidth: proxy.size.width,
                 playheadFrame: renderFrame,
@@ -572,7 +599,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                 zoomState: zoomState,
                 viewportState: viewportState,
                 followsPlaybackCentered: followsPlaybackCentered,
-                displayScale: displayScale
+                displayScale: displayScale,
+                frameXCache: frameXCache
             )
 
             ZStack(alignment: .topLeading) {

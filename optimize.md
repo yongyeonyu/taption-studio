@@ -281,6 +281,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     invalidation changes.
   - C18 applied rule: cache-fed layout must be geometry-equivalent to existing
     layout math and must ignore mismatched cache signatures.
+  - C19 applied rule: live timeline layout now receives a retained frame-to-X
+    cache through a non-publishing owner. Device proof still needs rebuild-count
+    and CPU/visual evidence.
 
 ## Deferred Or Rejected
 

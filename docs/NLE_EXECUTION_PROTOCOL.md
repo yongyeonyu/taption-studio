@@ -284,6 +284,8 @@ If owner instructions change, the latest owner instruction wins.
 - C18 checkpoint: `TimelineViewportLayout.make` can accept a matching
   `TimelineFrameXCoordinateCache` without geometry drift and ignores mismatched
   caches.
+- C19 checkpoint: `TimelineViewportCanvas` now owns a non-publishing
+  frame-to-X cache owner and passes the retained cache into layout creation.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -590,6 +592,8 @@ Add future codecs in this order:
   rebuilt every display tick.
 - C18 proves the layout API can consume the frame-to-X cache safely before live
   render-loop injection.
+- C19 performs the first live frame-to-X cache hookup. Real-device logs still
+  have to prove rebuild count and playback performance.
 
 ## Simulation Protocol
 

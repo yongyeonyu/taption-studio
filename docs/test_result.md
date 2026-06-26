@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C18 layout frame-X cache parity checkpoint on the
+- scope: NLE C19 frame-X cache live hookup checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,23 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C19 Frame-X Cache Live Hookup Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C19_FRAME_X_CACHE_LIVE_HOOKUP_CHECKPOINT_20260626.md`
+- Change:
+  - added `TimelineFrameXCoordinateCacheOwner`.
+  - `TimelineViewportCanvas` now retains the cache owner with `@StateObject`.
+  - layout creation receives the retained frame-X cache.
+- Validation:
+  - focused viewport layout tests passed:
+    `ios/Reports/Logs/nle-c19-frame-x-cache-live-hookup-tests.log`.
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c19-generic-ios-build.log`.
+- Proof boundary:
+  - connected-iPad proof is still required for rebuild count, 120Hz cadence, CPU,
+    blur/jitter, and keyboard/focus behavior.
 
 ## 2026-06-26 NLE C18 Layout Frame-X Cache Parity Checkpoint
 
