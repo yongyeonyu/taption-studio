@@ -353,6 +353,10 @@ proved/partial/unproved status, and the next gate.
    - C21 checkpoint: connected physical devices are currently unavailable and no
      latest iCloud Taption log was found, so final real-device proof is still
      open.
+   - C22 checkpoint: after the C19/C20 live hookup, the focused owner suite
+     passed on both 11-inch and 13-inch iPad simulator destinations plus a
+     generic iOS build. This is simulator proof only; connected-iPad rebuild,
+     CPU, 120Hz, and visual proof remain open.
 
 ## Build 73 Evidence Status
 

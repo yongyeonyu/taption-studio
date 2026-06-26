@@ -4327,6 +4327,27 @@
   `FBSOpenApplicationServiceErrorDomain ... reason: Locked`.
   Therefore this batch has install proof, not fresh launch/playback proof.
 
+## 2026-06-26 NLE C22 Post Live-Hookup Simulator Proof
+
+- C22 validates the C19/C20 frame-to-X cache live hookup on both current iPad
+  simulator sizes. This is simulator proof only and does not replace real iPad
+  CPU, 120Hz cadence, blur/jitter, keyboard/focus, or AV1 route evidence.
+- Static/version guards passed:
+  - `git diff --check`
+  - `cd ios && Scripts/validate_version.sh`
+- Focused owner-suite passed on 11-inch:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/PlaybackRefreshClockTests -only-testing:TaptionTests/VideoPlaybackUXControllerTests -only-testing:TaptionTests/PlaybackPerformanceMonitorTests -only-testing:TaptionTests/TimelinePlaybackRenderClockPublishPolicyTests -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests -only-testing:TaptionTests/TimelineViewportLayoutTests -only-testing:TaptionTests/TimelineViewportStateTests -only-testing:TaptionTests/TimelineRulerRenderDataCacheTests -only-testing:TaptionTests/WaveformColumnRenderCacheTests -only-testing:TaptionTests/WaveformSpeechOverlayMergeCacheTests -quiet`.
+  Log: `ios/Reports/Logs/nle-c22-11inch-post-live-hookup-owner-suite.log`.
+- Focused owner-suite passed on 13-inch with the same owner list:
+  destination `iPad Air 13-inch (M4)`.
+  Log: `ios/Reports/Logs/nle-c22-13inch-post-live-hookup-owner-suite.log`.
+- Generic iOS build passed:
+  `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  Log: `ios/Reports/Logs/nle-c22-generic-ios-build.log`.
+- Still open: connected iPad or current iCloud log proof for display/observer
+  decoupling, CPU p95/frame-drop improvement, blur/jitter, keyboard churn,
+  SwiftUI publish/cache rebuild budgets, and representative AV1 route behavior.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`

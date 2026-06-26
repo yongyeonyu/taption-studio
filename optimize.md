@@ -288,6 +288,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     actually rebuilds, and playback rebuild churn has its own analyzer budget.
   - C21 applied rule: do not claim final NLE performance completion without
     connected-iPad or current iCloud log proof.
+  - C22 applied rule: post-live-hookup simulator proof must cover both 11-inch
+    and 13-inch iPad layout/clock/cache owner suites before claiming the cache
+    path is safe enough to wait for real-device evidence.
 
 ## Deferred Or Rejected
 

@@ -290,6 +290,9 @@ If owner instructions change, the latest owner instruction wins.
   and the device analyzer can budget playback cache rebuild events separately.
 - C21 checkpoint: physical iPad/iPhone were visible but unavailable and no
   current iCloud Taption log was found, so real-device proof remains open.
+- C22 checkpoint: after the C19/C20 live hookup, the focused owner-suite passed
+  on both 11-inch and 13-inch iPad simulators and generic iOS build passed.
+  This is non-device proof only.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -602,6 +605,8 @@ Add future codecs in this order:
   frame-to-X map on every playback tick.
 - C21 records the current device-proof blocker. This is not a completion gate;
   it prevents false completion while devices/logs are unavailable.
+- C22 records post-live-hookup simulator proof across 11-inch and 13-inch iPad
+  destinations. It does not close the required connected-iPad proof.
 
 ## Simulation Protocol
 
