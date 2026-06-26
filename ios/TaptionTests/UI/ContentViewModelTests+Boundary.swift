@@ -660,12 +660,51 @@ extension ContentViewModelTests {
         model.editorInterfaceSettings.enableMagnetSnapping = true
 
         // Test: Snapping bypassed during trackpad playhead scrubbing
-        model.scrubTimelineNavigation(toFrame: 58, finished: false, isTrackpadPlayheadScrub: true)
+        model.scrubTimelineNavigation(toFrame: 58, finished: false, bypassesVADSnapping: true)
         #expect(model.videoState.currentFrame == 58)
 
-        // Standard timeline scrub (isTrackpadPlayheadScrub = false) should snap
-        model.scrubTimelineNavigation(toFrame: 58, finished: false, isTrackpadPlayheadScrub: false)
+        // Standard timeline scrub (bypassesVADSnapping = false) should snap
+        model.scrubTimelineNavigation(toFrame: 58, finished: false, bypassesVADSnapping: false)
         #expect(model.videoState.currentFrame == 60)
+    }
+
+    @Test func timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation() {
+        var events: [(event: String, fields: [String: AutomationLogValue])] = []
+        let segment = SubtitleSegment(index: 1, start: 1.0, end: 2.0, text: "Stable")
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            events.append((event, fields))
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "drag-skimming-log.mp4"
+        )
+        model.subtitles = [segment]
+
+        model.scrubTimelineNavigation(toFrame: 30, finished: false, bypassesVADSnapping: true)
+        model.scrubTimelineNavigation(toFrame: 30, finished: false, bypassesVADSnapping: true)
+        model.scrubTimelineNavigation(toFrame: 32, finished: true, bypassesVADSnapping: true)
+
+        let previewEvents = events.filter { $0.event == "timeline_drag_preview_updated" }
+        let seekEvents = events.filter { $0.event == "timeline_drag_seek_performed" }
+        #expect(previewEvents.count == 3)
+        #expect(seekEvents.count == 2)
+        #expect(previewEvents.allSatisfy { $0.fields["document_commit_count"] == .int(0) })
+        #expect(previewEvents.allSatisfy { $0.fields["autosave_count"] == .int(0) })
+        #expect(previewEvents.allSatisfy { $0.fields["undo_record_count"] == .int(0) })
+        #expect(previewEvents.allSatisfy { $0.fields["video_decode_count"] == .int(0) })
+        #expect(previewEvents.allSatisfy { $0.fields["cut_analysis_count"] == .int(0) })
+        #expect(previewEvents[0].fields["bypasses_vad_snapping"] == .bool(true))
+        #expect(previewEvents[1].fields["seek_coalesced"] == .bool(true))
+        #expect(seekEvents.contains { $0.fields["finished"] == .bool(false) && $0.fields["exact_seek"] == .bool(false) })
+        #expect(seekEvents.contains { $0.fields["finished"] == .bool(true) && $0.fields["exact_seek"] == .bool(true) })
+        #expect(events.contains { $0.event == "timeline_navigation_scrubbed" })
+        #expect(model.subtitles == [segment])
+        #expect(model.canUndoSubtitleEdit == false)
     }
 
     @Test func playheadSnapCandidateIndexPreservesOriginalTieOrder() {

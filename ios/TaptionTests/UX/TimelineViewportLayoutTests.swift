@@ -42,6 +42,17 @@ struct TimelineViewportLayoutTests {
         #expect(abs(cache.screenX(forFrame: 300, contentOffsetX: -1_500) - geometry.viewportX(frame: 300)) < 0.001)
     }
 
+    @Test func frameXCoordinateCacheMapsViewportXBackToNearestFrame() {
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: 4_000,
+            totalFrames: 1_000
+        )
+
+        #expect(cache.viewportFrame(atViewportX: 500, contentOffsetX: -500) == 250)
+        #expect(cache.viewportFrame(atViewportX: -200, contentOffsetX: -500) == 75)
+        #expect(cache.viewportFrame(atViewportX: 4_500, contentOffsetX: -500) == 1_000)
+    }
+
     @Test func frameXCoordinateCacheDoesNotQuantizeContentCoordinatesByDisplayScale() {
         let cache = TimelineFrameXCoordinateCache(
             contentWidth: 1_000,
@@ -150,6 +161,36 @@ struct TimelineViewportLayoutTests {
         #expect(abs(cached.playheadContentX - uncached.playheadContentX) < 0.001)
         #expect(abs(cached.playheadScreenX - uncached.playheadScreenX) < 0.001)
         #expect(cached.isPlayheadVisible == uncached.isPlayheadVisible)
+    }
+
+    @Test func layoutUsesMatchingFrameXCacheForReverseScrubMapping() {
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: 4_000,
+            totalFrames: 1_000,
+            displayScale: 2
+        )
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 250,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -500),
+            displayScale: 2,
+            frameXCache: cache
+        )
+
+        #expect(NLEDragSkimmingPolicy.frame(
+            atViewportX: 500,
+            layout: layout,
+            totalFrames: 1_000,
+            surface: .globalCanvasDrag
+        ) == 250)
+        #expect(NLEDragSkimmingPolicy.frame(
+            atViewportX: -200,
+            layout: layout,
+            totalFrames: 1_000,
+            surface: .globalCanvasDrag
+        ) == 75)
     }
 
     @Test func layoutMakeIgnoresMismatchedFrameXCache() {

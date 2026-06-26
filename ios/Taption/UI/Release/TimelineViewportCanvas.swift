@@ -52,6 +52,47 @@ struct TimelineFrameXCoordinateCache: Sendable {
         return coordinates[clampedFrame]
     }
 
+    func contentFrame(atContentX contentX: CGFloat) -> Int {
+        guard contentX.isFinite else { return 0 }
+        let clampedX = min(max(0, contentX), coordinates.last ?? 0)
+        guard coordinates.count > 1 else { return 0 }
+
+        var lowerBound = 0
+        var upperBound = coordinates.count - 1
+        while lowerBound < upperBound {
+            let midpoint = (lowerBound + upperBound) / 2
+            if coordinates[midpoint] < clampedX {
+                lowerBound = midpoint + 1
+            } else {
+                upperBound = midpoint
+            }
+        }
+
+        let upperFrame = lowerBound
+        let lowerFrame = max(0, upperFrame - 1)
+        let lowerDistance = abs(clampedX - coordinates[lowerFrame])
+        let upperDistance = abs(coordinates[upperFrame] - clampedX)
+        return FrameClockSync.clampedFrame(
+            upperDistance <= lowerDistance ? upperFrame : lowerFrame,
+            totalFrames: signature.totalFrames
+        )
+    }
+
+    func viewportFrame(atViewportX viewportX: CGFloat, contentOffsetX: CGFloat) -> Int {
+        guard viewportX.isFinite, contentOffsetX.isFinite else { return 0 }
+        return contentFrame(atContentX: viewportX - contentOffsetX)
+    }
+
+    func matchesTimeline(contentWidth: CGFloat, totalFrames: Int) -> Bool {
+        let candidate = Signature(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames,
+            displayScale: 0
+        )
+        return signature.contentWidthMillis == candidate.contentWidthMillis
+            && signature.totalFrames == candidate.totalFrames
+    }
+
     func contentX(forFrame frame: Double) -> CGFloat {
         guard frame.isFinite else { return contentX(forFrame: 0) }
         let clampedFrame = min(max(0, frame), Double(signature.totalFrames))
@@ -193,6 +234,34 @@ struct TimelineViewportLayout: Equatable, Sendable {
     let playheadContentX: CGFloat
     let playheadScreenX: CGFloat
     let isPlayheadVisible: Bool
+    private let frameXCache: TimelineFrameXCoordinateCache?
+
+    init(
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        contentOffsetX: CGFloat,
+        playheadContentX: CGFloat,
+        playheadScreenX: CGFloat,
+        isPlayheadVisible: Bool,
+        frameXCache: TimelineFrameXCoordinateCache? = nil
+    ) {
+        self.viewportWidth = viewportWidth
+        self.contentWidth = contentWidth
+        self.contentOffsetX = contentOffsetX
+        self.playheadContentX = playheadContentX
+        self.playheadScreenX = playheadScreenX
+        self.isPlayheadVisible = isPlayheadVisible
+        self.frameXCache = frameXCache
+    }
+
+    static func == (lhs: TimelineViewportLayout, rhs: TimelineViewportLayout) -> Bool {
+        lhs.viewportWidth == rhs.viewportWidth
+            && lhs.contentWidth == rhs.contentWidth
+            && lhs.contentOffsetX == rhs.contentOffsetX
+            && lhs.playheadContentX == rhs.playheadContentX
+            && lhs.playheadScreenX == rhs.playheadScreenX
+            && lhs.isPlayheadVisible == rhs.isPlayheadVisible
+    }
 
     static func make(
         viewportWidth: CGFloat,
@@ -248,7 +317,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
                 // Playhead must never leave the visible viewport, even if upstream math drifts.
                 // Keep it clamped to [0, viewportWidth] for hard safety.
                 playheadScreenX: min(max(0, playheadContentX), resolvedViewportWidth),
-                isPlayheadVisible: true
+                isPlayheadVisible: true,
+                frameXCache: matchingFrameXCache
             )
         }
 
@@ -281,7 +351,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
             contentOffsetX: contentOffsetX,
             playheadContentX: playheadContentX,
             playheadScreenX: playheadScreenX,
-            isPlayheadVisible: rawPlayheadScreenX >= 0 && rawPlayheadScreenX <= resolvedViewportWidth
+            isPlayheadVisible: rawPlayheadScreenX >= 0 && rawPlayheadScreenX <= resolvedViewportWidth,
+            frameXCache: matchingFrameXCache
         )
     }
 
@@ -304,7 +375,18 @@ struct TimelineViewportLayout: Equatable, Sendable {
     }
 
     func frame(atViewportX viewportX: CGFloat, totalFrames: Int) -> Int {
-        frameGeometry(totalFrames: totalFrames).frame(atViewportX: viewportX)
+        let resolvedTotalFrames = max(1, totalFrames)
+        if let frameXCache,
+           frameXCache.matchesTimeline(
+            contentWidth: contentWidth,
+            totalFrames: resolvedTotalFrames
+           ) {
+            return frameXCache.viewportFrame(
+                atViewportX: viewportX,
+                contentOffsetX: contentOffsetX
+            )
+        }
+        return frameGeometry(totalFrames: totalFrames).frame(atViewportX: viewportX)
     }
 
     func frameGeometry(totalFrames: Int) -> TimelineViewportFrameGeometry {
@@ -533,6 +615,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
     let onPlayheadScrubActivityChanged: ((Bool) -> Void)?
     let onPlayheadLongPress: (() -> Void)?
+    let scrubSurface: NLEDragSkimmingSurface
     let activeSubtitleText: String
     let content: (TimelineViewportLayout, CGSize) -> Content
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>?
@@ -567,6 +650,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)? = nil,
         onPlayheadScrubActivityChanged: ((Bool) -> Void)? = nil,
         onPlayheadLongPress: (() -> Void)? = nil,
+        scrubSurface: NLEDragSkimmingSurface = .globalCanvasDrag,
         activeSubtitleText: String = "",
         playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>? = nil,
         @ViewBuilder content: @escaping (TimelineViewportLayout, CGSize) -> Content
@@ -593,6 +677,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.onScrubFrameWithLayout = onScrubFrameWithLayout
         self.onPlayheadScrubActivityChanged = onPlayheadScrubActivityChanged
         self.onPlayheadLongPress = onPlayheadLongPress
+        self.scrubSurface = scrubSurface
         self.activeSubtitleText = activeSubtitleText
         self.playTimePublisher = playTimePublisher
         self.content = content
@@ -666,6 +751,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     onScrubFrameWithLayout: onScrubFrameWithLayout,
                     onScrubSelectionChanged: { isPlayheadScrubbing = $0 },
                     onPlayheadLongPress: onPlayheadLongPress,
+                    scrubSurface: scrubSurface,
                     playheadScreenX: layout.playheadScreenX
                 )
             )
@@ -860,6 +946,7 @@ private struct TimelineViewportScrubModifier: ViewModifier {
     let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
     let onScrubSelectionChanged: (Bool) -> Void
     let onPlayheadLongPress: (() -> Void)?
+    let scrubSurface: NLEDragSkimmingSurface
     let playheadScreenX: CGFloat
 
     func body(content: Content) -> some View {
@@ -882,7 +969,8 @@ private struct TimelineViewportScrubModifier: ViewModifier {
                         onScrubFrame: onScrubFrame,
                         onScrubFrameWithLayout: onScrubFrameWithLayout,
                         onScrubSelectionChanged: onScrubSelectionChanged,
-                        onPlayheadLongPress: onPlayheadLongPress
+                        onPlayheadLongPress: onPlayheadLongPress,
+                        scrubSurface: scrubSurface
                     )
                 }
             }
@@ -899,12 +987,22 @@ private struct TimelineViewportScrubModifier: ViewModifier {
             .onChanged { value in
                 onScrubSelectionChanged(true)
                 onUserNavigationStarted()
-                let targetFrame = layout.frame(atViewportX: value.location.x, totalFrames: totalFrames)
+                let targetFrame = NLEDragSkimmingPolicy.frame(
+                    atViewportX: value.location.x,
+                    layout: layout,
+                    totalFrames: totalFrames,
+                    surface: scrubSurface
+                )
                 onScrubFrameWithLayout?(layout, targetFrame, false)
                 onScrubFrame?(targetFrame, false)
             }
             .onEnded { value in
-                let targetFrame = layout.frame(atViewportX: value.location.x, totalFrames: totalFrames)
+                let targetFrame = NLEDragSkimmingPolicy.frame(
+                    atViewportX: value.location.x,
+                    layout: layout,
+                    totalFrames: totalFrames,
+                    surface: scrubSurface
+                )
                 onScrubFrameWithLayout?(layout, targetFrame, true)
                 onScrubFrame?(targetFrame, true)
                 onScrubSelectionChanged(false)
@@ -921,6 +1019,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
     let onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
     let onScrubSelectionChanged: (Bool) -> Void
     let onPlayheadLongPress: (() -> Void)?
+    let scrubSurface: NLEDragSkimmingSurface
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -946,6 +1045,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         context.coordinator.onScrubFrameWithLayout = onScrubFrameWithLayout
         context.coordinator.onScrubSelectionChanged = onScrubSelectionChanged
         context.coordinator.onPlayheadLongPress = onPlayheadLongPress
+        context.coordinator.scrubSurface = scrubSurface
         let isEnabled = onScrubFrame != nil || onScrubFrameWithLayout != nil
         uiView.isUserInteractionEnabled = isEnabled
         uiView.backgroundColor = .clear
@@ -976,6 +1076,7 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
         var onScrubFrameWithLayout: ((TimelineViewportLayout, Int, Bool) -> Void)?
         var onScrubSelectionChanged: (Bool) -> Void = { _ in }
         var onPlayheadLongPress: (() -> Void)?
+        var scrubSurface: NLEDragSkimmingSurface = .globalCanvasDrag
         private var hasActiveTouch = false
         private var isScrubbing = false
         private var awaitingPlayheadLongPress = false
@@ -1002,13 +1103,19 @@ private struct TimelineViewportScrubTouchOverlay: UIViewRepresentable {
             onScrubFrameWithLayout = nil
             onScrubSelectionChanged = { _ in }
             onPlayheadLongPress = nil
+            scrubSurface = .globalCanvasDrag
         }
 
         func handleTouch(phase: TouchView.TouchPhase, location: CGPoint) {
             guard onScrubFrame != nil || onScrubFrameWithLayout != nil else {
                 return
             }
-            let targetFrame = layout.frame(atViewportX: location.x, totalFrames: totalFrames)
+            let targetFrame = NLEDragSkimmingPolicy.frame(
+                atViewportX: location.x,
+                layout: layout,
+                totalFrames: totalFrames,
+                surface: scrubSurface
+            )
             switch phase {
             case .began:
                 hasActiveTouch = true

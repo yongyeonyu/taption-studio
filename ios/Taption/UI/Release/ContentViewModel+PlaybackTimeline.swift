@@ -293,14 +293,14 @@ extension ContentViewModel {
         finished: Bool,
         timelineIsExpanded: Bool = false,
         avoidEdgeSubtitleSelection: Bool = false,
-        isTrackpadPlayheadScrub: Bool = false
+        bypassesVADSnapping: Bool = false
     ) {
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
-        if isTrackpadPlayheadScrub {
+        if bypassesVADSnapping {
             isPlayheadSnapped = false
         }
-        let targetFrame = isTrackpadPlayheadScrub ? rawFrame : snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
+        let targetFrame = bypassesVADSnapping ? rawFrame : snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
         previewTimelinePosition(toFrame: targetFrame)
 
@@ -315,11 +315,42 @@ extension ContentViewModel {
             now: now,
             minimumPreviewInterval: interval
         )
+        let exactSeek = PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished)
+        logAutomation(
+            "timeline_drag_preview_updated",
+            fields: [
+                "raw_frame": .int(rawFrame),
+                "target_frame": .int(targetFrame),
+                "finished": .bool(finished),
+                "timeline_is_expanded": .bool(timelineIsExpanded),
+                "bypasses_vad_snapping": .bool(bypassesVADSnapping),
+                "preview_frame_active": .bool(activeTimelineScrubPreviewFrame != nil),
+                "will_seek": .bool(shouldSeek),
+                "seek_coalesced": .bool(!shouldSeek),
+                "exact_seek": .bool(shouldSeek && exactSeek),
+                "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded())),
+                "document_commit_count": .int(0),
+                "autosave_count": .int(0),
+                "undo_record_count": .int(0),
+                "video_decode_count": .int(0),
+                "cut_analysis_count": .int(0)
+            ]
+        )
         if shouldSeek {
             seek(
                 toFrame: targetFrame,
-                exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished),
+                exact: exactSeek,
                 clearsSelection: false
+            )
+            logAutomation(
+                "timeline_drag_seek_performed",
+                fields: [
+                    "target_frame": .int(targetFrame),
+                    "finished": .bool(finished),
+                    "exact_seek": .bool(exactSeek),
+                    "bypasses_vad_snapping": .bool(bypassesVADSnapping),
+                    "minimum_preview_interval_ms": .int(Int((interval * 1_000).rounded()))
+                ]
             )
         }
         syncTimelineNavigationSelection(

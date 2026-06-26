@@ -471,13 +471,13 @@ struct ContentView: View {
             onScrubWaveformToFrame: { frame, finished, timelineIsExpanded in
                 model.scrubWaveform(toFrame: frame, finished: finished, timelineIsExpanded: timelineIsExpanded)
             },
-            onScrubTimelineNavigationToFrame: { frame, finished, timelineIsExpanded, avoidEdgeSubtitleSelection, isTrackpadPlayheadScrub in
+            onScrubTimelineNavigationToFrame: { frame, finished, timelineIsExpanded, avoidEdgeSubtitleSelection, bypassesVADSnapping in
                 model.scrubTimelineNavigation(
                     toFrame: frame,
                     finished: finished,
                     timelineIsExpanded: timelineIsExpanded,
                     avoidEdgeSubtitleSelection: avoidEdgeSubtitleSelection,
-                    isTrackpadPlayheadScrub: isTrackpadPlayheadScrub
+                    bypassesVADSnapping: bypassesVADSnapping
                 )
             },
             onSaveSRT: { model.requestSRTExport() },

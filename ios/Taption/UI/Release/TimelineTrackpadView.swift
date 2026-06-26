@@ -96,7 +96,12 @@ struct TimelineTrackpadView: View {
                             isInverted: editorInterfaceSettings.invertsTrackpadDirection
                         )
                         onTrackpadDoubleTap(
-                            layout.frame(atViewportX: viewportX, totalFrames: totalFrames)
+                            NLEDragSkimmingPolicy.frame(
+                                atViewportX: viewportX,
+                                layout: layout,
+                                totalFrames: totalFrames,
+                                surface: .widgetPlayheadDrag
+                            )
                         )
                     },
                     allowsTwoFingerSlice: allowsTwoFingerSlice,
@@ -323,7 +328,7 @@ struct TimelineTrackpadView: View {
         if playheadDetailDragAnchor == nil {
             playheadDetailDragAnchor = anchor
         }
-        let targetFrame = TimelineTrackpadPanDirection.detailPlayheadFrame(
+        let targetFrame = NLEDragSkimmingPolicy.widgetPlayheadFrame(
             anchorFrame: anchor.frame,
             viewportTranslationX: targetX - anchor.x,
             contentWidth: layout.contentWidth,

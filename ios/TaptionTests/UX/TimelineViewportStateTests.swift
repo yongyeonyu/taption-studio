@@ -162,6 +162,13 @@ struct TimelineViewportStateTests {
 
         #expect(fullSensitivityFrame == 690)
         #expect(detailFrame == 630)
+        #expect(NLEDragSkimmingPolicy.widgetPlayheadFrame(
+            anchorFrame: 600,
+            viewportTranslationX: 90,
+            contentWidth: 1_200,
+            totalFrames: 1_200,
+            sensitivity: 1.0 / 3.0
+        ) == 630)
     }
 
     @Test func trackpadNavigationFractionDeltaUsesQuarterWidthSensitivity() {
