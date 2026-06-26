@@ -276,6 +276,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C16 applied rule: frame-to-X cache content coordinates stay raw; only
     screen-space lookup pixel-aligns. Fractional render-frame interpolation is
     required for 120Hz visual smoothness.
+  - C17 applied rule: frame-to-X maps must be retained by signature and rebuilt
+    only on zoom/content-width, frame-count, display-scale, or explicit
+    invalidation changes.
 
 ## Deferred Or Rejected
 

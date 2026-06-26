@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 import QuartzCore
 
-struct TimelineFrameXCoordinateCache: Equatable, Sendable {
+struct TimelineFrameXCoordinateCache: Sendable {
     struct Signature: Equatable, Sendable {
         let contentWidthMillis: Int64
         let totalFrames: Int
@@ -79,6 +79,39 @@ struct TimelineFrameXCoordinateCache: Equatable, Sendable {
     private static func pixelAligned(_ value: CGFloat, displayScale: CGFloat) -> CGFloat {
         guard displayScale.isFinite, displayScale > 0 else { return value }
         return (value * displayScale).rounded() / displayScale
+    }
+}
+
+struct TimelineFrameXCoordinateCacheStore: Sendable {
+    private(set) var currentCache: TimelineFrameXCoordinateCache?
+    private(set) var rebuildCount = 0
+
+    mutating func resolve(
+        contentWidth: CGFloat,
+        totalFrames: Int,
+        displayScale: CGFloat = 0
+    ) -> TimelineFrameXCoordinateCache {
+        if let currentCache,
+           currentCache.matches(
+               contentWidth: contentWidth,
+               totalFrames: totalFrames,
+               displayScale: displayScale
+           ) {
+            return currentCache
+        }
+
+        let nextCache = TimelineFrameXCoordinateCache(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames,
+            displayScale: displayScale
+        )
+        currentCache = nextCache
+        rebuildCount += 1
+        return nextCache
+    }
+
+    mutating func invalidate() {
+        currentCache = nil
     }
 }
 

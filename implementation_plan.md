@@ -340,6 +340,9 @@ proved/partial/unproved status, and the next gate.
    - C16 checkpoint: frame-to-X lookup now supports fractional render frames and
      keeps pixel alignment in screen space so 120Hz visual interpolation remains
      compatible with existing layout geometry.
+   - C17 checkpoint: `TimelineFrameXCoordinateCacheStore` adds signature-based
+     reuse/invalidation so future live hookup does not rebuild the map every
+     display tick.
 
 ## Build 73 Evidence Status
 

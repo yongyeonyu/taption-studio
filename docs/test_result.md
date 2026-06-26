@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C16 frame-X fractional parity checkpoint on the
+- scope: NLE C17 frame-X cache store checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,21 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C17 Frame-X Cache Store Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C17_FRAME_X_CACHE_STORE_CHECKPOINT_20260626.md`
+- Change:
+  - added `TimelineFrameXCoordinateCacheStore`.
+  - added focused tests for matching-signature reuse, signature-change rebuild,
+    and explicit invalidation.
+- Validation:
+  - focused viewport layout tests passed:
+    `ios/Reports/Logs/nle-c17-frame-x-cache-store-tests.log`.
+- Proof boundary:
+  - this is still a seam/retention checkpoint.
+  - live playback hookup and runtime CPU improvement remain separate.
 
 ## 2026-06-26 NLE C16 Frame-X Fractional Parity Checkpoint
 

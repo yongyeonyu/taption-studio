@@ -88,6 +88,38 @@ struct TimelineViewportLayoutTests {
         #expect(!cache.matches(contentWidth: 4_000, totalFrames: 1_200, displayScale: 3))
     }
 
+    @Test func frameXCoordinateCacheStoreReusesMatchingSignature() {
+        var store = TimelineFrameXCoordinateCacheStore()
+
+        let first = store.resolve(contentWidth: 4_000, totalFrames: 1_200, displayScale: 2)
+        let second = store.resolve(contentWidth: 4_000, totalFrames: 1_200, displayScale: 2)
+
+        #expect(first.coordinateCount == second.coordinateCount)
+        #expect(first.contentX(forFrame: 600) == second.contentX(forFrame: 600))
+        #expect(store.rebuildCount == 1)
+    }
+
+    @Test func frameXCoordinateCacheStoreRebuildsWhenSignatureChanges() {
+        var store = TimelineFrameXCoordinateCacheStore()
+
+        _ = store.resolve(contentWidth: 4_000, totalFrames: 1_200, displayScale: 2)
+        _ = store.resolve(contentWidth: 4_500, totalFrames: 1_200, displayScale: 2)
+        _ = store.resolve(contentWidth: 4_500, totalFrames: 1_201, displayScale: 2)
+        _ = store.resolve(contentWidth: 4_500, totalFrames: 1_201, displayScale: 3)
+
+        #expect(store.rebuildCount == 4)
+    }
+
+    @Test func frameXCoordinateCacheStoreInvalidationForcesRebuild() {
+        var store = TimelineFrameXCoordinateCacheStore()
+
+        _ = store.resolve(contentWidth: 4_000, totalFrames: 1_200, displayScale: 2)
+        store.invalidate()
+        _ = store.resolve(contentWidth: 4_000, totalFrames: 1_200, displayScale: 2)
+
+        #expect(store.rebuildCount == 2)
+    }
+
     @Test func fitModeKeepsTimelineCoordinatesAlignedToViewport() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,

@@ -278,6 +278,9 @@ If owner instructions change, the latest owner instruction wins.
 - C16 checkpoint: frame-to-X cache lookup now supports fractional render frames
   and keeps content-space coordinates unquantized; pixel alignment stays in
   screen-space lookup.
+- C17 checkpoint: `TimelineFrameXCoordinateCacheStore` reuses matching
+  frame-to-X maps and rebuilds only when content-width, frame-count, display
+  scale, or explicit invalidation requires it.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -580,6 +583,8 @@ Add future codecs in this order:
   without changing live UI behavior yet.
 - C16 proves the frame-to-X seam preserves smooth fractional playback geometry
   before any live render-loop hookup.
+- C17 adds the cache retention owner needed before live hookup, so the map is not
+  rebuilt every display tick.
 
 ## Simulation Protocol
 
