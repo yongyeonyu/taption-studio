@@ -297,6 +297,13 @@ proved/partial/unproved status, and the next gate.
      unless company policy changes.
    - Log source codec, decode backend, encode backend, output codec, and
      container for every codec route.
+   - C7a checkpoint: route-owner scaffold is in place for AV1 -> HEVC with
+     hardware, mixed, software, and unsupported selections plus diagnostic
+     fields. This checkpoint intentionally does not wire a new executable codec
+     backend or change AV1 import/export behavior.
+   - Next C7 gate: attach route diagnostics to existing AV1 transcode/export
+     logs first, then add hardware capability probing and executable artifact
+     proof in later checkpoints.
 
 ## Build 73 Evidence Status
 

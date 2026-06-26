@@ -236,6 +236,10 @@ If owner instructions change, the latest owner instruction wins.
     simulator or device with artifacts;
   - software codec release proof also requires license, binary-size, App Store
     review-risk, and real-device evidence.
+- C7a checkpoint: `MediaCodecRouteOwner` scaffold exists with AV1 -> HEVC
+  route selection, hardware/mixed/software route modes, diagnostic fields, and
+  focused unit tests. This is route-model proof only, not AV1 runtime
+  playback/export proof.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -480,6 +484,9 @@ Add future codecs in this order:
   backend, output codec, and container.
 - App Store/license notice risks for bundled software codecs are tracked before
   release.
+- C7a accepted only the route scaffold. Runtime AV1 playback/export, hardware
+  probe bridging, route-log integration, and software codec dependency review
+  remain open gates.
 
 ## Simulation Protocol
 

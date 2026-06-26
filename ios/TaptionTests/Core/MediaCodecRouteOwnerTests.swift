@@ -1,0 +1,99 @@
+import CoreGraphics
+import Testing
+@testable import Taption
+
+struct MediaCodecRouteOwnerTests {
+    @Test func codecLabelMappingDetectsAV1HEVCAndH264() {
+        #expect(MediaCodecVideoCodec.from(label: "AV1") == .av1)
+        #expect(MediaCodecVideoCodec.from(label: "Main 10 av01") == .av1)
+        #expect(MediaCodecVideoCodec.from(label: "HEVC / H.265") == .hevc)
+        #expect(MediaCodecVideoCodec.from(label: "H.264 / AVC") == .h264)
+        #expect(MediaCodecVideoCodec.from(label: nil) == .unknown)
+    }
+
+    @Test func av1ToHEVCUsesSoftwareWhenNoHardwareIsAvailable() {
+        let selection = MediaCodecRouteOwner.routeSelection(
+            sourceCodecLabel: "AV1",
+            hardwareSupport: .softwareOnly
+        )
+
+        #expect(selection.support == .implemented)
+        #expect(selection.route.sourceCodec == .av1)
+        #expect(selection.outputCodec == .hevc)
+        #expect(selection.outputContainer == .mp4)
+        #expect(selection.executionKind == .software)
+        #expect(selection.decodeBackend == .av1SoftwareDecode)
+        #expect(selection.encodeBackend == .softwareHEVCEncode)
+    }
+
+    @Test func av1ToHEVCUsesMixedRouteWhenOnlyHEVCEncodeHardwareExists() {
+        let selection = MediaCodecRouteOwner.routeSelection(
+            sourceCodecLabel: "av01",
+            hardwareSupport: .hevcEncodeHardwareOnly
+        )
+
+        #expect(selection.support == .implemented)
+        #expect(selection.executionKind == .mixed)
+        #expect(selection.decodeBackend == .av1SoftwareDecode)
+        #expect(selection.encodeBackend == .appleVideoToolbox)
+    }
+
+    @Test func av1ToHEVCUsesHardwareWhenAV1DecodeAndHEVCEncodeHardwareExist() {
+        let selection = MediaCodecRouteOwner.routeSelection(
+            sourceCodecLabel: "AV1",
+            hardwareSupport: .av1DecodeAndHEVCEncodeHardware
+        )
+
+        #expect(selection.support == .implemented)
+        #expect(selection.executionKind == .hardware)
+        #expect(selection.selectedMode == .hardware)
+        #expect(selection.decodeBackend == .appleAVAssetExport)
+        #expect(selection.encodeBackend == .appleVideoToolbox)
+    }
+
+    @Test func unknownCodecIsUnsupportedInFirstLane() {
+        let selection = MediaCodecRouteOwner.routeSelection(
+            sourceCodecLabel: "Theora",
+            hardwareSupport: .softwareOnly
+        )
+
+        #expect(selection.support == .unsupported)
+        #expect(selection.executionKind == .unsupported)
+        #expect(selection.outputCodec == .hevc)
+    }
+
+    @Test func diagnosticFieldsExposeRouteEvidence() {
+        let selection = MediaCodecRouteOwner.routeSelection(
+            sourceCodecLabel: "AV1",
+            outputContainer: .mov,
+            requestedMode: .software,
+            hardwareSupport: .softwareOnly
+        )
+        let fields = MediaCodecRouteOwner.diagnosticFields(for: selection)
+
+        #expect(fields["source_codec"] == "av1")
+        #expect(fields["output_codec"] == "hevc")
+        #expect(fields["output_container"] == "mov")
+        #expect(fields["decode_backend"] == "av1_software_decode")
+        #expect(fields["encode_backend"] == "software_hevc_encode")
+        #expect(fields["execution_kind"] == "software")
+    }
+
+    @Test func metadataRouteSelectionUsesCodecMetadataNotExtension() {
+        let metadata = VideoFileMetadata(
+            duration: 10,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            details: VideoFileExtendedMetadata(codec: "Main 10 av01"),
+            sourceTimecode: nil
+        )
+
+        let selection = MediaCodecRouteOwner.routeSelection(
+            for: metadata,
+            hardwareSupport: .softwareOnly
+        )
+
+        #expect(selection.route.sourceCodec == MediaCodecVideoCodec.av1)
+        #expect(selection.outputCodec == MediaCodecVideoCodec.hevc)
+    }
+}

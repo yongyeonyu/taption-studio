@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C4n waveform column render cache checkpoint on the
+- scope: NLE C7a media codec route owner scaffold checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,31 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C7a Media Codec Route Owner Scaffold Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C7A_MEDIA_CODEC_ROUTE_OWNER_SCAFFOLD_CHECKPOINT_20260626.md`
+- Change:
+  - added `MediaCodecRouteOwner` scaffold for the first codec lane,
+    AV1 input to H.265 / HEVC output.
+  - added route classification for hardware, mixed, software, and unsupported
+    paths with decode/encode backend diagnostic fields.
+  - added focused route owner tests that compare codec label mapping, AV1 ->
+    HEVC software/mixed/hardware selection, unsupported first-lane codecs, and
+    metadata-based codec selection.
+- Validation:
+  - focused media codec route owner tests passed:
+    `ios/Reports/Logs/nle-c7a-media-codec-route-owner-tests.log`
+  - adjacent codec registration/export policy tests passed:
+    `ios/Reports/Logs/nle-c7a-adjacent-codec-export-tests.log`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c7a-generic-ios-build.log`
+- Proof boundary:
+  - this is route scaffold proof only.
+  - AV1 playback/export artifact proof, hardware capability bridging, route-log
+    integration, and software codec license/binary-size/App Store review gates
+    remain open.
 
 ## 2026-06-26 NLE C4n Waveform Column Render Cache Checkpoint
 

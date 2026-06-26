@@ -228,6 +228,11 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - Import TaptionEncoder's route-based codec architecture concepts.
   - Keep AV1 as the first unsupported-HW source route.
   - Keep future source codecs additive through route rows and HW/SW algorithms.
+  - C7a applied rule: Taption now has a route-owner scaffold for AV1 -> HEVC
+    with route diagnostics and hardware/mixed/software fallback classification.
+  - C7a boundary: this is not runtime AV1 playback/export proof and does not
+    introduce SwiftVLC/libVLC, FFmpeg-family binaries, or a changed AV1
+    execution strategy.
 
 ## Deferred Or Rejected
 
