@@ -37,6 +37,8 @@
 - Proof boundary:
   - simulator proof does not close real-iPad 120Hz feel, CPU p95, blur/jitter,
     keyboard hardware behavior, or AV1 runtime artifact proof.
+  - physical iPad/iPhone were detected as `unavailable`, and no latest iCloud
+    `TaptionLogs-*.txt` was found during this checkpoint.
 
 ## 2026-06-26 NLE C7b Codec Route Diagnostic Logs Checkpoint
 

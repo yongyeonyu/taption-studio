@@ -29,6 +29,10 @@
     keyboard hardware behavior, or AV1 runtime artifact proof.
   - This checkpoint is a gate that the NLE owner seams still compile and pass
     focused unit/integration tests after C4/C7 changes.
+  - Connected physical iPad and iPhone were detected but both reported
+    `unavailable`, so install/launch/log proof could not be collected in this
+    checkpoint.
+  - Latest iCloud Taption log search returned no `TaptionLogs-*.txt` file.
 - commit: pending at document creation time
 - push: pending at document creation time
 - next_checkpoint: connected iPad install/log/screenshot proof when owner is
@@ -67,3 +71,17 @@ The following remain open until a connected device run:
 - playhead tail / subtitle border blur and jitter
 - keyboard hide/show behavior on hardware keyboard / software keyboard
 - AV1 runtime playback/export artifact output
+
+## Real Device Gate Status
+
+`cd ios && Scripts/list_test_devices.sh` reported:
+
+- `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`: iPad Pro (12.9-inch) (6th
+  generation), `unavailable`
+- `C44AF739-127D-572D-AD83-417C7E879045`: iPhone 14 Pro, `unavailable`
+
+The standard iCloud log lookup also returned no latest `TaptionLogs-*.txt`:
+
+```bash
+find "$HOME/Library/Mobile Documents" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -5
+```
