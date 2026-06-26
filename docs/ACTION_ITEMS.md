@@ -88,6 +88,7 @@
     - C49에서 GOAL_PACKET owner seam을 `docs/evidence/nle_owner_seams.json` 구조화 증거로 관리하게 했다. `owners-explicit-seams` criterion은 `proved`이고 전체 NLE goal은 여전히 `partial`이다.
     - C50에서 real-device proof gate를 current `HEAD` 기준으로 재실행했고, completion audit이 최신 `*real-device-proof*manifest.json` 후보를 선택하게 했다. 현재 status는 `unavailable`이며 전체 NLE goal은 여전히 `partial`이다.
     - C51에서 current `HEAD` 기준 full non-device rehearsal을 다시 실행했고, `Anscombe` subagent 검토를 `수정채택`으로 분류했다. stale non-device manifest 경고는 제거됐지만 전체 NLE goal은 여전히 `partial`이다.
+    - C52에서 AV1 -> HEVC artifact가 codec/container만 맞고 duration/frame을 잃어도 XCTest가 통과하던 구멍을 막았다. service는 frame contract 위반 출력을 reject하고 fallback하며, artifact test와 strict rehearsal이 `30.000000s / 450 frames`를 검증한다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증

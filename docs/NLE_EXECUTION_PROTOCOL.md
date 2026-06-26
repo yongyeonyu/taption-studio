@@ -337,6 +337,9 @@ If owner instructions change, the latest owner instruction wins.
   rerun on current `HEAD`, and the new `Anscombe` subagent output is classified
   as `수정채택`. This removes stale non-device manifest warnings without
   changing real-device gate status.
+- C52 checkpoint: AV1 -> HEVC artifact proof now includes duration/frame
+  preservation. A successful codec/container XCTest is not enough if ffprobe or
+  the artifact test shows frame loss.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -449,6 +452,9 @@ If owner instructions change, the latest owner instruction wins.
   `nle-goal-full-non-device-manifest.json` and the post-run completion audit.
   They must not be used as proof of connected-iPad 120Hz, CPU, blur/jitter, or
   keyboard/focus behavior.
+- C52 checkpoint: AV1 artifact claims must cite the focused artifact XCTest,
+  the strict rehearsal log, and ffprobe evidence for codec, container, duration,
+  frame rate, and frame count.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -794,6 +800,9 @@ Add future codecs in this order:
 - C51 refreshes current-head full non-device rehearsal proof and classifies the
   new subagent artifact. It does not close real-device cadence/performance,
   software-codec release, or final-run completion gates.
+- C52 closes the non-device AV1 frame-contract proof gap. It does not close
+  connected-device AV1 thermal/performance, software-codec release, or
+  real-device playback gates.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

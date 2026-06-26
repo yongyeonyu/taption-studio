@@ -375,6 +375,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     selected `nle-goal-full-non-device-manifest.json` plus the post-run
     completion audit. Simulator/build rehearsal still cannot close connected
     iPad cadence, CPU, blur/jitter, keyboard/focus, or release-readiness gates.
+  - C52 applied rule: AV1 -> HEVC compatibility artifacts are valid only when
+    codec/container and duration/frame count are preserved. XCTest proof must
+    assert the same contract as the ffprobe rehearsal gate.
 
 ## Deferred Or Rejected
 

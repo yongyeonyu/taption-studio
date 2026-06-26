@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C51 full non-device rehearsal refresh checkpoint on the
+- scope: NLE C52 AV1 frame contract checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,27 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C52 AV1 Frame Contract Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C52_AV1_FRAME_CONTRACT_CHECKPOINT_20260626.md`
+- Change:
+  - `AV1HEVCTranscodingService` now rejects HEVC outputs that fail to preserve
+    the source AV1 duration/frame contract and falls back to the next strategy.
+  - `AV1HEVCTranscodingServiceArtifactTests` now asserts output frame count and
+    duration against the source, not only codec/container.
+- Validation:
+  - focused artifact XCTest passed:
+    `ios/Reports/Logs/nle-c52-av1-frame-contract-xctest.log`
+  - AV1 rehearsal strict script passed:
+    `ios/Reports/Logs/nle-c52-av1-frame-contract-rehearsal.log`
+  - AV1 ffprobe output is HEVC `hvc1`, `15/1`, `450` frames, `30.000000s`:
+    `ios/Reports/Logs/nle-goal-full-non-device-av1-output-ffprobe.log`
+- Proof boundary:
+  - this proves non-device AV1 artifact frame preservation.
+  - it is not connected-device AV1 thermal/performance, software-codec release,
+    or real-iPad playback proof.
 
 ## 2026-06-26 NLE C51 Full Non-Device Rehearsal Refresh Checkpoint
 

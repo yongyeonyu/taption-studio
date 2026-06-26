@@ -474,6 +474,10 @@ proved/partial/unproved status, and the next gate.
      selected manifest now has `git_sha_matches_head == true` with no missing
      proof files. `Anscombe` was classified as `수정채택`; the overall NLE
      goal remains `partial` because real-device gates are still open.
+   - C52 checkpoint: AV1 -> HEVC artifact proof now rejects outputs that lose
+     duration/frames. The service validates each strategy output and falls back
+     when direct export violates the frame contract; the focused artifact test
+     now asserts source/output frame count and duration.
 
 ## Build 73 Evidence Status
 

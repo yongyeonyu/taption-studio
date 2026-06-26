@@ -269,9 +269,11 @@ final class AV1HEVCTranscodingService {
         applyVideoComposition: Bool,
         onEvent: AV1HEVCTranscodeEventHandler?
     ) async throws -> URL {
+        let profile = try await av1TranscodeVideoProfile(for: asset)
         let exportConfiguration = try await makeAV1HEVCExportSession(
             for: asset,
             outputDirectory: outputDirectory,
+            profile: profile,
             applyVideoComposition: applyVideoComposition
         )
         let exportSession = exportConfiguration.session
@@ -319,6 +321,19 @@ final class AV1HEVCTranscodingService {
                 code: -2,
                 userInfo: [NSLocalizedDescriptionKey: "Export completed without a finalized output file."]
             )
+            recordFailureContext(error: error)
+            throw error
+        }
+
+        do {
+            try await validateAV1HEVCOutputContract(
+                outputURL: outputURL,
+                expectedDuration: profile.duration,
+                expectedFPS: profile.fps,
+                strategy: strategy
+            )
+        } catch {
+            try? FileManager.default.removeItem(at: outputURL)
             recordFailureContext(error: error)
             throw error
         }
@@ -381,6 +396,13 @@ final class AV1HEVCTranscodingService {
         ) { [weak self] progress in
             await self?.emit(.progress(min(max(progress, 0.02), 0.99)), to: onEvent)
         }
+
+        try await validateAV1HEVCOutputContract(
+            outputURL: configuration.outputURL,
+            expectedDuration: configuration.duration,
+            expectedFPS: configuration.fps,
+            strategy: strategy
+        )
 
         await emit(.progress(0.99), to: onEvent)
         await emit(.statusMessage("Finalizing H.265 conversion..."), to: onEvent)
@@ -453,6 +475,12 @@ final class AV1HEVCTranscodingService {
             ) { progress in
                 await self.emit(.progress(min(max(0.95 + (progress * 0.04), 0.95), 0.99)), to: onEvent)
             }
+            try await self.validateAV1HEVCOutputContract(
+                outputURL: finalURL,
+                expectedDuration: configuration.duration,
+                expectedFPS: configuration.fps,
+                strategy: strategy
+            )
             didFinalizeOutput = true
             await self.emit(.progress(0.99), to: onEvent)
             return finalURL
@@ -525,6 +553,12 @@ final class AV1HEVCTranscodingService {
             ) { progress in
                 await self.emit(.progress(min(max(0.95 + (progress * 0.04), 0.95), 0.99)), to: onEvent)
             }
+            try await self.validateAV1HEVCOutputContract(
+                outputURL: finalURL,
+                expectedDuration: configuration.duration,
+                expectedFPS: configuration.fps,
+                strategy: strategy
+            )
             didFinalizeOutput = true
             await self.emit(.progress(0.99), to: onEvent)
             return finalURL
@@ -534,9 +568,9 @@ final class AV1HEVCTranscodingService {
     private func makeAV1HEVCExportSession(
         for asset: AVAsset,
         outputDirectory: URL,
+        profile: AV1TranscodeVideoProfile,
         applyVideoComposition: Bool
     ) async throws -> AV1HEVCExportSessionConfiguration {
-        let profile = try await av1TranscodeVideoProfile(for: asset)
         return try await AV1HEVCAVFoundationExportSupport.makeExportConfiguration(
             asset: asset,
             outputDirectory: outputDirectory,
@@ -565,6 +599,7 @@ final class AV1HEVCTranscodingService {
             encodedSize: profile.encodedSize,
             renderSize: profile.renderSize,
             duration: profile.duration,
+            fps: profile.fps,
             outputURL: outputURL,
             outputFileType: outputFileType
         )
@@ -828,6 +863,36 @@ final class AV1HEVCTranscodingService {
             return try await operation(Self.previewAsset(for: sourceURL))
         case .asset(let asset):
             return try await operation(asset)
+        }
+    }
+
+    private func validateAV1HEVCOutputContract(
+        outputURL: URL,
+        expectedDuration: CMTime,
+        expectedFPS: Double,
+        strategy: AV1HEVCTranscodeStrategy
+    ) async throws {
+        let outputAsset = Self.previewAsset(for: outputURL)
+        let outputDuration = try await outputAsset.load(.duration)
+        let fps = FrameClockSync.normalizeFPS(expectedFPS)
+        let expectedFrameCount = max(1, FrameClockSync.frameCount(duration: expectedDuration.seconds, fps: fps))
+        let outputFrameCount = FrameClockSync.frameCount(duration: outputDuration.seconds, fps: fps)
+        let durationDelta = abs(outputDuration.seconds - expectedDuration.seconds)
+        let frameToleranceSeconds = 0.5 / fps
+        guard outputFrameCount == expectedFrameCount,
+              durationDelta <= frameToleranceSeconds else {
+            throw NSError(
+                domain: "AV1Transcoder",
+                code: -18,
+                userInfo: [
+                    NSLocalizedDescriptionKey: "H.265 output did not preserve the AV1 source frame contract.",
+                    "strategy": strategy.rawValue,
+                    "expected_frame_count": expectedFrameCount,
+                    "output_frame_count": outputFrameCount,
+                    "expected_duration_seconds": expectedDuration.seconds,
+                    "output_duration_seconds": outputDuration.seconds
+                ]
+            )
         }
     }
 

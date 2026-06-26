@@ -54,6 +54,7 @@ struct AV1HEVCReaderWriterConfiguration {
     let encodedSize: CGSize
     let renderSize: CGSize
     let duration: CMTime
+    let fps: Double
     let outputURL: URL
     let outputFileType: AVFileType
 }

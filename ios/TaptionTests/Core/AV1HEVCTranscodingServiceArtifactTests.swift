@@ -17,6 +17,8 @@ struct AV1HEVCTranscodingServiceArtifactTests {
         let proof = try await AV1HEVCTranscodingServiceArtifactHarness.transcodeAndCopyArtifact()
         #expect(["hvc1", "hev1"].contains(proof.outputCodecFourCC))
         #expect(proof.outputPathExtension == "mp4")
+        #expect(proof.outputFrameCount == proof.sourceFrameCount)
+        #expect(abs(proof.outputDurationSeconds - proof.sourceDurationSeconds) <= 0.5 / proof.fps)
         let routeFields = AV1HEVCTranscodingServiceArtifactHarness.av1SoftwareRouteDiagnosticFields()
         #expect(routeFields["source_codec"] == "av1")
         #expect(routeFields["output_codec"] == "hevc")
@@ -39,6 +41,8 @@ final class AV1HEVCTranscodingServiceArtifactXCTests: XCTestCase {
         let proof = try await AV1HEVCTranscodingServiceArtifactHarness.transcodeAndCopyArtifact()
         XCTAssertTrue(["hvc1", "hev1"].contains(proof.outputCodecFourCC))
         XCTAssertEqual(proof.outputPathExtension, "mp4")
+        XCTAssertEqual(proof.outputFrameCount, proof.sourceFrameCount)
+        XCTAssertLessThanOrEqual(abs(proof.outputDurationSeconds - proof.sourceDurationSeconds), 0.5 / proof.fps)
         let routeFields = AV1HEVCTranscodingServiceArtifactHarness.av1SoftwareRouteDiagnosticFields()
         XCTAssertEqual(routeFields["source_codec"], "av1")
         XCTAssertEqual(routeFields["output_codec"], "hevc")
@@ -53,6 +57,11 @@ private enum AV1HEVCTranscodingServiceArtifactHarness {
     struct ArtifactProof {
         let outputCodecFourCC: String
         let outputPathExtension: String
+        let sourceFrameCount: Int
+        let outputFrameCount: Int
+        let sourceDurationSeconds: Double
+        let outputDurationSeconds: Double
+        let fps: Double
     }
 
     enum ArtifactError: Error {
@@ -93,6 +102,8 @@ private enum AV1HEVCTranscodingServiceArtifactHarness {
             throw ArtifactError.missingOutputArtifact(result.outputURL)
         }
 
+        let sourceTiming = try await videoTiming(in: sourceURL)
+        let outputTiming = try await videoTiming(in: result.outputURL, fallbackFPS: sourceTiming.fps)
         let outputCodec = try await firstVideoCodecFourCC(in: result.outputURL)
 
         guard let artifactURL = artifactOutputURL() else {
@@ -101,7 +112,12 @@ private enum AV1HEVCTranscodingServiceArtifactHarness {
             }
             return ArtifactProof(
                 outputCodecFourCC: outputCodec,
-                outputPathExtension: result.outputURL.pathExtension
+                outputPathExtension: result.outputURL.pathExtension,
+                sourceFrameCount: sourceTiming.frameCount,
+                outputFrameCount: outputTiming.frameCount,
+                sourceDurationSeconds: sourceTiming.durationSeconds,
+                outputDurationSeconds: outputTiming.durationSeconds,
+                fps: sourceTiming.fps
             )
         }
         try FileManager.default.createDirectory(
@@ -112,7 +128,12 @@ private enum AV1HEVCTranscodingServiceArtifactHarness {
         try FileManager.default.copyItem(at: result.outputURL, to: artifactURL)
         return ArtifactProof(
             outputCodecFourCC: outputCodec,
-            outputPathExtension: result.outputURL.pathExtension
+            outputPathExtension: result.outputURL.pathExtension,
+            sourceFrameCount: sourceTiming.frameCount,
+            outputFrameCount: outputTiming.frameCount,
+            sourceDurationSeconds: sourceTiming.durationSeconds,
+            outputDurationSeconds: outputTiming.durationSeconds,
+            fps: sourceTiming.fps
         )
     }
 
@@ -191,6 +212,31 @@ private enum AV1HEVCTranscodingServiceArtifactHarness {
             throw ArtifactError.missingFormatDescription(url)
         }
         return fourCharacterCode(CMFormatDescriptionGetMediaSubType(formatDescription))
+    }
+
+    private struct VideoTiming {
+        let durationSeconds: Double
+        let fps: Double
+        let frameCount: Int
+    }
+
+    private static func videoTiming(in url: URL, fallbackFPS: Double? = nil) async throws -> VideoTiming {
+        let asset = AVURLAsset(
+            url: url,
+            options: [AVURLAssetPreferPreciseDurationAndTimingKey: true]
+        )
+        let tracks = try await asset.loadTracks(withMediaType: .video)
+        guard let videoTrack = tracks.first else {
+            throw ArtifactError.missingVideoTrack(url)
+        }
+        let durationSeconds = try await asset.load(.duration).seconds
+        let nominalFrameRate = Double(try await videoTrack.load(.nominalFrameRate))
+        let fps = FrameClockSync.normalizeFPS(nominalFrameRate > 0 ? nominalFrameRate : (fallbackFPS ?? 30))
+        return VideoTiming(
+            durationSeconds: durationSeconds,
+            fps: fps,
+            frameCount: FrameClockSync.frameCount(duration: durationSeconds, fps: fps)
+        )
     }
 
     private static func fourCharacterCode(_ code: FourCharCode) -> String {
