@@ -378,6 +378,13 @@ If owner instructions change, the latest owner instruction wins.
   `release_ready=false`, and `release_approval=not_granted` until the canonical
   release gate is explicitly closed. Beauvoir's C60 review is classified as
   `수정채택`.
+- C61 checkpoint: final real-device proof gates now require at least 5
+  playback/render samples, static/dynamic render separation evidence,
+  frame-drop/cache/SwiftUI publish counter evidence, CPU p95 <= 65, zero
+  dropped frames, zero playback cache rebuilds, and zero high-frequency SwiftUI
+  publish churn. Static subtitle surface `rebuilt` diagnostics now count as
+  cache rebuild evidence, and AVPlayer `dropped_video_frames` counts as
+  frame-drop evidence.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -530,6 +537,11 @@ If owner instructions change, the latest owner instruction wins.
   regenerated `docs/evidence/software_codec_release_approval_packet.json` and
   the canonical release audit status. Approval packets are not owner/legal,
   binary-size, App Store review-risk, or connected-device proof.
+- C61 checkpoint: connected-device proof claims must cite the final real-device
+  proof gate analyzer args and resulting summary fields for static/dynamic
+  render evidence, CPU p95, frame-drop evidence/count, cache rebuild counter
+  evidence, playback cache rebuild count, SwiftUI publish counter evidence, and
+  SwiftUI publish count.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -901,6 +913,8 @@ Add future codecs in this order:
 - C60 prepares a structured software-codec release approval packet. It does not
   close the software-codec release gate, real-device proof, or release-ready
   intent.
+- C61 hardens the real-device final gate. It does not provide the connected
+  iPad log required to close device-only criteria.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

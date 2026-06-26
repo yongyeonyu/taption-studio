@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C60 software-codec release approval packet checkpoint on the
+- scope: NLE C61 real-device final gate hardening checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,38 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C61 Real-Device Final Gate Hardening Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C61_REAL_DEVICE_FINAL_GATE_HARDENING_CHECKPOINT_20260626.md`
+- Change:
+  - `analyze_device_timeline_log.py` now supports
+    `--require-static-dynamic-render-evidence`.
+  - `subtitle_static_render_surface_rebuilt` and `rebuilt` diagnostics count as
+    cache rebuild evidence.
+  - AVPlayer `dropped_video_frames` diagnostics count toward frame-drop budget.
+  - playback performance samples now emit a SwiftUI publish-budget counter.
+  - final real-device proof gate defaults now require at least 5 playback/render
+    samples, static/dynamic render evidence, frame-drop/cache/SwiftUI publish
+    counter evidence, CPU p95 <= 65, zero frame-drop events, zero playback cache
+    rebuilds, and zero high-frequency SwiftUI publish churn.
+- Validation:
+  - analyzer tests passed:
+    `ios/Reports/Logs/nle-c61-device-log-analyzer-tests.log`
+  - real-device gate runner tests passed:
+    `ios/Reports/Logs/nle-c61-real-device-proof-gate-tests.log`
+  - completion audit tests passed:
+    `ios/Reports/Logs/nle-c61-goal-completion-audit-tests.log`
+  - current snapshot audit passed:
+    `ios/Reports/Logs/nle-c61-current-snapshot-audit.json`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c61-generic-ios-build.log`
+  - classified Noether's C61 review as `수정채택`.
+- Proof boundary:
+  - this is final-gate hardening only.
+  - it is not connected-iPad 120Hz, CPU, frame-drop, blur/jitter, keyboard/focus,
+    AV1 thermal/performance, or release proof.
 
 ## 2026-06-26 NLE C60 Software Codec Release Approval Packet Checkpoint
 

@@ -223,6 +223,12 @@
       "classification": "수정채택",
       "checkpoint": "docs/NLE_C60_SOFTWARE_CODEC_RELEASE_APPROVAL_PACKET_CHECKPOINT_20260626.md",
       "evidence_refs": ["docs/NLE_C60_SOFTWARE_CODEC_RELEASE_APPROVAL_PACKET_CHECKPOINT_20260626.md"]
+    },
+    {
+      "source": "Noether",
+      "classification": "수정채택",
+      "checkpoint": "docs/NLE_C61_REAL_DEVICE_FINAL_GATE_HARDENING_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE_C61_REAL_DEVICE_FINAL_GATE_HARDENING_CHECKPOINT_20260626.md"]
     }
   ],
   "open_outputs": []

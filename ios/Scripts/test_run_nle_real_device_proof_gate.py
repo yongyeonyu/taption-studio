@@ -130,6 +130,27 @@ class NLERealDeviceProofGateRunnerTests(unittest.TestCase):
         self.assertIn("01.00.15", payload["analyzer_args"])
         self.assertIn("--expected-build", payload["analyzer_args"])
         self.assertIn("50", payload["analyzer_args"])
+        for required_arg in [
+            "--require-static-dynamic-render-evidence",
+            "--min-playback-samples",
+            "5",
+            "--min-render-packet-samples",
+            "5",
+            "--max-cpu-p95",
+            "65",
+            "--require-frame-drop-evidence",
+            "--max-frame-drop-count",
+            "0",
+            "--require-cache-rebuild-counter-evidence",
+            "--max-cache-rebuild-events",
+            "1",
+            "--max-playback-cache-rebuild-events",
+            "0",
+            "--require-swiftui-publish-counter-evidence",
+            "--max-swiftui-publish-events",
+            "0",
+        ]:
+            self.assertIn(required_arg, payload["analyzer_args"])
 
     def test_explicit_expected_version_overrides_current_project_default(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

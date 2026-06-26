@@ -165,6 +165,7 @@ final class ContentViewModel: ObservableObject {
     @Published var isPlaying = false
     @Published var isSelectedSubtitleLoopPlaybackActive = false
     var silentVideoState: VideoPresentationState
+    var playbackSwiftUIPublishEventCount = 0
     @Published var videoState: VideoPresentationState {
         didSet {
             silentVideoState = videoState

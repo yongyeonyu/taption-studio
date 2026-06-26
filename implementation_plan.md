@@ -519,6 +519,15 @@ proved/partial/unproved status, and the next gate.
      software-codec release gate remains open until owner/legal, binary-size,
      App Store review-risk, and current real-device proof are explicitly
      closed.
+   - C61 checkpoint: final real-device proof gates now require static/dynamic
+     render separation evidence, at least 5 playback/render samples, CPU p95 <=
+     65, frame-drop counter evidence with zero dropped frames, cache rebuild
+     counter evidence, zero playback cache rebuilds, and SwiftUI publish counter
+     evidence with zero high-frequency publish churn. The analyzer also counts
+     `subtitle_static_render_surface_rebuilt` and AVPlayer `dropped_video_frames`
+     as budget evidence. Noether was classified as `수정채택`; this is
+     proof-gate hardening only, and the NLE goal remains partial until current
+     connected-iPad logs exist.
 
 ## Build 73 Evidence Status
 

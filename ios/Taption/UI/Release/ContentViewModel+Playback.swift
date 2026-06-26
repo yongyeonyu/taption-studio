@@ -285,7 +285,7 @@ extension ContentViewModel {
             if isPlaying {
                 playTimePublisher.send((currentTime: previewState.currentTime, currentFrame: previewState.currentFrame))
                 if activeSubtitleChanged {
-                    videoState = previewState
+                    publishPlaybackVideoState(previewState, activeSubtitleChanged: activeSubtitleChanged)
                 }
             } else {
                 videoState = previewState
@@ -307,7 +307,7 @@ extension ContentViewModel {
             if isPlaying {
                 playTimePublisher.send((currentTime: loopState.currentTime, currentFrame: loopState.currentFrame))
                 if activeSubtitleChanged {
-                    videoState = loopState
+                    publishPlaybackVideoState(loopState, activeSubtitleChanged: activeSubtitleChanged)
                 }
             } else {
                 videoState = loopState
@@ -329,11 +329,21 @@ extension ContentViewModel {
         if isPlaying {
             playTimePublisher.send((currentTime: nextState.currentTime, currentFrame: nextState.currentFrame))
             if activeSubtitleChanged {
-                videoState = nextState
+                publishPlaybackVideoState(nextState, activeSubtitleChanged: activeSubtitleChanged)
             }
         } else {
             videoState = nextState
         }
+    }
+
+    func publishPlaybackVideoState(
+        _ state: VideoPresentationState,
+        activeSubtitleChanged: Bool
+    ) {
+        if isPlaying && !activeSubtitleChanged {
+            playbackSwiftUIPublishEventCount += 1
+        }
+        videoState = state
     }
 
     @discardableResult
@@ -565,6 +575,19 @@ extension ContentViewModel {
     func logPlaybackPerformanceEvent(_ event: PlaybackPerformanceEvent?) {
         guard let event else { return }
         logAutomation("playback_performance_sample", fields: event.fields)
+        logPlaybackSwiftUIPublishBudgetSample()
+    }
+
+    func logPlaybackSwiftUIPublishBudgetSample() {
+        logAutomation(
+            "swiftui_playback_publish_budget",
+            fields: [
+                "swiftui_publish_event_count": .int(max(0, playbackSwiftUIPublishEventCount)),
+                "is_playing": .bool(isPlaying),
+                "status": .string("ok")
+            ]
+        )
+        playbackSwiftUIPublishEventCount = 0
     }
 
     func logPlaybackDiagnosticEvent(_ event: VideoPlaybackDiagnosticEvent) {

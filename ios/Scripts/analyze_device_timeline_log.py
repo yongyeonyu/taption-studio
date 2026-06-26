@@ -106,6 +106,14 @@ def parse_args() -> argparse.Namespace:
         help="Fail when frame-drop event count exceeds this threshold.",
     )
     parser.add_argument(
+        "--require-frame-drop-evidence",
+        action="store_true",
+        help=(
+            "Fail unless playback diagnostics include dropped_video_frames or "
+            "timeline frame-drop records."
+        ),
+    )
+    parser.add_argument(
         "--max-frame-drop-p95-ms",
         type=float,
         help="Fail when frame-drop p95 exceeds this threshold.",
@@ -114,6 +122,14 @@ def parse_args() -> argparse.Namespace:
         "--require-codec-route",
         action="store_true",
         help="Fail unless a full codec_route_* record exists after launch.",
+    )
+    parser.add_argument(
+        "--require-static-dynamic-render-evidence",
+        action="store_true",
+        help=(
+            "Fail unless a static subtitle render diagnostic proves dynamic "
+            "selection/editing state is excluded from the static signature."
+        ),
     )
     parser.add_argument(
         "--max-keyboard-hide-events",
@@ -131,6 +147,11 @@ def parse_args() -> argparse.Namespace:
         help="Fail when static/render cache rebuild events exceed this count.",
     )
     parser.add_argument(
+        "--require-cache-rebuild-counter-evidence",
+        action="store_true",
+        help="Fail unless static/cache rebuild diagnostics are present.",
+    )
+    parser.add_argument(
         "--max-playback-cache-rebuild-events",
         type=int,
         help="Fail when playing cache rebuild events exceed this count.",
@@ -139,6 +160,11 @@ def parse_args() -> argparse.Namespace:
         "--max-swiftui-publish-events",
         type=int,
         help="Fail when SwiftUI/publish related playback events exceed this count.",
+    )
+    parser.add_argument(
+        "--require-swiftui-publish-counter-evidence",
+        action="store_true",
+        help="Fail unless playback SwiftUI publish budget diagnostics are present.",
     )
     return parser.parse_args()
 
@@ -275,11 +301,17 @@ def main() -> int:
     backend_counts: Counter[str] = Counter()
     display_values: list[float] = []
     drop_values: list[float] = []
+    dropped_video_frame_values: list[float] = []
     cpu_values: list[float] = []
     visible_counts: list[float] = []
     source_fps_values: list[float] = []
     observer_fps_values: list[float] = []
     codec_route_records = 0
+    static_dynamic_render_records = 0
+    static_dynamic_render_failures = 0
+    frame_drop_evidence_records = 0
+    cache_rebuild_counter_records = 0
+    swiftui_publish_counter_records = 0
     keyboard_hide_events = 0
     focus_acquire_events = 0
     cache_rebuild_events = 0
@@ -305,9 +337,18 @@ def main() -> int:
             observer_fps_values.append(observer_fps)
 
         if record.get("event") == "timeline_playback_render_frame_drop":
+            frame_drop_evidence_records += 1
             value = numeric(record, "frame_drop_ms")
             if value is not None:
                 drop_values.append(value)
+            else:
+                drop_values.append(0)
+        dropped_video_frames = numeric(record, "dropped_video_frames")
+        if dropped_video_frames is not None:
+            frame_drop_evidence_records += 1
+            dropped_video_frame_values.append(dropped_video_frames)
+            if dropped_video_frames > 0:
+                drop_values.extend([0] * int(math.ceil(dropped_video_frames)))
 
         if record.get("event") == "playback_performance_sample":
             if record.get("is_playing") is True:
@@ -325,16 +366,35 @@ def main() -> int:
         if has_full_codec_route(record):
             codec_route_records += 1
 
+        if "dynamic_selection_excluded_from_static_signature" in record:
+            static_dynamic_render_records += 1
+            if (
+                record.get("event") != "subtitle_static_render_surface_rebuilt"
+                or record.get("status") != "ok"
+                or record.get("dynamic_selection_excluded_from_static_signature") is not True
+            ):
+                static_dynamic_render_failures += 1
+
         text = token(record)
         if "keyboard_hide" in text or "keyboard hide" in text:
             keyboard_hide_events += 1
         if "focus_acquired" in text or "focus acquired" in text:
             focus_acquire_events += 1
-        if "cache" in text and "rebuild" in text:
+        if (
+            ("cache" in text and ("rebuild" in text or "rebuilt" in text))
+            or record.get("event") == "subtitle_static_render_surface_rebuilt"
+        ):
+            cache_rebuild_counter_records += 1
             cache_rebuild_events += 1
             if record.get("is_playing") is True:
                 playback_cache_rebuild_events += 1
-        if "swiftui" in text and "publish" in text:
+        if "swiftui_publish_event_count" in record:
+            swiftui_publish_counter_records += 1
+            value = numeric(record, "swiftui_publish_event_count")
+            if value is not None:
+                swiftui_publish_events += int(value)
+        elif "swiftui" in text and "publish" in text:
+            swiftui_publish_counter_records += 1
             swiftui_publish_events += 1
 
     if args.require_backend:
@@ -408,6 +468,8 @@ def main() -> int:
             f"frame_drop_count too high value={len(drop_values)} "
             f"max={args.max_frame_drop_count}"
         )
+    if args.require_frame_drop_evidence and frame_drop_evidence_records == 0:
+        failures.append("missing frame-drop counter evidence")
     if args.max_frame_drop_p95_ms is not None and (
         drop_p95 is None or drop_p95 > args.max_frame_drop_p95_ms
     ):
@@ -418,6 +480,15 @@ def main() -> int:
 
     if args.require_codec_route and codec_route_records == 0:
         failures.append("missing full codec_route_* evidence")
+
+    if args.require_static_dynamic_render_evidence:
+        if static_dynamic_render_records == 0:
+            failures.append("missing static/dynamic render separation evidence")
+        elif static_dynamic_render_failures > 0:
+            failures.append(
+                "static/dynamic render separation failed "
+                f"invalid_records={static_dynamic_render_failures}"
+            )
 
     if (
         args.max_keyboard_hide_events is not None
@@ -443,6 +514,8 @@ def main() -> int:
             f"cache_rebuild_events too high value={cache_rebuild_events} "
             f"max={args.max_cache_rebuild_events}"
         )
+    if args.require_cache_rebuild_counter_evidence and cache_rebuild_counter_records == 0:
+        failures.append("missing cache rebuild counter evidence")
     if (
         args.max_playback_cache_rebuild_events is not None
         and playback_cache_rebuild_events > args.max_playback_cache_rebuild_events
@@ -460,6 +533,8 @@ def main() -> int:
             f"swiftui_publish_events too high value={swiftui_publish_events} "
             f"max={args.max_swiftui_publish_events}"
         )
+    if args.require_swiftui_publish_counter_evidence and swiftui_publish_counter_records == 0:
+        failures.append("missing SwiftUI publish counter evidence")
 
     input_sessions: Counter[str] = Counter()
     if input_path and input_path.exists():
@@ -494,17 +569,23 @@ def main() -> int:
         "cpu_p50_percent": percentile(cpu_values, 50),
         "cpu_p95_percent": cpu_p95,
         "frame_drop_count": len(drop_values),
+        "frame_drop_evidence_record_count": frame_drop_evidence_records,
+        "dropped_video_frames_total": sum(dropped_video_frame_values) if dropped_video_frame_values else None,
         "frame_drop_p50_ms": percentile(drop_values, 50),
         "frame_drop_p95_ms": drop_p95,
         "frame_drop_max_ms": max(drop_values) if drop_values else None,
         "visible_segment_p95": percentile(visible_counts, 95),
         "visible_segment_max": max(visible_counts) if visible_counts else None,
         "codec_route_record_count": codec_route_records,
+        "static_dynamic_render_record_count": static_dynamic_render_records,
+        "static_dynamic_render_failure_count": static_dynamic_render_failures,
         "keyboard_hide_event_count": keyboard_hide_events,
         "focus_acquire_event_count": focus_acquire_events,
         "cache_rebuild_event_count": cache_rebuild_events,
+        "cache_rebuild_counter_record_count": cache_rebuild_counter_records,
         "playback_cache_rebuild_event_count": playback_cache_rebuild_events,
         "swiftui_publish_event_count": swiftui_publish_events,
+        "swiftui_publish_counter_record_count": swiftui_publish_counter_records,
         "input_session_counts": dict(input_sessions),
         "failures": failures,
     }

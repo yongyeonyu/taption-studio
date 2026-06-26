@@ -62,6 +62,28 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "visible_segment_count": 12,
                     },
                     {
+                        "event": "subtitle_static_render_surface_rebuilt",
+                        "timestamp": now,
+                        "automation_session_id": "session-1",
+                        "dynamic_selection_excluded_from_static_signature": True,
+                        "static_rebuild_count": 1,
+                        "status": "ok",
+                    },
+                    {
+                        "event": "video_playback_diagnostic",
+                        "timestamp": now,
+                        "automation_session_id": "session-1",
+                        "dropped_video_frames": 0,
+                        "status": "ok",
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": now,
+                        "automation_session_id": "session-1",
+                        "swiftui_publish_event_count": 0,
+                        "status": "ok",
+                    },
+                    {
                         "event": "av1_transcode_completed",
                         "timestamp": now,
                         "automation_session_id": "session-1",
@@ -115,7 +137,17 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                 "65",
                 "--max-frame-drop-count",
                 "0",
+                "--require-frame-drop-evidence",
                 "--require-codec-route",
+                "--require-static-dynamic-render-evidence",
+                "--max-cache-rebuild-events",
+                "1",
+                "--require-cache-rebuild-counter-evidence",
+                "--max-playback-cache-rebuild-events",
+                "0",
+                "--require-swiftui-publish-counter-evidence",
+                "--max-swiftui-publish-events",
+                "0",
                 "--max-keyboard-hide-events",
                 "0",
                 "--max-focus-acquire-events",
@@ -129,6 +161,9 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"playback_sample_count": 1', result.stdout)
         self.assertIn('"render_packet_sample_count": 1', result.stdout)
         self.assertIn('"codec_route_record_count": 1', result.stdout)
+        self.assertIn('"static_dynamic_render_record_count": 1', result.stdout)
+        self.assertIn('"frame_drop_evidence_record_count": 1', result.stdout)
+        self.assertIn('"swiftui_publish_counter_record_count": 1', result.stdout)
         self.assertIn('"display_observer_decoupled": true', result.stdout)
 
     def test_expected_version_and_build_reject_stale_app_log(self) -> None:
@@ -418,6 +453,299 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 5)
         self.assertIn("cache_rebuild_events too high value=1 max=0", result.stdout)
+
+    def test_static_surface_rebuilt_counts_as_cache_rebuild(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-static-cache-1",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-static-cache-1",
+                        "is_playing": True,
+                        "source_fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 30,
+                        "process_cpu_percent": 40.0,
+                    },
+                    {
+                        "event": "subtitle_static_render_surface_rebuilt",
+                        "timestamp": now,
+                        "automation_session_id": "session-static-cache-1",
+                        "dynamic_selection_excluded_from_static_signature": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--max-cache-rebuild-events",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("cache_rebuild_events too high value=1 max=0", result.stdout)
+
+    def test_static_dynamic_render_evidence_is_required_when_requested(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-static-dynamic-1",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-static-dynamic-1",
+                        "is_playing": True,
+                        "source_fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 30,
+                        "process_cpu_percent": 40.0,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--require-static-dynamic-render-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing static/dynamic render separation evidence", result.stdout)
+
+    def test_static_dynamic_render_evidence_rejects_dynamic_state_in_static_signature(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-static-dynamic-2",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-static-dynamic-2",
+                        "is_playing": True,
+                        "source_fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 30,
+                        "process_cpu_percent": 40.0,
+                    },
+                    {
+                        "event": "subtitle_static_render_surface_rebuilt",
+                        "timestamp": now,
+                        "automation_session_id": "session-static-dynamic-2",
+                        "dynamic_selection_excluded_from_static_signature": False,
+                        "status": "ok",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--require-static-dynamic-render-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("static/dynamic render separation failed", result.stdout)
+
+    def test_static_dynamic_render_evidence_requires_real_static_render_event(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-static-dynamic-3",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-static-dynamic-3",
+                        "is_playing": True,
+                        "source_fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 30,
+                        "process_cpu_percent": 40.0,
+                    },
+                    {
+                        "event": "unrelated_probe",
+                        "timestamp": now,
+                        "automation_session_id": "session-static-dynamic-3",
+                        "dynamic_selection_excluded_from_static_signature": True,
+                        "status": "ok",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--require-static-dynamic-render-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("static/dynamic render separation failed", result.stdout)
+
+    def test_dropped_video_frames_count_as_frame_drop_budget(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-drop-1",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-drop-1",
+                        "is_playing": True,
+                        "source_fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 30,
+                        "process_cpu_percent": 40.0,
+                    },
+                    {
+                        "event": "video_playback_diagnostic",
+                        "timestamp": now,
+                        "automation_session_id": "session-drop-1",
+                        "dropped_video_frames": 2,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--require-frame-drop-evidence",
+                "--max-frame-drop-count",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("frame_drop_count too high value=2 max=0", result.stdout)
+        self.assertIn('"dropped_video_frames_total": 2.0', result.stdout)
+
+    def test_frame_drop_evidence_is_required_when_requested(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-drop-2",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-drop-2",
+                        "is_playing": True,
+                        "source_fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 30,
+                        "process_cpu_percent": 40.0,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--require-frame-drop-evidence",
+                "--max-frame-drop-count",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing frame-drop counter evidence", result.stdout)
+
+    def test_swiftui_publish_counter_evidence_is_required_when_requested(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-publish-2",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-publish-2",
+                        "is_playing": True,
+                        "source_fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 30,
+                        "process_cpu_percent": 40.0,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--require-swiftui-publish-counter-evidence",
+                "--max-swiftui-publish-events",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing SwiftUI publish counter evidence", result.stdout)
 
     def test_playback_cache_rebuild_budget_counts_only_playing_rebuilds(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

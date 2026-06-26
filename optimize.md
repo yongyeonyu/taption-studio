@@ -417,6 +417,13 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     `release_gate_status=open` until the canonical release gate itself is
     explicitly closed with valid owner/legal, binary-size, App Store review-risk,
     and current real-device proof.
+  - C61 applied rule: final real-device proof is not allowed to pass with only
+    generic playback samples. It must include at least 5 playback/render samples,
+    static/dynamic render separation evidence, frame-drop/cache/SwiftUI publish
+    counter evidence, and satisfy CPU p95, frame-drop, playback-cache-rebuild,
+    and SwiftUI-publish budgets. Static subtitle surface `rebuilt` diagnostics
+    count as cache rebuild evidence, and AVPlayer `dropped_video_frames` counts
+    as frame-drop evidence.
 
 ## Deferred Or Rejected
 

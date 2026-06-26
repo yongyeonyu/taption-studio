@@ -115,6 +115,7 @@
     9f. C58 이후 non-device proof는 `proof_scope_matches_head`, `proof_relevant_changes_since_manifest`, `dirty_proof_relevant_changes`를 함께 보고하기.
     9g. C59 이후 full non-device proof는 `proof_file_hashes_match`, `proof_file_hash_mismatches`, `proof_file_metadata_missing`, `proof_file_path_mismatches`를 함께 보고하기.
     9h. C60 이후 software-codec approval packet은 review material일 뿐이다. ignored/generated `docs/evidence/software_codec_release_approval_packet.json`의 `release_ready=false`, `release_approval=not_granted`, `release_gate_status=open`을 함께 보고하고, owner/legal/binary-size/App Store/real-device gate를 임의로 닫지 않기.
+    9i. C61 이후 final real-device proof는 `--min-playback-samples 5`, `--min-render-packet-samples 5`, `--require-static-dynamic-render-evidence`, `--max-cpu-p95 65`, `--require-frame-drop-evidence`, `--max-frame-drop-count 0`, `--require-cache-rebuild-counter-evidence`, `--max-cache-rebuild-events 1`, `--max-playback-cache-rebuild-events 0`, `--require-swiftui-publish-counter-evidence`, `--max-swiftui-publish-events 0` 기준을 함께 보고하기. `status=unavailable`은 여전히 behavior proof가 아니다.
     10. iPad가 available 상태가 되면 즉시 설치/실행 또는 사용자가 올린 iCloud log를 C10/C12/C14/C20 analyzer로 검증하기
     11. representative long-media AV1 source로 real-device route log, output artifact, thermal/performance/cancellation/retry behavior 검증하기
   - owner focus:
