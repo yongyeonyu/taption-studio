@@ -90,7 +90,7 @@ extension EditorCanvasView {
             finished,
             !timelineZoomState.isFitToView,
             false,
-            false
+            !NLEDragSkimmingPolicy.allowsVADSnapping(for: .globalCanvasDrag)
         )
         if finished {
             suppressTextEditingTransferForTimelineNavigationUntil = 0
@@ -126,7 +126,7 @@ extension EditorCanvasView {
             finished,
             !timelineZoomState.isFitToView,
             true,
-            true
+            !NLEDragSkimmingPolicy.allowsVADSnapping(for: .widgetPlayheadDrag)
         )
         if finished {
             suppressTextEditingTransferForTimelineNavigationUntil = 0

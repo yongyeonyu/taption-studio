@@ -7,17 +7,50 @@
 
 - date: `2026-06-27`
 - branch: `main`
-- scope: NLE C65 app-container real-device log checkpoint on the
-  Complete NLE Transition lane
-- release baseline: `v01.00.15` UI/UX contract; current app version is not
-  advanced by this checkpoint
-- latest accepted TestFlight baseline before this batch: build `70`,
-  `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `664f1d88-dcb7-42e9-9481-68cd20f7732e`
-- latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
-  delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+- scope: v01.00.18 NLE drag-skimming policy release preparation
+- release baseline: `v01.00.15` UI/UX contract remains the visible editor
+  behavior baseline
+- current app version: `01.00.18`
+- current TestFlight build number: `74`
+- latest TestFlight result: build `74`, `VALID` / `INTERNAL_ONLY`,
+  delivery UUID `11e1256d-8626-4b49-9ba6-8f31fff38e65`
+- latest NLE runtime checkpoint reference: NLE C65 remains the current
+  real-device negative proof and is not closed by this release prep
 
-## 2026-06-27 NLE C65 App-Container Real-Device Log Checkpoint
+## 2026-06-27 v01.00.18 NLE Drag-Skimming Policy Release Prep
+
+- Source of truth:
+  - `optimize.md`
+  - `docs/ACTION_ITEMS.md`
+  - `docs/releases/RELEASE_v01.00.18.md`
+- Change:
+  - consolidated `implementation_plan.md` into `optimize.md`.
+  - trimmed `docs/ACTION_ITEMS.md` to current live queue only.
+  - added `NLEDragSkimmingPolicy` for global-canvas, widget-playhead, subtitle
+    segment movement, and boundary-resize drag contracts.
+  - advanced version surfaces to `01.00.18 (74)`.
+- Evidence:
+  - `git diff --check`: pass.
+  - `cd ios && Scripts/validate_version.sh`: pass.
+  - `python3 ios/Scripts/audit_nle_current_snapshot.py --repo-root .`: pass.
+  - `NLEDragSkimmingPolicyTests`: pass.
+  - `ContentViewModelTests/playheadScrubSnapsToVADSpeechRanges`: pass.
+  - generic iOS build: pass.
+- TestFlight:
+  - archive: `ios/Reports/Archives/Taption-01.00.18-74.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.18-74/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.18-74.log`
+  - App Store Connect: `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`,
+    `BUILD-AUDIENCE-TYPE: INTERNAL_ONLY`, delivery UUID
+    `11e1256d-8626-4b49-9ba6-8f31fff38e65`
+- Note:
+  - build/upload proof is package delivery proof only; NLE runtime smoothness,
+    CPU p95, visual parity, and keyboard/focus behavior still need current
+    real-device proof.
+
+## Previous Useful Verification Snapshot
+
+### 2026-06-27 NLE C65 App-Container Real-Device Log Checkpoint
 
 - Source of truth:
   - `docs/NLE_C65_APP_CONTAINER_REAL_DEVICE_LOG_CHECKPOINT_20260627.md`
