@@ -1065,6 +1065,7 @@ final class ContentViewModel: ObservableObject {
         }
         preloadLocalFixturesIfNeeded()
         requestForcedSRTExportAdGateIfNeeded()
+        runWhisperDeviceProofIfRequested(environment: environment)
         checkSubtitleAutosaveRecoveryAfterLaunchInterstitialIfReady()
     }
 

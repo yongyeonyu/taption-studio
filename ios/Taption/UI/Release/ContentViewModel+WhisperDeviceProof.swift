@@ -1,0 +1,190 @@
+import Foundation
+
+extension ContentViewModel {
+    private static var didStartWhisperDeviceProof = false
+
+    func runWhisperDeviceProofIfRequested(environment: [String: String]) {
+        guard Self.environmentFlag("TAPTION_WHISPER_DEVICE_PROOF", in: environment) else { return }
+        guard !Self.didStartWhisperDeviceProof else {
+            logAutomation(
+                "whisper_device_proof_ignored",
+                fields: ["reason": .string("already_started")]
+            )
+            return
+        }
+        Self.didStartWhisperDeviceProof = true
+
+        let fileManager = FileManager.default
+        let mediaURL = Self.whisperDeviceProofMediaURL(environment: environment, fileManager: fileManager)
+        let proofLogURL = Self.whisperDeviceProofLogURL(environment: environment, fileManager: fileManager)
+        let modelBaseURL = Self.whisperDeviceProofModelBaseURL(fileManager: fileManager)
+        let audioScratchURL = TaptionTemporaryWorkspace
+            .voiceDirectory(fileManager: fileManager)
+            .appendingPathComponent("WhisperDeviceProof", isDirectory: true)
+        let resourceProfile = DeviceResourceManager.currentProfile()
+        let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
+        let proofLogger = WhisperDeviceProofFileEventLogger(outputURL: proofLogURL)
+
+        do {
+            try proofLogger.reset()
+        } catch {
+            logAutomation(
+                "whisper_device_proof_failed",
+                fields: [
+                    "stage": .string("proof_log_reset"),
+                    "error": .string(error.localizedDescription),
+                    "status": .string("failed")
+                ]
+            )
+            return
+        }
+
+        let request = WhisperDeviceProofRunRequest(
+            mediaURL: mediaURL,
+            modelDownloadBaseURL: modelBaseURL,
+            audioScratchDirectory: audioScratchURL,
+            localeIdentifier: environment["TAPTION_WHISPER_DEVICE_PROOF_LOCALE"] ?? "ko-KR",
+            sourceLabel: "WhisperKit Small Device Proof",
+            performanceProfile: performanceProfile,
+            verifiesDeleteAndRedownload: Self.environmentFlag(
+                "TAPTION_WHISPER_DEVICE_PROOF_VERIFY_REDOWNLOAD",
+                in: environment,
+                defaultValue: true
+            )
+        )
+
+        logAutomation(
+            "whisper_device_proof_requested",
+            fields: [
+                "media_filename": .string(mediaURL.lastPathComponent),
+                "proof_log_filename": .string(proofLogURL.lastPathComponent),
+                "device_tier": .string(resourceProfile.performanceTier.rawValue),
+                "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+                "clip_limit_sec": .double(performanceProfile.firstProofClipLimit),
+                "verify_redownload": .bool(request.verifiesDeleteAndRedownload),
+                "status": .string("started")
+            ]
+        )
+        proofLogger.log(
+            "whisper_device_proof_requested",
+            fields: [
+                "media_path": .string(mediaURL.path),
+                "model_base_path": .string(modelBaseURL.path),
+                "device_tier": .string(resourceProfile.performanceTier.rawValue),
+                "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+                "clip_limit_sec": .double(performanceProfile.firstProofClipLimit),
+                "verify_redownload": .bool(request.verifiesDeleteAndRedownload),
+                "status": .string("started")
+            ]
+        )
+
+        Task { [weak self] in
+            await self?.performWhisperDeviceProof(
+                request: request,
+                proofLogger: proofLogger
+            )
+        }
+    }
+
+    private func performWhisperDeviceProof(
+        request: WhisperDeviceProofRunRequest,
+        proofLogger: WhisperDeviceProofFileEventLogger
+    ) async {
+        do {
+            let result = try await WhisperDeviceProofRunner().run(
+                request: request,
+                eventLogger: proofLogger
+            )
+            applySpeechAutoCaptionSegments(result.segments, sourceLabel: result.sourceLabel)
+            let fields = Self.whisperDeviceProofCompletionFields(
+                result: result,
+                proofLogURL: proofLogger.outputURL
+            )
+            logAutomation("whisper_device_proof_completed", fields: fields)
+            proofLogger.log("whisper_device_proof_completed", fields: fields)
+        } catch {
+            let fields: [String: AutomationLogValue] = [
+                "error": .string(String(describing: error)),
+                "status": .string("failed")
+            ]
+            statusMessage = "Whisper proof failed."
+            logAutomation("whisper_device_proof_failed", fields: fields)
+            proofLogger.log("whisper_device_proof_failed", fields: fields)
+        }
+    }
+
+    private static func whisperDeviceProofCompletionFields(
+        result: WhisperDeviceProofRunResult,
+        proofLogURL: URL
+    ) -> [String: AutomationLogValue] {
+        [
+            "source": .string(result.sourceLabel),
+            "segment_count": .int(result.segmentCount),
+            "first_start": .double(result.firstStart),
+            "last_end": .double(result.lastEnd),
+            "real_time_factor": .double(result.realTimeFactor ?? -1),
+            "elapsed_sec": .double(result.elapsedSeconds),
+            "model_folder": .string(result.modelFolderName),
+            "model_checksum": .string(result.modelChecksum),
+            "redownload_checksum": .string(result.redownloadChecksum ?? ""),
+            "audio_filename": .string(result.audioFileName),
+            "audio_sample_rate": .int(result.audioSampleRate),
+            "audio_channel_count": .int(result.audioChannelCount),
+            "proof_log_filename": .string(proofLogURL.lastPathComponent),
+            "status": .string("ok")
+        ]
+    }
+
+    private static func whisperDeviceProofMediaURL(
+        environment: [String: String],
+        fileManager: FileManager
+    ) -> URL {
+        if let path = environment["TAPTION_WHISPER_DEVICE_PROOF_MEDIA_PATH"],
+           !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+        let filename = environment["TAPTION_WHISPER_DEVICE_PROOF_MEDIA_FILENAME"] ?? "taption-heydealer-first180s.mp4"
+        return documentsDirectory(fileManager: fileManager)
+            .appendingPathComponent("WhisperProof", isDirectory: true)
+            .appendingPathComponent(filename, isDirectory: false)
+    }
+
+    private static func whisperDeviceProofLogURL(
+        environment: [String: String],
+        fileManager: FileManager
+    ) -> URL {
+        let filename = environment["TAPTION_WHISPER_DEVICE_PROOF_LOG_FILENAME"] ?? "whisper-device-proof.jsonl"
+        return documentsDirectory(fileManager: fileManager)
+            .appendingPathComponent("WhisperProof", isDirectory: true)
+            .appendingPathComponent(filename, isDirectory: false)
+    }
+
+    private static func whisperDeviceProofModelBaseURL(fileManager: FileManager) -> URL {
+        let baseURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        return baseURL
+            .appendingPathComponent("WhisperModels", isDirectory: true)
+            .appendingPathComponent("DeviceProof", isDirectory: true)
+    }
+
+    private static func documentsDirectory(fileManager: FileManager) -> URL {
+        fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+    }
+
+    private static func environmentFlag(
+        _ key: String,
+        in environment: [String: String],
+        defaultValue: Bool = false
+    ) -> Bool {
+        guard let value = environment[key] else { return defaultValue }
+        switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "1", "true", "yes", "y", "on":
+            return true
+        case "0", "false", "no", "n", "off":
+            return false
+        default:
+            return defaultValue
+        }
+    }
+}
