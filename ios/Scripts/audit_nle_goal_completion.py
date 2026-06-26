@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -51,6 +52,13 @@ def load_json(path: Path) -> dict[str, Any]:
     except json.JSONDecodeError:
         return {}
     return payload if isinstance(payload, dict) else {}
+
+
+def sha256_file(path: Path) -> str | None:
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
 
 
 def current_git_sha(repo_root: Path) -> str | None:
@@ -268,13 +276,46 @@ def latest_manifest(repo_root: Path) -> dict[str, Any]:
         "timeline_suite_manifest",
         "av1_rehearsal_manifest",
     ]
+    recorded_proof_files = manifest.get("proof_files")
+    if not isinstance(recorded_proof_files, dict):
+        recorded_proof_files = {}
     proof_files: list[dict[str, Any]] = []
     missing_proof_files: list[str] = []
+    proof_file_hash_mismatches: list[str] = []
+    proof_file_metadata_missing: list[str] = []
+    proof_file_path_mismatches: list[str] = []
     for key in proof_file_keys:
-        raw_path = manifest.get(key)
+        recorded = recorded_proof_files.get(key)
+        recorded_path = recorded.get("path") if isinstance(recorded, dict) else None
+        recorded_sha256 = recorded.get("sha256") if isinstance(recorded, dict) else None
+        recorded_size = recorded.get("size_bytes") if isinstance(recorded, dict) else None
+        top_level_path = manifest.get(key)
+        raw_path = recorded_path or top_level_path
+        if not isinstance(recorded, dict):
+            proof_file_metadata_missing.append(key)
+        else:
+            if not isinstance(recorded_path, str) or not recorded_path.strip():
+                proof_file_metadata_missing.append(f"{key}.path")
+            if not isinstance(recorded_sha256, str) or not recorded_sha256.strip():
+                proof_file_metadata_missing.append(f"{key}.sha256")
+            if not isinstance(recorded_size, int):
+                proof_file_metadata_missing.append(f"{key}.size_bytes")
+        if isinstance(recorded_path, str) and isinstance(top_level_path, str):
+            if str(Path(recorded_path)) != str(Path(top_level_path)):
+                proof_file_path_mismatches.append(key)
         if not isinstance(raw_path, str) or not raw_path.strip():
             missing_proof_files.append(key)
-            proof_files.append({"key": key, "path": raw_path, "exists": False})
+            proof_files.append({
+                "key": key,
+                "path": raw_path,
+                "exists": False,
+                "recorded_sha256": recorded_sha256,
+                "sha256": None,
+                "sha256_matches": False,
+                "recorded_size_bytes": recorded_size,
+                "size_bytes": None,
+                "size_matches": False,
+            })
             continue
         path = Path(raw_path)
         if not path.is_absolute():
@@ -282,10 +323,36 @@ def latest_manifest(repo_root: Path) -> dict[str, Any]:
         exists = path.exists()
         if not exists:
             missing_proof_files.append(str(path))
-        proof_files.append({"key": key, "path": str(path), "exists": exists})
+        current_sha256 = sha256_file(path) if exists else None
+        current_size = path.stat().st_size if exists else None
+        sha256_matches = isinstance(recorded_sha256, str) and recorded_sha256 == current_sha256
+        size_matches = isinstance(recorded_size, int) and recorded_size == current_size
+        if exists and not sha256_matches:
+            proof_file_hash_mismatches.append(str(path))
+        proof_files.append({
+            "key": key,
+            "path": str(path),
+            "top_level_path": top_level_path,
+            "exists": exists,
+            "recorded_sha256": recorded_sha256,
+            "sha256": current_sha256,
+            "sha256_matches": sha256_matches,
+            "recorded_size_bytes": recorded_size,
+            "size_bytes": current_size,
+            "size_matches": size_matches,
+        })
     manifest["proof_files"] = proof_files
     manifest["missing_proof_files"] = missing_proof_files
+    manifest["proof_file_metadata_missing"] = proof_file_metadata_missing
+    manifest["proof_file_path_mismatches"] = proof_file_path_mismatches
+    manifest["proof_file_hash_mismatches"] = proof_file_hash_mismatches
     manifest["proof_files_exist"] = not missing_proof_files
+    manifest["proof_file_hashes_match"] = (
+        not proof_file_metadata_missing
+        and not proof_file_path_mismatches
+        and not proof_file_hash_mismatches
+        and all(item.get("size_matches") for item in proof_files)
+    )
     return manifest
 
 
@@ -444,6 +511,7 @@ def agent_output_classification_status(repo_root: Path) -> dict[str, Any]:
         "Jason",
         "Sartre",
         "Peirce",
+        "Helmholtz",
     ]
     allowed_classifications = {"채택", "수정채택", "보류", "폐기"}
     classified_outputs = evidence.get("classified_outputs")
@@ -613,6 +681,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     has_non_device_manifest = bool(
         manifest.get("exists")
         and manifest.get("proof_files_exist")
+        and manifest.get("proof_file_hashes_match")
         and manifest.get("scope_kind") == "full_non_device_goal_rehearsal"
         and manifest.get("is_real_device_proof") is False
     )
@@ -628,6 +697,18 @@ def audit(repo_root: Path) -> dict[str, Any]:
     if manifest.get("missing_proof_files"):
         manifest_missing.append(
             f"C43 manifest references missing proof files: {manifest.get('missing_proof_files')}"
+        )
+    if manifest.get("proof_file_hash_mismatches"):
+        manifest_missing.append(
+            f"Selected full non-device manifest proof file hashes do not match: {manifest.get('proof_file_hash_mismatches')}"
+        )
+    if manifest.get("proof_file_metadata_missing"):
+        manifest_missing.append(
+            f"Selected full non-device manifest proof file hash metadata is missing: {manifest.get('proof_file_metadata_missing')}"
+        )
+    if manifest.get("proof_file_path_mismatches"):
+        manifest_missing.append(
+            f"Selected full non-device manifest proof file paths disagree with top-level paths: {manifest.get('proof_file_path_mismatches')}"
         )
     if manifest.get("exists") and not manifest.get("proof_scope_matches_head"):
         relevant_changes = manifest.get("proof_relevant_changes_since_manifest")

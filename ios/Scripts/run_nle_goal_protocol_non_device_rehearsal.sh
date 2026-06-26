@@ -27,6 +27,7 @@ generic_build_log="$LOG_DIR/$RUN_ID-generic-ios-build.log"
 python3 - "$MANIFEST_PATH" "$RUN_ID" "$git_sha" "$RUN_UI_DRIFT" "$PREFLIGHT_LOG_PATH" "$generic_build_log" "$timeline_manifest" "$av1_manifest" <<'PY'
 import json
 import pathlib
+import hashlib
 import sys
 
 manifest_path = pathlib.Path(sys.argv[1])
@@ -46,6 +47,21 @@ missing = [
 if missing:
     raise SystemExit(f"missing expected rehearsal proof files: {missing}")
 
+def proof_file(path: pathlib.Path) -> dict:
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    return {
+        "path": str(path),
+        "sha256": digest,
+        "size_bytes": path.stat().st_size,
+    }
+
+proof_files = {
+    "preflight_log": proof_file(preflight_log),
+    "generic_build_log": proof_file(generic_build_log),
+    "timeline_suite_manifest": proof_file(timeline_manifest),
+    "av1_rehearsal_manifest": proof_file(av1_manifest),
+}
+
 manifest = {
     "run_id": run_id,
     "git_sha": git_sha,
@@ -60,6 +76,7 @@ manifest = {
     "generic_build_log": str(generic_build_log),
     "timeline_suite_manifest": str(timeline_manifest),
     "av1_rehearsal_manifest": str(av1_manifest),
+    "proof_files": proof_files,
     "proof_boundary": [
         "non-device proof only",
         "does not prove connected-iPad 120Hz behavior",

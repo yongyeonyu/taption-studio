@@ -95,6 +95,7 @@
     - C56에서 current `HEAD` 기준 full non-device rehearsal을 다시 실행했고, `Jason` subagent 검토를 `수정채택`으로 분류했다. stale non-device manifest 경고는 제거됐지만 전체 NLE goal은 여전히 `partial`이다.
     - C57에서 current `HEAD` 기준 final real-device proof gate를 다시 실행했고, `Sartre` subagent 검토를 `수정채택`으로 분류했다. selected manifest는 current지만 `status=unavailable`이라 전체 NLE goal은 여전히 `partial`이다.
     - C58에서 non-device proof freshness를 scope-aware로 바꿨다. docs/checkpoint-only commit은 `compatible_non_runtime_changes`로 유지되고, runtime/test/project/fixture/proof-runner 변경이나 dirty/untracked relevant file은 stale non-device proof로 막는다. `Peirce` 검토는 `수정채택`했다.
+    - C59에서 full non-device rehearsal manifest가 child proof file의 SHA-256/size를 기록하고, completion audit이 hash mismatch, missing metadata, size mismatch, recorded/top-level path disagreement를 stale proof로 보고하게 했다. `Helmholtz` 검토는 `수정채택`했다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
@@ -112,6 +113,7 @@
     9d. C56 이후 non-device proof는 current `HEAD` manifest freshness를 유지하되, 실기기 cadence/CPU/visual/keyboard proof로 보고하지 않기.
     9e. C57 이후 real-device proof는 current `HEAD` manifest freshness를 유지하되, `status=unavailable`은 absence proof로만 보고하기.
     9f. C58 이후 non-device proof는 `proof_scope_matches_head`, `proof_relevant_changes_since_manifest`, `dirty_proof_relevant_changes`를 함께 보고하기.
+    9g. C59 이후 full non-device proof는 `proof_file_hashes_match`, `proof_file_hash_mismatches`, `proof_file_metadata_missing`, `proof_file_path_mismatches`를 함께 보고하기.
     10. iPad가 available 상태가 되면 즉시 설치/실행 또는 사용자가 올린 iCloud log를 C10/C12/C14/C20 analyzer로 검증하기
     11. representative long-media AV1 source로 real-device route log, output artifact, thermal/performance/cancellation/retry behavior 검증하기
   - owner focus:

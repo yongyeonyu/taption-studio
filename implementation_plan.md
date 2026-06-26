@@ -504,6 +504,12 @@ proved/partial/unproved status, and the next gate.
      `compatible_non_runtime_changes`, while runtime/test/project/proof-runner
      changes and dirty/untracked relevant files still mark the proof stale.
      `Peirce` was classified as `수정채택`.
+   - C59 checkpoint: full non-device rehearsal manifests now record SHA-256 and
+     size metadata for child proof files, and completion audit reports hash
+     mismatches. This closes the child-proof tamper/immutability gap raised by
+     Peirce. `Helmholtz` was classified as `수정채택`; missing hash metadata,
+     hash mismatch, size mismatch, and recorded/top-level path disagreement now
+     invalidate C59+ full non-device evidence.
 
 ## Build 73 Evidence Status
 

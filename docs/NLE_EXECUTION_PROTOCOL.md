@@ -365,6 +365,12 @@ If owner instructions change, the latest owner instruction wins.
   manifest can remain compatible after docs/checkpoint-only commits, but runtime,
   test, project, fixture, proof-runner, or dirty/untracked relevant changes
   still make it stale. Peirce's C58 review is classified as `수정채택`.
+- C59 checkpoint: full non-device rehearsal manifests record SHA-256/size
+  metadata for child proof files, and completion audit reports hash mismatches.
+  This prevents post-run child proof-file edits from satisfying broad
+  non-device proof. Missing hash metadata and recorded/top-level proof path
+  disagreement also invalidate C59+ full non-device evidence. Helmholtz's C59
+  review is classified as `수정채택`.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -509,6 +515,10 @@ If owner instructions change, the latest owner instruction wins.
   `git_sha_matches_head` is acceptable only when
   `proof_relevant_changes_since_manifest == []` and
   `dirty_proof_relevant_changes == []`.
+- C59 checkpoint: full non-device proof-integrity claims must cite
+  `proof_file_hashes_match == true` and an empty
+  `proof_file_hash_mismatches`, `proof_file_metadata_missing`, and
+  `proof_file_path_mismatches` list.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -875,6 +885,8 @@ Add future codecs in this order:
 - C58 prevents docs-only checkpoint commits from forcing unnecessary full
   non-device reruns, while still requiring a rerun when proof-relevant files
   change or are dirty/untracked.
+- C59 prevents child proof-file tampering from passing as non-device proof after
+  a successful rehearsal run.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

@@ -211,6 +211,12 @@
       "classification": "수정채택",
       "checkpoint": "docs/NLE_C58_NON_DEVICE_PROOF_SCOPE_FRESHNESS_CHECKPOINT_20260626.md",
       "evidence_refs": ["docs/NLE_C58_NON_DEVICE_PROOF_SCOPE_FRESHNESS_CHECKPOINT_20260626.md"]
+    },
+    {
+      "source": "Helmholtz",
+      "classification": "수정채택",
+      "checkpoint": "docs/NLE_C59_NON_DEVICE_PROOF_FILE_HASH_GUARD_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE_C59_NON_DEVICE_PROOF_FILE_HASH_GUARD_CHECKPOINT_20260626.md"]
     }
   ],
   "open_outputs": []

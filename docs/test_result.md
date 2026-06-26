@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C58 non-device proof scope freshness checkpoint on the
+- scope: NLE C59 non-device proof file hash guard checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,28 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C59 Non-Device Proof File Hash Guard Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C59_NON_DEVICE_PROOF_FILE_HASH_GUARD_CHECKPOINT_20260626.md`
+- Change:
+  - full non-device rehearsal manifests now record SHA-256 and size metadata
+    for child proof files.
+  - completion audit recomputes child proof-file hashes and reports mismatches.
+  - missing proof-file hash metadata and recorded/top-level path disagreements
+    invalidate full non-device evidence.
+  - classified Helmholtz's C59 review as `수정채택`.
+- Validation:
+  - completion audit tests passed:
+    `ios/Reports/Logs/nle-c59-strong-goal-completion-audit-tests.log`
+  - pre-commit completion audit remains `partial` and correctly marks the dirty
+    proof-runner change as proof-relevant:
+    `ios/Reports/Logs/nle-c59-precommit-goal-audit.json`
+- Proof boundary:
+  - this is a non-device proof-integrity guard.
+  - it is not connected-iPad 120Hz, CPU, blur/jitter, keyboard/focus, AV1
+    thermal/performance, or software-codec release proof.
 
 ## 2026-06-26 NLE C58 Non-Device Proof Scope Freshness Checkpoint
 

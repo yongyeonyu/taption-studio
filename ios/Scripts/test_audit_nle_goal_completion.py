@@ -6,6 +6,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+import hashlib
 from pathlib import Path
 
 
@@ -40,6 +41,24 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
         self.git(repo_root, "config", "user.email", "taption-tests@example.com")
         self.git(repo_root, "config", "user.name", "Taption Tests")
         return self.commit_all(repo_root, "base")
+
+    def add_manifest_proof_hashes(self, manifest_path: Path) -> None:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        proof_files = {}
+        for key in [
+            "preflight_log",
+            "generic_build_log",
+            "timeline_suite_manifest",
+            "av1_rehearsal_manifest",
+        ]:
+            path = Path(manifest[key])
+            proof_files[key] = {
+                "path": str(path),
+                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "size_bytes": path.stat().st_size,
+            }
+        manifest["proof_files"] = proof_files
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
     def write_fixture_repo(self, root: Path) -> None:
         docs = root / "docs"
@@ -194,6 +213,7 @@ struct PlaybackSubtitleSyncTests {
             "Jason",
             "Sartre",
             "Peirce",
+            "Helmholtz",
         ]
         (evidence_dir / "nle_agent_output_classification.json").write_text(
             json.dumps(
@@ -277,6 +297,9 @@ struct PlaybackSubtitleSyncTests {
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(root)
+            self.add_manifest_proof_hashes(
+                root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            )
 
             result = self.run_script(root)
 
@@ -319,6 +342,93 @@ struct PlaybackSubtitleSyncTests {
         payload = json.loads(result.stdout)
         self.assertFalse(payload["non_device_manifest"]["proof_files_exist"])
         self.assertTrue(payload["non_device_manifest"]["missing_proof_files"])
+
+    def test_manifest_proof_file_hash_mismatch_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            self.add_manifest_proof_hashes(manifest_path)
+            (root / "ios/Reports/Logs/timeline-suite.json").write_text(
+                "tampered\n",
+                encoding="utf-8",
+            )
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        manifest = payload["non_device_manifest"]
+        self.assertFalse(manifest["proof_file_hashes_match"])
+        self.assertFalse(manifest["proof_files_exist"] and manifest["proof_file_hashes_match"])
+        self.assertTrue(manifest["proof_file_hash_mismatches"])
+        static_layer = next(item for item in payload["criteria"] if item["id"] == "static-dynamic-layer-split")
+        self.assertEqual(static_layer["status"], "unproved")
+        self.assertIn(
+            "Selected full non-device manifest proof file hashes do not match",
+            "\n".join(static_layer["missing"]),
+        )
+
+    def test_manifest_without_proof_file_hash_metadata_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        manifest = payload["non_device_manifest"]
+        self.assertFalse(manifest["proof_file_hashes_match"])
+        self.assertTrue(manifest["proof_file_metadata_missing"])
+        static_layer = next(item for item in payload["criteria"] if item["id"] == "static-dynamic-layer-split")
+        self.assertEqual(static_layer["status"], "unproved")
+        self.assertIn(
+            "Selected full non-device manifest proof file hash metadata is missing",
+            "\n".join(static_layer["missing"]),
+        )
+
+    def test_manifest_with_partial_proof_file_hash_metadata_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            self.add_manifest_proof_hashes(manifest_path)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            del manifest["proof_files"]["timeline_suite_manifest"]["sha256"]
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        manifest = payload["non_device_manifest"]
+        self.assertFalse(manifest["proof_file_hashes_match"])
+        self.assertIn("timeline_suite_manifest.sha256", manifest["proof_file_metadata_missing"])
+
+    def test_manifest_recorded_path_must_match_top_level_path(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            self.add_manifest_proof_hashes(manifest_path)
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            alternate = root / "ios/Reports/Logs/alternate-timeline-suite.json"
+            alternate.write_text("alternate proof\n", encoding="utf-8")
+            manifest["proof_files"]["timeline_suite_manifest"] = {
+                "path": str(alternate),
+                "sha256": hashlib.sha256(alternate.read_bytes()).hexdigest(),
+                "size_bytes": alternate.stat().st_size,
+            }
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        manifest = payload["non_device_manifest"]
+        self.assertFalse(manifest["proof_file_hashes_match"])
+        self.assertIn("timeline_suite_manifest", manifest["proof_file_path_mismatches"])
 
     def test_latest_full_non_device_manifest_is_selected_over_stale_c43_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

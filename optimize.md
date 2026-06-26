@@ -405,6 +405,11 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     but require a rerun when app runtime, tests, project files, or proof-runner
     scripts changed since the manifest, or when dirty/untracked relevant files
     are present.
+  - C59 applied rule: child proof files referenced by the full non-device
+    rehearsal manifest must be hash-checked when the manifest records hash
+    metadata. Existence is not enough for broad proof claims. Missing hash
+    metadata, size mismatch, or recorded/top-level proof path disagreement also
+    invalidates C59+ full non-device evidence.
 
 ## Deferred Or Rejected
 
