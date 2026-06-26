@@ -187,6 +187,23 @@ struct SegmentTimelineChromeStyleResolverTests {
         #expect(scale22Rect.height > 0)
     }
 
+    @Test func dynamicFillOverlayRectPixelAlignsFractionalEdges() {
+        let rect = SegmentTimelineDynamicFillOverlayPolicy.pixelAlignedOverlayRect(
+            x: 10.21,
+            centerY: 41.485,
+            width: 120.19,
+            height: 42.23,
+            displayScale: 3
+        )
+
+        #expect(isPixelAligned(rect.minX, scale: 3))
+        #expect(isPixelAligned(rect.minY, scale: 3))
+        #expect(isPixelAligned(rect.maxX, scale: 3))
+        #expect(isPixelAligned(rect.maxY, scale: 3))
+        #expect(rect.width > 0)
+        #expect(rect.height > 0)
+    }
+
     private func rgba(_ color: Color) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
         let uiColor = UIColor(color)
         var red: CGFloat = 0

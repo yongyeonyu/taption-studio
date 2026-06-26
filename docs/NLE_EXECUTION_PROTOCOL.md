@@ -179,6 +179,8 @@ If owner instructions change, the latest owner instruction wins.
   explicit pixel-aligned rect/layer overlays instead of asynchronous Canvas.
 - Static subtitle segment fill must align its min/max rect edges to the display
   pixel grid before drawing.
+- Dynamic selected/active/editing fill overlays must use the same pixel-aligned
+  rect policy as static subtitle segment fill.
 - Pixel-aligned hard 2D primitives own segment borders and playhead tail.
 - Simulation proof:
   - render surface geometry tests

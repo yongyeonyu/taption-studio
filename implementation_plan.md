@@ -241,6 +241,8 @@ proved/partial/unproved status, and the next gate.
      overlays.
    - C4h checkpoint: static subtitle segment fill no longer uses asynchronous
      Canvas drawing and now pixel-aligns fill rect edges at the display scale.
+   - C4i checkpoint: dynamic selected/active/editing fill overlays now use the
+     same display-scale pixel-aligned rect policy as static segment fill.
 6. **Interaction Transaction Split**
    - Boundary resize, overwrite, diamond drag, and whole-segment move update a
      preview model during touch.

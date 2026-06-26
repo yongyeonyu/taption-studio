@@ -7,6 +7,7 @@ struct SubtitleFrameTrackView: View {
     let trackHeight: CGFloat
 
     @Environment(\.editorInterfaceSettings) var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
     
     @StateObject var gestureManager = SubtitleFrameTrackGestureManager()
     @State private var isSweepGestureAllowed = true
@@ -424,6 +425,15 @@ struct SubtitleFrameTrackView: View {
                 .equatable()
                 .frame(width: layout.contentWidth, height: size.height)
                 ForEach(dynamicFillBlockLayouts) { blockLayout in
+                    let overlayX = blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX
+                    let overlayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
+                    let overlayRect = SegmentTimelineDynamicFillOverlayPolicy.pixelAlignedOverlayRect(
+                        x: overlayX,
+                        centerY: segmentCenterY,
+                        width: overlayWidth,
+                        height: segmentBlockHeight,
+                        displayScale: displayScale
+                    )
                     SegmentTimelineDynamicFillOverlayView(
                         segment: blockLayout.block.segment,
                         activeSubtitleID: context.activeSubtitleID,
@@ -432,15 +442,10 @@ struct SubtitleFrameTrackView: View {
                         mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
                     )
                     .frame(
-                        width: blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth,
-                        height: segmentBlockHeight
+                        width: overlayRect.width,
+                        height: overlayRect.height
                     )
-                    .position(
-                        x: blockLayout.block.segment.isGap
-                            ? blockLayout.startX + blockLayout.width / 2
-                            : blockLayout.visualX + blockLayout.visualWidth / 2,
-                        y: segmentCenterY
-                    )
+                    .position(x: overlayRect.midX, y: overlayRect.midY)
                 }
                 SubtitleTrackPlayheadTailOverlay(
                     primitives: playheadTailPrimitives,

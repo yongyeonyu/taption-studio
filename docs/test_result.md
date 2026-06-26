@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C4h static segment fill pixel-alignment checkpoint on the
+- scope: NLE C4i dynamic fill overlay alignment checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,21 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C4i Dynamic Fill Overlay Alignment Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C4I_DYNAMIC_FILL_OVERLAY_ALIGNMENT_CHECKPOINT_20260626.md`
+- Change:
+  - dynamic selected/active/editing fill overlays now use the same
+    display-scale pixel-aligned rect policy as static segment fill.
+  - overlay frame and position are derived from the aligned rect.
+- Validation:
+  - `git diff --check` passed.
+  - focused dynamic fill/static surface/playhead tests passed:
+    `ios/Reports/Logs/nle-c4i-dynamic-fill-overlay-alignment-tests.log`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c4i-generic-ios-build.log`
 
 ## 2026-06-26 NLE C4h Static Segment Fill Pixel Alignment Checkpoint
 

@@ -360,6 +360,24 @@ nonisolated enum SegmentTimelineStaticFillRectPolicy {
 }
 
 nonisolated enum SegmentTimelineDynamicFillOverlayPolicy {
+    static func pixelAlignedOverlayRect(
+        x: CGFloat,
+        centerY: CGFloat,
+        width: CGFloat,
+        height: CGFloat,
+        displayScale: CGFloat
+    ) -> CGRect {
+        SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+            CGRect(
+                x: x,
+                y: centerY - height / 2,
+                width: width,
+                height: height
+            ),
+            displayScale: displayScale
+        )
+    }
+
     static func shouldDrawDynamicFill(
         segment: SubtitleSegment,
         activeSubtitleID: UUID?,
