@@ -371,6 +371,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     `real_device_manifest.path`, its `status`, and `git_sha_matches_head`.
     `status=unavailable` is proof that current device/log evidence is absent,
     not proof that iPad behavior passed.
+  - C51 applied rule: current non-device rehearsal claims must cite the
+    selected `nle-goal-full-non-device-manifest.json` plus the post-run
+    completion audit. Simulator/build rehearsal still cannot close connected
+    iPad cadence, CPU, blur/jitter, keyboard/focus, or release-readiness gates.
 
 ## Deferred Or Rejected
 

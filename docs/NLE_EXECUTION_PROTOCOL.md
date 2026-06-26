@@ -333,6 +333,10 @@ If owner instructions change, the latest owner instruction wins.
 - C50 checkpoint: `ios/Scripts/audit_nle_goal_completion.py` now selects the
   newest real-device proof manifest candidate, so stale C45 unavailable
   manifests do not shadow future current iPad/iCloud proof.
+- C51 checkpoint: the audit-selected full non-device rehearsal manifest was
+  rerun on current `HEAD`, and the new `Anscombe` subagent output is classified
+  as `수정채택`. This removes stale non-device manifest warnings without
+  changing real-device gate status.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -441,6 +445,10 @@ If owner instructions change, the latest owner instruction wins.
 - C50 checkpoint: real-device proof claims must cite the selected
   `real_device_manifest.path`, its `status`, and `git_sha_matches_head`.
   `status=unavailable` remains proof of absence, not behavior proof.
+- C51 checkpoint: non-device rehearsal freshness claims must cite
+  `nle-goal-full-non-device-manifest.json` and the post-run completion audit.
+  They must not be used as proof of connected-iPad 120Hz, CPU, blur/jitter, or
+  keyboard/focus behavior.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -783,6 +791,9 @@ Add future codecs in this order:
 - C50 refreshes current-head real-device proof gate selection. It does not close
   real-device cadence/performance, software-codec release, or final-run
   completion gates while status remains `unavailable`.
+- C51 refreshes current-head full non-device rehearsal proof and classifies the
+  new subagent artifact. It does not close real-device cadence/performance,
+  software-codec release, or final-run completion gates.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

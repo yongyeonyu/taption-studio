@@ -470,6 +470,10 @@ proved/partial/unproved status, and the next gate.
      `ios/Scripts/audit_nle_goal_completion.py` now selects the newest
      `*real-device-proof*manifest.json` candidate. The selected C50 manifest is
      current but `status=unavailable`; the overall NLE goal remains `partial`.
+   - C51 checkpoint: current `HEAD` full non-device rehearsal was rerun and the
+     selected manifest now has `git_sha_matches_head == true` with no missing
+     proof files. `Anscombe` was classified as `수정채택`; the overall NLE
+     goal remains `partial` because real-device gates are still open.
 
 ## Build 73 Evidence Status
 

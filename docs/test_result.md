@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C50 real-device proof refresh checkpoint on the
+- scope: NLE C51 full non-device rehearsal refresh checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,31 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C51 Full Non-Device Rehearsal Refresh Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C51_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md`
+- Change:
+  - reran the audit-selected full non-device rehearsal at current `HEAD`.
+  - classified new subagent output `Anscombe` as `수정채택` in
+    `docs/evidence/nle_agent_output_classification.json`.
+  - no runtime, UI, UX, codec, or timeline behavior code changed.
+- Validation:
+  - full non-device rehearsal passed:
+    `ios/Reports/Logs/nle-c51-full-non-device-refresh-run.log`
+  - selected full non-device manifest is current:
+    `ios/Reports/Logs/nle-goal-full-non-device-manifest.json`
+  - live completion audit remains overall `partial`:
+    `ios/Reports/Logs/nle-c51-full-non-device-refresh-audit.json`
+    - counts: `proved=4`, `partial=6`, `unproved=4`
+    - selected non-device manifest `git_sha_matches_head == true`
+    - selected non-device manifest `missing_proof_files == []`
+    - stale C43/C48 warnings are gone from the non-device-backed partial gates.
+- Proof boundary:
+  - this refreshes simulator/build rehearsal proof only.
+  - it is not connected-iPad 120Hz, CPU, blur/jitter, keyboard/focus, or
+    software-codec release proof.
 
 ## 2026-06-26 NLE C50 Real-Device Proof Refresh Checkpoint
 

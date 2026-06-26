@@ -169,6 +169,12 @@
       "classification": "수정채택",
       "checkpoint": "docs/NLE_C46_ACTIVE_SUBTITLE_LOOKUP_PROOF_CHECKPOINT_20260626.md",
       "evidence_refs": ["docs/NLE_C46_ACTIVE_SUBTITLE_LOOKUP_PROOF_CHECKPOINT_20260626.md"]
+    },
+    {
+      "source": "Anscombe",
+      "classification": "수정채택",
+      "checkpoint": "docs/NLE_C51_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE_C51_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md"]
     }
   ],
   "open_outputs": []
