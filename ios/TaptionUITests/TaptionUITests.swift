@@ -3168,6 +3168,85 @@ final class TaptionUITests: XCTestCase {
         )
     }
 
+    @MainActor
+    func testTimelineInlineEditPlaybackKeepsLiveTextInputOwnerStableAcrossBoundaries() throws {
+        let isolatedVideoPath = isolatedFixtureVideoPath(
+            sourcePath: ipadBurstReproBenchVideoPath,
+            linkName: "ipad-edit-playback-focus-owner.mp4"
+        )
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "8",
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_VIDEO_PATH": isolatedVideoPath,
+                "AISS_PRELOAD_SRT_PATH": ipadBurstReproSrtPath
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+        XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15), "Missing video filename - player not ready")
+        let centerPlaybackButton = app.buttons["button.video.center_toggle"].firstMatch
+        XCTAssertTrue(centerPlaybackButton.waitForExistence(timeout: 8), "Missing center video playback tap target")
+        XCTAssertTrue(centerPlaybackButton.isEnabled, "Center video playback tap target is disabled")
+
+        let initialHideCount = keyboardHideCount(app)
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        let initialPlaybackToggleCount = playbackToggleEntries().count
+
+        centerPlaybackButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        let playbackToggleCountAfterPlayTap = waitForPlaybackToggle(
+            after: initialPlaybackToggleCount,
+            isPlaying: true,
+            step: "timeline-inline-playback-focus-owner-play"
+        )
+
+        RunLoop.current.run(until: Date().addingTimeInterval(4.2))
+
+        XCTAssertEqual(
+            activeTimelineTextInputIdentifier(app, timeout: 2),
+            initialTextInputID,
+            "Playback boundary crossing must not retarget the live timeline text input while playing: \(keyboardNavigationDebugSummary(app))"
+        )
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-inline-playback-focus-owner-after-boundaries"
+        )
+
+        centerPlaybackButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        _ = waitForPlaybackToggle(
+            after: playbackToggleCountAfterPlayTap,
+            isPlaying: false,
+            step: "timeline-inline-playback-focus-owner-pause"
+        )
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-inline-playback-focus-owner-after-pause"
+        )
+
+        let postPauseTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        tapSpecialElement(nextButton, failureMessage: "Missing next button after timeline playback focus-owner pause")
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "timeline-inline-playback-focus-owner-after-pause-next"
+        )
+        let afterNextTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            afterNextTextInputID,
+            postPauseTextInputID,
+            "After pausing playback, next-row navigation should retarget exactly once and move to the next live text input: \(keyboardNavigationDebugSummary(app))"
+        )
+        assertCurrentRunDiagnosticsResumeNextWithoutStaleTransfer(
+            step: "timeline-inline-playback-focus-owner-after-pause-next"
+        )
+    }
+
     /*
     @MainActor
     func testVoiceBoundaryPanelCreatesTemporarySegment() throws {

@@ -250,6 +250,9 @@ proved/partial/unproved status, and the next gate.
    - C6a checkpoint: playback selection changes now update visual selection
      without retargeting the live text input owner; the editing target is
      retargeted once after playback stops.
+   - C6b checkpoint: simulator UI smoke now proves timeline inline editing
+     keeps the same live text input and keyboard through playback boundary
+     crossings, then allows one post-pause next-row retarget.
 8. **Export And Diagnostics Split**
    - Keep preview geometry and export geometry contractually aligned through
      shared layout policies.

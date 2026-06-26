@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C6a playback text-focus owner checkpoint on the v01.00.15 UI/UX
+- scope: NLE C6b playback text-focus UI smoke checkpoint on the v01.00.15 UI/UX
   preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,25 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C6b Playback Text Focus UI Smoke Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C6B_PLAYBACK_TEXT_FOCUS_UI_SMOKE_CHECKPOINT_20260626.md`
+- Change:
+  - added a focused simulator UI smoke for timeline inline edit playback.
+  - playback crosses early subtitle boundaries while active timeline text input
+    and keyboard hide count remain stable.
+  - after pause, one `Next` action verifies stop-time retarget/navigation
+    resumes without stale-transfer diagnostics.
+- Validation:
+  - focused simulator UI smoke passed:
+    `ios/Reports/Logs/nle-c6b-timeline-playback-text-focus-ui.log`
+  - `git diff --check` passed.
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c6b-generic-ios-build.log`
+- Limits:
+  - simulator proof only; no real iPad keyboard/focus or CPU proof yet.
 
 ## 2026-06-26 NLE C6a Playback Text Focus Owner Checkpoint
 
