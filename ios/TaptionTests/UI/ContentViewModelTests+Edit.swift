@@ -528,7 +528,6 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == first.id)
 
         model.beginSubtitleSegmentMove(segmentID: second.id)
-        model.updateSubtitleSegmentMove(segmentID: second.id, targetStartFrame: 120)
         model.finishSubtitleSegmentMove(segmentID: second.id, targetStartFrame: 120)
         let movedSecond = model.subtitles.first(where: { $0.id == second.id })
         #expect(movedSecond.map { FrameClockSync.segmentFrameRange(for: $0, fps: 30).lowerBound } == 120)

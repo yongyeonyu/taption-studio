@@ -262,10 +262,8 @@ extension ContentViewModelTests {
         model.subtitles = [previous, current, next]
 
         model.beginSubtitleSegmentMove(segmentID: current.id)
-        model.updateSubtitleSegmentMove(segmentID: current.id, targetStartFrame: 31)
 
-        #expect(abs((model.subtitles[1].start) - 1.0) < 0.0001)
-        #expect(abs((model.subtitles[1].end) - 2.0) < 0.0001)
+        #expect(model.subtitles == [previous, current, next])
         #expect(model.selectedSubtitleID == current.id)
         #expect(model.canUndoSubtitleEdit == false)
 

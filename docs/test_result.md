@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C5c selection move ViewModel checkpoint on the v01.00.15 UI/UX
+- scope: NLE C5d segment move ViewModel checkpoint on the v01.00.15 UI/UX
   preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,28 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C5d Segment Move ViewModel Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C5D_SEGMENT_MOVE_VIEWMODEL_CHECKPOINT_20260626.md`
+- Change:
+  - removed the legacy `ContentViewModel.updateSubtitleSegmentMove` helper.
+  - segment move begin keeps document rows stable; finish remains the commit
+    point.
+  - added focused `ContentViewModelDragTransactionTests`.
+- Validation:
+  - static reference check passed: no remaining
+    `updateSubtitleSegmentMove(` matches under `ios/Taption` or
+    `ios/TaptionTests`.
+  - focused transaction test passed:
+    `ios/Reports/Logs/nle-c5d-segment-viewmodel-transaction.log`
+  - `git diff --check` passed.
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c5d-generic-ios-build.log`
+- Limits:
+  - boundary direct update helper remains for later C5 slices.
+  - no real iPad proof yet.
 
 ## 2026-06-26 NLE C5c Selection Move ViewModel Checkpoint
 

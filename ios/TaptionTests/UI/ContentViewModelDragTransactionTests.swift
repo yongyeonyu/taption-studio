@@ -1,0 +1,38 @@
+import Testing
+@testable import Taption
+
+@MainActor
+struct ContentViewModelDragTransactionTests {
+    @Test func segmentMoveKeepsDocumentStableUntilReleaseAndCommitsOneUndoStep() {
+        let model = ContentViewModel(previewMode: false)
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")
+        let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Current")
+        let next = SubtitleSegment(index: 3, start: 4.0, end: 5.0, text: "Next")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 6,
+            currentFrame: 0,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "segment-move-transaction.mp4"
+        )
+        model.subtitles = [previous, current, next]
+
+        model.beginSubtitleSegmentMove(segmentID: current.id)
+
+        #expect(model.subtitles == [previous, current, next])
+        #expect(model.selectedSubtitleID == current.id)
+        #expect(model.canUndoSubtitleEdit == false)
+
+        model.finishSubtitleSegmentMove(segmentID: current.id, targetStartFrame: 31)
+
+        let moved = try! #require(model.subtitles.first { $0.id == current.id })
+        #expect(FrameClockSync.segmentFrameRange(for: moved, fps: 30).lowerBound == 30)
+        #expect(model.statusMessage == AppUIStrings.subtitleSegmentMovedMessage)
+        #expect(model.canUndoSubtitleEdit == true)
+
+        model.undoSubtitleEdit()
+        #expect(model.subtitles == [previous, current, next])
+    }
+}

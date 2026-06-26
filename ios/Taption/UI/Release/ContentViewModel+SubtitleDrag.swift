@@ -80,33 +80,6 @@ extension ContentViewModel {
         )
     }
 
-    func updateSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int) {
-        let source = subtitleSegmentMoveSource(segmentID: segmentID)
-        let rows = movedSubtitleRows(
-            from: source,
-            segmentID: segmentID,
-            targetStartFrame: targetStartFrame
-        )
-        guard rows != subtitles else { return }
-        subtitles = rows
-        selectedSubtitleID = segmentID
-        let moved = rows.first(where: { $0.id == segmentID })
-        logAutomation(
-            "subtitle_segment_move_model_preview_applied",
-            fields: [
-                "segment_id": .string(segmentID.uuidString),
-                "target_start_frame": .int(targetStartFrame),
-                "result_index": .int(moved?.index ?? -1),
-                "reordered_index": .int(moved?.index ?? -1),
-                "moving_segment_count": .int(1),
-                "result_start_frame": .int(moved.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
-                "result_end_frame": .int(moved.map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound } ?? -1),
-                "row_count": .int(rows.count),
-                "status": .string("ok")
-            ]
-        )
-    }
-
     func finishSubtitleSegmentMove(segmentID: UUID, targetStartFrame: Int) {
         let before = subtitleSegmentMoveSource(segmentID: segmentID)
         let rows = finishedSubtitleSegmentMoveRows(
