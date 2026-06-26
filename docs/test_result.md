@@ -518,6 +518,27 @@
   - connected-device AV1 backend, thermal, cancellation/retry, and release
     readiness proof remain open.
 
+## 2026-06-26 NLE C39 Xcodebuild Manifest
+
+- Source of truth:
+  - `docs/NLE_C39_XCODEBUILD_MANIFEST_CHECKPOINT_20260626.md`
+- Change:
+  - `ios/Scripts/lib/xcode_logging.sh` now writes `<log-path>.json` sidecars for
+    `run_xcodebuild_quiet`.
+  - Sidecars include git SHA, exit status, timestamps, project, scheme,
+    destination, result bundle path, selected tests, and full command args.
+- Validation:
+  - shell syntax passed:
+    `bash -n ios/Scripts/lib/xcode_logging.sh ios/Scripts/run_nle_goal_protocol_preflight.sh ios/Scripts/run_nle_timeline_playback_rehearsal.sh ios/Scripts/run_av1_hevc_rehearsal.sh`.
+  - goal preflight passed:
+    `ios/Reports/Logs/nle-c39-xcodebuild-manifest-preflight-generic-ios-build.log`.
+  - generated sidecar JSON validated:
+    `ios/Reports/Logs/nle-c39-xcodebuild-manifest-preflight-generic-ios-build.log.json`.
+- Proof boundary:
+  - command evidence hardening only.
+  - UI/UX behavior, real-device performance, codec backend execution, and
+    release readiness remain separate proof gates.
+
 ## 2026-06-26 NLE C34 Route Diagnostic Artifact Proof
 
 - Source of truth:

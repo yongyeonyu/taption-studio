@@ -425,6 +425,9 @@ proved/partial/unproved status, and the next gate.
    - C38 checkpoint: AV1 rehearsal proof now writes a manifest tying source and
      output artifacts to git SHA, simulator target, strict env, SHA256, size,
      mtime, ffprobe logs, and xcode log.
+   - C39 checkpoint: `run_xcodebuild_quiet` now emits `.log.json` sidecars with
+     exit status, git SHA, destination, selector list, timestamps, and full
+     command args so sparse Xcode logs stay auditable.
 
 ## Build 73 Evidence Status
 
