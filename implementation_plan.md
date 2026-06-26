@@ -310,7 +310,10 @@ proved/partial/unproved status, and the next gate.
      encoder-session or artifact proof gate lands.
    - C7d checkpoint: HEVC hardware encode support now uses a
      hardware-required `VTCompressionSession` probe.
-   - Next C7 gate: add executable AV1 artifact proof in a later checkpoint.
+   - C7e checkpoint: generated tiny AV1 simulator fixture now runs through
+     `AV1HEVCTranscodingService` and produces an HEVC/hvc1 output artifact.
+   - Next C7 gate: run the same proof on connected iPad with a representative
+     AV1 source and route logs.
 
 ## Build 73 Evidence Status
 

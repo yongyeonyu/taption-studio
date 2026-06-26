@@ -246,6 +246,11 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     hardware-required `VTCompressionSession`.
   - C7d boundary: this is capability proof only; AV1 playback/export artifact
     proof remains separate.
+  - C7e applied rule: a generated tiny AV1 simulator fixture now exercises the
+    real AV1 -> HEVC transcode service and verifies an HEVC/hvc1 output
+    artifact.
+  - C7e boundary: synthetic simulator artifact proof does not close iPad CPU,
+    thermal, long-media, or App Store software-codec review gates.
 
 ## Deferred Or Rejected
 

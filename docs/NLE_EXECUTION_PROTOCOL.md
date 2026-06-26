@@ -249,6 +249,9 @@ If owner instructions change, the latest owner instruction wins.
 - C7d checkpoint: HEVC hardware encode support now uses a tiny
   hardware-required `VTCompressionSession` probe. It is still capability proof,
   not AV1 export artifact proof.
+- C7e checkpoint: a generated tiny AV1 fixture ran through
+  `AV1HEVCTranscodingService` in the simulator and produced an HEVC/hvc1 output
+  artifact. This is simulator artifact proof, not connected-iPad proof.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -504,6 +507,9 @@ Add future codecs in this order:
   software codec dependency review remain open gates.
 - C7d accepted HEVC hardware encode capability probing. Executable AV1
   artifact proof and software codec dependency review remain open gates.
+- C7e accepted simulator AV1 -> HEVC artifact proof for the current service.
+  Connected-iPad AV1 proof and software codec dependency review remain open
+  gates.
 
 ## Simulation Protocol
 

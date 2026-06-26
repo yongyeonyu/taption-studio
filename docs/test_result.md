@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C7d HEVC hardware encode probe checkpoint on the
+- scope: NLE C7e AV1 to HEVC artifact proof checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,31 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C7e AV1 To HEVC Artifact Proof Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C7E_AV1_TO_HEVC_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
+- Change:
+  - added optional `AV1HEVCTranscodingServiceArtifactTests`.
+  - generated a tiny AV1 simulator fixture and ran the real Taption
+    AV1 -> HEVC transcode service.
+  - verified generated output artifact as HEVC/hvc1.
+- Validation:
+  - focused artifact test passed:
+    `ios/Reports/Logs/nle-c7e-av1-hevc-artifact-tests.log`
+  - source fixture verified by `ffprobe`:
+    `codec_name=av1`, `codec_tag_string=av01`
+  - output artifact verified by `ffprobe`:
+    `codec_name=hevc`, `codec_tag_string=hvc1`
+  - version validation passed:
+    `cd ios && Scripts/validate_version.sh`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c7e-generic-ios-build.log`
+- Proof boundary:
+  - simulator synthetic fixture proof only.
+  - connected-iPad proof, representative long-media proof, and software codec
+    dependency release review remain open.
 
 ## 2026-06-26 NLE C7d HEVC Hardware Encode Probe Checkpoint
 
