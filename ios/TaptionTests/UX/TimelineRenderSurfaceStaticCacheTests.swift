@@ -101,6 +101,34 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
     }
 
+    @Test func staticSubtitleSurfaceDiagnosticsExposeStableLogFields() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let signature = staticSignature(
+            renderBlocks: [renderBlock(for: segment, x: 20)],
+            activeSubtitleID: segment.id,
+            mergePreviewCandidateSegmentIDs: [segment.id],
+            usesWhiteMode: true
+        )
+
+        let fields = SegmentTimelineStaticRenderDiagnostics.fields(
+            reason: .selection,
+            rebuildCount: 3,
+            signature: signature,
+            contentWidth: 123.456
+        )
+
+        #expect(fields["reason"] == .string("selection"))
+        #expect(fields["static_rebuild_count"] == .int(3))
+        #expect(fields["visible_block_count"] == .int(1))
+        #expect(fields["content_width"] == .double(123.46))
+        #expect(fields["active_subtitle_id_present"] == .bool(true))
+        #expect(fields["selected_subtitle_id_present"] == .bool(false))
+        #expect(fields["editing_subtitle_id_present"] == .bool(false))
+        #expect(fields["merge_preview_count"] == .int(1))
+        #expect(fields["uses_white_mode"] == .bool(true))
+        #expect(fields["status"] == .string("ok"))
+    }
+
     private func staticSignature(
         renderBlocks: [SegmentTimelineRenderBlock],
         activeSubtitleID: UUID? = nil,

@@ -79,6 +79,32 @@ nonisolated enum SegmentTimelineStaticRenderCachePolicy {
     }
 }
 
+nonisolated enum SegmentTimelineStaticRenderDiagnostics {
+    static func fields(
+        reason: SegmentTimelineStaticRenderCacheRebuildReason,
+        rebuildCount: Int,
+        signature: SegmentTimelineStaticRenderSignature,
+        contentWidth: CGFloat
+    ) -> [String: AutomationLogValue] {
+        [
+            "reason": .string(reason.rawValue),
+            "static_rebuild_count": .int(max(0, rebuildCount)),
+            "visible_block_count": .int(signature.blocks.count),
+            "content_width": .double(round2(Double(contentWidth))),
+            "active_subtitle_id_present": .bool(signature.activeSubtitleID != nil),
+            "selected_subtitle_id_present": .bool(signature.selectedSubtitleID != nil),
+            "editing_subtitle_id_present": .bool(signature.editingSubtitleID != nil),
+            "merge_preview_count": .int(signature.mergePreviewCandidateSegmentIDs.count),
+            "uses_white_mode": .bool(signature.usesWhiteMode),
+            "status": .string("ok")
+        ]
+    }
+
+    private static func round2(_ value: Double) -> Double {
+        (value * 100).rounded() / 100
+    }
+}
+
 enum SegmentTimelineChromeStyleResolver {
     static func resolve(
         segment: SubtitleSegment,

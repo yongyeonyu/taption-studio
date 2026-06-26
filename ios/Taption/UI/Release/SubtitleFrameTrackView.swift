@@ -12,6 +12,8 @@ struct SubtitleFrameTrackView: View {
     @State private var isSweepGestureAllowed = true
     @State var editModeSegmentPanAnchor: SubtitleEditModeSegmentPan.Anchor?
     @State var editModeSegmentPanLastFrame: Int?
+    @State private var lastStaticRenderSignature: SegmentTimelineStaticRenderSignature?
+    @State private var staticRenderSurfaceRebuildCount = 0
 
     struct VisibleBlockLayout: Identifiable {
         let id: UUID
@@ -371,6 +373,14 @@ struct SubtitleFrameTrackView: View {
                     )
                 )
             }
+            let staticRenderSignature = SegmentTimelineStaticRenderSignature.make(
+                renderBlocks: visibleRenderBlocks,
+                activeSubtitleID: context.activeSubtitleID,
+                selectedSubtitleID: context.selectedSubtitleID,
+                editingSubtitleID: context.editingSubtitleID,
+                mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
+            )
             let playheadTailPrimitives: [SubtitleTrackPlayheadTailPrimitive] = context.showsPlayheadLine
                 ? visibleBlockLayouts.compactMap { blockLayout in
                     let segmentStartX = blockLayout.block.segment.isGap
@@ -832,6 +842,10 @@ struct SubtitleFrameTrackView: View {
                 transaction.animation = nil
             }
             .onAppear {
+                recordStaticRenderSurfaceRebuildIfNeeded(
+                    signature: staticRenderSignature,
+                    contentWidth: layout.contentWidth
+                )
                 let callbacks = SubtitleFrameTrackGestureCallbacks(
                     onCancelSubtitleSelectionMove: callbacks.onCancelSubtitleSelectionMove,
                     onBeginSubtitleBoundaryDrag: callbacks.onBeginSubtitleBoundaryDrag,
@@ -856,6 +870,12 @@ struct SubtitleFrameTrackView: View {
             }
             .onChange(of: context.subtitles) { _, newSubtitles in
                 gestureManager.refreshSelectionResolutionContext(subtitles: newSubtitles, videoState: context.videoState, force: true)
+            }
+            .onChange(of: staticRenderSignature) { _, newSignature in
+                recordStaticRenderSurfaceRebuildIfNeeded(
+                    signature: newSignature,
+                    contentWidth: layout.contentWidth
+                )
             }
             .onDisappear {
                 gestureManager.stopDragPreviewClock()
@@ -894,6 +914,30 @@ struct SubtitleFrameTrackView: View {
             ids.formUnion(selection.selectedSegmentIDs)
         }
         return ids
+    }
+
+    private func recordStaticRenderSurfaceRebuildIfNeeded(
+        signature: SegmentTimelineStaticRenderSignature,
+        contentWidth: CGFloat
+    ) {
+        guard TimelineRenderPerformanceTuning.usesSubtitleStaticRenderDiagnosticsLogging,
+              let reason = SegmentTimelineStaticRenderCachePolicy.rebuildReason(
+                previous: lastStaticRenderSignature,
+                current: signature
+              ) else {
+            return
+        }
+        staticRenderSurfaceRebuildCount += 1
+        lastStaticRenderSignature = signature
+        AutomationLogger.shared.log(
+            "subtitle_static_render_surface_rebuilt",
+            fields: SegmentTimelineStaticRenderDiagnostics.fields(
+                reason: reason,
+                rebuildCount: staticRenderSurfaceRebuildCount,
+                signature: signature,
+                contentWidth: contentWidth
+            )
+        )
     }
 }
 

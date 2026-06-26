@@ -8,11 +8,19 @@ nonisolated enum TimelineRenderPerformanceTuning {
     }
 
     nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
+    nonisolated static let defaultUsesSubtitleStaticRenderDiagnosticsLogging = true
 
     nonisolated static var usesSubtitleSegmentDrawingGroup: Bool {
         boolValue(
             name: "AISS_SUBTITLE_SEGMENT_DRAWING_GROUP",
             defaultValue: defaultUsesSubtitleSegmentDrawingGroup
+        )
+    }
+
+    nonisolated static var usesSubtitleStaticRenderDiagnosticsLogging: Bool {
+        boolValue(
+            name: "AISS_SUBTITLE_STATIC_RENDER_DIAGNOSTICS",
+            defaultValue: defaultUsesSubtitleStaticRenderDiagnosticsLogging
         )
     }
 

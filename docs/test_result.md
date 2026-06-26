@@ -54,6 +54,25 @@
   - no real iPad tail jitter/blur proof yet for this checkpoint.
   - no CPU p95 improvement claim yet.
 
+## 2026-06-26 NLE C4c Static Render Diagnostics Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C4C_STATIC_RENDER_DIAGNOSTICS_CHECKPOINT_20260626.md`
+- Change:
+  - added low-frequency `subtitle_static_render_surface_rebuilt` diagnostics.
+  - event fires only when static render signature changes with a semantic
+    rebuild reason.
+  - payload exposes `static_rebuild_count`, reason, visible block count, content
+    width, selection/editing presence, merge-preview count, and white-mode state.
+- Validation:
+  - focused diagnostics/render tests passed:
+    `ios/Reports/Logs/nle-c4c-static-render-diagnostics.log`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c4c-generic-ios-build.log`
+- Limits:
+  - no real iPad log has confirmed the new event yet.
+  - no final static rebuild threshold or CPU p95 claim yet.
+
 ## 2026-06-25 Build 73 Local-iPad Log Follow-Up
 
 - Source of truth for this pass:
