@@ -165,6 +165,41 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["status"] == .string("ok"))
     }
 
+    @Test func renderPacketDiagnosticsExposeAnalyzerFields() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let renderBlocks = [renderBlock(for: segment, x: 20)]
+
+        let fields = SegmentTimelineRenderPacketDiagnostics.fields(
+            reason: "playback_tick",
+            sampleIndex: 2,
+            renderBlocks: renderBlocks,
+            contentWidth: 456.789,
+            currentFrame: 42,
+            totalFrames: 900,
+            sourceFPS: 29.97,
+            observerFPS: 30,
+            displayFPS: 120,
+            isPlaying: true,
+            retainedPlaybackWindow: true
+        )
+
+        #expect(fields["reason"] == .string("playback_tick"))
+        #expect(fields["render_packet_sample_index"] == .int(2))
+        #expect(fields["timeline_render_backend"] == .string("swiftui"))
+        #expect(fields["render_backend"] == .string("swiftui"))
+        #expect(fields["visible_segment_count"] == .int(1))
+        #expect(fields["content_width"] == .double(456.79))
+        #expect(fields["current_frame"] == .int(42))
+        #expect(fields["total_frames"] == .int(900))
+        #expect(fields["source_fps"] == .double(29.97))
+        #expect(fields["observer_fps"] == .int(30))
+        #expect(fields["display_hz"] == .int(120))
+        #expect(fields["display_fps"] == .int(120))
+        #expect(fields["is_playing"] == .bool(true))
+        #expect(fields["retained_playback_window"] == .bool(true))
+        #expect(fields["status"] == .string("ok"))
+    }
+
     private func staticSignature(
         renderBlocks: [SegmentTimelineRenderBlock],
         activeSubtitleID: UUID? = nil,

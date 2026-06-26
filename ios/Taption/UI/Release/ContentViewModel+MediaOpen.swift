@@ -245,6 +245,18 @@ extension ContentViewModel {
                     "drag_time_analysis_count": .int(0)
                 ]
             )
+            logAutomation(
+                "media_codec_route_diagnostic",
+                fields: Self.appendingCodecRouteAutomationFields(
+                    to: [
+                        "status": .string("ok"),
+                        "source": .string("video_metadata"),
+                        "source_codec": .string(metadata.details.codec ?? AppUIStrings.videoInfoUnknownValue),
+                        "source_name": .string(sourceName)
+                    ],
+                    sourceCodecLabel: metadata.details.codec
+                )
+            )
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: "video_metadata")
             autoRepairImportedSubtitleErrorsIfNeeded(context: "video_metadata")
             createPreloadedVoiceInputPlaceholderIfNeeded()

@@ -114,6 +114,44 @@ nonisolated enum SegmentTimelineStaticRenderDiagnostics {
     }
 }
 
+nonisolated enum SegmentTimelineRenderPacketDiagnostics {
+    static func fields(
+        reason: String,
+        sampleIndex: Int,
+        renderBlocks: [SegmentTimelineRenderBlock],
+        contentWidth: CGFloat,
+        currentFrame: Int,
+        totalFrames: Int,
+        sourceFPS: Double,
+        observerFPS: Int,
+        displayFPS: Int,
+        isPlaying: Bool,
+        retainedPlaybackWindow: Bool
+    ) -> [String: AutomationLogValue] {
+        [
+            "reason": .string(reason),
+            "render_packet_sample_index": .int(max(1, sampleIndex)),
+            "timeline_render_backend": .string("swiftui"),
+            "render_backend": .string("swiftui"),
+            "visible_segment_count": .int(renderBlocks.count),
+            "content_width": .double(round2(Double(contentWidth))),
+            "current_frame": .int(max(0, currentFrame)),
+            "total_frames": .int(max(0, totalFrames)),
+            "source_fps": .double(round2(sourceFPS)),
+            "observer_fps": .int(observerFPS),
+            "display_hz": .int(displayFPS),
+            "display_fps": .int(displayFPS),
+            "is_playing": .bool(isPlaying),
+            "retained_playback_window": .bool(retainedPlaybackWindow),
+            "status": .string("ok")
+        ]
+    }
+
+    private static func round2(_ value: Double) -> Double {
+        (value * 100).rounded() / 100
+    }
+}
+
 enum SegmentTimelineChromeStyleResolver {
     static func resolve(
         segment: SubtitleSegment,

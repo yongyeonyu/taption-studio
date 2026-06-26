@@ -59,6 +59,8 @@ struct SubtitleFrameTrackView: View {
     @State var editModeSegmentPanLastFrame: Int?
     @State private var lastStaticRenderSignature: SegmentTimelineStaticRenderSignature?
     @State private var staticRenderSurfaceRebuildCount = 0
+    @State private var lastRenderPacketSampleUptime: TimeInterval = 0
+    @State private var renderPacketSampleCount = 0
     @StateObject private var retainedRenderWindowCache = SubtitleSegmentRetainedRenderWindowCache()
 
     struct VisibleBlockLayout: Identifiable {
@@ -953,6 +955,18 @@ struct SubtitleFrameTrackView: View {
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained
                 )
+                recordTimelineRenderPacketSampleIfNeeded(
+                    reason: "appear",
+                    currentFrame: context.videoState.currentFrame,
+                    totalFrames: totalFrames,
+                    sourceFPS: context.videoState.normalizedFPS,
+                    renderBlocks: visibleRenderBlocks,
+                    contentWidth: layout.contentWidth,
+                    isPlaying: context.isPlaying,
+                    retainedPlaybackWindow: retainedRenderWindow.isRetained,
+                    now: ProcessInfo.processInfo.systemUptime,
+                    force: true
+                )
                 let callbacks = SubtitleFrameTrackGestureCallbacks(
                     onCancelSubtitleSelectionMove: callbacks.onCancelSubtitleSelectionMove,
                     onBeginSubtitleBoundaryDrag: callbacks.onBeginSubtitleBoundaryDrag,
@@ -983,6 +997,19 @@ struct SubtitleFrameTrackView: View {
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained
+                )
+            }
+            .onReceive(context.playTimePublisher) { playbackTime in
+                recordTimelineRenderPacketSampleIfNeeded(
+                    reason: "playback_tick",
+                    currentFrame: playbackTime.currentFrame,
+                    totalFrames: totalFrames,
+                    sourceFPS: context.videoState.normalizedFPS,
+                    renderBlocks: visibleRenderBlocks,
+                    contentWidth: layout.contentWidth,
+                    isPlaying: context.isPlaying,
+                    retainedPlaybackWindow: retainedRenderWindow.isRetained,
+                    now: ProcessInfo.processInfo.systemUptime
                 )
             }
             .onDisappear {
@@ -1046,6 +1073,46 @@ struct SubtitleFrameTrackView: View {
                 rebuildCount: staticRenderSurfaceRebuildCount,
                 signature: signature,
                 contentWidth: contentWidth,
+                isPlaying: isPlaying,
+                retainedPlaybackWindow: retainedPlaybackWindow
+            )
+        )
+    }
+
+    private func recordTimelineRenderPacketSampleIfNeeded(
+        reason: String,
+        currentFrame: Int,
+        totalFrames: Int,
+        sourceFPS: Double,
+        renderBlocks: [SegmentTimelineRenderBlock],
+        contentWidth: CGFloat,
+        isPlaying: Bool,
+        retainedPlaybackWindow: Bool,
+        now: TimeInterval,
+        force: Bool = false
+    ) {
+        guard TimelineRenderPerformanceTuning.usesSubtitleStaticRenderDiagnosticsLogging else { return }
+        guard force || isPlaying else { return }
+        guard force || now - lastRenderPacketSampleUptime >= 1.0 else { return }
+        lastRenderPacketSampleUptime = now
+        renderPacketSampleCount += 1
+        let displayFPS = PlaybackRefreshClock.supportedDisplayFPS()
+        let observerFPS = PlaybackRefreshClock.observerFPS(
+            forSourceFPS: sourceFPS,
+            displayFPS: displayFPS
+        )
+        AutomationLogger.shared.log(
+            "timeline_render_packet_sample",
+            fields: SegmentTimelineRenderPacketDiagnostics.fields(
+                reason: reason,
+                sampleIndex: renderPacketSampleCount,
+                renderBlocks: renderBlocks,
+                contentWidth: contentWidth,
+                currentFrame: currentFrame,
+                totalFrames: totalFrames,
+                sourceFPS: sourceFPS,
+                observerFPS: observerFPS,
+                displayFPS: displayFPS,
                 isPlaying: isPlaying,
                 retainedPlaybackWindow: retainedPlaybackWindow
             )

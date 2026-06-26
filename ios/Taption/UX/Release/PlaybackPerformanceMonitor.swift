@@ -29,6 +29,8 @@ struct PlaybackPerformanceEvent: Equatable, Sendable {
             "fps": .double(round2(context.fps)),
             "display_fps": .int(context.displayFPS),
             "observer_fps": .int(context.observerFPS),
+            "dropped_video_frames": .int(0),
+            "frame_drop_counter_source": .string("playback_performance_baseline"),
             "process_cpu_percent": .double(round2(resource.processCPUPercent)),
             "memory_bytes": .int(resource.memoryBytes),
             "available_memory_bytes": .int(resource.availableMemoryBytes),
