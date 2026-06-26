@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C44 goal completion audit checkpoint on the
+- scope: NLE C45 real-device proof gate runner checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -559,6 +559,42 @@
 - Proof boundary:
   - selected non-device owner-suite scope proof only.
   - not a full app regression pass.
+
+## 2026-06-26 NLE C45 Real-Device Proof Gate Runner
+
+- Source of truth:
+  - `docs/NLE_C45_REAL_DEVICE_PROOF_GATE_RUNNER_CHECKPOINT_20260626.md`
+- Change:
+  - Added `ios/Scripts/run_nle_real_device_proof_gate.py`.
+  - Added `ios/Scripts/test_run_nle_real_device_proof_gate.py`.
+  - Updated completion audit to consume the C45 real-device proof manifest.
+  - Added C45 runner tests to goal preflight.
+- Current result:
+  - `ios/Scripts/list_test_devices.sh` sees physical iPad/iPhone, both
+    `unavailable`.
+  - latest iCloud Taption log lookup found no log.
+  - C45 manifest status is `unavailable`:
+    `ios/Reports/Logs/nle-c45-real-device-proof-gate-manifest.json`.
+  - `--require-proof` exits `5`, expected.
+- Validation:
+  - Python compile passed:
+    `ios/Reports/Logs/nle-c45-real-device-proof-gate-pycompile.log`.
+  - C45 runner tests passed:
+    `ios/Reports/Logs/nle-c45-real-device-proof-gate-tests.log`.
+  - current environment probe wrote `status=unavailable`:
+    `ios/Reports/Logs/nle-c45-real-device-proof-gate-manifest.json`.
+  - `--require-proof` exited `5`, expected:
+    `ios/Reports/Logs/nle-c45-real-device-proof-gate-require.log`.
+  - completion audit consumed the C45 manifest and remains `partial`:
+    `ios/Reports/Logs/nle-c45-goal-completion-audit.json`.
+  - current snapshot audit passed:
+    `ios/Reports/Logs/nle-c45-current-snapshot-audit.json`.
+  - goal preflight passed:
+    `ios/Reports/Logs/nle-c45-real-device-proof-gate-preflight-generic-ios-build.log`.
+- Proof boundary:
+  - real-device proof gate runner only.
+  - does not prove iPad 120Hz, CPU/frame-drop, blur/jitter, keyboard/focus, or
+    representative AV1 runtime behavior.
 
 ## 2026-06-26 NLE C44 Goal Completion Audit
 

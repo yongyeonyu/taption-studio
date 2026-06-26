@@ -444,6 +444,9 @@ proved/partial/unproved status, and the next gate.
      full NLE target as `proved / partial / unproved`; current status is
      intentionally `partial`, and `--require-complete` fails until all gates are
      proved.
+   - C45 checkpoint: `ios/Scripts/run_nle_real_device_proof_gate.py` is the
+     single real-device proof entrypoint. Current output is `status=unavailable`
+     because connected devices are unavailable and no iCloud Taption log exists.
 
 ## Build 73 Evidence Status
 

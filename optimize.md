@@ -351,6 +351,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C44 applied rule: final NLE completion claims must pass
     `audit_nle_goal_completion.py --require-complete`; current `partial` status
     is the expected truthful result.
+  - C45 applied rule: real-device proof claims must cite
+    `run_nle_real_device_proof_gate.py` output; unavailable devices/logs produce
+    a manifest, not a pass.
 
 ## Deferred Or Rejected
 

@@ -113,6 +113,14 @@ def latest_manifest(repo_root: Path) -> dict[str, Any]:
     return manifest
 
 
+def latest_real_device_manifest(repo_root: Path) -> dict[str, Any]:
+    manifest_path = repo_root / "ios/Reports/Logs/nle-c45-real-device-proof-gate-manifest.json"
+    manifest = load_json(manifest_path)
+    manifest["path"] = str(manifest_path)
+    manifest["exists"] = manifest_path.exists()
+    return manifest
+
+
 def evidence_ref_exists(repo_root: Path, ref: str) -> bool:
     if ref.startswith(("http://", "https://")):
         return True
@@ -197,6 +205,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     checkpoint = latest_checkpoint_number(repo_root)
     manifest = latest_manifest(repo_root)
+    real_device_manifest = latest_real_device_manifest(repo_root)
     software_codec = software_codec_release_status(repo_root)
 
     has_media_codec_owner = file_exists(
@@ -229,6 +238,13 @@ def audit(repo_root: Path) -> dict[str, Any]:
         manifest_missing.append(
             "C43 manifest git_sha does not match current HEAD; treat it as pre-commit or stale proof."
         )
+    real_device_missing = []
+    if real_device_manifest.get("exists"):
+        real_device_missing.append(
+            f"C45 real-device proof gate status={real_device_manifest.get('status')}"
+        )
+    else:
+        real_device_missing.append("No C45 real-device proof gate manifest is recorded.")
 
     criteria = [
         criterion(
@@ -333,8 +349,11 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "unproved",
             [
                 "docs/NLE_C12_DISPLAY_OBSERVER_DECOUPLING_GUARD_CHECKPOINT_20260626.md",
+                str(real_device_manifest.get("path")),
             ],
-            ["Needs current connected-iPad log with display_fps/display_hz and observer_fps."],
+            real_device_missing + [
+                "Needs current connected-iPad log with display_fps/display_hz and observer_fps.",
+            ],
         ),
         criterion(
             "real-device-display-observer-decoupling",
@@ -342,8 +361,11 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "unproved",
             [
                 "ios/Scripts/analyze_device_timeline_log.py",
+                str(real_device_manifest.get("path")),
             ],
-            ["No current real-device/iCloud Taption log is recorded after C43."],
+            real_device_missing + [
+                "No current real-device/iCloud Taption log is recorded after C45.",
+            ],
         ),
         criterion(
             "real-device-cpu-frame-drop-improvement",
@@ -351,8 +373,9 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "unproved",
             [
                 "docs/test_result.md build 73 history",
+                str(real_device_manifest.get("path")),
             ],
-            ["Needs current real-iPad playback metric window."],
+            real_device_missing + ["Needs current real-iPad playback metric window."],
         ),
         criterion(
             "v010015-ui-ux-unchanged",
@@ -389,6 +412,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "status": completion_status,
         "latest_checkpoint": checkpoint,
         "non_device_manifest": manifest,
+        "real_device_manifest": real_device_manifest,
         "software_codec_release_gate": software_codec,
         "device_proof_unavailable_checkpoint_exists": has_device_unavailable_checkpoint,
         "counts": counts,

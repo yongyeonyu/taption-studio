@@ -315,6 +315,9 @@ If owner instructions change, the latest owner instruction wins.
 - C44 checkpoint: `ios/Scripts/audit_nle_goal_completion.py` classifies goal
   completion criteria as `proved`, `partial`, or `unproved`; current expected
   status is `partial`.
+- C45 checkpoint: `ios/Scripts/run_nle_real_device_proof_gate.py` records
+  device/log availability and runs the strict real-device analyzer when a
+  current log exists. Current expected status is `unavailable`.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -406,6 +409,8 @@ If owner instructions change, the latest owner instruction wins.
   top-level runner manifest rather than separate log names alone.
 - C44 checkpoint: future completion claims must run the completion audit with
   `--require-complete`; failure means the active goal remains open.
+- C45 checkpoint: future real-device completion claims should cite the C45
+  manifest. `status=unavailable` or `analysis_failed` is not behavior proof.
 
 ### C8. Integrated Simulation And Device Proof
 
