@@ -44,25 +44,14 @@
     - build 73 Metal/default-renderer 라인은 꼬리 흔들림, 자막 상단 blur, boundary stutter, keyboard churn을 구조적으로 해결하지 못했다.
     - active 문서 기준은 `docs/NLE_GOAL_PROTOCOL.md`, `implementation_plan.md`, `optimize.md`의 app-wide NLE-style owner separation이다.
     - renderer swap, walkthrough, handoff, build success, install success는 NLE 전환 완료 증거가 아니다. owner-boundary evidence와 실기기 behavior proof가 있어야 한다.
+    - C0-C8 checkpoint는 내부 owner seam, simulator build/test, AV1 -> HEVC tiny-fixture artifact proof까지 진행됐다.
+    - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
-    1. `docs/NLE_GOAL_PROTOCOL.md`의 `GOAL_PACKET`과 `NLE_CHECKPOINT` 형식으로 목표/증거 ledger를 시작
-    2. 장시간 실행 전 `caffeinate` sleep guard를 시작하고 `.codex_work/caffeinate.pid`에 기록
-    3. 각 checkpoint 시작/종료를 clean worktree로 유지하고, focused validation 후 commit/push
-    4. `v01.00.15` UX를 golden contract로 고정하고 현재 drift를 diff/로그 기준으로 분리
-    5. Dex + Jammini + Codex subagents 병렬 track을 구성하되 write scope와 evidence gate를 분리
-    6. 현재 code owner를 NLE owner map으로 재분류: media session, playback clock, render surface, interaction transaction, document command, text focus, export render, diagnostics, media codec route
-    7. AVPlayer periodic observer를 source FPS 기반으로 되돌리고, `observer_fps=120`이 30/60fps 영상에서 찍히지 않게 수정
-    8. playback clock을 full SwiftUI `videoState` publish 경로에서 분리
-    9. subtitle hard chrome을 단일 2D render owner로 모으고 pixel-aligned filled rect 계약 유지
-    10. static timeline layer와 dynamic playhead/guide overlay를 분리하고 static cache rebuild reason을 로깅
-    11. active subtitle lookup을 binary search / interval index로 전환하고 per-frame full scan 금지
-    12. active zoom/viewport signature별 frame-to-X map을 사전 계산하고 재생 중 O(1) lookup + layer/surface direct transform으로 플레이헤드 이동
-    13. boundary resize / overwrite / diamond / segment move를 preview transaction + release commit으로 분리
-    14. playback boundary crossing 중 live text focus owner와 keyboard lifecycle이 흔들리지 않게 격리
-    15. export/render geometry와 preview geometry를 shared policy로 묶어 preview/final parity를 보존
-    16. TaptionEncoder의 route planner/media inspector/HW_SW AV1->HEVC 구조를 참고해 Taption `MediaCodecRouteOwner` scaffold 추가
-    17. AV1 source에서 hardware decode가 없으면 software decode, HEVC encode hardware가 없거나 부적합하면 software HEVC encode로 route
-    18. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
+    1. C9 completion audit를 통해 `proved` / `partial` / `unproved` gate를 명시하고 false-complete를 차단
+    2. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
+    3. representative long-media AV1 source로 AV1 -> HEVC route log, output artifact, thermal/performance, cancellation/retry behavior를 검증
+    4. software codec release gate를 닫기 전에 license notice, binary size, App Store review-risk, real-device thermal/performance evidence를 기록
+    5. direct original-AV1 editor playback을 되살릴 경우 별도 checkpoint로 분리하고, 현재 compatibility-transcode release path와 섞지 않기
   - owner focus:
     - `implementation_plan.md`
     - `optimize.md`

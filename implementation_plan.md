@@ -314,6 +314,10 @@ proved/partial/unproved status, and the next gate.
      `AV1HEVCTranscodingService` and produces an HEVC/hvc1 output artifact.
    - Next C7 gate: run the same proof on connected iPad with a representative
      AV1 source and route logs.
+   - C9 audit checkpoint: the active AV1 editor path is compatibility transcode
+     to HEVC followed by native AVPlayer editing. Do not report it as direct
+     original-AV1 editor playback. Real-iPad and representative long-media proof
+     remain open.
 
 ## Build 73 Evidence Status
 

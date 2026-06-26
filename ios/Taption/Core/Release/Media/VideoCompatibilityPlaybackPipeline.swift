@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-// AV1 playback must stay on the original asset; export policy handles HEVC output separately.
+// Current AV1 editor compatibility uses a generated HEVC asset; direct original-AV1 playback is a separate future gate.
 enum VideoPlaybackWaveformSource {
     case url(URL)
     case asset(AVAsset, sourceID: String, cacheKey: String?)

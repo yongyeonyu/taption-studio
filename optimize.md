@@ -251,6 +251,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     artifact.
   - C7e boundary: synthetic simulator artifact proof does not close iPad CPU,
     thermal, long-media, or App Store software-codec review gates.
+  - C9 audit rule: current AV1 opening is compatibility transcode to HEVC before
+    native AVPlayer editing. Treat direct original-AV1 editor playback as a
+    separate future checkpoint, not as completed current behavior.
 
 ## Deferred Or Rejected
 
@@ -278,6 +281,7 @@ Taption's 01.00.15 UI/UX scenario unchanged.
 - `NLE_CHECKPOINT` status for every batch: phase, owner, changed files,
   Jammini/subagent artifacts, tests, device logs, proved/partial/unproved
   fields, and next gate.
+- `NLE_C9` completion audit before any final-run closeout claim.
 - clean checkpoint status: base commit, current commit, push status, and
   whether the next checkpoint starts from a clean worktree.
 - sleep guard status during long runs: caffeinate pid, start/stop, and whether

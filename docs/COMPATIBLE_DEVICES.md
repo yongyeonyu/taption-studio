@@ -14,7 +14,7 @@ Last updated: `2026-06-15`
 - The current public release intentionally targets only the iPad family. Landscape remains the full editing surface, while portrait is limited to the integrated edit mode with software keyboard and touchpad.
 - External hardware keyboard sessions stay landscape-only.
 - Older supported iPads may run with lower preview resolution or lighter waveform density, but they remain in the supported list.
-- AV1 source playback keeps the original media asset. Devices without AV1 hardware decode use the platform supplemental/software decoder path when iPadOS exposes it; burned-subtitle export remains HEVC/H.265.
+- AV1 source media is currently opened through Taption's compatibility-transcode path: the source is detected as AV1, converted to H.265 / HEVC, and the HEVC output is loaded into the native AVPlayer editor path. Direct AV1 editor playback with a software decoder is not the current release path and needs a separate proof gate if revived.
 
 ## Deferred device families
 - iPhone is not part of the first public release.

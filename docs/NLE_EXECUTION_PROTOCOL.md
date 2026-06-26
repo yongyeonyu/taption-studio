@@ -268,6 +268,23 @@ If owner instructions change, the latest owner instruction wins.
   rebuilds, SwiftUI publish count, codec route selected, decode backend, encode
   backend, output codec, output container.
 
+### C9. Completion Audit And Proof-Gap Classification
+
+- Before claiming the one-shot NLE run is complete, create a completion audit
+  checkpoint that classifies every required gate as `proved`, `partial`, or
+  `unproved`.
+- The audit must explicitly separate:
+  - simulator proof from real-device proof;
+  - route-model proof from executable codec artifact proof;
+  - tiny fixture proof from representative long-media proof;
+  - compatibility transcode proof from direct editor playback proof;
+  - install/launch proof from playback, blur/jitter, keyboard/focus, or CPU proof.
+- If the current implementation opens AV1 through a HEVC compatibility output,
+  docs must say that clearly. Do not describe that path as direct original-AV1
+  editor playback.
+- A C9 audit is not completion proof by itself. It only prevents false
+  completion claims and defines the next proof gate.
+
 ## Simulation Matrix
 
 Simulator proof cannot close real-iPad behavior or performance gates. It is a

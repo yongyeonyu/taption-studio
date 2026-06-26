@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C7e AV1 to HEVC artifact proof checkpoint on the
+- scope: NLE C9 completion audit checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,33 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C9 Completion Audit Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md`
+- Change:
+  - added a final-run completion audit ledger.
+  - corrected active AV1 wording: the current editor path converts AV1 to HEVC
+    and then loads the HEVC output into the native AVPlayer editor path.
+  - separated simulator artifact proof from connected-iPad proof, tiny-fixture
+    proof from representative long-media proof, and compatibility transcode from
+    direct original-AV1 editor playback.
+- Validation:
+  - current worktree/branch checked with `git status --short --branch`.
+  - Jammini routing checked with `ios/Scripts/jammini_watchdog.sh --status`.
+  - current device availability checked with `cd ios && Scripts/list_test_devices.sh`.
+  - iCloud Taption log lookup returned no files with the standard
+    `TaptionLogs-*.txt` query.
+  - `git diff --check` passed.
+  - version validation passed: `cd ios && Scripts/validate_version.sh`.
+  - generic iOS build passed: `ios/Reports/Logs/nle-c9-generic-ios-build.log`.
+- Proof boundary:
+  - this is an audit checkpoint, not a new runtime proof.
+  - physical iPad and iPhone still reported `unavailable`.
+  - real-iPad performance/120Hz/blur/jitter/keyboard/focus proof remains open.
+  - representative long-media AV1 and software codec release evidence remain
+    open.
 
 ## 2026-06-26 NLE C7e AV1 To HEVC Artifact Proof Checkpoint
 

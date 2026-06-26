@@ -146,6 +146,10 @@ Completion steps:
 5. Final `git diff --stat` is empty or contains only an owner-approved
    release/handoff artifact.
 6. The final worktree is clean after the last checkpoint commit/push.
+7. A completion audit checkpoint exists and classifies each target-run gate as
+   `proved`, `partial`, or `unproved`. Any `partial` or `unproved` device-only
+   gate keeps the active run partial unless the owner explicitly narrows the
+   target.
 
 ## Agent Creation Protocol
 
@@ -393,6 +397,8 @@ The Complete NLE Transition is not complete until:
 - text focus owner is stable through playback boundary crossings;
 - `MediaCodecRouteOwner` can route AV1 input to H.265 / HEVC output and keeps
   future source codecs additive through the same route model;
+- AV1 route wording matches the current product path. Compatibility transcode to
+  HEVC must not be reported as direct original-AV1 editor playback;
 - iPad Pro keeps max visual cadence without AVPlayer observer overdrive;
 - CPU/frame-drop metrics improve on real iPad versus the known broken build 73
   range;
