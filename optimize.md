@@ -267,6 +267,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C13 applied rule: AV1 optimization claims must preserve the current
     compatibility-transcode editor path unless a separate direct original-AV1
     checkpoint is opened and proven.
+  - C14 applied rule: performance proof must reject playback logs with static
+    cache rebuild churn or SwiftUI publish churn, even if CPU samples look
+    acceptable.
 
 ## Deferred Or Rejected
 

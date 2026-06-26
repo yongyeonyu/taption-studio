@@ -332,6 +332,8 @@ proved/partial/unproved status, and the next gate.
    - C13 checkpoint: active AV1 wording and owner-flow proof are guarded by
      `ios/Scripts/audit_av1_current_path.py`; current editor path stays
      compatibility-transcode, while direct original-AV1 playback is future-gated.
+   - C14 checkpoint: real-device analyzer fixture tests now reject playback
+     static-cache rebuild churn and SwiftUI publish churn through budget flags.
 
 ## Build 73 Evidence Status
 

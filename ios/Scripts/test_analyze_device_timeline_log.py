@@ -252,6 +252,94 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn('"display_observer_decoupled": true', result.stdout)
 
+    def test_cache_rebuild_budget_rejects_rebuild_churn(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-cache-1",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-cache-1",
+                        "is_playing": True,
+                        "source_fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 30,
+                        "process_cpu_percent": 40.0,
+                    },
+                    {
+                        "event": "timeline_static_cache_rebuild",
+                        "timestamp": now,
+                        "automation_session_id": "session-cache-1",
+                        "reason": "playback_tick",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--max-cache-rebuild-events",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("cache_rebuild_events too high value=1 max=0", result.stdout)
+
+    def test_swiftui_publish_budget_rejects_publish_churn(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-publish-1",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-publish-1",
+                        "is_playing": True,
+                        "source_fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 30,
+                        "process_cpu_percent": 40.0,
+                    },
+                    {
+                        "event": "swiftui_playback_publish",
+                        "timestamp": now,
+                        "automation_session_id": "session-publish-1",
+                        "reason": "playback_tick",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--max-swiftui-publish-events",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("swiftui_publish_events too high value=1 max=0", result.stdout)
+
     def test_stale_log_and_missing_session_id_fail(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             latest = self.write_jsonl(

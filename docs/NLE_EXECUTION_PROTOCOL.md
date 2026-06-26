@@ -269,6 +269,9 @@ If owner instructions change, the latest owner instruction wins.
   owner-flow evidence so the current AV1 path stays compatibility transcode to
   HEVC followed by native AVPlayer editing, not direct original-AV1 editor
   playback.
+- C14 checkpoint: analyzer fixture tests now prove
+  `--max-cache-rebuild-events` and `--max-swiftui-publish-events` reject
+  playback logs with static-cache rebuild churn or SwiftUI publish churn.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -565,6 +568,8 @@ Add future codecs in this order:
   FPS, observer FPS, and display FPS before 120Hz/performance claims are accepted.
 - C13 retires stale direct-original-AV1 wording from the active lesson surface
   and adds a non-device audit guard for the current AV1 editor path.
+- C14 strengthens the non-device proof guard so cache rebuild and SwiftUI publish
+  churn cannot slip through the next real-device NLE log review.
 
 ## Simulation Protocol
 

@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C13 AV1 current path guard checkpoint on the
+- scope: NLE C14 publish/rebuild budget guard checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,28 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C14 Publish / Rebuild Budget Guard Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C14_PUBLISH_REBUILD_BUDGET_GUARD_CHECKPOINT_20260626.md`
+- Change:
+  - extended `ios/Scripts/test_analyze_device_timeline_log.py` with cache rebuild
+    and SwiftUI publish budget fixtures.
+  - proved `--max-cache-rebuild-events 0` rejects playback cache rebuild churn.
+  - proved `--max-swiftui-publish-events 0` rejects playback SwiftUI publish
+    churn.
+- Validation:
+  - Python compile passed:
+    `python3 -m py_compile ios/Scripts/analyze_device_timeline_log.py ios/Scripts/test_analyze_device_timeline_log.py`.
+  - focused analyzer tests passed:
+    `ios/Reports/Logs/nle-c14-publish-rebuild-budget-tests.log`.
+  - focused owner suite passed:
+    `ios/Reports/Logs/nle-c14-focused-owner-suite.log`.
+- Proof boundary:
+  - this is a non-device guard.
+  - current iPad smoothness, CPU p95, blur/jitter, and keyboard/focus behavior
+    still require connected-device proof.
 
 ## 2026-06-26 NLE C13 AV1 Current Path Guard Checkpoint
 
