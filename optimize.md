@@ -357,6 +357,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C46 applied rule: active-subtitle indexed lookup claims must cite
     `audit_nle_goal_completion.py` structured code/test evidence. Prose that
     merely says "active subtitle lookup" is not enough.
+  - C47 applied rule: Jammini/Codex support-output classification claims must
+    cite `docs/evidence/nle_agent_output_classification.json` and
+    `agent_output_classification.status == proved`; scattered checkpoint prose
+    is not enough.
 
 ## Deferred Or Rejected
 

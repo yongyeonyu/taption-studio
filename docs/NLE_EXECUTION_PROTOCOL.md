@@ -321,6 +321,9 @@ If owner instructions change, the latest owner instruction wins.
 - C46 checkpoint: `ios/Scripts/audit_nle_goal_completion.py` now proves
   `active-subtitle-indexed-lookup` from current owner code and focused tests,
   not documentation text.
+- C47 checkpoint: `ios/Scripts/audit_nle_goal_completion.py` now proves
+  `agent-output-classification` from
+  `docs/evidence/nle_agent_output_classification.json`, not scattered prose.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -417,6 +420,9 @@ If owner instructions change, the latest owner instruction wins.
 - C46 checkpoint: active-subtitle indexed lookup claims must cite the C46 audit
   field `active_subtitle_lookup.status == proved`, plus the focused
   `PlaybackSubtitleSyncTests` and ViewModel integration proof.
+- C47 checkpoint: Jammini/Codex support-output claims must cite
+  `agent_output_classification.status == proved` and the structured evidence
+  file with empty `open_outputs`.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -746,6 +752,9 @@ Add future codecs in this order:
   requires explicit approval markers and connected-device proof.
 - C46 closes the active-subtitle lookup proof gap in the completion audit. It
   does not close real-device cadence/performance, software-codec release, or
+  final-run completion gates.
+- C47 closes the agent-output classification proof gap in the completion audit.
+  It does not close real-device cadence/performance, software-codec release, or
   final-run completion gates.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is

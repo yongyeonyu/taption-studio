@@ -36,6 +36,10 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
             "# C43\n",
             encoding="utf-8",
         )
+        (docs / "NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md").write_text(
+            "# C47\n",
+            encoding="utf-8",
+        )
         (docs / "NLE_C21_DEVICE_PROOF_UNAVAILABLE_CHECKPOINT_20260626.md").write_text(
             "# C21\n",
             encoding="utf-8",
@@ -134,6 +138,56 @@ struct PlaybackSubtitleSyncTests {
             ),
             encoding="utf-8",
         )
+        required_agent_sources = [
+            "Architecture Explorer",
+            "Validation Explorer",
+            "Playback Explorer",
+            "Render/Interaction Explorer",
+            "Codec Explorer",
+            "QA Evidence Explorer",
+            "Device Log Analyst",
+            "Euclid",
+            "Raman",
+            "Turing",
+            "Laplace",
+            "Tesla",
+            "Bacon",
+            "Kuhn",
+            "C7 Explorer",
+            "C7b Owner Lookup",
+            "Godel",
+            "Poincare",
+            "Pasteur",
+            "Nash",
+            "Sentinel/Jammini AV1 Direct Playback Notes",
+            "Hubble",
+            "Halley",
+            "Socrates",
+            "Fermat",
+            "Singer",
+            "Erdos",
+            "Aquinas",
+        ]
+        (evidence_dir / "nle_agent_output_classification.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "classified_outputs": [
+                        {
+                            "source": source,
+                            "classification": "수정채택",
+                            "checkpoint": "docs/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md",
+                            "evidence_refs": [
+                                "docs/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
+                            ],
+                        }
+                        for source in required_agent_sources
+                    ],
+                    "open_outputs": [],
+                }
+            ),
+            encoding="utf-8",
+        )
         (logs / "nle-c43-full-non-device-goal-manifest.json").write_text(
             json.dumps(
                 {
@@ -172,6 +226,8 @@ struct PlaybackSubtitleSyncTests {
         self.assertTrue(payload["non_device_manifest"]["proof_files_exist"])
         self.assertEqual(payload["active_subtitle_lookup"]["status"], "proved")
         self.assertFalse(payload["active_subtitle_lookup"]["missing"])
+        self.assertEqual(payload["agent_output_classification"]["status"], "proved")
+        self.assertFalse(payload["agent_output_classification"]["missing"])
         self.assertIn(
             "software-codec-release-gate",
             [item["id"] for item in payload["criteria"] if item["status"] == "unproved"],
@@ -246,6 +302,27 @@ struct PlaybackSubtitleSyncTests {
         lookup = payload["active_subtitle_lookup"]
         self.assertEqual(lookup["status"], "partial")
         self.assertIn("focused_index_tests", lookup["missing"])
+
+    def test_agent_output_classification_requires_all_required_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            evidence_path = root / "docs/evidence/nle_agent_output_classification.json"
+            payload = json.loads(evidence_path.read_text(encoding="utf-8"))
+            payload["classified_outputs"] = [
+                entry
+                for entry in payload["classified_outputs"]
+                if entry["source"] != "Aquinas"
+            ]
+            evidence_path.write_text(json.dumps(payload), encoding="utf-8")
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        classification = payload["agent_output_classification"]
+        self.assertEqual(classification["status"], "partial")
+        self.assertIn("Aquinas", classification["missing_sources"])
 
 
 if __name__ == "__main__":

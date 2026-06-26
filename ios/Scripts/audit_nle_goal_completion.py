@@ -252,6 +252,99 @@ def software_codec_release_status(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def agent_output_classification_status(repo_root: Path) -> dict[str, Any]:
+    evidence_path = repo_root / "docs/evidence/nle_agent_output_classification.json"
+    evidence = load_json(evidence_path)
+    required_sources = [
+        "Architecture Explorer",
+        "Validation Explorer",
+        "Playback Explorer",
+        "Render/Interaction Explorer",
+        "Codec Explorer",
+        "QA Evidence Explorer",
+        "Device Log Analyst",
+        "Euclid",
+        "Raman",
+        "Turing",
+        "Laplace",
+        "Tesla",
+        "Bacon",
+        "Kuhn",
+        "C7 Explorer",
+        "C7b Owner Lookup",
+        "Godel",
+        "Poincare",
+        "Pasteur",
+        "Nash",
+        "Sentinel/Jammini AV1 Direct Playback Notes",
+        "Hubble",
+        "Halley",
+        "Socrates",
+        "Fermat",
+        "Singer",
+        "Erdos",
+        "Aquinas",
+    ]
+    allowed_classifications = {"채택", "수정채택", "보류", "폐기"}
+    classified_outputs = evidence.get("classified_outputs")
+    if not isinstance(classified_outputs, list):
+        classified_outputs = []
+
+    entries_by_source: dict[str, dict[str, Any]] = {}
+    invalid_entries: list[str] = []
+    missing_refs: list[str] = []
+    for entry in classified_outputs:
+        if not isinstance(entry, dict):
+            invalid_entries.append(str(entry))
+            continue
+        source = str(entry.get("source", "")).strip()
+        classification = str(entry.get("classification", "")).strip()
+        checkpoint = str(entry.get("checkpoint", "")).strip()
+        refs = entry.get("evidence_refs", [])
+        if not source:
+            invalid_entries.append("missing source")
+            continue
+        if classification not in allowed_classifications:
+            invalid_entries.append(f"{source}: invalid classification {classification!r}")
+        if not checkpoint or not evidence_ref_exists(repo_root, checkpoint):
+            missing_refs.append(f"{source}: checkpoint {checkpoint!r}")
+        if not isinstance(refs, list):
+            invalid_entries.append(f"{source}: evidence_refs is not a list")
+            refs = []
+        for ref in refs:
+            if not isinstance(ref, str) or not ref.strip() or not evidence_ref_exists(repo_root, ref.strip()):
+                missing_refs.append(f"{source}: evidence ref {ref!r}")
+        entries_by_source[source] = entry
+
+    missing_sources = [source for source in required_sources if source not in entries_by_source]
+    open_outputs = evidence.get("open_outputs", [])
+    if not isinstance(open_outputs, list):
+        open_outputs = ["open_outputs is not a list"]
+
+    missing: list[str] = []
+    if evidence.get("schema_version") != 1:
+        missing.append("schema_version must be 1")
+    if missing_sources:
+        missing.append(f"missing required sources: {missing_sources}")
+    if invalid_entries:
+        missing.append(f"invalid entries: {invalid_entries}")
+    if missing_refs:
+        missing.append(f"missing evidence refs: {missing_refs}")
+    if open_outputs:
+        missing.append(f"open outputs remain: {open_outputs}")
+
+    return {
+        "path": str(evidence_path),
+        "exists": evidence_path.exists(),
+        "status": "proved" if evidence_path.exists() and not missing else ("partial" if evidence_path.exists() else "unproved"),
+        "required_sources": required_sources,
+        "classified_sources": sorted(entries_by_source.keys()),
+        "missing_sources": missing_sources,
+        "open_outputs": open_outputs,
+        "missing": missing,
+    }
+
+
 def criterion(
     criterion_id: str,
     description: str,
@@ -275,6 +368,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     real_device_manifest = latest_real_device_manifest(repo_root)
     software_codec = software_codec_release_status(repo_root)
     active_subtitle_lookup = active_subtitle_lookup_status(repo_root)
+    agent_output_classification = agent_output_classification_status(repo_root)
 
     has_media_codec_owner = file_exists(
         repo_root,
@@ -454,16 +548,16 @@ def audit(repo_root: Path) -> dict[str, Any]:
         criterion(
             "agent-output-classification",
             "Dex has reviewed and classified every Jammini/subagent artifact.",
-            "partial" if docs_contain(repo_root, "수정채택") else "unproved",
+            agent_output_classification["status"],
             [
                 "docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md",
                 "docs/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md",
                 "docs/NLE_C42_SOFTWARE_CODEC_RELEASE_EVIDENCE_SCHEMA_CHECKPOINT_20260626.md",
                 "docs/NLE_C44_GOAL_COMPLETION_AUDIT_CHECKPOINT_20260626.md",
+                "docs/NLE_C46_ACTIVE_SUBTITLE_LOOKUP_PROOF_CHECKPOINT_20260626.md",
+                agent_output_classification["path"],
             ],
-            [
-                "Final completion needs a post-C44 sweep proving every later Jammini/subagent output is classified.",
-            ],
+            agent_output_classification["missing"],
         ),
     ]
 
@@ -480,6 +574,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "real_device_manifest": real_device_manifest,
         "software_codec_release_gate": software_codec,
         "active_subtitle_lookup": active_subtitle_lookup,
+        "agent_output_classification": agent_output_classification,
         "device_proof_unavailable_checkpoint_exists": has_device_unavailable_checkpoint,
         "counts": counts,
         "criteria": criteria,

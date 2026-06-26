@@ -452,6 +452,11 @@ proved/partial/unproved status, and the next gate.
      `PlaybackSubtitleSync`, `ContentViewModel.TimelineCache`, the playback hot
      path, and focused tests are all present. The criterion is `proved`; the
      overall NLE goal remains `partial`.
+   - C47 checkpoint: `ios/Scripts/audit_nle_goal_completion.py` now closes
+     `agent-output-classification` only when
+     `docs/evidence/nle_agent_output_classification.json` lists all known
+     Jammini/Codex support outputs with Dex classifications and no open outputs.
+     The criterion is `proved`; the overall NLE goal remains `partial`.
 
 ## Build 73 Evidence Status
 
