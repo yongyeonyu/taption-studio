@@ -406,6 +406,9 @@ The Complete NLE Transition is not complete until:
   future source codecs additive through the same route model;
 - AV1 route wording matches the current product path. Compatibility transcode to
   HEVC must not be reported as direct original-AV1 editor playback;
+- SwiftVLC/libVLC or any future software-codec runtime dependency passes the
+  software codec release gate: app notice, binary-size review, App Store
+  review-risk review, and connected-device proof;
 - iPad Pro keeps max visual cadence without AVPlayer observer overdrive;
 - CPU/frame-drop metrics improve on real iPad versus the known broken build 73
   range;

@@ -257,6 +257,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C7f applied rule: TaptionEncoder's AV1 MP4 fixture now exercises Taption's
     same AV1 -> HEVC artifact test and produces an HEVC/hvc1 output. This closes
     a cross-repo fixture gap, but not real-device or long-media proof.
+  - C11 applied rule: SwiftVLC/libVLC release readiness is now guarded by
+    `audit_software_codec_release_gate.py`. Runtime dependency detection is
+    separate from release approval; app notice, archive-size approval, App Store
+    review-risk approval, and connected-iPad proof remain required.
 
 ## Deferred Or Rejected
 

@@ -257,6 +257,10 @@ If owner instructions change, the latest owner instruction wins.
   matching HEVC/hvc1 output artifact. This strengthens cross-repo route evidence
   but still does not close connected-iPad, long-media, thermal, or release-risk
   proof.
+- C11 checkpoint: `audit_software_codec_release_gate.py` now guards
+  SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
+  remain open until app notice, archive-size review, App Store review-risk, and
+  connected-iPad proof are explicitly approved.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -545,6 +549,10 @@ Add future codecs in this order:
   gates.
 - C10 restores the active real-device timeline analyzer proof guard. Current
   real-device logs are still required before final-run completion can be claimed.
+- C11 restores the software-codec release gate. Current SwiftVLC/libVLC runtime
+  wiring is local evidence only; release readiness is still blocked by missing
+  app-visible notice, binary-size approval, App Store review-risk approval, and
+  real-device AV1 proof.
 
 ## Simulation Protocol
 

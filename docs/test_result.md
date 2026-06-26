@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C10 device timeline analyzer guard checkpoint on the
+- scope: NLE C11 software codec release gate checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,29 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C11 Software Codec Release Gate Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C11_SOFTWARE_CODEC_RELEASE_GATE_CHECKPOINT_20260626.md`
+- Change:
+  - added `ios/Scripts/audit_software_codec_release_gate.py`.
+  - added focused tests in
+    `ios/Scripts/test_audit_software_codec_release_gate.py`.
+  - documented that current SwiftVLC/libVLC runtime dependency evidence is not
+    release approval.
+- Validation:
+  - Python compile passed:
+    `python3 -m py_compile ios/Scripts/audit_software_codec_release_gate.py ios/Scripts/test_audit_software_codec_release_gate.py`.
+  - focused audit tests passed:
+    `ios/Reports/Logs/nle-c11-software-codec-release-gate-tests.log`.
+  - live audit output saved:
+    `ios/Reports/Logs/nle-c11-software-codec-release-gate-audit.json`.
+- Proof boundary:
+  - this is a release guard, not legal approval.
+  - `--require-release-ready` is expected to fail until app notice,
+    archive-size approval, App Store review-risk approval, and connected-iPad
+    proof exist.
 
 ## 2026-06-26 NLE C10 Device Timeline Analyzer Guard Checkpoint
 

@@ -322,6 +322,10 @@ proved/partial/unproved status, and the next gate.
      `AV1HEVCTranscodingService` simulator artifact test and produces an
      HEVC/hvc1 output artifact. This is stronger cross-repo fixture proof, not a
      real-iPad or long-media completion gate.
+   - C11 checkpoint: SwiftVLC/libVLC release readiness is now guarded by
+     `ios/Scripts/audit_software_codec_release_gate.py`. The gate is
+     intentionally open until app Help notice, archive-size approval, App Store
+     review-risk approval, and connected-iPad AV1 proof exist.
 
 ## Build 73 Evidence Status
 
