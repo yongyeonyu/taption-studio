@@ -91,6 +91,8 @@
 - `AV1 / software codec release gate`
   - goal: AV1 -> HEVC compatibility route를 실기기에서 검증하고 future codec
     route 확장 구조 유지.
+  - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라
+    AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다.
   - next:
     1. representative long-media AV1 real-device route proof
     2. thermal/performance/cancellation/retry proof
