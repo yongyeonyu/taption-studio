@@ -259,6 +259,41 @@
   - connected-iPad, representative long-media, thermal/performance, and
     software-codec release evidence remain open.
 
+## 2026-06-26 NLE C29 Long AV1 Non-Device Rehearsal
+
+- Source of truth:
+  - `docs/NLE_C29_LONG_AV1_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md`
+- Change:
+  - added an XCTest wrapper around the AV1 -> HEVC artifact proof so focused
+    `xcodebuild -only-testing` runs are executable proof instead of selector
+    smoke.
+  - generated a 30-second AV1 source fixture and copied the HEVC output artifact
+    to `ios/Reports/Automation/nle-c29-long-av1-30s-to-hevc-output.mp4`.
+- Validation:
+  - generated source fixture log:
+    `ios/Reports/Logs/nle-c29-generate-long-av1-fixture.log`.
+  - source verified by `ffprobe`: `codec_name=av1`, `codec_tag_string=av01`,
+    `160x90`, `15fps`, `duration=30.000000`, `nb_frames=450`.
+  - XCTest artifact proof passed:
+    `ios/Reports/Logs/nle-c29-long-av1-hevc-artifact-xctest-final.log`.
+  - output verified by `ffprobe`: `codec_name=hevc`,
+    `codec_tag_string=hvc1`, `160x90`, `15fps`, `duration=30.000000`,
+    `nb_frames=450`.
+  - version validation passed:
+    `ios/Reports/Logs/nle-c29-validate-version.log`.
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c29-generic-ios-build.log`.
+  - current AV1 path audit passed:
+    `ios/Reports/Logs/nle-c29-av1-current-path-audit.log`.
+  - software-codec release-gate tests passed:
+    `ios/Reports/Logs/nle-c29-software-codec-release-gate-tests.log`.
+- Proof boundary:
+  - simulator long-media rehearsal only.
+  - connected-iPad, thermal/performance, frame-drop, cancellation/retry, and
+    software-codec release evidence remain open.
+  - stale simulator `launchctl setenv` values can redirect artifact tests; the
+    artifact path and ffprobe facts are mandatory proof.
+
 ## 2026-06-26 NLE C9 Completion Audit Checkpoint
 
 - Source of truth:

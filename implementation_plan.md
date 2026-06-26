@@ -322,6 +322,10 @@ proved/partial/unproved status, and the next gate.
      `AV1HEVCTranscodingService` simulator artifact test and produces an
      HEVC/hvc1 output artifact. This is stronger cross-repo fixture proof, not a
      real-iPad or long-media completion gate.
+   - C29 checkpoint: a generated 30-second AV1 source now runs through the same
+     Taption AV1 -> HEVC simulator artifact path and produces a 30-second
+     HEVC/hvc1 artifact. This closes only the non-device long-media rehearsal
+     gap; real-device thermal/performance/cancellation/retry proof remains open.
    - C11 checkpoint: SwiftVLC/libVLC release readiness is now guarded by
      `ios/Scripts/audit_software_codec_release_gate.py`. The gate is
      intentionally open until app Help notice, archive-size approval, App Store
@@ -374,6 +378,9 @@ proved/partial/unproved status, and the next gate.
    - C28 checkpoint: Help Open Source Notices now include SwiftVLC/libVLC AV1
      compatibility conversion notice, closing `app_help_notice_present` while
      keeping release-ready approval and real-device gates open.
+   - C29 checkpoint: focused AV1 artifact proof should use the XCTest wrapper
+     and must verify the copied artifact path plus ffprobe facts, because stale
+     simulator `launchctl setenv` values can redirect a test to an older fixture.
 
 ## Build 73 Evidence Status
 

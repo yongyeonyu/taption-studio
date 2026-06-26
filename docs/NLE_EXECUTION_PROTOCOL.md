@@ -257,6 +257,11 @@ If owner instructions change, the latest owner instruction wins.
   matching HEVC/hvc1 output artifact. This strengthens cross-repo route evidence
   but still does not close connected-iPad, long-media, thermal, or release-risk
   proof.
+- C29 checkpoint: a generated 30-second AV1 source ran through the same Taption
+  AV1 -> HEVC artifact test in the simulator and produced a 30-second HEVC/hvc1
+  output artifact. This closes only the non-device long-media rehearsal gap;
+  connected-iPad thermal/performance/cancellation/retry and release-risk proof
+  remain open.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -310,6 +315,9 @@ If owner instructions change, the latest owner instruction wins.
 - C28 checkpoint: app Help Open Source Notices now mention SwiftVLC/libVLC for
   AV1 compatibility conversion, closing only `app_help_notice_present` while
   keeping approval and real-device software-codec gates open.
+- C29 checkpoint: long-AV1 simulator rehearsal produced a 30-second HEVC/hvc1
+  artifact and documented the stale simulator `launchctl setenv` false-proof
+  risk.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -637,6 +645,9 @@ Add future codecs in this order:
   completion open because no current real-device/iCloud proof exists.
 - C28 closes the app-visible software-codec notice gate. Release readiness still
   requires explicit approval markers and connected-device proof.
+- C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
+  tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
+  required.
 
 ## Simulation Protocol
 

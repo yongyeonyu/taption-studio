@@ -303,6 +303,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     next uploaded iPad log can be rejected or accepted with current guards.
   - C28 applied rule: app-visible software-codec notices can be closed without
     claiming license, App Store, binary-size, or real-device approval.
+  - C29 applied rule: long-media AV1 simulator rehearsal is useful, but it is
+    still not real-device thermal/performance/cancellation proof. Always verify
+    the artifact path and ffprobe facts because simulator `launchctl setenv`
+    values can survive from older codec checkpoints.
 
 ## Deferred Or Rejected
 
