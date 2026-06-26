@@ -340,6 +340,11 @@ If owner instructions change, the latest owner instruction wins.
 - C52 checkpoint: AV1 -> HEVC artifact proof now includes duration/frame
   preservation. A successful codec/container XCTest is not enough if ffprobe or
   the artifact test shows frame loss.
+- C53 checkpoint: local SwiftVLC/libVLC release observations are now recorded in
+  `docs/evidence/software_codec_release_observations.json`, while
+  `docs/evidence/software_codec_release_gate.json` remains open. Observation
+  evidence must not be treated as legal, App Store, release-size, or real-device
+  approval.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -455,6 +460,11 @@ If owner instructions change, the latest owner instruction wins.
 - C52 checkpoint: AV1 artifact claims must cite the focused artifact XCTest,
   the strict rehearsal log, and ffprobe evidence for codec, container, duration,
   frame rate, and frame count.
+- C53 checkpoint: software-codec observation claims must cite
+  `docs/evidence/software_codec_release_observations.json` and the release gate
+  audit. They do not close `license_notice_approved`,
+  `binary_size_review_approved`, `app_store_review_approved`, or
+  `real_device_proof_pass`.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -803,6 +813,9 @@ Add future codecs in this order:
 - C52 closes the non-device AV1 frame-contract proof gap. It does not close
   connected-device AV1 thermal/performance, software-codec release, or
   real-device playback gates.
+- C53 records local SwiftVLC/libVLC pin, artifact size/slices, LICENSE, Help
+  notice, and source refs. It deliberately keeps software-codec release
+  readiness open until explicit approval and connected-device proof exist.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

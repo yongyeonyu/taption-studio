@@ -4,22 +4,31 @@
   "codec_runtime": "SwiftVLC/libVLC AV1 compatibility conversion to HEVC",
   "license_notice": {
     "status": "open",
-    "evidence_refs": [],
-    "notes": "App-visible Help notice exists, but final license/release approval is not recorded."
+    "evidence_refs": [
+      "docs/evidence/software_codec_release_observations.json",
+      "ios/Taption/Core/Common/Help/HelpContent.swift"
+    ],
+    "notes": "App-visible Help notice and local SwiftVLC license observations exist, but final license/release approval is not recorded."
   },
   "binary_size_review": {
     "status": "open",
-    "evidence_refs": [],
-    "notes": "Requires archive/export size review for the release candidate."
+    "evidence_refs": [
+      "docs/evidence/software_codec_release_observations.json"
+    ],
+    "notes": "Local SwiftPM artifact size is observed, but archive/export size review for the release candidate is still required."
   },
   "app_store_review": {
     "status": "open",
-    "evidence_refs": [],
-    "notes": "Requires explicit App Store review-risk approval for bundled software codec runtime dependencies."
+    "evidence_refs": [
+      "docs/evidence/software_codec_release_observations.json"
+    ],
+    "notes": "Dependency facts are recorded, but explicit App Store review-risk approval for bundled software codec runtime dependencies is still required."
   },
   "real_device_proof": {
     "status": "open",
-    "evidence_refs": [],
-    "notes": "Requires connected-device AV1 route, thermal/performance, cancellation/retry, and artifact evidence."
+    "evidence_refs": [
+      "docs/NLE_C50_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md"
+    ],
+    "notes": "Current real-device proof gate is unavailable; connected-device AV1 route, thermal/performance, cancellation/retry, and artifact evidence are still required."
   }
 }

@@ -478,6 +478,10 @@ proved/partial/unproved status, and the next gate.
      duration/frames. The service validates each strategy output and falls back
      when direct export violates the frame contract; the focused artifact test
      now asserts source/output frame count and duration.
+   - C53 checkpoint: local SwiftVLC/libVLC release observations now live in
+     `docs/evidence/software_codec_release_observations.json`. The release gate
+     still requires explicit license, binary-size, App Store review-risk, and
+     connected-device proof; observation evidence alone is not release approval.
 
 ## Build 73 Evidence Status
 

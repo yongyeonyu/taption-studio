@@ -378,6 +378,11 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C52 applied rule: AV1 -> HEVC compatibility artifacts are valid only when
     codec/container and duration/frame count are preserved. XCTest proof must
     assert the same contract as the ffprobe rehearsal gate.
+  - C53 applied rule: software-codec release observations are useful evidence,
+    not release approval. SwiftVLC/libVLC pin, artifact size, LICENSE, Help
+    notice, and source refs may be recorded, but the release gate stays open
+    until explicit owner/legal/App Store/release-size and connected-device proof
+    exists.
 
 ## Deferred Or Rejected
 

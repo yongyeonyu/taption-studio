@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C52 AV1 frame contract checkpoint on the
+- scope: NLE C53 software-codec release observations checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,40 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C53 Software Codec Release Observations Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C53_SOFTWARE_CODEC_RELEASE_OBSERVATIONS_CHECKPOINT_20260626.md`
+- Change:
+  - added `ios/Scripts/write_software_codec_release_observations.py`.
+  - added `docs/evidence/software_codec_release_observations.json`.
+  - linked observation evidence from
+    `docs/evidence/software_codec_release_gate.json` while keeping
+    `release_ready_intent=false` and all release approval fields open.
+  - classified Plato's C53 false-approval review as `수정채택`.
+- Validation:
+  - Python compile passed:
+    `ios/Reports/Logs/nle-c53-software-codec-observations-pycompile.log`
+  - observation writer fixture test passed.
+    `ios/Reports/Logs/nle-c53-software-codec-observations-tests.log`
+  - software-codec release gate tests passed.
+    `ios/Reports/Logs/nle-c53-software-codec-release-gate-tests.log`
+  - release gate audit remains `open`.
+    `ios/Reports/Logs/nle-c53-software-codec-release-gate-audit.json`
+  - `--require-release-ready` exits `5`, which is expected:
+    `ios/Reports/Logs/nle-c53-software-codec-release-gate-expected-open.log`
+  - current snapshot audit passed:
+    `ios/Reports/Logs/nle-c53-current-snapshot-audit.json`
+  - completion audit remains `partial`:
+    `ios/Reports/Logs/nle-c53-goal-audit.json`
+  - version validation and diff check passed:
+    `ios/Reports/Logs/nle-c53-validate-version.log`
+    `ios/Reports/Logs/nle-c53-git-diff-check.log`
+- Proof boundary:
+  - this records local SwiftVLC/libVLC dependency observations.
+  - it is not legal approval, App Store review-risk approval, archive/export
+    size approval, connected-device AV1 proof, or complete NLE proof.
 
 ## 2026-06-26 NLE C52 AV1 Frame Contract Checkpoint
 
