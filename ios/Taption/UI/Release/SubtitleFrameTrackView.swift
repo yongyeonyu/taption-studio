@@ -371,6 +371,24 @@ struct SubtitleFrameTrackView: View {
                     )
                 )
             }
+            let playheadTailPrimitives: [SubtitleTrackPlayheadTailPrimitive] = context.showsPlayheadLine
+                ? visibleBlockLayouts.compactMap { blockLayout in
+                    let segmentStartX = blockLayout.block.segment.isGap
+                        ? blockLayout.startX
+                        : blockLayout.visualX
+                    let segmentWidth = blockLayout.block.segment.isGap
+                        ? blockLayout.width
+                        : blockLayout.visualWidth
+                    return SubtitleTrackPlayheadTailOverlayPolicy.primitive(
+                        id: blockLayout.id,
+                        playheadContentX: layout.playheadContentX,
+                        segmentStartX: segmentStartX,
+                        segmentWidth: segmentWidth,
+                        segmentTopY: segmentCenterY - segmentBlockHeight / 2,
+                        segmentHeight: segmentBlockHeight
+                    )
+                }
+                : []
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)
                 SubtitleSegmentTrackCanvasLayer(
@@ -385,6 +403,12 @@ struct SubtitleFrameTrackView: View {
                     usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
                 )
                 .equatable()
+                .frame(width: layout.contentWidth, height: size.height)
+                SubtitleTrackPlayheadTailOverlay(
+                    primitives: playheadTailPrimitives,
+                    visualState: context.playheadVisualState,
+                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                )
                 .frame(width: layout.contentWidth, height: size.height)
                 ForEach(visibleBlockLayouts) { blockLayout in
                     let block = blockLayout.block
@@ -422,9 +446,6 @@ struct SubtitleFrameTrackView: View {
                     let isOverlappingSegmentBlock = renderedOverlapSegmentIDs.contains(segmentID)
                     let isBoundaryDragAdjustedSegmentBlock = renderedBoundaryDragAdjustedSegmentIDsForDisplay.contains(segmentID)
                     let isInteractionLockedBlock = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
-                    let showsPlayheadTailBlock = context.showsPlayheadLine
-                    let playheadContentXBlock = layout.playheadContentX
-                    let playheadVisualStateBlock = context.playheadVisualState
 
                     SegmentTimelineBlockView(
                         block: block,
@@ -455,9 +476,6 @@ struct SubtitleFrameTrackView: View {
                         totalFrames: totalFrames,
                         drawsCanvasChrome: false,
                         isInteractionLocked: isInteractionLockedBlock,
-                        showsPlayheadTail: showsPlayheadTailBlock,
-                        playheadContentX: playheadContentXBlock,
-                        playheadVisualState: playheadVisualStateBlock,
                         allowsSurfacePan: allowsSurfacePan,
                         onBeginSurfacePan: { location in
                             beginSubtitleEditModeSegmentPan(

@@ -37,6 +37,23 @@
   - no real iPad CPU/blur/jitter proof yet for this checkpoint.
   - no complete static/dynamic timeline separation claim yet.
 
+## 2026-06-26 NLE C4b Playhead Tail Overlay Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C4B_PLAYHEAD_TAIL_OVERLAY_CHECKPOINT_20260626.md`
+- Change:
+  - playhead tail rendering moved out of each `SegmentTimelineBlockView`.
+  - one subtitle-track overlay now owns the dynamic tail primitives.
+  - tail rects are aligned to the display pixel grid.
+- Validation:
+  - focused playhead-tail/render guard passed:
+    `ios/Reports/Logs/nle-c4b-playhead-tail-overlay.log`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c4b-generic-ios-build.log`
+- Limits:
+  - no real iPad tail jitter/blur proof yet for this checkpoint.
+  - no CPU p95 improvement claim yet.
+
 ## 2026-06-25 Build 73 Local-iPad Log Follow-Up
 
 - Source of truth for this pass:

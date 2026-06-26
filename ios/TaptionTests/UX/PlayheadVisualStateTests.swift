@@ -107,6 +107,59 @@ struct PlayheadVisualStateTests {
         )
     }
 
+    @Test func subtitleTrackTailOverlayPrimitiveOnlyExistsInsideSegment() throws {
+        let segmentID = UUID()
+        let primitive = try #require(
+            SubtitleTrackPlayheadTailOverlayPolicy.primitive(
+                id: segmentID,
+                playheadContentX: 180,
+                segmentStartX: 140,
+                segmentWidth: 80,
+                segmentTopY: 24,
+                segmentHeight: 42
+            )
+        )
+
+        #expect(primitive.id == segmentID)
+        #expect(primitive.x == 180)
+        #expect(primitive.topY == 24)
+        #expect(primitive.height == 42)
+        #expect(primitive.lineWidth == 1)
+        #expect(
+            SubtitleTrackPlayheadTailOverlayPolicy.primitive(
+                id: segmentID,
+                playheadContentX: 100,
+                segmentStartX: 140,
+                segmentWidth: 80,
+                segmentTopY: 24,
+                segmentHeight: 42
+            ) == nil
+        )
+    }
+
+    @Test func subtitleTrackTailOverlayRectAlignsToPixelGrid() throws {
+        let primitive = try #require(
+            SubtitleTrackPlayheadTailOverlayPolicy.primitive(
+                id: UUID(),
+                playheadContentX: 180.37,
+                segmentStartX: 140,
+                segmentWidth: 80,
+                segmentTopY: 24.22,
+                segmentHeight: 41.64
+            )
+        )
+
+        let rect = SubtitleTrackPlayheadTailOverlayPolicy.pixelAlignedRect(
+            for: primitive,
+            displayScale: 2
+        )
+
+        #expect((rect.minX * 2).rounded() == rect.minX * 2)
+        #expect((rect.minY * 2).rounded() == rect.minY * 2)
+        #expect((rect.maxY * 2).rounded() == rect.maxY * 2)
+        #expect(rect.width == 1)
+    }
+
     @Test func playheadSnappedDiamondUsesTipTouchInsteadOfCenterline() {
         #expect(
             SubtitleBoundaryHandleSnapAnchorPolicy.diamondCenterX(

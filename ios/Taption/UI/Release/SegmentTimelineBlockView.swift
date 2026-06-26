@@ -30,9 +30,6 @@ struct SegmentTimelineBlockView: View {
     let totalFrames: Int
     let drawsCanvasChrome: Bool
     let isInteractionLocked: Bool
-    let showsPlayheadTail: Bool
-    let playheadContentX: CGFloat?
-    let playheadVisualState: PlayheadVisualState
     let allowsBodyDrag: Bool
     let allowsSurfacePan: Bool
     let usesLiveMovePreview: Bool
@@ -93,9 +90,6 @@ struct SegmentTimelineBlockView: View {
         totalFrames: Int,
         drawsCanvasChrome: Bool = true,
         isInteractionLocked: Bool = false,
-        showsPlayheadTail: Bool = false,
-        playheadContentX: CGFloat? = nil,
-        playheadVisualState: PlayheadVisualState = .normal,
         allowsBodyDrag: Bool = false,
         allowsSurfacePan: Bool = false,
         usesLiveMovePreview: Bool = false,
@@ -139,9 +133,6 @@ struct SegmentTimelineBlockView: View {
         self.totalFrames = totalFrames
         self.drawsCanvasChrome = drawsCanvasChrome
         self.isInteractionLocked = isInteractionLocked
-        self.showsPlayheadTail = showsPlayheadTail
-        self.playheadContentX = playheadContentX
-        self.playheadVisualState = playheadVisualState
         self.allowsBodyDrag = allowsBodyDrag
         self.allowsSurfacePan = allowsSurfacePan
         self.usesLiveMovePreview = usesLiveMovePreview
@@ -193,8 +184,6 @@ struct SegmentTimelineBlockView: View {
                             .buttonStyle(.plain)
                         }
                     }
-
-                    timelinePlayheadTailOverlay
                 }
                 .highPriorityGesture(segmentSurfacePanGesture, including: allowsSurfacePan && !isTextEditing ? .all : .none)
                 .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
@@ -219,9 +208,6 @@ struct SegmentTimelineBlockView: View {
                     } else {
                         Color.clear
                     }
-
-                    timelinePlayheadTailOverlay
-
                     timelineTextBody(segment: segment, edgeInset: blockEdgeInset)
                 }
                 .highPriorityGesture(segmentSurfacePanGesture, including: allowsSurfacePan && !isTextEditing ? .all : .none)
@@ -540,33 +526,6 @@ struct SegmentTimelineBlockView: View {
 
     private var hasRecognizedVoiceInputText: Bool {
         VoiceInputPlaceholderPolicy.isRecognizedTranscript(block.segment)
-    }
-
-    @ViewBuilder
-    private var timelinePlayheadTailOverlay: some View {
-        if showsPlayheadTail,
-           let playheadContentX,
-           let localX = PlayheadVisualState.subtitleTrackSegmentTailLocalX(
-            playheadContentX: playheadContentX,
-            segmentStartX: contentStartX,
-            segmentWidth: displayWidth
-        ) {
-            Rectangle()
-                .fill(
-                    Color.playheadAccent(
-                        for: playheadVisualState,
-                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                    )
-                    .opacity(PlayheadVisualState.subtitleTrackSegmentTailOpacity)
-                )
-                .frame(width: 1, height: segmentBlockHeightForTimeline)
-                .position(
-                    x: min(max(0, localX), displayWidth),
-                    y: segmentBlockHeightForTimeline / 2
-                )
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
     }
 
     private var segmentBlockHeightForTimeline: CGFloat {
