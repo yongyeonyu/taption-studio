@@ -1,0 +1,511 @@
+# Whisper STT Action Item
+
+Last updated: `2026-06-27`
+
+## Summary
+
+- Ship Taption Recognition as an on-device iPad/iPhone speech-to-subtitle feature.
+- First proof uses the smallest practical Whisper model before Medium/Large, speaker recognition, desktop profile import, or AI correction.
+- Primary runtime candidate is WhisperKit, but Taption must actively test better iOS/mobile STT alternatives.
+- Recognition must feel fast: STT runs in the background, stable generated ranges appear quickly, and the user can review/edit while later ranges keep processing.
+- The implementation must use an NLE-style topology: separated workers, immutable packets, dirty-range publish, virtualized timeline rendering, and strict UI update budgets.
+- Default release path is one STT model, but high-tier devices may offer an optional `STT1 + STT2 + VAD` ensemble quality mode.
+- Product direction is paid-first with no ads; Recognition must be good enough to justify the paid upfront app price.
+- Audio/video stays on device for v1. Network is used only for fixed model/profile resources unless a future opt-in cloud correction feature is approved.
+- ChatGPT/Gemini/Claude subtitle review is post-v1 and opt-in: first prove a manual SRT round trip, then consider structured APIs or ChatGPT Apps/MCP connectors.
+
+## Commercial Release Direction
+
+- Product model:
+  - First public release should be a paid upfront app, not a free ad-supported app.
+  - Remove banner, interstitial, rewarded, and save/export ad gates from the first-release product direction.
+  - Do not ship `Remove Ads` as the first monetization feature if the app itself is paid.
+  - Keep StoreKit/paid-app logic focused on App Store paid download and future optional upgrades only.
+- Minimum first-release value:
+  - Subtitle editing must be stable and polished.
+  - On-device automatic subtitle recognition must be included.
+  - Recognition cannot be "barely works"; it must be good enough to support a paid purchase expectation.
+  - The smallest acceptable public package is: editing workflow + automatic Recognition + clear privacy/storage/model-delete behavior.
+- Pricing target:
+  - Desired developer proceeds are about `10 USD` per sale after Apple commission, before any country-specific tax/exchange/adjustment effects.
+  - Apple proceeds are customer price minus applicable taxes and Apple's commission.
+  - If standard commission is `30%`, a `12.99 USD` price yields about `9.09 USD` before tax/adjustment effects, so it is below the target.
+  - If App Store Small Business Program commission is `15%`, a `12.99 USD` price yields about `11.04 USD` before tax/adjustment effects.
+  - For the normal `30%` case, target a `14.99 USD` price candidate because it yields about `10.49 USD` before tax/adjustment effects.
+  - For the `15%` case, `11.99 USD` or `12.99 USD` can clear the `10 USD` target before tax/adjustment effects.
+  - Final price must be checked in App Store Connect's Pricing and Availability proceeds table before release.
+- Release implication:
+  - Whisper/Recognition quality becomes a release blocker, not a future nice-to-have.
+  - Ads and ad-consent work should not be on the critical path for the paid-first release.
+  - Help, App Store copy, screenshots, and review notes should describe the app as a paid subtitle editor with on-device Recognition.
+
+## Performance Topology
+
+- Principle:
+  - Treat Recognition like a mobile NLE pipeline, not a single blocking transcription call.
+  - Keep playback/editing responsive even while CPU/GPU/Neural Engine work is active.
+  - Preserve high-refresh UI contracts; reduce publish/invalidation work before lowering visual smoothness.
+- Lanes:
+  1. `PlaybackLane`
+     - Owns AVPlayer, playhead, scrubbing, and user-perceived responsiveness.
+     - Highest user-facing priority.
+     - STT must yield/coalesce if playback or text editing starts to stutter.
+  2. `RecognitionWorkerLane`
+     - Owns audio preprocessing, model load, transcription, chunk/window execution, and cancellation.
+     - Runs one active recognition session only.
+     - Default mode runs one model; high-tier ensemble mode may run STT1/STT2 sub-jobs under the same session.
+     - Publishes immutable result packets, not direct UI mutations.
+  3. `PackagingLane`
+     - Owns subtitle row splitting, line breaks, overlap cleanup, and stable-range decisions.
+     - Can run incrementally per committed range.
+  4. `DraftTimelineLane`
+     - Owns generated draft rows, user-edited row protection, stable range markers, and final commit.
+     - Never lets later STT overwrite a user-edited row without explicit confirmation.
+     - In ensemble mode, shows final selected rows only, not full STT1/STT2 lanes.
+  5. `RenderLane`
+     - Owns visible timeline rendering only.
+     - Consumes compact packets and dirty ranges; does not observe every recognition internals update.
+  6. `DiagnosticsLane`
+     - Records timing, RTF, thermal, battery, memory, progress, backend, model, and preprocessing metrics.
+- Packet contract:
+  - Recognition workers emit append-only packets:
+    - `RecognitionStagePacket`
+    - `RecognitionWindowPacket`
+    - `RecognitionStableRangePacket`
+    - `RecognitionDraftSubtitlePacket`
+    - `RecognitionResourceMetricPacket`
+  - UI consumes coarse state summaries and dirty ranges.
+  - No worker writes directly into SwiftUI state on every token/word.
+- Update budget:
+  - Transcription internals can update often, but UI publish should be throttled/coalesced.
+  - Draft subtitle insertion should be batched by stable range.
+  - Progress UI should update smoothly but not spam layout invalidations.
+  - Playback/playhead rendering must remain independent from recognition progress updates.
+- Memory budget:
+  - Process audio by window or streaming buffers where possible.
+  - Avoid retaining full decoded audio, full token lattices, and duplicate subtitle arrays at the same time.
+  - Keep only current window, overlap buffer, stable draft rows, and compact diagnostics.
+  - Delete temporary processed audio after commit/cancel/failure.
+- Thermal/battery budget:
+  - Prefer Neural Engine/GPU/Core ML paths where benchmark proves benefit.
+  - Monitor battery, Low Power Mode, thermal state, memory pressure, and cancellation latency.
+  - Battery `30%` or lower shows stronger warning.
+  - Thermal critical cancels safely and leaves existing subtitles unchanged.
+
+## Implementation Sequence
+
+1. Small-model feasibility:
+   - Add WhisperKit runtime.
+   - Add only Small multilingual model first.
+   - Download, checksum, store, load, delete, and redownload.
+   - Extract current media audio.
+   - Run one short Korean clip on real iPad/iPhone.
+   - Generate draft subtitles and commit only through `applySpeechAutoCaptionSegments`.
+2. Progressive recognition:
+   - Publish stable completed ranges while later ranges keep recognizing.
+   - Let the user play, scrub, listen, and edit early generated rows.
+   - Protect `user_edited` rows from later STT overwrite.
+3. Subtitle quality:
+   - Apply desktop-derived static packaging profile for length, line breaks, timing, CPS, and overlap cleanup.
+4. Audio preprocessing:
+   - Add conservative denoise.
+   - Add Clear Voice speech gain normalization for recognition-only temporary audio.
+5. Window strategy:
+   - Test `whole_file`, `window_180s`, `window_600s`, and `adaptive_window`.
+6. Backend alternatives:
+   - Run micro-spikes for iOS/mobile ASR candidates using the same clips.
+7. High-tier ensemble mode:
+   - Add optional `STT1 + STT2 + VAD` cross-check only after single-model pipeline is stable.
+   - Gate by `DeviceResourceManager`, model size, battery, thermal state, memory, and benchmark proof.
+   - Store STT1/STT2/VAD candidate artifacts locally beside the project.
+   - UI shows final assembled subtitles only, with compact status indicators for active STT1/STT2/VAD work.
+8. Model expansion:
+   - Add Large only after Small pipeline proof.
+   - Add Medium only after Taption-controlled manifest/checksum/download proof.
+9. Speaker recognition:
+   - Local speaker ids only; connect to existing icon/avatar/emoji, dash/prefix, and color.
+10. Release readiness:
+   - Paid upfront App Store configuration.
+   - No ad surfaces in the first public release.
+   - Help copy, App Review notes, privacy copy, model delete UI, compatible-device matrix, and real-device logs.
+11. Post-v1 correction:
+   - Desktop 오답노트/correction memory, Apple on-device AI, ChatGPT/Gemini/Claude, Gemma, website checks, and manual SRT AI round-trip.
+   - ChatGPT Pro should be supported first through user-driven export/import, not by assuming Taption can run a mobile ChatGPT CLI.
+   - Direct API mode requires separate opt-in, cost/privacy copy, and provider-key handling because ChatGPT subscription billing is separate from OpenAI API usage.
+
+## Optional High-Tier STT Ensemble Mode
+
+- Goal:
+  - Bring desktop-style `STT1 + STT2 + VAD` cross-validation to capable iPad/iPhone hardware.
+  - Improve final subtitle quality while keeping the mobile UI simple.
+  - Keep single-model Recognition as the default and minimum supported path.
+- Availability:
+  - Hidden unless internal/beta flag is enabled and `DeviceResourceManager` marks the device as high tier for Recognition.
+  - Public availability requires real-device proof for the exact model pair and media duration range.
+  - If the current device is likely to struggle, show: "This model may be slow on this device."
+  - If STT2 is enabled, show an additional warning for heat, battery drain, memory use, and longer processing time.
+  - If battery is `30%` or lower, Low Power Mode is enabled, or thermal state is serious/critical, require confirmation or block ensemble mode.
+- Model selection:
+  - `STT1`: primary model, usually the fastest acceptable model for the device.
+  - `STT2`: optional secondary model for quality cross-check.
+  - Allowed pair examples for benchmark:
+    - `Small + Small`
+    - `Small + Medium`
+    - `Small + Large`
+    - `Medium + Large`
+  - Do not allow two Large-class models unless the high-tier device passes memory/thermal gates.
+  - If a selected model is not downloaded, show size and download state before Start.
+- Scheduling:
+  - One user-visible Recognition session owns both STT1 and STT2.
+  - On very high-tier devices, allow limited parallel STT1/STT2 execution only after benchmark proof.
+  - On medium/high devices, prefer sequential or staggered STT2 recheck to protect playback and editing.
+  - If playback/editing stutters, pause or slow STT2 first before affecting STT1 or UI.
+  - Cancellation cancels both STT1 and STT2 sub-jobs and preserves existing subtitles unless user keeps a draft.
+- VAD role:
+  - VAD remains reference/cross-check only.
+  - VAD can mark likely speech regions, silence gaps, and suspicious long/short subtitle spans.
+  - VAD can boost confidence when STT1/STT2 agree inside the same speech region.
+  - VAD must not delete audio before Whisper, suppress low-volume speech, or become the only subtitle timing authority.
+- Candidate scoring:
+  - Score STT1 and STT2 candidates against:
+    - text confidence when available
+    - word timestamp availability
+    - overlap with VAD speech regions
+    - agreement/disagreement between STT1 and STT2
+    - repetition/hallucination flags
+    - subtitle packaging quality
+    - timing continuity with neighboring rows
+    - protected user edits
+  - Final subtitle row stores metadata:
+    - selected source: `STT1`, `STT2`, `MERGED`, or `USER_EDITED`
+    - candidate confidence
+    - VAD agreement label
+    - rejected candidate ids
+    - model ids used
+- Project artifact layout:
+  - Store candidate artifacts locally beside the project or inside the project package, not in visible app settings.
+  - Proposed files:
+    - `Recognition/STT1.srt`
+    - `Recognition/STT2.srt`
+    - `Recognition/VAD.json`
+    - `Recognition/final_assembled.srt`
+    - `Recognition/ensemble_manifest.json`
+  - `ensemble_manifest.json` records model ids, model versions, compute modes, chunk strategy, preprocessing mode, timestamps, scores, battery/thermal summaries, and checksums.
+  - Candidate artifacts are local project data and are not uploaded.
+  - If storage pressure occurs, allow deleting candidate artifacts while keeping final subtitles.
+- Mobile UI:
+  - Show only the final assembled subtitle timeline by default.
+  - Do not show full STT1/STT2 comparison lanes on iPad/iPhone release UI.
+  - Show compact status indicators:
+    - STT1 running / complete / failed
+    - STT2 off / running / complete / failed
+    - VAD analyzing / complete / failed
+  - Indicator can be small icons or pulses in the Recognition popup/status bar.
+  - Internal/beta diagnostics may expose STT1/STT2 counts, selected-source ratio, and average score.
+- Progressive mode behavior:
+  - STT1 may publish stable drafts first.
+  - STT2 can later improve rows that the user has not edited.
+  - If the user edits a row, STT2 may not overwrite it; it can only log a suppressed candidate.
+  - If STT2 improves an unedited stable row, update the draft row with a subtle "improved" marker and preserve undo.
+- Quality modes:
+  - `Fast`: STT1 only.
+  - `Balanced`: STT1 plus selective STT2 recheck on low-confidence ranges.
+  - `High Quality`: STT1 plus STT2 plus VAD cross-check on eligible high-tier devices.
+  - `Desktop-like`: internal benchmark mode only, with more aggressive parallelism and candidate diagnostics.
+
+## Progressive Review Workflow
+
+- Whisper is the lead runner; the user follows behind.
+- Draft states:
+  - `pending`
+  - `recognizing`
+  - `stable_draft`
+  - `user_edited`
+  - `finalized`
+  - `failed_range`
+- Stable draft rules:
+  - Publish only ranges that have passed overlap/hysteresis and subtitle packaging.
+  - Keep unstable tail overlap hidden until confirmed.
+  - Show a generated-through marker and in-progress marker.
+  - Do not steal selection, text focus, or playhead position when new rows arrive.
+- User edit rules:
+  - A user-edited row becomes protected.
+  - Later recognition may continue around it but may not overwrite it.
+  - Cancellation restores original subtitles unless the user explicitly keeps edited draft work.
+
+## Audio Preprocessing And Clear Voice
+
+- Apply only to recognition temporary audio.
+- Never modify source media, editor playback audio, or exported media.
+- Pipeline:
+  1. extract audio
+  2. convert to mono PCM at Whisper-compatible sample rate
+  3. optional conservative denoise
+  4. measure speech RMS and peak
+  5. apply bounded Clear Voice gain
+  6. apply peak-ceiling / limiter guard
+  7. feed processed temp audio to STT
+- Clear Voice benchmark values:
+  - `targetSpeechRMS`: `-24`, `-21`, `-18 dBFS`
+  - `maxGain`: `+6`, `+9`, `+12 dB`
+  - `peakCeiling`: `-1 dBFS`
+  - broad AGC off
+  - compressor off unless benchmark proves benefit
+- Modes:
+  - `filter_off`
+  - `denoise_only`
+  - `clear_voice_only`
+  - `denoise_plus_clear_voice`
+- Clear Voice can become default only if low-volume recognition improves and normal/noisy clips stay neutral or better.
+
+## Time Estimate And Progress
+
+- Keep the most recent `100` successful timing reports; report `101` removes the oldest.
+- Store timing metadata only, not audio/transcript/subtitle text/media path.
+- Estimate:
+  - `latestEstimate = latestMatchingRTF * currentAudioDuration + latestFixedStageCost`
+  - `estimatedTotalSec = 0.5 * latestEstimate + 0.5 * historyEstimate`
+- Progress:
+  - monotonic and time-smoothed
+  - do not park at `99%`
+  - never show `100%` until subtitle assembly succeeds
+
+## Backend Alternatives
+
+- Candidate decision rule:
+  - WhisperKit Small remains the first proof.
+  - Another backend can become a release candidate only if it matches or beats WhisperKit on Korean/English quality, speed, memory, battery, storage, privacy, App Review risk, timestamp support, and Taption subtitle packaging.
+- Candidates to test:
+  1. `WhisperKit`
+     - Current primary path.
+     - Swift/iOS-oriented, Core ML/on-device Apple Silicon focus.
+  2. `Apple SpeechAnalyzer / SpeechTranscriber`
+     - Strong future-native candidate.
+     - Apple describes SpeechAnalyzer modules for transcription; WWDC material frames it as powering Notes, Voice Memos, Journal, and similar speech-to-text experiences.
+     - Risk: iOS 26+ / device / language availability and long-video subtitle timing needs.
+  3. `Apple SFSpeechRecognizer on-device`
+     - Useful baseline where `supportsOnDeviceRecognition` and locale support are available.
+     - Must avoid server fallback in v1.
+  4. `whisper.cpp`
+     - Strong fallback for Whisper-family local inference.
+     - Core ML can run encoder inference on Apple Neural Engine and may give large speedups over CPU-only paths.
+     - Risk: C/C++/Swift integration, storage, timestamps, maintenance.
+  5. `sherpa-onnx`
+     - Offline ASR framework with iOS support in official docs.
+     - Risk: ONNX Runtime footprint, Korean model quality, app size.
+  6. `sherpa-ncnn`
+     - Lightweight offline ASR/VAD option with iOS support.
+     - Risk: subtitle-grade Korean accuracy.
+  7. `Vosk`
+     - Offline portable baseline.
+     - Risk: quality may lag Whisper-family models.
+  8. `Speech Swift / Soniqo`
+     - Emerging Swift package with MLX/Core ML speech pipeline ideas.
+     - Risk: maturity and release safety.
+  9. `Picovoice Leopard/Cheetah`
+     - Commercial offline STT candidate.
+     - Risk: license/cost/vendor dependency.
+- Spike report fields:
+  - source URL/version/commit
+  - license/commercial-use status
+  - minimum iOS/iPadOS
+  - offline/network behavior
+  - Korean/English support
+  - model size and storage
+  - timestamp/word-timestamp support
+  - streaming vs batch
+  - acceleration path
+  - real-device RTF/memory/battery/thermal
+  - subtitle packaging compatibility
+
+## External AI Review And CLI-Style Integration
+
+- Goal:
+  - Let ChatGPT, Gemini, Claude, or another assistant review recognized subtitles for spelling, awkward wording, likely misrecognition, line breaks, and split suggestions.
+  - Keep this as a correction/review layer after on-device Recognition; it must not block the paid-first v1 release.
+- Reality boundary:
+  - iPad/iPhone App Store apps should not depend on a desktop-style CLI running inside the app.
+  - Taption should not assume it can control the ChatGPT/Gemini/Claude mobile app as a stable public integration.
+  - ChatGPT Pro helps the user in the ChatGPT app/web UI, but it does not automatically grant Taption OpenAI API usage.
+  - Gemini and Claude API paths are also separate provider integrations with their own keys, costs, terms, and privacy disclosure.
+  - Claude Code and similar CLIs are useful desktop/developer tools, not the iOS runtime path.
+- Priority paths:
+  1. `Manual SRT AI Round Trip`
+     - First feasible path for using the user's existing ChatGPT Pro/Gemini/Claude app.
+     - Taption exports an `AI Review Bundle` with SRT, prompt, language, project checksum, segment ids, and strict instructions.
+     - User shares/copies the bundle to ChatGPT/Gemini/Claude app or web.
+     - User imports the corrected SRT/JSON back into Taption.
+     - Taption validates, shows a diff preview, then applies only after confirmation.
+  2. `Structured API Provider`
+     - Future opt-in path for OpenAI API, Gemini API, or Claude API over HTTPS.
+     - Use a strict JSON schema so the provider returns stable segment ids, text edits, optional split suggestions, and comments.
+     - Prefer a backend token broker or user-provided API key stored in Keychain; never hide provider cost inside the base paid app unless separately productized.
+     - Send subtitle text only by default; never upload source video/audio for this correction layer.
+  3. `ChatGPT Apps SDK / MCP Connector`
+     - Future ChatGPT-side integration where ChatGPT can call a Taption-hosted connector/tool.
+     - Requires server, authentication, user consent, security review, and submission/review flow.
+     - Useful for "ChatGPT reviews this Taption project" later, but not the first mobile implementation path.
+  4. `Shortcuts / App Intents / Share Automation`
+     - Research whether Taption can expose export/import/review actions to Shortcuts and Share Sheet flows.
+     - Treat this as automation glue around user-visible handoff, not a hidden CLI bridge into another app.
+  5. `Desktop CLI Companion`
+     - Optional future Mac/AI Subtitle Studio bridge can run OpenAI/Gemini/Claude CLIs or APIs and sync a reviewed SRT/profile back to Taption.
+     - This belongs to the desktop-to-mobile profile bridge, not the iPad/iPhone Recognition worker.
+- Review bundle format:
+  - `manifest.json`
+    - Taption project id/hash
+    - media duration
+    - primary language detected in app settings
+    - subtitle count
+    - source STT model/runtime
+    - bundle checksum
+  - `subtitles.srt`
+  - `segments.json`
+    - stable segment id
+    - start/end time
+    - original text
+    - user-edited flag
+    - protected terms/names/numbers
+  - `instructions.md`
+    - preserve timing unless explicitly asked to suggest split changes
+    - preserve ids
+    - do not add/delete segments without marking them as suggestions
+    - return valid SRT or strict JSON only
+- Apply guardrails:
+  - Reject imports when project checksum, media duration, segment ids, or timecode order do not match.
+  - Default mode allows text edits only.
+  - Split/merge/timecode changes require a separate review mode and per-change confirmation.
+  - Show original vs reviewed diff before applying.
+  - Autosave a backup and keep one-step rollback.
+  - Never overwrite `user_edited` rows without explicit confirmation.
+  - Preserve numbers, names, speaker labels, and protected terms unless the diff clearly marks the reason.
+  - Store AI review logs as local project artifacts only if the user opts in.
+- Privacy and release gate:
+  - External AI review stays hidden or beta-only until privacy copy, provider disclosures, and import validation are complete.
+  - UI must say subtitle text may leave the device when using manual external apps or API review.
+  - API mode must show provider, estimated cost/usage policy, and whether the user is using Taption backend billing or their own key.
+  - Manual ChatGPT Pro round trip can be documented as "user shares the SRT with ChatGPT"; Taption should not present it as an integrated API entitlement.
+
+## Desktop-To-Mobile Profile Bridge
+
+- AI Subtitle Studio exports versioned `TaptionRecognitionProfilePack`.
+- Taption imports only schema-valid, checksum-valid, source-versioned packs.
+- Pack contents:
+  - `manifest.json`
+  - `WhisperSubtitlePackagingProfile.vN.json`
+  - `RecognitionBenchmarkDefaults.vN.json`
+  - optional `CorrectionMemoryProfile.vN.json`
+  - `quality_report.md` or `quality_report.json`
+- Desktop learned/LoRA outputs are not copied raw into mobile.
+- Preferred path is `distilled_policy`: small static JSON values for subtitle packaging, ETA defaults, chunk defaults, and correction memory.
+
+## Subtitle Packaging
+
+- Use desktop-derived static policy, not desktop LLM/LoRA runtime.
+- Initial Korean benchmark candidates:
+  - `targetCompactChars`: 16-22
+  - `hardMaxCompactChars`: 24
+  - `hardMaxDurationSec`: 5.5
+  - `minDurationSec`: 0.2
+  - `maxCPS`: 12, explore up to 14
+  - `maxDisplayLines`: 2
+  - `orphanLineMaxChars`: 4
+  - `wordGapBreakSec`: 0.65
+- VAD may annotate diagnostics, but it is not the split authority.
+
+## Test Matrix
+
+- Clips:
+  - short Korean dialogue
+  - short English dialogue
+  - noisy/low-volume Korean
+  - mixed silence/dialogue
+  - 3-10 minute medium clip
+  - 10+ minute long clip when available
+- Measurements:
+  - RTF
+  - model load time
+  - first stable draft latency
+  - stable-draft publish latency
+  - memory peak
+  - battery and thermal before/after
+  - cancellation latency
+  - playback/scrubbing/edit responsiveness while STT runs
+  - duplicate/missing boundary text
+  - omission/repetition count
+  - subtitle count and duration distribution
+  - Clear Voice gain/RMS/peak/clipping guard
+  - user-edited draft overwrite protection
+  - STT1/STT2 selected-source ratio
+  - STT1/STT2 candidate artifact write/read time
+  - ensemble scoring time
+  - STT2 selective recheck coverage
+  - VAD agreement/disagreement count
+  - final assembled quality vs STT1-only baseline
+- Proof:
+  - real iPad/iPhone logs, not simulator performance
+  - app-container or iCloud logs
+  - screenshot/video of progressive recognition review
+  - screenshot/video of compact STT1/STT2/VAD status indicators
+  - local project artifact proof for STT1/STT2/VAD/final files
+  - backend spike reports for candidates that build
+  - manual ChatGPT Pro SRT round-trip export/import proof
+  - AI review import rejection for mismatched project checksum, missing ids, bad timecodes, and unauthorized segment add/delete
+  - AI review diff preview and rollback proof
+  - structured API schema fixture for OpenAI/Gemini/Claude provider candidates
+  - privacy gate proof before any subtitle text leaves the device
+
+## Desktop Reference Checked
+
+- `/Users/u_mo_c/Downloads/ai_subtitle_studio/core/audio/media_processor_transcribe_run.py`
+- `/Users/u_mo_c/Downloads/ai_subtitle_studio/core/audio/stt_candidate_scorer.py`
+- `/Users/u_mo_c/Downloads/ai_subtitle_studio/core/project/project_analysis_store.py`
+- `/Users/u_mo_c/Downloads/ai_subtitle_studio/core/stt_mode/vad_ensemble.py`
+- `/Users/u_mo_c/Downloads/ai_subtitle_studio/tests/test_project_analysis_store.py`
+- `/Users/u_mo_c/Downloads/ai_subtitle_studio/tests/test_benchmark_mode_profiles.py`
+- `/Users/u_mo_c/Downloads/ai_subtitle_studio/tests/test_stt_vad_ensemble.py`
+
+## Privacy And Rollout
+
+- Audio/video stays on device for v1 Recognition.
+- Static model/profile downloads are checksum verified, app-container stored, and removable.
+- STT1/STT2/VAD candidate artifacts are local project data and can be deleted without changing final subtitles.
+- No executable code or behavior-changing scripts are downloaded.
+- External AI correction/cloud/API stays hidden until separately approved.
+- First release is paid upfront, so ad SDK, ATT, ad consent, banner, interstitial, and rewarded ad gates are out of scope for the initial public build.
+- First release must include core subtitle editing plus automatic Recognition before paid launch.
+- Public exposure waits for storage, model deletion, battery/thermal, compatible-device, Help, App Privacy, and App Review proof.
+
+## Sources Checked
+
+- [WhisperKit / Argmax OSS Swift](https://github.com/argmaxinc/argmax-oss-swift)
+- [OpenAI Whisper](https://github.com/openai/whisper)
+- [whisper.cpp](https://github.com/ggml-org/whisper.cpp)
+- [Apple SpeechAnalyzer](https://developer.apple.com/documentation/speech/speechanalyzer)
+- [Apple SpeechTranscriber](https://developer.apple.com/documentation/speech/speechtranscriber)
+- [Apple Speech framework](https://developer.apple.com/documentation/speech/)
+- [Apple SpeechAnalyzer WWDC session](https://developer.apple.com/videos/play/wwdc2025/277/)
+- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)
+- [sherpa-onnx docs](https://k2-fsa.github.io/sherpa/onnx/index.html)
+- [sherpa-ncnn](https://github.com/k2-fsa/sherpa-ncnn)
+- [Vosk](https://github.com/alphacep/vosk-api)
+- [Speech Swift / Soniqo](https://github.com/soniqo/speech-swift)
+- [Swift Forums Speech Swift discussion](https://forums.swift.org/t/speech-swift-on-device-speech-processing-for-apple-silicon-asr-tts-diarization-speech-to-speech/85182)
+- [Picovoice Leopard](https://picovoice.ai/docs/leopard/)
+- [SpeexDSP](https://gitlab.xiph.org/xiph/speexdsp)
+- [RNNoise](https://github.com/xiph/rnnoise)
+- [WebRTC Audio Processing](https://webrtc.googlesource.com/src/+/main/modules/audio_processing/)
+- [Apple App Pricing and Availability](https://developer.apple.com/help/app-store-connect/reference/pricing-and-availability/app-pricing-and-availability/)
+- [Apple Set a Price](https://developer.apple.com/help/app-store-connect/manage-app-pricing/set-a-price/)
+- [Apple View Payments and Proceeds](https://developer.apple.com/help/app-store-connect/getting-paid/view-payments-and-proceeds/)
+- [Apple App Store Small Business Program](https://developer.apple.com/app-store/small-business-program/)
+- [OpenAI API Pricing](https://openai.com/api/pricing/)
+- [OpenAI Structured Outputs](https://platform.openai.com/docs/guides/structured-outputs)
+- [OpenAI Apps SDK](https://developers.openai.com/apps-sdk/)
+- [Gemini Structured Outputs](https://ai.google.dev/gemini-api/docs/structured-output)
+- [Anthropic Messages API](https://docs.anthropic.com/en/api/messages)
+- [Claude Code Overview](https://docs.anthropic.com/en/docs/claude-code/overview)
+- [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)
+- [Apple App Intents](https://developer.apple.com/documentation/appintents)
+- [Apple ShareLink](https://developer.apple.com/documentation/swiftui/sharelink)
+- [Apple UIDocumentPickerViewController](https://developer.apple.com/documentation/uikit/uidocumentpickerviewcontroller)

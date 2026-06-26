@@ -1,0 +1,787 @@
+import Foundation
+
+nonisolated enum WhisperRecognitionBackendID: String, CaseIterable, Codable, Sendable {
+    case whisperKit = "whisperkit"
+    case appleSpeechAnalyzer = "apple_speech_analyzer"
+    case appleSFSpeechOnDevice = "apple_sfspeech_on_device"
+    case whisperCpp = "whisper_cpp"
+    case sherpaOnnx = "sherpa_onnx"
+    case sherpaNcnn = "sherpa_ncnn"
+    case vosk
+    case speechSwift = "speech_swift"
+    case picovoice
+}
+
+nonisolated enum WhisperRecognitionAcceleration: String, Codable, Sendable {
+    case coreML = "core_ml"
+    case appleSpeech = "apple_speech"
+    case coreMLOrCPU = "core_ml_or_cpu"
+    case onnx
+    case ncnn
+    case cpu
+    case vendorSDK = "vendor_sdk"
+    case unknown
+}
+
+nonisolated enum WhisperRecognitionNetworkPolicy: String, Codable, Sendable {
+    case offlineRuntime = "offline_runtime"
+    case staticResourceDownload = "static_resource_download"
+    case notAllowedForV1 = "not_allowed_for_v1"
+}
+
+nonisolated struct WhisperRecognitionBackendDescriptor: Equatable, Codable, Sendable {
+    let id: WhisperRecognitionBackendID
+    let displayName: String
+    let acceleration: WhisperRecognitionAcceleration
+    let networkPolicy: WhisperRecognitionNetworkPolicy
+    let supportsTimestamps: Bool
+    let supportsStreaming: Bool
+    let isPrimaryV1Candidate: Bool
+    let releaseGate: String
+}
+
+nonisolated enum WhisperRecognitionBackendCatalog {
+    static let primaryBackendID: WhisperRecognitionBackendID = .whisperKit
+
+    static let descriptors: [WhisperRecognitionBackendDescriptor] = [
+        WhisperRecognitionBackendDescriptor(
+            id: .whisperKit,
+            displayName: "WhisperKit",
+            acceleration: .coreML,
+            networkPolicy: .staticResourceDownload,
+            supportsTimestamps: true,
+            supportsStreaming: false,
+            isPrimaryV1Candidate: true,
+            releaseGate: "small_model_real_device_proof"
+        ),
+        WhisperRecognitionBackendDescriptor(
+            id: .appleSpeechAnalyzer,
+            displayName: "Apple SpeechAnalyzer",
+            acceleration: .appleSpeech,
+            networkPolicy: .staticResourceDownload,
+            supportsTimestamps: true,
+            supportsStreaming: true,
+            isPrimaryV1Candidate: false,
+            releaseGate: "ios26_device_locale_proof"
+        ),
+        WhisperRecognitionBackendDescriptor(
+            id: .appleSFSpeechOnDevice,
+            displayName: "Apple SFSpeechRecognizer On-Device",
+            acceleration: .appleSpeech,
+            networkPolicy: .offlineRuntime,
+            supportsTimestamps: false,
+            supportsStreaming: true,
+            isPrimaryV1Candidate: false,
+            releaseGate: "on_device_locale_proof"
+        ),
+        WhisperRecognitionBackendDescriptor(
+            id: .whisperCpp,
+            displayName: "whisper.cpp",
+            acceleration: .coreMLOrCPU,
+            networkPolicy: .staticResourceDownload,
+            supportsTimestamps: true,
+            supportsStreaming: false,
+            isPrimaryV1Candidate: false,
+            releaseGate: "native_integration_size_license_proof"
+        ),
+        WhisperRecognitionBackendDescriptor(
+            id: .sherpaOnnx,
+            displayName: "sherpa-onnx",
+            acceleration: .onnx,
+            networkPolicy: .staticResourceDownload,
+            supportsTimestamps: true,
+            supportsStreaming: true,
+            isPrimaryV1Candidate: false,
+            releaseGate: "onnx_size_quality_proof"
+        ),
+        WhisperRecognitionBackendDescriptor(
+            id: .sherpaNcnn,
+            displayName: "sherpa-ncnn",
+            acceleration: .ncnn,
+            networkPolicy: .staticResourceDownload,
+            supportsTimestamps: true,
+            supportsStreaming: true,
+            isPrimaryV1Candidate: false,
+            releaseGate: "ncnn_quality_proof"
+        ),
+        WhisperRecognitionBackendDescriptor(
+            id: .vosk,
+            displayName: "Vosk",
+            acceleration: .cpu,
+            networkPolicy: .staticResourceDownload,
+            supportsTimestamps: true,
+            supportsStreaming: true,
+            isPrimaryV1Candidate: false,
+            releaseGate: "quality_benchmark_proof"
+        ),
+        WhisperRecognitionBackendDescriptor(
+            id: .speechSwift,
+            displayName: "Speech Swift",
+            acceleration: .unknown,
+            networkPolicy: .staticResourceDownload,
+            supportsTimestamps: true,
+            supportsStreaming: true,
+            isPrimaryV1Candidate: false,
+            releaseGate: "maturity_release_safety_proof"
+        ),
+        WhisperRecognitionBackendDescriptor(
+            id: .picovoice,
+            displayName: "Picovoice",
+            acceleration: .vendorSDK,
+            networkPolicy: .offlineRuntime,
+            supportsTimestamps: true,
+            supportsStreaming: true,
+            isPrimaryV1Candidate: false,
+            releaseGate: "commercial_license_approval"
+        )
+    ]
+
+    static var primary: WhisperRecognitionBackendDescriptor {
+        descriptor(for: primaryBackendID)!
+    }
+
+    static func descriptor(for id: WhisperRecognitionBackendID) -> WhisperRecognitionBackendDescriptor? {
+        descriptors.first { $0.id == id }
+    }
+
+    static var v1RuntimeCandidates: [WhisperRecognitionBackendDescriptor] {
+        descriptors.filter { $0.networkPolicy != .notAllowedForV1 }
+    }
+}
+
+nonisolated enum WhisperRecognitionModelID: String, CaseIterable, Codable, Sendable {
+    case smallMultilingual = "small_multilingual"
+    case mediumMultilingual = "medium_multilingual"
+    case largeMultilingual = "large_multilingual"
+}
+
+nonisolated enum WhisperRecognitionModelGate: String, Codable, Sendable {
+    case firstProof = "first_proof"
+    case blockedUntilSmallProof = "blocked_until_small_proof"
+    case blockedUntilManifestProof = "blocked_until_manifest_proof"
+}
+
+nonisolated struct WhisperRecognitionModelDescriptor: Equatable, Codable, Sendable {
+    let id: WhisperRecognitionModelID
+    let displayName: String
+    let family: String
+    let isMultilingual: Bool
+    let gate: WhisperRecognitionModelGate
+    let requiresChecksum: Bool
+
+    var isEnabledForFirstProof: Bool {
+        gate == .firstProof
+    }
+}
+
+nonisolated enum WhisperRecognitionModelCatalog {
+    static let descriptors: [WhisperRecognitionModelDescriptor] = [
+        WhisperRecognitionModelDescriptor(
+            id: .smallMultilingual,
+            displayName: "Small Multilingual",
+            family: "Whisper",
+            isMultilingual: true,
+            gate: .firstProof,
+            requiresChecksum: true
+        ),
+        WhisperRecognitionModelDescriptor(
+            id: .mediumMultilingual,
+            displayName: "Medium Multilingual",
+            family: "Whisper",
+            isMultilingual: true,
+            gate: .blockedUntilManifestProof,
+            requiresChecksum: true
+        ),
+        WhisperRecognitionModelDescriptor(
+            id: .largeMultilingual,
+            displayName: "Large Multilingual",
+            family: "Whisper",
+            isMultilingual: true,
+            gate: .blockedUntilSmallProof,
+            requiresChecksum: true
+        )
+    ]
+
+    static var firstProofModel: WhisperRecognitionModelDescriptor {
+        descriptors.first { $0.gate == .firstProof }!
+    }
+
+    static func descriptor(for id: WhisperRecognitionModelID) -> WhisperRecognitionModelDescriptor? {
+        descriptors.first { $0.id == id }
+    }
+}
+
+nonisolated enum WhisperRecognitionModelInstallState: String, Codable, Equatable, Sendable {
+    case missing
+    case downloading
+    case installed
+    case deleting
+    case failed
+}
+
+nonisolated struct WhisperRecognitionModelRecord: Equatable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let state: WhisperRecognitionModelInstallState
+    let localURL: URL?
+    let checksum: String?
+    let updatedAt: Date
+}
+
+nonisolated struct WhisperRecognitionModelDownloadPlan: Equatable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let requiresChecksumVerification: Bool
+    let storesInAppContainer: Bool
+    let downloadsExecutableCode: Bool
+}
+
+actor WhisperRecognitionModelStore {
+    private var records: [WhisperRecognitionModelID: WhisperRecognitionModelRecord] = [:]
+    private let clock: @Sendable () -> Date
+
+    init(clock: @escaping @Sendable () -> Date = Date.init) {
+        self.clock = clock
+    }
+
+    func record(for modelID: WhisperRecognitionModelID) -> WhisperRecognitionModelRecord {
+        records[modelID] ?? WhisperRecognitionModelRecord(
+            modelID: modelID,
+            state: .missing,
+            localURL: nil,
+            checksum: nil,
+            updatedAt: clock()
+        )
+    }
+
+    func downloadPlan(for modelID: WhisperRecognitionModelID) -> WhisperRecognitionModelDownloadPlan {
+        WhisperRecognitionModelDownloadPlan(
+            modelID: modelID,
+            requiresChecksumVerification: WhisperRecognitionModelCatalog.descriptor(for: modelID)?.requiresChecksum ?? true,
+            storesInAppContainer: true,
+            downloadsExecutableCode: false
+        )
+    }
+
+    func markDownloading(_ modelID: WhisperRecognitionModelID) {
+        records[modelID] = WhisperRecognitionModelRecord(
+            modelID: modelID,
+            state: .downloading,
+            localURL: nil,
+            checksum: nil,
+            updatedAt: clock()
+        )
+    }
+
+    func markInstalled(_ modelID: WhisperRecognitionModelID, localURL: URL, checksum: String) {
+        records[modelID] = WhisperRecognitionModelRecord(
+            modelID: modelID,
+            state: .installed,
+            localURL: localURL,
+            checksum: checksum,
+            updatedAt: clock()
+        )
+    }
+
+    func delete(_ modelID: WhisperRecognitionModelID) {
+        records[modelID] = WhisperRecognitionModelRecord(
+            modelID: modelID,
+            state: .missing,
+            localURL: nil,
+            checksum: nil,
+            updatedAt: clock()
+        )
+    }
+}
+
+nonisolated struct WhisperRecognitionLanguageResolution: Equatable, Sendable {
+    let requestedLocaleIdentifier: String?
+    let resolvedLocaleIdentifier: String
+    let source: String
+}
+
+nonisolated enum WhisperRecognitionLanguageResolver {
+    private static let majorLanguageRepresentatives = [
+        "ko": "ko-KR",
+        "en": "en-US",
+        "ja": "ja-JP",
+        "zh": "zh-CN"
+    ]
+
+    static func resolve(
+        requestedLocaleIdentifier: String?,
+        systemLocaleIdentifier: String = Locale.current.identifier
+    ) -> WhisperRecognitionLanguageResolution {
+        if let requested = normalizedRepresentative(for: requestedLocaleIdentifier) {
+            return WhisperRecognitionLanguageResolution(
+                requestedLocaleIdentifier: requestedLocaleIdentifier,
+                resolvedLocaleIdentifier: requested,
+                source: "requested"
+            )
+        }
+        if let system = normalizedRepresentative(for: systemLocaleIdentifier) {
+            return WhisperRecognitionLanguageResolution(
+                requestedLocaleIdentifier: requestedLocaleIdentifier,
+                resolvedLocaleIdentifier: system,
+                source: "system"
+            )
+        }
+        return WhisperRecognitionLanguageResolution(
+            requestedLocaleIdentifier: requestedLocaleIdentifier,
+            resolvedLocaleIdentifier: "en-US",
+            source: "fallback"
+        )
+    }
+
+    private static func normalizedRepresentative(for localeIdentifier: String?) -> String? {
+        guard let localeIdentifier else { return nil }
+        let trimmed = localeIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let major = trimmed.split(separator: "-").first.map(String.init)?.lowercased()
+        return major.flatMap { majorLanguageRepresentatives[$0] }
+    }
+}
+
+nonisolated enum WhisperAudioPreprocessingMode: String, Codable, CaseIterable, Sendable {
+    case filterOff = "filter_off"
+    case denoiseOnly = "denoise_only"
+    case clearVoiceOnly = "clear_voice_only"
+    case denoisePlusClearVoice = "denoise_plus_clear_voice"
+}
+
+nonisolated struct WhisperAudioPreprocessingSettings: Equatable, Codable, Sendable {
+    let targetSpeechRMSDBFS: Double
+    let maxGainDB: Double
+    let peakCeilingDBFS: Double
+
+    static let conservative = WhisperAudioPreprocessingSettings(
+        targetSpeechRMSDBFS: -21,
+        maxGainDB: 9,
+        peakCeilingDBFS: -1
+    )
+}
+
+nonisolated struct WhisperAudioPreprocessingPlan: Equatable, Sendable {
+    let mode: WhisperAudioPreprocessingMode
+    let outputSampleRate: Int
+    let channelCount: Int
+    let modifiesSourceMedia: Bool
+    let modifiesPlaybackAudio: Bool
+    let deletesTemporaryAudioOnClose: Bool
+    let settings: WhisperAudioPreprocessingSettings
+}
+
+nonisolated enum WhisperAudioPreprocessor {
+    static func plan(
+        mode: WhisperAudioPreprocessingMode,
+        settings: WhisperAudioPreprocessingSettings = .conservative
+    ) -> WhisperAudioPreprocessingPlan {
+        WhisperAudioPreprocessingPlan(
+            mode: mode,
+            outputSampleRate: 16_000,
+            channelCount: 1,
+            modifiesSourceMedia: false,
+            modifiesPlaybackAudio: false,
+            deletesTemporaryAudioOnClose: true,
+            settings: settings
+        )
+    }
+}
+
+nonisolated enum RecognitionStage: String, Codable, Sendable {
+    case pending
+    case modelLoading = "model_loading"
+    case audioPreprocessing = "audio_preprocessing"
+    case recognizing
+    case packaging
+    case completed
+    case cancelled
+    case failed
+}
+
+nonisolated struct RecognitionTimeRange: Equatable, Codable, Sendable {
+    let start: TimeInterval
+    let end: TimeInterval
+
+    var duration: TimeInterval {
+        max(0, end - start)
+    }
+}
+
+nonisolated struct RecognitionStagePacket: Equatable, Sendable {
+    let jobID: UUID
+    let stage: RecognitionStage
+    let progressFraction: Double
+    let sequence: Int
+}
+
+nonisolated struct RecognitionWindowPacket: Equatable, Sendable {
+    let jobID: UUID
+    let windowID: UUID
+    let timeRange: RecognitionTimeRange
+    let stage: RecognitionStage
+    let sequence: Int
+}
+
+nonisolated struct RecognitionStableRangePacket: Equatable, Sendable {
+    let jobID: UUID
+    let timeRange: RecognitionTimeRange
+    let generatedThrough: TimeInterval
+    let sequence: Int
+}
+
+nonisolated struct RecognitionDraftSubtitlePacket: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let jobID: UUID
+    let windowID: UUID?
+    let start: TimeInterval
+    let end: TimeInterval
+    let text: String
+    let isStable: Bool
+    let sequence: Int
+}
+
+nonisolated struct RecognitionResourceMetricPacket: Equatable, Sendable {
+    let jobID: UUID
+    let rtf: Double?
+    let memoryBytes: Int?
+    let batteryLevel: Double?
+    let thermalState: String
+    let sequence: Int
+}
+
+nonisolated struct WhisperRecognitionRequest: Equatable, Sendable {
+    let mediaURL: URL
+    let duration: TimeInterval
+    let backendID: WhisperRecognitionBackendID
+    let modelID: WhisperRecognitionModelID
+    let requestedLocaleIdentifier: String?
+    let preprocessingMode: WhisperAudioPreprocessingMode
+}
+
+nonisolated struct WhisperRecognitionJobPlan: Equatable, Sendable {
+    let backend: WhisperRecognitionBackendDescriptor
+    let model: WhisperRecognitionModelDescriptor
+    let language: WhisperRecognitionLanguageResolution
+    let audioPlan: WhisperAudioPreprocessingPlan
+    let emitsImmutablePackets: Bool
+    let commitEntryPoint: String
+}
+
+nonisolated enum WhisperRecognitionServiceError: Error, Equatable, Sendable {
+    case unknownBackend
+    case unknownModel
+    case runtimeUnavailable
+}
+
+struct WhisperRecognitionService {
+    func makeJobPlan(
+        request: WhisperRecognitionRequest,
+        systemLocaleIdentifier: String = Locale.current.identifier
+    ) throws -> WhisperRecognitionJobPlan {
+        guard let backend = WhisperRecognitionBackendCatalog.descriptor(for: request.backendID) else {
+            throw WhisperRecognitionServiceError.unknownBackend
+        }
+        guard let model = WhisperRecognitionModelCatalog.descriptor(for: request.modelID) else {
+            throw WhisperRecognitionServiceError.unknownModel
+        }
+        return WhisperRecognitionJobPlan(
+            backend: backend,
+            model: model,
+            language: WhisperRecognitionLanguageResolver.resolve(
+                requestedLocaleIdentifier: request.requestedLocaleIdentifier,
+                systemLocaleIdentifier: systemLocaleIdentifier
+            ),
+            audioPlan: WhisperAudioPreprocessor.plan(mode: request.preprocessingMode),
+            emitsImmutablePackets: true,
+            commitEntryPoint: "applySpeechAutoCaptionSegments"
+        )
+    }
+
+    func startRecognition(request: WhisperRecognitionRequest) async throws -> AsyncStream<RecognitionStagePacket> {
+        _ = try makeJobPlan(request: request)
+        throw WhisperRecognitionServiceError.runtimeUnavailable
+    }
+}
+
+nonisolated enum WhisperRecognitionDraftState: String, Codable, Sendable {
+    case pending
+    case recognizing
+    case stableDraft = "stable_draft"
+    case userEdited = "user_edited"
+    case finalized
+    case failedRange = "failed_range"
+}
+
+nonisolated struct WhisperRecognitionDraftRow: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let start: TimeInterval
+    let end: TimeInterval
+    let text: String
+    let state: WhisperRecognitionDraftState
+    let sourceWindowID: UUID?
+}
+
+nonisolated struct WhisperRecognitionDirtyRange: Equatable, Sendable {
+    let start: TimeInterval
+    let end: TimeInterval
+}
+
+nonisolated struct WhisperRecognitionDraftTimelineSnapshot: Equatable, Sendable {
+    let rows: [WhisperRecognitionDraftRow]
+    let dirtyRanges: [WhisperRecognitionDirtyRange]
+    let generatedThrough: TimeInterval?
+}
+
+struct WhisperRecognitionDraftTimelineController {
+    private(set) var rows: [WhisperRecognitionDraftRow] = []
+    private(set) var generatedThrough: TimeInterval?
+
+    mutating func applyDraftPacket(_ packet: RecognitionDraftSubtitlePacket) -> WhisperRecognitionDraftTimelineSnapshot {
+        let incoming = WhisperRecognitionDraftRow(
+            id: packet.id,
+            start: packet.start,
+            end: packet.end,
+            text: packet.text,
+            state: packet.isStable ? .stableDraft : .recognizing,
+            sourceWindowID: packet.windowID
+        )
+
+        if let index = rows.firstIndex(where: { $0.id == packet.id }) {
+            guard rows[index].state != .userEdited else {
+                return snapshot(dirtyRanges: [])
+            }
+            rows[index] = incoming
+        } else {
+            rows.append(incoming)
+        }
+        rows.sort { lhs, rhs in
+            if lhs.start != rhs.start { return lhs.start < rhs.start }
+            if lhs.end != rhs.end { return lhs.end < rhs.end }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        return snapshot(dirtyRanges: [
+            WhisperRecognitionDirtyRange(start: incoming.start, end: incoming.end)
+        ])
+    }
+
+    mutating func applyStableRange(_ packet: RecognitionStableRangePacket) -> WhisperRecognitionDraftTimelineSnapshot {
+        generatedThrough = max(generatedThrough ?? 0, packet.generatedThrough)
+        return snapshot(dirtyRanges: [
+            WhisperRecognitionDirtyRange(start: packet.timeRange.start, end: packet.timeRange.end)
+        ])
+    }
+
+    mutating func markUserEdited(rowID: UUID, text: String) {
+        guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
+        let row = rows[index]
+        rows[index] = WhisperRecognitionDraftRow(
+            id: row.id,
+            start: row.start,
+            end: row.end,
+            text: text,
+            state: .userEdited,
+            sourceWindowID: row.sourceWindowID
+        )
+    }
+
+    func finalizedSegments(sourceLabel: String) -> [SubtitleSegment] {
+        rows
+            .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .enumerated()
+            .map { offset, row in
+                SubtitleSegment(
+                    index: offset + 1,
+                    start: row.start,
+                    end: max(row.start + 0.1, row.end),
+                    text: row.text,
+                    source: sourceLabel
+                )
+            }
+    }
+
+    private func snapshot(dirtyRanges: [WhisperRecognitionDirtyRange]) -> WhisperRecognitionDraftTimelineSnapshot {
+        WhisperRecognitionDraftTimelineSnapshot(
+            rows: rows,
+            dirtyRanges: dirtyRanges,
+            generatedThrough: generatedThrough
+        )
+    }
+}
+
+nonisolated struct WhisperRecognitionTimingReport: Equatable, Sendable {
+    let backendID: WhisperRecognitionBackendID
+    let modelID: WhisperRecognitionModelID
+    let audioDuration: TimeInterval
+    let realTimeFactor: Double
+    let fixedStageCost: TimeInterval
+    let createdAt: Date
+}
+
+nonisolated struct WhisperRecognitionEstimate: Equatable, Sendable {
+    let latestEstimate: TimeInterval
+    let historyEstimate: TimeInterval
+    let estimatedTotalSec: TimeInterval
+}
+
+struct WhisperRecognitionEstimateStore {
+    private(set) var reports: [WhisperRecognitionTimingReport] = []
+    let maximumReportCount: Int
+
+    init(maximumReportCount: Int = 100) {
+        self.maximumReportCount = max(1, maximumReportCount)
+    }
+
+    mutating func record(_ report: WhisperRecognitionTimingReport) {
+        reports.append(report)
+        if reports.count > maximumReportCount {
+            reports.removeFirst(reports.count - maximumReportCount)
+        }
+    }
+
+    func estimate(
+        backendID: WhisperRecognitionBackendID,
+        modelID: WhisperRecognitionModelID,
+        audioDuration: TimeInterval
+    ) -> WhisperRecognitionEstimate? {
+        let matching = reports.filter { $0.backendID == backendID && $0.modelID == modelID }
+        guard let latest = matching.last else { return nil }
+        let latestEstimate = latest.realTimeFactor * audioDuration + latest.fixedStageCost
+        let averageRTF = matching.map(\.realTimeFactor).reduce(0, +) / Double(matching.count)
+        let averageFixed = matching.map(\.fixedStageCost).reduce(0, +) / Double(matching.count)
+        let historyEstimate = averageRTF * audioDuration + averageFixed
+        return WhisperRecognitionEstimate(
+            latestEstimate: latestEstimate,
+            historyEstimate: historyEstimate,
+            estimatedTotalSec: 0.5 * latestEstimate + 0.5 * historyEstimate
+        )
+    }
+}
+
+nonisolated struct WhisperRecognitionProgressState: Equatable, Sendable {
+    let stage: RecognitionStage
+    let fraction: Double
+    let isComplete: Bool
+}
+
+struct WhisperRecognitionProgressController {
+    private(set) var state = WhisperRecognitionProgressState(stage: .pending, fraction: 0, isComplete: false)
+
+    mutating func update(
+        stage: RecognitionStage,
+        completedDuration: TimeInterval,
+        totalDuration: TimeInterval,
+        assemblySucceeded: Bool = false
+    ) -> WhisperRecognitionProgressState {
+        let rawFraction: Double
+        if assemblySucceeded {
+            rawFraction = 1
+        } else if totalDuration > 0 {
+            rawFraction = min(0.985, max(0, completedDuration / totalDuration))
+        } else {
+            rawFraction = state.fraction
+        }
+        let nextFraction = max(state.fraction, rawFraction)
+        state = WhisperRecognitionProgressState(
+            stage: assemblySucceeded ? .completed : stage,
+            fraction: nextFraction,
+            isComplete: assemblySucceeded && nextFraction >= 1
+        )
+        return state
+    }
+}
+
+nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable {
+    let targetCompactChars: ClosedRange<Int>
+    let hardMaxCompactChars: Int
+    let hardMaxDurationSec: TimeInterval
+    let minDurationSec: TimeInterval
+    let maxCPS: Double
+    let maxDisplayLines: Int
+    let orphanLineMaxChars: Int
+    let wordGapBreakSec: TimeInterval
+
+    static let koreanInitial = WhisperSubtitlePackagingProfile(
+        targetCompactChars: 16...22,
+        hardMaxCompactChars: 24,
+        hardMaxDurationSec: 5.5,
+        minDurationSec: 0.2,
+        maxCPS: 12,
+        maxDisplayLines: 2,
+        orphanLineMaxChars: 4,
+        wordGapBreakSec: 0.65
+    )
+}
+
+nonisolated enum WhisperSubtitlePackagingPolicy {
+    static func sanitizedDrafts(
+        from packets: [RecognitionDraftSubtitlePacket],
+        profile: WhisperSubtitlePackagingProfile = .koreanInitial
+    ) -> [RecognitionDraftSubtitlePacket] {
+        packets.map { packet in
+            let trimmedText = packet.text
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "\n\n", with: "\n")
+            let resolvedEnd = max(packet.start + profile.minDurationSec, min(packet.end, packet.start + profile.hardMaxDurationSec))
+            return RecognitionDraftSubtitlePacket(
+                id: packet.id,
+                jobID: packet.jobID,
+                windowID: packet.windowID,
+                start: max(0, packet.start),
+                end: resolvedEnd,
+                text: trimmedText,
+                isStable: packet.isStable,
+                sequence: packet.sequence
+            )
+        }
+    }
+}
+
+nonisolated struct WhisperSpeakerID: RawRepresentable, Hashable, Codable, Sendable {
+    let rawValue: String
+
+    init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+}
+
+nonisolated struct WhisperSpeakerRecognitionResult: Equatable, Sendable {
+    let speakerID: WhisperSpeakerID
+    let confidence: Double?
+    let timeRange: RecognitionTimeRange
+}
+
+struct WhisperSpeakerRecognitionService {
+    func localSpeakerID(forOrdinal ordinal: Int) -> WhisperSpeakerID {
+        WhisperSpeakerID(rawValue: "speaker_\(max(1, ordinal))")
+    }
+}
+
+nonisolated struct WhisperDesktopProfilePackManifest: Equatable, Sendable {
+    let schemaVersion: Int
+    let sourceVersion: String
+    let checksum: String
+    let entries: [String]
+}
+
+nonisolated struct WhisperDesktopProfileBridgeValidation: Equatable, Sendable {
+    let isValid: Bool
+    let failures: [String]
+}
+
+nonisolated enum WhisperDesktopProfileBridge {
+    static func validate(manifest: WhisperDesktopProfilePackManifest) -> WhisperDesktopProfileBridgeValidation {
+        var failures: [String] = []
+        if manifest.schemaVersion <= 0 {
+            failures.append("schema_version")
+        }
+        if manifest.sourceVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            failures.append("source_version")
+        }
+        if manifest.checksum.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            failures.append("checksum")
+        }
+        if !manifest.entries.contains("manifest.json") {
+            failures.append("manifest_entry")
+        }
+        return WhisperDesktopProfileBridgeValidation(isValid: failures.isEmpty, failures: failures)
+    }
+}
