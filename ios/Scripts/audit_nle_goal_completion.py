@@ -22,6 +22,7 @@ NON_DEVICE_PROOF_RELEVANT_PREFIXES = (
     "ios/taption.xcodeproj/",
     "ios/Scripts/analyze_device_timeline_log.py",
     "ios/Scripts/audit_av1_current_path.py",
+    "ios/Scripts/audit_nle_device_launch_precondition.py",
     "ios/Scripts/audit_nle_current_snapshot.py",
     "ios/Scripts/audit_software_codec_release_gate.py",
     "ios/Scripts/audit_nle_real_device_visual_proof.py",
@@ -33,6 +34,7 @@ NON_DEVICE_PROOF_RELEVANT_PREFIXES = (
     "ios/Scripts/test_audit_nle_current_snapshot.py",
     "ios/Scripts/test_analyze_device_timeline_log.py",
     "ios/Scripts/test_audit_av1_current_path.py",
+    "ios/Scripts/test_audit_nle_device_launch_precondition.py",
     "ios/Scripts/test_audit_software_codec_release_gate.py",
     "ios/Scripts/test_audit_nle_real_device_visual_proof.py",
     "ios/Scripts/test_write_software_codec_release_approval_packet.py",
@@ -460,6 +462,37 @@ def run_real_device_visual_proof_audit(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def run_device_launch_precondition_audit(repo_root: Path) -> dict[str, Any]:
+    script_path = Path(__file__).with_name("audit_nle_device_launch_precondition.py")
+    if not script_path.exists():
+        return {
+            "exit_code": 127,
+            "payload": {
+                "status": "unproved",
+                "missing": [f"missing {script_path}"],
+            },
+            "stderr": "",
+        }
+    completed = subprocess.run(
+        [sys.executable, str(script_path), "--repo-root", str(repo_root)],
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        payload = {
+            "status": "unproved",
+            "missing": ["device launch precondition audit output is not JSON"],
+        }
+    return {
+        "exit_code": completed.returncode,
+        "payload": payload if isinstance(payload, dict) else {},
+        "stderr": completed.stderr,
+    }
+
+
 def software_codec_release_status(repo_root: Path) -> dict[str, Any]:
     evidence_path = repo_root / "docs/evidence/software_codec_release_gate.json"
     evidence = load_json(evidence_path)
@@ -563,6 +596,7 @@ def agent_output_classification_status(repo_root: Path) -> dict[str, Any]:
         "Beauvoir",
         "Noether",
         "Chandrasekhar",
+        "Cicero",
     ]
     allowed_classifications = {"채택", "수정채택", "보류", "폐기"}
     classified_outputs = evidence.get("classified_outputs")
@@ -719,6 +753,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     real_device_manifest = latest_real_device_manifest(repo_root)
     software_codec = software_codec_release_status(repo_root)
     visual_proof = run_real_device_visual_proof_audit(repo_root).get("payload", {})
+    device_launch_precondition = run_device_launch_precondition_audit(repo_root).get("payload", {})
     active_subtitle_lookup = active_subtitle_lookup_status(repo_root)
     agent_output_classification = agent_output_classification_status(repo_root)
     owner_seams = owner_seam_status(repo_root)
@@ -779,6 +814,21 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "Selected full non-device manifest proof scope does not match current HEAD;"
             f" treat it as pre-commit or stale proof.{detail}{dirty_detail}"
         )
+    device_precondition_proved = device_launch_precondition.get("status") == "proved"
+    device_precondition_missing = []
+    if not device_precondition_proved:
+        device_precondition_missing.append(
+            "Device install/launch precondition is not proved: "
+            f"status={device_launch_precondition.get('status', 'unproved')} "
+            f"launch_status={device_launch_precondition.get('launch_status')}"
+        )
+    visual_status = visual_proof.get("status", "unproved")
+    gated_visual_status = (
+        visual_status
+        if device_precondition_proved
+        else ("partial" if visual_status == "proved" else visual_status)
+    )
+
     real_device_missing = []
     if real_device_manifest.get("exists"):
         real_device_missing.append(
@@ -798,6 +848,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
             )
     else:
         real_device_missing.append("No real-device proof gate manifest is recorded.")
+    real_device_missing.extend(device_precondition_missing)
 
     criteria = [
         criterion(
@@ -817,7 +868,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
                 "docs/NLE_C14_PUBLISH_REBUILD_BUDGET_GUARD_CHECKPOINT_20260626.md",
                 "docs/NLE_C20_FRAME_X_CACHE_REBUILD_DIAGNOSTICS_CHECKPOINT_20260626.md",
             ],
-            [
+            device_precondition_missing + [
                 "Needs current real-device playback log proving publish/cache rebuild budgets.",
             ],
         ),
@@ -825,12 +876,12 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "static-dynamic-layer-split",
             "Timeline static and dynamic layers are separated.",
             "proved"
-            if has_non_device_manifest and visual_proof.get("status") == "proved"
+            if has_non_device_manifest and gated_visual_status == "proved"
             else ("partial" if has_non_device_manifest else "unproved"),
             [str(manifest.get("path")), str(visual_proof.get("path"))],
-            manifest_missing + [
+            manifest_missing + device_precondition_missing + [
                 "Needs real-device visual/runtime proof for blur, jitter, and dynamic overlay behavior.",
-                f"visual proof status: {visual_proof.get('status', 'unproved')}",
+                f"visual proof status: {visual_status}",
                 f"visual proof missing: {visual_proof.get('missing', [])}",
             ],
         ),
@@ -848,7 +899,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "Frame-to-X or equivalent O(1) coordinate lookup is in the playback hot path.",
             "partial" if has_frame_x_cache else "unproved",
             ["TimelineFrameXCoordinateCache in TimelineViewportCanvas.swift"],
-            [
+            device_precondition_missing + [
                 "Needs current real-device log proving no per-tick frame-X rebuild churn.",
             ],
         ),
@@ -857,7 +908,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "Text focus owner is stable through playback boundary crossings.",
             "partial" if has_timeline_ui_drift else "unproved",
             [str(manifest.get("timeline_suite_manifest"))],
-            manifest_missing + [
+            manifest_missing + device_precondition_missing + [
                 "Needs connected-iPad keyboard/focus proof.",
             ],
         ),
@@ -869,7 +920,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
                 "ios/Taption/Core/Codecs/MediaCodecRouteOwner.swift",
                 str(manifest.get("av1_rehearsal_manifest")),
             ],
-            manifest_missing + [
+            manifest_missing + device_precondition_missing + [
                 "Needs connected-device representative AV1 route, thermal/performance, cancellation/retry proof.",
             ],
         ),
@@ -933,23 +984,23 @@ def audit(repo_root: Path) -> dict[str, Any]:
         criterion(
             "real-device-visual-proof",
             "Connected-device screenshots prove segment fill/border, playhead tail, resize dashes, move guide, handles, and edit focus.",
-            visual_proof.get("status", "unproved"),
+            gated_visual_status,
             [
                 str(visual_proof.get("path")),
                 "docs/NLE_GOAL_PROTOCOL.md manual visual proof requirements",
             ],
-            visual_proof.get("missing", []),
+            device_precondition_missing + visual_proof.get("missing", []),
         ),
         criterion(
             "v010015-ui-ux-unchanged",
             "v01.00.15 UI/UX behavior is proven unchanged.",
             "proved"
-            if has_timeline_ui_drift and visual_proof.get("status") == "proved"
+            if has_timeline_ui_drift and gated_visual_status == "proved"
             else ("partial" if has_timeline_ui_drift else "unproved"),
             [str(manifest.get("timeline_suite_manifest")), str(visual_proof.get("path"))],
-            manifest_missing + [
+            manifest_missing + device_precondition_missing + [
                 "Simulator UI drift is not manual connected-device visual proof.",
-                f"visual proof status: {visual_proof.get('status', 'unproved')}",
+                f"visual proof status: {visual_status}",
                 f"visual proof missing: {visual_proof.get('missing', [])}",
             ],
         ),
@@ -980,6 +1031,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "latest_checkpoint": checkpoint,
         "non_device_manifest": manifest,
         "real_device_manifest": real_device_manifest,
+        "device_launch_precondition": device_launch_precondition,
         "real_device_visual_proof": visual_proof,
         "software_codec_release_gate": software_codec,
         "active_subtitle_lookup": active_subtitle_lookup,

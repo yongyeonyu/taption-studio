@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C62 real-device visual proof gate checkpoint on the
+- scope: NLE C63 device launch precondition gate checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,52 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C63 Device Launch Precondition Gate Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C63_DEVICE_LAUNCH_PRECONDITION_GATE_CHECKPOINT_20260626.md`
+- Change:
+  - added `ios/Scripts/audit_nle_device_launch_precondition.py`.
+  - added `ios/Scripts/test_audit_nle_device_launch_precondition.py`.
+  - completion audit now emits top-level `device_launch_precondition`.
+  - default log discovery now prefers exact `device-launch.log` and excludes
+    test/precondition/run transcript logs.
+  - real-device missing evidence now reports device precondition status when
+    launch is not proved.
+  - real-device visual proof, static/dynamic layer proof, and v01.00.15 UI/UX
+    proof cannot close while launch precondition is not proved.
+  - NLE preflight now runs the device launch precondition tests.
+  - classified Cicero's C63 review as `수정채택`.
+- Device result:
+  - connected iPad and iPhone were available.
+  - post-commit iPad Debug build passed:
+    `ios/Reports/Logs/nle-c63-postcommit-ipad-device-build.log`.
+  - iPad install passed:
+    `ios/Reports/Logs/device-install.log`.
+  - iPad launch was blocked because the device was locked:
+    `ios/Reports/Logs/device-launch.log`.
+  - device precondition audit recorded:
+    `status=partial`, `install_succeeded=true`, `launch_status=locked` in
+    `ios/Reports/Logs/nle-c63-postcommit-ipad-device-launch-precondition-final.json`.
+- Validation:
+  - device launch precondition tests passed:
+    `ios/Reports/Logs/nle-c63-device-launch-precondition-tests.log`
+    (`5` tests)
+  - completion audit tests passed:
+    `ios/Reports/Logs/nle-c63-goal-completion-audit-tests.log`
+    (`23` tests)
+  - completion audit remains `partial`; real-device runtime proof is still open
+    because launch is not proved and no current playback/visual/iCloud log
+    evidence exists.
+  - current completion audit records `launch_status=locked` in the missing
+    evidence for `static-dynamic-layer-split`, `real-device-visual-proof`, and
+    `v010015-ui-ux-unchanged`:
+    `ios/Reports/Logs/nle-c63-postcommit-goal-completion-audit-final.json`.
+- Proof boundary:
+  - this is device precondition proof only.
+  - it is not connected-iPad playback, visual, keyboard/focus, 120Hz, CPU,
+    frame-drop, AV1 route, or release proof.
 
 ## 2026-06-26 NLE C62 Real-Device Visual Proof Gate Checkpoint
 

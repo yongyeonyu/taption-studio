@@ -60,6 +60,72 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
         manifest["proof_files"] = proof_files
         manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
+    def write_device_launch_logs(self, root: Path, git_sha: str, launch_text: str) -> None:
+        logs = root / "ios/Reports/Logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        (logs / "nle-c63-ipad-device-build.log.json").write_text(
+            json.dumps(
+                {
+                    "exit_status": 0,
+                    "git_sha": git_sha,
+                    "destination": "platform=iOS,id=fixture-ipad",
+                }
+            ),
+            encoding="utf-8",
+        )
+        (logs / "device-install.log").write_text(
+            "App installed:\n• bundleID: com.taption.app\n",
+            encoding="utf-8",
+        )
+        (logs / "device-launch.log").write_text(launch_text, encoding="utf-8")
+
+    def write_passing_visual_proof(self, root: Path, git_sha: str) -> None:
+        evidence_dir = root / "docs/evidence"
+        logs = root / "ios/Reports/Logs"
+        evidence_dir.mkdir(parents=True, exist_ok=True)
+        logs.mkdir(parents=True, exist_ok=True)
+        screenshot = evidence_dir / "connected-device-visual-proof.png"
+        analysis = evidence_dir / "connected-device-visual-analysis.json"
+        runtime_log = logs / "connected-device-runtime.log"
+        manifest = logs / "connected-device-proof-manifest.json"
+        screenshot.write_bytes(b"fixture screenshot")
+        analysis.write_text('{"status":"pass"}\n', encoding="utf-8")
+        runtime_log.write_text("runtime proof log\n", encoding="utf-8")
+        manifest.write_text('{"status":"pass"}\n', encoding="utf-8")
+        scenario = {
+            "status": "pass",
+            "capture_source": "connected_device",
+            "screenshot_ref": str(screenshot),
+            "screenshot_sha256": hashlib.sha256(screenshot.read_bytes()).hexdigest(),
+            "analysis_ref": str(analysis),
+            "analysis_sha256": hashlib.sha256(analysis.read_bytes()).hexdigest(),
+            "reviewer": "Dex",
+            "notes": "fixture connected-device visual proof",
+        }
+        (evidence_dir / "nle_real_device_visual_proof.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "status": "pass",
+                    "is_real_device_proof": True,
+                    "capture_source": "connected_device",
+                    "device_id": "fixture-ipad",
+                    "git_sha": git_sha,
+                    "real_device_log_ref": str(runtime_log),
+                    "real_device_manifest_ref": str(manifest),
+                    "scenarios": {
+                        "segment_fill_border": scenario,
+                        "playhead_tail": scenario,
+                        "resize_dashed_preview": scenario,
+                        "move_guide": scenario,
+                        "arrow_diamond_handles": scenario,
+                        "keyboard_focus_edit_mode": scenario,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
     def write_fixture_repo(self, root: Path) -> None:
         docs = root / "docs"
         scripts = root / "ios/Scripts"
@@ -217,6 +283,7 @@ struct PlaybackSubtitleSyncTests {
             "Beauvoir",
             "Noether",
             "Chandrasekhar",
+            "Cicero",
         ]
         (evidence_dir / "nle_agent_output_classification.json").write_text(
             json.dumps(
@@ -317,6 +384,7 @@ struct PlaybackSubtitleSyncTests {
         self.assertFalse(payload["agent_output_classification"]["missing"])
         self.assertEqual(payload["owner_seams"]["status"], "proved")
         self.assertFalse(payload["owner_seams"]["missing"])
+        self.assertEqual(payload["device_launch_precondition"]["status"], "unproved")
         self.assertEqual(payload["real_device_visual_proof"]["status"], "unproved")
         self.assertIn(
             "real-device-visual-proof",
@@ -326,6 +394,42 @@ struct PlaybackSubtitleSyncTests {
             "software-codec-release-gate",
             [item["id"] for item in payload["criteria"] if item["status"] == "unproved"],
         )
+
+    def test_visual_proof_does_not_close_when_device_launch_precondition_is_locked(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            base_sha = self.initialize_fixture_git_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["git_sha"] = base_sha
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.add_manifest_proof_hashes(manifest_path)
+            self.write_passing_visual_proof(root, base_sha)
+            self.write_device_launch_logs(
+                root,
+                base_sha,
+                "Unable to launch com.taption.app because the device was not, or could not be, unlocked.\n",
+            )
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["real_device_visual_proof"]["status"], "proved")
+        self.assertEqual(payload["device_launch_precondition"]["status"], "partial")
+        self.assertEqual(payload["device_launch_precondition"]["launch_status"], "locked")
+        criteria_by_id = {item["id"]: item for item in payload["criteria"]}
+        for criterion_id in [
+            "real-device-visual-proof",
+            "static-dynamic-layer-split",
+            "v010015-ui-ux-unchanged",
+        ]:
+            self.assertNotEqual(criteria_by_id[criterion_id]["status"], "proved")
+            self.assertIn(
+                "launch_status=locked",
+                "\n".join(criteria_by_id[criterion_id]["missing"]),
+            )
 
     def test_require_complete_fails_when_any_gate_is_partial_or_unproved(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

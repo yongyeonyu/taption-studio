@@ -544,6 +544,18 @@ proved/partial/unproved status, and the next gate.
      `real-device-visual-proof`, and `v010015-ui-ux-unchanged` open until that
      manifest passes. This is proof-gate hardening only; it does not supply the
      missing connected-iPad screenshots or logs.
+   - C63 checkpoint: connected iPad/iPhone are available and the current iPad
+     Debug build/install path works, but launch is blocked because the iPad is
+     locked. `audit_nle_device_launch_precondition.py` now records build/install
+     success separately from launch/runtime proof, and completion audit reports
+     `device_launch_precondition` as `partial` with `launch_status=locked`.
+     Cicero's C63 review was `수정채택`: default log discovery now prefers the
+     exact `device-launch.log` and excludes test/precondition transcripts, and
+     launch precondition failure now gates real-device visual, static/dynamic,
+     and v01.00.15 UI/UX proof criteria.
+     This is a real-device precondition checkpoint only; playback, visual,
+     keyboard/focus, 120Hz, CPU, AV1 route, and release gates remain open until
+     the iPad is unlocked and current runtime logs/screenshots are collected.
 
 ## Build 73 Evidence Status
 

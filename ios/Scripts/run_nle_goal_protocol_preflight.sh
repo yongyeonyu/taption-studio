@@ -101,6 +101,7 @@ run_logged device-log-analyzer-tests python3 "$ROOT_DIR/Scripts/test_analyze_dev
 run_logged nle-current-snapshot-audit python3 "$ROOT_DIR/Scripts/audit_nle_current_snapshot.py" --repo-root "$REPO_ROOT"
 run_logged nle-goal-completion-audit-tests python3 "$ROOT_DIR/Scripts/test_audit_nle_goal_completion.py"
 run_logged nle-goal-completion-audit python3 "$ROOT_DIR/Scripts/audit_nle_goal_completion.py" --repo-root "$REPO_ROOT"
+run_logged nle-device-launch-precondition-tests python3 "$ROOT_DIR/Scripts/test_audit_nle_device_launch_precondition.py"
 run_logged nle-real-device-visual-proof-tests python3 "$ROOT_DIR/Scripts/test_audit_nle_real_device_visual_proof.py"
 run_logged nle-real-device-proof-gate-tests python3 "$ROOT_DIR/Scripts/test_run_nle_real_device_proof_gate.py"
 run_logged av1-current-path-tests python3 "$ROOT_DIR/Scripts/test_audit_av1_current_path.py"

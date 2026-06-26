@@ -433,6 +433,14 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     `audit_nle_real_device_visual_proof.py`; refs must be local non-simulator
     files with matching SHA-256 metadata, and proof-relevant dirty files
     invalidate the visual claim.
+  - C63 applied rule: physical build/install readiness is not runtime proof.
+    An available paired device plus successful install can only clear the
+    device-precondition lane. If `devicectl` launch is rejected because the
+    iPad is locked, report `launch_status=locked` and keep every playback,
+    visual, keyboard/focus, CPU, 120Hz, AV1, and release claim open. The
+    auditor must prefer exact `device-launch.log` output over test transcripts,
+    and completion criteria for visual/UX parity must remain gated by a proved
+    launch precondition.
 
 ## Deferred Or Rejected
 

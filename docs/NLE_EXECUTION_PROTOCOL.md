@@ -392,6 +392,12 @@ If owner instructions change, the latest owner instruction wins.
   keyboard/focus. Refs must be local, non-simulator files with matching hashes,
   and proof-relevant dirty files invalidate the gate. The completion audit keeps
   visual/UI parity criteria open until this manifest passes.
+- C63 checkpoint: real-device build/install/launch readiness is now audited as
+  a separate precondition. `audit_nle_device_launch_precondition.py` records the
+  current build sidecar, install log, launch log, and launch status. A locked
+  iPad is `partial` precondition evidence, not runtime playback or visual proof.
+  Default log discovery must prefer exact `device-launch.log` output and ignore
+  test/precondition/run transcripts.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -553,6 +559,12 @@ If owner instructions change, the latest owner instruction wins.
   `docs/evidence/nle_real_device_visual_proof.json`, the matching current-head
   `audit_nle_real_device_visual_proof.py` output, and every required scenario's
   screenshot/analysis/reviewer/hash evidence.
+- C63 checkpoint: device-precondition claims must cite
+  `audit_nle_device_launch_precondition.py` output and the current build/install
+  / launch logs. `launch_status=locked` means the owner must unlock the iPad
+  before runtime proof collection can continue. While launch is not proved,
+  real-device visual proof, static/dynamic layer proof, and v01.00.15 UI/UX
+  parity proof must remain open.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -929,6 +941,11 @@ Add future codecs in this order:
 - C62 hardens the real-device visual proof gate. It does not provide the
   connected iPad screenshots required to close blur-free, handle, movement
   guide, or edit-mode focus criteria.
+- C63 records physical iPad build/install readiness but launch is blocked by
+  device lock state. It does not provide playback, visual, keyboard/focus, CPU,
+  120Hz, AV1, or release proof. Cicero's C63 review was classified as
+  `수정채택` and the completion audit now gates visual/UI parity claims on a
+  proved launch precondition.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.
