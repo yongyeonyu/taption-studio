@@ -247,6 +247,9 @@ proved/partial/unproved status, and the next gate.
    - Playback boundary crossing must not remount the live editor text view.
    - Visual active subtitle can follow playback; actual editing target moves
      only on explicit user intent or playback stop.
+   - C6a checkpoint: playback selection changes now update visual selection
+     without retargeting the live text input owner; the editing target is
+     retargeted once after playback stops.
 8. **Export And Diagnostics Split**
    - Keep preview geometry and export geometry contractually aligned through
      shared layout policies.

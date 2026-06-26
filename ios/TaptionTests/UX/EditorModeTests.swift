@@ -50,4 +50,25 @@ struct EditorModeTests {
         #expect(mode.editingTimelineSubtitleID == nextID)
         #expect(mode.activeEditingSession?.focusState == .transferring)
     }
+
+    @Test func playbackVisualSelectionDoesNotRetargetLiveTextInputOwner() {
+        let editingID = UUID()
+        let playbackSelectedID = UUID()
+
+        let mode = EditorMode.editingTimeline(
+            segmentID: editingID,
+            focusState: .focused,
+            isKeyboardNavigationActive: false
+        )
+        .updatingPlaybackVisualSelection(
+            playbackSelectedID,
+            isKeyboardNavigationActive: true
+        )
+
+        #expect(mode.selectedSubtitleID == playbackSelectedID)
+        #expect(mode.editingTimelineSubtitleID == editingID)
+        #expect(!mode.isTimelineSubtitleTextFocused)
+        #expect(mode.activeEditingSession?.focusState == .keyboardRetained)
+        #expect(mode.activeEditingSession?.isKeyboardNavigationActive == true)
+    }
 }

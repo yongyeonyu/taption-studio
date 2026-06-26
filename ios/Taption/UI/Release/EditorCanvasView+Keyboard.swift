@@ -177,41 +177,35 @@ extension EditorCanvasView {
             return false
         }
         let previousEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
-        let syncedEditingTarget = editableTimelineTextTargetID(id) != nil
-        let editingTargetAfter = syncedEditingTarget ? id : previousEditingID
-        if syncedEditingTarget {
-            if previousEditingID != id {
-                textInputNavigationController.prepareSubtitleEditorTransfer(
-                    to: id,
-                    preserveKeyboard: true
-                )
-            } else {
-                textInputNavigationController.keepKeyboardRetentionActive()
-            }
+        let hasEditablePlaybackSelection = editableTimelineTextTargetID(id) != nil
+        if hasEditablePlaybackSelection {
+            textInputNavigationController.keepKeyboardRetentionActive()
             suppressTimelineInlineTextFocusDuringUserNavigation = true
             editorMode = editorMode
-                .updatingSelectedSubtitleID(id)
-                .updatingEditingTarget(id, focusState: .keyboardRetained)
-                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
-            preservedPendingTimelineFocusSegmentID = id
+                .updatingPlaybackVisualSelection(
+                    id,
+                    isKeyboardNavigationActive: textInputNavigationController.isKeyboardNavigationInteractionActive
+                )
+            preservedPendingTimelineFocusSegmentID = previousEditingID
             preservedPendingTimelineFocusUptime = ProcessInfo.processInfo.systemUptime
         } else {
             editorMode = editorMode.updatingSelectedSubtitleID(id)
         }
         logEditorInteractionTrace(
             action: "selected_subtitle_change",
-            phase: syncedEditingTarget
-                ? "focus_transfer_suppressed_during_playback_target_synced"
+            phase: hasEditablePlaybackSelection
+                ? "focus_transfer_suppressed_during_playback_visual_selection_synced"
                 : "focus_transfer_suppressed_during_playback_no_editable_target",
             source: "playback",
             fields: [
                 "new_selected_subtitle_id": .string(id.uuidString),
                 "previous_editing_id": .string(previousEditingID?.uuidString ?? ""),
                 "editing_target_before": .string(previousEditingID?.uuidString ?? ""),
-                "editing_target_after": .string(editingTargetAfter?.uuidString ?? ""),
-                "synced_editing_target": .bool(syncedEditingTarget),
-                "prepared_playback_transfer_preservation": .bool(syncedEditingTarget && previousEditingID != id),
-                "suppressed_inline_focus_during_playback": .bool(syncedEditingTarget),
+                "editing_target_after": .string((editingTimelineSubtitleID ?? editingSubtitleEditorID)?.uuidString ?? ""),
+                "synced_visual_selection": .bool(hasEditablePlaybackSelection),
+                "synced_editing_target": .bool(false),
+                "prepared_playback_transfer_preservation": .bool(false),
+                "suppressed_inline_focus_during_playback": .bool(hasEditablePlaybackSelection),
                 "preserved_editing_session": .bool(true),
                 "active_subtitle_sync_source": .string("playback_active_subtitle_sync")
             ],
@@ -370,7 +364,8 @@ extension EditorCanvasView {
         guard !playing else { return }
         let hadSuppressedInlineFocus = suppressTimelineInlineTextFocusDuringUserNavigation
         suppressTimelineInlineTextFocusDuringUserNavigation = false
-        guard let targetID = editingTimelineSubtitleID,
+        let stopTargetID = editableTimelineTextTargetID(selectedSubtitleID) ?? editingTimelineSubtitleID
+        guard let targetID = stopTargetID,
               !textInputNavigationController.hasPendingExplicitKeyboardHide else {
             if hadSuppressedInlineFocus {
                 logEditorInteractionTrace(
@@ -380,6 +375,7 @@ extension EditorCanvasView {
                     fields: [
                         "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus),
                         "target_segment_id": .string(editingTimelineSubtitleID?.uuidString ?? ""),
+                        "selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
                         "has_pending_explicit_keyboard_hide": .bool(
                             textInputNavigationController.hasPendingExplicitKeyboardHide
                         )
@@ -389,14 +385,24 @@ extension EditorCanvasView {
             }
             return
         }
+        let previousEditingID = editingTimelineSubtitleID
+        if previousEditingID != targetID {
+            editorMode = editorMode
+                .updatingEditingTarget(targetID, focusState: .pendingAcquisition)
+                .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+        }
         textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
         scheduleDeferredSubtitleEditTextFocus(to: targetID)
         logEditorInteractionTrace(
             action: "playback_text_focus",
-            phase: "restored_after_playback",
+            phase: previousEditingID == targetID
+                ? "restored_after_playback"
+                : "retargeted_and_restored_after_playback",
             source: "playback",
             fields: [
                 "target_segment_id": .string(targetID.uuidString),
+                "previous_editing_id": .string(previousEditingID?.uuidString ?? ""),
+                "selected_subtitle_id": .string(selectedSubtitleID?.uuidString ?? ""),
                 "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus),
                 "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive)
             ],

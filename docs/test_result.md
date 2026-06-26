@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C5e boundary resize ViewModel checkpoint on the v01.00.15 UI/UX
+- scope: NLE C6a playback text-focus owner checkpoint on the v01.00.15 UI/UX
   preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,32 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C6a Playback Text Focus Owner Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C6A_PLAYBACK_TEXT_FOCUS_OWNER_CHECKPOINT_20260626.md`
+- Change:
+  - added `EditorMode.updatingPlaybackVisualSelection`.
+  - playback boundary selection changes now update visual selected/current
+    subtitle state without retargeting the live text input owner.
+  - editing target retarget/focus acquisition happens once after playback stops.
+- Validation:
+  - focused editor mode owner test passed:
+    `ios/Reports/Logs/nle-c6a-editor-mode-tests.log`
+  - focused text input navigation lifecycle test passed:
+    `ios/Reports/Logs/nle-c6a-text-input-navigation-tests.log`
+  - focused playback subtitle sync test passed:
+    `ios/Reports/Logs/nle-c6a-playback-subtitle-sync-tests.log`
+  - `git diff --check` passed.
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c6a-generic-ios-build.log`
+- Limits:
+  - no real iPad keyboard/focus proof yet.
+  - Bacon's recommended UI smoke for stable active text input across playback
+    boundaries is still pending.
+  - one parallel xcodebuild attempt hit a DerivedData build database lock; the
+    affected suite passed when rerun sequentially.
 
 ## 2026-06-26 NLE C5e Boundary ViewModel Checkpoint
 

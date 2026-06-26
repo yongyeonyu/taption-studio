@@ -212,4 +212,19 @@ nonisolated public enum EditorMode: Equatable {
         }
         return .editing(session.updatingKeyboardNavigation(active: active))
     }
+
+    public func updatingPlaybackVisualSelection(
+        _ selectedSubtitleID: UUID,
+        isKeyboardNavigationActive: Bool
+    ) -> Self {
+        guard case .editing(let session) = self else {
+            return self
+        }
+        return .editing(
+            session
+                .updatingSelectedSegmentID(selectedSubtitleID)
+                .updatingFocusState(.keyboardRetained)
+                .updatingKeyboardNavigation(active: isKeyboardNavigationActive)
+        )
+    }
 }
