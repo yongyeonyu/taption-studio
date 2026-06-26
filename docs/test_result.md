@@ -496,6 +496,28 @@
   - current connected-iPad 120Hz, CPU, blur/jitter, keyboard/focus, and codec
     backend proof remain open.
 
+## 2026-06-26 NLE C38 AV1 Rehearsal Manifest
+
+- Source of truth:
+  - `docs/NLE_C38_AV1_REHEARSAL_MANIFEST_CHECKPOINT_20260626.md`
+- Change:
+  - `ios/Scripts/run_av1_hevc_rehearsal.sh` now writes a manifest that binds
+    AV1 rehearsal proof to git SHA, simulator target, strict env, source/output
+    SHA256, size, mtime, ffprobe logs, and xcode log.
+- Validation:
+  - shell syntax passed:
+    `bash -n ios/Scripts/run_av1_hevc_rehearsal.sh`.
+  - AV1 rehearsal passed:
+    `ios/Reports/Logs/nle-c38-av1-manifest-rehearsal-xctest.log`,
+    `ios/Reports/Logs/nle-c38-av1-manifest-rehearsal-source-ffprobe.log`,
+    `ios/Reports/Logs/nle-c38-av1-manifest-rehearsal-output-ffprobe.log`.
+  - manifest generated and JSON-validated:
+    `ios/Reports/Logs/nle-c38-av1-manifest-rehearsal-manifest.json`.
+- Proof boundary:
+  - non-device AV1 rehearsal evidence only.
+  - connected-device AV1 backend, thermal, cancellation/retry, and release
+    readiness proof remain open.
+
 ## 2026-06-26 NLE C34 Route Diagnostic Artifact Proof
 
 - Source of truth:

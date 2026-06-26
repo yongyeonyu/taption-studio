@@ -422,6 +422,9 @@ proved/partial/unproved status, and the next gate.
    - C37 checkpoint: connected-device log analysis now requires expected app
      version/build when requested and expanded codec route execution/capability
      fields when `--require-codec-route` is used.
+   - C38 checkpoint: AV1 rehearsal proof now writes a manifest tying source and
+     output artifacts to git SHA, simulator target, strict env, SHA256, size,
+     mtime, ffprobe logs, and xcode log.
 
 ## Build 73 Evidence Status
 

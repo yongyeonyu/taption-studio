@@ -17,6 +17,7 @@ GENERATE_LOG_PATH="${TAPTION_AV1_REHEARSAL_GENERATE_LOG_PATH:-$LOG_DIR/$RUN_ID-g
 XCODE_LOG_PATH="${TAPTION_AV1_REHEARSAL_XCODE_LOG_PATH:-$LOG_DIR/$RUN_ID-xctest.log}"
 SOURCE_FFPROBE_LOG_PATH="${TAPTION_AV1_REHEARSAL_SOURCE_FFPROBE_LOG_PATH:-$LOG_DIR/$RUN_ID-source-ffprobe.log}"
 OUTPUT_FFPROBE_LOG_PATH="${TAPTION_AV1_REHEARSAL_OUTPUT_FFPROBE_LOG_PATH:-$LOG_DIR/$RUN_ID-output-ffprobe.log}"
+MANIFEST_PATH="${TAPTION_AV1_REHEARSAL_MANIFEST_PATH:-$LOG_DIR/$RUN_ID-manifest.json}"
 
 # shellcheck disable=SC1091
 source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
@@ -103,10 +104,60 @@ probe_output() {
   grep -q '^nb_frames=450$' "$OUTPUT_FFPROBE_LOG_PATH"
 }
 
+file_sha256() {
+  shasum -a 256 "$1" | awk '{print $1}'
+}
+
+file_size() {
+  stat -f '%z' "$1"
+}
+
+file_mtime_epoch() {
+  stat -f '%m' "$1"
+}
+
+write_manifest() {
+  local git_sha
+  git_sha="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+
+  python3 - "$MANIFEST_PATH" <<PY
+import json
+import pathlib
+import sys
+
+manifest = {
+    "run_id": "$RUN_ID",
+    "git_sha": "$git_sha",
+    "destination": "$DESTINATION",
+    "simulator_id": "$SIMULATOR_ID",
+    "strict_env": True,
+    "source": {
+        "path": "$SOURCE_PATH",
+        "sha256": "$(file_sha256 "$SOURCE_PATH")",
+        "size_bytes": int("$(file_size "$SOURCE_PATH")"),
+        "mtime_epoch": int("$(file_mtime_epoch "$SOURCE_PATH")"),
+        "ffprobe_log": "$SOURCE_FFPROBE_LOG_PATH",
+    },
+    "output": {
+        "path": "$OUTPUT_PATH",
+        "sha256": "$(file_sha256 "$OUTPUT_PATH")",
+        "size_bytes": int("$(file_size "$OUTPUT_PATH")"),
+        "mtime_epoch": int("$(file_mtime_epoch "$OUTPUT_PATH")"),
+        "ffprobe_log": "$OUTPUT_FFPROBE_LOG_PATH",
+    },
+    "xcode_log": "$XCODE_LOG_PATH",
+}
+path = pathlib.Path(sys.argv[1])
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\\n", encoding="utf-8")
+PY
+}
+
 generate_fixture_if_needed
 probe_source
 run_artifact_test
 probe_output
+write_manifest
 
 echo "AV1 rehearsal passed"
 echo "source: $SOURCE_PATH"
@@ -114,3 +165,4 @@ echo "output: $OUTPUT_PATH"
 echo "xcode log: $XCODE_LOG_PATH"
 echo "source ffprobe: $SOURCE_FFPROBE_LOG_PATH"
 echo "output ffprobe: $OUTPUT_FFPROBE_LOG_PATH"
+echo "manifest: $MANIFEST_PATH"

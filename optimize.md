@@ -334,6 +334,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C37 applied rule: real-device performance or codec claims must identify the
     app version/build under test and include route execution/capability fields,
     not only source/output codec names.
+  - C38 applied rule: reusable codec rehearsal fixtures need a manifest that
+    binds the proof to git SHA, simulator target, strict env, source/output
+    hashes, sizes, mtimes, ffprobe logs, and xcode log.
 
 ## Deferred Or Rejected
 

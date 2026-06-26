@@ -294,6 +294,9 @@ If owner instructions change, the latest owner instruction wins.
   and `--expected-build`, and `--require-codec-route` requires route execution
   kind plus hardware/software capability fields. This prevents stale app logs
   and partial route records from satisfying future iPad proof.
+- C38 checkpoint: `run_av1_hevc_rehearsal.sh` writes a manifest binding AV1
+  rehearsal proof to git SHA, simulator target, strict env, source/output
+  SHA256, sizes, mtimes, ffprobe logs, and xcode log.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -369,6 +372,8 @@ If owner instructions change, the latest owner instruction wins.
   behavior proof remains blocked until a current connected-iPad log exists.
 - C37 checkpoint: future connected-device proof should pass expected
   app-version/build gates and expanded codec route execution/capability gates.
+- C38 checkpoint: future AV1 rehearsal proof should cite the run manifest as
+  well as xcode and ffprobe logs.
 
 ### C8. Integrated Simulation And Device Proof
 
