@@ -192,6 +192,8 @@ If owner instructions change, the latest owner instruction wins.
   path.
 - Timeline ruler tick/label render data should be owned by an explicit
   viewport/content/display-scale signature cache.
+- Waveform columns should be resolved by a render-signature cache and passed
+  into Canvas as render data; Canvas should paint, not derive stable columns.
 - Pixel-aligned hard 2D primitives own segment borders and playhead tail.
 - Simulation proof:
   - render surface geometry tests

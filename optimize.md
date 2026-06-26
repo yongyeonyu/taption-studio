@@ -151,6 +151,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C4m applied rule: ruler tick/label render data should be keyed by a
     viewport/content/display-scale signature instead of recomputed inline in the
     SwiftUI body.
+  - C4n applied rule: waveform columns should be keyed by waveform/cache/window
+    render signature and passed into Canvas as resolved render data.
 - Timeline drawing should use one retained drawing surface.
   - The hot path should treat subtitle blocks as primitive rect data, not as
     many independent SwiftUI views.

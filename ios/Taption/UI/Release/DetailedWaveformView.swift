@@ -11,14 +11,15 @@ struct DetailedWaveformView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @StateObject private var speechOverlayMergeCache = WaveformSpeechOverlayMergeCache()
+    @StateObject private var columnRenderCache = WaveformColumnRenderCache()
 
     var body: some View {
         let mergedSpeechRanges = speechOverlayMergeCache.mergedRanges(
             speechRanges: speechRanges,
             fps: cache.descriptor.fps
         )
-        Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas) { context, size in
-            let rect = CGRect(origin: .zero, size: size)
+        GeometryReader { proxy in
+            let rect = CGRect(origin: .zero, size: proxy.size)
             let drawingRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
                 CGRect(
                     x: rect.minX,
@@ -28,36 +29,46 @@ struct DetailedWaveformView: View {
                 ),
                 displayScale: displayScale
             )
-            drawBaseline(in: drawingRect, context: context)
-            guard let layout = WaveformVisibleRegionLayout.resolve(
+            let layout = WaveformVisibleRegionLayout.resolve(
                 visibleRange: visibleRange,
                 waveformDuration: waveformDuration
-            ) else {
-                return
+            )
+            let waveformRect = layout.map { layout in
+                TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
+                    CGRect(
+                        x: drawingRect.minX + drawingRect.width * layout.leadingFraction,
+                        y: drawingRect.minY,
+                        width: max(1, drawingRect.width * layout.widthFraction),
+                        height: drawingRect.height
+                    ),
+                    displayScale: displayScale
+                )
             }
-            let waveformRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
-                CGRect(
-                    x: drawingRect.minX + drawingRect.width * layout.leadingFraction,
-                    y: drawingRect.minY,
-                    width: max(1, drawingRect.width * layout.widthFraction),
-                    height: drawingRect.height
-                ),
-                displayScale: displayScale
-            )
-            drawSpeechOverlayBands(
-                mergedSpeechRanges,
-                visibleStart: layout.sampleStart,
-                visibleEnd: layout.sampleEnd,
-                in: waveformRect,
-                context: context
-            )
-            let columns = cache.columns(
-                width: max(1, Int((waveformRect.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up))),
-                visibleStart: layout.sampleStart,
-                visibleEnd: layout.sampleEnd,
-                maxHeight: 14
-            )
-            drawWaveformColumns(columns, in: waveformRect, context: context)
+            let columns = layout.flatMap { layout -> [WaveformCacheColumn]? in
+                guard let waveformRect else { return nil }
+                return columnRenderCache.columns(
+                    cache: cache,
+                    width: max(1, Int((waveformRect.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up))),
+                    visibleStart: layout.sampleStart,
+                    visibleEnd: layout.sampleEnd,
+                    maxHeight: 14
+                )
+            } ?? []
+            Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas) { context, _ in
+                drawBaseline(in: drawingRect, context: context)
+                guard let layout,
+                      let waveformRect else {
+                    return
+                }
+                drawSpeechOverlayBands(
+                    mergedSpeechRanges,
+                    visibleStart: layout.sampleStart,
+                    visibleEnd: layout.sampleEnd,
+                    in: waveformRect,
+                    context: context
+                )
+                drawWaveformColumns(columns, in: waveformRect, context: context)
+            }
         }
         .overlay {
             Rectangle()

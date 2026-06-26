@@ -254,6 +254,8 @@ proved/partial/unproved status, and the next gate.
    - C4m checkpoint: timeline ruler tick/label render data is owned by an
      explicit render-signature cache instead of being recomputed inline in the
      SwiftUI body.
+   - C4n checkpoint: waveform column derivation is owned by an explicit
+     render-signature cache and Canvas receives already-resolved columns.
 6. **Interaction Transaction Split**
    - Boundary resize, overwrite, diamond drag, and whole-segment move update a
      preview model during touch.
