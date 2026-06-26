@@ -207,7 +207,6 @@ struct TimelineInteractionCallbacks {
     let onRequestSubtitleMergeProposal: (SubtitleSegmentMergeProposal) -> Void
     let onCancelSubtitleSelectionMove: () -> Void
     let onBeginSubtitleSelectionMove: (SubtitleSegmentSelectionActionState) -> Void
-    let onUpdateSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
     let onFinishSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
     let onBeginSubtitleSegmentMove: (UUID) -> Void
     let onFinishSubtitleSegmentMove: (UUID, Int) -> Void

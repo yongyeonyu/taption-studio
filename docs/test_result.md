@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C5a selection move transaction checkpoint on the v01.00.15 UI/UX
+- scope: NLE C5b selection move route checkpoint on the v01.00.15 UI/UX
   preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,28 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C5b Selection Move Route Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C5B_SELECTION_MOVE_ROUTE_CHECKPOINT_20260626.md`
+- Change:
+  - removed the selection-move live update callback from timeline UI callbacks,
+    editor action routing, and gesture-manager callback wiring.
+  - `ContentViewModel.updateSubtitleSelectionMove` remains only as a legacy
+    direct helper and is no longer exposed by the live timeline UI route.
+- Validation:
+  - `git diff --check` passed.
+  - focused gesture-manager tests passed:
+    `ios/Reports/Logs/nle-c5b-selection-route-gesture-manager.log`
+  - focused editor-actions routing tests passed:
+    `ios/Reports/Logs/nle-c5b-selection-route-editor-actions.log`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c5b-generic-ios-build.log`
+- Limits:
+  - first parallel test attempt hit the Xcode DerivedData build database lock;
+    the same tests passed sequentially.
+  - no real iPad proof yet.
 
 ## 2026-06-26 NLE C5a Selection Move Transaction Checkpoint
 

@@ -716,13 +716,9 @@ struct SubtitleFrameTrackGestureManagerTests {
     }
 
     @Test func selectionMoveUpdatesPreviewRangesWithoutDocumentUpdateCallbackUntilRelease() {
-        var updateCallbackCount = 0
         var finishedTargetStartFrame: Int?
         let manager = SubtitleFrameTrackGestureManager()
         manager.callbacks = Self.callbacks(
-            onUpdateSubtitleSelectionMove: { _, _ in
-                updateCallbackCount += 1
-            },
             onFinishSubtitleSelectionMove: { _, targetStartFrame in
                 finishedTargetStartFrame = targetStartFrame
             }
@@ -759,7 +755,6 @@ struct SubtitleFrameTrackGestureManagerTests {
             enableMagnetSnapping: false
         )
 
-        #expect(updateCallbackCount == 0)
         #expect(previewStartFrame == 30)
         #expect(manager.boundaryDragPreviewFrameRanges?[current.id]?.startFrame == 120)
         #expect(manager.boundaryDragPreviewFrameRanges?[next.id]?.startFrame == 180)
@@ -1468,7 +1463,6 @@ struct SubtitleFrameTrackGestureManagerTests {
         onFinishSubtitleBoundaryDrag: @escaping (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void = { _, _, _, _ in },
         onRequestSubtitleMergeProposal: @escaping (SubtitleSegmentMergeProposal) -> Void = { _ in },
         onFinishSubtitleSegmentMove: @escaping (UUID, Int) -> Void = { _, _ in },
-        onUpdateSubtitleSelectionMove: @escaping (SubtitleSegmentSelectionActionState, Int) -> Void = { _, _ in },
         onFinishSubtitleSelectionMove: @escaping (SubtitleSegmentSelectionActionState, Int) -> Void = { _, _ in },
         onUserNavigationStarted: @escaping () -> Void = {}
     ) -> SubtitleFrameTrackGestureCallbacks {
@@ -1479,7 +1473,6 @@ struct SubtitleFrameTrackGestureManagerTests {
             onCancelSubtitleBoundaryDrag: {},
             onRequestSubtitleMergeProposal: onRequestSubtitleMergeProposal,
             onBeginSubtitleSelectionMove: { _ in },
-            onUpdateSubtitleSelectionMove: onUpdateSubtitleSelectionMove,
             onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
             onBeginSubtitleSegmentMove: { _ in },
             onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,

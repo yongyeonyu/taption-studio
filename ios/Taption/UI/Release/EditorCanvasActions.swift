@@ -42,7 +42,6 @@ protocol TimelineSubtitleEditActionRouting: AnyObject {
     func overwriteSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState)
     func requestSubtitleSelectionActionFromDrag(_ selection: SubtitleSegmentSelectionActionState)
     func beginSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState)
-    func updateSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int)
     func finishSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int)
     func deleteSubtitleSelection(_ selection: SubtitleSegmentSelectionActionState)
     func beginSubtitleSegmentMove(segmentID: UUID)
@@ -84,7 +83,6 @@ struct EditorCanvasActions {
     let onOverwriteSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void
     let onRequestSubtitleSelectionActionFromDrag: (SubtitleSegmentSelectionActionState) -> Void
     let onBeginSubtitleSelectionMove: (SubtitleSegmentSelectionActionState) -> Void
-    let onUpdateSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
     let onFinishSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
     let onDeleteSubtitleSelection: (SubtitleSegmentSelectionActionState) -> Void
     let onBeginSubtitleSegmentMove: (UUID) -> Void
@@ -183,9 +181,6 @@ struct EditorCanvasActions {
             },
             onBeginSubtitleSelectionMove: { selection in
                 router.beginSubtitleSelectionMove(selection)
-            },
-            onUpdateSubtitleSelectionMove: { selection, targetStartFrame in
-                router.updateSubtitleSelectionMove(selection, targetStartFrame: targetStartFrame)
             },
             onFinishSubtitleSelectionMove: { selection, targetStartFrame in
                 router.finishSubtitleSelectionMove(selection, targetStartFrame: targetStartFrame)

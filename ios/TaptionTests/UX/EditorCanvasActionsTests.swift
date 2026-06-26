@@ -32,7 +32,6 @@ private final class EditorCanvasActionRouterProbe: EditorCanvasActionRouting {
     var overwrittenSelection: SubtitleSegmentSelectionActionState?
     var requestedSelectionFromDrag: SubtitleSegmentSelectionActionState?
     var beganSelectionMove: SubtitleSegmentSelectionActionState?
-    var updatedSelectionMove: (SubtitleSegmentSelectionActionState, Int)?
     var finishedSelectionMove: (SubtitleSegmentSelectionActionState, Int)?
     var deletedSelection: SubtitleSegmentSelectionActionState?
     var beganSegmentMoveID: UUID?
@@ -141,10 +140,6 @@ private final class EditorCanvasActionRouterProbe: EditorCanvasActionRouting {
 
     func beginSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState) {
         beganSelectionMove = selection
-    }
-
-    func updateSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int) {
-        updatedSelectionMove = (selection, targetStartFrame)
     }
 
     func finishSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState, targetStartFrame: Int) {
@@ -281,7 +276,6 @@ struct EditorCanvasActionsTests {
         actions.onOverwriteSubtitleSelection(selection)
         actions.onRequestSubtitleSelectionActionFromDrag(selection)
         actions.onBeginSubtitleSelectionMove(selection)
-        actions.onUpdateSubtitleSelectionMove(selection, 77)
         actions.onFinishSubtitleSelectionMove(selection, 88)
         actions.onDeleteSubtitleSelection(selection)
         actions.onBeginSubtitleSegmentMove(segmentID)
@@ -291,8 +285,6 @@ struct EditorCanvasActionsTests {
         #expect(router.overwrittenSelection?.anchorSegmentID == selection.anchorSegmentID)
         #expect(router.requestedSelectionFromDrag?.anchorSegmentID == selection.anchorSegmentID)
         #expect(router.beganSelectionMove?.anchorSegmentID == selection.anchorSegmentID)
-        #expect(router.updatedSelectionMove?.0.anchorSegmentID == selection.anchorSegmentID)
-        #expect(router.updatedSelectionMove?.1 == 77)
         #expect(router.finishedSelectionMove?.0.anchorSegmentID == selection.anchorSegmentID)
         #expect(router.finishedSelectionMove?.1 == 88)
         #expect(router.deletedSelection?.anchorSegmentID == selection.anchorSegmentID)

@@ -393,10 +393,6 @@ struct EditorCanvasView: View {
         editorCanvasActions.onBeginSubtitleSelectionMove
     }
 
-    var onUpdateSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void {
-        editorCanvasActions.onUpdateSubtitleSelectionMove
-    }
-
     var onFinishSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void {
         editorCanvasActions.onFinishSubtitleSelectionMove
     }

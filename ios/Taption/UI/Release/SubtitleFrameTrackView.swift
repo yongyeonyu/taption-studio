@@ -853,7 +853,6 @@ struct SubtitleFrameTrackView: View {
                     onCancelSubtitleBoundaryDrag: callbacks.onCancelSubtitleBoundaryDrag,
                     onRequestSubtitleMergeProposal: callbacks.onRequestSubtitleMergeProposal,
                     onBeginSubtitleSelectionMove: callbacks.onBeginSubtitleSelectionMove,
-                    onUpdateSubtitleSelectionMove: callbacks.onUpdateSubtitleSelectionMove,
                     onFinishSubtitleSelectionMove: callbacks.onFinishSubtitleSelectionMove,
                     onBeginSubtitleSegmentMove: callbacks.onBeginSubtitleSegmentMove,
                     onFinishSubtitleSegmentMove: callbacks.onFinishSubtitleSegmentMove,

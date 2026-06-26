@@ -128,7 +128,6 @@ extension EditorCanvasView {
             onRequestSubtitleMergeProposal: requestSubtitleMergeProposal,
             onCancelSubtitleSelectionMove: cancelSubtitleSelectionMove,
             onBeginSubtitleSelectionMove: onBeginSubtitleSelectionMove,
-            onUpdateSubtitleSelectionMove: onUpdateSubtitleSelectionMove,
             onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
             onBeginSubtitleSegmentMove: onBeginSubtitleSegmentMove,
             onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
