@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "release_ready_intent": false,
+  "codec_runtime": "SwiftVLC/libVLC AV1 compatibility conversion to HEVC",
+  "license_notice": {
+    "status": "open",
+    "evidence_refs": [],
+    "notes": "App-visible Help notice exists, but final license/release approval is not recorded."
+  },
+  "binary_size_review": {
+    "status": "open",
+    "evidence_refs": [],
+    "notes": "Requires archive/export size review for the release candidate."
+  },
+  "app_store_review": {
+    "status": "open",
+    "evidence_refs": [],
+    "notes": "Requires explicit App Store review-risk approval for bundled software codec runtime dependencies."
+  },
+  "real_device_proof": {
+    "status": "open",
+    "evidence_refs": [],
+    "notes": "Requires connected-device AV1 route, thermal/performance, cancellation/retry, and artifact evidence."
+  }
+}

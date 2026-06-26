@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C41 current verification snapshot audit checkpoint on the
+- scope: NLE C42 software-codec release evidence schema checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -559,6 +559,35 @@
 - Proof boundary:
   - selected non-device owner-suite scope proof only.
   - not a full app regression pass.
+
+## 2026-06-26 NLE C42 Software Codec Release Evidence Schema
+
+- Source of truth:
+  - `docs/NLE_C42_SOFTWARE_CODEC_RELEASE_EVIDENCE_SCHEMA_CHECKPOINT_20260626.md`
+- Change:
+  - Added `docs/evidence/software_codec_release_gate.json`.
+  - Updated `ios/Scripts/audit_software_codec_release_gate.py` so release
+    approval comes from structured evidence, not prose marker strings.
+  - Updated `ios/Scripts/test_audit_software_codec_release_gate.py` with stale
+    marker, invalid JSON, missing-ref, and structured-pass fixtures.
+- Validation:
+  - Python compile passed:
+    `ios/Reports/Logs/nle-c42-software-codec-schema-pycompile.log`.
+  - software-codec release-gate tests passed:
+    `ios/Reports/Logs/nle-c42-software-codec-schema-tests.log`.
+  - live audit passed with `status=open`:
+    `ios/Reports/Logs/nle-c42-software-codec-schema-live-audit.json`.
+  - `--require-release-ready` exited `5`, expected:
+    `ios/Reports/Logs/nle-c42-software-codec-schema-require-release-ready.json`.
+  - current snapshot audit passed:
+    `ios/Reports/Logs/nle-c42-current-snapshot-audit.json`.
+  - goal preflight passed:
+    `ios/Reports/Logs/nle-c42-software-codec-evidence-schema-preflight-generic-ios-build.log`.
+- Proof boundary:
+  - release-gate integrity proof only.
+  - does not approve SwiftVLC/libVLC for release.
+  - does not prove legal/App Store approval, archive size, or connected-device
+    AV1 route behavior.
 
 ## 2026-06-26 NLE C41 Current Snapshot Audit
 

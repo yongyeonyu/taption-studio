@@ -434,6 +434,9 @@ proved/partial/unproved status, and the next gate.
    - C41 checkpoint: `docs/test_result.md` Current Verification Snapshot is now
      guarded by `ios/Scripts/audit_nle_current_snapshot.py` so stale top-level
      proof state cannot hide newer checkpoint work.
+   - C42 checkpoint: software-codec release readiness is now guarded by the
+     structured `docs/evidence/software_codec_release_gate.json` schema instead
+     of brittle approval strings in documentation prose.
 
 ## Build 73 Evidence Status
 

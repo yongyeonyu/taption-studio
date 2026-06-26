@@ -343,6 +343,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     must be labeled as focused proof, not full regression proof.
   - C41 applied rule: the current verification snapshot must track the latest
     NLE checkpoint; stale headline state is a false-proof risk.
+  - C42 applied rule: software-codec release readiness must come from
+    structured evidence with resolvable refs, not approval-like strings in
+    docs.
 
 ## Deferred Or Rejected
 

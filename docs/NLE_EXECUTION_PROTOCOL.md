@@ -306,6 +306,9 @@ If owner instructions change, the latest owner instruction wins.
 - C41 checkpoint: `audit_nle_current_snapshot.py` fails when
   `docs/test_result.md` Current Verification Snapshot does not mention the
   latest `docs/NLE_C*.md` checkpoint.
+- C42 checkpoint: software-codec release approval is now sourced from
+  `docs/evidence/software_codec_release_gate.json`, not prose/string markers in
+  docs. The current expected state is still `open`.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -390,6 +393,9 @@ If owner instructions change, the latest owner instruction wins.
 - C41 checkpoint: future docs/test_result updates should keep the Current
   Verification Snapshot aligned with the latest checkpoint or run the snapshot
   audit before closeout.
+- C42 checkpoint: future software-codec release approvals must update the
+  structured evidence file with `release_ready_intent=true` and resolvable
+  evidence refs. Mentioning approval-like marker strings in prose is not proof.
 
 ### C8. Integrated Simulation And Device Proof
 
