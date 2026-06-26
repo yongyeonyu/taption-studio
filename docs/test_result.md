@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C15 frame-X coordinate cache seam checkpoint on the
+- scope: NLE C16 frame-X fractional parity checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,23 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C16 Frame-X Fractional Parity Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C16_FRAME_X_FRACTIONAL_PARITY_CHECKPOINT_20260626.md`
+- Change:
+  - refined `TimelineFrameXCoordinateCache` to keep content-space coordinates
+    raw and apply pixel alignment only in screen-space lookup.
+  - added fractional render-frame coordinate lookup.
+  - added focused tests for content-space non-quantization and
+    `TimelineViewportLayout` fractional playback parity.
+- Validation:
+  - focused viewport layout tests passed:
+    `ios/Reports/Logs/nle-c16-frame-x-fractional-parity-tests.log`.
+- Proof boundary:
+  - this is still a seam/parity checkpoint.
+  - live playback render-loop hookup and CPU improvement remain separate.
 
 ## 2026-06-26 NLE C15 Frame-X Coordinate Cache Seam Checkpoint
 

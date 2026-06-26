@@ -42,6 +42,39 @@ struct TimelineViewportLayoutTests {
         #expect(abs(cache.screenX(forFrame: 300, contentOffsetX: -1_500) - geometry.viewportX(frame: 300)) < 0.001)
     }
 
+    @Test func frameXCoordinateCacheDoesNotQuantizeContentCoordinatesByDisplayScale() {
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: 1_000,
+            totalFrames: 3,
+            displayScale: 2
+        )
+
+        #expect(abs(cache.contentX(forFrame: 1) - 333.333_333) < 0.001)
+    }
+
+    @Test func frameXCoordinateCacheInterpolatesFractionalRenderFrames() {
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: 4_000,
+            totalFrames: 1_200,
+            displayScale: 2
+        )
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            playheadFrame: 600.5,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            followsPlaybackCentered: true,
+            displayScale: 2
+        )
+
+        #expect(abs(cache.contentX(forFrame: 600.5) - layout.playheadContentX) < 0.001)
+        #expect(cache.screenX(
+            forFrame: 600.5,
+            contentOffsetX: layout.contentOffsetX,
+            displayScale: 2
+        ) == layout.playheadScreenX)
+    }
+
     @Test func frameXCoordinateCacheSignatureDetectsZoomOrScaleChanges() {
         let cache = TimelineFrameXCoordinateCache(
             contentWidth: 4_000,

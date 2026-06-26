@@ -273,6 +273,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C15 applied rule: the frame-to-X cache now exists as a tested seam. Runtime
     hookup must be done separately with geometry parity tests before claiming a
     playback CPU win.
+  - C16 applied rule: frame-to-X cache content coordinates stay raw; only
+    screen-space lookup pixel-aligns. Fractional render-frame interpolation is
+    required for 120Hz visual smoothness.
 
 ## Deferred Or Rejected
 

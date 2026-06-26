@@ -275,6 +275,9 @@ If owner instructions change, the latest owner instruction wins.
 - C15 checkpoint: `TimelineFrameXCoordinateCache` creates the first explicit
   frame-to-X coordinate cache seam with tests against existing viewport geometry;
   live playback wiring remains a separate checkpoint.
+- C16 checkpoint: frame-to-X cache lookup now supports fractional render frames
+  and keeps content-space coordinates unquantized; pixel alignment stays in
+  screen-space lookup.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -575,6 +578,8 @@ Add future codecs in this order:
   churn cannot slip through the next real-device NLE log review.
 - C15 adds the precomputed frame-to-X owner seam required by the NLE hot path,
   without changing live UI behavior yet.
+- C16 proves the frame-to-X seam preserves smooth fractional playback geometry
+  before any live render-loop hookup.
 
 ## Simulation Protocol
 

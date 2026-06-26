@@ -337,6 +337,9 @@ proved/partial/unproved status, and the next gate.
    - C15 checkpoint: `TimelineFrameXCoordinateCache` adds the explicit
      frame-to-X seam. It is tested against existing geometry but not wired into
      live playback yet.
+   - C16 checkpoint: frame-to-X lookup now supports fractional render frames and
+     keeps pixel alignment in screen space so 120Hz visual interpolation remains
+     compatible with existing layout geometry.
 
 ## Build 73 Evidence Status
 

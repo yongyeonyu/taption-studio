@@ -31,8 +31,7 @@ struct TimelineFrameXCoordinateCache: Equatable, Sendable {
             displayScale: safeDisplayScale
         )
         coordinates = (0...resolvedTotalFrames).map { frame in
-            let rawX = safeContentWidth * CGFloat(frame) / CGFloat(resolvedTotalFrames)
-            return Self.pixelAligned(rawX, displayScale: safeDisplayScale)
+            safeContentWidth * CGFloat(frame) / CGFloat(resolvedTotalFrames)
         }
     }
 
@@ -53,7 +52,26 @@ struct TimelineFrameXCoordinateCache: Equatable, Sendable {
         return coordinates[clampedFrame]
     }
 
+    func contentX(forFrame frame: Double) -> CGFloat {
+        guard frame.isFinite else { return contentX(forFrame: 0) }
+        let clampedFrame = min(max(0, frame), Double(signature.totalFrames))
+        let lowerFrame = Int(clampedFrame.rounded(.down))
+        let upperFrame = Int(clampedFrame.rounded(.up))
+        guard lowerFrame != upperFrame else {
+            return contentX(forFrame: lowerFrame)
+        }
+        let fraction = CGFloat(clampedFrame - Double(lowerFrame))
+        let lowerX = contentX(forFrame: lowerFrame)
+        let upperX = contentX(forFrame: upperFrame)
+        return lowerX + ((upperX - lowerX) * fraction)
+    }
+
     func screenX(forFrame frame: Int, contentOffsetX: CGFloat, displayScale: CGFloat = 0) -> CGFloat {
+        let rawX = contentX(forFrame: frame) + contentOffsetX
+        return Self.pixelAligned(rawX, displayScale: displayScale)
+    }
+
+    func screenX(forFrame frame: Double, contentOffsetX: CGFloat, displayScale: CGFloat = 0) -> CGFloat {
         let rawX = contentX(forFrame: frame) + contentOffsetX
         return Self.pixelAligned(rawX, displayScale: displayScale)
     }
