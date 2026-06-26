@@ -410,6 +410,13 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     metadata. Existence is not enough for broad proof claims. Missing hash
     metadata, size mismatch, or recorded/top-level proof path disagreement also
     invalidates C59+ full non-device evidence.
+  - C60 applied rule: software-codec release approval packets are generated
+    review material, not approval. Regenerated
+    `docs/evidence/software_codec_release_approval_packet.json` must keep
+    `release_ready=false`, `release_approval=not_granted`, and
+    `release_gate_status=open` until the canonical release gate itself is
+    explicitly closed with valid owner/legal, binary-size, App Store review-risk,
+    and current real-device proof.
 
 ## Deferred Or Rejected
 

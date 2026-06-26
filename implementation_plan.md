@@ -510,6 +510,15 @@ proved/partial/unproved status, and the next gate.
      Peirce. `Helmholtz` was classified as `수정채택`; missing hash metadata,
      hash mismatch, size mismatch, and recorded/top-level path disagreement now
      invalidate C59+ full non-device evidence.
+   - C60 checkpoint: software-codec release approval prep now writes the
+     ignored/generated `docs/evidence/software_codec_release_approval_packet.json`.
+     The packet is generated review material only: `release_gate_status=open`,
+     `release_ready=false`, `release_approval=not_granted`, and every
+     decision-needed field is derived from canonical audit gate failure rather
+     than raw status strings. `Beauvoir` was classified as `수정채택`; the
+     software-codec release gate remains open until owner/legal, binary-size,
+     App Store review-risk, and current real-device proof are explicitly
+     closed.
 
 ## Build 73 Evidence Status
 

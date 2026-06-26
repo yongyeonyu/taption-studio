@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C59 non-device proof file hash guard checkpoint on the
+- scope: NLE C60 software-codec release approval packet checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,36 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C60 Software Codec Release Approval Packet Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C60_SOFTWARE_CODEC_RELEASE_APPROVAL_PACKET_CHECKPOINT_20260626.md`
+- Change:
+  - added `ios/Scripts/write_software_codec_release_approval_packet.py`.
+  - added `ios/Scripts/test_write_software_codec_release_approval_packet.py`.
+  - generated local `docs/evidence/software_codec_release_approval_packet.json`
+    as an ignored, current-HEAD review packet.
+  - packet generation records `packet_status=generated`,
+    `release_gate_status=open`, `release_ready=false`, and
+    `release_approval=not_granted`.
+  - decision-needed fields come from canonical audit gate failure, so
+    approved-looking statuses with invalid refs still require review.
+  - classified Beauvoir's C60 review as `수정채택`.
+- Validation:
+  - approval packet tests passed:
+    `ios/Reports/Logs/nle-c60-software-codec-approval-packet-tests.log`
+  - completion audit tests passed:
+    `ios/Reports/Logs/nle-c60-goal-completion-audit-tests.log`
+  - software-codec release audit remains open:
+    `ios/Reports/Logs/nle-c60-software-codec-release-audit.json`
+  - completion audit remains `partial`:
+    `ios/Reports/Logs/nle-c60-goal-audit.json`
+- Proof boundary:
+  - this is approval-prep evidence only.
+  - it is not legal/license approval, binary-size approval, App Store
+    review-risk approval, connected-iPad behavior proof, or release-ready
+    intent.
 
 ## 2026-06-26 NLE C59 Non-Device Proof File Hash Guard Checkpoint
 

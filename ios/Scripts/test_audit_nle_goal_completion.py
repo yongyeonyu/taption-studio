@@ -214,6 +214,7 @@ struct PlaybackSubtitleSyncTests {
             "Sartre",
             "Peirce",
             "Helmholtz",
+            "Beauvoir",
         ]
         (evidence_dir / "nle_agent_output_classification.json").write_text(
             json.dumps(

@@ -371,6 +371,13 @@ If owner instructions change, the latest owner instruction wins.
   non-device proof. Missing hash metadata and recorded/top-level proof path
   disagreement also invalidate C59+ full non-device evidence. Helmholtz's C59
   review is classified as `수정채택`.
+- C60 checkpoint: software-codec release approval prep writes regenerated
+  `docs/evidence/software_codec_release_approval_packet.json` review packets.
+  The packet output is ignored by git because it contains current `HEAD` and
+  generation-time facts; it must report `release_gate_status=open`,
+  `release_ready=false`, and `release_approval=not_granted` until the canonical
+  release gate is explicitly closed. Beauvoir's C60 review is classified as
+  `수정채택`.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -519,6 +526,10 @@ If owner instructions change, the latest owner instruction wins.
   `proof_file_hashes_match == true` and an empty
   `proof_file_hash_mismatches`, `proof_file_metadata_missing`, and
   `proof_file_path_mismatches` list.
+- C60 checkpoint: software-codec release approval-prep claims must cite a
+  regenerated `docs/evidence/software_codec_release_approval_packet.json` and
+  the canonical release audit status. Approval packets are not owner/legal,
+  binary-size, App Store review-risk, or connected-device proof.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -887,6 +898,9 @@ Add future codecs in this order:
   change or are dirty/untracked.
 - C59 prevents child proof-file tampering from passing as non-device proof after
   a successful rehearsal run.
+- C60 prepares a structured software-codec release approval packet. It does not
+  close the software-codec release gate, real-device proof, or release-ready
+  intent.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

@@ -104,6 +104,7 @@ run_logged nle-goal-completion-audit python3 "$ROOT_DIR/Scripts/audit_nle_goal_c
 run_logged nle-real-device-proof-gate-tests python3 "$ROOT_DIR/Scripts/test_run_nle_real_device_proof_gate.py"
 run_logged av1-current-path-tests python3 "$ROOT_DIR/Scripts/test_audit_av1_current_path.py"
 run_logged software-codec-release-gate-tests python3 "$ROOT_DIR/Scripts/test_audit_software_codec_release_gate.py"
+run_logged software-codec-release-approval-packet-tests python3 "$ROOT_DIR/Scripts/test_write_software_codec_release_approval_packet.py"
 
 if [[ "$RUN_GENERIC_BUILD" == "1" ]]; then
   run_xcodebuild_quiet "$(log_path generic-ios-build)" \

@@ -217,6 +217,12 @@
       "classification": "수정채택",
       "checkpoint": "docs/NLE_C59_NON_DEVICE_PROOF_FILE_HASH_GUARD_CHECKPOINT_20260626.md",
       "evidence_refs": ["docs/NLE_C59_NON_DEVICE_PROOF_FILE_HASH_GUARD_CHECKPOINT_20260626.md"]
+    },
+    {
+      "source": "Beauvoir",
+      "classification": "수정채택",
+      "checkpoint": "docs/NLE_C60_SOFTWARE_CODEC_RELEASE_APPROVAL_PACKET_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE_C60_SOFTWARE_CODEC_RELEASE_APPROVAL_PACKET_CHECKPOINT_20260626.md"]
     }
   ],
   "open_outputs": []

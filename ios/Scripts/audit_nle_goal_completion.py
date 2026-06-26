@@ -33,7 +33,9 @@ NON_DEVICE_PROOF_RELEVANT_PREFIXES = (
     "ios/Scripts/test_analyze_device_timeline_log.py",
     "ios/Scripts/test_audit_av1_current_path.py",
     "ios/Scripts/test_audit_software_codec_release_gate.py",
+    "ios/Scripts/test_write_software_codec_release_approval_packet.py",
     "ios/Scripts/validate_version.sh",
+    "ios/Scripts/write_software_codec_release_approval_packet.py",
 )
 
 
@@ -512,6 +514,7 @@ def agent_output_classification_status(repo_root: Path) -> dict[str, Any]:
         "Sartre",
         "Peirce",
         "Helmholtz",
+        "Beauvoir",
     ]
     allowed_classifications = {"채택", "수정채택", "보류", "폐기"}
     classified_outputs = evidence.get("classified_outputs")
