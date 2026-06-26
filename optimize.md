@@ -142,6 +142,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C4j applied rule: waveform and ruler hard 2D primitives should default to
     synchronous Canvas drawing, align to the display pixel grid, and avoid
     unused per-column speech membership calculation in the draw path.
+  - C4k applied rule: the playback render clock may coalesce publishes that
+    cannot produce a physical-pixel movement, but it must keep the device-max
+    display-link cadence available for visible 120Hz motion.
 - Timeline drawing should use one retained drawing surface.
   - The hot path should treat subtitle blocks as primitive rect data, not as
     many independent SwiftUI views.

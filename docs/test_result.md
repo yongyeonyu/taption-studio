@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C4j waveform/ruler canvas surface checkpoint on the
+- scope: NLE C4k playback render clock publish policy checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,26 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C4k Playback Render Clock Publish Policy Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C4K_PLAYBACK_RENDER_CLOCK_PUBLISH_POLICY_CHECKPOINT_20260626.md`
+- Change:
+  - playback render clock keeps the device-max display-link path but derives a
+    minimum publish interval from viewport width, zoom scale, total frames,
+    source FPS, and display scale.
+  - `TimelineViewportCanvas` reconfigures the publish threshold when viewport
+    width, zoom, FPS, or total frames change.
+  - interpolated ticks that cannot move the viewport/playhead by a physical
+    pixel are coalesced instead of waking the whole viewport body.
+- Validation:
+  - `git diff --check` passed.
+  - `cd ios && Scripts/validate_version.sh` passed.
+  - focused playback render clock/viewport/pixel-alignment tests passed:
+    `ios/Reports/Logs/nle-c4k-playback-render-clock-publish-policy-tests.log`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c4k-generic-ios-build.log`
 
 ## 2026-06-26 NLE C4j Waveform/Ruler Canvas Surface Checkpoint
 

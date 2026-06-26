@@ -184,6 +184,9 @@ If owner instructions change, the latest owner instruction wins.
 - Waveform, fallback waveform, and ruler hard 2D primitives must default to
   synchronous Canvas drawing and display-scale pixel alignment unless a
   checkpoint explicitly proves async rendering is sharper and cheaper on device.
+- The playback render clock may skip publishing interpolated ticks that cannot
+  move the viewport/playhead by a physical-pixel threshold, but it must not
+  lower the device-max display-link cadence to hide performance issues.
 - Pixel-aligned hard 2D primitives own segment borders and playhead tail.
 - Simulation proof:
   - render surface geometry tests

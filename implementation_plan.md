@@ -246,6 +246,9 @@ proved/partial/unproved status, and the next gate.
    - C4j checkpoint: loaded/fallback waveform and timeline ruler Canvas drawing
      now default to synchronous hard-2D surfaces, align primitives to the
      display pixel grid, and avoid unused per-column speech membership work.
+   - C4k checkpoint: playback render clock keeps the device-max display-link
+     cadence but coalesces interpolated-time publishes when the viewport cannot
+     move by a physical-pixel threshold.
 6. **Interaction Transaction Split**
    - Boundary resize, overwrite, diamond drag, and whole-segment move update a
      preview model during touch.

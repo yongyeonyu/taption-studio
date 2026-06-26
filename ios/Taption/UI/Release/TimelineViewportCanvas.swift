@@ -213,6 +213,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     private var hasAnchor = false
     private var lastSyncSignature: SyncSignature?
     private let maximumPredictionLead: TimeInterval = 0.25
+    private var minimumPublishTimeDelta = TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta
 
     private struct SyncSignature: Equatable {
         let anchorTimeMicros: Int64
@@ -230,8 +231,17 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         }
     }
 
-    func configure(displayFPS: Int) {
+    func configure(
+        displayFPS: Int,
+        minimumPublishTimeDelta: TimeInterval = TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta
+    ) {
         preferredDisplayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
+        if minimumPublishTimeDelta.isFinite, minimumPublishTimeDelta > 0 {
+            self.minimumPublishTimeDelta = max(
+                TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta,
+                minimumPublishTimeDelta
+            )
+        }
         displayLink?.preferredFramesPerSecond = preferredDisplayFPS
         if #available(iOS 15.0, *) {
             displayLink?.preferredFrameRateRange = frameRateRange
@@ -331,7 +341,10 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
 
     private func updateInterpolatedTime(_ time: TimeInterval) {
         let clampedTime = min(max(0, time), duration)
-        guard abs(interpolatedTime - clampedTime) > 0.000_1 else { return }
+        let threshold = max(TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta, minimumPublishTimeDelta)
+        guard abs(interpolatedTime - clampedTime) >= threshold ||
+                clampedTime <= 0 ||
+                clampedTime >= duration else { return }
         interpolatedTime = clampedTime
     }
 }
@@ -532,6 +545,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 syncSelectionFocusIfNeeded(layout)
             }
             .onChange(of: zoomState.scale) { _, _ in
+                configurePlaybackRenderClock(viewportWidth: proxy.size.width)
                 if zoomState.isFitToView {
                     viewportState.resetToFit()
                 } else if syncSelectionFocusIfNeeded(layout) {
@@ -542,7 +556,7 @@ struct TimelineViewportCanvas<Content: View>: View {
             }
             .onAppear {
                 localPlayheadFrame = Double(videoState.currentFrame)
-                playbackRenderClock.configure(displayFPS: PlaybackRefreshClock.supportedDisplayFPS())
+                configurePlaybackRenderClock(viewportWidth: proxy.size.width)
                 playbackRenderClock.sync(
                     videoState: videoState,
                     totalFrames: totalFrames,
@@ -558,6 +572,15 @@ struct TimelineViewportCanvas<Content: View>: View {
                         )
                     }
                 }
+            }
+            .onChange(of: proxy.size.width) { _, newWidth in
+                configurePlaybackRenderClock(viewportWidth: newWidth)
+            }
+            .onChange(of: videoState.normalizedFPS) { _, _ in
+                configurePlaybackRenderClock(viewportWidth: proxy.size.width)
+            }
+            .onChange(of: totalFrames) { _, _ in
+                configurePlaybackRenderClock(viewportWidth: proxy.size.width)
             }
             .onChange(of: videoState.sourceName) { _, newName in
                 guard !newName.isEmpty else { return }
@@ -591,6 +614,19 @@ struct TimelineViewportCanvas<Content: View>: View {
                 )
             }
         }
+    }
+
+    private func configurePlaybackRenderClock(viewportWidth: CGFloat) {
+        playbackRenderClock.configure(
+            displayFPS: PlaybackRefreshClock.supportedDisplayFPS(),
+            minimumPublishTimeDelta: TimelinePlaybackRenderClockPublishPolicy.minimumTimeDeltaForPixelChange(
+                viewportWidth: viewportWidth,
+                zoomState: zoomState,
+                totalFrames: totalFrames,
+                fps: videoState.normalizedFPS,
+                displayScale: displayScale
+            )
+        )
     }
 
     @discardableResult

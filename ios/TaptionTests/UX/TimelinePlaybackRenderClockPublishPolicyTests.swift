@@ -1,0 +1,42 @@
+import Testing
+import CoreGraphics
+@testable import Taption
+
+struct TimelinePlaybackRenderClockPublishPolicyTests {
+    @Test @MainActor func fitScalePublishesOnlyWhenAPhysicalPixelCanChange() {
+        let delta = TimelinePlaybackRenderClockPublishPolicy.minimumTimeDeltaForPixelChange(
+            viewportWidth: 1_200,
+            zoomState: TimelineZoomState(scale: 1),
+            totalFrames: 5_400,
+            fps: 30,
+            displayScale: 2
+        )
+
+        #expect(delta > 0.03)
+        #expect(delta < 0.04)
+    }
+
+    @Test @MainActor func highZoomDoesNotThrottleBelowMinimumPublishDelta() {
+        let delta = TimelinePlaybackRenderClockPublishPolicy.minimumTimeDeltaForPixelChange(
+            viewportWidth: 1_200,
+            zoomState: TimelineZoomState(scale: 4_800),
+            totalFrames: 5_400,
+            fps: 30,
+            displayScale: 2
+        )
+
+        #expect(delta == TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta)
+    }
+
+    @Test @MainActor func invalidInputsFallBackToMinimumPublishDelta() {
+        let delta = TimelinePlaybackRenderClockPublishPolicy.minimumTimeDeltaForPixelChange(
+            viewportWidth: .nan,
+            zoomState: TimelineZoomState(scale: 1),
+            totalFrames: 0,
+            fps: .nan,
+            displayScale: 0
+        )
+
+        #expect(delta == TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta)
+    }
+}
