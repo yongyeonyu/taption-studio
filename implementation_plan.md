@@ -489,6 +489,11 @@ proved/partial/unproved status, and the next gate.
    - C55 checkpoint: final real-device proof gate manifests now record current
      project expected version/build and analyzer args. Stale device logs from a
      different app version/build cannot satisfy completion.
+   - C56 checkpoint: current `HEAD` full non-device rehearsal was rerun and the
+     selected manifest now has `git_sha_matches_head == true` with no missing
+     proof files. `Jason` was classified as `수정채택`; the overall NLE goal
+     remains `partial` because real-device and software-codec release gates are
+     still open.
 
 ## Build 73 Evidence Status
 

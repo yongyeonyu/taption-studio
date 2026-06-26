@@ -171,6 +171,7 @@ struct PlaybackSubtitleSyncTests {
             "Plato",
             "Curie",
             "Popper",
+            "Jason",
         ]
         (evidence_dir / "nle_agent_output_classification.json").write_text(
             json.dumps(

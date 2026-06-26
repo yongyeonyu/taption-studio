@@ -391,6 +391,11 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     current project version/build. A valid-looking iPad log from another build
     is stale proof and cannot close 120Hz, CPU, blur/jitter, keyboard/focus, or
     codec route gates.
+  - C56 applied rule: full non-device rehearsal proof must be current to
+    `HEAD` after every checkpoint that changes proof scripts or completion
+    audit behavior. Fresh simulator/non-device proof still cannot close
+    connected-iPad cadence, CPU, visual, keyboard/focus, or release-readiness
+    gates.
 
 ## Deferred Or Rejected
 

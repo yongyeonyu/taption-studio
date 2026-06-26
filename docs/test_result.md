@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C55 real-device expected version gate checkpoint on the
+- scope: NLE C56 full non-device rehearsal refresh checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,29 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C56 Full Non-Device Rehearsal Refresh Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C56_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md`
+- Change:
+  - reran the audit-selected full non-device rehearsal at current `HEAD`.
+  - classified Jason's C56 review as `수정채택`.
+  - added Jason to the structured agent-output classification audit.
+- Validation:
+  - full non-device rehearsal passed:
+    `ios/Reports/Logs/nle-c56-full-non-device-refresh-run.log`
+  - selected full non-device manifest is current:
+    `ios/Reports/Logs/nle-goal-full-non-device-manifest.json`
+  - completion audit remains `partial`:
+    `ios/Reports/Logs/nle-c56-goal-audit.json`
+  - selected non-device manifest now has:
+    - `git_sha_matches_head == true`
+    - `missing_proof_files == []`
+- Proof boundary:
+  - this removes stale non-device rehearsal warnings after C55.
+  - it is not connected-iPad 120Hz, CPU, blur/jitter, keyboard/focus, AV1
+    thermal/performance, or software-codec release proof.
 
 ## 2026-06-26 NLE C55 Real-Device Expected Version Gate Checkpoint
 

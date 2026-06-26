@@ -353,6 +353,10 @@ If owner instructions change, the latest owner instruction wins.
   app version/build to the current project settings and record those values in
   the manifest, including field-level `expected_value_sources`, so stale device
   logs cannot satisfy completion accidentally.
+- C56 checkpoint: the audit-selected full non-device rehearsal manifest was
+  rerun on current `HEAD`, and the new `Jason` subagent output is classified as
+  `수정채택`. This removes stale non-device manifest warnings introduced after
+  C55 without changing real-device or release gate status.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -483,6 +487,11 @@ If owner instructions change, the latest owner instruction wins.
   analyzer args. Field-level `expected_value_sources` should be used when
   explicit and current-project defaults are mixed. `status=unavailable` is still
   absence proof only.
+- C56 checkpoint: current non-device rehearsal claims must cite
+  `nle-goal-full-non-device-manifest.json`, the post-run completion audit, and
+  Jason's structured classification. They must not be used as proof of
+  connected-iPad cadence, CPU/frame-drop, blur/jitter, keyboard/focus, or
+  software-codec release readiness.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -840,6 +849,9 @@ Add future codecs in this order:
 - C55 hardens the real-device gate against stale build logs by pinning final
   analyzer expectations to current project version/build. It deliberately keeps
   real-device behavior proof open when no current log exists.
+- C56 refreshes current-head full non-device rehearsal proof after C55. It
+  deliberately keeps real-device cadence/performance, software-codec release,
+  and final-run completion gates open.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.
