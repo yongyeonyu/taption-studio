@@ -195,6 +195,7 @@ final class ContentViewModel: ObservableObject {
             invalidatePlayheadSnapCandidateCache()
         }
     }
+    @Published var timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore
     @Published var waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     @Published var waveformSpeechRegionDisplayProgress: Double
     @Published var isPlayheadSnapped: Bool = false
@@ -546,6 +547,7 @@ final class ContentViewModel: ObservableObject {
             )
             : .idle
         self.waveformSpeechRanges = []
+        self.timelineCutBoundaryCandidates = .empty
         self.waveformSpeechRegionLoadState = .idle
         self.waveformSpeechRegionDisplayProgress = 0
         self.isPlayheadSnapped = false

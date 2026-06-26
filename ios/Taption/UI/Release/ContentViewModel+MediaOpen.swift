@@ -231,6 +231,20 @@ extension ContentViewModel {
                 )
             }
             snapSpeechRangesToFPS(fps)
+            timelineCutBoundaryCandidates = .empty
+            logAutomation(
+                "cut_boundary_candidate_store_updated",
+                fields: [
+                    "source": .string("plain_video"),
+                    "status": .string("empty_no_sidecar_detector"),
+                    "total_frames": .int(totalFrames),
+                    "candidate_count": .int(0),
+                    "cut_exact_candidate_count": .int(0),
+                    "cut_detected_candidate_count": .int(0),
+                    "immutable_candidate_array": .bool(true),
+                    "drag_time_analysis_count": .int(0)
+                ]
+            )
             applyFrameQuantizationOverlapCorrectionIfNeeded(context: "video_metadata")
             autoRepairImportedSubtitleErrorsIfNeeded(context: "video_metadata")
             createPreloadedVoiceInputPlaceholderIfNeeded()
@@ -266,6 +280,25 @@ extension ContentViewModel {
                 )
             }
             snapSpeechRangesToFPS(fps)
+            let cutBoundaryStore = TimelineCutBoundaryCandidateStore.exactStitchedClipBoundaries(
+                from: mappedFields.clips,
+                totalFrames: totalFrames
+            )
+            timelineCutBoundaryCandidates = cutBoundaryStore
+            logAutomation(
+                "cut_boundary_candidate_store_updated",
+                fields: [
+                    "source": .string("project_clip_metadata"),
+                    "status": .string(cutBoundaryStore.isEmpty ? "empty_no_stitched_clip_boundaries" : "ok"),
+                    "clip_count": .int(mappedFields.clips.count),
+                    "total_frames": .int(totalFrames),
+                    "candidate_count": .int(cutBoundaryStore.count),
+                    "cut_exact_candidate_count": .int(cutBoundaryStore.exactCount),
+                    "cut_detected_candidate_count": .int(cutBoundaryStore.detectedCount),
+                    "immutable_candidate_array": .bool(true),
+                    "drag_time_analysis_count": .int(0)
+                ]
+            )
             createPreloadedVoiceInputPlaceholderIfNeeded()
         }
     

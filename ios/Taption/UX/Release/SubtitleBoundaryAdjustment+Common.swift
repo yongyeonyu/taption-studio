@@ -44,11 +44,12 @@ extension SubtitleBoundaryAdjustment {
         ranges: [UUID: SubtitleBoundaryFrameRange],
         totalFrames: Int,
         excluding segmentID: UUID,
-        playheadFrame: Int? = nil
+        playheadFrame: Int? = nil,
+        cutCandidates: TimelineCutBoundaryCandidateStore = .empty
     ) -> [SubtitleBoundarySnapCandidate] {
         let durationFrame = max(0, totalFrames)
         var candidates: [SubtitleBoundarySnapCandidate] = []
-        candidates.reserveCapacity((rows.count * 2) + 3)
+        candidates.reserveCapacity((rows.count * 2) + 3 + cutCandidates.count)
         candidates.append(
             SubtitleBoundarySnapCandidate(frame: 0, segmentID: nil, kind: "timeline")
         )
@@ -68,6 +69,7 @@ extension SubtitleBoundaryAdjustment {
                 )
             )
         }
+        candidates.append(contentsOf: cutCandidates.snapCandidates())
 
         let excludedIndex = rows.firstIndex(where: { $0.id == segmentID })
 

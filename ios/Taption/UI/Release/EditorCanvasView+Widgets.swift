@@ -566,6 +566,7 @@ extension EditorCanvasView {
                     trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
                     voiceScriptState: voiceScriptState,
                     speechRanges: waveformSpeechRanges,
+                    cutBoundaryCandidates: timelineCutBoundaryCandidates,
                     isPlayheadSnapped: isPlayheadSnapped,
                     forceTrackpadPlayheadMovementMode: KeyboardConfig.shared.forcePlayheadMovementLock,
                     isVoiceInputPanelVisible: isVoiceInputPanelVisible,

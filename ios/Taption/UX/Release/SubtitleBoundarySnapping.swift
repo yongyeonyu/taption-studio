@@ -6,6 +6,166 @@ struct SubtitleBoundarySnapCandidate: Equatable, Sendable {
     let kind: String
 }
 
+nonisolated struct TimelineCutBoundaryCandidate: Equatable, Sendable {
+    enum Kind: String, Sendable {
+        case exact = "cut_exact"
+        case detected = "cut_detected"
+    }
+
+    let frame: Int
+    let kind: Kind
+}
+
+nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
+    static let empty = TimelineCutBoundaryCandidateStore(candidates: [], totalFrames: 0)
+
+    let candidates: [TimelineCutBoundaryCandidate]
+    let totalFrames: Int
+
+    init(candidates: [TimelineCutBoundaryCandidate], totalFrames: Int) {
+        let resolvedTotalFrames = max(0, totalFrames)
+        self.totalFrames = resolvedTotalFrames
+        self.candidates = Self.deduplicated(
+            candidates.map { candidate in
+                TimelineCutBoundaryCandidate(
+                    frame: min(max(0, candidate.frame), resolvedTotalFrames),
+                    kind: candidate.kind
+                )
+            }
+        )
+    }
+
+    var isEmpty: Bool {
+        candidates.isEmpty
+    }
+
+    var count: Int {
+        candidates.count
+    }
+
+    var exactCount: Int {
+        candidates.filter { $0.kind == .exact }.count
+    }
+
+    var detectedCount: Int {
+        candidates.filter { $0.kind == .detected }.count
+    }
+
+    static func exact(frames: [Int], totalFrames: Int) -> TimelineCutBoundaryCandidateStore {
+        TimelineCutBoundaryCandidateStore(
+            candidates: frames.map { TimelineCutBoundaryCandidate(frame: $0, kind: .exact) },
+            totalFrames: totalFrames
+        )
+    }
+
+    static func detected(frames: [Int], totalFrames: Int) -> TimelineCutBoundaryCandidateStore {
+        TimelineCutBoundaryCandidateStore(
+            candidates: frames.map { TimelineCutBoundaryCandidate(frame: $0, kind: .detected) },
+            totalFrames: totalFrames
+        )
+    }
+
+    static func exactStitchedClipBoundaries(
+        from clips: [AISSProjectMappedClip],
+        totalFrames: Int
+    ) -> TimelineCutBoundaryCandidateStore {
+        let resolvedTotalFrames = max(0, totalFrames)
+        let frames = clips.flatMap { clip in
+            [clip.timelineStartFrame, clip.timelineEndFrame]
+        }.filter { frame in
+            frame > 0 && frame < resolvedTotalFrames
+        }
+        return exact(frames: frames, totalFrames: resolvedTotalFrames)
+    }
+
+    func snapCandidates() -> [SubtitleBoundarySnapCandidate] {
+        candidates.map { candidate in
+            SubtitleBoundarySnapCandidate(
+                frame: candidate.frame,
+                segmentID: nil,
+                kind: candidate.kind.rawValue
+            )
+        }
+    }
+
+    func nearestCandidate(to frame: Int, maximumDistance: Int? = nil) -> TimelineCutBoundaryCandidate? {
+        guard !candidates.isEmpty else { return nil }
+        let requested = FrameClockSync.clampedFrame(frame, totalFrames: max(1, totalFrames))
+        let startIndex = firstCandidateIndex(atOrAfter: requested)
+        var best: TimelineCutBoundaryCandidate?
+        var bestDistance = Int.max
+        var bestPriority = Int.min
+
+        func consider(_ candidate: TimelineCutBoundaryCandidate) {
+            let distance = abs(candidate.frame - requested)
+            if let maximumDistance, distance > maximumDistance {
+                return
+            }
+            let priority = Self.priority(candidate.kind)
+            if distance < bestDistance || (distance == bestDistance && priority > bestPriority) {
+                best = candidate
+                bestDistance = distance
+                bestPriority = priority
+            }
+        }
+
+        if startIndex < candidates.count {
+            consider(candidates[startIndex])
+        }
+        if startIndex > 0 {
+            consider(candidates[startIndex - 1])
+        }
+        return best
+    }
+
+    private func firstCandidateIndex(atOrAfter frame: Int) -> Int {
+        var low = 0
+        var high = candidates.count
+        while low < high {
+            let mid = (low + high) >> 1
+            if candidates[mid].frame < frame {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return low
+    }
+
+    private static func deduplicated(
+        _ candidates: [TimelineCutBoundaryCandidate]
+    ) -> [TimelineCutBoundaryCandidate] {
+        guard !candidates.isEmpty else { return [] }
+        let sorted = candidates.sorted { lhs, rhs in
+            if lhs.frame == rhs.frame {
+                return priority(lhs.kind) > priority(rhs.kind)
+            }
+            return lhs.frame < rhs.frame
+        }
+        var result: [TimelineCutBoundaryCandidate] = []
+        result.reserveCapacity(sorted.count)
+        for candidate in sorted {
+            if let previous = result.last, previous.frame == candidate.frame {
+                if priority(candidate.kind) > priority(previous.kind) {
+                    result[result.count - 1] = candidate
+                }
+            } else {
+                result.append(candidate)
+            }
+        }
+        return result
+    }
+
+    private static func priority(_ kind: TimelineCutBoundaryCandidate.Kind) -> Int {
+        switch kind {
+        case .exact:
+            return 2
+        case .detected:
+            return 1
+        }
+    }
+}
+
 struct SubtitleBoundarySnapResult: Equatable, Sendable {
     let requestedFrame: Int
     let snappedFrame: Int
@@ -140,12 +300,13 @@ enum SubtitleBoundarySnapping {
         totalFrames: Int,
         excluding segmentID: UUID,
         playheadFrame: Int? = nil,
-        speechRanges: [WaveformSpeechRange] = []
+        speechRanges: [WaveformSpeechRange] = [],
+        cutCandidates: TimelineCutBoundaryCandidateStore = .empty
     ) -> [SubtitleBoundarySnapCandidate] {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let durationFrame = max(totalFrames, inferredTotalFrames(from: subtitles, fps: normalizedFPS))
         var candidates: [SubtitleBoundarySnapCandidate] = []
-        candidates.reserveCapacity(max(0, subtitles.count - 1) * 2 + 3 + speechRanges.count * 2)
+        candidates.reserveCapacity(max(0, subtitles.count - 1) * 2 + 3 + speechRanges.count * 2 + cutCandidates.count)
         candidates.append(
             SubtitleBoundarySnapCandidate(frame: 0, segmentID: nil, kind: "timeline")
         )
@@ -165,6 +326,7 @@ enum SubtitleBoundarySnapping {
                 )
             )
         }
+        candidates.append(contentsOf: cutCandidates.snapCandidates())
 
         for range in speechRanges {
             let startFrame = FrameClockSync.frame(for: range.start, fps: normalizedFPS, mode: .nearest)
@@ -344,12 +506,16 @@ enum SubtitleBoundarySnapping {
 
     private static func candidatePriority(_ kind: String) -> Int {
         switch kind {
+        case "cut_exact":
+            return 13
         case "playhead":
-            return 11
+            return 12
         case "subtitle":
-            return 10
+            return 11
         case "gap":
             return 8
+        case "cut_detected":
+            return 7
         case "vad":
             return 6
         case "timeline":

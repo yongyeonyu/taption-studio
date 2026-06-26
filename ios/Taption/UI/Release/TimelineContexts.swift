@@ -114,6 +114,9 @@ struct TimelinePresentationContext {
     /// Recognized speech ranges to display on the waveform/track
     let speechRanges: [WaveformSpeechRange]
 
+    /// Immutable cut-boundary candidates from project sidecar or background detection
+    let cutBoundaryCandidates: TimelineCutBoundaryCandidateStore
+
     /// Flag indicating whether the playhead is currently snapped to VAD
     let isPlayheadSnapped: Bool
 

@@ -18,6 +18,7 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         totalFrames: Int,
         playheadFrame: Int? = nil,
         speechRanges: [WaveformSpeechRange] = [],
+        cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleBoundarySnapFeedback? {
@@ -54,7 +55,8 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
             totalFrames: resolvedTotalFrames,
             excluding: segmentID,
             playheadFrame: playheadFrame,
-            speechRanges: speechRanges
+            speechRanges: speechRanges,
+            cutCandidates: cutCandidates
         )
         let result = SubtitleBoundarySnapping.snapResult(
             requestedFrame: requestedFrame,
@@ -288,12 +290,18 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
 
     private static func candidatePriority(_ kind: String) -> Int {
         switch kind {
+        case "cut_exact":
+            return 13
         case "playhead":
-            return 11
+            return 12
         case "subtitle":
-            return 10
+            return 11
         case "gap":
             return 8
+        case "cut_detected":
+            return 7
+        case "vad":
+            return 6
         case "timeline":
             return 5
         default:

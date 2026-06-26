@@ -415,6 +415,7 @@ struct ContentView: View {
             waveformSpeechRegionLoadState: model.waveformSpeechRegionLoadState,
             waveformSpeechRegionDisplayProgress: model.waveformSpeechRegionDisplayProgress,
             waveformSpeechRanges: model.waveformSpeechRanges,
+            timelineCutBoundaryCandidates: model.timelineCutBoundaryCandidates,
             isPlayheadSnapped: model.isPlayheadSnapped,
             subtitleStyleSettings: model.subtitleStyleSettings,
             isPremiumActive: model.monetizationState.removesAds,

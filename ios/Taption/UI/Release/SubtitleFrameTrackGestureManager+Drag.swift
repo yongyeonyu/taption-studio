@@ -68,6 +68,7 @@ extension SubtitleFrameTrackGestureManager {
         videoState: VideoPresentationState,
         totalFrames: Int,
         speechRanges: [WaveformSpeechRange] = [],
+        cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) {
@@ -125,6 +126,7 @@ extension SubtitleFrameTrackGestureManager {
                 totalFrames: totalFrames,
                 playheadFrame: playheadFrame,
                 speechRanges: speechRanges,
+                cutCandidates: cutCandidates,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
@@ -143,6 +145,7 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
+            cutCandidates: cutCandidates,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -219,6 +222,7 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
+            cutCandidates: cutCandidates,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -256,6 +260,11 @@ extension SubtitleFrameTrackGestureManager {
         fields["single_gap_attachment_frame"] = .int(singleGapAttachmentFrame ?? -1)
         fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
         fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+        fields["cut_candidate_count"] = .int(cutCandidates.count)
+        fields["cut_exact_candidate_count"] = .int(cutCandidates.exactCount)
+        fields["cut_detected_candidate_count"] = .int(cutCandidates.detectedCount)
+        fields["drag_time_decode_count"] = .int(0)
+        fields["drag_time_analysis_count"] = .int(0)
         fields["active_boundary_drag_frame"] = .int(activeBoundaryDragFrame ?? -1)
         fields["segment_move_cursor_frame"] = .int(segmentMoveInsertionCursorFrame ?? -1)
         fields.merge(AutomationLogger.rangeFields(prefix: "segment_move_cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
@@ -293,6 +302,7 @@ extension SubtitleFrameTrackGestureManager {
         videoState: VideoPresentationState,
         totalFrames: Int,
         speechRanges: [WaveformSpeechRange] = [],
+        cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) {
@@ -350,6 +360,7 @@ extension SubtitleFrameTrackGestureManager {
                 totalFrames: totalFrames,
                 playheadFrame: playheadFrame,
                 speechRanges: speechRanges,
+                cutCandidates: cutCandidates,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
@@ -368,6 +379,7 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
+            cutCandidates: cutCandidates,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -391,6 +403,7 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
+            cutCandidates: cutCandidates,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -440,6 +453,11 @@ extension SubtitleFrameTrackGestureManager {
         fields["single_gap_attachment_frame"] = .int(singleGapAttachmentFrame ?? -1)
         fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
         fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
+        fields["cut_candidate_count"] = .int(cutCandidates.count)
+        fields["cut_exact_candidate_count"] = .int(cutCandidates.exactCount)
+        fields["cut_detected_candidate_count"] = .int(cutCandidates.detectedCount)
+        fields["drag_time_decode_count"] = .int(0)
+        fields["drag_time_analysis_count"] = .int(0)
         fields["segment_move_cursor_frame"] = .int(segmentMoveInsertionCursorFrame ?? -1)
         fields.merge(AutomationLogger.rangeFields(prefix: "segment_move_cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
         fields.merge(AutomationLogger.snapFields(prefix: "resolved_snap", feedback: resolvedSnapFeedback), uniquingKeysWith: { _, new in new })
@@ -767,6 +785,7 @@ extension SubtitleFrameTrackGestureManager {
         totalFrames: Int,
         playheadFrame: Int,
         speechRanges: [WaveformSpeechRange] = [],
+        cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) -> Int {
@@ -806,6 +825,7 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
+            cutCandidates: cutCandidates,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )

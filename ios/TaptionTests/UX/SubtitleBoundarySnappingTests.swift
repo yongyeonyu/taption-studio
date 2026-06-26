@@ -2,6 +2,94 @@ import Testing
 @testable import Taption
 
 struct SubtitleBoundarySnappingTests {
+    @Test func cutBoundaryCandidateStoreSortsDeduplicatesAndFindsNearestByBinarySearch() {
+        let store = TimelineCutBoundaryCandidateStore(
+            candidates: [
+                TimelineCutBoundaryCandidate(frame: 90, kind: .detected),
+                TimelineCutBoundaryCandidate(frame: 45, kind: .detected),
+                TimelineCutBoundaryCandidate(frame: 45, kind: .exact),
+                TimelineCutBoundaryCandidate(frame: 180, kind: .exact)
+            ],
+            totalFrames: 120
+        )
+
+        #expect(store.candidates.map(\.frame) == [45, 90, 120])
+        #expect(store.candidates[0].kind == .exact)
+        #expect(store.exactCount == 2)
+        #expect(store.detectedCount == 1)
+        #expect(store.nearestCandidate(to: 47)?.frame == 45)
+        #expect(store.nearestCandidate(to: 80, maximumDistance: 5) == nil)
+    }
+
+    @Test func cutExactCandidateOutranksSubtitleAtSameBoundaryFrame() throws {
+        let current = SubtitleSegment(index: 1, start: 0, end: 1, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2, end: 3, text: "Next")
+        let cutStore = TimelineCutBoundaryCandidateStore.exact(frames: [60], totalFrames: 120)
+
+        let candidates = SubtitleBoundarySnapping.candidates(
+            from: [current, next],
+            fps: 30,
+            totalFrames: 120,
+            excluding: current.id,
+            cutCandidates: cutStore
+        )
+        let result = SubtitleBoundarySnapping.snapResult(
+            requestedFrame: 59,
+            candidates: candidates,
+            fps: 30,
+            minimumFrame: 0,
+            maximumFrame: 120
+        )
+
+        #expect(result.snappedFrame == 60)
+        #expect(try #require(result.candidate).kind == "cut_exact")
+    }
+
+    @Test func cutDetectedCandidateOutranksVADAtSameFrame() throws {
+        let current = SubtitleSegment(index: 1, start: 0, end: 1, text: "Current")
+        let cutStore = TimelineCutBoundaryCandidateStore.detected(frames: [60], totalFrames: 120)
+        let speechRanges = [WaveformSpeechRange(start: 2, end: 2.5)]
+
+        let candidates = SubtitleBoundarySnapping.candidates(
+            from: [current],
+            fps: 30,
+            totalFrames: 120,
+            excluding: current.id,
+            speechRanges: speechRanges,
+            cutCandidates: cutStore
+        )
+        let result = SubtitleBoundarySnapping.snapResult(
+            requestedFrame: 59,
+            candidates: candidates,
+            fps: 30,
+            minimumFrame: 0,
+            maximumFrame: 120
+        )
+
+        #expect(result.snappedFrame == 60)
+        #expect(try #require(result.candidate).kind == "cut_detected")
+    }
+
+    @Test func snapFeedbackCanResolveCutExactCandidate() throws {
+        let current = SubtitleSegment(index: 1, start: 0, end: 1, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 3, end: 4, text: "Next")
+        let cutStore = TimelineCutBoundaryCandidateStore.exact(frames: [45], totalFrames: 120)
+
+        let feedback = try #require(SubtitleBoundarySnapFeedback.resolve(
+            from: [current, next],
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            requestedFrame: 44,
+            fps: 30,
+            totalFrames: 120,
+            cutCandidates: cutStore
+        ))
+
+        #expect(feedback.snapFrame == 45)
+        #expect(feedback.candidateKind == "cut_exact")
+    }
+
     @Test func weakerMagnetStrengthReducesBoundarySnapDistance() {
         let candidates = [
             SubtitleBoundarySnapCandidate(frame: 56, segmentID: nil, kind: "subtitle")
