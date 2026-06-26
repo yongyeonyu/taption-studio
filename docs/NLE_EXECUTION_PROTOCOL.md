@@ -298,6 +298,9 @@ If owner instructions change, the latest owner instruction wins.
 - C24 checkpoint: Dex classified Hubble/Halley explorer outputs as
   `수정채택` and selected C25 UI/UX drift guard plus C26 codec preflight as the
   next executable non-device gates.
+- C25 checkpoint: simulator UI/UX drift guard passed on 11-inch and 13-inch
+  iPad destinations after fixing a stale diamond-handle fixture to use attached
+  subtitle boundaries.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -616,6 +619,9 @@ Add future codecs in this order:
   Hubble/Halley explorer outputs remain pending classification until completion.
 - C24 records Hubble/Halley classification and next-gate selection. It is a
   governance checkpoint; execution proof begins again at C25.
+- C25 proves simulator UI/UX drift guard coverage for snap arrow, snap diamond,
+  keyboard retention, and playback-boundary live text owner stability. It is
+  not real-device behavior proof.
 
 ## Simulation Protocol
 

@@ -363,6 +363,9 @@ proved/partial/unproved status, and the next gate.
    - C24 checkpoint: Hubble/Halley outputs were classified as `수정채택`; C25
      will run simulator UI/UX drift guards and C26 will run AV1/software-codec
      non-device preflight.
+   - C25 checkpoint: simulator UI/UX drift guards passed on both 11-inch and
+     13-inch iPad destinations after the diamond smoke received an attached
+     subtitle-boundary fixture. No production UI/UX code changed.
 
 ## Build 73 Evidence Status
 

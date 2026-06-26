@@ -295,6 +295,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     Dex classifies them as adopted, modified-adopted, held, or rejected.
   - C24 applied rule: keep UI/UX drift validation and codec/software-codec
     preflight as separate gates so codec work cannot mask timeline regressions.
+  - C25 applied rule: UI smoke fixtures must satisfy the real visibility policy
+    they assert. Diamond handles require attached subtitle boundaries.
 
 ## Deferred Or Rejected
 

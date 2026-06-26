@@ -4389,6 +4389,38 @@
 - Checkpoint doc:
   `docs/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md`.
 
+## 2026-06-26 NLE C25 Simulator UI/UX Drift Guard
+
+- Initial C25 run found a stale UI-test fixture:
+  `PlayheadSnapInteractionUITests/testDragEndDiamondToCenteredPlayheadKeepsSnapTouchingTail`
+  failed with `Missing end diamond handle` because the shared bench SRT has
+  separated subtitles at `00:00`, `00:30`, and `01:00`. Diamond handles are
+  expected only on attached subtitle boundaries.
+- Test-only fix:
+  `ios/TaptionUITests/PlayheadSnapInteractionUITests.swift` now writes an
+  attached-boundary SRT fixture for the diamond smoke. Production UI, gesture,
+  render, timing, and document code were not changed.
+- Focused diamond rerun passed:
+  `ios/Reports/Logs/nle-c25-11inch-diamond-fixed.log`,
+  result bundle `/tmp/taption-nle-c25-diamond-rerun-fixed.xcresult`.
+- Full UI/UX drift guard passed on 11-inch:
+  `ios/Reports/Logs/nle-c25-11inch-ui-ux-drift-guard-fixed.log`,
+  result bundle `/tmp/taption-nle-c25-ui-ux-drift-guard-fixed.xcresult`.
+- Full UI/UX drift guard passed on 13-inch:
+  `ios/Reports/Logs/nle-c25-13inch-ui-ux-drift-guard.log`,
+  result bundle `/tmp/taption-nle-c25-ui-ux-drift-guard-13.xcresult`.
+- Covered scenarios:
+  snap end-arrow, attached-boundary end-diamond, landscape edit-mode keyboard
+  retention, and inline edit playback live text input owner stability across
+  boundaries.
+- Generated screenshots:
+  `ios/Reports/Snapshots/playhead_tail_interaction_verify_latest.png`,
+  `ios/Reports/Snapshots/playhead_tail_diamond_interaction_verify_latest.png`.
+- This is simulator proof only and does not close real iPad 120Hz, CPU,
+  blur/jitter, or hardware keyboard/focus proof.
+- Checkpoint doc:
+  `docs/NLE_C25_SIMULATOR_UI_UX_DRIFT_GUARD_CHECKPOINT_20260626.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`
