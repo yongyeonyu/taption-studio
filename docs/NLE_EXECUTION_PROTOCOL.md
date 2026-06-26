@@ -240,6 +240,9 @@ If owner instructions change, the latest owner instruction wins.
   route selection, hardware/mixed/software route modes, diagnostic fields, and
   focused unit tests. This is route-model proof only, not AV1 runtime
   playback/export proof.
+- C7b checkpoint: existing AV1 prompt/transcode/export automation logs carry
+  `codec_route_*` diagnostic fields without changing executable AV1 strategy
+  order. This is log-evidence proof only, not measured backend execution proof.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -487,6 +490,9 @@ Add future codecs in this order:
 - C7a accepted only the route scaffold. Runtime AV1 playback/export, hardware
   probe bridging, route-log integration, and software codec dependency review
   remain open gates.
+- C7b accepted route-log integration with prefixed `codec_route_*` fields.
+  Hardware capability bridging, executable AV1 artifact proof, and software
+  codec dependency review remain open gates.
 
 ## Simulation Protocol
 

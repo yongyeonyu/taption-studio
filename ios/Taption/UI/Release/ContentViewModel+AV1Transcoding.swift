@@ -16,9 +16,12 @@ extension ContentViewModel {
         statusMessage = "Preparing H.265 conversion..."
         logAutomation(
             "av1_transcode_started",
-            fields: [
-                "filename": .string(prompt.displayName)
-            ]
+            fields: Self.appendingCodecRouteAutomationFields(
+                to: [
+                    "filename": .string(prompt.displayName)
+                ],
+                sourceCodecLabel: "AV1"
+            )
         )
 
         let transcodeService = AV1HEVCTranscodingService()
@@ -58,14 +61,17 @@ extension ContentViewModel {
                 let copiedOutputURL = self.copyForcedAV1TranscodeOutputIfNeeded(sourceURL: outputURL)
                 self.logAutomation(
                     "av1_transcode_completed",
-                    fields: [
-                        "status": .string("ok"),
-                        "filename": .string(prompt.displayName),
-                        "strategy": .string(transcodeResult.strategy.rawValue),
-                        "output_filename": .string(AutomationLogger.pathTail(outputURL)),
-                        "sibling_output_filename": .string(siblingOutputURL.map(AutomationLogger.pathTail) ?? ""),
-                        "copied_output_filename": .string(copiedOutputURL.map(AutomationLogger.pathTail) ?? "")
-                    ]
+                    fields: Self.appendingCodecRouteAutomationFields(
+                        to: [
+                            "status": .string("ok"),
+                            "filename": .string(prompt.displayName),
+                            "strategy": .string(transcodeResult.strategy.rawValue),
+                            "output_filename": .string(AutomationLogger.pathTail(outputURL)),
+                            "sibling_output_filename": .string(siblingOutputURL.map(AutomationLogger.pathTail) ?? ""),
+                            "copied_output_filename": .string(copiedOutputURL.map(AutomationLogger.pathTail) ?? "")
+                        ],
+                        sourceCodecLabel: "AV1"
+                    )
                 )
 
                 self.loadVideoDirectlyIfAllowed(
@@ -86,14 +92,17 @@ extension ContentViewModel {
                 self.statusMessage = "H.265 conversion failed: \(error.localizedDescription)"
                 self.logAutomation(
                     "av1_transcode_completed",
-                    fields: [
-                        "status": .string("error"),
-                        "filename": .string(prompt.displayName),
-                        "reason": .string(exportError?.localizedDescription ?? error.localizedDescription),
-                        "status_raw": .int(statusRaw),
-                        "error_domain": .string(exportError?.domain ?? ""),
-                        "error_code": .int(exportError?.code ?? 0)
-                    ]
+                    fields: Self.appendingCodecRouteAutomationFields(
+                        to: [
+                            "status": .string("error"),
+                            "filename": .string(prompt.displayName),
+                            "reason": .string(exportError?.localizedDescription ?? error.localizedDescription),
+                            "status_raw": .int(statusRaw),
+                            "error_domain": .string(exportError?.domain ?? ""),
+                            "error_code": .int(exportError?.code ?? 0)
+                        ],
+                        sourceCodecLabel: "AV1"
+                    )
                 )
             }
         }
@@ -126,9 +135,12 @@ extension ContentViewModel {
         statusMessage = "H.265 conversion cancelled."
         logAutomation(
             "av1_transcode_completed",
-            fields: [
-                "status": .string("cancelled")
-            ]
+            fields: Self.appendingCodecRouteAutomationFields(
+                to: [
+                    "status": .string("cancelled")
+                ],
+                sourceCodecLabel: "AV1"
+            )
         )
     }
 
@@ -203,7 +215,10 @@ extension ContentViewModel {
         }
         logAutomation(
             "av1_transcode_session_prepared",
-            fields: fields
+            fields: Self.appendingCodecRouteAutomationFields(
+                to: fields,
+                sourceCodecLabel: "AV1"
+            )
         )
     }
 
@@ -213,14 +228,17 @@ extension ContentViewModel {
     ) {
         logAutomation(
             "av1_transcode_retrying",
-            fields: [
-                "filename": .string(displayName),
-                "strategy": .string(context.strategy.rawValue),
-                "reason": .string(context.reason),
-                "status_raw": .int(context.statusRaw),
-                "error_domain": .string(context.errorDomain),
-                "error_code": .int(context.errorCode)
-            ]
+            fields: Self.appendingCodecRouteAutomationFields(
+                to: [
+                    "filename": .string(displayName),
+                    "strategy": .string(context.strategy.rawValue),
+                    "reason": .string(context.reason),
+                    "status_raw": .int(context.statusRaw),
+                    "error_domain": .string(context.errorDomain),
+                    "error_code": .int(context.errorCode)
+                ],
+                sourceCodecLabel: "AV1"
+            )
         )
     }
 

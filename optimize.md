@@ -233,6 +233,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C7a boundary: this is not runtime AV1 playback/export proof and does not
     introduce SwiftVLC/libVLC, FFmpeg-family binaries, or a changed AV1
     execution strategy.
+  - C7b applied rule: AV1 prompt/transcode/export automation logs include
+    prefixed `codec_route_*` diagnostics while preserving existing log keys.
+  - C7b boundary: default hardware support is still modeled as software-only
+    until a real capability bridge and runtime artifact proof are added.
 
 ## Deferred Or Rejected
 

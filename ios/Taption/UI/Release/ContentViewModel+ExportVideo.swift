@@ -336,20 +336,24 @@ extension ContentViewModel {
                     self.copyForcedPreparedExportIfNeeded(sourceURL: exportResult.0, operation: .videoWithSubtitles)
                     self.logAutomation(
                         "video_with_subtitles_export_rendered",
-                        fields: [
-                            "status": .string("ok"),
-                            "output_format": .string(exportResult.1.outputFormat.rawValue),
-                            "output_filename": .string(exportResult.1.outputFilename),
-                            "render_width": .int(exportResult.1.renderWidth),
-                            "render_height": .int(exportResult.1.renderHeight),
-                            "source_codec": .string(exportResult.1.sourceCodec ?? "unknown"),
-                            "source_bitrate": .int(exportResult.1.sourceBitrate ?? 0),
-                            "source_color_primaries": .string(exportResult.1.sourceColorPrimaries ?? "unknown"),
-                            "source_transfer_function": .string(exportResult.1.sourceTransferFunction ?? "unknown"),
-                            "device_tier": .string(exportResult.1.deviceTier),
-                            "allows_multi_pass": .bool(exportResult.1.allowsMultiPass),
-                            "preset_candidates": .string(exportResult.1.presetCandidates.joined(separator: "|"))
-                        ]
+                        fields: Self.appendingCodecRouteAutomationFields(
+                            to: [
+                                "status": .string("ok"),
+                                "output_format": .string(exportResult.1.outputFormat.rawValue),
+                                "output_filename": .string(exportResult.1.outputFilename),
+                                "render_width": .int(exportResult.1.renderWidth),
+                                "render_height": .int(exportResult.1.renderHeight),
+                                "source_codec": .string(exportResult.1.sourceCodec ?? "unknown"),
+                                "source_bitrate": .int(exportResult.1.sourceBitrate ?? 0),
+                                "source_color_primaries": .string(exportResult.1.sourceColorPrimaries ?? "unknown"),
+                                "source_transfer_function": .string(exportResult.1.sourceTransferFunction ?? "unknown"),
+                                "device_tier": .string(exportResult.1.deviceTier),
+                                "allows_multi_pass": .bool(exportResult.1.allowsMultiPass),
+                                "preset_candidates": .string(exportResult.1.presetCandidates.joined(separator: "|"))
+                            ],
+                            sourceCodecLabel: exportResult.1.sourceCodec,
+                            outputContainer: Self.mediaCodecContainer(for: exportResult.1.outputFormat)
+                        )
                     )
                     self.finalizeRenderedVideoExport(
                         outputURL: exportResult.0,

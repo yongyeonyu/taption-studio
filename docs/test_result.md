@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C7a media codec route owner scaffold checkpoint on the
+- scope: NLE C7b codec route diagnostic logs checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,29 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C7b Codec Route Diagnostic Logs Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C7B_CODEC_ROUTE_DIAGNOSTIC_LOGS_CHECKPOINT_20260626.md`
+- Change:
+  - added `ContentViewModel+CodecRouteDiagnostics` helper for `codec_route_*`
+    automation fields.
+  - AV1 prompt, AV1 transcode start/prepared/retry/completed, and
+    video-with-subtitles rendered logs now include route-owner diagnostics.
+  - existing log keys are preserved; new fields are prefixed so older log
+    readers do not lose their previous semantics.
+- Validation:
+  - focused codec route diagnostic tests passed:
+    `ios/Reports/Logs/nle-c7b-media-codec-route-diagnostics-tests.log`
+  - version validation passed:
+    `cd ios && Scripts/validate_version.sh`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c7b-generic-ios-build.log`
+- Proof boundary:
+  - this is route-log integration proof only.
+  - hardware capability bridging, executable AV1 artifact proof, and software
+    codec dependency review remain open.
 
 ## 2026-06-26 NLE C7a Media Codec Route Owner Scaffold Checkpoint
 

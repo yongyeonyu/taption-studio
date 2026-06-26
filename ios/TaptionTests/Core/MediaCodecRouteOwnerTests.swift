@@ -96,4 +96,22 @@ struct MediaCodecRouteOwnerTests {
         #expect(selection.route.sourceCodec == MediaCodecVideoCodec.av1)
         #expect(selection.outputCodec == MediaCodecVideoCodec.hevc)
     }
+
+    @Test func automationFieldsUseCodecRoutePrefixWithoutReplacingExistingFields() {
+        let fields = ContentViewModel.appendingCodecRouteAutomationFields(
+            to: [
+                "source_codec": .string("Main 10 av01")
+            ],
+            sourceCodecLabel: "Main 10 av01",
+            outputContainer: .mov
+        )
+
+        #expect(fields["source_codec"] == .string("Main 10 av01"))
+        #expect(fields["codec_route_source_codec"] == .string("av1"))
+        #expect(fields["codec_route_output_codec"] == .string("hevc"))
+        #expect(fields["codec_route_output_container"] == .string("mov"))
+        #expect(fields["codec_route_decode_backend"] == .string("av1_software_decode"))
+        #expect(fields["codec_route_encode_backend"] == .string("software_hevc_encode"))
+        #expect(fields["codec_route_execution_kind"] == .string("software"))
+    }
 }

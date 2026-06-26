@@ -301,8 +301,10 @@ proved/partial/unproved status, and the next gate.
      hardware, mixed, software, and unsupported selections plus diagnostic
      fields. This checkpoint intentionally does not wire a new executable codec
      backend or change AV1 import/export behavior.
-   - Next C7 gate: attach route diagnostics to existing AV1 transcode/export
-     logs first, then add hardware capability probing and executable artifact
+   - C7b checkpoint: existing AV1 prompt/transcode/export automation logs now
+     include prefixed `codec_route_*` fields. Existing log keys and AV1
+     execution strategy order are unchanged.
+   - Next C7 gate: add hardware capability probing and executable artifact
      proof in later checkpoints.
 
 ## Build 73 Evidence Status

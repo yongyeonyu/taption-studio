@@ -157,10 +157,13 @@ extension ContentViewModel {
             statusMessage = "AV1 video detected. Transcode required before editing."
             logAutomation(
                 "av1_transcode_prompt_presented",
-                fields: [
-                    "source": .string(source),
-                    "filename": .string(displayName)
-                ]
+                fields: Self.appendingCodecRouteAutomationFields(
+                    to: [
+                        "source": .string(source),
+                        "filename": .string(displayName)
+                    ],
+                    sourceCodecLabel: "AV1"
+                )
             )
         }
     
