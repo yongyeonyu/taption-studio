@@ -9,4 +9,9 @@ struct TimelineRenderPerformanceTuningTests {
     @Test func subtitleStaticRenderDiagnosticsDefaultsToEnabledLowFrequencyProof() {
         #expect(TimelineRenderPerformanceTuning.defaultUsesSubtitleStaticRenderDiagnosticsLogging)
     }
+
+    @Test func waveformAndRulerAsyncCanvasDefaultToSynchronousSharpSurface() {
+        #expect(TimelineRenderPerformanceTuning.defaultUsesAsyncWaveformCanvas == false)
+        #expect(TimelineRenderPerformanceTuning.defaultUsesAsyncTimelineRulerCanvas == false)
+    }
 }

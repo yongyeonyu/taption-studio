@@ -9,6 +9,8 @@ nonisolated enum TimelineRenderPerformanceTuning {
 
     nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
     nonisolated static let defaultUsesSubtitleStaticRenderDiagnosticsLogging = true
+    nonisolated static let defaultUsesAsyncWaveformCanvas = false
+    nonisolated static let defaultUsesAsyncTimelineRulerCanvas = false
 
     nonisolated static var usesSubtitleSegmentDrawingGroup: Bool {
         boolValue(
@@ -21,6 +23,20 @@ nonisolated enum TimelineRenderPerformanceTuning {
         boolValue(
             name: "AISS_SUBTITLE_STATIC_RENDER_DIAGNOSTICS",
             defaultValue: defaultUsesSubtitleStaticRenderDiagnosticsLogging
+        )
+    }
+
+    nonisolated static var usesAsyncWaveformCanvas: Bool {
+        boolValue(
+            name: "AISS_ASYNC_WAVEFORM_CANVAS",
+            defaultValue: defaultUsesAsyncWaveformCanvas
+        )
+    }
+
+    nonisolated static var usesAsyncTimelineRulerCanvas: Bool {
+        boolValue(
+            name: "AISS_ASYNC_TIMELINE_RULER_CANVAS",
+            defaultValue: defaultUsesAsyncTimelineRulerCanvas
         )
     }
 

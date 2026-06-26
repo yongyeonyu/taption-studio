@@ -9,15 +9,19 @@ struct DetailedWaveformView: View {
     let visibleRange: ClosedRange<TimeInterval>
     let waveformDuration: TimeInterval
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        Canvas(rendersAsynchronously: true) { context, size in
+        Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas) { context, size in
             let rect = CGRect(origin: .zero, size: size)
-            let drawingRect = CGRect(
-                x: rect.minX,
-                y: rect.minY + Self.topInset,
-                width: rect.width,
-                height: max(1, rect.height - Self.topInset - Self.bottomInset)
+            let drawingRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
+                CGRect(
+                    x: rect.minX,
+                    y: rect.minY + Self.topInset,
+                    width: rect.width,
+                    height: max(1, rect.height - Self.topInset - Self.bottomInset)
+                ),
+                displayScale: displayScale
             )
             drawBaseline(in: drawingRect, context: context)
             guard let layout = WaveformVisibleRegionLayout.resolve(
@@ -26,11 +30,14 @@ struct DetailedWaveformView: View {
             ) else {
                 return
             }
-            let waveformRect = CGRect(
-                x: drawingRect.minX + drawingRect.width * layout.leadingFraction,
-                y: drawingRect.minY,
-                width: max(1, drawingRect.width * layout.widthFraction),
-                height: drawingRect.height
+            let waveformRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
+                CGRect(
+                    x: drawingRect.minX + drawingRect.width * layout.leadingFraction,
+                    y: drawingRect.minY,
+                    width: max(1, drawingRect.width * layout.widthFraction),
+                    height: drawingRect.height
+                ),
+                displayScale: displayScale
             )
             drawSpeechOverlayBands(
                 speechRanges,
@@ -43,8 +50,7 @@ struct DetailedWaveformView: View {
                 width: max(1, Int((waveformRect.width * CGFloat(editorInterfaceSettings.waveformColumnWidthMultiplier)).rounded(.up))),
                 visibleStart: layout.sampleStart,
                 visibleEnd: layout.sampleEnd,
-                maxHeight: 14,
-                speechRanges: speechRanges
+                maxHeight: 14
             )
             drawWaveformColumns(columns, in: waveformRect, context: context)
         }
@@ -55,9 +61,14 @@ struct DetailedWaveformView: View {
     }
 
     private func drawBaseline(in rect: CGRect, context: GraphicsContext) {
+        let centerY = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
+            rect.midY,
+            lineWidth: 1,
+            displayScale: displayScale
+        )
         var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        path.move(to: CGPoint(x: rect.minX, y: centerY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: centerY))
         context.stroke(path, with: .color(editorInterfaceSettings.palette.divider.opacity(0.64)), lineWidth: 1)
     }
 
@@ -110,13 +121,19 @@ struct DetailedWaveformView: View {
         for slice in slices {
             let x = rect.minX + rect.width * CGFloat(slice.leadingFraction)
             let width = max(1, ceil(rect.width * CGFloat(slice.widthFraction)))
-            let overlayRect = CGRect(
-                x: floor(x),
-                y: rect.minY,
-                width: width,
-                height: rect.height
+            let overlayRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
+                CGRect(
+                    x: x,
+                    y: rect.minY,
+                    width: width,
+                    height: rect.height
+                ),
+                displayScale: displayScale
             )
-            let visibleOverlayRect = overlayRect.insetBy(dx: 0, dy: 1)
+            let visibleOverlayRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
+                overlayRect.insetBy(dx: 0, dy: 1),
+                displayScale: displayScale
+            )
             context.fill(Path(visibleOverlayRect), with: .color(overlayColor))
             context.stroke(Path(visibleOverlayRect), with: .color(overlayStrokeColor), lineWidth: 0.8)
         }
@@ -139,11 +156,14 @@ struct DetailedWaveformView: View {
             let amplitude = editorInterfaceSettings.waveformAmplitude(forPeak: Double(column.peak), availableHeight: rect.height)
             guard amplitude > 0 else { continue }
             let x = rect.minX + CGFloat(index) * columnWidth
-            let columnRect = CGRect(
-                x: floor(x),
-                y: midY - amplitude,
-                width: max(1, ceil(columnWidth)),
-                height: max(1, amplitude * 2)
+            let columnRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
+                CGRect(
+                    x: x,
+                    y: midY - amplitude,
+                    width: max(1, columnWidth),
+                    height: max(1, amplitude * 2)
+                ),
+                displayScale: displayScale
             )
             let color = editorInterfaceSettings.palette.accentPrimary.opacity(
                 editorInterfaceSettings.whiteModeEnabled

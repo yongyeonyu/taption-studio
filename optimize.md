@@ -139,6 +139,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     pixel-aligned fill primitives, not async Canvas paths with fractional edges.
   - C4i applied rule: dynamic selected/active/editing fill overlays must use the
     same display-scale pixel grid as static segment fill.
+  - C4j applied rule: waveform and ruler hard 2D primitives should default to
+    synchronous Canvas drawing, align to the display pixel grid, and avoid
+    unused per-column speech membership calculation in the draw path.
 - Timeline drawing should use one retained drawing surface.
   - The hot path should treat subtitle blocks as primitive rect data, not as
     many independent SwiftUI views.

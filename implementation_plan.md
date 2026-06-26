@@ -243,6 +243,9 @@ proved/partial/unproved status, and the next gate.
      Canvas drawing and now pixel-aligns fill rect edges at the display scale.
    - C4i checkpoint: dynamic selected/active/editing fill overlays now use the
      same display-scale pixel-aligned rect policy as static segment fill.
+   - C4j checkpoint: loaded/fallback waveform and timeline ruler Canvas drawing
+     now default to synchronous hard-2D surfaces, align primitives to the
+     display pixel grid, and avoid unused per-column speech membership work.
 6. **Interaction Transaction Split**
    - Boundary resize, overwrite, diamond drag, and whole-segment move update a
      preview model during touch.

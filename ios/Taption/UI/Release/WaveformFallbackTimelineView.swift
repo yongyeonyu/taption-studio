@@ -5,6 +5,7 @@ struct WaveformFallbackTimelineView: View {
     let fps: Double
     let layout: TimelineViewportLayout?
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
 
     init(totalFrames: Int, fps: Double, layout: TimelineViewportLayout? = nil) {
         self.totalFrames = totalFrames
@@ -14,8 +15,11 @@ struct WaveformFallbackTimelineView: View {
 
     var body: some View {
         ZStack {
-            Canvas(rendersAsynchronously: true) { context, size in
-                let rect = CGRect(origin: .zero, size: size)
+            Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas) { context, size in
+                let rect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
+                    CGRect(origin: .zero, size: size),
+                    displayScale: displayScale
+                )
                 drawFallbackGrid(in: rect, context: context)
             }
 
@@ -33,7 +37,11 @@ struct WaveformFallbackTimelineView: View {
     private func drawFallbackGrid(in rect: CGRect, context: GraphicsContext) {
         guard rect.width > 0, rect.height > 0 else { return }
 
-        let midY = rect.midY
+        let midY = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
+            rect.midY,
+            lineWidth: 1,
+            displayScale: displayScale
+        )
         var baseline = Path()
         baseline.move(to: CGPoint(x: rect.minX, y: midY))
         baseline.addLine(to: CGPoint(x: rect.maxX, y: midY))
@@ -62,11 +70,15 @@ struct WaveformFallbackTimelineView: View {
         )
         var path = Path()
         for frame in frameTicks {
-            let x = xPosition(
-                frame: frame,
-                rect: rect,
-                totalFrames: frames,
-                visibleRange: visibleRange
+            let x = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
+                xPosition(
+                    frame: frame,
+                    rect: rect,
+                    totalFrames: frames,
+                    visibleRange: visibleRange
+                ),
+                lineWidth: 1,
+                displayScale: displayScale
             )
             path.move(to: CGPoint(x: x, y: rect.maxY - 14))
             path.addLine(to: CGPoint(x: x, y: rect.maxY - 4))
@@ -97,11 +109,15 @@ struct WaveformFallbackTimelineView: View {
                 fps: fps,
                 totalFrames: frames
             )
-            let x = xPosition(
-                frame: frame,
-                rect: rect,
-                totalFrames: frames,
-                visibleRange: visibleRange
+            let x = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
+                xPosition(
+                    frame: frame,
+                    rect: rect,
+                    totalFrames: frames,
+                    visibleRange: visibleRange
+                ),
+                lineWidth: 1,
+                displayScale: displayScale
             )
             path.move(to: CGPoint(x: x, y: rect.minY + 6))
             path.addLine(to: CGPoint(x: x, y: rect.maxY - 6))

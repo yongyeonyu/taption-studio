@@ -15,6 +15,7 @@ struct TimelineRulerView: View {
     let totalFrames: Int
     let layout: TimelineViewportLayout
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         GeometryReader { proxy in
@@ -93,11 +94,16 @@ struct TimelineRulerView: View {
             }()
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(editorInterfaceSettings.palette.panelBackground)
-                Canvas(rendersAsynchronously: true) { context, size in
+                Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncTimelineRulerCanvas) { context, size in
                     var frameTickPath = Path()
                     for x in frameTickPixelPositions {
-                        frameTickPath.move(to: CGPoint(x: x, y: 33))
-                        frameTickPath.addLine(to: CGPoint(x: x, y: 43))
+                        let centerX = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
+                            x,
+                            lineWidth: 1,
+                            displayScale: displayScale
+                        )
+                        frameTickPath.move(to: CGPoint(x: centerX, y: 33))
+                        frameTickPath.addLine(to: CGPoint(x: centerX, y: 43))
                     }
                     context.stroke(
                         frameTickPath,
@@ -107,8 +113,13 @@ struct TimelineRulerView: View {
 
                     var secondTickPath = Path()
                     for x in secondTickPixelPositions {
-                        secondTickPath.move(to: CGPoint(x: x, y: 18.5))
-                        secondTickPath.addLine(to: CGPoint(x: x, y: 43.5))
+                        let centerX = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
+                            x,
+                            lineWidth: 1,
+                            displayScale: displayScale
+                        )
+                        secondTickPath.move(to: CGPoint(x: centerX, y: 18.5))
+                        secondTickPath.addLine(to: CGPoint(x: centerX, y: 43.5))
                     }
                     context.stroke(
                         secondTickPath,

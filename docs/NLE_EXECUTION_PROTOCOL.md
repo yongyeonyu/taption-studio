@@ -181,6 +181,9 @@ If owner instructions change, the latest owner instruction wins.
   pixel grid before drawing.
 - Dynamic selected/active/editing fill overlays must use the same pixel-aligned
   rect policy as static subtitle segment fill.
+- Waveform, fallback waveform, and ruler hard 2D primitives must default to
+  synchronous Canvas drawing and display-scale pixel alignment unless a
+  checkpoint explicitly proves async rendering is sharper and cheaper on device.
 - Pixel-aligned hard 2D primitives own segment borders and playhead tail.
 - Simulation proof:
   - render surface geometry tests
