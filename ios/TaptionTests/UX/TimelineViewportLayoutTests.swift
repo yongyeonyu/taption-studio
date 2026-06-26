@@ -3,6 +3,58 @@ import Testing
 @testable import Taption
 
 struct TimelineViewportLayoutTests {
+    @Test func frameXCoordinateCachePrecomputesAllTimelineFrames() {
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: 1_200,
+            totalFrames: 1_200,
+            displayScale: 2
+        )
+
+        #expect(cache.coordinateCount == 1_201)
+        #expect(cache.contentX(forFrame: 0) == 0)
+        #expect(cache.contentX(forFrame: 600) == 600)
+        #expect(cache.contentX(forFrame: 1_200) == 1_200)
+    }
+
+    @Test func frameXCoordinateCacheClampsFrameLookup() {
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: 2_400,
+            totalFrames: 1_200,
+            displayScale: 2
+        )
+
+        #expect(cache.contentX(forFrame: -100) == 0)
+        #expect(cache.contentX(forFrame: 2_000) == 2_400)
+    }
+
+    @Test func frameXCoordinateCacheMatchesViewportGeometry() {
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: 4_000,
+            totalFrames: 1_200
+        )
+        let geometry = TimelineViewportFrameGeometry(
+            contentWidth: 4_000,
+            contentOffsetX: -1_500,
+            totalFrames: 1_200
+        )
+
+        #expect(abs(cache.contentX(forFrame: 300) - geometry.xPosition(frame: 300)) < 0.001)
+        #expect(abs(cache.screenX(forFrame: 300, contentOffsetX: -1_500) - geometry.viewportX(frame: 300)) < 0.001)
+    }
+
+    @Test func frameXCoordinateCacheSignatureDetectsZoomOrScaleChanges() {
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: 4_000,
+            totalFrames: 1_200,
+            displayScale: 2
+        )
+
+        #expect(cache.matches(contentWidth: 4_000, totalFrames: 1_200, displayScale: 2))
+        #expect(!cache.matches(contentWidth: 4_100, totalFrames: 1_200, displayScale: 2))
+        #expect(!cache.matches(contentWidth: 4_000, totalFrames: 1_201, displayScale: 2))
+        #expect(!cache.matches(contentWidth: 4_000, totalFrames: 1_200, displayScale: 3))
+    }
+
     @Test func fitModeKeepsTimelineCoordinatesAlignedToViewport() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,

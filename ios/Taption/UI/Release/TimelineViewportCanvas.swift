@@ -3,6 +3,67 @@ import SwiftUI
 import UIKit
 import QuartzCore
 
+struct TimelineFrameXCoordinateCache: Equatable, Sendable {
+    struct Signature: Equatable, Sendable {
+        let contentWidthMillis: Int64
+        let totalFrames: Int
+        let displayScaleMillis: Int64
+
+        init(contentWidth: CGFloat, totalFrames: Int, displayScale: CGFloat) {
+            let safeContentWidth = contentWidth.isFinite ? contentWidth : 0
+            let safeDisplayScale = displayScale.isFinite ? displayScale : 0
+            contentWidthMillis = Int64((Double(safeContentWidth) * 1_000).rounded())
+            self.totalFrames = max(1, totalFrames)
+            displayScaleMillis = Int64((Double(max(0, safeDisplayScale)) * 1_000).rounded())
+        }
+    }
+
+    let signature: Signature
+    private let coordinates: [CGFloat]
+
+    init(contentWidth: CGFloat, totalFrames: Int, displayScale: CGFloat = 0) {
+        let resolvedTotalFrames = max(1, totalFrames)
+        let safeContentWidth = max(1, contentWidth.isFinite ? contentWidth : 1)
+        let safeDisplayScale = displayScale.isFinite ? max(0, displayScale) : 0
+        signature = Signature(
+            contentWidth: safeContentWidth,
+            totalFrames: resolvedTotalFrames,
+            displayScale: safeDisplayScale
+        )
+        coordinates = (0...resolvedTotalFrames).map { frame in
+            let rawX = safeContentWidth * CGFloat(frame) / CGFloat(resolvedTotalFrames)
+            return Self.pixelAligned(rawX, displayScale: safeDisplayScale)
+        }
+    }
+
+    var coordinateCount: Int {
+        coordinates.count
+    }
+
+    func matches(contentWidth: CGFloat, totalFrames: Int, displayScale: CGFloat = 0) -> Bool {
+        signature == Signature(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames,
+            displayScale: displayScale
+        )
+    }
+
+    func contentX(forFrame frame: Int) -> CGFloat {
+        let clampedFrame = FrameClockSync.clampedFrame(frame, totalFrames: signature.totalFrames)
+        return coordinates[clampedFrame]
+    }
+
+    func screenX(forFrame frame: Int, contentOffsetX: CGFloat, displayScale: CGFloat = 0) -> CGFloat {
+        let rawX = contentX(forFrame: frame) + contentOffsetX
+        return Self.pixelAligned(rawX, displayScale: displayScale)
+    }
+
+    private static func pixelAligned(_ value: CGFloat, displayScale: CGFloat) -> CGFloat {
+        guard displayScale.isFinite, displayScale > 0 else { return value }
+        return (value * displayScale).rounded() / displayScale
+    }
+}
+
 struct TimelineViewportFrameGeometry: Equatable, Sendable {
     let contentWidth: CGFloat
     let contentOffsetX: CGFloat

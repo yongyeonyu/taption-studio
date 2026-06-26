@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C14 publish/rebuild budget guard checkpoint on the
+- scope: NLE C15 frame-X coordinate cache seam checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,21 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C15 Frame-X Coordinate Cache Seam Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C15_FRAME_X_COORDINATE_CACHE_SEAM_CHECKPOINT_20260626.md`
+- Change:
+  - added `TimelineFrameXCoordinateCache`.
+  - added focused `TimelineViewportLayoutTests` for precomputed coordinate
+    count, clamping, geometry parity, and signature invalidation.
+- Validation:
+  - focused viewport layout tests passed:
+    `ios/Reports/Logs/nle-c15-frame-x-coordinate-cache-tests.log`.
+- Proof boundary:
+  - this is a seam and parity checkpoint only.
+  - live playback render-loop wiring and CPU improvement remain separate.
 
 ## 2026-06-26 NLE C14 Publish / Rebuild Budget Guard Checkpoint
 

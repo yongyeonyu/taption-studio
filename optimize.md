@@ -270,6 +270,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C14 applied rule: performance proof must reject playback logs with static
     cache rebuild churn or SwiftUI publish churn, even if CPU samples look
     acceptable.
+  - C15 applied rule: the frame-to-X cache now exists as a tested seam. Runtime
+    hookup must be done separately with geometry parity tests before claiming a
+    playback CPU win.
 
 ## Deferred Or Rejected
 

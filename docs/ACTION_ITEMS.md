@@ -51,6 +51,7 @@
     - C12에서 실기기 timeline analyzer가 `display_fps`와 `observer_fps` 분리를 강제할 수 있게 됐다. 30fps 소스에서 120Hz 화면을 주장하려면 observer는 source FPS 이하이고 display는 120Hz임을 로그로 증명해야 한다.
     - C13에서 `audit_av1_current_path.py`가 현재 AV1 editor path를 HEVC compatibility transcode -> native AVPlayer editing으로 고정하고, 과거 direct-original-AV1 문구 부채를 거절한다.
     - C14에서 analyzer fixture가 playback 중 static cache rebuild churn과 SwiftUI publish churn을 예산 초과로 거절하는지 검증한다.
+    - C15에서 `TimelineFrameXCoordinateCache` seam을 추가해 frame -> contentX 좌표를 active signature 기준으로 사전 계산할 수 있게 했다. 아직 live playback loop에는 연결하지 않았다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
@@ -58,6 +59,7 @@
     3. representative long-media AV1 source로 AV1 -> HEVC route log, output artifact, thermal/performance, cancellation/retry behavior를 검증
     4. `ios/Scripts/audit_software_codec_release_gate.py --require-release-ready`가 통과하도록 license notice, binary size, App Store review-risk, real-device thermal/performance evidence를 실제 증거로 닫기
     5. `ios/Scripts/audit_av1_current_path.py --repo-root .`를 계속 통과시키고, direct original-AV1 editor playback을 되살릴 경우 별도 checkpoint로 분리하기
+    6. `TimelineFrameXCoordinateCache`를 live playback render loop에 연결하기 전에 01.00.15 playhead/segment/guide 좌표와 동등성 테스트를 추가하기
   - owner focus:
     - `implementation_plan.md`
     - `optimize.md`

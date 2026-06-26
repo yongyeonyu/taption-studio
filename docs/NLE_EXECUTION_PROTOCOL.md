@@ -272,6 +272,9 @@ If owner instructions change, the latest owner instruction wins.
 - C14 checkpoint: analyzer fixture tests now prove
   `--max-cache-rebuild-events` and `--max-swiftui-publish-events` reject
   playback logs with static-cache rebuild churn or SwiftUI publish churn.
+- C15 checkpoint: `TimelineFrameXCoordinateCache` creates the first explicit
+  frame-to-X coordinate cache seam with tests against existing viewport geometry;
+  live playback wiring remains a separate checkpoint.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -570,6 +573,8 @@ Add future codecs in this order:
   and adds a non-device audit guard for the current AV1 editor path.
 - C14 strengthens the non-device proof guard so cache rebuild and SwiftUI publish
   churn cannot slip through the next real-device NLE log review.
+- C15 adds the precomputed frame-to-X owner seam required by the NLE hot path,
+  without changing live UI behavior yet.
 
 ## Simulation Protocol
 

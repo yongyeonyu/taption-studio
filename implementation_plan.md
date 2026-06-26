@@ -334,6 +334,9 @@ proved/partial/unproved status, and the next gate.
      compatibility-transcode, while direct original-AV1 playback is future-gated.
    - C14 checkpoint: real-device analyzer fixture tests now reject playback
      static-cache rebuild churn and SwiftUI publish churn through budget flags.
+   - C15 checkpoint: `TimelineFrameXCoordinateCache` adds the explicit
+     frame-to-X seam. It is tested against existing geometry but not wired into
+     live playback yet.
 
 ## Build 73 Evidence Status
 
