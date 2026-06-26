@@ -351,6 +351,78 @@ def agent_output_classification_status(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def owner_seam_status(repo_root: Path) -> dict[str, Any]:
+    evidence_path = repo_root / "docs/evidence/nle_owner_seams.json"
+    evidence = load_json(evidence_path)
+    required_owners = [
+        "MediaSessionOwner",
+        "PlaybackClockOwner",
+        "TimelineRenderSurfaceOwner",
+        "TimelineInteractionOwner",
+        "TimelineDocumentOwner",
+        "EditorCommandOwner",
+        "TextFocusOwner",
+        "ExportRenderOwner",
+        "DiagnosticsOwner",
+        "MediaCodecRouteOwner",
+    ]
+    owners = evidence.get("owners")
+    if not isinstance(owners, list):
+        owners = []
+
+    entries_by_owner: dict[str, dict[str, Any]] = {}
+    invalid_entries: list[str] = []
+    missing_refs: list[str] = []
+    for entry in owners:
+        if not isinstance(entry, dict):
+            invalid_entries.append(str(entry))
+            continue
+        owner = str(entry.get("owner", "")).strip()
+        status = str(entry.get("status", "")).strip()
+        if not owner:
+            invalid_entries.append("missing owner")
+            continue
+        if status != "explicit":
+            invalid_entries.append(f"{owner}: status must be explicit")
+        for key in ["module_refs", "test_refs"]:
+            refs = entry.get(key)
+            if not isinstance(refs, list) or not refs:
+                invalid_entries.append(f"{owner}: {key} must be a nonempty list")
+                continue
+            for ref in refs:
+                if not isinstance(ref, str) or not ref.strip() or not evidence_ref_exists(repo_root, ref.strip()):
+                    missing_refs.append(f"{owner}: {key} ref {ref!r}")
+        entries_by_owner[owner] = entry
+
+    missing_owners = [owner for owner in required_owners if owner not in entries_by_owner]
+    open_owner_gaps = evidence.get("open_owner_gaps", [])
+    if not isinstance(open_owner_gaps, list):
+        open_owner_gaps = ["open_owner_gaps is not a list"]
+
+    missing: list[str] = []
+    if evidence.get("schema_version") != 1:
+        missing.append("schema_version must be 1")
+    if missing_owners:
+        missing.append(f"missing required owners: {missing_owners}")
+    if invalid_entries:
+        missing.append(f"invalid entries: {invalid_entries}")
+    if missing_refs:
+        missing.append(f"missing owner seam refs: {missing_refs}")
+    if open_owner_gaps:
+        missing.append(f"open owner gaps remain: {open_owner_gaps}")
+
+    return {
+        "path": str(evidence_path),
+        "exists": evidence_path.exists(),
+        "status": "proved" if evidence_path.exists() and not missing else ("partial" if evidence_path.exists() else "unproved"),
+        "required_owners": required_owners,
+        "mapped_owners": sorted(entries_by_owner.keys()),
+        "missing_owners": missing_owners,
+        "open_owner_gaps": open_owner_gaps,
+        "missing": missing,
+    }
+
+
 def criterion(
     criterion_id: str,
     description: str,
@@ -375,6 +447,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     software_codec = software_codec_release_status(repo_root)
     active_subtitle_lookup = active_subtitle_lookup_status(repo_root)
     agent_output_classification = agent_output_classification_status(repo_root)
+    owner_seams = owner_seam_status(repo_root)
 
     has_media_codec_owner = file_exists(
         repo_root,
@@ -418,14 +491,11 @@ def audit(repo_root: Path) -> dict[str, Any]:
         criterion(
             "owners-explicit-seams",
             "All core NLE owners exist as explicit seams or modules.",
-            "partial" if has_media_codec_owner and has_frame_x_cache else "unproved",
+            owner_seams["status"],
             [
-                "ios/Taption/Core/Codecs/MediaCodecRouteOwner.swift",
-                "ios/Taption/UI/Release/TimelineViewportCanvas.swift:TimelineFrameXCoordinateCache",
+                owner_seams["path"],
             ],
-            [
-                "Not all GOAL_PACKET owners are represented as explicit owner modules.",
-            ],
+            owner_seams["missing"],
         ),
         criterion(
             "swiftui-hot-path-isolation",
@@ -581,6 +651,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "software_codec_release_gate": software_codec,
         "active_subtitle_lookup": active_subtitle_lookup,
         "agent_output_classification": agent_output_classification,
+        "owner_seams": owner_seams,
         "device_proof_unavailable_checkpoint_exists": has_device_unavailable_checkpoint,
         "counts": counts,
         "criteria": criteria,

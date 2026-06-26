@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C48 full non-device rehearsal refresh checkpoint on the
+- scope: NLE C49 owner seams evidence checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,35 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C49 Owner Seams Evidence Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C49_OWNER_SEAMS_EVIDENCE_CHECKPOINT_20260626.md`
+  - `docs/evidence/nle_owner_seams.json`
+- Change:
+  - `ios/Scripts/audit_nle_goal_completion.py` now reads structured owner seam
+    evidence.
+  - The audit requires every GOAL_PACKET owner to have `status == explicit`,
+    existing module refs, and existing test refs.
+  - `ios/Scripts/test_audit_nle_goal_completion.py` now proves complete and
+    missing-owner fixture states.
+- Validation:
+  - Python compile passed:
+    `ios/Reports/Logs/nle-c49-owner-seams-pycompile.log`
+  - completion-audit tests passed:
+    `ios/Reports/Logs/nle-c49-owner-seams-audit-tests.log`
+  - live completion audit remains overall `partial`, but
+    `owner_seams.status == proved`:
+    `ios/Reports/Logs/nle-c49-owner-seams-audit.json`
+  - current snapshot audit passed:
+    `ios/Reports/Logs/nle-c49-current-snapshot-audit.json`
+  - C49 goal preflight passed:
+    `ios/Reports/Logs/nle-c49-owner-seams-preflight.log`
+- Proof boundary:
+  - this closes only the explicit owner-seam evidence gap.
+  - real-device 120Hz/CPU/blur/jitter, software-codec release readiness, and
+    final NLE completion remain open.
 
 ## 2026-06-26 NLE C48 Full Non-Device Rehearsal Refresh Checkpoint
 

@@ -189,6 +189,40 @@ struct PlaybackSubtitleSyncTests {
             ),
             encoding="utf-8",
         )
+        required_owner_names = [
+            "MediaSessionOwner",
+            "PlaybackClockOwner",
+            "TimelineRenderSurfaceOwner",
+            "TimelineInteractionOwner",
+            "TimelineDocumentOwner",
+            "EditorCommandOwner",
+            "TextFocusOwner",
+            "ExportRenderOwner",
+            "DiagnosticsOwner",
+            "MediaCodecRouteOwner",
+        ]
+        (evidence_dir / "nle_owner_seams.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "owners": [
+                        {
+                            "owner": owner,
+                            "status": "explicit",
+                            "module_refs": [
+                                "docs/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
+                            ],
+                            "test_refs": [
+                                "docs/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
+                            ],
+                        }
+                        for owner in required_owner_names
+                    ],
+                    "open_owner_gaps": [],
+                }
+            ),
+            encoding="utf-8",
+        )
         (logs / "nle-c43-full-non-device-goal-manifest.json").write_text(
             json.dumps(
                 {
@@ -229,6 +263,8 @@ struct PlaybackSubtitleSyncTests {
         self.assertFalse(payload["active_subtitle_lookup"]["missing"])
         self.assertEqual(payload["agent_output_classification"]["status"], "proved")
         self.assertFalse(payload["agent_output_classification"]["missing"])
+        self.assertEqual(payload["owner_seams"]["status"], "proved")
+        self.assertFalse(payload["owner_seams"]["missing"])
         self.assertIn(
             "software-codec-release-gate",
             [item["id"] for item in payload["criteria"] if item["status"] == "unproved"],
@@ -357,6 +393,27 @@ struct PlaybackSubtitleSyncTests {
         classification = payload["agent_output_classification"]
         self.assertEqual(classification["status"], "partial")
         self.assertIn("Aquinas", classification["missing_sources"])
+
+    def test_owner_seams_require_all_required_owners(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            evidence_path = root / "docs/evidence/nle_owner_seams.json"
+            payload = json.loads(evidence_path.read_text(encoding="utf-8"))
+            payload["owners"] = [
+                entry
+                for entry in payload["owners"]
+                if entry["owner"] != "DiagnosticsOwner"
+            ]
+            evidence_path.write_text(json.dumps(payload), encoding="utf-8")
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        owner_seams = payload["owner_seams"]
+        self.assertEqual(owner_seams["status"], "partial")
+        self.assertIn("DiagnosticsOwner", owner_seams["missing_owners"])
 
 
 if __name__ == "__main__":

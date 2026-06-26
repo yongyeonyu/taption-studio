@@ -85,6 +85,7 @@
     - C46에서 completion audit이 active subtitle lookup을 문서 문자열이 아니라 `FrameClockSegmentIndex`, `PlaybackSubtitleSync`, `ContentViewModel.TimelineCache`, playback hot path, focused tests의 구조화 증거로 판정하게 했다. 해당 criterion은 `proved`이고 전체 NLE goal은 여전히 `partial`이다.
     - C47에서 Jammini/Codex support output 분류를 `docs/evidence/nle_agent_output_classification.json` 구조화 증거로 관리하게 했다. `agent-output-classification` criterion은 `proved`이고 전체 NLE goal은 여전히 `partial`이다.
     - C48에서 current `HEAD` 기준 full non-device rehearsal을 다시 실행했고, completion audit이 최신 full non-device manifest를 선택하게 했다. C43 stale manifest 경고는 사라졌고 전체 NLE goal은 여전히 `partial`이다.
+    - C49에서 GOAL_PACKET owner seam을 `docs/evidence/nle_owner_seams.json` 구조화 증거로 관리하게 했다. `owners-explicit-seams` criterion은 `proved`이고 전체 NLE goal은 여전히 `partial`이다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증

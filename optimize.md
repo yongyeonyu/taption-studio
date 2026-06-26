@@ -364,6 +364,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C48 applied rule: full non-device rehearsal claims must cite the latest
     selected manifest with `git_sha_matches_head == true`; stale C43 manifests
     are fallback evidence only.
+  - C49 applied rule: owner-seam completion claims must cite
+    `docs/evidence/nle_owner_seams.json` and `owner_seams.status == proved`;
+    scattered owner-map prose is not enough.
 
 ## Deferred Or Rejected
 

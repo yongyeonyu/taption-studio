@@ -461,6 +461,11 @@ proved/partial/unproved status, and the next gate.
      `ios/Scripts/audit_nle_goal_completion.py` now selects the newest full
      non-device manifest candidate. The old C43 stale-manifest warning is gone;
      the overall NLE goal remains `partial`.
+   - C49 checkpoint: `ios/Scripts/audit_nle_goal_completion.py` now closes
+     `owners-explicit-seams` only when
+     `docs/evidence/nle_owner_seams.json` lists every GOAL_PACKET owner with
+     existing module/test refs and no open owner gaps. The criterion is
+     `proved`; the overall NLE goal remains `partial`.
 
 ## Build 73 Evidence Status
 
