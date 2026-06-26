@@ -26,7 +26,10 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
         logs = root / "ios/Reports/Logs"
         code = root / "ios/Taption/Core/Codecs"
         ui = root / "ios/Taption/UI/Release"
-        for path in [docs, scripts, logs, code, ui]:
+        ux_release = root / "ios/Taption/UX/Release"
+        playback_sync = root / "ios/Taption/UX/Common/PlaybackSync"
+        ux_tests = root / "ios/TaptionTests/UX"
+        for path in [docs, scripts, logs, code, ui, ux_release, playback_sync, ux_tests]:
             path.mkdir(parents=True, exist_ok=True)
 
         (docs / "NLE_C43_FULL_NON_DEVICE_GOAL_REHEARSAL_RUNNER_CHECKPOINT_20260626.md").write_text(
@@ -51,6 +54,69 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
         (docs / "test_result.md").write_text("", encoding="utf-8")
         (code / "MediaCodecRouteOwner.swift").write_text("enum MediaCodecRouteOwner {}\n", encoding="utf-8")
         (ui / "TimelineViewportCanvas.swift").write_text("struct TimelineFrameXCoordinateCache {}\n", encoding="utf-8")
+        (ux_release / "FrameClockSync.swift").write_text(
+            """
+nonisolated struct FrameClockSegmentIndex {
+    let prefixMaxUpperBound: [Int]
+    func activeSegmentID(currentFrame: Int) -> UUID? { nil }
+    private func upperBound(forLowerBound frame: Int) -> Int { 0 }
+}
+""",
+            encoding="utf-8",
+        )
+        (playback_sync / "PlaybackSubtitleSync.swift").write_text(
+            """
+enum PlaybackSubtitleSync {
+    static func activeSubtitleID(in index: FrameClockSegmentIndex, currentFrame: Int) -> UUID? {
+        index.activeSegmentID(currentFrame: currentFrame)
+    }
+    static func activeSubtitleText(in index: FrameClockSegmentIndex, activeSubtitleID: UUID?) -> String {
+        index.segment(id: activeSubtitleID)
+    }
+}
+""",
+            encoding="utf-8",
+        )
+        (ui / "ContentViewModel.swift").write_text(
+            """
+struct ContentViewModel {
+    struct TimelineCache {
+        let displayedSubtitleFrameIndex: FrameClockSegmentIndex
+        let timelineSubtitleFrameIndex: FrameClockSegmentIndex
+    }
+    let cache = TimelineCache(
+        displayedSubtitleFrameIndex: FrameClockSegmentIndex(),
+        timelineSubtitleFrameIndex: FrameClockSegmentIndex()
+    )
+}
+""",
+            encoding="utf-8",
+        )
+        (ui / "ContentViewModel+Playback.swift").write_text(
+            """
+extension ContentViewModel {
+    func syncPlaybackActiveSubtitleIfNeeded() {
+        let selectionIndex = timelineSubtitleFrameIndex
+        _ = PlaybackSubtitleSync.activeSubtitleID(in: selectionIndex, currentFrame: 0)
+    }
+}
+""",
+            encoding="utf-8",
+        )
+        (ux_tests / "PlaybackSubtitleSyncTests.swift").write_text(
+            """
+struct PlaybackSubtitleSyncTests {
+    func frameIndexFindsActiveSubtitleByFrameIncludingSilenceRows() {
+        PlaybackSubtitleSync.activeSubtitleID(in: index, currentFrame: 0)
+    }
+    func frameIndexPreservesLinearSourceOrderForOverlaps() {}
+    func playbackFrameWinsOverManualSelectionOnlyWhilePlaying() {
+        PlaybackSubtitleSync.resolvedActiveSubtitleID()
+    }
+}
+""",
+            encoding="utf-8",
+        )
         (scripts / "analyze_device_timeline_log.py").write_text("# analyzer\n", encoding="utf-8")
         (scripts / "audit_av1_current_path.py").write_text("# audit\n", encoding="utf-8")
         evidence_dir = docs / "evidence"
@@ -104,6 +170,8 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
         self.assertEqual(payload["status"], "partial")
         self.assertGreater(payload["counts"]["unproved"], 0)
         self.assertTrue(payload["non_device_manifest"]["proof_files_exist"])
+        self.assertEqual(payload["active_subtitle_lookup"]["status"], "proved")
+        self.assertFalse(payload["active_subtitle_lookup"]["missing"])
         self.assertIn(
             "software-codec-release-gate",
             [item["id"] for item in payload["criteria"] if item["status"] == "unproved"],
@@ -161,6 +229,23 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
         codec_gate = payload["software_codec_release_gate"]
         self.assertFalse(codec_gate["all_closed"])
         self.assertIn("binary_size_review", codec_gate["missing_named_gates"])
+
+    def test_active_subtitle_lookup_requires_focused_index_tests(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            (root / "ios/TaptionTests/UX/PlaybackSubtitleSyncTests.swift").write_text(
+                "struct PlaybackSubtitleSyncTests {}\n",
+                encoding="utf-8",
+            )
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        lookup = payload["active_subtitle_lookup"]
+        self.assertEqual(lookup["status"], "partial")
+        self.assertIn("focused_index_tests", lookup["missing"])
 
 
 if __name__ == "__main__":

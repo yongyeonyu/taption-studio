@@ -82,6 +82,7 @@
     - C43에서 `ios/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh`를 추가해 preflight, timeline/playback rehearsal, AV1 rehearsal을 한 번에 실행하고 top-level manifest를 남기게 했다.
     - C44에서 `ios/Scripts/audit_nle_goal_completion.py`를 추가해 completion criteria를 `proved / partial / unproved`로 분류하고, 현재 run이 아직 `partial`임을 기계적으로 고정했다.
     - C45에서 `ios/Scripts/run_nle_real_device_proof_gate.py`를 추가해 current iPad/iCloud log가 생기면 strict analyzer proof manifest를 남기게 했다. 현재 manifest는 `status=unavailable`이 정상이다.
+    - C46에서 completion audit이 active subtitle lookup을 문서 문자열이 아니라 `FrameClockSegmentIndex`, `PlaybackSubtitleSync`, `ContentViewModel.TimelineCache`, playback hot path, focused tests의 구조화 증거로 판정하게 했다. 해당 criterion은 `proved`이고 전체 NLE goal은 여전히 `partial`이다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증

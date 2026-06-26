@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C45 real-device proof gate runner checkpoint on the
+- scope: NLE C46 active subtitle indexed lookup proof checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,37 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C46 Active Subtitle Lookup Proof Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C46_ACTIVE_SUBTITLE_LOOKUP_PROOF_CHECKPOINT_20260626.md`
+- Change:
+  - `ios/Scripts/audit_nle_goal_completion.py` now reads current code/test
+    evidence for `active-subtitle-indexed-lookup`.
+  - The audit checks `FrameClockSegmentIndex`, `PlaybackSubtitleSync` index
+    overloads, `ContentViewModel.TimelineCache`, the playback sync hot path, and
+    focused `PlaybackSubtitleSyncTests`.
+  - `ios/Scripts/test_audit_nle_goal_completion.py` now proves the happy path
+    and the missing-focused-test partial state.
+- Validation:
+  - Python compile passed:
+    `ios/Reports/Logs/nle-c46-active-subtitle-lookup-pycompile.log`
+  - completion-audit tests passed:
+    `ios/Reports/Logs/nle-c46-active-subtitle-lookup-audit-tests.log`
+  - live completion audit remains overall `partial`, but
+    `active_subtitle_lookup.status == proved`:
+    `ios/Reports/Logs/nle-c46-active-subtitle-lookup-audit.json`
+  - focused Swift tests passed:
+    `ios/Reports/Logs/nle-c46-playback-subtitle-sync-tests.log`
+  - focused ViewModel integration test passed:
+    `ios/Reports/Logs/nle-c46-content-view-model-active-subtitle-tests.log`
+  - C46 goal preflight passed:
+    `ios/Reports/Logs/nle-c46-active-subtitle-lookup-preflight.log`
+- Proof boundary:
+  - this closes only the active-subtitle indexed lookup proof gap.
+  - real-device 120Hz/CPU/blur/jitter, software-codec release readiness, and
+    final NLE completion remain open.
 
 ## 2026-06-26 NLE C21 Device Proof Unavailable Checkpoint
 

@@ -447,6 +447,11 @@ proved/partial/unproved status, and the next gate.
    - C45 checkpoint: `ios/Scripts/run_nle_real_device_proof_gate.py` is the
      single real-device proof entrypoint. Current output is `status=unavailable`
      because connected devices are unavailable and no iCloud Taption log exists.
+   - C46 checkpoint: `ios/Scripts/audit_nle_goal_completion.py` now closes
+     `active-subtitle-indexed-lookup` only when `FrameClockSegmentIndex`,
+     `PlaybackSubtitleSync`, `ContentViewModel.TimelineCache`, the playback hot
+     path, and focused tests are all present. The criterion is `proved`; the
+     overall NLE goal remains `partial`.
 
 ## Build 73 Evidence Status
 

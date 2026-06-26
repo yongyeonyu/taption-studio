@@ -354,6 +354,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C45 applied rule: real-device proof claims must cite
     `run_nle_real_device_proof_gate.py` output; unavailable devices/logs produce
     a manifest, not a pass.
+  - C46 applied rule: active-subtitle indexed lookup claims must cite
+    `audit_nle_goal_completion.py` structured code/test evidence. Prose that
+    merely says "active subtitle lookup" is not enough.
 
 ## Deferred Or Rejected
 

@@ -71,6 +71,73 @@ def docs_contain(repo_root: Path, needle: str) -> bool:
     return False
 
 
+def active_subtitle_lookup_status(repo_root: Path) -> dict[str, Any]:
+    frame_clock_text = read_text(repo_root / "ios/Taption/UX/Release/FrameClockSync.swift")
+    playback_sync_text = read_text(repo_root / "ios/Taption/UX/Common/PlaybackSync/PlaybackSubtitleSync.swift")
+    view_model_text = read_text(repo_root / "ios/Taption/UI/Release/ContentViewModel.swift")
+    playback_view_model_text = read_text(repo_root / "ios/Taption/UI/Release/ContentViewModel+Playback.swift")
+    test_text = read_text(repo_root / "ios/TaptionTests/UX/PlaybackSubtitleSyncTests.swift")
+
+    checks = {
+        "frame_index_owner": all(
+            marker in frame_clock_text
+            for marker in [
+                "nonisolated struct FrameClockSegmentIndex",
+                "prefixMaxUpperBound",
+                "upperBound(forLowerBound",
+                "activeSegmentID(currentFrame:",
+            ]
+        ),
+        "playback_sync_index_overload": all(
+            marker in playback_sync_text
+            for marker in [
+                "in index: FrameClockSegmentIndex",
+                "index.activeSegmentID(currentFrame:",
+                "index.segment(id:",
+            ]
+        ),
+        "timeline_cache_holds_indexes": all(
+            marker in view_model_text
+            for marker in [
+                "displayedSubtitleFrameIndex: FrameClockSegmentIndex",
+                "timelineSubtitleFrameIndex: FrameClockSegmentIndex",
+                "displayedSubtitleFrameIndex: FrameClockSegmentIndex(",
+                "timelineSubtitleFrameIndex: FrameClockSegmentIndex(",
+            ]
+        ),
+        "playback_hot_path_uses_index": all(
+            marker in playback_view_model_text
+            for marker in [
+                "let selectionIndex = timelineSubtitleFrameIndex",
+                "PlaybackSubtitleSync.activeSubtitleID(",
+                "in: selectionIndex",
+            ]
+        ),
+        "focused_index_tests": all(
+            marker in test_text
+            for marker in [
+                "frameIndexFindsActiveSubtitleByFrameIncludingSilenceRows",
+                "frameIndexPreservesLinearSourceOrderForOverlaps",
+                "PlaybackSubtitleSync.activeSubtitleID(in: index",
+                "PlaybackSubtitleSync.resolvedActiveSubtitleID(",
+            ]
+        ),
+    }
+    missing = [name for name, passed in checks.items() if not passed]
+    return {
+        "status": "proved" if not missing else ("partial" if any(checks.values()) else "unproved"),
+        "checks": checks,
+        "missing": missing,
+        "evidence": [
+            "ios/Taption/UX/Release/FrameClockSync.swift:FrameClockSegmentIndex",
+            "ios/Taption/UX/Common/PlaybackSync/PlaybackSubtitleSync.swift",
+            "ios/Taption/UI/Release/ContentViewModel.swift:TimelineCache",
+            "ios/Taption/UI/Release/ContentViewModel+Playback.swift:syncPlaybackActiveSubtitleIfNeeded",
+            "ios/TaptionTests/UX/PlaybackSubtitleSyncTests.swift",
+        ],
+    }
+
+
 def latest_manifest(repo_root: Path) -> dict[str, Any]:
     manifest_path = (
         repo_root
@@ -207,6 +274,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     manifest = latest_manifest(repo_root)
     real_device_manifest = latest_real_device_manifest(repo_root)
     software_codec = software_codec_release_status(repo_root)
+    active_subtitle_lookup = active_subtitle_lookup_status(repo_root)
 
     has_media_codec_owner = file_exists(
         repo_root,
@@ -283,14 +351,11 @@ def audit(repo_root: Path) -> dict[str, Any]:
         criterion(
             "active-subtitle-indexed-lookup",
             "Active subtitle lookup is indexed or binary-search based.",
-            "partial" if docs_contain(repo_root, "active subtitle lookup") else "unproved",
+            active_subtitle_lookup["status"],
+            active_subtitle_lookup["evidence"],
             [
-                "docs/NLE_GOAL_PROTOCOL.md",
-                "docs/NLE_EXECUTION_PROTOCOL.md",
-            ],
-            [
-                "Needs current owner-path proof or focused test tied to active lookup implementation.",
-            ],
+                f"Missing active subtitle lookup proof checks: {active_subtitle_lookup['missing']}",
+            ] if active_subtitle_lookup["missing"] else [],
         ),
         criterion(
             "frame-to-x-hot-path",
@@ -414,6 +479,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "non_device_manifest": manifest,
         "real_device_manifest": real_device_manifest,
         "software_codec_release_gate": software_codec,
+        "active_subtitle_lookup": active_subtitle_lookup,
         "device_proof_unavailable_checkpoint_exists": has_device_unavailable_checkpoint,
         "counts": counts,
         "criteria": criteria,
