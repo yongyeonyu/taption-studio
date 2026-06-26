@@ -475,6 +475,27 @@
     AV1 backend/thermal behavior, and software-codec release readiness remain
     open.
 
+## 2026-06-26 NLE C37 Device Log Identity And Route Guard
+
+- Source of truth:
+  - `docs/NLE_C37_DEVICE_LOG_IDENTITY_ROUTE_GUARD_CHECKPOINT_20260626.md`
+- Change:
+  - `ios/Scripts/analyze_device_timeline_log.py` now accepts
+    `--expected-version` and `--expected-build`.
+  - `--require-codec-route` now requires route execution kind, support, and
+    hardware/software capability flags in addition to source/output codec and
+    backend fields.
+- Validation:
+  - analyzer fixture tests passed:
+    `ios/Reports/Logs/nle-c37-device-log-identity-route-guard-tests.log`
+    (`13 tests`).
+  - goal preflight passed:
+    `ios/Reports/Logs/nle-c37-device-log-identity-route-guard-preflight-generic-ios-build.log`.
+- Proof boundary:
+  - analyzer/proof-guard hardening only.
+  - current connected-iPad 120Hz, CPU, blur/jitter, keyboard/focus, and codec
+    backend proof remain open.
+
 ## 2026-06-26 NLE C34 Route Diagnostic Artifact Proof
 
 - Source of truth:

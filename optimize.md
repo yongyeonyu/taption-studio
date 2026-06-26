@@ -331,6 +331,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     non-device rehearsal wording claims UI/UX guard coverage. Stale UI tests
     should be repaired to current accessibility/input-owner contracts rather
     than removed from the proof set.
+  - C37 applied rule: real-device performance or codec claims must identify the
+    app version/build under test and include route execution/capability fields,
+    not only source/output codec names.
 
 ## Deferred Or Rejected
 

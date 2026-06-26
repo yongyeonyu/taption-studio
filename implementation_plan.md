@@ -419,6 +419,9 @@ proved/partial/unproved status, and the next gate.
      rehearsal passed together after restoring the stale trackpad drag UI smoke
      to the current zoom-control identifier and forced playhead movement input
      seam.
+   - C37 checkpoint: connected-device log analysis now requires expected app
+     version/build when requested and expanded codec route execution/capability
+     fields when `--require-codec-route` is used.
 
 ## Build 73 Evidence Status
 

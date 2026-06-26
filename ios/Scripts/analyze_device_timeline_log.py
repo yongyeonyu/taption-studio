@@ -18,8 +18,14 @@ CODEC_ROUTE_KEYS = {
     "codec_route_source_codec",
     "codec_route_decode_backend",
     "codec_route_encode_backend",
+    "codec_route_execution_kind",
     "codec_route_output_codec",
     "codec_route_output_container",
+    "codec_route_support",
+    "codec_route_supports_av1_hardware_decode",
+    "codec_route_supports_hevc_hardware_encode",
+    "codec_route_supports_software_av1_decode",
+    "codec_route_supports_software_hevc_encode",
 }
 
 
@@ -39,6 +45,14 @@ def parse_args() -> argparse.Namespace:
         "--require-fresh",
         action="store_true",
         help="Fail if the session anchor is missing, stale, or lacks an id.",
+    )
+    parser.add_argument(
+        "--expected-version",
+        help="Fail unless the latest session anchor reports this app version.",
+    )
+    parser.add_argument(
+        "--expected-build",
+        help="Fail unless the latest session anchor reports this app build.",
     )
     parser.add_argument(
         "--require-backend",
@@ -231,6 +245,20 @@ def main() -> int:
         failures.append("session anchor missing automation_session_id")
     if launch is not None and launch_timestamp is None:
         failures.append("session anchor missing parseable timestamp")
+    if args.expected_version and (
+        launch is None or launch.get("version") != args.expected_version
+    ):
+        failures.append(
+            f"app version mismatch expected={args.expected_version} "
+            f"actual={launch.get('version') if launch else None}"
+        )
+    if args.expected_build and (
+        launch is None or launch.get("build") != args.expected_build
+    ):
+        failures.append(
+            f"app build mismatch expected={args.expected_build} "
+            f"actual={launch.get('build') if launch else None}"
+        )
 
     age_seconds: int | None = None
     if launch_timestamp is not None:
@@ -451,6 +479,8 @@ def main() -> int:
         "automation_session_id": session_id or "",
         "session_anchor_event": launch.get("event") if launch else "",
         "session_anchor_timestamp": launch.get("timestamp") if launch else "",
+        "app_version": launch.get("version") if launch else None,
+        "app_build": launch.get("build") if launch else None,
         "age_seconds": age_seconds,
         "record_count_after_launch": len(scoped_records),
         "backend_counts": dict(backend_counts),

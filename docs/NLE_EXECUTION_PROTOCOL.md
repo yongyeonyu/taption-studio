@@ -290,6 +290,10 @@ If owner instructions change, the latest owner instruction wins.
   stale trackpad UI smoke was repaired by wiring the existing forced playhead
   movement seam into the UIKit touch owner and by using the current zoom control
   identifier/direction contract.
+- C37 checkpoint: the real-device analyzer now supports `--expected-version`
+  and `--expected-build`, and `--require-codec-route` requires route execution
+  kind plus hardware/software capability fields. This prevents stale app logs
+  and partial route records from satisfying future iPad proof.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -363,6 +367,8 @@ If owner instructions change, the latest owner instruction wins.
 - C36 checkpoint: full non-device rehearsal now proves the simulator
   timeline/UI drift guard and AV1 route rehearsal can pass together. Device
   behavior proof remains blocked until a current connected-iPad log exists.
+- C37 checkpoint: future connected-device proof should pass expected
+  app-version/build gates and expanded codec route execution/capability gates.
 
 ### C8. Integrated Simulation And Device Proof
 
