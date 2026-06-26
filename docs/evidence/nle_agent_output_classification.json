@@ -187,6 +187,12 @@
       "classification": "수정채택",
       "checkpoint": "docs/NLE_C54_RELEASE_GATE_BRIDGE_BINARY_SIZE_CHECKPOINT_20260626.md",
       "evidence_refs": ["docs/NLE_C54_RELEASE_GATE_BRIDGE_BINARY_SIZE_CHECKPOINT_20260626.md"]
+    },
+    {
+      "source": "Popper",
+      "classification": "수정채택",
+      "checkpoint": "docs/NLE_C55_REAL_DEVICE_EXPECTED_VERSION_GATE_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE_C55_REAL_DEVICE_EXPECTED_VERSION_GATE_CHECKPOINT_20260626.md"]
     }
   ],
   "open_outputs": []

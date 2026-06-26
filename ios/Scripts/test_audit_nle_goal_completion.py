@@ -170,6 +170,7 @@ struct PlaybackSubtitleSyncTests {
             "Aquinas",
             "Plato",
             "Curie",
+            "Popper",
         ]
         (evidence_dir / "nle_agent_output_classification.json").write_text(
             json.dumps(
@@ -352,6 +353,9 @@ struct PlaybackSubtitleSyncTests {
                         "git_sha": "fresh-device-sha",
                         "status": "unavailable",
                         "is_real_device_proof": False,
+                        "final_gate": True,
+                        "expected_version": "01.00.15",
+                        "expected_build": "50",
                     }
                 ),
                 encoding="utf-8",
@@ -365,6 +369,39 @@ struct PlaybackSubtitleSyncTests {
         payload = json.loads(result.stdout)
         self.assertTrue(payload["real_device_manifest"]["path"].endswith("nle-c50-real-device-proof-refresh-manifest.json"))
         self.assertEqual(payload["real_device_manifest"]["git_sha"], "fresh-device-sha")
+        self.assertTrue(payload["real_device_manifest"]["final_gate"])
+        self.assertEqual(payload["real_device_manifest"]["expected_version"], "01.00.15")
+
+    def test_real_device_manifest_without_final_expected_metadata_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            logs = root / "ios/Reports/Logs"
+            manifest = logs / "nle-c55-real-device-proof-refresh-manifest.json"
+            manifest.write_text(
+                json.dumps(
+                    {
+                        "git_sha": "fixture-sha",
+                        "status": "unavailable",
+                        "is_real_device_proof": False,
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        visual = next(item for item in payload["criteria"] if item["id"] == "ipad-visual-cadence")
+        self.assertIn(
+            "Real-device proof gate manifest is not marked final_gate=true.",
+            visual["missing"],
+        )
+        self.assertIn(
+            "Real-device proof gate manifest lacks expected_version/expected_build.",
+            visual["missing"],
+        )
 
     def test_software_codec_gate_requires_all_named_gates(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

@@ -387,6 +387,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     and separate from approval. A previous IPA/archive size record can support
     later review, but completion still requires the canonical release audit to
     report `release_ready == true`.
+  - C55 applied rule: real-device performance/visual proof must be tied to the
+    current project version/build. A valid-looking iPad log from another build
+    is stale proof and cannot close 120Hz, CPU, blur/jitter, keyboard/focus, or
+    codec route gates.
 
 ## Deferred Or Rejected
 

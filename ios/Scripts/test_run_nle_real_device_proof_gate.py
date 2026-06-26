@@ -14,7 +14,13 @@ SCRIPT = Path(__file__).with_name("run_nle_real_device_proof_gate.py")
 class NLERealDeviceProofGateRunnerTests(unittest.TestCase):
     def write_fixture_repo(self, root: Path, analyzer_exit: int = 0) -> None:
         scripts = root / "ios/Scripts"
+        project = root / "ios/taption.xcodeproj"
         scripts.mkdir(parents=True, exist_ok=True)
+        project.mkdir(parents=True, exist_ok=True)
+        (project / "project.pbxproj").write_text(
+            "MARKETING_VERSION = 01.00.15;\nCURRENT_PROJECT_VERSION = 50;\n",
+            encoding="utf-8",
+        )
         (scripts / "list_test_devices.sh").write_text(
             "#!/usr/bin/env bash\n"
             "echo '== Connected physical devices =='\n"
@@ -89,6 +95,24 @@ class NLERealDeviceProofGateRunnerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertEqual(payload["status"], "unavailable")
 
+    def test_final_gate_without_log_records_current_project_expected_version(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            manifest = root / "manifest.json"
+
+            result = self.run_gate(root, "--manifest", str(manifest), "--final-gate")
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(payload["status"], "unavailable")
+        self.assertEqual(payload["expected_version"], "01.00.15")
+        self.assertEqual(payload["expected_build"], "50")
+        self.assertEqual(payload["expected_version_source"], "current_project")
+        self.assertEqual(payload["expected_value_sources"]["version"], "current_project")
+        self.assertEqual(payload["expected_value_sources"]["build"], "current_project")
+        self.assertTrue(payload["final_gate"])
+
     def test_analyzer_success_marks_proved(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -102,6 +126,64 @@ class NLERealDeviceProofGateRunnerTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertEqual(payload["status"], "proved")
         self.assertTrue(payload["is_real_device_proof"])
+        self.assertIn("--expected-version", payload["analyzer_args"])
+        self.assertIn("01.00.15", payload["analyzer_args"])
+        self.assertIn("--expected-build", payload["analyzer_args"])
+        self.assertIn("50", payload["analyzer_args"])
+
+    def test_explicit_expected_version_overrides_current_project_default(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            latest_log = root / "latest.jsonl"
+            latest_log.write_text("{}\n", encoding="utf-8")
+
+            result = self.run_gate(
+                root,
+                "--latest-log",
+                str(latest_log),
+                "--final-gate",
+                "--expected-version",
+                "01.99.00",
+                "--expected-build",
+                "999",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["expected_version"], "01.99.00")
+        self.assertEqual(payload["expected_build"], "999")
+        self.assertEqual(payload["expected_version_source"], "explicit")
+        self.assertEqual(payload["expected_value_sources"]["version"], "explicit")
+        self.assertEqual(payload["expected_value_sources"]["build"], "explicit")
+        self.assertIn("01.99.00", payload["analyzer_args"])
+        self.assertIn("999", payload["analyzer_args"])
+
+    def test_mixed_explicit_and_current_project_expectation_sources_are_recorded(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            latest_log = root / "latest.jsonl"
+            latest_log.write_text("{}\n", encoding="utf-8")
+
+            result = self.run_gate(
+                root,
+                "--latest-log",
+                str(latest_log),
+                "--final-gate",
+                "--expected-version",
+                "01.99.00",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["expected_version"], "01.99.00")
+        self.assertEqual(payload["expected_build"], "50")
+        self.assertEqual(payload["expected_version_source"], "mixed")
+        self.assertEqual(payload["expected_value_sources"]["version"], "explicit")
+        self.assertEqual(payload["expected_value_sources"]["build"], "current_project")
+        self.assertIn("01.99.00", payload["analyzer_args"])
+        self.assertIn("50", payload["analyzer_args"])
 
     def test_analyzer_failure_is_not_proof(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

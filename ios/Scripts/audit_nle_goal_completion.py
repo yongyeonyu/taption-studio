@@ -337,6 +337,7 @@ def agent_output_classification_status(repo_root: Path) -> dict[str, Any]:
         "Aquinas",
         "Plato",
         "Curie",
+        "Popper",
     ]
     allowed_classifications = {"채택", "수정채택", "보류", "폐기"}
     classified_outputs = evidence.get("classified_outputs")
@@ -534,6 +535,14 @@ def audit(repo_root: Path) -> dict[str, Any]:
         if not real_device_manifest.get("git_sha_matches_head"):
             real_device_missing.append(
                 "Real-device proof gate git_sha does not match current HEAD; treat it as stale proof."
+            )
+        if real_device_manifest.get("final_gate") is not True:
+            real_device_missing.append(
+                "Real-device proof gate manifest is not marked final_gate=true."
+            )
+        if not real_device_manifest.get("expected_version") or not real_device_manifest.get("expected_build"):
+            real_device_missing.append(
+                "Real-device proof gate manifest lacks expected_version/expected_build."
             )
     else:
         real_device_missing.append("No real-device proof gate manifest is recorded.")

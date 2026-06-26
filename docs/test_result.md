@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C54 release gate bridge and binary-size observations checkpoint on the
+- scope: NLE C55 real-device expected version gate checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,32 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C55 Real-Device Expected Version Gate Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C55_REAL_DEVICE_EXPECTED_VERSION_GATE_CHECKPOINT_20260626.md`
+- Change:
+  - updated `ios/Scripts/run_nle_real_device_proof_gate.py` so `--final-gate`
+    auto-pins expected app version/build to current project settings.
+  - updated `ios/Scripts/audit_nle_goal_completion.py` so selected real-device
+    manifests missing `final_gate=true` or expected version/build are reported.
+  - classified Popper's C55 review as `수정채택` and addressed the provenance
+    caveat with field-level `expected_value_sources`.
+- Validation:
+  - real-device proof gate runner tests passed:
+    `ios/Reports/Logs/nle-c55-real-device-proof-gate-tests.log`
+  - completion audit tests passed:
+    `ios/Reports/Logs/nle-c55-goal-completion-audit-tests.log`
+  - C55 real-device proof refresh generated a current manifest:
+    `ios/Reports/Logs/nle-c55-real-device-proof-refresh-manifest.json`
+  - completion audit remains `partial` and `--require-complete` exits `5`:
+    `ios/Reports/Logs/nle-c55-goal-audit.json`
+    `ios/Reports/Logs/nle-c55-goal-audit-expected-partial.log`
+- Proof boundary:
+  - this hardens stale-log rejection for future real-device proof.
+  - it is not connected-iPad 120Hz, CPU, blur/jitter, keyboard/focus, or
+    software-codec release proof.
 
 ## 2026-06-26 NLE C54 Release Gate Bridge And Binary Size Checkpoint
 

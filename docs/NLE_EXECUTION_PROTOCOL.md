@@ -349,6 +349,10 @@ If owner instructions change, the latest owner instruction wins.
   `docs/evidence/release_binary_size_observations.json`, and the NLE completion
   audit embeds the canonical software-codec release audit output. The selected
   local export is observation evidence only and does not close release approval.
+- C55 checkpoint: final real-device proof gates now auto-pin expected
+  app version/build to the current project settings and record those values in
+  the manifest, including field-level `expected_value_sources`, so stale device
+  logs cannot satisfy completion accidentally.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -474,6 +478,11 @@ If owner instructions change, the latest owner instruction wins.
   audit fields embedded in `audit_nle_goal_completion.py`, and the expected-open
   release-ready/complete audit logs. A previous export size observation is not
   owner binary-size approval.
+- C55 checkpoint: real-device proof claims must cite a manifest with
+  `final_gate=true`, `expected_version`, `expected_build`, current git SHA, and
+  analyzer args. Field-level `expected_value_sources` should be used when
+  explicit and current-project defaults are mixed. `status=unavailable` is still
+  absence proof only.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -828,6 +837,9 @@ Add future codecs in this order:
 - C54 records local IPA/archive/app/executable size evidence and bridges the
   canonical release audit into the completion audit. It deliberately keeps
   release readiness open.
+- C55 hardens the real-device gate against stale build logs by pinning final
+  analyzer expectations to current project version/build. It deliberately keeps
+  real-device behavior proof open when no current log exists.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

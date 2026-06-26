@@ -91,6 +91,7 @@
     - C52에서 AV1 -> HEVC artifact가 codec/container만 맞고 duration/frame을 잃어도 XCTest가 통과하던 구멍을 막았다. service는 frame contract 위반 출력을 reject하고 fallback하며, artifact test와 strict rehearsal이 `30.000000s / 450 frames`를 검증한다.
     - C53에서 SwiftVLC/libVLC release 관측 증거를 `docs/evidence/software_codec_release_observations.json`로 구조화했다. 이는 pin/license/artifact/source/help evidence일 뿐이고 release-ready approval은 아니며, software-codec gate는 여전히 `open`이다.
     - C54에서 release binary-size 관측 증거를 `docs/evidence/release_binary_size_observations.json`로 구조화하고, completion audit이 canonical software-codec release audit 결과를 직접 포함하게 했다. 선택된 export는 `01.00.17 (73)`이고 current project는 `01.00.15 (50)`이므로 approval이 아니다.
+    - C55에서 final real-device proof gate가 current project `01.00.15 (50)`을 expected app version/build로 자동 고정하고 manifest에 기록하게 했다. 따라서 stale device log는 completion proof로 통과할 수 없다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
@@ -104,6 +105,7 @@
     9. software-codec release gate 중 license notice, binary size, App Store review-risk approval marker는 owner/legal/release approval 없이는 닫지 않기
     9a. C53 observation evidence를 approval evidence로 착각하지 않기. `--require-release-ready`는 실제 승인/실기기 proof 전까지 실패해야 정상이다.
     9b. C54 binary-size observation은 prior export/archive fact일 뿐이며 current release candidate 승인으로 쓰지 않기.
+    9c. C55 이후 real-device proof는 current project expected version/build가 manifest에 있어야 하며, 다른 build log는 stale proof로 취급하기.
     10. iPad가 available 상태가 되면 즉시 설치/실행 또는 사용자가 올린 iCloud log를 C10/C12/C14/C20 analyzer로 검증하기
     11. representative long-media AV1 source로 real-device route log, output artifact, thermal/performance/cancellation/retry behavior 검증하기
   - owner focus:

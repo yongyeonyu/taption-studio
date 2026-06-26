@@ -486,6 +486,9 @@ proved/partial/unproved status, and the next gate.
      in `docs/evidence/release_binary_size_observations.json`, and completion
      audit output includes the canonical software-codec release audit. The
      observed export is not current project version/build approval.
+   - C55 checkpoint: final real-device proof gate manifests now record current
+     project expected version/build and analyzer args. Stale device logs from a
+     different app version/build cannot satisfy completion.
 
 ## Build 73 Evidence Status
 

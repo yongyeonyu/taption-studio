@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 from typing import Any
@@ -66,6 +67,25 @@ def current_git_sha(repo_root: Path) -> str | None:
     return str(result["stdout"]).strip()
 
 
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    except UnicodeDecodeError:
+        return path.read_text(encoding="utf-8", errors="ignore")
+
+
+def current_project_version(repo_root: Path) -> dict[str, str | None]:
+    project_text = read_text(repo_root / "ios/taption.xcodeproj/project.pbxproj")
+    marketing = re.search(r"MARKETING_VERSION = ([^;]+);", project_text)
+    build = re.search(r"CURRENT_PROJECT_VERSION = ([^;]+);", project_text)
+    return {
+        "version": marketing.group(1).strip() if marketing else None,
+        "build": build.group(1).strip() if build else None,
+    }
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", default=".", help="Taption repository root")
@@ -85,6 +105,14 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--expected-version")
     parser.add_argument("--expected-build")
+    parser.add_argument(
+        "--no-current-project-version-default",
+        action="store_true",
+        help=(
+            "Do not auto-pin --expected-version/--expected-build from the current "
+            "project settings when --final-gate is used."
+        ),
+    )
     parser.add_argument(
         "--analyzer-arg",
         action="append",
@@ -120,16 +148,37 @@ def main() -> int:
     analyzer_result: dict[str, Any] | None = None
     status = "unavailable"
     is_real_device_proof = False
+    project_version = current_project_version(repo_root)
+    expected_version = args.expected_version
+    expected_build = args.expected_build
+    expected_value_sources = {
+        "version": "explicit" if expected_version else None,
+        "build": "explicit" if expected_build else None,
+    }
+    if args.final_gate and not args.no_current_project_version_default:
+        if not expected_version and project_version.get("version"):
+            expected_version = project_version["version"]
+            expected_value_sources["version"] = "current_project"
+        if not expected_build and project_version.get("build"):
+            expected_build = project_version["build"]
+            expected_value_sources["build"] = "current_project"
+    expected_source_values = {
+        source for source in expected_value_sources.values() if source is not None
+    }
+    expected_source = (
+        expected_source_values.pop() if len(expected_source_values) == 1 else "mixed"
+    ) if expected_source_values else None
+    analyzer_args: list[str] | None = None
 
     if latest_log is not None and latest_log.exists():
         analyzer = ios_root / "Scripts/analyze_device_timeline_log.py"
         analyzer_args = [sys.executable, str(analyzer), "--latest", str(latest_log)]
         if input_log is not None:
             analyzer_args.extend(["--input", str(input_log)])
-        if args.expected_version:
-            analyzer_args.extend(["--expected-version", args.expected_version])
-        if args.expected_build:
-            analyzer_args.extend(["--expected-build", args.expected_build])
+        if expected_version:
+            analyzer_args.extend(["--expected-version", expected_version])
+        if expected_build:
+            analyzer_args.extend(["--expected-build", expected_build])
         if args.final_gate:
             analyzer_args.extend(DEFAULT_FINAL_GATE_ARGS)
         analyzer_args.extend(args.analyzer_arg)
@@ -148,6 +197,13 @@ def main() -> int:
         "is_real_device_proof": is_real_device_proof,
         "require_proof": args.require_proof,
         "final_gate": args.final_gate,
+        "current_project_version": project_version,
+        "expected_version": expected_version,
+        "expected_build": expected_build,
+        "expected_version_source": expected_source,
+        "expected_value_sources": expected_value_sources,
+        "analyzer_args": analyzer_args,
+        "default_final_gate_args": DEFAULT_FINAL_GATE_ARGS if args.final_gate else [],
         "device_list_log": str(device_list_log),
         "device_list_exit_code": device_result["exit_code"],
         "latest_log": str(latest_log) if latest_log else None,
