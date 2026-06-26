@@ -361,6 +361,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     cite `docs/evidence/nle_agent_output_classification.json` and
     `agent_output_classification.status == proved`; scattered checkpoint prose
     is not enough.
+  - C48 applied rule: full non-device rehearsal claims must cite the latest
+    selected manifest with `git_sha_matches_head == true`; stale C43 manifests
+    are fallback evidence only.
 
 ## Deferred Or Rejected
 

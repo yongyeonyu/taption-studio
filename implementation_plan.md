@@ -457,6 +457,10 @@ proved/partial/unproved status, and the next gate.
      `docs/evidence/nle_agent_output_classification.json` lists all known
      Jammini/Codex support outputs with Dex classifications and no open outputs.
      The criterion is `proved`; the overall NLE goal remains `partial`.
+   - C48 checkpoint: current `HEAD` full non-device rehearsal was rerun and
+     `ios/Scripts/audit_nle_goal_completion.py` now selects the newest full
+     non-device manifest candidate. The old C43 stale-manifest warning is gone;
+     the overall NLE goal remains `partial`.
 
 ## Build 73 Evidence Status
 

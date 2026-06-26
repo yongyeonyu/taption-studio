@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -256,6 +257,39 @@ struct PlaybackSubtitleSyncTests {
         payload = json.loads(result.stdout)
         self.assertFalse(payload["non_device_manifest"]["proof_files_exist"])
         self.assertTrue(payload["non_device_manifest"]["missing_proof_files"])
+
+    def test_latest_full_non_device_manifest_is_selected_over_stale_c43_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            logs = root / "ios/Reports/Logs"
+            fresh_manifest = logs / "nle-goal-full-non-device-manifest.json"
+            fresh_manifest.write_text(
+                json.dumps(
+                    {
+                        "git_sha": "fresh-sha",
+                        "scope_kind": "full_non_device_goal_rehearsal",
+                        "is_real_device_proof": False,
+                        "includes_timeline_ui_drift": True,
+                        "includes_av1_rehearsal": True,
+                        "preflight_log": str(logs / "preflight.log"),
+                        "generic_build_log": str(logs / "generic.log"),
+                        "timeline_suite_manifest": str(logs / "timeline-suite.json"),
+                        "av1_rehearsal_manifest": str(logs / "av1-manifest.json"),
+                    }
+                ),
+                encoding="utf-8",
+            )
+            c43_manifest = logs / "nle-c43-full-non-device-goal-manifest.json"
+            old_time = c43_manifest.stat().st_mtime - 60
+            os.utime(c43_manifest, (old_time, old_time))
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["non_device_manifest"]["path"].endswith("nle-goal-full-non-device-manifest.json"))
+        self.assertEqual(payload["non_device_manifest"]["git_sha"], "fresh-sha")
 
     def test_software_codec_gate_requires_all_named_gates(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

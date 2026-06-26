@@ -139,13 +139,19 @@ def active_subtitle_lookup_status(repo_root: Path) -> dict[str, Any]:
 
 
 def latest_manifest(repo_root: Path) -> dict[str, Any]:
-    manifest_path = (
-        repo_root
-        / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
-    )
+    manifest_candidates = [
+        repo_root / "ios/Reports/Logs/nle-goal-full-non-device-manifest.json",
+        repo_root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json",
+    ]
+    existing_candidates = [path for path in manifest_candidates if path.exists()]
+    if existing_candidates:
+        manifest_path = max(existing_candidates, key=lambda path: path.stat().st_mtime)
+    else:
+        manifest_path = manifest_candidates[0]
     manifest = load_json(manifest_path)
     manifest["path"] = str(manifest_path)
     manifest["exists"] = manifest_path.exists()
+    manifest["candidate_paths"] = [str(path) for path in manifest_candidates]
     manifest["current_git_sha"] = current_git_sha(repo_root)
     manifest["git_sha_matches_head"] = bool(
         manifest.get("git_sha")

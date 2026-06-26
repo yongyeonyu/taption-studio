@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C47 agent output classification sweep checkpoint on the
+- scope: NLE C48 full non-device rehearsal refresh checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,37 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C48 Full Non-Device Rehearsal Refresh Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C48_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md`
+- Change:
+  - refreshed the full non-device rehearsal manifest at current `HEAD`.
+  - `ios/Scripts/audit_nle_goal_completion.py` now selects the newest full
+    non-device manifest candidate instead of hardcoding the old C43 manifest.
+  - `ios/Scripts/test_audit_nle_goal_completion.py` now proves fresh manifest
+    selection over stale C43 manifest.
+- Validation:
+  - full non-device rehearsal passed:
+    `ios/Reports/Logs/nle-c48-full-non-device-rehearsal.log`
+  - selected rehearsal manifest matches current `HEAD`:
+    `ios/Reports/Logs/nle-goal-full-non-device-manifest.json`
+  - Python compile passed:
+    `ios/Reports/Logs/nle-c48-full-non-device-manifest-pycompile.log`
+  - completion-audit tests passed:
+    `ios/Reports/Logs/nle-c48-full-non-device-manifest-audit-tests.log`
+  - live completion audit remains overall `partial`, but stale manifest
+    warnings are removed:
+    `ios/Reports/Logs/nle-c48-full-non-device-refresh-audit.json`
+  - current snapshot audit passed:
+    `ios/Reports/Logs/nle-c48-current-snapshot-audit.json`
+  - C48 goal preflight passed:
+    `ios/Reports/Logs/nle-c48-full-non-device-refresh-preflight.log`
+- Proof boundary:
+  - this refreshes current non-device proof only.
+  - real-device 120Hz/CPU/blur/jitter, software-codec release readiness, and
+    final NLE completion remain open.
 
 ## 2026-06-26 NLE C47 Agent Output Classification Sweep Checkpoint
 
