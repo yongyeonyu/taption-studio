@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C49 owner seams evidence checkpoint on the
+- scope: NLE C50 real-device proof refresh checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,37 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C50 Real-Device Proof Refresh Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C50_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`
+- Change:
+  - refreshed the real-device proof gate at current `HEAD`.
+  - `ios/Scripts/audit_nle_goal_completion.py` now selects the newest
+    `*real-device-proof*manifest.json` candidate instead of hardcoding C45.
+  - `ios/Scripts/test_audit_nle_goal_completion.py` now proves fresh
+    real-device manifest selection over stale C45 manifest.
+- Validation:
+  - real-device proof refresh ran:
+    `ios/Reports/Logs/nle-c50-real-device-proof-refresh-run.log`
+  - selected real-device manifest is current and unavailable:
+    `ios/Reports/Logs/nle-c50-real-device-proof-refresh-manifest.json`
+  - Python compile passed:
+    `ios/Reports/Logs/nle-c50-real-device-manifest-selector-pycompile.log`
+  - completion-audit tests passed:
+    `ios/Reports/Logs/nle-c50-real-device-manifest-selector-tests.log`
+  - live completion audit remains overall `partial`:
+    `ios/Reports/Logs/nle-c50-real-device-proof-refresh-audit.json`
+    - counts: `proved=4`, `partial=6`, `unproved=4`
+  - current snapshot audit passed:
+    `ios/Reports/Logs/nle-c50-current-snapshot-audit.json`
+  - C50 goal preflight passed:
+    `ios/Reports/Logs/nle-c50-real-device-proof-refresh-preflight.log`
+- Proof boundary:
+  - this refreshes the real-device proof gate only.
+  - status remains `unavailable`; no real-device behavior/performance proof is
+    claimed.
 
 ## 2026-06-26 NLE C49 Owner Seams Evidence Checkpoint
 

@@ -327,6 +327,43 @@ struct PlaybackSubtitleSyncTests {
         self.assertTrue(payload["non_device_manifest"]["path"].endswith("nle-goal-full-non-device-manifest.json"))
         self.assertEqual(payload["non_device_manifest"]["git_sha"], "fresh-sha")
 
+    def test_latest_real_device_manifest_is_selected_over_stale_c45_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            logs = root / "ios/Reports/Logs"
+            c45_manifest = logs / "nle-c45-real-device-proof-gate-manifest.json"
+            c45_manifest.write_text(
+                json.dumps(
+                    {
+                        "git_sha": "stale-device-sha",
+                        "status": "unavailable",
+                        "is_real_device_proof": False,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            fresh_manifest = logs / "nle-c50-real-device-proof-refresh-manifest.json"
+            fresh_manifest.write_text(
+                json.dumps(
+                    {
+                        "git_sha": "fresh-device-sha",
+                        "status": "unavailable",
+                        "is_real_device_proof": False,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            old_time = c45_manifest.stat().st_mtime - 60
+            os.utime(c45_manifest, (old_time, old_time))
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["real_device_manifest"]["path"].endswith("nle-c50-real-device-proof-refresh-manifest.json"))
+        self.assertEqual(payload["real_device_manifest"]["git_sha"], "fresh-device-sha")
+
     def test_software_codec_gate_requires_all_named_gates(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

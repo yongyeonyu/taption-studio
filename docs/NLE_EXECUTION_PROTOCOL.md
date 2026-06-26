@@ -330,6 +330,9 @@ If owner instructions change, the latest owner instruction wins.
 - C49 checkpoint: `ios/Scripts/audit_nle_goal_completion.py` now proves
   `owners-explicit-seams` from `docs/evidence/nle_owner_seams.json`, including
   module/test refs for every GOAL_PACKET owner.
+- C50 checkpoint: `ios/Scripts/audit_nle_goal_completion.py` now selects the
+  newest real-device proof manifest candidate, so stale C45 unavailable
+  manifests do not shadow future current iPad/iCloud proof.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -435,6 +438,9 @@ If owner instructions change, the latest owner instruction wins.
 - C49 checkpoint: explicit owner seam claims must cite
   `owner_seams.status == proved` and the structured owner evidence file with
   empty `open_owner_gaps`.
+- C50 checkpoint: real-device proof claims must cite the selected
+  `real_device_manifest.path`, its `status`, and `git_sha_matches_head`.
+  `status=unavailable` remains proof of absence, not behavior proof.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -774,6 +780,9 @@ Add future codecs in this order:
 - C49 closes the explicit owner seam proof gap in the completion audit. It does
   not close real-device cadence/performance, software-codec release, or
   final-run completion gates.
+- C50 refreshes current-head real-device proof gate selection. It does not close
+  real-device cadence/performance, software-codec release, or final-run
+  completion gates while status remains `unavailable`.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

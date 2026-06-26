@@ -466,6 +466,10 @@ proved/partial/unproved status, and the next gate.
      `docs/evidence/nle_owner_seams.json` lists every GOAL_PACKET owner with
      existing module/test refs and no open owner gaps. The criterion is
      `proved`; the overall NLE goal remains `partial`.
+   - C50 checkpoint: current `HEAD` real-device proof gate was rerun and
+     `ios/Scripts/audit_nle_goal_completion.py` now selects the newest
+     `*real-device-proof*manifest.json` candidate. The selected C50 manifest is
+     current but `status=unavailable`; the overall NLE goal remains `partial`.
 
 ## Build 73 Evidence Status
 

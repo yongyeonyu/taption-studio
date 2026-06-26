@@ -367,6 +367,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C49 applied rule: owner-seam completion claims must cite
     `docs/evidence/nle_owner_seams.json` and `owner_seams.status == proved`;
     scattered owner-map prose is not enough.
+  - C50 applied rule: real-device proof claims must cite the selected
+    `real_device_manifest.path`, its `status`, and `git_sha_matches_head`.
+    `status=unavailable` is proof that current device/log evidence is absent,
+    not proof that iPad behavior passed.
 
 ## Deferred Or Rejected
 

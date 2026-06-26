@@ -187,10 +187,24 @@ def latest_manifest(repo_root: Path) -> dict[str, Any]:
 
 
 def latest_real_device_manifest(repo_root: Path) -> dict[str, Any]:
-    manifest_path = repo_root / "ios/Reports/Logs/nle-c45-real-device-proof-gate-manifest.json"
+    log_dir = repo_root / "ios/Reports/Logs"
+    manifest_candidates = sorted(
+        log_dir.glob("*real-device-proof*manifest.json"),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    fallback_path = log_dir / "nle-c45-real-device-proof-gate-manifest.json"
+    manifest_path = manifest_candidates[0] if manifest_candidates else fallback_path
     manifest = load_json(manifest_path)
     manifest["path"] = str(manifest_path)
     manifest["exists"] = manifest_path.exists()
+    manifest["candidate_paths"] = [str(path) for path in manifest_candidates] or [str(fallback_path)]
+    manifest["current_git_sha"] = current_git_sha(repo_root)
+    manifest["git_sha_matches_head"] = bool(
+        manifest.get("git_sha")
+        and manifest.get("current_git_sha")
+        and manifest.get("git_sha") == manifest.get("current_git_sha")
+    )
     return manifest
 
 
@@ -482,10 +496,14 @@ def audit(repo_root: Path) -> dict[str, Any]:
     real_device_missing = []
     if real_device_manifest.get("exists"):
         real_device_missing.append(
-            f"C45 real-device proof gate status={real_device_manifest.get('status')}"
+            f"Real-device proof gate status={real_device_manifest.get('status')}"
         )
+        if not real_device_manifest.get("git_sha_matches_head"):
+            real_device_missing.append(
+                "Real-device proof gate git_sha does not match current HEAD; treat it as stale proof."
+            )
     else:
-        real_device_missing.append("No C45 real-device proof gate manifest is recorded.")
+        real_device_missing.append("No real-device proof gate manifest is recorded.")
 
     criteria = [
         criterion(
@@ -599,7 +617,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
                 str(real_device_manifest.get("path")),
             ],
             real_device_missing + [
-                "No current real-device/iCloud Taption log is recorded after C45.",
+                "No current real-device/iCloud Taption log is recorded for the selected proof gate.",
             ],
         ),
         criterion(
