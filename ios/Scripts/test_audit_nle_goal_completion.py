@@ -216,6 +216,7 @@ struct PlaybackSubtitleSyncTests {
             "Helmholtz",
             "Beauvoir",
             "Noether",
+            "Chandrasekhar",
         ]
         (evidence_dir / "nle_agent_output_classification.json").write_text(
             json.dumps(
@@ -316,6 +317,11 @@ struct PlaybackSubtitleSyncTests {
         self.assertFalse(payload["agent_output_classification"]["missing"])
         self.assertEqual(payload["owner_seams"]["status"], "proved")
         self.assertFalse(payload["owner_seams"]["missing"])
+        self.assertEqual(payload["real_device_visual_proof"]["status"], "unproved")
+        self.assertIn(
+            "real-device-visual-proof",
+            [item["id"] for item in payload["criteria"] if item["status"] == "unproved"],
+        )
         self.assertIn(
             "software-codec-release-gate",
             [item["id"] for item in payload["criteria"] if item["status"] == "unproved"],
@@ -464,6 +470,55 @@ struct PlaybackSubtitleSyncTests {
         payload = json.loads(result.stdout)
         self.assertTrue(payload["non_device_manifest"]["path"].endswith("nle-goal-full-non-device-manifest.json"))
         self.assertEqual(payload["non_device_manifest"]["git_sha"], "fresh-sha")
+
+    def test_latest_custom_full_non_device_manifest_is_selected(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            logs = root / "ios/Reports/Logs"
+            custom_manifest = logs / "nle-c62-full-non-device-refresh-postcommit-retry-manifest.json"
+            custom_manifest.write_text(
+                json.dumps(
+                    {
+                        "git_sha": "custom-sha",
+                        "scope_kind": "full_non_device_goal_rehearsal",
+                        "is_real_device_proof": False,
+                        "includes_timeline_ui_drift": True,
+                        "includes_av1_rehearsal": True,
+                        "preflight_log": str(logs / "preflight.log"),
+                        "generic_build_log": str(logs / "generic.log"),
+                        "timeline_suite_manifest": str(logs / "timeline-suite.json"),
+                        "av1_rehearsal_manifest": str(logs / "av1-manifest.json"),
+                    }
+                ),
+                encoding="utf-8",
+            )
+            old_manifest = logs / "nle-goal-full-non-device-manifest.json"
+            old_manifest.write_text(
+                json.dumps(
+                    {
+                        "git_sha": "old-sha",
+                        "scope_kind": "full_non_device_goal_rehearsal",
+                        "is_real_device_proof": False,
+                        "includes_timeline_ui_drift": True,
+                        "includes_av1_rehearsal": True,
+                        "preflight_log": str(logs / "preflight.log"),
+                        "generic_build_log": str(logs / "generic.log"),
+                        "timeline_suite_manifest": str(logs / "timeline-suite.json"),
+                        "av1_rehearsal_manifest": str(logs / "av1-manifest.json"),
+                    }
+                ),
+                encoding="utf-8",
+            )
+            old_time = custom_manifest.stat().st_mtime - 60
+            os.utime(old_manifest, (old_time, old_time))
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["non_device_manifest"]["path"].endswith("nle-c62-full-non-device-refresh-postcommit-retry-manifest.json"))
+        self.assertEqual(payload["non_device_manifest"]["git_sha"], "custom-sha")
 
     def test_non_device_manifest_can_remain_scope_compatible_after_docs_only_commits(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C61 real-device final gate hardening checkpoint on the
+- scope: NLE C62 real-device visual proof gate checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,49 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C62 Real-Device Visual Proof Gate Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C62_REAL_DEVICE_VISUAL_PROOF_GATE_CHECKPOINT_20260626.md`
+- Change:
+  - added `ios/Scripts/audit_nle_real_device_visual_proof.py`.
+  - added `ios/Scripts/test_audit_nle_real_device_visual_proof.py`.
+  - completion audit now includes `real-device-visual-proof` and keeps
+    `static-dynamic-layer-split` plus `v010015-ui-ux-unchanged` open until the
+    current-head connected-device visual manifest passes.
+  - visual proof refs must be local non-simulator files with matching SHA-256
+    metadata, and proof-relevant dirty files invalidate the gate.
+  - completion audit now selects the newest
+    `scope_kind=full_non_device_goal_rehearsal` manifest, including custom
+    checkpoint run IDs.
+  - NLE preflight now runs the visual proof gate tests.
+  - classified Chandrasekhar's C62 review as `수정채택`.
+- Validation:
+  - Python compile passed for the new visual proof auditor and completion audit:
+    `python3 -m py_compile ...`
+  - visual proof auditor tests passed:
+    `python3 ios/Scripts/test_audit_nle_real_device_visual_proof.py`
+    (`6` tests)
+  - completion audit tests passed:
+    `python3 ios/Scripts/test_audit_nle_goal_completion.py`
+    (`22` tests)
+  - lightweight NLE goal preflight passed without generic build:
+    `ios/Reports/Logs/nle-c62-preflight-no-build-run.log`
+  - post-commit full non-device rehearsal first hit a transient AV1 artifact
+    XCTest failure, then AV1 retry and full non-device retry passed:
+    `ios/Reports/Logs/nle-c62-av1-retry-run.log`,
+    `ios/Reports/Logs/nle-c62-full-non-device-refresh-postcommit-retry-run.log`
+  - after the C62 amend, final full non-device refresh passed and completion
+    audit selected its current manifest with matching proof hashes:
+    `ios/Reports/Logs/nle-c62-full-non-device-refresh-final-run.log`,
+    `ios/Reports/Logs/nle-c62-goal-audit-final.json`
+  - current completion audit remains `partial`; `real-device-visual-proof` is
+    `unproved` because no current connected-device screenshot manifest exists.
+- Proof boundary:
+  - this is proof-gate hardening only.
+  - it is not connected-iPad visual proof and does not close blur-free,
+    movement-guide, handle, keyboard/focus, 120Hz, CPU, AV1, or release gates.
 
 ## 2026-06-26 NLE C61 Real-Device Final Gate Hardening Checkpoint
 

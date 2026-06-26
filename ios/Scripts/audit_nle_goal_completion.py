@@ -24,6 +24,7 @@ NON_DEVICE_PROOF_RELEVANT_PREFIXES = (
     "ios/Scripts/audit_av1_current_path.py",
     "ios/Scripts/audit_nle_current_snapshot.py",
     "ios/Scripts/audit_software_codec_release_gate.py",
+    "ios/Scripts/audit_nle_real_device_visual_proof.py",
     "ios/Scripts/lib/xcode_logging.sh",
     "ios/Scripts/run_av1_hevc_rehearsal.sh",
     "ios/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh",
@@ -33,6 +34,7 @@ NON_DEVICE_PROOF_RELEVANT_PREFIXES = (
     "ios/Scripts/test_analyze_device_timeline_log.py",
     "ios/Scripts/test_audit_av1_current_path.py",
     "ios/Scripts/test_audit_software_codec_release_gate.py",
+    "ios/Scripts/test_audit_nle_real_device_visual_proof.py",
     "ios/Scripts/test_write_software_codec_release_approval_packet.py",
     "ios/Scripts/validate_version.sh",
     "ios/Scripts/write_software_codec_release_approval_packet.py",
@@ -216,19 +218,32 @@ def active_subtitle_lookup_status(repo_root: Path) -> dict[str, Any]:
 
 
 def latest_manifest(repo_root: Path) -> dict[str, Any]:
-    manifest_candidates = [
-        repo_root / "ios/Reports/Logs/nle-goal-full-non-device-manifest.json",
-        repo_root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json",
+    log_dir = repo_root / "ios/Reports/Logs"
+    fallback_candidates = [
+        log_dir / "nle-goal-full-non-device-manifest.json",
+        log_dir / "nle-c43-full-non-device-goal-manifest.json",
     ]
-    existing_candidates = [path for path in manifest_candidates if path.exists()]
-    if existing_candidates:
-        manifest_path = max(existing_candidates, key=lambda path: path.stat().st_mtime)
+    glob_candidates = sorted(log_dir.glob("*full-non-device*manifest.json"))
+    candidate_paths = list(dict.fromkeys(glob_candidates + fallback_candidates))
+    valid_candidates = [
+        path
+        for path in candidate_paths
+        if path.exists()
+        and load_json(path).get("scope_kind") == "full_non_device_goal_rehearsal"
+    ]
+    if valid_candidates:
+        manifest_path = max(valid_candidates, key=lambda path: path.stat().st_mtime)
     else:
-        manifest_path = manifest_candidates[0]
+        existing_candidates = [path for path in fallback_candidates if path.exists()]
+        manifest_path = (
+            max(existing_candidates, key=lambda path: path.stat().st_mtime)
+            if existing_candidates
+            else fallback_candidates[0]
+        )
     manifest = load_json(manifest_path)
     manifest["path"] = str(manifest_path)
     manifest["exists"] = manifest_path.exists()
-    manifest["candidate_paths"] = [str(path) for path in manifest_candidates]
+    manifest["candidate_paths"] = [str(path) for path in candidate_paths]
     manifest["current_git_sha"] = current_git_sha(repo_root)
     manifest["git_sha_matches_head"] = bool(
         manifest.get("git_sha")
@@ -414,6 +429,37 @@ def run_software_codec_release_audit(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def run_real_device_visual_proof_audit(repo_root: Path) -> dict[str, Any]:
+    script_path = Path(__file__).with_name("audit_nle_real_device_visual_proof.py")
+    if not script_path.exists():
+        return {
+            "exit_code": 127,
+            "payload": {
+                "status": "unproved",
+                "missing": [f"missing {script_path}"],
+            },
+            "stderr": "",
+        }
+    completed = subprocess.run(
+        [sys.executable, str(script_path), "--repo-root", str(repo_root)],
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        payload = {
+            "status": "unproved",
+            "missing": ["visual proof audit output is not JSON"],
+        }
+    return {
+        "exit_code": completed.returncode,
+        "payload": payload if isinstance(payload, dict) else {},
+        "stderr": completed.stderr,
+    }
+
+
 def software_codec_release_status(repo_root: Path) -> dict[str, Any]:
     evidence_path = repo_root / "docs/evidence/software_codec_release_gate.json"
     evidence = load_json(evidence_path)
@@ -516,6 +562,7 @@ def agent_output_classification_status(repo_root: Path) -> dict[str, Any]:
         "Helmholtz",
         "Beauvoir",
         "Noether",
+        "Chandrasekhar",
     ]
     allowed_classifications = {"채택", "수정채택", "보류", "폐기"}
     classified_outputs = evidence.get("classified_outputs")
@@ -671,6 +718,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     manifest = latest_manifest(repo_root)
     real_device_manifest = latest_real_device_manifest(repo_root)
     software_codec = software_codec_release_status(repo_root)
+    visual_proof = run_real_device_visual_proof_audit(repo_root).get("payload", {})
     active_subtitle_lookup = active_subtitle_lookup_status(repo_root)
     agent_output_classification = agent_output_classification_status(repo_root)
     owner_seams = owner_seam_status(repo_root)
@@ -776,10 +824,14 @@ def audit(repo_root: Path) -> dict[str, Any]:
         criterion(
             "static-dynamic-layer-split",
             "Timeline static and dynamic layers are separated.",
-            "partial" if has_non_device_manifest else "unproved",
-            [str(manifest.get("path"))],
+            "proved"
+            if has_non_device_manifest and visual_proof.get("status") == "proved"
+            else ("partial" if has_non_device_manifest else "unproved"),
+            [str(manifest.get("path")), str(visual_proof.get("path"))],
             manifest_missing + [
                 "Needs real-device visual/runtime proof for blur, jitter, and dynamic overlay behavior.",
+                f"visual proof status: {visual_proof.get('status', 'unproved')}",
+                f"visual proof missing: {visual_proof.get('missing', [])}",
             ],
         ),
         criterion(
@@ -879,12 +931,26 @@ def audit(repo_root: Path) -> dict[str, Any]:
             real_device_missing + ["Needs current real-iPad playback metric window."],
         ),
         criterion(
+            "real-device-visual-proof",
+            "Connected-device screenshots prove segment fill/border, playhead tail, resize dashes, move guide, handles, and edit focus.",
+            visual_proof.get("status", "unproved"),
+            [
+                str(visual_proof.get("path")),
+                "docs/NLE_GOAL_PROTOCOL.md manual visual proof requirements",
+            ],
+            visual_proof.get("missing", []),
+        ),
+        criterion(
             "v010015-ui-ux-unchanged",
             "v01.00.15 UI/UX behavior is proven unchanged.",
-            "partial" if has_timeline_ui_drift else "unproved",
-            [str(manifest.get("timeline_suite_manifest"))],
+            "proved"
+            if has_timeline_ui_drift and visual_proof.get("status") == "proved"
+            else ("partial" if has_timeline_ui_drift else "unproved"),
+            [str(manifest.get("timeline_suite_manifest")), str(visual_proof.get("path"))],
             manifest_missing + [
                 "Simulator UI drift is not manual connected-device visual proof.",
+                f"visual proof status: {visual_proof.get('status', 'unproved')}",
+                f"visual proof missing: {visual_proof.get('missing', [])}",
             ],
         ),
         criterion(
@@ -914,6 +980,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "latest_checkpoint": checkpoint,
         "non_device_manifest": manifest,
         "real_device_manifest": real_device_manifest,
+        "real_device_visual_proof": visual_proof,
         "software_codec_release_gate": software_codec,
         "active_subtitle_lookup": active_subtitle_lookup,
         "agent_output_classification": agent_output_classification,

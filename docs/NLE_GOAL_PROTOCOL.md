@@ -232,6 +232,14 @@ live route; Dex may still use physical handoff files and Codex subagents.
   CPU p95, frame-drop evidence, keyboard/focus lifecycle count, render/static
   cache rebuild count, SwiftUI publish count, owner-boundary traces, and manual
   visual proof for segment border/fill/playhead tail.
+- Manual visual proof is structured evidence, not a loose screenshot. The
+  `docs/evidence/nle_real_device_visual_proof.json` manifest must be real
+  device only, current `HEAD`, and must include screenshot + analysis + reviewer
+  evidence for `segment_fill_border`, `playhead_tail`,
+  `resize_dashed_preview`, `move_guide`, `arrow_diamond_handles`, and
+  `keyboard_focus_edit_mode`. Each screenshot/analysis ref must be a local,
+  non-simulator file with matching SHA-256 metadata, and proof-relevant runtime
+  or proof-runner files must not be dirty when the manifest is audited.
 
 ### G6. Media Codec Route Owner
 

@@ -96,6 +96,9 @@
     - C57에서 current `HEAD` 기준 final real-device proof gate를 다시 실행했고, `Sartre` subagent 검토를 `수정채택`으로 분류했다. selected manifest는 current지만 `status=unavailable`이라 전체 NLE goal은 여전히 `partial`이다.
     - C58에서 non-device proof freshness를 scope-aware로 바꿨다. docs/checkpoint-only commit은 `compatible_non_runtime_changes`로 유지되고, runtime/test/project/fixture/proof-runner 변경이나 dirty/untracked relevant file은 stale non-device proof로 막는다. `Peirce` 검토는 `수정채택`했다.
     - C59에서 full non-device rehearsal manifest가 child proof file의 SHA-256/size를 기록하고, completion audit이 hash mismatch, missing metadata, size mismatch, recorded/top-level path disagreement를 stale proof로 보고하게 했다. `Helmholtz` 검토는 `수정채택`했다.
+    - C60에서 software-codec release approval packet을 regenerated review material로 만들었다. `release_ready=false`, `release_approval=not_granted`, `release_gate_status=open`이 정상이며, owner/legal/binary-size/App Store/real-device gate는 여전히 열려 있다.
+    - C61에서 final real-device proof gate가 5개 이상 playback/render samples, static/dynamic render evidence, CPU p95 <= 65, frame-drop/cache/SwiftUI publish counter evidence, zero dropped frames, zero playback cache rebuilds, zero high-frequency SwiftUI publish churn을 요구하게 했다.
+    - C62에서 실기기 visual proof를 구조화했다. `docs/evidence/nle_real_device_visual_proof.json`는 current `HEAD`, real-device only, local non-simulator screenshot + analysis refs, SHA-256 metadata, reviewer refs, dirty proof-relevant file 없음, 그리고 segment fill/border, playhead tail, resize dashed preview, move guide, arrow/diamond handles, keyboard/focus edit mode 시나리오를 모두 통과해야 한다. `Chandrasekhar` 검토는 `수정채택`했다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
@@ -116,6 +119,7 @@
     9g. C59 이후 full non-device proof는 `proof_file_hashes_match`, `proof_file_hash_mismatches`, `proof_file_metadata_missing`, `proof_file_path_mismatches`를 함께 보고하기.
     9h. C60 이후 software-codec approval packet은 review material일 뿐이다. ignored/generated `docs/evidence/software_codec_release_approval_packet.json`의 `release_ready=false`, `release_approval=not_granted`, `release_gate_status=open`을 함께 보고하고, owner/legal/binary-size/App Store/real-device gate를 임의로 닫지 않기.
     9i. C61 이후 final real-device proof는 `--min-playback-samples 5`, `--min-render-packet-samples 5`, `--require-static-dynamic-render-evidence`, `--max-cpu-p95 65`, `--require-frame-drop-evidence`, `--max-frame-drop-count 0`, `--require-cache-rebuild-counter-evidence`, `--max-cache-rebuild-events 1`, `--max-playback-cache-rebuild-events 0`, `--require-swiftui-publish-counter-evidence`, `--max-swiftui-publish-events 0` 기준을 함께 보고하기. `status=unavailable`은 여전히 behavior proof가 아니다.
+    9j. C62 이후 visual proof는 `ios/Scripts/audit_nle_real_device_visual_proof.py --require-pass`와 `docs/evidence/nle_real_device_visual_proof.json` 결과를 함께 보고하기. simulator screenshot, URL ref, hash 없는 local file, dirty proof-relevant tree, old build screenshot, reviewer 없는 screenshot은 blur-free/UX parity proof가 아니다.
     10. iPad가 available 상태가 되면 즉시 설치/실행 또는 사용자가 올린 iCloud log를 C10/C12/C14/C20 analyzer로 검증하기
     11. representative long-media AV1 source로 real-device route log, output artifact, thermal/performance/cancellation/retry behavior 검증하기
   - owner focus:

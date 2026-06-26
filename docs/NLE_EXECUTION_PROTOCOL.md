@@ -385,6 +385,13 @@ If owner instructions change, the latest owner instruction wins.
   publish churn. Static subtitle surface `rebuilt` diagnostics now count as
   cache rebuild evidence, and AVPlayer `dropped_video_frames` counts as
   frame-drop evidence.
+- C62 checkpoint: real-device visual proof is now a structured manifest gate.
+  `audit_nle_real_device_visual_proof.py` requires current-HEAD connected-device
+  screenshot, analysis, and reviewer evidence for segment fill/border, playhead
+  tail, resize dashes, movement guide, arrow/diamond handles, and edit-mode
+  keyboard/focus. Refs must be local, non-simulator files with matching hashes,
+  and proof-relevant dirty files invalidate the gate. The completion audit keeps
+  visual/UI parity criteria open until this manifest passes.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -542,6 +549,10 @@ If owner instructions change, the latest owner instruction wins.
   render evidence, CPU p95, frame-drop evidence/count, cache rebuild counter
   evidence, playback cache rebuild count, SwiftUI publish counter evidence, and
   SwiftUI publish count.
+- C62 checkpoint: connected-device visual claims must cite
+  `docs/evidence/nle_real_device_visual_proof.json`, the matching current-head
+  `audit_nle_real_device_visual_proof.py` output, and every required scenario's
+  screenshot/analysis/reviewer/hash evidence.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -622,7 +633,7 @@ and device class:
 | SwiftUI publish count | high-frequency playback time does not publish through the full editor tree every display tick |
 | Static cache rebuilds | no rebuild on every playback tick; rebuilds must have logged semantic reasons such as zoom, viewport signature, media load, or document commit |
 | Keyboard/focus churn | playback boundary crossing must not hide/reacquire the keyboard or remount the live editor unless the user explicitly requested keyboard hide |
-| Visual chrome | segment fill, top/bottom borders, playhead tail, resize dashes, move guides, arrows, and diamonds require screenshot/pixel or equivalent visual proof before any blur-free/sharpness claim |
+| Visual chrome | segment fill, top/bottom borders, playhead tail, resize dashes, move guides, arrows, diamonds, and edit-mode keyboard/focus require current-head connected-device screenshot + analysis + reviewer evidence in `docs/evidence/nle_real_device_visual_proof.json` before any blur-free/sharpness/UI-parity claim |
 | Codec route | AV1 proof logs source codec, decode backend, encode backend, output codec, output container, and whether the route is hardware, software, or mixed |
 
 These thresholds are checkpoint blockers when the checkpoint makes the
@@ -915,6 +926,9 @@ Add future codecs in this order:
   intent.
 - C61 hardens the real-device final gate. It does not provide the connected
   iPad log required to close device-only criteria.
+- C62 hardens the real-device visual proof gate. It does not provide the
+  connected iPad screenshots required to close blur-free, handle, movement
+  guide, or edit-mode focus criteria.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

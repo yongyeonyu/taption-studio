@@ -528,6 +528,22 @@ proved/partial/unproved status, and the next gate.
      as budget evidence. Noether was classified as `수정채택`; this is
      proof-gate hardening only, and the NLE goal remains partial until current
      connected-iPad logs exist.
+   - C62 checkpoint: real-device visual proof is now a structured completion
+     gate. `docs/evidence/nle_real_device_visual_proof.json` must be current
+     `HEAD`, marked real-device, and contain screenshot + analysis + reviewer
+     evidence for segment fill/border, playhead tail, resize dashed preview,
+     move guide, arrow/diamond handles, and keyboard/focus edit mode. The
+     gate rejects URL/simulator refs, requires local SHA-256 proof files, and
+     fails if proof-relevant runtime/test/project/proof-runner files are dirty.
+     The completion audit now discovers the newest
+     `scope_kind=full_non_device_goal_rehearsal` manifest instead of hardcoding
+     only the default C43/C48 names, so custom checkpoint run IDs can refresh
+     current proof.
+     Chandrasekhar was classified as `수정채택`; the completion audit now keeps
+     `static-dynamic-layer-split`,
+     `real-device-visual-proof`, and `v010015-ui-ux-unchanged` open until that
+     manifest passes. This is proof-gate hardening only; it does not supply the
+     missing connected-iPad screenshots or logs.
 
 ## Build 73 Evidence Status
 

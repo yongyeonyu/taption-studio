@@ -424,6 +424,15 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     and SwiftUI-publish budgets. Static subtitle surface `rebuilt` diagnostics
     count as cache rebuild evidence, and AVPlayer `dropped_video_frames` counts
     as frame-drop evidence.
+  - C62 applied rule: visual sharpness and 01.00.15 UI/UX parity claims require
+    structured connected-device screenshot proof. Simulator snapshots, build
+    success, and generic analyzer logs do not close segment fill/border,
+    playhead tail, dashed resize preview, movement guide, handle chrome, or
+    keyboard/focus visual claims. Use
+    `docs/evidence/nle_real_device_visual_proof.json` plus
+    `audit_nle_real_device_visual_proof.py`; refs must be local non-simulator
+    files with matching SHA-256 metadata, and proof-relevant dirty files
+    invalidate the visual claim.
 
 ## Deferred Or Rejected
 

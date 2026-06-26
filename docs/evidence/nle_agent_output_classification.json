@@ -229,6 +229,12 @@
       "classification": "수정채택",
       "checkpoint": "docs/NLE_C61_REAL_DEVICE_FINAL_GATE_HARDENING_CHECKPOINT_20260626.md",
       "evidence_refs": ["docs/NLE_C61_REAL_DEVICE_FINAL_GATE_HARDENING_CHECKPOINT_20260626.md"]
+    },
+    {
+      "source": "Chandrasekhar",
+      "classification": "수정채택",
+      "checkpoint": "docs/NLE_C62_REAL_DEVICE_VISUAL_PROOF_GATE_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE_C62_REAL_DEVICE_VISUAL_PROOF_GATE_CHECKPOINT_20260626.md"]
     }
   ],
   "open_outputs": []
