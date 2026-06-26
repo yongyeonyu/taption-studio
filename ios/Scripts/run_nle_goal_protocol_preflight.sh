@@ -98,6 +98,7 @@ verify_jammini_route
 run_logged git-diff-check git -C "$REPO_ROOT" diff --check
 run_logged validate-version "$ROOT_DIR/Scripts/validate_version.sh"
 run_logged device-log-analyzer-tests python3 "$ROOT_DIR/Scripts/test_analyze_device_timeline_log.py"
+run_logged nle-current-snapshot-audit python3 "$ROOT_DIR/Scripts/audit_nle_current_snapshot.py" --repo-root "$REPO_ROOT"
 run_logged av1-current-path-tests python3 "$ROOT_DIR/Scripts/test_audit_av1_current_path.py"
 run_logged software-codec-release-gate-tests python3 "$ROOT_DIR/Scripts/test_audit_software_codec_release_gate.py"
 

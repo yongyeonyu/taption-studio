@@ -303,6 +303,9 @@ If owner instructions change, the latest owner instruction wins.
 - C40 checkpoint: `run_nle_timeline_playback_rehearsal.sh` writes a suite
   manifest that marks the run as `suite_kind=focused_owner_suite` and
   `is_full_regression=false`, with explicit owner/UI selector lists.
+- C41 checkpoint: `audit_nle_current_snapshot.py` fails when
+  `docs/test_result.md` Current Verification Snapshot does not mention the
+  latest `docs/NLE_C*.md` checkpoint.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -384,6 +387,9 @@ If owner instructions change, the latest owner instruction wins.
   a quiet log is sparse or empty.
 - C40 checkpoint: future timeline/playback rehearsal proof should cite the suite
   manifest and must not be described as a full app regression pass.
+- C41 checkpoint: future docs/test_result updates should keep the Current
+  Verification Snapshot aligned with the latest checkpoint or run the snapshot
+  audit before closeout.
 
 ### C8. Integrated Simulation And Device Proof
 

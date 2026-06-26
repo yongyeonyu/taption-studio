@@ -7,8 +7,8 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C21 device proof unavailable checkpoint on the
-  v01.00.15 UI/UX preservation lane
+- scope: NLE C41 current verification snapshot audit checkpoint on the
+  Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
 - latest accepted TestFlight baseline before this batch: build `70`,
@@ -559,6 +559,26 @@
 - Proof boundary:
   - selected non-device owner-suite scope proof only.
   - not a full app regression pass.
+
+## 2026-06-26 NLE C41 Current Snapshot Audit
+
+- Source of truth:
+  - `docs/NLE_C41_CURRENT_SNAPSHOT_AUDIT_CHECKPOINT_20260626.md`
+- Change:
+  - Added `ios/Scripts/audit_nle_current_snapshot.py`.
+  - Added `ios/Scripts/test_audit_nle_current_snapshot.py`.
+  - Updated the Current Verification Snapshot scope to C41.
+- Validation:
+  - snapshot audit tests passed:
+    `ios/Reports/Logs/nle-c41-current-snapshot-audit-tests.log`.
+  - current repo snapshot audit passed:
+    `ios/Reports/Logs/nle-c41-current-snapshot-audit.log`.
+  - goal preflight passed with the snapshot audit gate active:
+    `ios/Reports/Logs/nle-c41-current-snapshot-audit-precommit-generic-ios-build.log`.
+- Proof boundary:
+  - documentation-proof integrity only.
+  - does not prove real-device behavior, UI/UX behavior, codec backend
+    execution, or release readiness.
 
 ## 2026-06-26 NLE C34 Route Diagnostic Artifact Proof
 

@@ -431,6 +431,9 @@ proved/partial/unproved status, and the next gate.
    - C40 checkpoint: timeline/playback rehearsal now emits a suite manifest
      declaring `focused_owner_suite`, `is_full_regression=false`, destinations,
      and exact owner/UI selector lists.
+   - C41 checkpoint: `docs/test_result.md` Current Verification Snapshot is now
+     guarded by `ios/Scripts/audit_nle_current_snapshot.py` so stale top-level
+     proof state cannot hide newer checkpoint work.
 
 ## Build 73 Evidence Status
 

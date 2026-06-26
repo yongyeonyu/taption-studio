@@ -341,6 +341,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     git SHA, destination, selectors, timestamps, and full command args.
   - C40 applied rule: selected owner-suite rehearsals need a suite manifest and
     must be labeled as focused proof, not full regression proof.
+  - C41 applied rule: the current verification snapshot must track the latest
+    NLE checkpoint; stale headline state is a false-proof risk.
 
 ## Deferred Or Rejected
 

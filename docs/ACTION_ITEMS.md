@@ -77,6 +77,7 @@
     - C38에서 AV1 rehearsal runner가 git SHA, simulator target, strict env, source/output SHA256/size/mtime/ffprobe 로그를 manifest JSON으로 남기게 했다.
     - C39에서 `run_xcodebuild_quiet`가 sparse/empty Xcode 로그 옆에 exit status, git SHA, destination, selectors, timestamps를 담은 `.log.json` sidecar를 남기게 했다.
     - C40에서 timeline/playback rehearsal runner가 `suite_kind=focused_owner_suite`, `is_full_regression=false`, selector 목록을 담은 suite manifest를 남기게 했다.
+    - C41에서 `docs/test_result.md` Current Verification Snapshot이 최신 `docs/NLE_C*.md` checkpoint를 가리키는지 확인하는 audit을 추가했다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
