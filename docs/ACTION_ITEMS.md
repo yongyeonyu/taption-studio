@@ -93,6 +93,7 @@
     - C54에서 release binary-size 관측 증거를 `docs/evidence/release_binary_size_observations.json`로 구조화하고, completion audit이 canonical software-codec release audit 결과를 직접 포함하게 했다. 선택된 export는 `01.00.17 (73)`이고 current project는 `01.00.15 (50)`이므로 approval이 아니다.
     - C55에서 final real-device proof gate가 current project `01.00.15 (50)`을 expected app version/build로 자동 고정하고 manifest에 기록하게 했다. 따라서 stale device log는 completion proof로 통과할 수 없다.
     - C56에서 current `HEAD` 기준 full non-device rehearsal을 다시 실행했고, `Jason` subagent 검토를 `수정채택`으로 분류했다. stale non-device manifest 경고는 제거됐지만 전체 NLE goal은 여전히 `partial`이다.
+    - C57에서 current `HEAD` 기준 final real-device proof gate를 다시 실행했고, `Sartre` subagent 검토를 `수정채택`으로 분류했다. selected manifest는 current지만 `status=unavailable`이라 전체 NLE goal은 여전히 `partial`이다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
@@ -108,6 +109,7 @@
     9b. C54 binary-size observation은 prior export/archive fact일 뿐이며 current release candidate 승인으로 쓰지 않기.
     9c. C55 이후 real-device proof는 current project expected version/build가 manifest에 있어야 하며, 다른 build log는 stale proof로 취급하기.
     9d. C56 이후 non-device proof는 current `HEAD` manifest freshness를 유지하되, 실기기 cadence/CPU/visual/keyboard proof로 보고하지 않기.
+    9e. C57 이후 real-device proof는 current `HEAD` manifest freshness를 유지하되, `status=unavailable`은 absence proof로만 보고하기.
     10. iPad가 available 상태가 되면 즉시 설치/실행 또는 사용자가 올린 iCloud log를 C10/C12/C14/C20 analyzer로 검증하기
     11. representative long-media AV1 source로 real-device route log, output artifact, thermal/performance/cancellation/retry behavior 검증하기
   - owner focus:

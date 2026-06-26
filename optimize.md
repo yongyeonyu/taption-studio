@@ -396,6 +396,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     audit behavior. Fresh simulator/non-device proof still cannot close
     connected-iPad cadence, CPU, visual, keyboard/focus, or release-readiness
     gates.
+  - C57 applied rule: real-device proof gate currentness must be refreshed after
+    each checkpoint that changes `HEAD`. A current `status=unavailable` manifest
+    is absence proof only; it cannot close any performance, visual,
+    keyboard/focus, AV1 device, or release-readiness gate.
 
 ## Deferred Or Rejected
 

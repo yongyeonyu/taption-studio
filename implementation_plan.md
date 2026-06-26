@@ -494,6 +494,11 @@ proved/partial/unproved status, and the next gate.
      proof files. `Jason` was classified as `수정채택`; the overall NLE goal
      remains `partial` because real-device and software-codec release gates are
      still open.
+   - C57 checkpoint: current `HEAD` final real-device proof gate was rerun and
+     the selected manifest now has `git_sha_matches_head == true`, `final_gate
+     == true`, expected version/build `01.00.15 (50)`, and `status ==
+     unavailable`. `Sartre` was classified as `수정채택`; the overall NLE goal
+     remains `partial` because no current iPad/iCloud playback log exists.
 
 ## Build 73 Evidence Status
 

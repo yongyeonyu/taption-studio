@@ -357,6 +357,10 @@ If owner instructions change, the latest owner instruction wins.
   rerun on current `HEAD`, and the new `Jason` subagent output is classified as
   `수정채택`. This removes stale non-device manifest warnings introduced after
   C55 without changing real-device or release gate status.
+- C57 checkpoint: the final real-device proof gate was rerun on current `HEAD`,
+  and the new `Sartre` subagent output is classified as `수정채택`. The selected
+  manifest is current but `status=unavailable`, so this is absence/currentness
+  proof only.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -492,6 +496,10 @@ If owner instructions change, the latest owner instruction wins.
   Jason's structured classification. They must not be used as proof of
   connected-iPad cadence, CPU/frame-drop, blur/jitter, keyboard/focus, or
   software-codec release readiness.
+- C57 checkpoint: current real-device proof claims must cite
+  `nle-c57-real-device-proof-refresh-manifest.json`, the device-list log, and
+  Sartre's structured classification. `status=unavailable` is proof that this
+  run found no current analyzable iPad/iCloud log, not proof of device behavior.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -852,6 +860,9 @@ Add future codecs in this order:
 - C56 refreshes current-head full non-device rehearsal proof after C55. It
   deliberately keeps real-device cadence/performance, software-codec release,
   and final-run completion gates open.
+- C57 refreshes current-head real-device proof gate selection after C56. It
+  deliberately keeps real-device cadence/performance, visual, keyboard/focus,
+  and software-codec release gates open while `status=unavailable`.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

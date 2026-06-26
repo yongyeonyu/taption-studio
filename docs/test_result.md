@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C56 full non-device rehearsal refresh checkpoint on the
+- scope: NLE C57 real-device proof refresh checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,33 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C57 Real-Device Proof Refresh Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C57_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`
+- Change:
+  - reran the final real-device proof gate at current `HEAD`.
+  - classified Sartre's C57 review as `수정채택`.
+  - added Sartre to the structured agent-output classification audit.
+- Validation:
+  - real-device proof refresh ran:
+    `ios/Reports/Logs/nle-c57-real-device-proof-refresh-run.log`
+  - selected real-device manifest is current:
+    `ios/Reports/Logs/nle-c57-real-device-proof-refresh-manifest.json`
+  - device list proof:
+    `ios/Reports/Logs/nle-c57-real-device-proof-refresh-devices.log`
+  - completion audit remains `partial`:
+    `ios/Reports/Logs/nle-c57-goal-audit.json`
+  - selected real-device manifest now has:
+    - `git_sha_matches_head == true`
+    - `status == unavailable`
+    - `latest_log == null`
+- Proof boundary:
+  - this removes stale real-device manifest warnings after C56.
+  - it is absence/currentness proof, not connected-iPad 120Hz, CPU,
+    blur/jitter, keyboard/focus, AV1 thermal/performance, or software-codec
+    release proof.
 
 ## 2026-06-26 NLE C56 Full Non-Device Rehearsal Refresh Checkpoint
 
