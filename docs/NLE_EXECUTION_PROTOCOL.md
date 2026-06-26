@@ -261,6 +261,10 @@ If owner instructions change, the latest owner instruction wins.
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
   connected-iPad proof are explicitly approved.
+- C12 checkpoint: `analyze_device_timeline_log.py` now has
+  `--require-display-observer-decoupled` so iPad logs must prove 120Hz visual
+  cadence without driving AVPlayer observer ticks above source FPS for lower-FPS
+  media.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -553,6 +557,8 @@ Add future codecs in this order:
   wiring is local evidence only; release readiness is still blocked by missing
   app-visible notice, binary-size approval, App Store review-risk approval, and
   real-device AV1 proof.
+- C12 strengthens the real-device analyzer. Future logs must distinguish source
+  FPS, observer FPS, and display FPS before 120Hz/performance claims are accepted.
 
 ## Simulation Protocol
 

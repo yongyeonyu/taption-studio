@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C11 software codec release gate checkpoint on the
+- scope: NLE C12 display/observer decoupling guard checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,25 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C12 Display / Observer Decoupling Guard Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C12_DISPLAY_OBSERVER_DECOUPLING_GUARD_CHECKPOINT_20260626.md`
+- Change:
+  - added `--require-display-observer-decoupled` to
+    `ios/Scripts/analyze_device_timeline_log.py`.
+  - extended focused analyzer tests to reject display-rate observer ticks for
+    30fps media and allow 120fps source media.
+- Validation:
+  - Python compile passed:
+    `python3 -m py_compile ios/Scripts/analyze_device_timeline_log.py ios/Scripts/test_analyze_device_timeline_log.py`.
+  - focused analyzer tests passed:
+    `ios/Reports/Logs/nle-c12-display-observer-decoupling-tests.log`.
+- Proof boundary:
+  - this is still a real-device proof guard.
+  - connected-iPad logs are required before 120Hz, CPU, visual sharpness, or
+    keyboard/focus behavior can be accepted.
 
 ## 2026-06-26 NLE C11 Software Codec Release Gate Checkpoint
 

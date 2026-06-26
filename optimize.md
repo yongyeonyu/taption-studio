@@ -261,6 +261,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     `audit_software_codec_release_gate.py`. Runtime dependency detection is
     separate from release approval; app notice, archive-size approval, App Store
     review-risk approval, and connected-iPad proof remain required.
+  - C12 applied rule: iPad logs must prove display FPS and AVPlayer observer FPS
+    are decoupled for lower-FPS sources. Lowering visible cadence or running the
+    AVPlayer observer at display rate cannot pass the NLE proof gate.
 
 ## Deferred Or Rejected
 

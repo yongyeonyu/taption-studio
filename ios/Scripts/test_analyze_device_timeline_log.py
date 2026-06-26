@@ -96,6 +96,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                 "--min-display-fps",
                 "120",
                 "--require-observer-source-bound",
+                "--require-display-observer-decoupled",
                 "--max-cpu-p95",
                 "65",
                 "--max-frame-drop-count",
@@ -111,6 +112,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"automation_session_id": "session-1"', result.stdout)
         self.assertIn('"playback_sample_count": 1', result.stdout)
         self.assertIn('"codec_route_record_count": 1', result.stdout)
+        self.assertIn('"display_observer_decoupled": true', result.stdout)
 
     def test_min_playback_samples_rejects_launch_only_log(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -175,6 +177,80 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 5)
         self.assertIn("observer_fps exceeds source_fps", result.stdout)
+
+    def test_display_observer_decoupling_rejects_display_rate_observer(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-visual-1",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-visual-1",
+                        "is_playing": True,
+                        "source_fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 120,
+                        "process_cpu_percent": 40.0,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--require-display-observer-decoupled",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("display/observer cadence not decoupled", result.stdout)
+
+    def test_display_observer_decoupling_allows_120fps_source_media(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-visual-2",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-visual-2",
+                        "is_playing": True,
+                        "source_fps": 120.0,
+                        "display_fps": 120,
+                        "observer_fps": 120,
+                        "process_cpu_percent": 40.0,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--require-display-observer-decoupled",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn('"display_observer_decoupled": true', result.stdout)
 
     def test_stale_log_and_missing_session_id_fail(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

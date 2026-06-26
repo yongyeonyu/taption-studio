@@ -48,10 +48,11 @@
     - C7f에서 TaptionEncoder AV1 MP4 fixture를 Taption의 `AV1HEVCTranscodingService`로 변환해 HEVC/hvc1 output artifact를 만들었다. 이는 cross-repo fixture proof이며 실기기/장기미디어 proof는 아니다.
     - C10에서 실기기 timeline log analyzer proof guard를 복구했다. 이 guard는 stale/launch-only/under-sampled 로그를 거절하지만, 실제 iPad proof 자체를 대체하지 않는다.
     - C11에서 SwiftVLC/libVLC software codec release gate audit를 추가했다. 현재 런타임 의존성은 감지되지만 app-visible notice, archive-size approval, App Store review-risk approval, real-device proof가 없으므로 release-ready가 아니다.
+    - C12에서 실기기 timeline analyzer가 `display_fps`와 `observer_fps` 분리를 강제할 수 있게 됐다. 30fps 소스에서 120Hz 화면을 주장하려면 observer는 source FPS 이하이고 display는 120Hz임을 로그로 증명해야 한다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
-    2. restored C10 analyzer를 current real-iPad log에 적용해 launch-only/stale/under-sampled proof를 거절
+    2. restored C10/C12 analyzer를 current real-iPad log에 적용해 launch-only/stale/under-sampled proof와 display/observer cadence 혼동을 거절
     3. representative long-media AV1 source로 AV1 -> HEVC route log, output artifact, thermal/performance, cancellation/retry behavior를 검증
     4. `ios/Scripts/audit_software_codec_release_gate.py --require-release-ready`가 통과하도록 license notice, binary size, App Store review-risk, real-device thermal/performance evidence를 실제 증거로 닫기
     5. direct original-AV1 editor playback을 되살릴 경우 별도 checkpoint로 분리하고, 현재 compatibility-transcode release path와 섞지 않기

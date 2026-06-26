@@ -62,6 +62,14 @@ def parse_args() -> argparse.Namespace:
         help="Fail if observer_fps exceeds source fps by more than tolerance.",
     )
     parser.add_argument(
+        "--require-display-observer-decoupled",
+        action="store_true",
+        help=(
+            "Fail unless display cadence stays above observer cadence when the "
+            "source frame rate is below the display frame rate."
+        ),
+    )
+    parser.add_argument(
         "--source-fps-tolerance",
         type=float,
         default=0.51,
@@ -319,6 +327,26 @@ def main() -> int:
                 f"observer_max={observer_max} source_max={source_max}"
             )
 
+    display_observer_decoupled: bool | None = None
+    if args.require_display_observer_decoupled:
+        display_max = max(display_values) if display_values else None
+        source_max = max(source_fps_values) if source_fps_values else None
+        observer_max = max(observer_fps_values) if observer_fps_values else None
+        if display_max is None or source_max is None or observer_max is None:
+            failures.append("missing display_fps/display_hz, source_fps/fps, or observer_fps evidence")
+        elif display_max <= source_max + args.source_fps_tolerance:
+            display_observer_decoupled = True
+        else:
+            display_observer_decoupled = (
+                display_max > observer_max + args.source_fps_tolerance
+                and observer_max <= source_max + args.source_fps_tolerance
+            )
+            if not display_observer_decoupled:
+                failures.append(
+                    "display/observer cadence not decoupled "
+                    f"display_max={display_max} observer_max={observer_max} source_max={source_max}"
+                )
+
     cpu_p95 = percentile(cpu_values, 95)
     if args.max_cpu_p95 is not None and (
         cpu_p95 is None or cpu_p95 > args.max_cpu_p95
@@ -400,6 +428,7 @@ def main() -> int:
         "display_fps_counts": dict(Counter(str(value) for value in display_values)),
         "source_fps_max": max(source_fps_values) if source_fps_values else None,
         "observer_fps_max": max(observer_fps_values) if observer_fps_values else None,
+        "display_observer_decoupled": display_observer_decoupled,
         "playback_sample_count": playback_samples,
         "cpu_p50_percent": percentile(cpu_values, 50),
         "cpu_p95_percent": cpu_p95,

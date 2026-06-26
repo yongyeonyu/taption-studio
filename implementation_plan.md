@@ -326,6 +326,9 @@ proved/partial/unproved status, and the next gate.
      `ios/Scripts/audit_software_codec_release_gate.py`. The gate is
      intentionally open until app Help notice, archive-size approval, App Store
      review-risk approval, and connected-iPad AV1 proof exist.
+   - C12 checkpoint: real-device timeline analysis now has an explicit
+     display/observer decoupling gate. 120Hz visual cadence must be proven
+     separately from AVPlayer observer cadence for lower-FPS media.
 
 ## Build 73 Evidence Status
 

@@ -410,6 +410,8 @@ The Complete NLE Transition is not complete until:
   software codec release gate: app notice, binary-size review, App Store
   review-risk review, and connected-device proof;
 - iPad Pro keeps max visual cadence without AVPlayer observer overdrive;
+- real-device logs prove display cadence and AVPlayer observer cadence are
+  decoupled whenever source FPS is below device display FPS;
 - CPU/frame-drop metrics improve on real iPad versus the known broken build 73
   range;
 - 01.00.15 UI/UX behavior is proven unchanged through focused tests and manual
