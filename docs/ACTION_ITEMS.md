@@ -57,6 +57,7 @@
     - C18에서 `TimelineViewportLayout.make`가 matching `TimelineFrameXCoordinateCache`를 geometry drift 없이 받을 수 있고 mismatched cache는 무시하도록 했다.
     - C19에서 `TimelineViewportCanvas`가 non-publishing frame-X cache owner를 보관하고 layout 생성에 cache를 전달하도록 live hookup했다.
     - C20에서 `timeline_frame_x_cache_rebuild` 로그와 `--max-playback-cache-rebuild-events` analyzer gate를 추가해 실기기에서 playback 중 frame-X map rebuild churn을 잡을 수 있게 했다.
+    - C21에서 connected iPad/iPhone이 `unavailable`이고 최신 iCloud Taption log가 없어 real-device proof를 아직 완료할 수 없음을 기록했다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
@@ -67,6 +68,7 @@
     6. `TimelineFrameXCoordinateCache`를 live playback render loop에 연결하기 전에 01.00.15 playhead/segment/guide 좌표와 동등성 테스트를 추가하고, content-space/raw vs screen-space/pixel-aligned 책임을 유지하기
     7. C20 analyzer를 connected-iPad log에 적용해 playback tick마다 frame-X map이 rebuild되지 않는지 확인하기
     8. C19/C20 live hookup을 connected-iPad log로 검증하고, mismatch fallback 또는 playback rebuild churn이 실제 로그에서 발생하면 owner signature drift로 보고 조사하기
+    9. iPad가 available 상태가 되면 즉시 설치/실행 또는 사용자가 올린 iCloud log를 C10/C12/C14/C20 analyzer로 검증하기
   - owner focus:
     - `implementation_plan.md`
     - `optimize.md`

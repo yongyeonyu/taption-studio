@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C20 frame-X cache rebuild diagnostics checkpoint on the
+- scope: NLE C21 device proof unavailable checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,20 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C21 Device Proof Unavailable Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C21_DEVICE_PROOF_UNAVAILABLE_CHECKPOINT_20260626.md`
+- Check:
+  - `cd ios && Scripts/list_test_devices.sh`
+  - iPad Pro `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`: `unavailable`
+  - iPhone 14 Pro `C44AF739-127D-572D-AD83-417C7E879045`: `unavailable`
+  - latest iCloud Taption log lookup returned no path.
+- Proof boundary:
+  - real-device NLE completion proof remains open.
+  - simulator/build/analyzer gates do not replace connected-iPad 120Hz, CPU,
+    visual sharpness, keyboard/focus, or frame-X rebuild evidence.
 
 ## 2026-06-26 NLE C20 Frame-X Cache Rebuild Diagnostics Checkpoint
 

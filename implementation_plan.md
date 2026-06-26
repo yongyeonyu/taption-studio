@@ -350,6 +350,9 @@ proved/partial/unproved status, and the next gate.
      frame-X cache owner and feeds layout creation through the cache.
    - C20 checkpoint: frame-X cache rebuild diagnostics and analyzer budget gates
      now exist for connected-iPad proof.
+   - C21 checkpoint: connected physical devices are currently unavailable and no
+     latest iCloud Taption log was found, so final real-device proof is still
+     open.
 
 ## Build 73 Evidence Status
 

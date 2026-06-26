@@ -286,6 +286,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     and CPU/visual evidence.
   - C20 applied rule: frame-to-X cache rebuilds are logged only when the cache
     actually rebuilds, and playback rebuild churn has its own analyzer budget.
+  - C21 applied rule: do not claim final NLE performance completion without
+    connected-iPad or current iCloud log proof.
 
 ## Deferred Or Rejected
 

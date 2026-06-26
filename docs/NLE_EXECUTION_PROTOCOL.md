@@ -288,6 +288,8 @@ If owner instructions change, the latest owner instruction wins.
   frame-to-X cache owner and passes the retained cache into layout creation.
 - C20 checkpoint: frame-to-X cache rebuilds now emit low-frequency diagnostics
   and the device analyzer can budget playback cache rebuild events separately.
+- C21 checkpoint: physical iPad/iPhone were visible but unavailable and no
+  current iCloud Taption log was found, so real-device proof remains open.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -598,6 +600,8 @@ Add future codecs in this order:
   have to prove rebuild count and playback performance.
 - C20 adds the log evidence needed to prove the C19 hookup is not rebuilding the
   frame-to-X map on every playback tick.
+- C21 records the current device-proof blocker. This is not a completion gate;
+  it prevents false completion while devices/logs are unavailable.
 
 ## Simulation Protocol
 
