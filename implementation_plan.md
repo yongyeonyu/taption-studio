@@ -411,6 +411,10 @@ proved/partial/unproved status, and the next gate.
    - C34 checkpoint: codec artifact proof should verify route diagnostic fields
      with the output artifact, while real-device backend claims stay blocked
      until connected-iPad logs exist.
+   - C35 checkpoint: before a broad NLE checkpoint starts, run
+     `ios/Scripts/run_nle_goal_protocol_preflight.sh` to verify goal/execution
+     doc markers, sleep guard, Jammini canonical route, proof-script health, and
+     generic iOS build from one command.
 
 ## Build 73 Evidence Status
 

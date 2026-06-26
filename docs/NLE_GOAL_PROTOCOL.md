@@ -130,8 +130,11 @@ Activation steps:
    `active target docs`, `current checkpoint code`, or `unrelated owner work`.
 3. Confirm Jammini routing with `ios/Scripts/jammini_watchdog.sh --status`.
 4. Create the initial agent set listed in the Agent Creation Protocol.
-5. Convert the current plan into `NLE_EXECUTION_CHECKPOINT C0`.
-6. Do not start broad code migration until C0 has a clean checkpoint or a
+5. Run `ios/Scripts/run_nle_goal_protocol_preflight.sh` when it exists, so the
+   goal docs, sleep guard, route guard, core proof scripts, and generic build are
+   checked before broad work starts.
+6. Convert the current plan into `NLE_EXECUTION_CHECKPOINT C0`.
+7. Do not start broad code migration until C0 has a clean checkpoint or a
    written owner-approved dirty-state exception.
 
 Completion steps:

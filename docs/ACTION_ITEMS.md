@@ -71,6 +71,7 @@
     - C32에서 timeline/playback owner-suite, analyzer fixture, generic iOS build를 한 번에 재실행하는 `ios/Scripts/run_nle_timeline_playback_rehearsal.sh`를 추가했다. 기본은 빠른 non-device gate이며 C25 UI drift는 `RUN_UI_DRIFT=1` 옵션으로 분리했다.
     - C33에서 real-device analyzer에 `--min-render-packet-samples`를 추가해 playback-only 로그가 timeline render packet producer evidence 없이 통과하지 못하게 했다.
     - C34에서 AV1 -> HEVC artifact proof가 `MediaCodecRouteOwner` route diagnostic contract까지 같은 테스트에서 확인하도록 강화됐다. 이는 non-device route contract proof이며 실기기 backend proof는 아니다.
+    - C35에서 `ios/Scripts/run_nle_goal_protocol_preflight.sh`를 추가해 NLE 목표 문서 마커, sleep guard, Jammini canonical route, 핵심 proof script, generic iOS build를 한 번에 확인할 수 있게 했다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증

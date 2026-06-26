@@ -281,6 +281,10 @@ If owner instructions change, the latest owner instruction wins.
   `MediaCodecRouteOwner` route diagnostics in the same focused test. This binds
   non-device output artifact proof to route contract proof without claiming
   real-device backend behavior.
+- C35 checkpoint: `ios/Scripts/run_nle_goal_protocol_preflight.sh` is the
+  repeatable goal-protocol preflight. It verifies active protocol markers,
+  sleep guard, Jammini canonical routing, core proof scripts, and generic iOS
+  build before broader NLE checkpoint work begins.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -348,6 +352,9 @@ If owner instructions change, the latest owner instruction wins.
   timeline render packet producer evidence.
 - C34 checkpoint: AV1 artifact proof now also checks route diagnostic contract
   fields for the software AV1 -> HEVC lane.
+- C35 checkpoint: NLE target execution now has a top-level preflight runner for
+  protocol docs, sleep guard, Jammini route, proof-script health, and generic
+  iOS build.
 
 ### C8. Integrated Simulation And Device Proof
 

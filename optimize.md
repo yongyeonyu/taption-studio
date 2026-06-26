@@ -324,6 +324,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C34 applied rule: codec artifact proof and route diagnostic proof should not
     drift apart. The focused AV1 artifact path must assert both output facts and
     route fields.
+  - C35 applied rule: protocol docs are not proof unless an executable preflight
+    can verify their required markers, continuity guard, routing guard,
+    proof-script health, and generic build together.
 
 ## Deferred Or Rejected
 

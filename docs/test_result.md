@@ -409,6 +409,36 @@
   - connected-iPad 120Hz, CPU p95, blur/jitter, keyboard/focus proof remains
     open.
 
+## 2026-06-26 NLE C35 Goal Protocol Preflight
+
+- Source of truth:
+  - `docs/NLE_C35_GOAL_PROTOCOL_PREFLIGHT_CHECKPOINT_20260626.md`
+- Change:
+  - Added `ios/Scripts/run_nle_goal_protocol_preflight.sh` as a repeatable
+    top-level NLE target preflight.
+  - The runner verifies active goal/execution doc markers, live `caffeinate`
+    guard, Jammini canonical route, `git diff --check`, version validation,
+    device-log analyzer tests, AV1 current-path audit tests, software-codec
+    release-gate tests, and generic iOS build.
+  - Timeline and AV1 rehearsal lanes are available through
+    `RUN_TIMELINE_REHEARSAL=1` and `RUN_AV1_REHEARSAL=1`.
+- Validation:
+  - goal protocol preflight passed:
+    `ios/Reports/Logs/nle-c35-goal-protocol-preflight-generic-ios-build.log`.
+  - supporting logs:
+    `ios/Reports/Logs/nle-c35-goal-protocol-preflight-protocol-docs.log`,
+    `ios/Reports/Logs/nle-c35-goal-protocol-preflight-caffeinate.log`,
+    `ios/Reports/Logs/nle-c35-goal-protocol-preflight-jammini-status.log`,
+    `ios/Reports/Logs/nle-c35-goal-protocol-preflight-git-diff-check.log`,
+    `ios/Reports/Logs/nle-c35-goal-protocol-preflight-validate-version.log`,
+    `ios/Reports/Logs/nle-c35-goal-protocol-preflight-device-log-analyzer-tests.log`,
+    `ios/Reports/Logs/nle-c35-goal-protocol-preflight-av1-current-path-tests.log`,
+    `ios/Reports/Logs/nle-c35-goal-protocol-preflight-software-codec-release-gate-tests.log`.
+- Proof boundary:
+  - protocol execution guard and non-device preflight only.
+  - real iPad 120Hz, CPU, blur/jitter, keyboard/focus, and AV1 backend proof
+    remain open.
+
 ## 2026-06-26 NLE C34 Route Diagnostic Artifact Proof
 
 - Source of truth:
