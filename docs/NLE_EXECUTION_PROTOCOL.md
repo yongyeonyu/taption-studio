@@ -301,6 +301,10 @@ If owner instructions change, the latest owner instruction wins.
 - C25 checkpoint: simulator UI/UX drift guard passed on 11-inch and 13-inch
   iPad destinations after fixing a stale diamond-handle fixture to use attached
   subtitle boundaries.
+- C26 checkpoint: AV1 current-path guard, software-codec release-gate audit,
+  Taption AV1 -> HEVC simulator artifact test, and TaptionEncoder route truth
+  checks passed as non-device preflight. Software-codec release readiness
+  remains open.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -622,6 +626,8 @@ Add future codecs in this order:
 - C25 proves simulator UI/UX drift guard coverage for snap arrow, snap diamond,
   keyboard retention, and playback-boundary live text owner stability. It is
   not real-device behavior proof.
+- C26 proves the non-device AV1/software-codec preflight while keeping direct
+  original-AV1 playback and software-codec release readiness blocked.
 
 ## Simulation Protocol
 

@@ -366,6 +366,9 @@ proved/partial/unproved status, and the next gate.
    - C25 checkpoint: simulator UI/UX drift guards passed on both 11-inch and
      13-inch iPad destinations after the diamond smoke received an attached
      subtitle-boundary fixture. No production UI/UX code changed.
+   - C26 checkpoint: AV1 current-path, software-codec release-gate, simulator
+     AV1 -> HEVC artifact, and TaptionEncoder route truth checks passed as
+     non-device preflight. Release-ready and real-device AV1 proof remain open.
 
 ## Build 73 Evidence Status
 

@@ -62,6 +62,7 @@
     - C23에서 기존 Poincare/Pasteur/Nash subagent 산출물과 Sentinel/Jammini direct-AV1 notes를 Dex가 `수정채택`/`보류`로 분류했다. 새 Hubble/Halley explorer 결과는 완료 후 별도 checkpoint에서 분류한다.
     - C24에서 Hubble/Halley explorer 결과를 `수정채택`으로 분류하고, 다음 non-device 실행 게이트를 C25 UI/UX drift guard와 C26 AV1/software-codec preflight로 확정했다.
     - C25에서 stale diamond UI test fixture를 붙은 자막 경계 전용 fixture로 수정했고, snap arrow/diamond, edit-mode keyboard retention, playback-boundary live text owner stability UI smoke를 11-inch/13-inch simulator에서 통과시켰다. 이는 simulator proof이며 실기기 proof를 대체하지 않는다.
+    - C26에서 AV1 current-path guard, software-codec release-gate audit, Taption AV1 -> HEVC simulator artifact test, TaptionEncoder route truth checks를 통과시켰다. 단 software-codec gate는 현재 `open`이 정상이며 release-ready가 아니다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
@@ -72,8 +73,8 @@
     6. C15-C22 frame-X cache seam/live-hookup simulator proof를 계속 유지하고, 이후 좌표/guide/UI 계약 변경이 생기면 01.00.15 playhead/segment/guide 동등성 테스트를 먼저 갱신하기
     7. C20 analyzer를 connected-iPad log에 적용해 playback tick마다 frame-X map이 rebuild되지 않는지 확인하기
     8. C19/C20 live hookup을 connected-iPad log로 검증하고, mismatch fallback 또는 playback rebuild churn이 실제 로그에서 발생하면 owner signature drift로 보고 조사하기
-    9. C26 AV1/software-codec non-device preflight 실행: current-path guard, software-codec release-gate audit, simulator artifact proof
-    10. iPad가 available 상태가 되면 즉시 설치/실행 또는 사용자가 올린 iCloud log를 C10/C12/C14/C20 analyzer로 검증하기
+    9. iPad가 available 상태가 되면 즉시 설치/실행 또는 사용자가 올린 iCloud log를 C10/C12/C14/C20 analyzer로 검증하기
+    10. representative long-media AV1 source로 real-device route log, output artifact, thermal/performance/cancellation/retry behavior 검증하기
   - owner focus:
     - `implementation_plan.md`
     - `optimize.md`

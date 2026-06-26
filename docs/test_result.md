@@ -4421,6 +4421,30 @@
 - Checkpoint doc:
   `docs/NLE_C25_SIMULATOR_UI_UX_DRIFT_GUARD_CHECKPOINT_20260626.md`.
 
+## 2026-06-26 NLE C26 AV1 / Software-Codec Non-Device Preflight
+
+- AV1 current-path guard passed:
+  `ios/Reports/Logs/nle-c26-av1-current-path-tests.log`.
+  Audit status was `pass`, with no banned direct-original-AV1 hits.
+- Software-codec release-gate preflight passed:
+  `ios/Reports/Logs/nle-c26-software-codec-release-gate-tests.log`.
+  Audit status remains `open`, which is expected. SwiftVLC/libVLC runtime
+  dependency is detected, SwiftVLC pin is `0.10.0`, and missing gates are
+  license notice approval, binary-size approval, App Store review-risk
+  approval, real-device proof, and app Help notice.
+- Taption AV1 -> HEVC simulator artifact test passed:
+  `ios/Reports/Logs/nle-c26-av1-hevc-artifact-tests.log`.
+- TaptionEncoder route truth checks passed:
+  `ios/Reports/Logs/nle-c26-taptionencoder-codec-truth-checks.log`.
+  Reported facts: `63` planned video route pairs, `93` Apple device models,
+  `90` fixtures, and `180` verified transcodes.
+- This is non-device preflight only. It does not close
+  `audit_software_codec_release_gate.py --require-release-ready`,
+  representative long-media AV1, thermal/performance/cancellation/retry, or
+  real-device `codec_route_*` proof.
+- Checkpoint doc:
+  `docs/NLE_C26_AV1_SOFTWARE_CODEC_PREFLIGHT_CHECKPOINT_20260626.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`

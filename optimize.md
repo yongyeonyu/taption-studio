@@ -297,6 +297,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     preflight as separate gates so codec work cannot mask timeline regressions.
   - C25 applied rule: UI smoke fixtures must satisfy the real visibility policy
     they assert. Diamond handles require attached subtitle boundaries.
+  - C26 applied rule: AV1/software-codec preflight can pass while the release
+    gate remains open; do not equate current-path truth with release readiness.
 
 ## Deferred Or Rejected
 
