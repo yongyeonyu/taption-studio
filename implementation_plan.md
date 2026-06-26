@@ -240,6 +240,9 @@ proved/partial/unproved status, and the next gate.
      removed; selection move document mutation now happens on finish only.
    - C5d checkpoint: the legacy ViewModel segment-move update helper was
      removed; segment move document mutation now happens on finish only.
+   - C5e checkpoint: the legacy ViewModel boundary-resize update helper was
+     removed; boundary preview remains gesture-manager state and document
+     mutation happens on finish only.
 7. **Text Focus Split**
    - Playback boundary crossing must not remount the live editor text view.
    - Visual active subtitle can follow playback; actual editing target moves

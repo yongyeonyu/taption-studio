@@ -1887,7 +1887,7 @@ extension ContentViewModelTests {
             edge: .end,
             behavior: .singleEdge
         )
-        model.updateSubtitleBoundaryDrag(
+        model.finishSubtitleBoundaryDrag(
             segmentID: longSubtitle.id,
             edge: .end,
             behavior: .singleEdge,

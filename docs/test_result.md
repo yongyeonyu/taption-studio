@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C5d segment move ViewModel checkpoint on the v01.00.15 UI/UX
+- scope: NLE C5e boundary resize ViewModel checkpoint on the v01.00.15 UI/UX
   preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,32 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C5e Boundary ViewModel Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C5E_BOUNDARY_VIEWMODEL_CHECKPOINT_20260626.md`
+- Change:
+  - removed the legacy `ContentViewModel.updateSubtitleBoundaryDrag` helper.
+  - boundary drag begin keeps document rows stable; finish remains the commit
+    point.
+  - extended `ContentViewModelDragTransactionTests` with a boundary proof.
+- Validation:
+  - static reference check passed: no remaining
+    `updateSubtitleBoundaryDrag(` matches under `ios/Taption` or
+    `ios/TaptionTests`.
+  - focused transaction test passed:
+    `ios/Reports/Logs/nle-c5e-boundary-transaction.log`
+  - focused gesture preview owner test passed:
+    `ios/Reports/Logs/nle-c5e-gesture-manager.log`
+  - `git diff --check` passed.
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c5e-generic-ios-build.log`
+- Limits:
+  - broad `ContentViewModelTests` is not accepted as proof because unrelated
+    playback/recent-project tests still fail in
+    `ios/Reports/Logs/nle-c5e-content-view-model-tests.log`.
+  - no real iPad proof yet.
 
 ## 2026-06-26 NLE C5d Segment Move ViewModel Checkpoint
 

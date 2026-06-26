@@ -182,14 +182,14 @@ extension ContentViewModelTests {
         model.subtitles = [left, right]
 
         model.beginSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge)
-        model.updateSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
 
-        #expect(abs((model.subtitles[0].end) - 1.5) < 0.0001)
-        #expect(abs((model.subtitles[1].start) - 1.5) < 0.0001)
+        #expect(model.subtitles == [left, right])
         #expect(model.canUndoSubtitleEdit == false)
 
         model.finishSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
 
+        #expect(abs((model.subtitles[0].end) - 1.5) < 0.0001)
+        #expect(abs((model.subtitles[1].start) - 1.5) < 0.0001)
         #expect(model.canUndoSubtitleEdit == true)
         model.undoSubtitleEdit()
         #expect(model.subtitles == [left, right])
@@ -202,7 +202,6 @@ extension ContentViewModelTests {
         model.subtitles = [current, next]
 
         model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end)
-        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, targetFrame: 60)
 
         #expect(model.subtitles == [current, next])
         #expect(model.canUndoSubtitleEdit == false)
@@ -230,10 +229,8 @@ extension ContentViewModelTests {
         model.subtitles = [current, next]
 
         model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge)
-        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 61)
 
-        #expect(model.subtitles.first(where: { $0.id == current.id })?.end == 2.0)
-        #expect(model.subtitles.first(where: { $0.id == next.id })?.start == 2.0)
+        #expect(model.subtitles == [current, next])
         #expect(model.canUndoSubtitleEdit == false)
 
         model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 61)
@@ -320,15 +317,15 @@ extension ContentViewModelTests {
         model.subtitles = [left, right]
 
         model.beginSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge)
-        model.updateSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
 
-        #expect(abs((model.subtitles[0].start) - 0.0) < 0.0001)
-        #expect(abs((model.subtitles[0].end) - 1.5) < 0.0001)
-        #expect(abs((model.subtitles[1].start) - 3.0) < 0.0001)
+        #expect(model.subtitles == [left, right])
         #expect(model.canUndoSubtitleEdit == false)
 
         model.finishSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
 
+        #expect(abs((model.subtitles[0].start) - 0.0) < 0.0001)
+        #expect(abs((model.subtitles[0].end) - 1.5) < 0.0001)
+        #expect(abs((model.subtitles[1].start) - 3.0) < 0.0001)
         #expect(model.canUndoSubtitleEdit == true)
         model.undoSubtitleEdit()
         #expect(model.subtitles == [left, right])
@@ -341,15 +338,15 @@ extension ContentViewModelTests {
         model.subtitles = [left, right]
 
         model.beginSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdgeMove)
-        model.updateSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 45)
 
-        #expect(abs((model.subtitles[0].start) - 0.5) < 0.0001)
-        #expect(abs((model.subtitles[0].end) - 1.5) < 0.0001)
-        #expect(abs((model.subtitles[1].start) - 3.0) < 0.0001)
+        #expect(model.subtitles == [left, right])
         #expect(model.canUndoSubtitleEdit == false)
 
         model.finishSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 45)
 
+        #expect(abs((model.subtitles[0].start) - 0.5) < 0.0001)
+        #expect(abs((model.subtitles[0].end) - 1.5) < 0.0001)
+        #expect(abs((model.subtitles[1].start) - 3.0) < 0.0001)
         #expect(model.canUndoSubtitleEdit == true)
         model.undoSubtitleEdit()
         #expect(model.subtitles == [left, right])
@@ -362,15 +359,16 @@ extension ContentViewModelTests {
         model.subtitles = [left, right]
 
         model.beginSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge)
-        model.updateSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge, targetFrame: 15)
+
+        #expect(model.subtitles == [left, right])
+
+        model.finishSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge, targetFrame: 15)
 
         #expect(abs((model.subtitles[0].end) - 0.5) < 0.0001)
         #expect(abs((model.subtitles[1].start) - 1.0) < 0.0001)
         #expect(model.timelineSubtitles.contains { segment in
             segment.isGap && abs(segment.start - 0.5) < 0.0001 && abs(segment.end - 1.0) < 0.0001
         })
-
-        model.finishSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge, targetFrame: 15)
 
         #expect(model.canUndoSubtitleEdit == true)
     }
@@ -382,14 +380,15 @@ extension ContentViewModelTests {
         model.subtitles = [previous, current]
 
         model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .start, behavior: .singleEdge)
-        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .start, behavior: .singleEdge, targetFrame: 31)
+
+        #expect(model.subtitles == [previous, current])
+
+        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .start, behavior: .singleEdge, targetFrame: 31)
 
         #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
         #expect(abs(model.subtitles[0].end - 1.0) < 0.0001)
         #expect(abs(model.subtitles[1].start - 1.0) < 0.0001)
         #expect(abs(model.subtitles[1].end - 3.0) < 0.0001)
-
-        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .start, behavior: .singleEdge, targetFrame: 31)
 
         #expect(model.canUndoSubtitleEdit == true)
     }
@@ -401,14 +400,15 @@ extension ContentViewModelTests {
         model.subtitles = [previous, current]
 
         model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .start, behavior: .singleEdgeMove)
-        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .start, behavior: .singleEdgeMove, targetFrame: 31)
+
+        #expect(model.subtitles == [previous, current])
+
+        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .start, behavior: .singleEdgeMove, targetFrame: 31)
 
         #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
         #expect(abs(model.subtitles[0].end - 1.0) < 0.0001)
         #expect(abs(model.subtitles[1].start - 1.0) < 0.0001)
         #expect(abs(model.subtitles[1].end - 2.0) < 0.0001)
-
-        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .start, behavior: .singleEdgeMove, targetFrame: 31)
 
         #expect(model.canUndoSubtitleEdit == true)
     }
@@ -420,14 +420,15 @@ extension ContentViewModelTests {
         model.subtitles = [current, next]
 
         model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge)
-        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 59)
+
+        #expect(model.subtitles == [current, next])
+
+        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 59)
 
         #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
         #expect(abs(model.subtitles[0].end - 2.0) < 0.0001)
         #expect(abs(model.subtitles[1].start - 2.0) < 0.0001)
         #expect(abs(model.subtitles[1].end - 3.0) < 0.0001)
-
-        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 59)
 
         #expect(model.canUndoSubtitleEdit == true)
     }
@@ -439,14 +440,15 @@ extension ContentViewModelTests {
         model.subtitles = [current, next]
 
         model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove)
-        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 59)
+
+        #expect(model.subtitles == [current, next])
+
+        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 59)
 
         #expect(abs(model.subtitles[0].start - 1.0) < 0.0001)
         #expect(abs(model.subtitles[0].end - 2.0) < 0.0001)
         #expect(abs(model.subtitles[1].start - 2.0) < 0.0001)
         #expect(abs(model.subtitles[1].end - 3.0) < 0.0001)
-
-        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 59)
 
         #expect(model.canUndoSubtitleEdit == true)
     }
@@ -469,14 +471,15 @@ extension ContentViewModelTests {
         model.subtitles = [previous, moving, okay, trailing]
 
         model.beginSubtitleBoundaryDrag(segmentID: moving.id, edge: .end, behavior: .singleEdgeMove)
-        model.updateSubtitleBoundaryDrag(segmentID: moving.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 594)
+
+        #expect(model.subtitles.map(\.text) == ["Here 78", "Moving", "Okay", "78"])
+
+        model.finishSubtitleBoundaryDrag(segmentID: moving.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 594)
 
         #expect(model.subtitles.map(\.text) == ["Here 78", "Okay", "Moving", "78"])
         #expect(abs(model.subtitles[2].start - 4.30) < 0.0001)
         #expect(abs(model.subtitles[2].end - 5.94) < 0.0001)
         #expect(abs(model.subtitles[3].start - 5.94) < 0.0001)
-
-        model.finishSubtitleBoundaryDrag(segmentID: moving.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 594)
 
         #expect(model.subtitles.map(\.text) == ["Here 78", "Okay", "Moving", "78"])
         #expect(abs(model.subtitles[2].start - 4.30) < 0.0001)
@@ -492,20 +495,19 @@ extension ContentViewModelTests {
         model.subtitles = [current, next]
 
         model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge)
-        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
 
-        #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
-        #expect(abs(model.subtitles[0].end - 1.5) < 0.0001)
+        #expect(model.subtitles == [current, next])
 
         model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove)
-        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 59)
+
+        #expect(model.subtitles == [current, next])
+
+        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 59)
 
         #expect(abs(model.subtitles[0].start - 1.0) < 0.0001)
         #expect(abs(model.subtitles[0].end - 2.0) < 0.0001)
         #expect(abs(model.subtitles[1].start - 2.0) < 0.0001)
         #expect(abs(model.subtitles[1].end - 3.0) < 0.0001)
-
-        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdgeMove, targetFrame: 59)
 
         #expect(model.canUndoSubtitleEdit == true)
     }
@@ -517,17 +519,16 @@ extension ContentViewModelTests {
         model.subtitles = [current, next]
 
         model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge)
-        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
+
+        #expect(model.subtitles == [current, next])
+
+        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
 
         #expect(model.subtitles.map(\.id) == [current.id, next.id])
         #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
         #expect(abs(model.subtitles[0].end - 1.5) < 0.0001)
         #expect(abs(model.subtitles[1].start - 1.5) < 0.0001)
         #expect(abs(model.subtitles[1].end - 2.0) < 0.0001)
-        #expect(model.canUndoSubtitleEdit == false)
-
-        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
-
         #expect(model.canUndoSubtitleEdit == true)
         model.undoSubtitleEdit()
         #expect(model.subtitles == [current, next])
@@ -540,16 +541,15 @@ extension ContentViewModelTests {
         model.subtitles = [current, next]
 
         model.beginSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge)
-        model.updateSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 75)
+
+        #expect(model.subtitles == [current, next])
+
+        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 75)
 
         #expect(model.subtitles.map(\.id) == [current.id, next.id])
         #expect(abs(model.subtitles[0].start - 0.0) < 0.0001)
         #expect(abs(model.subtitles[0].end - 1.5) < 0.0001)
         #expect(abs(model.subtitles[1].start - 1.5) < 0.0001)
-        #expect(model.canUndoSubtitleEdit == false)
-
-        model.finishSubtitleBoundaryDrag(segmentID: current.id, edge: .end, behavior: .singleEdge, targetFrame: 75)
-
         #expect(model.canUndoSubtitleEdit == true)
         model.undoSubtitleEdit()
         #expect(model.subtitles == [current, next])

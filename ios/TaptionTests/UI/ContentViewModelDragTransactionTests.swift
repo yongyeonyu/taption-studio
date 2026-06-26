@@ -3,6 +3,40 @@ import Testing
 
 @MainActor
 struct ContentViewModelDragTransactionTests {
+    @Test func boundaryDragKeepsDocumentStableUntilReleaseAndCommitsOneUndoStep() {
+        let model = ContentViewModel(previewMode: false)
+        let left = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Left")
+        let right = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Right")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "boundary-drag-transaction.mp4"
+        )
+        model.subtitles = [left, right]
+
+        model.beginSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge)
+
+        #expect(model.subtitles == [left, right])
+        #expect(model.selectedSubtitleID == left.id)
+        #expect(model.canUndoSubtitleEdit == false)
+
+        model.finishSubtitleBoundaryDrag(segmentID: left.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
+
+        let adjustedLeft = try! #require(model.subtitles.first { $0.id == left.id })
+        let adjustedRight = try! #require(model.subtitles.first { $0.id == right.id })
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedLeft, fps: 30).upperBound == 45)
+        #expect(FrameClockSync.segmentFrameRange(for: adjustedRight, fps: 30).lowerBound == 45)
+        #expect(model.statusMessage == AppUIStrings.segmentBoundaryAdjustedMessage)
+        #expect(model.canUndoSubtitleEdit == true)
+
+        model.undoSubtitleEdit()
+        #expect(model.subtitles == [left, right])
+    }
+
     @Test func segmentMoveKeepsDocumentStableUntilReleaseAndCommitsOneUndoStep() {
         let model = ContentViewModel(previewMode: false)
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous")

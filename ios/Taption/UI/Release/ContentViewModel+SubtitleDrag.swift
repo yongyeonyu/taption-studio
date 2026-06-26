@@ -184,32 +184,6 @@ extension ContentViewModel {
         )
     }
 
-    func updateSubtitleBoundaryDrag(
-        segmentID: UUID,
-        edge: SubtitleBoundaryEdge,
-        behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
-        targetFrame: Int
-    ) {
-        let source = subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: behavior)
-        let adjustedTargetFrame = singleGapCloseAdjustedTargetFrame(
-            from: source,
-            segmentID: segmentID,
-            edge: edge,
-            behavior: behavior,
-            targetFrame: targetFrame
-        )
-        let rows = adjustedSubtitleRows(
-            from: source,
-            segmentID: segmentID,
-            edge: edge,
-            behavior: behavior,
-            targetFrame: adjustedTargetFrame
-        )
-        guard rows != subtitles else { return }
-        subtitles = rows
-        selectedSubtitleID = segmentID
-    }
-
     func finishSubtitleBoundaryDrag(
         segmentID: UUID,
         edge: SubtitleBoundaryEdge,
