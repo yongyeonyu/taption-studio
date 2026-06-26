@@ -311,6 +311,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     Use `ios/Scripts/run_av1_hevc_rehearsal.sh` for non-device long-AV1 proof so
     fixture selection, simulator env, XCTest execution, and ffprobe validation
     stay coupled.
+  - C31 applied rule: codec rehearsal commands must be strict. Missing
+    fixture/output environment is a failing proof, not an invitation to fall
+    back to repo-local fixtures.
 
 ## Deferred Or Rejected
 

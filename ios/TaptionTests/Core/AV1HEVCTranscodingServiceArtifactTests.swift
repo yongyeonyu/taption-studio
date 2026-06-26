@@ -9,6 +9,9 @@ struct AV1HEVCTranscodingServiceArtifactTests {
     @MainActor
     @Test func transcodesExternalAV1FixtureToHEVCWhenProvided() async throws {
         guard AV1HEVCTranscodingServiceArtifactHarness.fixtureURL() != nil else {
+            if AV1HEVCTranscodingServiceArtifactHarness.isStrictRehearsal {
+                throw AV1HEVCTranscodingServiceArtifactHarness.ArtifactError.missingStrictFixtureEnvironment
+            }
             return
         }
         let outputCodec = try await AV1HEVCTranscodingServiceArtifactHarness.transcodeAndCopyArtifact()
@@ -20,6 +23,9 @@ final class AV1HEVCTranscodingServiceArtifactXCTests: XCTestCase {
     @MainActor
     func testTranscodesExternalAV1FixtureToHEVCWhenProvided() async throws {
         guard AV1HEVCTranscodingServiceArtifactHarness.fixtureURL() != nil else {
+            if AV1HEVCTranscodingServiceArtifactHarness.isStrictRehearsal {
+                throw AV1HEVCTranscodingServiceArtifactHarness.ArtifactError.missingStrictFixtureEnvironment
+            }
             throw XCTSkip("Missing AV1 fixture")
         }
         let outputCodec = try await AV1HEVCTranscodingServiceArtifactHarness.transcodeAndCopyArtifact()
@@ -31,8 +37,14 @@ private enum AV1HEVCTranscodingServiceArtifactHarness {
     enum ArtifactError: Error {
         case missingFixture
         case missingOutputArtifact(URL)
+        case missingStrictFixtureEnvironment
+        case missingStrictArtifactEnvironment
         case missingVideoTrack(URL)
         case missingFormatDescription(URL)
+    }
+
+    static var isStrictRehearsal: Bool {
+        ProcessInfo.processInfo.environment["TAPTION_AV1_REHEARSAL_STRICT"] == "1"
     }
 
     @MainActor
@@ -62,14 +74,18 @@ private enum AV1HEVCTranscodingServiceArtifactHarness {
 
         let outputCodec = try await firstVideoCodecFourCC(in: result.outputURL)
 
-        if let artifactURL = artifactOutputURL() {
-            try FileManager.default.createDirectory(
-                at: artifactURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            try? FileManager.default.removeItem(at: artifactURL)
-            try FileManager.default.copyItem(at: result.outputURL, to: artifactURL)
+        guard let artifactURL = artifactOutputURL() else {
+            if isStrictRehearsal {
+                throw ArtifactError.missingStrictArtifactEnvironment
+            }
+            return outputCodec
         }
+        try FileManager.default.createDirectory(
+            at: artifactURL.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? FileManager.default.removeItem(at: artifactURL)
+        try FileManager.default.copyItem(at: result.outputURL, to: artifactURL)
         return outputCodec
     }
 
@@ -77,6 +93,9 @@ private enum AV1HEVCTranscodingServiceArtifactHarness {
         if let fixturePath = ProcessInfo.processInfo.environment["TAPTION_AV1_FIXTURE_PATH"],
            !fixturePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return URL(fileURLWithPath: fixturePath)
+        }
+        if isStrictRehearsal {
+            return nil
         }
 
         let longFixture = repoRootURL()
@@ -94,6 +113,9 @@ private enum AV1HEVCTranscodingServiceArtifactHarness {
         if let artifactPath = ProcessInfo.processInfo.environment["TAPTION_AV1_ARTIFACT_OUTPUT_PATH"],
            !artifactPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return URL(fileURLWithPath: artifactPath)
+        }
+        if isStrictRehearsal {
+            return nil
         }
 
         let longFixture = repoRootURL()

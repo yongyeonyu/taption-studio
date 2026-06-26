@@ -81,8 +81,10 @@ partial if the device-only gates have not run on the current build.
 - AV1 proof is a compatibility-transcode proof, not direct AV1 editor playback
   proof. The current editor playback path loads the HEVC compatibility output
   after conversion.
-- Representative long-media AV1 proof remains open. The C7e artifact used a
-  1-second 160x90 generated fixture.
+- Representative real-media AV1 proof remains open. C29/C30 added a 30-second
+  synthetic simulator rehearsal, but real-device route logs, thermal/performance
+  behavior, cancellation/retry behavior, and representative owner media remain
+  unproved.
 - Software codec release readiness remains open until license notice, binary
   size, App Store review-risk, and real-device thermal/performance evidence are
   recorded.

@@ -329,6 +329,9 @@ proved/partial/unproved status, and the next gate.
    - C30 checkpoint: `ios/Scripts/run_av1_hevc_rehearsal.sh` now owns the
      repeatable non-device AV1 rehearsal command, including fresh simulator env
      setup, XCTest execution, and source/output ffprobe validation.
+   - C31 checkpoint: AV1 rehearsal strict mode now fails if fixture/output env is
+     missing, preventing local fixture fallback from masking stale simulator
+     proof.
    - C11 checkpoint: SwiftVLC/libVLC release readiness is now guarded by
      `ios/Scripts/audit_software_codec_release_gate.py`. The gate is
      intentionally open until app Help notice, archive-size approval, App Store
@@ -387,6 +390,9 @@ proved/partial/unproved status, and the next gate.
    - C30 checkpoint: future non-device AV1 rehearsal proof should use
      `ios/Scripts/run_av1_hevc_rehearsal.sh` instead of hand-written command
      chains.
+   - C31 checkpoint: when the rehearsal runner is used, strict mode must remain
+     enabled so the proof depends on explicit runner-provided fixture/output
+     paths.
 
 ## Build 73 Evidence Status
 

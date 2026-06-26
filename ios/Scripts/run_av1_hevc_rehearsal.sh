@@ -10,12 +10,13 @@ SIMULATOR_ID="${SIMULATOR_ID:-booted}"
 LOG_DIR="$ROOT_DIR/Reports/Logs"
 FIXTURE_DIR="$ROOT_DIR/Reports/Fixtures/Generated"
 ARTIFACT_DIR="$ROOT_DIR/Reports/Automation"
+RUN_ID="${TAPTION_AV1_REHEARSAL_RUN_ID:-av1-hevc-rehearsal}"
 SOURCE_PATH="${TAPTION_AV1_REHEARSAL_SOURCE_PATH:-$FIXTURE_DIR/nle-c29-long-av1-30s.mp4}"
 OUTPUT_PATH="${TAPTION_AV1_REHEARSAL_OUTPUT_PATH:-$ARTIFACT_DIR/nle-c29-long-av1-30s-to-hevc-output.mp4}"
-GENERATE_LOG_PATH="${TAPTION_AV1_REHEARSAL_GENERATE_LOG_PATH:-$LOG_DIR/nle-c30-generate-long-av1-fixture.log}"
-XCODE_LOG_PATH="${TAPTION_AV1_REHEARSAL_XCODE_LOG_PATH:-$LOG_DIR/nle-c30-av1-rehearsal-xctest.log}"
-SOURCE_FFPROBE_LOG_PATH="${TAPTION_AV1_REHEARSAL_SOURCE_FFPROBE_LOG_PATH:-$LOG_DIR/nle-c30-av1-rehearsal-source-ffprobe.log}"
-OUTPUT_FFPROBE_LOG_PATH="${TAPTION_AV1_REHEARSAL_OUTPUT_FFPROBE_LOG_PATH:-$LOG_DIR/nle-c30-av1-rehearsal-output-ffprobe.log}"
+GENERATE_LOG_PATH="${TAPTION_AV1_REHEARSAL_GENERATE_LOG_PATH:-$LOG_DIR/$RUN_ID-generate-long-av1-fixture.log}"
+XCODE_LOG_PATH="${TAPTION_AV1_REHEARSAL_XCODE_LOG_PATH:-$LOG_DIR/$RUN_ID-xctest.log}"
+SOURCE_FFPROBE_LOG_PATH="${TAPTION_AV1_REHEARSAL_SOURCE_FFPROBE_LOG_PATH:-$LOG_DIR/$RUN_ID-source-ffprobe.log}"
+OUTPUT_FFPROBE_LOG_PATH="${TAPTION_AV1_REHEARSAL_OUTPUT_FFPROBE_LOG_PATH:-$LOG_DIR/$RUN_ID-output-ffprobe.log}"
 
 # shellcheck disable=SC1091
 source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
@@ -70,6 +71,7 @@ probe_source() {
 run_artifact_test() {
   xcrun simctl spawn "$SIMULATOR_ID" launchctl setenv TAPTION_AV1_FIXTURE_PATH "$SOURCE_PATH"
   xcrun simctl spawn "$SIMULATOR_ID" launchctl setenv TAPTION_AV1_ARTIFACT_OUTPUT_PATH "$OUTPUT_PATH"
+  xcrun simctl spawn "$SIMULATOR_ID" launchctl setenv TAPTION_AV1_REHEARSAL_STRICT 1
 
   rm -f "$OUTPUT_PATH"
 

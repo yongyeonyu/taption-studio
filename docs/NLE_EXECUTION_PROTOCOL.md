@@ -266,6 +266,10 @@ If owner instructions change, the latest owner instruction wins.
   non-device AV1 rehearsal gate. It writes fresh simulator fixture/output
   environment values, runs the XCTest artifact proof, and validates source plus
   output `ffprobe` facts.
+- C31 checkpoint: the C30 rehearsal runner now sets
+  `TAPTION_AV1_REHEARSAL_STRICT=1`, and the focused AV1 artifact test fails if
+  strict fixture/output environment values are missing. This prevents
+  repo-local fallback from masking stale simulator proof.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -325,6 +329,8 @@ If owner instructions change, the latest owner instruction wins.
 - C30 checkpoint: the AV1 rehearsal runner now automates the C29 proof sequence
   and should be used instead of hand-written `simctl setenv` / `xcodebuild`
   command chains.
+- C31 checkpoint: strict AV1 rehearsal proof rejects missing simulator
+  fixture/output env instead of silently falling back.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -658,6 +664,8 @@ Add future codecs in this order:
 - C30 turns the long-AV1 rehearsal into a scriptable gate. It remains
   simulator-only proof and cannot satisfy connected-device or release-risk
   acceptance criteria.
+- C31 makes that scriptable gate strict. It is still simulator-only proof, but
+  stale or missing rehearsal environment can no longer pass as proof.
 
 ## Simulation Protocol
 

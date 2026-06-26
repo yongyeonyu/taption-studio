@@ -67,6 +67,7 @@
     - C28에서 Open Source Notices Help에 SwiftVLC/libVLC AV1 compatibility conversion 고지를 추가해 `app_help_notice_present` gate를 닫았다. software-codec release-ready는 license/binary/App Store review/real-device gates 때문에 여전히 `open`이다.
     - C29에서 30초 AV1 source를 simulator에서 AV1 -> HEVC로 변환해 `hvc1`, 30초, 450-frame output artifact를 만들었다. 이는 non-device long-media rehearsal이며 실기기 thermal/performance/cancellation/retry proof는 아니다.
     - C30에서 C29 AV1 rehearsal을 `ios/Scripts/run_av1_hevc_rehearsal.sh`로 자동화했다. 이 runner는 simulator env를 fresh하게 쓰고 output artifact와 ffprobe facts를 함께 검증해 stale fixture proof를 막는다.
+    - C31에서 runner strict mode를 추가해 rehearsal 중 fixture/output env가 없으면 repo-local fallback으로 통과하지 못하게 했다. C9 completion audit의 C7e-only long-media 문구도 C29/C30 상태에 맞게 갱신했다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증

@@ -319,6 +319,42 @@
   - connected-iPad thermal/performance/frame-drop/cancellation/retry and
     software-codec release gates remain open.
 
+## 2026-06-26 NLE C31 Strict AV1 Rehearsal Guard
+
+- Source of truth:
+  - `docs/NLE_C31_STRICT_AV1_REHEARSAL_GUARD_CHECKPOINT_20260626.md`
+- Change:
+  - `ios/Scripts/run_av1_hevc_rehearsal.sh` now sets
+    `TAPTION_AV1_REHEARSAL_STRICT=1`.
+  - `AV1HEVCTranscodingServiceArtifactXCTests` now fails in strict mode when
+    fixture/output artifact environment is missing, instead of falling back to
+    repo-local fixtures.
+  - `docs/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md` no longer describes
+    representative long-media status as only the C7e one-second fixture; it now
+    records the C29/C30 30-second synthetic rehearsal and keeps real-media/device
+    proof open.
+- Validation:
+  - script syntax passed:
+    `bash -n ios/Scripts/run_av1_hevc_rehearsal.sh`.
+  - strict missing-env negative proof failed as expected:
+    `ios/Reports/Logs/nle-c31-strict-missing-env-negative.log`.
+  - strict runner proof passed:
+    `ios/Reports/Logs/nle-c31-strict-av1-rehearsal-runner.log`.
+  - xcode log:
+    `ios/Reports/Logs/nle-c31-strict-av1-rehearsal-xctest.log`.
+  - version validation passed:
+    `ios/Reports/Logs/nle-c31-validate-version.log`.
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c31-generic-ios-build.log`.
+  - current AV1 path audit passed:
+    `ios/Reports/Logs/nle-c31-av1-current-path-audit.log`.
+  - software-codec release-gate tests passed:
+    `ios/Reports/Logs/nle-c31-software-codec-release-gate-tests.log`.
+- Proof boundary:
+  - simulator non-device proof only.
+  - connected-iPad route logs, thermal/performance, frame-drop,
+    cancellation/retry, and software-codec release gates remain open.
+
 ## 2026-06-26 NLE C9 Completion Audit Checkpoint
 
 - Source of truth:
