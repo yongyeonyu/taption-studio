@@ -148,6 +148,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C4l applied rule: speech overlay snap/sort/merge is stable render data and
     should be cached by speech-range/FPS signature, not repeated in every
     waveform Canvas draw.
+  - C4m applied rule: ruler tick/label render data should be keyed by a
+    viewport/content/display-scale signature instead of recomputed inline in the
+    SwiftUI body.
 - Timeline drawing should use one retained drawing surface.
   - The hot path should treat subtitle blocks as primitive rect data, not as
     many independent SwiftUI views.

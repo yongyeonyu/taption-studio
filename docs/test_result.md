@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C4l waveform speech overlay cache checkpoint on the
+- scope: NLE C4m ruler render data cache checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,21 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C4m Ruler Render Data Cache Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C4M_RULER_RENDER_DATA_CACHE_CHECKPOINT_20260626.md`
+- Change:
+  - timeline ruler visible frame range, tick positions, second marks, and
+    resolved labels now come from `TimelineRulerRenderDataCache`.
+  - cache signature includes visible frame range, total frames, FPS, viewport
+    width, content width, content offset, and display scale.
+- Validation:
+  - focused ruler render-data/cache tests passed:
+    `ios/Reports/Logs/nle-c4m-ruler-render-data-cache-tests.log`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c4m-generic-ios-build.log`
 
 ## 2026-06-26 NLE C4l Waveform Speech Overlay Cache Checkpoint
 

@@ -251,6 +251,9 @@ proved/partial/unproved status, and the next gate.
      move by a physical-pixel threshold.
    - C4l checkpoint: waveform speech overlay snap/sort/merge is cached by
      speech-range/FPS signature and no longer runs inside every Canvas draw.
+   - C4m checkpoint: timeline ruler tick/label render data is owned by an
+     explicit render-signature cache instead of being recomputed inline in the
+     SwiftUI body.
 6. **Interaction Transaction Split**
    - Boundary resize, overwrite, diamond drag, and whole-segment move update a
      preview model during touch.

@@ -190,6 +190,8 @@ If owner instructions change, the latest owner instruction wins.
 - Waveform speech overlay snap/sort/merge is stable render data; cache it by
   speech-range/FPS signature and only slice it by visible window in the draw
   path.
+- Timeline ruler tick/label render data should be owned by an explicit
+  viewport/content/display-scale signature cache.
 - Pixel-aligned hard 2D primitives own segment borders and playhead tail.
 - Simulation proof:
   - render surface geometry tests
