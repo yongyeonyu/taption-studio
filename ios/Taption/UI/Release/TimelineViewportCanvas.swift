@@ -513,14 +513,16 @@ struct TimelineViewportCanvas<Content: View>: View {
                     syncPlaybackCenterIfNeeded(layout)
                 }
             }
-            .onChange(of: followsPlaybackCentered) { _, _ in
+            .onChange(of: followsPlaybackCentered) { _, followsPlayback in
                 playbackRenderClock.sync(
                     videoState: videoState,
                     totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                    isPlaying: followsPlayback && !isPlayheadScrubbing
                 )
-                if !syncSelectionFocusIfNeeded(layout) {
+                if followsPlayback, !syncSelectionFocusIfNeeded(layout) {
                     syncPlaybackCenterIfNeeded(layout)
+                } else if !followsPlayback {
+                    persistPlaybackCenterForCurrentFrame(layout)
                 }
             }
             .onChange(of: selectionFocusToken) { _, _ in
@@ -587,18 +589,6 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
                 )
-                let currentLayout = TimelineViewportLayout.make(
-                    viewportWidth: proxy.size.width,
-                    playheadFrame: Double(timeInfo.currentFrame),
-                    totalFrames: totalFrames,
-                    zoomState: zoomState,
-                    viewportState: viewportState,
-                    followsPlaybackCentered: followsPlaybackCentered,
-                    displayScale: displayScale
-                )
-                if !syncSelectionFocusIfNeeded(currentLayout) {
-                    syncPlaybackCenterIfNeeded(currentLayout)
-                }
             }
         }
     }
@@ -643,6 +633,16 @@ struct TimelineViewportCanvas<Content: View>: View {
             displayScale: displayScale
         )
         return true
+    }
+
+    private func persistPlaybackCenterForCurrentFrame(_ layout: TimelineViewportLayout) {
+        guard !zoomState.isFitToView else { return }
+        viewportState.followPlayheadCentered(
+            viewportWidth: layout.viewportWidth,
+            contentWidth: layout.contentWidth,
+            playheadContentX: layout.playheadContentX,
+            displayScale: displayScale
+        )
     }
 }
 

@@ -130,6 +130,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     surface state, not a static subtitle canvas rebuild input.
   - C4e applied rule: playback follow coordinates must be pixel-aligned at the
     display scale, and unchanged snap state must not wake the SwiftUI tree.
+  - C4f applied rule: high-frequency playback ticks must not write parent
+    viewport bindings; persist playback-follow viewport state at transition
+    points instead.
 - Timeline drawing should use one retained drawing surface.
   - The hot path should treat subtitle blocks as primitive rect data, not as
     many independent SwiftUI views.

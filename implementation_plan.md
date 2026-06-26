@@ -233,6 +233,9 @@ proved/partial/unproved status, and the next gate.
    - C4e checkpoint: playback ticks no longer republish unchanged playhead snap
      state, and playback-follow viewport/playhead coordinates are aligned to the
      display pixel grid without lowering the 120Hz visual cadence.
+   - C4f checkpoint: high-frequency `playTimePublisher` ticks no longer write
+     the parent timeline viewport binding; playback-follow viewport state is
+     persisted once when leaving playback-follow mode.
 6. **Interaction Transaction Split**
    - Boundary resize, overwrite, diamond drag, and whole-segment move update a
      preview model during touch.
