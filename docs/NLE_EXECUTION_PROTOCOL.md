@@ -404,6 +404,11 @@ If owner instructions change, the latest owner instruction wins.
   visual, keyboard/focus, CPU, 120Hz, AV1, or release criteria. The connected
   iPad launch precondition may be proved independently, but launch alone is not
   runtime playback or visual proof.
+- C65 checkpoint: connected-iPad app-container logs collected with
+  `collect_device_automation_log.sh` are valid real-device evidence. The
+  completion audit must select current `*real-device-log*manifest.json` attempts
+  as well as `*real-device-proof*manifest.json`; an `analysis_failed` manifest is
+  stronger evidence than an older `unavailable` manifest and must stay visible.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -577,6 +582,12 @@ If owner instructions change, the latest owner instruction wins.
   behavior/performance criteria open. A separate
   `audit_nle_device_launch_precondition.py` result may prove install/launch, but
   it cannot replace analyzer-passing playback logs.
+- C65 checkpoint: app-container real-device log claims must cite
+  `ios/Reports/Automation/20260627-002518-ipad-c65-latest.jsonl`,
+  `ios/Reports/Automation/20260627-002518-ipad-c65-input.jsonl`, and
+  `ios/Reports/Logs/nle-c65-app-container-real-device-log-manifest.json`.
+  `status=analysis_failed` is negative runtime evidence; it should drive
+  optimization work but must not close final runtime criteria.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -961,6 +972,10 @@ Add future codecs in this order:
 - C64 refreshes the final real-device proof gate to current `HEAD`. It removes
   stale-manifest noise but `status=unavailable` is still not runtime proof.
   Current iPad launch precondition is proved separately.
+- C65 proves the app-container log collection path and surfaces the first
+  current real-device analyzer failures: CPU p95 99.1, cache rebuild churn 493,
+  missing render packet samples, missing frame-drop counter evidence, missing
+  codec route evidence, and missing automation session id.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

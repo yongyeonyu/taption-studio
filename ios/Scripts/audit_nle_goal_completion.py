@@ -377,8 +377,14 @@ def latest_manifest(repo_root: Path) -> dict[str, Any]:
 
 def latest_real_device_manifest(repo_root: Path) -> dict[str, Any]:
     log_dir = repo_root / "ios/Reports/Logs"
+    manifest_candidates: list[Path] = []
+    for pattern in (
+        "*real-device-proof*manifest.json",
+        "*real-device-log*manifest.json",
+    ):
+        manifest_candidates.extend(path for path in log_dir.glob(pattern) if path.is_file())
     manifest_candidates = sorted(
-        log_dir.glob("*real-device-proof*manifest.json"),
+        set(manifest_candidates),
         key=lambda path: path.stat().st_mtime,
         reverse=True,
     )
@@ -598,6 +604,7 @@ def agent_output_classification_status(repo_root: Path) -> dict[str, Any]:
         "Chandrasekhar",
         "Cicero",
         "Huygens",
+        "Locke",
     ]
     allowed_classifications = {"채택", "수정채택", "보류", "폐기"}
     classified_outputs = evidence.get("classified_outputs")
@@ -850,6 +857,11 @@ def audit(repo_root: Path) -> dict[str, Any]:
     else:
         real_device_missing.append("No real-device proof gate manifest is recorded.")
     real_device_missing.extend(device_precondition_missing)
+    real_device_log_status_missing = (
+        "Current real-device log/gate exists but is not analyzer-passing behavior proof."
+        if real_device_manifest.get("exists")
+        else "No current real-device/iCloud Taption log is recorded for the selected proof gate."
+    )
 
     criteria = [
         criterion(
@@ -969,7 +981,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
                 str(real_device_manifest.get("path")),
             ],
             real_device_missing + [
-                "No current real-device/iCloud Taption log is recorded for the selected proof gate.",
+                real_device_log_status_missing,
             ],
         ),
         criterion(

@@ -448,6 +448,13 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     successful connected-iPad launch only clears the install/launch
     precondition; it still does not prove playback smoothness or NLE runtime
     behavior without analyzer-passing `TaptionLogs` evidence.
+  - C65 applied rule: connected-device app-container logs are valid real-device
+    evidence even when iCloud export is absent. The first C65 log proves 120Hz
+    display cadence and 30fps observer/source decoupling, but fails the final
+    gate on CPU p95 99.1, cache rebuild churn 493, missing render packet
+    samples, missing frame-drop counter evidence, missing codec route evidence,
+    and missing automation session id. The next optimization target is reducing
+    real-device playback CPU/cache churn; do not treat C65 as passing proof.
 
 ## Deferred Or Rejected
 

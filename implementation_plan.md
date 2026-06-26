@@ -564,6 +564,15 @@ proved/partial/unproved status, and the next gate.
      reports `status=proved`, `launch_status=launched`, but no current iCloud
      `TaptionLogs` file exists, so runtime playback, visual, 120Hz, CPU,
      keyboard/focus, AV1, and release gates remain open.
+   - C65 checkpoint: real iPad app-container automation logs were collected
+     directly via `collect_device_automation_log.sh`. Final analyzer status is
+     `analysis_failed`, not unavailable: display cadence reached 120Hz and
+     observer/source remained 30fps, but CPU p95 is 99.1, cache rebuild events
+     are 493, render packet samples are 0, codec route evidence is missing,
+     frame-drop counter evidence is missing, and the session anchor lacks
+     `automation_session_id`. Completion audit now selects the C65
+     `*real-device-log*manifest.json` so this negative real-device proof is not
+     hidden behind older unavailable manifests.
 
 ## Build 73 Evidence Status
 

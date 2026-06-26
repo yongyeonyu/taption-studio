@@ -247,6 +247,12 @@
       "classification": "채택",
       "checkpoint": "docs/NLE_C64_CURRENT_HEAD_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md",
       "evidence_refs": ["docs/NLE_C64_CURRENT_HEAD_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md"]
+    },
+    {
+      "source": "Locke",
+      "classification": "수정채택",
+      "checkpoint": "docs/NLE_C65_APP_CONTAINER_REAL_DEVICE_LOG_CHECKPOINT_20260627.md",
+      "evidence_refs": ["docs/NLE_C65_APP_CONTAINER_REAL_DEVICE_LOG_CHECKPOINT_20260627.md"]
     }
   ],
   "open_outputs": []

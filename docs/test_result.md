@@ -5,9 +5,9 @@
 
 ## Current Verification Snapshot
 
-- date: `2026-06-26`
+- date: `2026-06-27`
 - branch: `main`
-- scope: NLE C64 current-head real-device proof refresh checkpoint on the
+- scope: NLE C65 app-container real-device log checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,69 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-27 NLE C65 App-Container Real-Device Log Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C65_APP_CONTAINER_REAL_DEVICE_LOG_CHECKPOINT_20260627.md`
+- Change:
+  - collected current connected-iPad app-container automation logs directly,
+    without relying on iCloud export.
+  - ran the strict final real-device analyzer against those logs.
+  - updated completion audit selection so current
+    `*real-device-log*manifest.json` attempts are preferred over older
+    unavailable real-device proof manifests.
+  - classified Locke's C65 review as `수정채택`.
+- Evidence:
+  - direct iPad app-container latest log:
+    `ios/Reports/Automation/20260627-002518-ipad-c65-latest.jsonl`
+  - direct iPad app-container input log:
+    `ios/Reports/Automation/20260627-002518-ipad-c65-input.jsonl`
+  - collection stdout/stderr:
+    `ios/Reports/Logs/nle-c65-collect-device-automation-log.out`,
+    `ios/Reports/Logs/nle-c65-collect-device-automation-log.err`
+  - final real-device log manifest:
+    `ios/Reports/Logs/nle-c65-app-container-real-device-log-manifest.json`
+  - analyzer output:
+    `ios/Reports/Logs/nle-c65-app-container-real-device-log-analysis.txt`
+  - proof-gate run log:
+    `ios/Reports/Logs/nle-c65-app-container-real-device-log-run.log`
+- Analyzer result:
+  - `status=analysis_failed`
+  - `analysis_exit_code=5`
+  - `display_fps_max=120.0`
+  - `source_fps_max=30.0`
+  - `observer_fps_max=30.0`
+  - `display_observer_decoupled=true`
+  - `playback_sample_count=16`
+  - `cpu_p95_percent=99.1`
+  - `cache_rebuild_event_count=493`
+  - `playback_cache_rebuild_event_count=0`
+  - `swiftui_publish_event_count=0`
+  - `render_packet_sample_count=0`
+  - `codec_route_record_count=0`
+  - `frame_drop_evidence_record_count=0`
+- Analyzer failures:
+  - session anchor is missing `automation_session_id`.
+  - render packet evidence is missing.
+  - CPU p95 exceeds the final budget: `99.1 > 65`.
+  - frame-drop counter evidence is missing.
+  - full codec-route evidence is missing.
+  - cache rebuild events exceed the final budget: `493 > 1`.
+- Validation:
+  - completion audit tests passed:
+    `ios/Reports/Logs/nle-c65-goal-completion-audit-tests.log`
+    (`24` tests)
+  - current completion audit selects the C65 app-container real-device log
+    manifest:
+    `ios/Reports/Logs/nle-c65-after-manifest-selection-goal-completion-audit.json`
+  - completion audit remains `partial`; C65 is current negative runtime
+    evidence, not final behavior proof.
+- Proof boundary:
+  - C65 proves the connected-device app-container log collection path works.
+  - C65 proves display/observer decoupling was visible in the current log.
+  - C65 does not close CPU, frame-drop, render-packet, codec-route, visual,
+    keyboard/focus, blur/jitter, or final NLE completion criteria.
 
 ## 2026-06-26 NLE C64 Current-Head Real-Device Proof Refresh Checkpoint
 

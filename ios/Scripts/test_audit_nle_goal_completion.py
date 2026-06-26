@@ -285,6 +285,7 @@ struct PlaybackSubtitleSyncTests {
             "Chandrasekhar",
             "Cicero",
             "Huygens",
+            "Locke",
         ]
         (evidence_dir / "nle_agent_output_classification.json").write_text(
             json.dumps(
@@ -845,6 +846,67 @@ struct PlaybackSubtitleSyncTests {
         self.assertEqual(payload["real_device_manifest"]["git_sha"], "fresh-device-sha")
         self.assertTrue(payload["real_device_manifest"]["final_gate"])
         self.assertEqual(payload["real_device_manifest"]["expected_version"], "01.00.15")
+
+    def test_app_container_real_device_log_manifest_is_selected(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            logs = root / "ios/Reports/Logs"
+            refresh_manifest = logs / "nle-c64-real-device-proof-refresh-manifest.json"
+            refresh_manifest.write_text(
+                json.dumps(
+                    {
+                        "git_sha": "refresh-sha",
+                        "status": "unavailable",
+                        "is_real_device_proof": False,
+                        "final_gate": True,
+                        "expected_version": "01.00.15",
+                        "expected_build": "50",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            app_container_manifest = logs / "nle-c65-app-container-real-device-log-manifest.json"
+            app_container_manifest.write_text(
+                json.dumps(
+                    {
+                        "git_sha": "app-container-sha",
+                        "status": "analysis_failed",
+                        "analysis_exit_code": 5,
+                        "latest_log": "ios/Reports/Automation/fixture-latest.jsonl",
+                        "input_log": "ios/Reports/Automation/fixture-input.jsonl",
+                        "is_real_device_proof": False,
+                        "final_gate": True,
+                        "expected_version": "01.00.15",
+                        "expected_build": "50",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            old_time = refresh_manifest.stat().st_mtime - 60
+            os.utime(refresh_manifest, (old_time, old_time))
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["real_device_manifest"]["path"].endswith("nle-c65-app-container-real-device-log-manifest.json"))
+        self.assertEqual(payload["real_device_manifest"]["status"], "analysis_failed")
+        self.assertEqual(payload["real_device_manifest"]["analysis_exit_code"], 5)
+        self.assertEqual(payload["real_device_manifest"]["latest_log"], "ios/Reports/Automation/fixture-latest.jsonl")
+        decoupling = next(
+            criterion
+            for criterion in payload["criteria"]
+            if criterion["id"] == "real-device-display-observer-decoupling"
+        )
+        self.assertIn(
+            "Current real-device log/gate exists but is not analyzer-passing behavior proof.",
+            decoupling["missing"],
+        )
+        self.assertNotIn(
+            "No current real-device/iCloud Taption log is recorded for the selected proof gate.",
+            decoupling["missing"],
+        )
 
     def test_real_device_manifest_without_final_expected_metadata_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
