@@ -111,6 +111,11 @@ def parse_args() -> argparse.Namespace:
         help="Fail when static/render cache rebuild events exceed this count.",
     )
     parser.add_argument(
+        "--max-playback-cache-rebuild-events",
+        type=int,
+        help="Fail when playing cache rebuild events exceed this count.",
+    )
+    parser.add_argument(
         "--max-swiftui-publish-events",
         type=int,
         help="Fail when SwiftUI/publish related playback events exceed this count.",
@@ -244,6 +249,7 @@ def main() -> int:
     keyboard_hide_events = 0
     focus_acquire_events = 0
     cache_rebuild_events = 0
+    playback_cache_rebuild_events = 0
     swiftui_publish_events = 0
     playback_samples = 0
 
@@ -290,6 +296,8 @@ def main() -> int:
             focus_acquire_events += 1
         if "cache" in text and "rebuild" in text:
             cache_rebuild_events += 1
+            if record.get("is_playing") is True:
+                playback_cache_rebuild_events += 1
         if "swiftui" in text and "publish" in text:
             swiftui_publish_events += 1
 
@@ -395,6 +403,15 @@ def main() -> int:
             f"max={args.max_cache_rebuild_events}"
         )
     if (
+        args.max_playback_cache_rebuild_events is not None
+        and playback_cache_rebuild_events > args.max_playback_cache_rebuild_events
+    ):
+        failures.append(
+            "playback_cache_rebuild_events too high "
+            f"value={playback_cache_rebuild_events} "
+            f"max={args.max_playback_cache_rebuild_events}"
+        )
+    if (
         args.max_swiftui_publish_events is not None
         and swiftui_publish_events > args.max_swiftui_publish_events
     ):
@@ -442,6 +459,7 @@ def main() -> int:
         "keyboard_hide_event_count": keyboard_hide_events,
         "focus_acquire_event_count": focus_acquire_events,
         "cache_rebuild_event_count": cache_rebuild_events,
+        "playback_cache_rebuild_event_count": playback_cache_rebuild_events,
         "swiftui_publish_event_count": swiftui_publish_events,
         "input_session_counts": dict(input_sessions),
         "failures": failures,

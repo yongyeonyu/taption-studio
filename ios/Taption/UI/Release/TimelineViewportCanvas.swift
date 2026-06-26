@@ -122,17 +122,36 @@ private final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
     func resolve(
         contentWidth: CGFloat,
         totalFrames: Int,
-        displayScale: CGFloat = 0
+        displayScale: CGFloat = 0,
+        isPlaying: Bool = false
     ) -> TimelineFrameXCoordinateCache {
-        store.resolve(
+        let previousRebuildCount = store.rebuildCount
+        let cache = store.resolve(
             contentWidth: contentWidth,
             totalFrames: totalFrames,
             displayScale: displayScale
         )
+        if store.rebuildCount != previousRebuildCount {
+            AutomationLogger.shared.log(
+                "timeline_frame_x_cache_rebuild",
+                fields: [
+                    "content_width": .double(Self.round2(Double(contentWidth))),
+                    "total_frames": .int(max(1, totalFrames)),
+                    "display_scale": .double(Self.round2(Double(displayScale))),
+                    "rebuild_count": .int(store.rebuildCount),
+                    "is_playing": .bool(isPlaying)
+                ]
+            )
+        }
+        return cache
     }
 
     var rebuildCount: Int {
         store.rebuildCount
+    }
+
+    private static func round2(_ value: Double) -> Double {
+        (value * 100).rounded() / 100
     }
 }
 
@@ -590,7 +609,8 @@ struct TimelineViewportCanvas<Content: View>: View {
             let frameXCache = frameXCacheOwner.resolve(
                 contentWidth: zoomState.contentWidth(fitting: max(1, proxy.size.width)),
                 totalFrames: totalFrames,
-                displayScale: displayScale
+                displayScale: displayScale,
+                isPlaying: isInterpolatingPlayback
             )
             let layout = TimelineViewportLayout.make(
                 viewportWidth: proxy.size.width,

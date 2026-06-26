@@ -284,6 +284,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C19 applied rule: live timeline layout now receives a retained frame-to-X
     cache through a non-publishing owner. Device proof still needs rebuild-count
     and CPU/visual evidence.
+  - C20 applied rule: frame-to-X cache rebuilds are logged only when the cache
+    actually rebuilds, and playback rebuild churn has its own analyzer budget.
 
 ## Deferred Or Rejected
 

@@ -348,6 +348,8 @@ proved/partial/unproved status, and the next gate.
      before live hookup.
    - C19 checkpoint: `TimelineViewportCanvas` now retains a non-publishing
      frame-X cache owner and feeds layout creation through the cache.
+   - C20 checkpoint: frame-X cache rebuild diagnostics and analyzer budget gates
+     now exist for connected-iPad proof.
 
 ## Build 73 Evidence Status
 

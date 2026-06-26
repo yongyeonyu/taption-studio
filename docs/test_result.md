@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C19 frame-X cache live hookup checkpoint on the
+- scope: NLE C20 frame-X cache rebuild diagnostics checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,27 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C20 Frame-X Cache Rebuild Diagnostics Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C20_FRAME_X_CACHE_REBUILD_DIAGNOSTICS_CHECKPOINT_20260626.md`
+- Change:
+  - added `timeline_frame_x_cache_rebuild` automation logging.
+  - added `playback_cache_rebuild_event_count` to
+    `ios/Scripts/analyze_device_timeline_log.py`.
+  - added `--max-playback-cache-rebuild-events`.
+  - added focused analyzer fixture coverage for playback-only rebuild budgeting.
+- Validation:
+  - analyzer tests passed:
+    `ios/Reports/Logs/nle-c20-frame-x-cache-rebuild-analyzer-tests.log`.
+  - focused viewport layout tests passed:
+    `ios/Reports/Logs/nle-c20-frame-x-cache-rebuild-layout-tests.log`.
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c20-generic-ios-build.log`.
+- Proof boundary:
+  - connected-iPad proof is still required to prove the live rebuild count stays
+    within budget during playback.
 
 ## 2026-06-26 NLE C19 Frame-X Cache Live Hookup Checkpoint
 

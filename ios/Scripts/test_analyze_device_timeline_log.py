@@ -296,6 +296,58 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(result.returncode, 5)
         self.assertIn("cache_rebuild_events too high value=1 max=0", result.stdout)
 
+    def test_playback_cache_rebuild_budget_counts_only_playing_rebuilds(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-cache-2",
+                    },
+                    {
+                        "event": "timeline_frame_x_cache_rebuild",
+                        "timestamp": now,
+                        "automation_session_id": "session-cache-2",
+                        "is_playing": False,
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-cache-2",
+                        "is_playing": True,
+                        "source_fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 30,
+                        "process_cpu_percent": 40.0,
+                    },
+                    {
+                        "event": "timeline_frame_x_cache_rebuild",
+                        "timestamp": now,
+                        "automation_session_id": "session-cache-2",
+                        "is_playing": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--max-playback-cache-rebuild-events",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("playback_cache_rebuild_events too high value=1 max=0", result.stdout)
+        self.assertIn('"cache_rebuild_event_count": 2', result.stdout)
+        self.assertIn('"playback_cache_rebuild_event_count": 1', result.stdout)
+
     def test_swiftui_publish_budget_rejects_publish_churn(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

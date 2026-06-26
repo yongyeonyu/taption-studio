@@ -286,6 +286,8 @@ If owner instructions change, the latest owner instruction wins.
   caches.
 - C19 checkpoint: `TimelineViewportCanvas` now owns a non-publishing
   frame-to-X cache owner and passes the retained cache into layout creation.
+- C20 checkpoint: frame-to-X cache rebuilds now emit low-frequency diagnostics
+  and the device analyzer can budget playback cache rebuild events separately.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -594,6 +596,8 @@ Add future codecs in this order:
   render-loop injection.
 - C19 performs the first live frame-to-X cache hookup. Real-device logs still
   have to prove rebuild count and playback performance.
+- C20 adds the log evidence needed to prove the C19 hookup is not rebuilding the
+  frame-to-X map on every playback tick.
 
 ## Simulation Protocol
 
