@@ -1,0 +1,440 @@
+#!/usr/bin/env python3
+"""Summarize and gate Taption real-device NLE timeline automation logs."""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import math
+import pathlib
+import sys
+from collections import Counter
+from typing import Any
+
+
+SESSION_ANCHOR_EVENTS = {"app_launched", "diagnostic_session_started"}
+CODEC_ROUTE_KEYS = {
+    "codec_route_source_codec",
+    "codec_route_decode_backend",
+    "codec_route_encode_backend",
+    "codec_route_output_codec",
+    "codec_route_output_container",
+}
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Analyze real-device Taption NLE timeline logs."
+    )
+    parser.add_argument("--latest", required=True, help="Path to latest.jsonl")
+    parser.add_argument("--input", help="Optional path to input.jsonl")
+    parser.add_argument(
+        "--max-age-seconds",
+        type=int,
+        default=7200,
+        help="Maximum accepted age for the latest app launch/session anchor.",
+    )
+    parser.add_argument(
+        "--require-fresh",
+        action="store_true",
+        help="Fail if the session anchor is missing, stale, or lacks an id.",
+    )
+    parser.add_argument(
+        "--require-backend",
+        choices=("swiftui", "layer", "metal"),
+        help="Fail unless render samples use this backend.",
+    )
+    parser.add_argument(
+        "--min-playback-samples",
+        type=int,
+        default=0,
+        help="Fail unless at least this many playing playback samples exist.",
+    )
+    parser.add_argument(
+        "--min-display-fps",
+        type=float,
+        help="Fail unless display_hz/display_fps evidence reaches this value.",
+    )
+    parser.add_argument(
+        "--require-observer-source-bound",
+        action="store_true",
+        help="Fail if observer_fps exceeds source fps by more than tolerance.",
+    )
+    parser.add_argument(
+        "--source-fps-tolerance",
+        type=float,
+        default=0.51,
+        help="Tolerance for comparing observer_fps against source fps.",
+    )
+    parser.add_argument(
+        "--max-cpu-p95",
+        type=float,
+        help="Fail when playback CPU p95 is above this threshold.",
+    )
+    parser.add_argument(
+        "--max-frame-drop-count",
+        type=int,
+        help="Fail when frame-drop event count exceeds this threshold.",
+    )
+    parser.add_argument(
+        "--max-frame-drop-p95-ms",
+        type=float,
+        help="Fail when frame-drop p95 exceeds this threshold.",
+    )
+    parser.add_argument(
+        "--require-codec-route",
+        action="store_true",
+        help="Fail unless a full codec_route_* record exists after launch.",
+    )
+    parser.add_argument(
+        "--max-keyboard-hide-events",
+        type=int,
+        help="Fail when keyboard-hide related events exceed this count.",
+    )
+    parser.add_argument(
+        "--max-focus-acquire-events",
+        type=int,
+        help="Fail when focus-acquire related events exceed this count.",
+    )
+    parser.add_argument(
+        "--max-cache-rebuild-events",
+        type=int,
+        help="Fail when static/render cache rebuild events exceed this count.",
+    )
+    parser.add_argument(
+        "--max-swiftui-publish-events",
+        type=int,
+        help="Fail when SwiftUI/publish related playback events exceed this count.",
+    )
+    return parser.parse_args()
+
+
+def load_jsonl(path: pathlib.Path) -> list[dict[str, Any]]:
+    records: list[dict[str, Any]] = []
+    with path.open(encoding="utf-8", errors="ignore") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                value = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(value, dict):
+                records.append(value)
+    return records
+
+
+def parse_timestamp(value: Any) -> dt.datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def percentile(values: list[float], pct: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = int(round((len(ordered) - 1) * pct / 100.0))
+    return ordered[min(max(index, 0), len(ordered) - 1)]
+
+
+def numeric(record: dict[str, Any], *keys: str) -> float | None:
+    for key in keys:
+        value = record.get(key)
+        if isinstance(value, (int, float)) and math.isfinite(float(value)):
+            return float(value)
+    return None
+
+
+def latest_launch(records: list[dict[str, Any]]) -> dict[str, Any] | None:
+    launches = [
+        record
+        for record in records
+        if record.get("event") in SESSION_ANCHOR_EVENTS
+    ]
+    return launches[-1] if launches else None
+
+
+def records_after_launch(
+    records: list[dict[str, Any]],
+    launch_timestamp: dt.datetime | None,
+) -> list[dict[str, Any]]:
+    if launch_timestamp is None:
+        return records
+    filtered: list[dict[str, Any]] = []
+    for record in records:
+        timestamp = parse_timestamp(record.get("timestamp"))
+        if timestamp is None or timestamp >= launch_timestamp:
+            filtered.append(record)
+    return filtered
+
+
+def token(record: dict[str, Any]) -> str:
+    pieces = [
+        record.get("event"),
+        record.get("action"),
+        record.get("phase"),
+        record.get("reason"),
+        record.get("source"),
+    ]
+    return " ".join(str(piece) for piece in pieces if piece is not None).lower()
+
+
+def has_full_codec_route(record: dict[str, Any]) -> bool:
+    return all(record.get(key) not in (None, "") for key in CODEC_ROUTE_KEYS)
+
+
+def main() -> int:
+    args = parse_args()
+    latest_path = pathlib.Path(args.latest)
+    input_path = pathlib.Path(args.input) if args.input else None
+    failures: list[str] = []
+
+    if not latest_path.exists():
+        print(f"missing latest log: {latest_path}", file=sys.stderr)
+        return 2
+
+    records = load_jsonl(latest_path)
+    launch = latest_launch(records)
+    launch_timestamp = parse_timestamp(launch.get("timestamp")) if launch else None
+    session_id = launch.get("automation_session_id") if launch else None
+
+    if not records:
+        failures.append("latest log is empty")
+    if launch is None:
+        failures.append("missing app_launched or diagnostic_session_started")
+    if launch is not None and not isinstance(session_id, str):
+        failures.append("session anchor missing automation_session_id")
+    if launch is not None and launch_timestamp is None:
+        failures.append("session anchor missing parseable timestamp")
+
+    age_seconds: int | None = None
+    if launch_timestamp is not None:
+        now = dt.datetime.now(dt.timezone.utc)
+        age_seconds = int((now - launch_timestamp).total_seconds())
+        if args.require_fresh and age_seconds > args.max_age_seconds:
+            failures.append(
+                f"session anchor stale age_seconds={age_seconds} "
+                f"max={args.max_age_seconds}"
+            )
+
+    scoped_records = records_after_launch(records, launch_timestamp)
+
+    backend_counts: Counter[str] = Counter()
+    display_values: list[float] = []
+    drop_values: list[float] = []
+    cpu_values: list[float] = []
+    visible_counts: list[float] = []
+    source_fps_values: list[float] = []
+    observer_fps_values: list[float] = []
+    codec_route_records = 0
+    keyboard_hide_events = 0
+    focus_acquire_events = 0
+    cache_rebuild_events = 0
+    swiftui_publish_events = 0
+    playback_samples = 0
+
+    for record in scoped_records:
+        backend = record.get("render_backend") or record.get("timeline_render_backend")
+        if isinstance(backend, str) and backend:
+            backend_counts[backend] += 1
+
+        display_value = numeric(record, "display_hz", "display_fps")
+        if display_value is not None:
+            display_values.append(display_value)
+
+        source_fps = numeric(record, "source_fps", "fps")
+        if source_fps is not None:
+            source_fps_values.append(source_fps)
+        observer_fps = numeric(record, "observer_fps")
+        if observer_fps is not None:
+            observer_fps_values.append(observer_fps)
+
+        if record.get("event") == "timeline_playback_render_frame_drop":
+            value = numeric(record, "frame_drop_ms")
+            if value is not None:
+                drop_values.append(value)
+
+        if record.get("event") == "playback_performance_sample":
+            if record.get("is_playing") is True:
+                playback_samples += 1
+                cpu = numeric(record, "process_cpu_percent")
+                if cpu is not None:
+                    cpu_values.append(cpu)
+
+        if record.get("event") == "timeline_render_packet_sample":
+            visible = numeric(record, "visible_segment_count")
+            if visible is not None:
+                visible_counts.append(visible)
+
+        if has_full_codec_route(record):
+            codec_route_records += 1
+
+        text = token(record)
+        if "keyboard_hide" in text or "keyboard hide" in text:
+            keyboard_hide_events += 1
+        if "focus_acquired" in text or "focus acquired" in text:
+            focus_acquire_events += 1
+        if "cache" in text and "rebuild" in text:
+            cache_rebuild_events += 1
+        if "swiftui" in text and "publish" in text:
+            swiftui_publish_events += 1
+
+    if args.require_backend:
+        if not backend_counts:
+            failures.append(f"no render_backend samples for {args.require_backend}")
+        elif set(backend_counts) != {args.require_backend}:
+            failures.append(
+                f"backend mismatch expected={args.require_backend} "
+                f"actual={dict(backend_counts)}"
+            )
+
+    if playback_samples < args.min_playback_samples:
+        failures.append(
+            f"playback workload missing samples={playback_samples} "
+            f"min={args.min_playback_samples}"
+        )
+
+    if args.min_display_fps is not None:
+        display_max = max(display_values) if display_values else None
+        if display_max is None or display_max < args.min_display_fps:
+            failures.append(
+                f"display cadence too low max={display_max} "
+                f"min={args.min_display_fps}"
+            )
+
+    if args.require_observer_source_bound:
+        source_max = max(source_fps_values) if source_fps_values else None
+        observer_max = max(observer_fps_values) if observer_fps_values else None
+        if source_max is None or observer_max is None:
+            failures.append("missing source_fps/fps or observer_fps evidence")
+        elif observer_max > source_max + args.source_fps_tolerance:
+            failures.append(
+                f"observer_fps exceeds source_fps "
+                f"observer_max={observer_max} source_max={source_max}"
+            )
+
+    cpu_p95 = percentile(cpu_values, 95)
+    if args.max_cpu_p95 is not None and (
+        cpu_p95 is None or cpu_p95 > args.max_cpu_p95
+    ):
+        failures.append(f"cpu_p95 too high value={cpu_p95} max={args.max_cpu_p95}")
+
+    drop_p95 = percentile(drop_values, 95)
+    if args.max_frame_drop_count is not None and len(drop_values) > args.max_frame_drop_count:
+        failures.append(
+            f"frame_drop_count too high value={len(drop_values)} "
+            f"max={args.max_frame_drop_count}"
+        )
+    if args.max_frame_drop_p95_ms is not None and (
+        drop_p95 is None or drop_p95 > args.max_frame_drop_p95_ms
+    ):
+        failures.append(
+            f"frame_drop_p95_ms too high value={drop_p95} "
+            f"max={args.max_frame_drop_p95_ms}"
+        )
+
+    if args.require_codec_route and codec_route_records == 0:
+        failures.append("missing full codec_route_* evidence")
+
+    if (
+        args.max_keyboard_hide_events is not None
+        and keyboard_hide_events > args.max_keyboard_hide_events
+    ):
+        failures.append(
+            f"keyboard_hide_events too high value={keyboard_hide_events} "
+            f"max={args.max_keyboard_hide_events}"
+        )
+    if (
+        args.max_focus_acquire_events is not None
+        and focus_acquire_events > args.max_focus_acquire_events
+    ):
+        failures.append(
+            f"focus_acquire_events too high value={focus_acquire_events} "
+            f"max={args.max_focus_acquire_events}"
+        )
+    if (
+        args.max_cache_rebuild_events is not None
+        and cache_rebuild_events > args.max_cache_rebuild_events
+    ):
+        failures.append(
+            f"cache_rebuild_events too high value={cache_rebuild_events} "
+            f"max={args.max_cache_rebuild_events}"
+        )
+    if (
+        args.max_swiftui_publish_events is not None
+        and swiftui_publish_events > args.max_swiftui_publish_events
+    ):
+        failures.append(
+            f"swiftui_publish_events too high value={swiftui_publish_events} "
+            f"max={args.max_swiftui_publish_events}"
+        )
+
+    input_sessions: Counter[str] = Counter()
+    if input_path and input_path.exists():
+        for record in load_jsonl(input_path):
+            value = record.get("automation_session_id")
+            if isinstance(value, str) and value:
+                input_sessions[value] += 1
+        if isinstance(session_id, str) and input_sessions and set(input_sessions) != {session_id}:
+            failures.append(
+                f"input session mismatch expected={session_id} "
+                f"actual={dict(input_sessions)}"
+            )
+
+    summary = {
+        "latest_path": str(latest_path),
+        "input_path": str(input_path) if input_path else "",
+        "automation_session_id": session_id or "",
+        "session_anchor_event": launch.get("event") if launch else "",
+        "session_anchor_timestamp": launch.get("timestamp") if launch else "",
+        "age_seconds": age_seconds,
+        "record_count_after_launch": len(scoped_records),
+        "backend_counts": dict(backend_counts),
+        "display_fps_max": max(display_values) if display_values else None,
+        "display_fps_counts": dict(Counter(str(value) for value in display_values)),
+        "source_fps_max": max(source_fps_values) if source_fps_values else None,
+        "observer_fps_max": max(observer_fps_values) if observer_fps_values else None,
+        "playback_sample_count": playback_samples,
+        "cpu_p50_percent": percentile(cpu_values, 50),
+        "cpu_p95_percent": cpu_p95,
+        "frame_drop_count": len(drop_values),
+        "frame_drop_p50_ms": percentile(drop_values, 50),
+        "frame_drop_p95_ms": drop_p95,
+        "frame_drop_max_ms": max(drop_values) if drop_values else None,
+        "visible_segment_p95": percentile(visible_counts, 95),
+        "visible_segment_max": max(visible_counts) if visible_counts else None,
+        "codec_route_record_count": codec_route_records,
+        "keyboard_hide_event_count": keyboard_hide_events,
+        "focus_acquire_event_count": focus_acquire_events,
+        "cache_rebuild_event_count": cache_rebuild_events,
+        "swiftui_publish_event_count": swiftui_publish_events,
+        "input_session_counts": dict(input_sessions),
+        "failures": failures,
+    }
+
+    print(json.dumps(summary, ensure_ascii=False, sort_keys=True, indent=2))
+    print(
+        "nle_device_timeline_summary "
+        f"session={summary['automation_session_id']} "
+        f"backend={summary['backend_counts']} "
+        f"display_fps_max={summary['display_fps_max']} "
+        f"source_fps_max={summary['source_fps_max']} "
+        f"observer_fps_max={summary['observer_fps_max']} "
+        f"playback_samples={playback_samples} "
+        f"cpu_p95={summary['cpu_p95_percent']} "
+        f"frame_drop_count={len(drop_values)} "
+        f"codec_route_records={codec_route_records}"
+    )
+    if failures:
+        return 5
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

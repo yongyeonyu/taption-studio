@@ -1,0 +1,244 @@
+#!/usr/bin/env python3
+import json
+import subprocess
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+
+SCRIPT = Path(__file__).with_name("analyze_device_timeline_log.py")
+
+
+class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
+    def write_jsonl(self, directory: Path, name: str, records: list[dict]) -> Path:
+        path = directory / name
+        with path.open("w", encoding="utf-8") as handle:
+            for record in records:
+                handle.write(json.dumps(record) + "\n")
+        return path
+
+    def run_script(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [str(SCRIPT), *args],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+    def test_current_nle_device_log_passes_full_gate(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-1",
+                        "timeline_render_backend": "swiftui",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-1",
+                        "render_backend": "swiftui",
+                        "is_playing": True,
+                        "fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 30,
+                        "process_cpu_percent": 42.5,
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-1",
+                        "render_backend": "swiftui",
+                        "display_hz": 120,
+                        "visible_segment_count": 12,
+                    },
+                    {
+                        "event": "av1_transcode_completed",
+                        "timestamp": now,
+                        "automation_session_id": "session-1",
+                        "codec_route_source_codec": "av1",
+                        "codec_route_decode_backend": "av1_software_decode",
+                        "codec_route_encode_backend": "software_hevc_encode",
+                        "codec_route_output_codec": "hevc",
+                        "codec_route_output_container": "mov",
+                    },
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad",
+                        "timestamp": now,
+                        "automation_session_id": "session-1",
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-backend",
+                "swiftui",
+                "--min-playback-samples",
+                "1",
+                "--min-display-fps",
+                "120",
+                "--require-observer-source-bound",
+                "--max-cpu-p95",
+                "65",
+                "--max-frame-drop-count",
+                "0",
+                "--require-codec-route",
+                "--max-keyboard-hide-events",
+                "0",
+                "--max-focus-acquire-events",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn('"automation_session_id": "session-1"', result.stdout)
+        self.assertIn('"playback_sample_count": 1', result.stdout)
+        self.assertIn('"codec_route_record_count": 1', result.stdout)
+
+    def test_min_playback_samples_rejects_launch_only_log(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-2",
+                        "timeline_render_backend": "swiftui",
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("playback workload missing samples=0 min=1", result.stdout)
+
+    def test_observer_source_bound_rejects_display_rate_observer(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-3",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-3",
+                        "is_playing": True,
+                        "fps": 30.0,
+                        "display_fps": 120,
+                        "observer_fps": 120,
+                        "process_cpu_percent": 40.0,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--min-playback-samples",
+                "1",
+                "--require-observer-source-bound",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("observer_fps exceeds source_fps", result.stdout)
+
+    def test_stale_log_and_missing_session_id_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": "2026-06-22T16:21:12.126Z",
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--max-age-seconds",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("session anchor missing automation_session_id", result.stdout)
+        self.assertIn("session anchor stale", result.stdout)
+
+    def test_input_session_mismatch_fails(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-4",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad",
+                        "timestamp": now,
+                        "automation_session_id": "other-session",
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("input session mismatch", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

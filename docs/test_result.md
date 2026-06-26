@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C7f TaptionEncoder AV1 fixture artifact proof checkpoint on the
+- scope: NLE C10 device timeline analyzer guard checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,29 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C10 Device Timeline Analyzer Guard Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C10_DEVICE_TIMELINE_ANALYZER_GUARD_CHECKPOINT_20260626.md`
+- Change:
+  - restored `ios/Scripts/analyze_device_timeline_log.py`.
+  - added focused analyzer tests in
+    `ios/Scripts/test_analyze_device_timeline_log.py`.
+  - added optional analyzer execution to
+    `ios/Scripts/collect_device_automation_log.sh` via
+    `ANALYZE_NLE_TIMELINE_LOG=1`.
+- Validation:
+  - script syntax passed:
+    `bash -n ios/Scripts/collect_device_automation_log.sh ios/Scripts/analyze_device_timeline_log.py ios/Scripts/test_analyze_device_timeline_log.py`.
+  - Python compile passed:
+    `python3 -m py_compile ios/Scripts/analyze_device_timeline_log.py ios/Scripts/test_analyze_device_timeline_log.py`.
+  - focused analyzer tests passed:
+    `ios/Reports/Logs/nle-c10-device-timeline-analyzer-tests.log`.
+- Proof boundary:
+  - this restores the proof guard only.
+  - current real-iPad logs are still required before 120Hz, CPU, visual
+    sharpness, keyboard/focus, or AV1 device proof can be claimed.
 
 ## 2026-06-26 NLE C7f TaptionEncoder AV1 Fixture Artifact Proof Checkpoint
 

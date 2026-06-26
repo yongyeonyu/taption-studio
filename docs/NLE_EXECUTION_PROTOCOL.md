@@ -290,6 +290,17 @@ If owner instructions change, the latest owner instruction wins.
 - A C9 audit is not completion proof by itself. It only prevents false
   completion claims and defines the next proof gate.
 
+### C10. Device Timeline Analyzer Guard
+
+- Restore or maintain an analyzer that can reject stale, launch-only, and
+  under-sampled real-device timeline logs.
+- The analyzer must cover at least session freshness, playback sample count,
+  backend drift, display cadence, source FPS vs observer FPS, CPU p95, frame
+  drops, codec route evidence, and keyboard/focus churn counters.
+- `collect_device_automation_log.sh` should be able to run this analyzer next to
+  the copied real-device logs when `ANALYZE_NLE_TIMELINE_LOG=1`.
+- C10 is proof-guard restoration only. It does not replace connected-iPad proof.
+
 ## Simulation Matrix
 
 Simulator proof cannot close real-iPad behavior or performance gates. It is a
@@ -532,6 +543,8 @@ Add future codecs in this order:
 - C7e accepted simulator AV1 -> HEVC artifact proof for the current service.
   Connected-iPad AV1 proof and software codec dependency review remain open
   gates.
+- C10 restores the active real-device timeline analyzer proof guard. Current
+  real-device logs are still required before final-run completion can be claimed.
 
 ## Simulation Protocol
 

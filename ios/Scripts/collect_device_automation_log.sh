@@ -104,3 +104,17 @@ if (( input_copied == 0 && latest_copied == 0 )); then
   echo "No automation logs could be copied. App/file metadata was saved with prefix: $base_path" >&2
   exit 4
 fi
+
+if [[ "${ANALYZE_NLE_TIMELINE_LOG:-0}" == "1" && "$latest_copied" == "1" ]]; then
+  analyzer_args=(--latest "$base_path-latest.jsonl")
+  if (( input_copied == 1 )); then
+    analyzer_args+=(--input "$base_path-input.jsonl")
+  fi
+  if [[ -n "${NLE_ANALYZER_ARGS:-}" ]]; then
+    # shellcheck disable=SC2206
+    extra_args=($NLE_ANALYZER_ARGS)
+    analyzer_args+=("${extra_args[@]}")
+  fi
+  "$ROOT_DIR/Scripts/analyze_device_timeline_log.py" "${analyzer_args[@]}" \
+    | tee "$base_path-nle-analysis.txt"
+fi

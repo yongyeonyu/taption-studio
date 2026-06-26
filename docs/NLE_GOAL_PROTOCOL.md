@@ -354,6 +354,13 @@ Proof guards that need replacement before completion can be claimed include:
 - playback/edit sync and text-focus lifecycle tests;
 - diagnostics throttle tests that prove logging is not a hot-path cost.
 
+Current replacement:
+
+- C10 restores `ios/Scripts/analyze_device_timeline_log.py` and
+  `ios/Scripts/test_analyze_device_timeline_log.py` as the active NLE device
+  timeline proof guard. The guard is script/test proof only until a current
+  real-device log is collected.
+
 Deleting or shrinking tests is allowed only when the old tested component is
 removed and the new owner has equivalent focused proof. Report old test count,
 new test count, deleted files, replacement files, and fresh artifacts.
