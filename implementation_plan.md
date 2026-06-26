@@ -236,6 +236,9 @@ proved/partial/unproved status, and the next gate.
    - C4f checkpoint: high-frequency `playTimePublisher` ticks no longer write
      the parent timeline viewport binding; playback-follow viewport state is
      persisted once when leaving playback-follow mode.
+   - C4g checkpoint: subtitle-track playhead tail no longer uses asynchronous
+     Canvas drawing; it renders existing pixel-aligned tail primitives as rect
+     overlays.
 6. **Interaction Transaction Split**
    - Boundary resize, overwrite, diamond drag, and whole-segment move update a
      preview model during touch.

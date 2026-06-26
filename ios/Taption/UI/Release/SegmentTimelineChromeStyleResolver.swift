@@ -447,22 +447,28 @@ struct SubtitleTrackPlayheadTailOverlay: View {
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        Canvas(rendersAsynchronously: true) { context, _ in
-            let color = Color.playheadAccent(
-                for: visualState,
-                whiteModeEnabled: whiteModeEnabled
-            )
-            .opacity(PlayheadVisualState.subtitleTrackSegmentTailOpacity)
-            for primitive in primitives {
+        ZStack(alignment: .topLeading) {
+            ForEach(primitives) { primitive in
                 let rect = SubtitleTrackPlayheadTailOverlayPolicy.pixelAlignedRect(
                     for: primitive,
                     displayScale: displayScale
                 )
-                context.fill(Path(rect), with: .color(color))
+                Rectangle()
+                    .fill(tailColor)
+                    .frame(width: rect.width, height: rect.height)
+                    .position(x: rect.midX, y: rect.midY)
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private var tailColor: Color {
+        Color.playheadAccent(
+            for: visualState,
+            whiteModeEnabled: whiteModeEnabled
+        )
+        .opacity(PlayheadVisualState.subtitleTrackSegmentTailOpacity)
     }
 }
 

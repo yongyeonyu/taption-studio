@@ -175,6 +175,8 @@ If owner instructions change, the latest owner instruction wins.
   display pixel grid; 120Hz visual cadence must not be reduced to hide jitter.
 - High-frequency playback ticks must not write parent viewport bindings; persist
   playback-follow viewport state at playback/seek/interaction transitions.
+- Thin dynamic primitives, especially playhead tails and guide lines, should use
+  explicit pixel-aligned rect/layer overlays instead of asynchronous Canvas.
 - Pixel-aligned hard 2D primitives own segment borders and playhead tail.
 - Simulation proof:
   - render surface geometry tests

@@ -133,6 +133,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C4f applied rule: high-frequency playback ticks must not write parent
     viewport bindings; persist playback-follow viewport state at transition
     points instead.
+  - C4g applied rule: thin dynamic playhead-tail primitives should render as
+    explicit pixel-aligned rect overlays, not asynchronous Canvas strokes.
 - Timeline drawing should use one retained drawing surface.
   - The hot path should treat subtitle blocks as primitive rect data, not as
     many independent SwiftUI views.
