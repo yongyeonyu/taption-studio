@@ -243,6 +243,9 @@ If owner instructions change, the latest owner instruction wins.
 - C7b checkpoint: existing AV1 prompt/transcode/export automation logs carry
   `codec_route_*` diagnostic fields without changing executable AV1 strategy
   order. This is log-evidence proof only, not measured backend execution proof.
+- C7c checkpoint: route diagnostics now use a `MediaCodecCapabilityProbe` for
+  AV1 hardware decode support and preserve a conservative `false` default for
+  HEVC hardware encode until encoder-session proof exists.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -493,6 +496,9 @@ Add future codecs in this order:
 - C7b accepted route-log integration with prefixed `codec_route_*` fields.
   Hardware capability bridging, executable AV1 artifact proof, and software
   codec dependency review remain open gates.
+- C7c accepted AV1 hardware decode capability probing and capability fields in
+  route diagnostics. HEVC hardware encode, executable AV1 artifact proof, and
+  software codec dependency review remain open gates.
 
 ## Simulation Protocol
 

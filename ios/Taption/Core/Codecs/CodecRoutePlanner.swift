@@ -19,6 +19,7 @@ nonisolated enum MediaCodecRoutePlanner {
             return unsupportedSelection(
                 route: route,
                 requestedMode: requestedMode,
+                hardwareSupport: hardwareSupport,
                 reason: "Only the AV1 to H.265 route is enabled in the first codec lane."
             )
         }
@@ -53,7 +54,11 @@ nonisolated enum MediaCodecRoutePlanner {
         let canHardwareEncode = hardwareSupport.supportsHEVCHardwareEncode
 
         if requestedMode == .hardware, canHardwareDecode, canHardwareEncode {
-            return hardwareSelection(route: route, requestedMode: requestedMode)
+            return hardwareSelection(
+                route: route,
+                requestedMode: requestedMode,
+                hardwareSupport: hardwareSupport
+            )
         }
 
         if requestedMode == .hardware {
@@ -75,7 +80,11 @@ nonisolated enum MediaCodecRoutePlanner {
         }
 
         if canHardwareDecode, canHardwareEncode {
-            return hardwareSelection(route: route, requestedMode: requestedMode)
+            return hardwareSelection(
+                route: route,
+                requestedMode: requestedMode,
+                hardwareSupport: hardwareSupport
+            )
         }
 
         return fallbackSelection(
@@ -88,7 +97,8 @@ nonisolated enum MediaCodecRoutePlanner {
 
     private static func hardwareSelection(
         route: MediaCodecRoute,
-        requestedMode: MediaCodecRouteMode
+        requestedMode: MediaCodecRouteMode,
+        hardwareSupport: MediaCodecHardwareSupportProfile
     ) -> MediaCodecRouteSelection {
         MediaCodecRouteSelection(
             route: route,
@@ -98,6 +108,7 @@ nonisolated enum MediaCodecRoutePlanner {
             encodeBackend: .appleVideoToolbox,
             executionKind: .hardware,
             support: .implemented,
+            hardwareSupport: hardwareSupport,
             reason: "Hardware AV1 decode and hardware H.265 encode are available."
         )
     }
@@ -118,7 +129,23 @@ nonisolated enum MediaCodecRoutePlanner {
                 encodeBackend: .appleVideoToolbox,
                 executionKind: .mixed,
                 support: .implemented,
+                hardwareSupport: hardwareSupport,
                 reason: "\(reasonPrefix) Software AV1 decode feeds hardware H.265 encode."
+            )
+        }
+
+        if hardwareSupport.supportsAV1HardwareDecode,
+           hardwareSupport.supportsSoftwareHEVCEncode {
+            return MediaCodecRouteSelection(
+                route: route,
+                requestedMode: requestedMode,
+                selectedMode: .software,
+                decodeBackend: .appleAVAssetExport,
+                encodeBackend: .softwareHEVCEncode,
+                executionKind: .mixed,
+                support: .implemented,
+                hardwareSupport: hardwareSupport,
+                reason: "\(reasonPrefix) Hardware AV1 decode feeds software H.265 encode."
             )
         }
 
@@ -141,6 +168,7 @@ nonisolated enum MediaCodecRoutePlanner {
             return unsupportedSelection(
                 route: route,
                 requestedMode: requestedMode,
+                hardwareSupport: hardwareSupport,
                 reason: "Required software AV1 decode or software H.265 encode backend is unavailable."
             )
         }
@@ -153,6 +181,7 @@ nonisolated enum MediaCodecRoutePlanner {
             encodeBackend: .softwareHEVCEncode,
             executionKind: .software,
             support: .implemented,
+            hardwareSupport: hardwareSupport,
             reason: reason
         )
     }
@@ -160,6 +189,7 @@ nonisolated enum MediaCodecRoutePlanner {
     private static func unsupportedSelection(
         route: MediaCodecRoute,
         requestedMode: MediaCodecRouteMode,
+        hardwareSupport: MediaCodecHardwareSupportProfile,
         reason: String
     ) -> MediaCodecRouteSelection {
         MediaCodecRouteSelection(
@@ -170,6 +200,7 @@ nonisolated enum MediaCodecRoutePlanner {
             encodeBackend: nil,
             executionKind: .unsupported,
             support: .unsupported,
+            hardwareSupport: hardwareSupport,
             reason: reason
         )
     }

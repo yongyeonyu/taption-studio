@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C8 integrated simulation checkpoint on the
+- scope: NLE C7c codec capability probe checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,30 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C7c Codec Capability Probe Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C7C_CODEC_CAPABILITY_PROBE_CHECKPOINT_20260626.md`
+- Change:
+  - added `MediaCodecCapabilityProbe.currentHardwareSupport`.
+  - route selections now retain the capability snapshot used for the decision.
+  - route diagnostics include AV1 hardware decode, HEVC hardware encode,
+    software AV1 decode, and software HEVC encode capability fields.
+  - route planner models hardware AV1 decode plus software HEVC encode as a
+    mixed route.
+- Validation:
+  - focused route/capability tests passed:
+    `ios/Reports/Logs/nle-c7c-media-codec-capability-probe-tests.log`
+  - version validation passed:
+    `cd ios && Scripts/validate_version.sh`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c7c-generic-ios-build.log`
+- Proof boundary:
+  - HEVC hardware encode remains unclaimed until encoder-session or artifact
+    proof exists.
+  - executable AV1 playback/export artifact proof and software codec dependency
+    review remain open.
 
 ## 2026-06-26 NLE C8 Integrated Simulation Checkpoint
 

@@ -237,6 +237,11 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     prefixed `codec_route_*` diagnostics while preserving existing log keys.
   - C7b boundary: default hardware support is still modeled as software-only
     until a real capability bridge and runtime artifact proof are added.
+  - C7c applied rule: AV1 hardware decode support is probed through
+    VideoToolbox and attached to route diagnostics as capability input.
+  - C7c boundary: HEVC hardware encode remains unclaimed until proven by an
+    encoder-session probe or real export artifact; runtime backend execution is
+    still a separate proof gate.
 
 ## Deferred Or Rejected
 

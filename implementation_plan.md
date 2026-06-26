@@ -304,7 +304,11 @@ proved/partial/unproved status, and the next gate.
    - C7b checkpoint: existing AV1 prompt/transcode/export automation logs now
      include prefixed `codec_route_*` fields. Existing log keys and AV1
      execution strategy order are unchanged.
-   - Next C7 gate: add hardware capability probing and executable artifact
+   - C7c checkpoint: AV1 hardware decode support now comes from a
+     `MediaCodecCapabilityProbe`, and route diagnostics include capability
+     flags. HEVC hardware encode is still conservative until an explicit
+     encoder-session or artifact proof gate lands.
+   - Next C7 gate: add HEVC hardware encode proof and executable AV1 artifact
      proof in later checkpoints.
 
 ## Build 73 Evidence Status

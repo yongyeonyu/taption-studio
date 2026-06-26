@@ -16,7 +16,7 @@ extension ContentViewModel {
         sourceCodecLabel: String?,
         outputContainer: MediaCodecContainer = .mp4,
         requestedMode: MediaCodecRouteMode = .automatic,
-        hardwareSupport: MediaCodecHardwareSupportProfile = .softwareOnly
+        hardwareSupport: MediaCodecHardwareSupportProfile = MediaCodecCapabilityProbe.currentHardwareSupport()
     ) -> [String: AutomationLogValue] {
         let selection = MediaCodecRouteOwner.routeSelection(
             sourceCodecLabel: sourceCodecLabel,
@@ -36,7 +36,7 @@ extension ContentViewModel {
         sourceCodecLabel: String?,
         outputContainer: MediaCodecContainer = .mp4,
         requestedMode: MediaCodecRouteMode = .automatic,
-        hardwareSupport: MediaCodecHardwareSupportProfile = .softwareOnly
+        hardwareSupport: MediaCodecHardwareSupportProfile = MediaCodecCapabilityProbe.currentHardwareSupport()
     ) -> [String: AutomationLogValue] {
         var result = fields
         for (key, value) in codecRouteAutomationFields(

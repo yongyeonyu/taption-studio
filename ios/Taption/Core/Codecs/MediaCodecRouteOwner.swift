@@ -40,6 +40,10 @@ nonisolated enum MediaCodecRouteOwner {
             "encode_backend": selection.encodeBackend?.rawValue ?? "none",
             "execution_kind": selection.executionKind.rawValue,
             "support": selection.support.rawValue,
+            "supports_av1_hardware_decode": String(selection.hardwareSupport.supportsAV1HardwareDecode),
+            "supports_hevc_hardware_encode": String(selection.hardwareSupport.supportsHEVCHardwareEncode),
+            "supports_software_av1_decode": String(selection.hardwareSupport.supportsSoftwareAV1Decode),
+            "supports_software_hevc_encode": String(selection.hardwareSupport.supportsSoftwareHEVCEncode),
             "reason": selection.reason
         ]
     }

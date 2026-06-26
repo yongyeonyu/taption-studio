@@ -103,6 +103,13 @@ nonisolated struct MediaCodecHardwareSupportProfile: Equatable, Sendable {
         supportsSoftwareAV1Decode: true,
         supportsSoftwareHEVCEncode: true
     )
+
+    static let av1DecodeHardwareOnly = MediaCodecHardwareSupportProfile(
+        supportsAV1HardwareDecode: true,
+        supportsHEVCHardwareEncode: false,
+        supportsSoftwareAV1Decode: true,
+        supportsSoftwareHEVCEncode: true
+    )
 }
 
 nonisolated struct MediaCodecRouteSelection: Equatable, Sendable {
@@ -113,6 +120,7 @@ nonisolated struct MediaCodecRouteSelection: Equatable, Sendable {
     let encodeBackend: MediaCodecBackend?
     let executionKind: MediaCodecRouteExecutionKind
     let support: MediaCodecRouteSupport
+    let hardwareSupport: MediaCodecHardwareSupportProfile
     let reason: String
 
     var outputCodec: MediaCodecVideoCodec {
