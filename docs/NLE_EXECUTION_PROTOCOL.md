@@ -300,6 +300,9 @@ If owner instructions change, the latest owner instruction wins.
 - C39 checkpoint: `run_xcodebuild_quiet` writes `<log-path>.json` sidecars with
   git SHA, exit status, timestamps, destination, selectors, result bundle path,
   and full command args so sparse Xcode logs are not the only proof artifact.
+- C40 checkpoint: `run_nle_timeline_playback_rehearsal.sh` writes a suite
+  manifest that marks the run as `suite_kind=focused_owner_suite` and
+  `is_full_regression=false`, with explicit owner/UI selector lists.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -379,6 +382,8 @@ If owner instructions change, the latest owner instruction wins.
   well as xcode and ffprobe logs.
 - C39 checkpoint: future Xcode proof should cite the `.log.json` sidecar when
   a quiet log is sparse or empty.
+- C40 checkpoint: future timeline/playback rehearsal proof should cite the suite
+  manifest and must not be described as a full app regression pass.
 
 ### C8. Integrated Simulation And Device Proof
 

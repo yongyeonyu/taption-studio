@@ -539,6 +539,27 @@
   - UI/UX behavior, real-device performance, codec backend execution, and
     release readiness remain separate proof gates.
 
+## 2026-06-26 NLE C40 Timeline Rehearsal Suite Manifest
+
+- Source of truth:
+  - `docs/NLE_C40_TIMELINE_REHEARSAL_SUITE_MANIFEST_CHECKPOINT_20260626.md`
+- Change:
+  - `ios/Scripts/run_nle_timeline_playback_rehearsal.sh` now writes a suite
+    manifest with `suite_kind=focused_owner_suite`,
+    `is_full_regression=false`, destinations, and exact selector lists.
+- Validation:
+  - shell syntax passed:
+    `bash -n ios/Scripts/run_nle_timeline_playback_rehearsal.sh`.
+  - timeline/playback rehearsal passed:
+    `ios/Reports/Logs/nle-c40-suite-manifest-11inch-owner-suite.log`,
+    `ios/Reports/Logs/nle-c40-suite-manifest-13inch-owner-suite.log`,
+    `ios/Reports/Logs/nle-c40-suite-manifest-generic-ios-build.log`.
+  - suite manifest generated and JSON-validated:
+    `ios/Reports/Logs/nle-c40-suite-manifest-suite-manifest.json`.
+- Proof boundary:
+  - selected non-device owner-suite scope proof only.
+  - not a full app regression pass.
+
 ## 2026-06-26 NLE C34 Route Diagnostic Artifact Proof
 
 - Source of truth:

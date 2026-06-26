@@ -428,6 +428,9 @@ proved/partial/unproved status, and the next gate.
    - C39 checkpoint: `run_xcodebuild_quiet` now emits `.log.json` sidecars with
      exit status, git SHA, destination, selector list, timestamps, and full
      command args so sparse Xcode logs stay auditable.
+   - C40 checkpoint: timeline/playback rehearsal now emits a suite manifest
+     declaring `focused_owner_suite`, `is_full_regression=false`, destinations,
+     and exact owner/UI selector lists.
 
 ## Build 73 Evidence Status
 

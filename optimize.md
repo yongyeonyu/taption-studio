@@ -339,6 +339,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     hashes, sizes, mtimes, ffprobe logs, and xcode log.
   - C39 applied rule: quiet Xcode logs need sidecar metadata with exit status,
     git SHA, destination, selectors, timestamps, and full command args.
+  - C40 applied rule: selected owner-suite rehearsals need a suite manifest and
+    must be labeled as focused proof, not full regression proof.
 
 ## Deferred Or Rejected
 
