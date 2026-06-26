@@ -217,9 +217,36 @@ def evidence_ref_exists(repo_root: Path, ref: str) -> bool:
     return (repo_root / path).exists()
 
 
+def run_software_codec_release_audit(repo_root: Path) -> dict[str, Any]:
+    script_path = Path(__file__).with_name("audit_software_codec_release_gate.py")
+    if not script_path.exists():
+        return {
+            "exit_code": 127,
+            "error": f"missing {script_path}",
+            "payload": {},
+        }
+    completed = subprocess.run(
+        [sys.executable, str(script_path), "--repo-root", str(repo_root)],
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        payload = {}
+    return {
+        "exit_code": completed.returncode,
+        "payload": payload if isinstance(payload, dict) else {},
+        "stderr": completed.stderr,
+    }
+
+
 def software_codec_release_status(repo_root: Path) -> dict[str, Any]:
     evidence_path = repo_root / "docs/evidence/software_codec_release_gate.json"
     evidence = load_json(evidence_path)
+    release_audit = run_software_codec_release_audit(repo_root)
+    release_audit_payload = release_audit.get("payload", {})
     release_ready_intent = evidence.get("release_ready_intent") is True
     required_gates = {
         "license_notice": "approved",
@@ -255,15 +282,19 @@ def software_codec_release_status(repo_root: Path) -> dict[str, Any]:
             "has_valid_refs": valid_refs,
             "closed": closed,
         }
-    all_closed = (
-        release_ready_intent
-        and not missing_named_gates
-        and not incomplete_gates
-    )
+    all_closed = bool(release_audit_payload.get("release_ready") is True)
     return {
         "path": str(evidence_path),
         "exists": evidence_path.exists(),
         "release_ready_intent": release_ready_intent,
+        "release_audit_exit_code": release_audit.get("exit_code"),
+        "release_audit_status": release_audit_payload.get("status"),
+        "release_ready": release_audit_payload.get("release_ready"),
+        "runtime_dependency_present": release_audit_payload.get("runtime_dependency_present"),
+        "release_audit_missing_gates": release_audit_payload.get("missing_gates", []),
+        "release_audit_gates": release_audit_payload.get("gates", {}),
+        "release_audit_gate_details": release_audit_payload.get("gate_details", {}),
+        "release_audit_facts": release_audit_payload.get("facts", {}),
         "gate_statuses": gate_statuses,
         "gate_details": gate_details,
         "missing_named_gates": missing_named_gates,
@@ -304,6 +335,8 @@ def agent_output_classification_status(repo_root: Path) -> dict[str, Any]:
         "Singer",
         "Erdos",
         "Aquinas",
+        "Plato",
+        "Curie",
     ]
     allowed_classifications = {"채택", "수정채택", "보류", "폐기"}
     classified_outputs = evidence.get("classified_outputs")
@@ -592,8 +625,10 @@ def audit(repo_root: Path) -> dict[str, Any]:
             [
                 "release_ready_intent is false",
                 "license notice, binary size, App Store review-risk, and real-device proof are still open",
+                f"release audit status: {software_codec.get('release_audit_status')}",
+                f"release audit missing gates: {software_codec.get('release_audit_missing_gates')}",
                 f"missing named gates: {software_codec['missing_named_gates']}",
-                f"incomplete gates: {software_codec['incomplete_gates']}",
+                f"incomplete structured gates: {software_codec['incomplete_gates']}",
             ],
         ),
         criterion(

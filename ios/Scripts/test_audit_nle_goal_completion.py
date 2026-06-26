@@ -168,6 +168,8 @@ struct PlaybackSubtitleSyncTests {
             "Singer",
             "Erdos",
             "Aquinas",
+            "Plato",
+            "Curie",
         ]
         (evidence_dir / "nle_agent_output_classification.json").write_text(
             json.dumps(
@@ -391,6 +393,10 @@ struct PlaybackSubtitleSyncTests {
         payload = json.loads(result.stdout)
         codec_gate = payload["software_codec_release_gate"]
         self.assertFalse(codec_gate["all_closed"])
+        self.assertEqual(codec_gate["release_audit_status"], "open")
+        self.assertFalse(codec_gate["release_ready"])
+        self.assertIn("binary_size_review_approved", codec_gate["release_audit_missing_gates"])
+        self.assertIn("app_help_notice_present", codec_gate["release_audit_gates"])
         self.assertIn("binary_size_review", codec_gate["missing_named_gates"])
 
     def test_active_subtitle_lookup_requires_focused_index_tests(self) -> None:

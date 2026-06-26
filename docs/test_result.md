@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C53 software-codec release observations checkpoint on the
+- scope: NLE C54 release gate bridge and binary-size observations checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,39 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C54 Release Gate Bridge And Binary Size Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C54_RELEASE_GATE_BRIDGE_BINARY_SIZE_CHECKPOINT_20260626.md`
+- Change:
+  - added `ios/Scripts/write_release_binary_size_observations.py`.
+  - added `docs/evidence/release_binary_size_observations.json`.
+  - updated `ios/Scripts/audit_nle_goal_completion.py` so completion audit
+    embeds canonical `audit_software_codec_release_gate.py` output.
+  - linked the binary-size observation from
+    `docs/evidence/software_codec_release_gate.json` while keeping
+    `binary_size_review.status=open`.
+  - classified Curie's C54 recommendation as `수정채택`.
+- Validation:
+  - release binary-size observation fixture test passed:
+    `ios/Reports/Logs/nle-c54-release-binary-size-observations-tests.log`
+  - completion audit tests passed:
+    `ios/Reports/Logs/nle-c54-goal-completion-audit-tests.log`
+  - software-codec release gate tests passed:
+    `ios/Reports/Logs/nle-c54-software-codec-release-gate-tests.log`
+  - release gate audit remains `open` and `--require-release-ready` exits `5`:
+    `ios/Reports/Logs/nle-c54-software-codec-release-gate-audit.json`
+    `ios/Reports/Logs/nle-c54-software-codec-release-gate-expected-open.log`
+  - completion audit remains `partial` and `--require-complete` exits `5`:
+    `ios/Reports/Logs/nle-c54-goal-audit.json`
+    `ios/Reports/Logs/nle-c54-goal-audit-expected-partial.log`
+- Proof boundary:
+  - this records local IPA/archive/app/executable size observations.
+  - the selected export is `01.00.17 (73)`, while current project settings are
+    `01.00.15 (50)`.
+  - it is not owner binary-size approval, legal approval, App Store review-risk
+    approval, connected-device proof, or complete NLE proof.
 
 ## 2026-06-26 NLE C53 Software Codec Release Observations Checkpoint
 

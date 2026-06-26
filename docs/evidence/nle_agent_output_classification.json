@@ -181,6 +181,12 @@
       "classification": "수정채택",
       "checkpoint": "docs/NLE_C53_SOFTWARE_CODEC_RELEASE_OBSERVATIONS_CHECKPOINT_20260626.md",
       "evidence_refs": ["docs/NLE_C53_SOFTWARE_CODEC_RELEASE_OBSERVATIONS_CHECKPOINT_20260626.md"]
+    },
+    {
+      "source": "Curie",
+      "classification": "수정채택",
+      "checkpoint": "docs/NLE_C54_RELEASE_GATE_BRIDGE_BINARY_SIZE_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE_C54_RELEASE_GATE_BRIDGE_BINARY_SIZE_CHECKPOINT_20260626.md"]
     }
   ],
   "open_outputs": []

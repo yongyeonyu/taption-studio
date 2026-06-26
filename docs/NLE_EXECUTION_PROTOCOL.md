@@ -345,6 +345,10 @@ If owner instructions change, the latest owner instruction wins.
   `docs/evidence/software_codec_release_gate.json` remains open. Observation
   evidence must not be treated as legal, App Store, release-size, or real-device
   approval.
+- C54 checkpoint: release binary-size observations are now recorded in
+  `docs/evidence/release_binary_size_observations.json`, and the NLE completion
+  audit embeds the canonical software-codec release audit output. The selected
+  local export is observation evidence only and does not close release approval.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -465,6 +469,11 @@ If owner instructions change, the latest owner instruction wins.
   audit. They do not close `license_notice_approved`,
   `binary_size_review_approved`, `app_store_review_approved`, or
   `real_device_proof_pass`.
+- C54 checkpoint: binary-size claims must cite
+  `docs/evidence/release_binary_size_observations.json`, the canonical release
+  audit fields embedded in `audit_nle_goal_completion.py`, and the expected-open
+  release-ready/complete audit logs. A previous export size observation is not
+  owner binary-size approval.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -816,6 +825,9 @@ Add future codecs in this order:
 - C53 records local SwiftVLC/libVLC pin, artifact size/slices, LICENSE, Help
   notice, and source refs. It deliberately keeps software-codec release
   readiness open until explicit approval and connected-device proof exist.
+- C54 records local IPA/archive/app/executable size evidence and bridges the
+  canonical release audit into the completion audit. It deliberately keeps
+  release readiness open.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

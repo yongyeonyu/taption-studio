@@ -383,6 +383,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     notice, and source refs may be recorded, but the release gate stays open
     until explicit owner/legal/App Store/release-size and connected-device proof
     exists.
+  - C54 applied rule: release binary-size observations must be machine-readable
+    and separate from approval. A previous IPA/archive size record can support
+    later review, but completion still requires the canonical release audit to
+    report `release_ready == true`.
 
 ## Deferred Or Rejected
 

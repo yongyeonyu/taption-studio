@@ -482,6 +482,10 @@ proved/partial/unproved status, and the next gate.
      `docs/evidence/software_codec_release_observations.json`. The release gate
      still requires explicit license, binary-size, App Store review-risk, and
      connected-device proof; observation evidence alone is not release approval.
+   - C54 checkpoint: local IPA/archive/app/executable size observations now live
+     in `docs/evidence/release_binary_size_observations.json`, and completion
+     audit output includes the canonical software-codec release audit. The
+     observed export is not current project version/build approval.
 
 ## Build 73 Evidence Status
 

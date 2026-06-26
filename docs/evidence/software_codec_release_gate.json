@@ -13,9 +13,10 @@
   "binary_size_review": {
     "status": "open",
     "evidence_refs": [
-      "docs/evidence/software_codec_release_observations.json"
+      "docs/evidence/software_codec_release_observations.json",
+      "docs/evidence/release_binary_size_observations.json"
     ],
-    "notes": "Local SwiftPM artifact size is observed, but archive/export size review for the release candidate is still required."
+    "notes": "Local SwiftPM artifact size and prior export/archive size are observed, but owner archive/export size approval for the release candidate is still required. The observed export does not match the current project version."
   },
   "app_store_review": {
     "status": "open",
