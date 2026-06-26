@@ -281,6 +281,9 @@ If owner instructions change, the latest owner instruction wins.
 - C17 checkpoint: `TimelineFrameXCoordinateCacheStore` reuses matching
   frame-to-X maps and rebuilds only when content-width, frame-count, display
   scale, or explicit invalidation requires it.
+- C18 checkpoint: `TimelineViewportLayout.make` can accept a matching
+  `TimelineFrameXCoordinateCache` without geometry drift and ignores mismatched
+  caches.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -585,6 +588,8 @@ Add future codecs in this order:
   before any live render-loop hookup.
 - C17 adds the cache retention owner needed before live hookup, so the map is not
   rebuilt every display tick.
+- C18 proves the layout API can consume the frame-to-X cache safely before live
+  render-loop injection.
 
 ## Simulation Protocol
 

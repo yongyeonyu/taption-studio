@@ -120,6 +120,66 @@ struct TimelineViewportLayoutTests {
         #expect(store.rebuildCount == 2)
     }
 
+    @Test func layoutMakeAcceptsMatchingFrameXCacheWithoutGeometryDrift() {
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: 4_000,
+            totalFrames: 1_200,
+            displayScale: 2
+        )
+        let cached = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            playheadFrame: 600.5,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            followsPlaybackCentered: true,
+            displayScale: 2,
+            frameXCache: cache
+        )
+        let uncached = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            playheadFrame: 600.5,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            followsPlaybackCentered: true,
+            displayScale: 2
+        )
+
+        #expect(abs(cached.viewportWidth - uncached.viewportWidth) < 0.001)
+        #expect(abs(cached.contentWidth - uncached.contentWidth) < 0.001)
+        #expect(abs(cached.contentOffsetX - uncached.contentOffsetX) < 0.001)
+        #expect(abs(cached.playheadContentX - uncached.playheadContentX) < 0.001)
+        #expect(abs(cached.playheadScreenX - uncached.playheadScreenX) < 0.001)
+        #expect(cached.isPlayheadVisible == uncached.isPlayheadVisible)
+    }
+
+    @Test func layoutMakeIgnoresMismatchedFrameXCache() {
+        let mismatchedCache = TimelineFrameXCoordinateCache(
+            contentWidth: 1_000,
+            totalFrames: 1_200,
+            displayScale: 2
+        )
+        let cached = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            playheadFrame: 600.5,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            followsPlaybackCentered: true,
+            displayScale: 2,
+            frameXCache: mismatchedCache
+        )
+        let uncached = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            playheadFrame: 600.5,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            followsPlaybackCentered: true,
+            displayScale: 2
+        )
+
+        #expect(abs(cached.playheadContentX - uncached.playheadContentX) < 0.001)
+        #expect(abs(cached.playheadScreenX - uncached.playheadScreenX) < 0.001)
+    }
+
     @Test func fitModeKeepsTimelineCoordinatesAlignedToViewport() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,

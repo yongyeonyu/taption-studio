@@ -343,6 +343,9 @@ proved/partial/unproved status, and the next gate.
    - C17 checkpoint: `TimelineFrameXCoordinateCacheStore` adds signature-based
      reuse/invalidation so future live hookup does not rebuild the map every
      display tick.
+   - C18 checkpoint: `TimelineViewportLayout.make` accepts a matching frame-to-X
+     cache and ignores mismatches, proving cache-fed layout geometry parity
+     before live hookup.
 
 ## Build 73 Evidence Status
 

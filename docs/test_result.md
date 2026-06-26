@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C17 frame-X cache store checkpoint on the
+- scope: NLE C18 layout frame-X cache parity checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,19 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C18 Layout Frame-X Cache Parity Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C18_LAYOUT_FRAME_X_CACHE_PARITY_CHECKPOINT_20260626.md`
+- Change:
+  - added optional `frameXCache` parameters to `TimelineViewportLayout.make`.
+  - added parity tests for matching-cache and mismatched-cache layout paths.
+- Validation:
+  - focused viewport layout tests passed:
+    `ios/Reports/Logs/nle-c18-layout-frame-x-cache-parity-tests.log`.
+- Proof boundary:
+  - live playback render-loop injection and CPU improvement remain separate.
 
 ## 2026-06-26 NLE C17 Frame-X Cache Store Checkpoint
 

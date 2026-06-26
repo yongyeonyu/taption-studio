@@ -161,7 +161,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
         zoomState: TimelineZoomState,
         viewportState: TimelineViewportState = TimelineViewportState(),
         followsPlaybackCentered: Bool = false,
-        displayScale: CGFloat = 0
+        displayScale: CGFloat = 0,
+        frameXCache: TimelineFrameXCoordinateCache? = nil
     ) -> TimelineViewportLayout {
         make(
             viewportWidth: viewportWidth,
@@ -170,7 +171,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
             zoomState: zoomState,
             viewportState: viewportState,
             followsPlaybackCentered: followsPlaybackCentered,
-            displayScale: displayScale
+            displayScale: displayScale,
+            frameXCache: frameXCache
         )
     }
 
@@ -181,14 +183,21 @@ struct TimelineViewportLayout: Equatable, Sendable {
         zoomState: TimelineZoomState,
         viewportState: TimelineViewportState = TimelineViewportState(),
         followsPlaybackCentered: Bool = false,
-        displayScale: CGFloat = 0
+        displayScale: CGFloat = 0,
+        frameXCache: TimelineFrameXCoordinateCache? = nil
     ) -> TimelineViewportLayout {
         let resolvedViewportWidth = max(1, viewportWidth)
         let resolvedTotalFrames = max(1, totalFrames)
         let contentWidth = zoomState.contentWidth(fitting: resolvedViewportWidth)
         let finiteFrame = playheadFrame.isFinite ? playheadFrame : 0
         let clampedFrame = min(max(0, finiteFrame), Double(resolvedTotalFrames))
-        let playheadContentX = contentWidth * CGFloat(clampedFrame) / CGFloat(resolvedTotalFrames)
+        let matchingFrameXCache = frameXCache?.matches(
+            contentWidth: contentWidth,
+            totalFrames: resolvedTotalFrames,
+            displayScale: displayScale
+        ) == true ? frameXCache : nil
+        let playheadContentX = matchingFrameXCache?.contentX(forFrame: clampedFrame)
+            ?? contentWidth * CGFloat(clampedFrame) / CGFloat(resolvedTotalFrames)
 
         if zoomState.isFitToView {
             return TimelineViewportLayout(

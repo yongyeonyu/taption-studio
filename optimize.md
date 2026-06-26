@@ -279,6 +279,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C17 applied rule: frame-to-X maps must be retained by signature and rebuilt
     only on zoom/content-width, frame-count, display-scale, or explicit
     invalidation changes.
+  - C18 applied rule: cache-fed layout must be geometry-equivalent to existing
+    layout math and must ignore mismatched cache signatures.
 
 ## Deferred Or Rejected
 
