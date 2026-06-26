@@ -231,6 +231,9 @@ proved/partial/unproved status, and the next gate.
    - Boundary resize, overwrite, diamond drag, and whole-segment move update a
      preview model during touch.
    - Document mutation, undo, autosave, and index rebuild happen on commit.
+   - C5a checkpoint: selection move live drag now keeps preview in
+     `SubtitleFrameTrackGestureManager` and calls the ViewModel commit callback
+     only on release.
 7. **Text Focus Split**
    - Playback boundary crossing must not remount the live editor text view.
    - Visual active subtitle can follow playback; actual editing target moves

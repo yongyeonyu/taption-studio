@@ -544,7 +544,6 @@ extension SubtitleFrameTrackGestureManager {
                 enableMagnetSnapping: enableMagnetSnapping
             )
         )
-        callbacks?.onUpdateSubtitleSelectionMove(selection, effectiveTargetStartFrame)
         let insertionCursorFrame = selectionMoveCursorFrame(
             selection,
             targetStartFrame: effectiveTargetStartFrame,
