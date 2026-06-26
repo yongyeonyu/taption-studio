@@ -64,6 +64,7 @@
     - C25에서 stale diamond UI test fixture를 붙은 자막 경계 전용 fixture로 수정했고, snap arrow/diamond, edit-mode keyboard retention, playback-boundary live text owner stability UI smoke를 11-inch/13-inch simulator에서 통과시켰다. 이는 simulator proof이며 실기기 proof를 대체하지 않는다.
     - C26에서 AV1 current-path guard, software-codec release-gate audit, Taption AV1 -> HEVC simulator artifact test, TaptionEncoder route truth checks를 통과시켰다. 단 software-codec gate는 현재 `open`이 정상이며 release-ready가 아니다.
     - C27에서 device timeline analyzer fixture rehearsal 10 tests를 통과시켰고, 연결된 iPad/iPhone은 여전히 `unavailable`, 최신 iCloud Taption log는 없음으로 확인했다.
+    - C28에서 Open Source Notices Help에 SwiftVLC/libVLC AV1 compatibility conversion 고지를 추가해 `app_help_notice_present` gate를 닫았다. software-codec release-ready는 license/binary/App Store review/real-device gates 때문에 여전히 `open`이다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
@@ -74,8 +75,9 @@
     6. C15-C22 frame-X cache seam/live-hookup simulator proof를 계속 유지하고, 이후 좌표/guide/UI 계약 변경이 생기면 01.00.15 playhead/segment/guide 동등성 테스트를 먼저 갱신하기
     7. C20 analyzer를 connected-iPad log에 적용해 playback tick마다 frame-X map이 rebuild되지 않는지 확인하기
     8. C19/C20 live hookup을 connected-iPad log로 검증하고, mismatch fallback 또는 playback rebuild churn이 실제 로그에서 발생하면 owner signature drift로 보고 조사하기
-    9. iPad가 available 상태가 되면 즉시 설치/실행 또는 사용자가 올린 iCloud log를 C10/C12/C14/C20 analyzer로 검증하기
-    10. representative long-media AV1 source로 real-device route log, output artifact, thermal/performance/cancellation/retry behavior 검증하기
+    9. software-codec release gate 중 license notice, binary size, App Store review-risk approval marker는 owner/legal/release approval 없이는 닫지 않기
+    10. iPad가 available 상태가 되면 즉시 설치/실행 또는 사용자가 올린 iCloud log를 C10/C12/C14/C20 analyzer로 검증하기
+    11. representative long-media AV1 source로 real-device route log, output artifact, thermal/performance/cancellation/retry behavior 검증하기
   - owner focus:
     - `implementation_plan.md`
     - `optimize.md`

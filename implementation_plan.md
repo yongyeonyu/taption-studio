@@ -371,6 +371,9 @@ proved/partial/unproved status, and the next gate.
      non-device preflight. Release-ready and real-device AV1 proof remain open.
    - C27 checkpoint: device-log analyzer fixture rehearsal passed 10 tests, but
      physical iPad/iPhone and latest iCloud Taption log were still unavailable.
+   - C28 checkpoint: Help Open Source Notices now include SwiftVLC/libVLC AV1
+     compatibility conversion notice, closing `app_help_notice_present` while
+     keeping release-ready approval and real-device gates open.
 
 ## Build 73 Evidence Status
 

@@ -43,7 +43,8 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
         self.assertIn("real_device_proof_pass", result["missing_gates"])
-        self.assertIn("app_help_notice_present", result["missing_gates"])
+        self.assertNotIn("app_help_notice_present", result["missing_gates"])
+        self.assertTrue(result["gates"]["app_help_notice_present"])
 
     def test_audit_output_names_required_release_gates(self) -> None:
         completed = run_audit()

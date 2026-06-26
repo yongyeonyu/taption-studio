@@ -4459,6 +4459,27 @@
 - Checkpoint doc:
   `docs/NLE_C27_ANALYZER_REHEARSAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`.
 
+## 2026-06-26 NLE C28 Software-Codec Help Notice
+
+- Added app-visible Open Source Notices Help text for SwiftVLC/libVLC AV1
+  compatibility conversion.
+- Help content tests passed:
+  `ios/Reports/Logs/nle-c28-help-open-source-notice-tests.log`.
+- Software-codec release-gate audit tests passed:
+  `ios/Reports/Logs/nle-c28-software-codec-help-notice-audit-tests.log`.
+- Generic iOS build passed:
+  `ios/Reports/Logs/nle-c28-generic-ios-build.log`.
+- Audit result after this checkpoint:
+  - `app_help_mentions_swiftvlc_or_libvlc=true`
+  - `app_help_notice_present=true`
+  - `release_ready=false`
+  - missing gates: license notice approval, binary-size approval, App Store
+    review-risk approval, and real-device proof.
+- This is not legal approval and does not close
+  `audit_software_codec_release_gate.py --require-release-ready`.
+- Checkpoint doc:
+  `docs/NLE_C28_SOFTWARE_CODEC_HELP_NOTICE_CHECKPOINT_20260626.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`

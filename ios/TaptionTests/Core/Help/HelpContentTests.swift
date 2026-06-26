@@ -119,6 +119,7 @@ struct HelpContentTests {
         let text = topicText("help-open-source-licenses")
         #expect(text.contains("open source") || text.contains("notices"))
         #expect(text.contains("libfvad") || text.contains("bsd"))
+        #expect(text.contains("swiftvlc") || text.contains("libvlc"))
     }
 
     private func topicText(_ id: String) -> String {

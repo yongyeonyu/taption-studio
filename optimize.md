@@ -301,6 +301,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     gate remains open; do not equate current-path truth with release readiness.
   - C27 applied rule: analyzer readiness is not device proof. It only means the
     next uploaded iPad log can be rejected or accepted with current guards.
+  - C28 applied rule: app-visible software-codec notices can be closed without
+    claiming license, App Store, binary-size, or real-device approval.
 
 ## Deferred Or Rejected
 

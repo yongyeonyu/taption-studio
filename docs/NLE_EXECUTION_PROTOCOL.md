@@ -307,6 +307,9 @@ If owner instructions change, the latest owner instruction wins.
   remains open.
 - C27 checkpoint: device-log analyzer fixture rehearsal passed 10 tests and
   physical iPad/iPhone plus latest iCloud Taption log remained unavailable.
+- C28 checkpoint: app Help Open Source Notices now mention SwiftVLC/libVLC for
+  AV1 compatibility conversion, closing only `app_help_notice_present` while
+  keeping approval and real-device software-codec gates open.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -632,6 +635,8 @@ Add future codecs in this order:
   original-AV1 playback and software-codec release readiness blocked.
 - C27 proves the analyzer is ready for the next current iPad log. It keeps
   completion open because no current real-device/iCloud proof exists.
+- C28 closes the app-visible software-codec notice gate. Release readiness still
+  requires explicit approval markers and connected-device proof.
 
 ## Simulation Protocol
 

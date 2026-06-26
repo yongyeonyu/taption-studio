@@ -320,6 +320,10 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
+                    description: "SwiftVLC and libVLC components may be used for AV1 compatibility conversion before native Apple playback."
+                ),
+                (
+                    imageName: nil,
                     description: "libfvad (BSD 3-Clause License): A standalone voice activity detection subset derived from WebRTC."
                 ),
                 (
