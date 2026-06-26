@@ -7,6 +7,8 @@ struct SubtitleSegmentRenderBounds: Equatable, Sendable {
 }
 
 enum SubtitleSegmentRenderWindow {
+    static let playbackRetainedWindowViewportFactor: CGFloat = 8
+
     static func defaultMargin(
         forViewportWidth viewportWidth: CGFloat,
         idiom: UIUserInterfaceIdiom = UIDevice.current.userInterfaceIdiom
@@ -67,6 +69,37 @@ enum SubtitleSegmentRenderWindow {
         let clampedLower = FrameClockSync.clampedFrame(lower, totalFrames: resolvedTotalFrames)
         let clampedUpper = FrameClockSync.clampedFrame(upper, totalFrames: resolvedTotalFrames)
         return clampedLower...clampedUpper
+    }
+
+    static func retainedPlaybackFrameRange(
+        containing frameRange: ClosedRange<Int>,
+        layout: TimelineViewportLayout,
+        totalFrames: Int
+    ) -> ClosedRange<Int> {
+        let resolvedTotalFrames = max(1, totalFrames)
+        guard layout.contentWidth > 0, layout.viewportWidth > 0 else {
+            return 0...resolvedTotalFrames
+        }
+
+        let viewportFrameSpan = max(
+            1,
+            Int(ceil(CGFloat(resolvedTotalFrames) * layout.viewportWidth / layout.contentWidth))
+        )
+        let retainedSpan = max(
+            viewportFrameSpan,
+            Int(ceil(CGFloat(viewportFrameSpan) * playbackRetainedWindowViewportFactor))
+        )
+        let centerFrame = (frameRange.lowerBound + frameRange.upperBound) / 2
+        let tileIndex = max(0, centerFrame / retainedSpan)
+        var lower = max(0, tileIndex * retainedSpan)
+        var upper = min(resolvedTotalFrames, ((tileIndex + 1) * retainedSpan) - 1)
+        if frameRange.lowerBound < lower {
+            lower = max(0, lower - retainedSpan)
+        }
+        if frameRange.upperBound > upper {
+            upper = min(resolvedTotalFrames, upper + retainedSpan)
+        }
+        return lower...max(lower, upper)
     }
 
     static func visibleBlockIndexRange(

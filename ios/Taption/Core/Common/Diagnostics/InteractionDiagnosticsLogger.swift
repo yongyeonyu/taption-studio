@@ -36,6 +36,9 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
         let now = clock()
         lock.lock()
         var resolvedFields = fields
+        if resolvedFields["automation_session_id"] == nil {
+            resolvedFields["automation_session_id"] = .string(AutomationLogger.automationSessionID)
+        }
         resolvedFields["log_sequence"] = .int(nextSequence)
         resolvedFields["process_uptime_ms"] = .int(Int((ProcessInfo.processInfo.systemUptime * 1000).rounded()))
         nextSequence += 1

@@ -32,6 +32,61 @@ struct SubtitleSegmentRenderWindowTests {
         #expect(bounds.upperContentX == 5_120)
     }
 
+    @Test func retainedPlaybackWindowKeepsSmallPlaybackTicksInsideSameFrameRange() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 4_036,
+            totalFrames: 10_000,
+            zoomState: TimelineZoomState(scale: 10),
+            viewportState: TimelineViewportState(contentOffsetX: -4_000)
+        )
+        let baseRange = SubtitleSegmentRenderWindow.frameRange(
+            for: layout,
+            totalFrames: 10_000,
+            margin: 120
+        )
+        let retainedRange = SubtitleSegmentRenderWindow.retainedPlaybackFrameRange(
+            containing: baseRange,
+            layout: layout,
+            totalFrames: 10_000
+        )
+        let nextTickRange = (baseRange.lowerBound + 2)...(baseRange.upperBound + 2)
+
+        #expect(retainedRange.lowerBound <= baseRange.lowerBound)
+        #expect(retainedRange.upperBound >= baseRange.upperBound)
+        #expect(retainedRange.lowerBound <= nextTickRange.lowerBound)
+        #expect(retainedRange.upperBound >= nextTickRange.upperBound)
+    }
+
+    @Test func retainedPlaybackWindowMovesOnlyAfterLeavingRetainedTile() {
+        let layout = TimelineViewportLayout(
+            viewportWidth: 1_000,
+            contentWidth: 10_000,
+            contentOffsetX: -4_000,
+            playheadContentX: 4_500,
+            playheadScreenX: 500,
+            isPlayheadVisible: true
+        )
+        let first = SubtitleSegmentRenderWindow.retainedPlaybackFrameRange(
+            containing: 4_000...5_000,
+            layout: layout,
+            totalFrames: 10_000
+        )
+        let second = SubtitleSegmentRenderWindow.retainedPlaybackFrameRange(
+            containing: 4_050...5_050,
+            layout: layout,
+            totalFrames: 10_000
+        )
+        let later = SubtitleSegmentRenderWindow.retainedPlaybackFrameRange(
+            containing: 8_100...9_100,
+            layout: layout,
+            totalFrames: 10_000
+        )
+
+        #expect(first == second)
+        #expect(first != later)
+    }
+
     @Test func visibleWindowSkipsFarOffscreenSegments() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,

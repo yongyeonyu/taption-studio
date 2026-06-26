@@ -46,6 +46,7 @@ nonisolated struct AutomationLogRecord: Encodable, Sendable {
 
 final class AutomationLogger: @unchecked Sendable {
     static let shared = AutomationLogger(outputURL: AutomationLogger.defaultOutputURL())
+    private static let sessionID = UUID().uuidString
 
     private let outputURL: URL
     private let clock: () -> Date
@@ -64,10 +65,14 @@ final class AutomationLogger: @unchecked Sendable {
     }
 
     func log(_ event: String, fields: [String: AutomationLogValue] = [:]) {
+        var resolvedFields = fields
+        if resolvedFields["automation_session_id"] == nil {
+            resolvedFields["automation_session_id"] = .string(Self.automationSessionID)
+        }
         let record = AutomationLogRecord(
             event: event,
             timestamp: Self.timestampString(from: clock()),
-            fields: fields
+            fields: resolvedFields
         )
         append(record)
     }
@@ -98,6 +103,10 @@ final class AutomationLogger: @unchecked Sendable {
 
     static func pathTail(_ url: URL) -> String {
         url.lastPathComponent
+    }
+
+    static var automationSessionID: String {
+        sessionID
     }
 
     private func append(_ record: AutomationLogRecord) {

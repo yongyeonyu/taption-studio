@@ -145,13 +145,17 @@ struct TimelineRenderSurfaceStaticCacheTests {
             reason: .mergePreview,
             rebuildCount: 3,
             signature: signature,
-            contentWidth: 123.456
+            contentWidth: 123.456,
+            isPlaying: true,
+            retainedPlaybackWindow: true
         )
 
         #expect(fields["reason"] == .string("merge_preview"))
         #expect(fields["static_rebuild_count"] == .int(3))
         #expect(fields["visible_block_count"] == .int(1))
         #expect(fields["content_width"] == .double(123.46))
+        #expect(fields["is_playing"] == .bool(true))
+        #expect(fields["retained_playback_window"] == .bool(true))
         #expect(fields["active_subtitle_id_present"] == .bool(true))
         #expect(fields["selected_subtitle_id_present"] == .bool(false))
         #expect(fields["editing_subtitle_id_present"] == .bool(false))

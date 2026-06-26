@@ -88,13 +88,17 @@ nonisolated enum SegmentTimelineStaticRenderDiagnostics {
         reason: SegmentTimelineStaticRenderCacheRebuildReason,
         rebuildCount: Int,
         signature: SegmentTimelineStaticRenderSignature,
-        contentWidth: CGFloat
+        contentWidth: CGFloat,
+        isPlaying: Bool = false,
+        retainedPlaybackWindow: Bool = false
     ) -> [String: AutomationLogValue] {
         [
             "reason": .string(reason.rawValue),
             "static_rebuild_count": .int(max(0, rebuildCount)),
             "visible_block_count": .int(signature.blocks.count),
             "content_width": .double(round2(Double(contentWidth))),
+            "is_playing": .bool(isPlaying),
+            "retained_playback_window": .bool(retainedPlaybackWindow),
             "active_subtitle_id_present": .bool(signature.activeSubtitleID != nil),
             "selected_subtitle_id_present": .bool(signature.selectedSubtitleID != nil),
             "editing_subtitle_id_present": .bool(signature.editingSubtitleID != nil),

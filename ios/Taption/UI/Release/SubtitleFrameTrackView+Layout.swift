@@ -223,10 +223,11 @@ extension SubtitleFrameTrackView {
         blockLookup: [UUID: SegmentTimelineBlock],
         pinnedIDs: Set<UUID>,
         layout: TimelineViewportLayout,
-        totalFrames: Int
+        totalFrames: Int,
+        renderFrameRange overrideRenderFrameRange: ClosedRange<Int>? = nil
     ) -> [SegmentTimelineBlock] {
         guard !blocks.isEmpty else { return [] }
-        let renderFrameRange = SubtitleSegmentRenderWindow.frameRange(
+        let renderFrameRange = overrideRenderFrameRange ?? SubtitleSegmentRenderWindow.frameRange(
             for: layout,
             totalFrames: totalFrames
         )

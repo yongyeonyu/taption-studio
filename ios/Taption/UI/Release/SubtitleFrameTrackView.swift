@@ -1,6 +1,50 @@
 import SwiftUI
 import Combine
 
+private struct SubtitleSegmentRetainedRenderWindowResolution {
+    let frameRange: ClosedRange<Int>
+    let isRetained: Bool
+}
+
+private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
+    private var retainedPlaybackFrameRange: ClosedRange<Int>?
+
+    func resolve(
+        normalFrameRange: ClosedRange<Int>,
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        retainsDuringPlayback: Bool
+    ) -> SubtitleSegmentRetainedRenderWindowResolution {
+        guard retainsDuringPlayback else {
+            retainedPlaybackFrameRange = nil
+            return SubtitleSegmentRetainedRenderWindowResolution(
+                frameRange: normalFrameRange,
+                isRetained: false
+            )
+        }
+
+        if let retainedPlaybackFrameRange,
+           retainedPlaybackFrameRange.lowerBound <= normalFrameRange.lowerBound,
+           retainedPlaybackFrameRange.upperBound >= normalFrameRange.upperBound {
+            return SubtitleSegmentRetainedRenderWindowResolution(
+                frameRange: retainedPlaybackFrameRange,
+                isRetained: true
+            )
+        }
+
+        let nextRange = SubtitleSegmentRenderWindow.retainedPlaybackFrameRange(
+            containing: normalFrameRange,
+            layout: layout,
+            totalFrames: totalFrames
+        )
+        retainedPlaybackFrameRange = nextRange
+        return SubtitleSegmentRetainedRenderWindowResolution(
+            frameRange: nextRange,
+            isRetained: true
+        )
+    }
+}
+
 struct SubtitleFrameTrackView: View {
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
@@ -15,6 +59,7 @@ struct SubtitleFrameTrackView: View {
     @State var editModeSegmentPanLastFrame: Int?
     @State private var lastStaticRenderSignature: SegmentTimelineStaticRenderSignature?
     @State private var staticRenderSurfaceRebuildCount = 0
+    @StateObject private var retainedRenderWindowCache = SubtitleSegmentRetainedRenderWindowCache()
 
     struct VisibleBlockLayout: Identifiable {
         let id: UUID
@@ -136,6 +181,16 @@ struct SubtitleFrameTrackView: View {
                 sourceFrameRanges: sourceFrameRangesForPreviewComparison,
                 previewFrameRanges: activeDragPreviewFrameRanges
             )
+            let normalRenderFrameRange = SubtitleSegmentRenderWindow.frameRange(
+                for: layout,
+                totalFrames: totalFrames
+            )
+            let retainedRenderWindow = retainedRenderWindowCache.resolve(
+                normalFrameRange: normalRenderFrameRange,
+                layout: layout,
+                totalFrames: totalFrames,
+                retainsDuringPlayback: context.followsPlaybackCentered
+            )
             let visibleBlocks = visibleTimelineBlocks(
                 blocks,
                 blockLookup: blockCollection.blocksByID,
@@ -143,7 +198,8 @@ struct SubtitleFrameTrackView: View {
                     extraPinnedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDs
                 ),
                 layout: layout,
-                totalFrames: totalFrames
+                totalFrames: totalFrames,
+                renderFrameRange: retainedRenderWindow.frameRange
             )
             let frameGeometry = layout.frameGeometry(totalFrames: totalFrames)
             let visibleBlockLayouts = visibleBlocks.map { block in
@@ -893,7 +949,9 @@ struct SubtitleFrameTrackView: View {
             .onAppear {
                 recordStaticRenderSurfaceRebuildIfNeeded(
                     signature: staticRenderSignature,
-                    contentWidth: layout.contentWidth
+                    contentWidth: layout.contentWidth,
+                    isPlaying: context.isPlaying,
+                    retainedPlaybackWindow: retainedRenderWindow.isRetained
                 )
                 let callbacks = SubtitleFrameTrackGestureCallbacks(
                     onCancelSubtitleSelectionMove: callbacks.onCancelSubtitleSelectionMove,
@@ -922,7 +980,9 @@ struct SubtitleFrameTrackView: View {
             .onChange(of: staticRenderSignature) { _, newSignature in
                 recordStaticRenderSurfaceRebuildIfNeeded(
                     signature: newSignature,
-                    contentWidth: layout.contentWidth
+                    contentWidth: layout.contentWidth,
+                    isPlaying: context.isPlaying,
+                    retainedPlaybackWindow: retainedRenderWindow.isRetained
                 )
             }
             .onDisappear {
@@ -966,7 +1026,9 @@ struct SubtitleFrameTrackView: View {
 
     private func recordStaticRenderSurfaceRebuildIfNeeded(
         signature: SegmentTimelineStaticRenderSignature,
-        contentWidth: CGFloat
+        contentWidth: CGFloat,
+        isPlaying: Bool,
+        retainedPlaybackWindow: Bool
     ) {
         guard TimelineRenderPerformanceTuning.usesSubtitleStaticRenderDiagnosticsLogging,
               let reason = SegmentTimelineStaticRenderCachePolicy.rebuildReason(
@@ -983,7 +1045,9 @@ struct SubtitleFrameTrackView: View {
                 reason: reason,
                 rebuildCount: staticRenderSurfaceRebuildCount,
                 signature: signature,
-                contentWidth: contentWidth
+                contentWidth: contentWidth,
+                isPlaying: isPlaying,
+                retainedPlaybackWindow: retainedPlaybackWindow
             )
         )
     }

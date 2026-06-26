@@ -28,7 +28,27 @@ struct AutomationLoggerTests {
         #expect(records[0]["segment_count"] as? Int == 3)
         #expect(records[0]["first_start"] as? Double == 0.25)
         #expect(records[0]["status"] as? String == "ok")
+        #expect((records[0]["automation_session_id"] as? String)?.isEmpty == false)
         #expect((records[0]["timestamp"] as? String)?.isEmpty == false)
+    }
+
+    @Test func automationAndInteractionLogsShareSessionID() throws {
+        let automationURL = temporaryLogURL()
+        let interactionURL = temporaryLogURL(filename: "input.jsonl")
+        let automationLogger = AutomationLogger(outputURL: automationURL)
+        let interactionLogger = InteractionDiagnosticsLogger(outputURL: interactionURL)
+
+        try automationLogger.reset()
+        automationLogger.log("app_launched")
+        interactionLogger.log("input_touch_trackpad", flush: true)
+
+        let automationRecords = try readRecords(from: automationURL)
+        let interactionRecords = try readRecords(from: interactionURL)
+        let automationSessionID = automationRecords[0]["automation_session_id"] as? String
+        let interactionSessionID = interactionRecords[0]["automation_session_id"] as? String
+
+        #expect(automationSessionID?.isEmpty == false)
+        #expect(automationSessionID == interactionSessionID)
     }
 
     @Test func appendsOneEventPerLine() throws {
