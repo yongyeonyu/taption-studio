@@ -357,6 +357,9 @@ proved/partial/unproved status, and the next gate.
      passed on both 11-inch and 13-inch iPad simulator destinations plus a
      generic iOS build. This is simulator proof only; connected-iPad rebuild,
      CPU, 120Hz, and visual proof remain open.
+   - C23 checkpoint: earlier Poincare/Pasteur/Nash agent artifacts and current
+     Sentinel/Jammini direct-AV1 notes were classified by Dex. Fresh
+     Hubble/Halley explorer outputs remain pending until completion.
 
 ## Build 73 Evidence Status
 

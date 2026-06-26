@@ -59,6 +59,7 @@
     - C20에서 `timeline_frame_x_cache_rebuild` 로그와 `--max-playback-cache-rebuild-events` analyzer gate를 추가해 실기기에서 playback 중 frame-X map rebuild churn을 잡을 수 있게 했다.
     - C21에서 connected iPad/iPhone이 `unavailable`이고 최신 iCloud Taption log가 없어 real-device proof를 아직 완료할 수 없음을 기록했다.
     - C22에서 C19/C20 live hookup 이후 11-inch/13-inch simulator owner-suite와 generic iOS build를 통과시켰다. 이는 양쪽 iPad 크기에서 cache-fed layout 경로가 깨지지 않는다는 non-device proof이며, 실기기 120Hz/CPU/blur/jitter proof를 대체하지 않는다.
+    - C23에서 기존 Poincare/Pasteur/Nash subagent 산출물과 Sentinel/Jammini direct-AV1 notes를 Dex가 `수정채택`/`보류`로 분류했다. 새 Hubble/Halley explorer 결과는 완료 후 별도 checkpoint에서 분류한다.
     - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1 감지 후 HEVC compatibility output을 만들어 native AVPlayer editor path로 로드하는 방식이다.
   - 남은 일:
     1. connected iPad 로그와 스크린샷으로 source_fps/observer_fps 분리, CPU p95, 120Hz cadence, blur/jitter, keyboard churn, SwiftUI publish count, static cache rebuild count, owner-boundary trace, codec route trace를 검증
@@ -69,7 +70,8 @@
     6. C15-C22 frame-X cache seam/live-hookup simulator proof를 계속 유지하고, 이후 좌표/guide/UI 계약 변경이 생기면 01.00.15 playhead/segment/guide 동등성 테스트를 먼저 갱신하기
     7. C20 analyzer를 connected-iPad log에 적용해 playback tick마다 frame-X map이 rebuild되지 않는지 확인하기
     8. C19/C20 live hookup을 connected-iPad log로 검증하고, mismatch fallback 또는 playback rebuild churn이 실제 로그에서 발생하면 owner signature drift로 보고 조사하기
-    9. iPad가 available 상태가 되면 즉시 설치/실행 또는 사용자가 올린 iCloud log를 C10/C12/C14/C20 analyzer로 검증하기
+    9. Hubble/Halley explorer 결과를 회수해 채택/수정채택/보류/폐기로 분류하고 다음 checkpoint를 고르기
+    10. iPad가 available 상태가 되면 즉시 설치/실행 또는 사용자가 올린 iCloud log를 C10/C12/C14/C20 analyzer로 검증하기
   - owner focus:
     - `implementation_plan.md`
     - `optimize.md`

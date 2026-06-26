@@ -4348,6 +4348,28 @@
   decoupling, CPU p95/frame-drop improvement, blur/jitter, keyboard churn,
   SwiftUI publish/cache rebuild budgets, and representative AV1 route behavior.
 
+## 2026-06-26 NLE C23 Agent Artifact Classification
+
+- C23 records Dex classification of earlier completed Codex subagents and
+  current Sentinel/Jammini direct-AV1 notes.
+- Poincare: `수정채택`. The production direction toward preview transaction
+  state and finish-time commit is accepted; boundary transaction hardening still
+  needs a separate tested checkpoint.
+- Pasteur: `수정채택`. Source-FPS observer cadence, SwiftUI publish isolation,
+  static/dynamic proof gates, and focused owner-suite simulator proof were
+  accepted and applied across C12/C14/C15-C22. Real iPad CPU/visual proof is
+  still open.
+- Nash: `수정채택`. Active AV1 wording and current-path guard were accepted and
+  applied in C11/C13. Long-media and connected-iPad AV1 proof remain open.
+- Sentinel/Jammini direct-AV1 playback notes: `보류`. They may be useful for a
+  future direct original-AV1 playback lane, but the current product path remains
+  AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing.
+- New Hubble/Halley read-only explorers were spawned after C22 for next-gate
+  selection. Their outputs are pending and are not counted as classified by
+  this checkpoint.
+- Checkpoint doc:
+  `docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`

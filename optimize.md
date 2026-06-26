@@ -291,6 +291,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C22 applied rule: post-live-hookup simulator proof must cover both 11-inch
     and 13-inch iPad layout/clock/cache owner suites before claiming the cache
     path is safe enough to wait for real-device evidence.
+  - C23 applied rule: subagent/Jammini outputs do not become project truth until
+    Dex classifies them as adopted, modified-adopted, held, or rejected.
 
 ## Deferred Or Rejected
 

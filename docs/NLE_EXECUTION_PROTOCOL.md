@@ -293,6 +293,8 @@ If owner instructions change, the latest owner instruction wins.
 - C22 checkpoint: after the C19/C20 live hookup, the focused owner-suite passed
   on both 11-inch and 13-inch iPad simulators and generic iOS build passed.
   This is non-device proof only.
+- C23 checkpoint: Dex classified earlier Poincare/Pasteur/Nash subagent outputs
+  and current Sentinel/Jammini direct-AV1 notes as `수정채택` or `보류`.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -607,6 +609,8 @@ Add future codecs in this order:
   it prevents false completion while devices/logs are unavailable.
 - C22 records post-live-hookup simulator proof across 11-inch and 13-inch iPad
   destinations. It does not close the required connected-iPad proof.
+- C23 records agent-artifact classification for completed earlier agents. Fresh
+  Hubble/Halley explorer outputs remain pending classification until completion.
 
 ## Simulation Protocol
 
