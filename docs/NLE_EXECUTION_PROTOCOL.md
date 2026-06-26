@@ -270,6 +270,10 @@ If owner instructions change, the latest owner instruction wins.
   `TAPTION_AV1_REHEARSAL_STRICT=1`, and the focused AV1 artifact test fails if
   strict fixture/output environment values are missing. This prevents
   repo-local fallback from masking stale simulator proof.
+- C32 checkpoint: `ios/Scripts/run_nle_timeline_playback_rehearsal.sh` is the
+  repeatable non-device timeline/playback rehearsal gate. It runs the C22 owner
+  suite on 11-inch and 13-inch iPad simulators, analyzer fixture tests, and
+  generic iOS build. C25 UI drift can be added with `RUN_UI_DRIFT=1`.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -331,6 +335,8 @@ If owner instructions change, the latest owner instruction wins.
   command chains.
 - C31 checkpoint: strict AV1 rehearsal proof rejects missing simulator
   fixture/output env instead of silently falling back.
+- C32 checkpoint: timeline/playback rehearsal proof is now scriptable and
+  repeatable without connected-device access.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -666,6 +672,8 @@ Add future codecs in this order:
   acceptance criteria.
 - C31 makes that scriptable gate strict. It is still simulator-only proof, but
   stale or missing rehearsal environment can no longer pass as proof.
+- C32 provides a fast no-iPad proof gate for timeline/playback owner health. It
+  does not prove hardware 120Hz, CPU, blur/jitter, or keyboard/focus behavior.
 
 ## Simulation Protocol
 

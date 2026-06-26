@@ -355,6 +355,34 @@
   - connected-iPad route logs, thermal/performance, frame-drop,
     cancellation/retry, and software-codec release gates remain open.
 
+## 2026-06-26 NLE C32 Timeline Playback Rehearsal Runner
+
+- Source of truth:
+  - `docs/NLE_C32_TIMELINE_PLAYBACK_REHEARSAL_RUNNER_CHECKPOINT_20260626.md`
+- Change:
+  - added `ios/Scripts/run_nle_timeline_playback_rehearsal.sh`.
+  - the runner executes the C22 timeline/playback owner suite on both 11-inch
+    and 13-inch iPad simulator destinations, analyzer fixture tests, and generic
+    iOS build.
+  - `RUN_UI_DRIFT=1` can opt into the heavier C25-style UI/UX drift guard.
+- Validation:
+  - script syntax passed:
+    `bash -n ios/Scripts/run_nle_timeline_playback_rehearsal.sh`.
+  - runner passed:
+    `ios/Reports/Logs/nle-c32-timeline-playback-rehearsal-runner.log`.
+  - 11-inch owner suite:
+    `ios/Reports/Logs/nle-c32-timeline-playback-rehearsal-11inch-owner-suite.log`.
+  - 13-inch owner suite:
+    `ios/Reports/Logs/nle-c32-timeline-playback-rehearsal-13inch-owner-suite.log`.
+  - analyzer fixture:
+    `ios/Reports/Logs/nle-c32-timeline-playback-rehearsal-device-analyzer-fixture.log`.
+  - generic iOS build:
+    `ios/Reports/Logs/nle-c32-timeline-playback-rehearsal-generic-ios-build.log`.
+- Proof boundary:
+  - simulator non-device proof only.
+  - real iPad 120Hz, CPU p95, blur/jitter, and keyboard/focus behavior remain
+    open.
+
 ## 2026-06-26 NLE C9 Completion Audit Checkpoint
 
 - Source of truth:

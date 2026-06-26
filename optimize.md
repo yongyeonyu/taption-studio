@@ -314,6 +314,10 @@ Taption's 01.00.15 UI/UX scenario unchanged.
   - C31 applied rule: codec rehearsal commands must be strict. Missing
     fixture/output environment is a failing proof, not an invitation to fall
     back to repo-local fixtures.
+  - C32 applied rule: timeline/playback proof should also be command-shaped.
+    Use `ios/Scripts/run_nle_timeline_playback_rehearsal.sh` for repeatable
+    owner-suite, analyzer, and generic-build rehearsal while keeping hardware
+    behavior claims gated on connected-iPad logs.
 
 ## Deferred Or Rejected
 
