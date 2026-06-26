@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C57 real-device proof refresh checkpoint on the
+- scope: NLE C58 non-device proof scope freshness checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,34 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C58 Non-Device Proof Scope Freshness Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C58_NON_DEVICE_PROOF_SCOPE_FRESHNESS_CHECKPOINT_20260626.md`
+- Change:
+  - updated completion audit so full non-device proof can remain scope-compatible
+    after docs/checkpoint-only commits.
+  - app runtime, tests, project files, and proof-runner script changes still
+    make non-device proof stale.
+  - dirty/untracked app, test, fixture, or proof-runner changes also make
+    non-device proof stale.
+  - classified Peirce's C58 review as `수정채택`.
+- Validation:
+  - completion audit tests passed:
+    `ios/Reports/Logs/nle-c58-goal-completion-audit-tests.log`
+  - completion audit remains `partial`:
+    `ios/Reports/Logs/nle-c58-goal-audit.json`
+  - selected full non-device manifest now has:
+    - `git_sha_matches_head == false`
+    - `proof_scope_matches_head == true`
+    - `proof_scope_status == compatible_non_runtime_changes`
+    - `proof_relevant_changes_since_manifest == []`
+    - `dirty_proof_relevant_changes == []`
+- Proof boundary:
+  - this removes false stale warnings from docs-only checkpoints.
+  - it is not connected-iPad 120Hz, CPU, blur/jitter, keyboard/focus, AV1
+    thermal/performance, or software-codec release proof.
 
 ## 2026-06-26 NLE C57 Real-Device Proof Refresh Checkpoint
 

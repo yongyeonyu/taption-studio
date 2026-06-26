@@ -400,6 +400,11 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     each checkpoint that changes `HEAD`. A current `status=unavailable` manifest
     is absence proof only; it cannot close any performance, visual,
     keyboard/focus, AV1 device, or release-readiness gate.
+  - C58 applied rule: non-device proof freshness must be scope-aware. Do not
+    rerun the full non-device rehearsal just because checkpoint docs changed,
+    but require a rerun when app runtime, tests, project files, or proof-runner
+    scripts changed since the manifest, or when dirty/untracked relevant files
+    are present.
 
 ## Deferred Or Rejected
 

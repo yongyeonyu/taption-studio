@@ -499,6 +499,11 @@ proved/partial/unproved status, and the next gate.
      == true`, expected version/build `01.00.15 (50)`, and `status ==
      unavailable`. `Sartre` was classified as `수정채택`; the overall NLE goal
      remains `partial` because no current iPad/iCloud playback log exists.
+   - C58 checkpoint: completion audit now distinguishes raw SHA freshness from
+     non-device proof-scope freshness. Docs/checkpoint-only commits can remain
+     `compatible_non_runtime_changes`, while runtime/test/project/proof-runner
+     changes and dirty/untracked relevant files still mark the proof stale.
+     `Peirce` was classified as `수정채택`.
 
 ## Build 73 Evidence Status
 

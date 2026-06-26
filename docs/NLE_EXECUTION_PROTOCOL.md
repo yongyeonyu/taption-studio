@@ -361,6 +361,10 @@ If owner instructions change, the latest owner instruction wins.
   and the new `Sartre` subagent output is classified as `수정채택`. The selected
   manifest is current but `status=unavailable`, so this is absence/currentness
   proof only.
+- C58 checkpoint: full non-device proof freshness is now scope-aware. A
+  manifest can remain compatible after docs/checkpoint-only commits, but runtime,
+  test, project, fixture, proof-runner, or dirty/untracked relevant changes
+  still make it stale. Peirce's C58 review is classified as `수정채택`.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -500,6 +504,11 @@ If owner instructions change, the latest owner instruction wins.
   `nle-c57-real-device-proof-refresh-manifest.json`, the device-list log, and
   Sartre's structured classification. `status=unavailable` is proof that this
   run found no current analyzable iPad/iCloud log, not proof of device behavior.
+- C58 checkpoint: non-device proof freshness claims must cite both
+  `git_sha_matches_head` and `proof_scope_matches_head`. A false
+  `git_sha_matches_head` is acceptable only when
+  `proof_relevant_changes_since_manifest == []` and
+  `dirty_proof_relevant_changes == []`.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -863,6 +872,9 @@ Add future codecs in this order:
 - C57 refreshes current-head real-device proof gate selection after C56. It
   deliberately keeps real-device cadence/performance, visual, keyboard/focus,
   and software-codec release gates open while `status=unavailable`.
+- C58 prevents docs-only checkpoint commits from forcing unnecessary full
+  non-device reruns, while still requiring a rerun when proof-relevant files
+  change or are dirty/untracked.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

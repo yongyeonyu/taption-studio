@@ -21,6 +21,26 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
             capture_output=True,
         )
 
+    def git(self, repo_root: Path, *args: str) -> str:
+        completed = subprocess.run(
+            ["git", "-C", str(repo_root), *args],
+            check=True,
+            text=True,
+            capture_output=True,
+        )
+        return completed.stdout.strip()
+
+    def commit_all(self, repo_root: Path, message: str) -> str:
+        self.git(repo_root, "add", ".")
+        self.git(repo_root, "commit", "-m", message)
+        return self.git(repo_root, "rev-parse", "HEAD")
+
+    def initialize_fixture_git_repo(self, repo_root: Path) -> str:
+        self.git(repo_root, "init")
+        self.git(repo_root, "config", "user.email", "taption-tests@example.com")
+        self.git(repo_root, "config", "user.name", "Taption Tests")
+        return self.commit_all(repo_root, "base")
+
     def write_fixture_repo(self, root: Path) -> None:
         docs = root / "docs"
         scripts = root / "ios/Scripts"
@@ -173,6 +193,7 @@ struct PlaybackSubtitleSyncTests {
             "Popper",
             "Jason",
             "Sartre",
+            "Peirce",
         ]
         (evidence_dir / "nle_agent_output_classification.json").write_text(
             json.dumps(
@@ -331,6 +352,185 @@ struct PlaybackSubtitleSyncTests {
         payload = json.loads(result.stdout)
         self.assertTrue(payload["non_device_manifest"]["path"].endswith("nle-goal-full-non-device-manifest.json"))
         self.assertEqual(payload["non_device_manifest"]["git_sha"], "fresh-sha")
+
+    def test_non_device_manifest_can_remain_scope_compatible_after_docs_only_commits(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            base_sha = self.initialize_fixture_git_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["git_sha"] = base_sha
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.commit_all(root, "record manifest sha")
+            (root / "docs/test_result.md").write_text("docs only change\n", encoding="utf-8")
+            self.commit_all(root, "docs only")
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        manifest = payload["non_device_manifest"]
+        self.assertFalse(manifest["git_sha_matches_head"])
+        self.assertTrue(manifest["proof_scope_matches_head"])
+        self.assertEqual(manifest["proof_scope_status"], "compatible_non_runtime_changes")
+        self.assertEqual(manifest["proof_relevant_changes_since_manifest"], [])
+        static_layer = next(item for item in payload["criteria"] if item["id"] == "static-dynamic-layer-split")
+        self.assertNotIn(
+            "Selected full non-device manifest proof scope does not match current HEAD",
+            "\n".join(static_layer["missing"]),
+        )
+
+    def test_non_device_manifest_is_stale_after_runtime_or_proof_relevant_commits(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            base_sha = self.initialize_fixture_git_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["git_sha"] = base_sha
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.commit_all(root, "record manifest sha")
+            runtime_file = root / "ios/Taption/UI/Release/TimelineViewportCanvas.swift"
+            runtime_file.write_text("struct TimelineFrameXCoordinateCache { let changed = true }\n", encoding="utf-8")
+            self.commit_all(root, "runtime change")
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        manifest = payload["non_device_manifest"]
+        self.assertFalse(manifest["proof_scope_matches_head"])
+        self.assertIn(
+            "ios/Taption/UI/Release/TimelineViewportCanvas.swift",
+            manifest["proof_relevant_changes_since_manifest"],
+        )
+        static_layer = next(item for item in payload["criteria"] if item["id"] == "static-dynamic-layer-split")
+        self.assertIn(
+            "Selected full non-device manifest proof scope does not match current HEAD",
+            "\n".join(static_layer["missing"]),
+        )
+
+    def test_non_device_manifest_remains_scope_compatible_with_dirty_docs_only_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            base_sha = self.initialize_fixture_git_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["git_sha"] = base_sha
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.commit_all(root, "record manifest sha")
+            (root / "docs/test_result.md").write_text("dirty docs only\n", encoding="utf-8")
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        manifest = payload["non_device_manifest"]
+        self.assertTrue(manifest["proof_scope_matches_head"])
+        self.assertEqual(manifest["dirty_proof_relevant_changes"], [])
+
+    def test_non_device_manifest_is_stale_with_dirty_runtime_change(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            base_sha = self.initialize_fixture_git_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["git_sha"] = base_sha
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.commit_all(root, "record manifest sha")
+            runtime_file = root / "ios/Taption/UI/Release/TimelineViewportCanvas.swift"
+            runtime_file.write_text("struct TimelineFrameXCoordinateCache { let dirty = true }\n", encoding="utf-8")
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        manifest = payload["non_device_manifest"]
+        self.assertFalse(manifest["proof_scope_matches_head"])
+        self.assertEqual(manifest["proof_scope_status"], "dirty_relevant_changes")
+        self.assertIn(
+            "ios/Taption/UI/Release/TimelineViewportCanvas.swift",
+            manifest["dirty_proof_relevant_changes"],
+        )
+
+    def test_non_device_manifest_is_stale_with_untracked_relevant_test_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            base_sha = self.initialize_fixture_git_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["git_sha"] = base_sha
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.commit_all(root, "record manifest sha")
+            (root / "ios/TaptionTests/UX/NewUntrackedProofTest.swift").write_text(
+                "struct NewUntrackedProofTest {}\n",
+                encoding="utf-8",
+            )
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        manifest = payload["non_device_manifest"]
+        self.assertFalse(manifest["proof_scope_matches_head"])
+        self.assertIn(
+            "ios/TaptionTests/UX/NewUntrackedProofTest.swift",
+            manifest["dirty_proof_relevant_changes"],
+        )
+
+    def test_non_device_manifest_is_stale_after_runner_dependency_or_fixture_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            scripts = root / "ios/Scripts"
+            (scripts / "lib").mkdir(parents=True, exist_ok=True)
+            (scripts / "lib/xcode_logging.sh").write_text("echo base\n", encoding="utf-8")
+            (scripts / "validate_version.sh").write_text("echo base\n", encoding="utf-8")
+            fixture = root / "ios/Reports/Fixtures/sample.json"
+            fixture.parent.mkdir(parents=True, exist_ok=True)
+            fixture.write_text("base\n", encoding="utf-8")
+            base_sha = self.initialize_fixture_git_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["git_sha"] = base_sha
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.commit_all(root, "record manifest sha")
+            (scripts / "lib/xcode_logging.sh").write_text("echo changed\n", encoding="utf-8")
+            (scripts / "validate_version.sh").write_text("echo changed\n", encoding="utf-8")
+            fixture.write_text("changed\n", encoding="utf-8")
+            self.commit_all(root, "runner dependency and fixture change")
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        manifest = payload["non_device_manifest"]
+        self.assertFalse(manifest["proof_scope_matches_head"])
+        self.assertIn("ios/Scripts/lib/xcode_logging.sh", manifest["proof_relevant_changes_since_manifest"])
+        self.assertIn("ios/Scripts/validate_version.sh", manifest["proof_relevant_changes_since_manifest"])
+        self.assertIn("ios/Reports/Fixtures/sample.json", manifest["proof_relevant_changes_since_manifest"])
+
+    def test_non_device_manifest_with_unknown_sha_is_not_scope_compatible(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            self.initialize_fixture_git_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["git_sha"] = "missing-sha"
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        manifest = payload["non_device_manifest"]
+        self.assertFalse(manifest["proof_scope_matches_head"])
+        self.assertEqual(manifest["proof_scope_status"], "unknown")
 
     def test_latest_real_device_manifest_is_selected_over_stale_c45_manifest(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

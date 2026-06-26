@@ -13,6 +13,27 @@ from typing import Any
 
 
 CHECKPOINT_RE = re.compile(r"NLE_C(?P<number>\d+)")
+NON_DEVICE_PROOF_RELEVANT_PREFIXES = (
+    "ios/Taption/",
+    "ios/TaptionTests/",
+    "ios/TaptionUITests/",
+    "ios/Reports/Fixtures/",
+    "ios/taption.xcodeproj/",
+    "ios/Scripts/analyze_device_timeline_log.py",
+    "ios/Scripts/audit_av1_current_path.py",
+    "ios/Scripts/audit_nle_current_snapshot.py",
+    "ios/Scripts/audit_software_codec_release_gate.py",
+    "ios/Scripts/lib/xcode_logging.sh",
+    "ios/Scripts/run_av1_hevc_rehearsal.sh",
+    "ios/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh",
+    "ios/Scripts/run_nle_goal_protocol_preflight.sh",
+    "ios/Scripts/run_nle_timeline_playback_rehearsal.sh",
+    "ios/Scripts/test_audit_nle_current_snapshot.py",
+    "ios/Scripts/test_analyze_device_timeline_log.py",
+    "ios/Scripts/test_audit_av1_current_path.py",
+    "ios/Scripts/test_audit_software_codec_release_gate.py",
+    "ios/Scripts/validate_version.sh",
+)
 
 
 def read_text(path: Path) -> str:
@@ -42,6 +63,52 @@ def current_git_sha(repo_root: Path) -> str | None:
     if completed.returncode != 0:
         return None
     return completed.stdout.strip()
+
+
+def changed_files_since(repo_root: Path, base_sha: str | None) -> list[str] | None:
+    if not base_sha:
+        return None
+    completed = subprocess.run(
+        ["git", "-C", str(repo_root), "diff", "--name-only", f"{base_sha}..HEAD"],
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    if completed.returncode != 0:
+        return None
+    return [line.strip() for line in completed.stdout.splitlines() if line.strip()]
+
+
+def working_tree_changed_files(repo_root: Path) -> list[str] | None:
+    completed = subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo_root),
+            "status",
+            "--porcelain=v1",
+            "--untracked-files=all",
+        ],
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    if completed.returncode != 0:
+        return None
+    paths: list[str] = []
+    for line in completed.stdout.splitlines():
+        if len(line) < 4:
+            continue
+        payload = line[3:].strip()
+        if " -> " in payload:
+            paths.extend(part.strip() for part in payload.split(" -> ") if part.strip())
+        elif payload:
+            paths.append(payload)
+    return list(dict.fromkeys(paths))
+
+
+def is_non_device_proof_relevant_path(path: str) -> bool:
+    return path.startswith(NON_DEVICE_PROOF_RELEVANT_PREFIXES)
 
 
 def latest_checkpoint_number(repo_root: Path) -> int | None:
@@ -158,6 +225,42 @@ def latest_manifest(repo_root: Path) -> dict[str, Any]:
         and manifest.get("current_git_sha")
         and manifest.get("git_sha") == manifest.get("current_git_sha")
     )
+    changed_files = changed_files_since(repo_root, manifest.get("git_sha"))
+    dirty_files = working_tree_changed_files(repo_root)
+    proof_relevant_changes = (
+        [path for path in changed_files if is_non_device_proof_relevant_path(path)]
+        if changed_files is not None
+        else None
+    )
+    dirty_proof_relevant_changes = (
+        [path for path in dirty_files if is_non_device_proof_relevant_path(path)]
+        if dirty_files is not None
+        else None
+    )
+    manifest["changes_since_manifest"] = changed_files
+    manifest["dirty_changes"] = dirty_files
+    manifest["proof_relevant_changes_since_manifest"] = proof_relevant_changes
+    manifest["dirty_proof_relevant_changes"] = dirty_proof_relevant_changes
+    manifest["proof_scope_matches_head"] = bool(
+        (
+            manifest["git_sha_matches_head"]
+            or (changed_files is not None and proof_relevant_changes == [])
+        )
+        and dirty_files is not None
+        and dirty_proof_relevant_changes == []
+    )
+    if dirty_files is None:
+        manifest["proof_scope_status"] = "unknown"
+    elif dirty_proof_relevant_changes:
+        manifest["proof_scope_status"] = "dirty_relevant_changes"
+    elif manifest["git_sha_matches_head"]:
+        manifest["proof_scope_status"] = "current_sha"
+    elif changed_files is None:
+        manifest["proof_scope_status"] = "unknown"
+    elif proof_relevant_changes:
+        manifest["proof_scope_status"] = "stale_relevant_changes"
+    else:
+        manifest["proof_scope_status"] = "compatible_non_runtime_changes"
 
     proof_file_keys = [
         "preflight_log",
@@ -340,6 +443,7 @@ def agent_output_classification_status(repo_root: Path) -> dict[str, Any]:
         "Popper",
         "Jason",
         "Sartre",
+        "Peirce",
     ]
     allowed_classifications = {"채택", "수정채택", "보류", "폐기"}
     classified_outputs = evidence.get("classified_outputs")
@@ -525,9 +629,22 @@ def audit(repo_root: Path) -> dict[str, Any]:
         manifest_missing.append(
             f"C43 manifest references missing proof files: {manifest.get('missing_proof_files')}"
         )
-    if manifest.get("exists") and not manifest.get("git_sha_matches_head"):
+    if manifest.get("exists") and not manifest.get("proof_scope_matches_head"):
+        relevant_changes = manifest.get("proof_relevant_changes_since_manifest")
+        dirty_relevant_changes = manifest.get("dirty_proof_relevant_changes")
+        detail = (
+            f" proof-relevant changes: {relevant_changes}"
+            if relevant_changes
+            else ""
+        )
+        dirty_detail = (
+            f" dirty proof-relevant changes: {dirty_relevant_changes}"
+            if dirty_relevant_changes
+            else ""
+        )
         manifest_missing.append(
-            "C43 manifest git_sha does not match current HEAD; treat it as pre-commit or stale proof."
+            "Selected full non-device manifest proof scope does not match current HEAD;"
+            f" treat it as pre-commit or stale proof.{detail}{dirty_detail}"
         )
     real_device_missing = []
     if real_device_manifest.get("exists"):
