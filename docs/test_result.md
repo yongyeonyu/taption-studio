@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C43 full non-device goal rehearsal runner checkpoint on the
+- scope: NLE C44 goal completion audit checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -559,6 +559,40 @@
 - Proof boundary:
   - selected non-device owner-suite scope proof only.
   - not a full app regression pass.
+
+## 2026-06-26 NLE C44 Goal Completion Audit
+
+- Source of truth:
+  - `docs/NLE_C44_GOAL_COMPLETION_AUDIT_CHECKPOINT_20260626.md`
+- Change:
+  - Added `ios/Scripts/audit_nle_goal_completion.py`.
+  - Added `ios/Scripts/test_audit_nle_goal_completion.py`.
+  - Added completion-audit tests and live audit to
+    `ios/Scripts/run_nle_goal_protocol_preflight.sh`.
+  - The audit consumes the C43 full non-device manifest, verifies referenced
+    proof files exist, records whether manifest `git_sha` matches current
+    `HEAD`, and checks named software-codec release gates.
+- Current result:
+  - status: `partial`
+  - counts: `proved=1`, `partial=9`, `unproved=4`
+  - `--require-complete` exits `5`, expected.
+- Validation:
+  - Python compile:
+    `ios/Reports/Logs/nle-c44-goal-completion-audit-pycompile.log`
+  - completion-audit tests:
+    `ios/Reports/Logs/nle-c44-goal-completion-audit-tests.log`
+  - live completion audit:
+    `ios/Reports/Logs/nle-c44-goal-completion-audit.json`
+  - negative completion audit:
+    `ios/Reports/Logs/nle-c44-goal-completion-audit-require-complete.json`
+  - current snapshot audit:
+    `ios/Reports/Logs/nle-c44-current-snapshot-audit.json`
+  - goal preflight:
+    `ios/Reports/Logs/nle-c44-goal-completion-audit-preflight-generic-ios-build.log`
+- Proof boundary:
+  - completion guard only.
+  - active NLE goal remains open until real-device, release, and remaining
+    owner-seam gates are proved.
 
 ## 2026-06-26 NLE C43 Full Non-Device Goal Rehearsal Runner
 

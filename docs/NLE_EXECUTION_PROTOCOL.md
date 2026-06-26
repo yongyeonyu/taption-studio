@@ -312,6 +312,9 @@ If owner instructions change, the latest owner instruction wins.
 - C43 checkpoint: `ios/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh`
   runs the full non-device protocol path and writes a top-level manifest that
   links preflight, timeline rehearsal, and AV1 rehearsal proof.
+- C44 checkpoint: `ios/Scripts/audit_nle_goal_completion.py` classifies goal
+  completion criteria as `proved`, `partial`, or `unproved`; current expected
+  status is `partial`.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -401,6 +404,8 @@ If owner instructions change, the latest owner instruction wins.
   evidence refs. Mentioning approval-like marker strings in prose is not proof.
 - C43 checkpoint: when claiming broad non-device NLE rehearsal, cite the
   top-level runner manifest rather than separate log names alone.
+- C44 checkpoint: future completion claims must run the completion audit with
+  `--require-complete`; failure means the active goal remains open.
 
 ### C8. Integrated Simulation And Device Proof
 

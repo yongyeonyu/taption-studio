@@ -440,6 +440,10 @@ proved/partial/unproved status, and the next gate.
    - C43 checkpoint: `ios/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh`
      is the one-shot non-device runner for preflight, timeline/playback
      rehearsal, AV1 rehearsal, and top-level manifest proof.
+   - C44 checkpoint: `ios/Scripts/audit_nle_goal_completion.py` classifies the
+     full NLE target as `proved / partial / unproved`; current status is
+     intentionally `partial`, and `--require-complete` fails until all gates are
+     proved.
 
 ## Build 73 Evidence Status
 

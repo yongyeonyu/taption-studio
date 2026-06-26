@@ -348,6 +348,9 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     docs.
   - C43 applied rule: broad non-device NLE rehearsal claims must cite the
     top-level runner manifest, not scattered logs alone.
+  - C44 applied rule: final NLE completion claims must pass
+    `audit_nle_goal_completion.py --require-complete`; current `partial` status
+    is the expected truthful result.
 
 ## Deferred Or Rejected
 

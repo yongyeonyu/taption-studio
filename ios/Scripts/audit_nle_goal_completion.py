@@ -1,0 +1,424 @@
+#!/usr/bin/env python3
+"""Audit Complete NLE Transition completion criteria against current evidence."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+from typing import Any
+
+
+CHECKPOINT_RE = re.compile(r"NLE_C(?P<number>\d+)")
+
+
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    except UnicodeDecodeError:
+        return path.read_text(encoding="utf-8", errors="ignore")
+
+
+def load_json(path: Path) -> dict[str, Any]:
+    try:
+        payload = json.loads(read_text(path))
+    except json.JSONDecodeError:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def current_git_sha(repo_root: Path) -> str | None:
+    completed = subprocess.run(
+        ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    if completed.returncode != 0:
+        return None
+    return completed.stdout.strip()
+
+
+def latest_checkpoint_number(repo_root: Path) -> int | None:
+    numbers: list[int] = []
+    for path in (repo_root / "docs").glob("NLE_C*.md"):
+        match = CHECKPOINT_RE.search(path.name)
+        if match:
+            numbers.append(int(match.group("number")))
+    return max(numbers) if numbers else None
+
+
+def file_exists(repo_root: Path, relative_path: str) -> bool:
+    return (repo_root / relative_path).exists()
+
+
+def docs_contain(repo_root: Path, needle: str) -> bool:
+    for path in [
+        repo_root / "docs/NLE_GOAL_PROTOCOL.md",
+        repo_root / "docs/NLE_EXECUTION_PROTOCOL.md",
+        repo_root / "implementation_plan.md",
+        repo_root / "optimize.md",
+        repo_root / "docs/ACTION_ITEMS.md",
+        repo_root / "docs/test_result.md",
+    ]:
+        if needle in read_text(path):
+            return True
+    return False
+
+
+def latest_manifest(repo_root: Path) -> dict[str, Any]:
+    manifest_path = (
+        repo_root
+        / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+    )
+    manifest = load_json(manifest_path)
+    manifest["path"] = str(manifest_path)
+    manifest["exists"] = manifest_path.exists()
+    manifest["current_git_sha"] = current_git_sha(repo_root)
+    manifest["git_sha_matches_head"] = bool(
+        manifest.get("git_sha")
+        and manifest.get("current_git_sha")
+        and manifest.get("git_sha") == manifest.get("current_git_sha")
+    )
+
+    proof_file_keys = [
+        "preflight_log",
+        "generic_build_log",
+        "timeline_suite_manifest",
+        "av1_rehearsal_manifest",
+    ]
+    proof_files: list[dict[str, Any]] = []
+    missing_proof_files: list[str] = []
+    for key in proof_file_keys:
+        raw_path = manifest.get(key)
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            missing_proof_files.append(key)
+            proof_files.append({"key": key, "path": raw_path, "exists": False})
+            continue
+        path = Path(raw_path)
+        if not path.is_absolute():
+            path = repo_root / path
+        exists = path.exists()
+        if not exists:
+            missing_proof_files.append(str(path))
+        proof_files.append({"key": key, "path": str(path), "exists": exists})
+    manifest["proof_files"] = proof_files
+    manifest["missing_proof_files"] = missing_proof_files
+    manifest["proof_files_exist"] = not missing_proof_files
+    return manifest
+
+
+def evidence_ref_exists(repo_root: Path, ref: str) -> bool:
+    if ref.startswith(("http://", "https://")):
+        return True
+    path = Path(ref)
+    if path.is_absolute():
+        return path.exists()
+    return (repo_root / path).exists()
+
+
+def software_codec_release_status(repo_root: Path) -> dict[str, Any]:
+    evidence_path = repo_root / "docs/evidence/software_codec_release_gate.json"
+    evidence = load_json(evidence_path)
+    release_ready_intent = evidence.get("release_ready_intent") is True
+    required_gates = {
+        "license_notice": "approved",
+        "binary_size_review": "approved",
+        "app_store_review": "approved",
+        "real_device_proof": "pass",
+    }
+    gate_statuses: dict[str, Any] = {}
+    gate_details: dict[str, Any] = {}
+    missing_named_gates: list[str] = []
+    incomplete_gates: list[str] = []
+    for gate_name, required_status in required_gates.items():
+        entry = evidence.get(gate_name)
+        if not isinstance(entry, dict):
+            missing_named_gates.append(gate_name)
+            gate_statuses[gate_name] = None
+            gate_details[gate_name] = {"missing": True}
+            continue
+        status = str(entry.get("status", "")).strip().lower()
+        refs = entry.get("evidence_refs")
+        valid_refs = (
+            isinstance(refs, list)
+            and bool(refs)
+            and all(isinstance(ref, str) and ref.strip() and evidence_ref_exists(repo_root, ref.strip()) for ref in refs)
+        )
+        closed = status == required_status and valid_refs
+        if not closed:
+            incomplete_gates.append(gate_name)
+        gate_statuses[gate_name] = status
+        gate_details[gate_name] = {
+            "required_status": required_status,
+            "status": status,
+            "has_valid_refs": valid_refs,
+            "closed": closed,
+        }
+    all_closed = (
+        release_ready_intent
+        and not missing_named_gates
+        and not incomplete_gates
+    )
+    return {
+        "path": str(evidence_path),
+        "exists": evidence_path.exists(),
+        "release_ready_intent": release_ready_intent,
+        "gate_statuses": gate_statuses,
+        "gate_details": gate_details,
+        "missing_named_gates": missing_named_gates,
+        "incomplete_gates": incomplete_gates,
+        "all_closed": all_closed,
+    }
+
+
+def criterion(
+    criterion_id: str,
+    description: str,
+    status: str,
+    evidence: list[str],
+    missing: list[str] | None = None,
+) -> dict[str, Any]:
+    return {
+        "id": criterion_id,
+        "description": description,
+        "status": status,
+        "evidence": evidence,
+        "missing": missing or [],
+    }
+
+
+def audit(repo_root: Path) -> dict[str, Any]:
+    repo_root = repo_root.resolve()
+    checkpoint = latest_checkpoint_number(repo_root)
+    manifest = latest_manifest(repo_root)
+    software_codec = software_codec_release_status(repo_root)
+
+    has_media_codec_owner = file_exists(
+        repo_root,
+        "ios/Taption/Core/Codecs/MediaCodecRouteOwner.swift",
+    )
+    has_frame_x_cache = "TimelineFrameXCoordinateCache" in read_text(
+        repo_root / "ios/Taption/UI/Release/TimelineViewportCanvas.swift"
+    )
+    has_non_device_manifest = bool(
+        manifest.get("exists")
+        and manifest.get("proof_files_exist")
+        and manifest.get("scope_kind") == "full_non_device_goal_rehearsal"
+        and manifest.get("is_real_device_proof") is False
+    )
+    has_timeline_ui_drift = bool(manifest.get("includes_timeline_ui_drift") is True)
+    has_av1_manifest = bool(manifest.get("includes_av1_rehearsal") is True)
+    has_device_unavailable_checkpoint = file_exists(
+        repo_root,
+        "docs/NLE_C21_DEVICE_PROOF_UNAVAILABLE_CHECKPOINT_20260626.md",
+    )
+    manifest_missing = []
+    if not manifest.get("exists"):
+        manifest_missing.append("C43 top-level non-device manifest is missing.")
+    if manifest.get("missing_proof_files"):
+        manifest_missing.append(
+            f"C43 manifest references missing proof files: {manifest.get('missing_proof_files')}"
+        )
+    if manifest.get("exists") and not manifest.get("git_sha_matches_head"):
+        manifest_missing.append(
+            "C43 manifest git_sha does not match current HEAD; treat it as pre-commit or stale proof."
+        )
+
+    criteria = [
+        criterion(
+            "owners-explicit-seams",
+            "All core NLE owners exist as explicit seams or modules.",
+            "partial" if has_media_codec_owner and has_frame_x_cache else "unproved",
+            [
+                "ios/Taption/Core/Codecs/MediaCodecRouteOwner.swift",
+                "ios/Taption/UI/Release/TimelineViewportCanvas.swift:TimelineFrameXCoordinateCache",
+            ],
+            [
+                "Not all GOAL_PACKET owners are represented as explicit owner modules.",
+            ],
+        ),
+        criterion(
+            "swiftui-hot-path-isolation",
+            "High-frequency playback does not invalidate the full SwiftUI editor tree.",
+            "partial" if docs_contain(repo_root, "C14") and docs_contain(repo_root, "C20") else "unproved",
+            [
+                "docs/NLE_C14_PUBLISH_REBUILD_BUDGET_GUARD_CHECKPOINT_20260626.md",
+                "docs/NLE_C20_FRAME_X_CACHE_REBUILD_DIAGNOSTICS_CHECKPOINT_20260626.md",
+            ],
+            [
+                "Needs current real-device playback log proving publish/cache rebuild budgets.",
+            ],
+        ),
+        criterion(
+            "static-dynamic-layer-split",
+            "Timeline static and dynamic layers are separated.",
+            "partial" if has_non_device_manifest else "unproved",
+            [str(manifest.get("path"))],
+            manifest_missing + [
+                "Needs real-device visual/runtime proof for blur, jitter, and dynamic overlay behavior.",
+            ],
+        ),
+        criterion(
+            "active-subtitle-indexed-lookup",
+            "Active subtitle lookup is indexed or binary-search based.",
+            "partial" if docs_contain(repo_root, "active subtitle lookup") else "unproved",
+            [
+                "docs/NLE_GOAL_PROTOCOL.md",
+                "docs/NLE_EXECUTION_PROTOCOL.md",
+            ],
+            [
+                "Needs current owner-path proof or focused test tied to active lookup implementation.",
+            ],
+        ),
+        criterion(
+            "frame-to-x-hot-path",
+            "Frame-to-X or equivalent O(1) coordinate lookup is in the playback hot path.",
+            "partial" if has_frame_x_cache else "unproved",
+            ["TimelineFrameXCoordinateCache in TimelineViewportCanvas.swift"],
+            [
+                "Needs current real-device log proving no per-tick frame-X rebuild churn.",
+            ],
+        ),
+        criterion(
+            "text-focus-stability",
+            "Text focus owner is stable through playback boundary crossings.",
+            "partial" if has_timeline_ui_drift else "unproved",
+            [str(manifest.get("timeline_suite_manifest"))],
+            manifest_missing + [
+                "Needs connected-iPad keyboard/focus proof.",
+            ],
+        ),
+        criterion(
+            "media-codec-route-owner-av1-hevc",
+            "MediaCodecRouteOwner routes AV1 input to H.265/HEVC output and is additive for future codecs.",
+            "partial" if has_media_codec_owner and has_av1_manifest else "unproved",
+            [
+                "ios/Taption/Core/Codecs/MediaCodecRouteOwner.swift",
+                str(manifest.get("av1_rehearsal_manifest")),
+            ],
+            manifest_missing + [
+                "Needs connected-device representative AV1 route, thermal/performance, cancellation/retry proof.",
+            ],
+        ),
+        criterion(
+            "av1-wording-current-path",
+            "AV1 route wording matches compatibility transcode to HEVC then native AVPlayer editing.",
+            "proved" if docs_contain(repo_root, "compatibility output") else "partial",
+            [
+                "ios/Scripts/audit_av1_current_path.py",
+                "docs/NLE_C13_AV1_CURRENT_PATH_GUARD_CHECKPOINT_20260626.md",
+            ],
+        ),
+        criterion(
+            "software-codec-release-gate",
+            "SwiftVLC/libVLC software-codec runtime passes release gate.",
+            "proved" if software_codec["all_closed"] else "unproved",
+            [software_codec["path"]],
+            [
+                "release_ready_intent is false",
+                "license notice, binary size, App Store review-risk, and real-device proof are still open",
+                f"missing named gates: {software_codec['missing_named_gates']}",
+                f"incomplete gates: {software_codec['incomplete_gates']}",
+            ],
+        ),
+        criterion(
+            "ipad-visual-cadence",
+            "iPad Pro keeps max visual cadence without AVPlayer observer overdrive.",
+            "unproved",
+            [
+                "docs/NLE_C12_DISPLAY_OBSERVER_DECOUPLING_GUARD_CHECKPOINT_20260626.md",
+            ],
+            ["Needs current connected-iPad log with display_fps/display_hz and observer_fps."],
+        ),
+        criterion(
+            "real-device-display-observer-decoupling",
+            "Real-device logs prove display cadence and observer cadence are decoupled.",
+            "unproved",
+            [
+                "ios/Scripts/analyze_device_timeline_log.py",
+            ],
+            ["No current real-device/iCloud Taption log is recorded after C43."],
+        ),
+        criterion(
+            "real-device-cpu-frame-drop-improvement",
+            "CPU/frame-drop metrics improve on real iPad versus broken build 73.",
+            "unproved",
+            [
+                "docs/test_result.md build 73 history",
+            ],
+            ["Needs current real-iPad playback metric window."],
+        ),
+        criterion(
+            "v010015-ui-ux-unchanged",
+            "v01.00.15 UI/UX behavior is proven unchanged.",
+            "partial" if has_timeline_ui_drift else "unproved",
+            [str(manifest.get("timeline_suite_manifest"))],
+            manifest_missing + [
+                "Simulator UI drift is not manual connected-device visual proof.",
+            ],
+        ),
+        criterion(
+            "agent-output-classification",
+            "Dex has reviewed and classified every Jammini/subagent artifact.",
+            "partial" if docs_contain(repo_root, "수정채택") else "unproved",
+            [
+                "docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md",
+                "docs/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md",
+                "docs/NLE_C42_SOFTWARE_CODEC_RELEASE_EVIDENCE_SCHEMA_CHECKPOINT_20260626.md",
+                "docs/NLE_C44_GOAL_COMPLETION_AUDIT_CHECKPOINT_20260626.md",
+            ],
+            [
+                "Final completion needs a post-C44 sweep proving every later Jammini/subagent output is classified.",
+            ],
+        ),
+    ]
+
+    counts = {
+        "proved": sum(1 for item in criteria if item["status"] == "proved"),
+        "partial": sum(1 for item in criteria if item["status"] == "partial"),
+        "unproved": sum(1 for item in criteria if item["status"] == "unproved"),
+    }
+    completion_status = "complete" if counts["partial"] == 0 and counts["unproved"] == 0 else "partial"
+    return {
+        "status": completion_status,
+        "latest_checkpoint": checkpoint,
+        "non_device_manifest": manifest,
+        "software_codec_release_gate": software_codec,
+        "device_proof_unavailable_checkpoint_exists": has_device_unavailable_checkpoint,
+        "counts": counts,
+        "criteria": criteria,
+        "notes": [
+            "This audit is a completion guard, not completion proof.",
+            "Any partial or unproved real-device criterion keeps the NLE target run open.",
+        ],
+    }
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo-root", default=".", help="Taption repository root")
+    parser.add_argument(
+        "--require-complete",
+        action="store_true",
+        help="Exit non-zero unless every completion criterion is proved.",
+    )
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    result = audit(Path(args.repo_root))
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if args.require_complete and result["status"] != "complete":
+        return 5
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
