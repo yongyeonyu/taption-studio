@@ -556,6 +556,14 @@ proved/partial/unproved status, and the next gate.
      This is a real-device precondition checkpoint only; playback, visual,
      keyboard/focus, 120Hz, CPU, AV1 route, and release gates remain open until
      the iPad is unlocked and current runtime logs/screenshots are collected.
+   - C64 checkpoint: final real-device proof gate metadata was refreshed against
+     current `HEAD` with run id `nle-c64-real-device-proof-refresh`.
+     `real_device_manifest.git_sha_matches_head=true`, `final_gate=true`,
+     `expected_version=01.00.15`, and `expected_build=50`; status remains
+     `unavailable`. The connected iPad build/install/launch precondition now
+     reports `status=proved`, `launch_status=launched`, but no current iCloud
+     `TaptionLogs` file exists, so runtime playback, visual, 120Hz, CPU,
+     keyboard/focus, AV1, and release gates remain open.
 
 ## Build 73 Evidence Status
 

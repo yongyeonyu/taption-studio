@@ -441,6 +441,13 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     auditor must prefer exact `device-launch.log` output over test transcripts,
     and completion criteria for visual/UX parity must remain gated by a proved
     launch precondition.
+  - C64 applied rule: a current-head final real-device proof gate manifest with
+    `status=unavailable` is freshness/absence evidence only. It may remove
+    stale-manifest noise, but it must not be treated as playback, visual,
+    keyboard/focus, CPU, 120Hz, AV1, or software-codec release proof. A
+    successful connected-iPad launch only clears the install/launch
+    precondition; it still does not prove playback smoothness or NLE runtime
+    behavior without analyzer-passing `TaptionLogs` evidence.
 
 ## Deferred Or Rejected
 

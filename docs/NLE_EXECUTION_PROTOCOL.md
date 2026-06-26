@@ -398,6 +398,12 @@ If owner instructions change, the latest owner instruction wins.
   iPad is `partial` precondition evidence, not runtime playback or visual proof.
   Default log discovery must prefer exact `device-launch.log` output and ignore
   test/precondition/run transcripts.
+- C64 checkpoint: the final real-device proof gate was refreshed against
+  current `HEAD` after C63. A current manifest with `status=unavailable` removes
+  stale metadata but remains absence proof only; it must not close playback,
+  visual, keyboard/focus, CPU, 120Hz, AV1, or release criteria. The connected
+  iPad launch precondition may be proved independently, but launch alone is not
+  runtime playback or visual proof.
 - C11 checkpoint: `audit_software_codec_release_gate.py` now guards
   SwiftVLC/libVLC release readiness. It detects the runtime dependency and must
   remain open until app notice, archive-size review, App Store review-risk, and
@@ -565,6 +571,12 @@ If owner instructions change, the latest owner instruction wins.
   before runtime proof collection can continue. While launch is not proved,
   real-device visual proof, static/dynamic layer proof, and v01.00.15 UI/UX
   parity proof must remain open.
+- C64 checkpoint: real-device proof gate currentness claims must cite
+  `ios/Reports/Logs/nle-c64-real-device-proof-refresh-manifest.json`. If
+  `status=unavailable`, report it as unavailable/current only and keep all
+  behavior/performance criteria open. A separate
+  `audit_nle_device_launch_precondition.py` result may prove install/launch, but
+  it cannot replace analyzer-passing playback logs.
 
 ### C8. Integrated Simulation And Device Proof
 
@@ -946,6 +958,9 @@ Add future codecs in this order:
   120Hz, AV1, or release proof. Cicero's C63 review was classified as
   `수정채택` and the completion audit now gates visual/UI parity claims on a
   proved launch precondition.
+- C64 refreshes the final real-device proof gate to current `HEAD`. It removes
+  stale-manifest noise but `status=unavailable` is still not runtime proof.
+  Current iPad launch precondition is proved separately.
 - C29 closes only the non-device long-AV1 rehearsal gap. It also makes artifact
   tests use an XCTest wrapper when focused `xcodebuild -only-testing` proof is
   required.

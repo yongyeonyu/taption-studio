@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C63 device launch precondition gate checkpoint on the
+- scope: NLE C64 current-head real-device proof refresh checkpoint on the
   Complete NLE Transition lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,57 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C64 Current-Head Real-Device Proof Refresh Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C64_CURRENT_HEAD_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`
+- Change:
+  - refreshed the final real-device proof gate against current `HEAD`.
+  - removed stale real-device-manifest metadata from the completion audit.
+  - refreshed connected-iPad build/install/launch precondition after C64.
+  - kept behavior/performance proof boundaries open because no current
+    analyzer-passing real-device runtime log exists.
+  - classified Huygens' C64 review as `채택`.
+- Evidence:
+  - final real-device proof manifest:
+    `ios/Reports/Logs/nle-c64-real-device-proof-refresh-manifest.json`
+  - run log:
+    `ios/Reports/Logs/nle-c64-real-device-proof-refresh-run.log`
+  - device list log:
+    `ios/Reports/Logs/nle-c64-real-device-proof-refresh-devices.log`
+  - connected-iPad install/launch logs:
+    `ios/Reports/Logs/nle-c64-postcommit-ipad-device-build.log`,
+    `ios/Reports/Logs/device-install.log`,
+    `ios/Reports/Logs/device-launch.log`
+- Manifest result:
+  - `git_sha` matches current `HEAD`
+  - `expected_version=01.00.15`
+  - `expected_build=50`
+  - `final_gate=true`
+  - `status=unavailable`
+- Completion audit:
+  - `ios/Reports/Logs/nle-c64-after-launch-goal-completion-audit.json`
+  - status remains `partial`
+  - counts remain `proved=4`, `partial=6`, `unproved=5`
+  - `real_device_manifest.git_sha_matches_head=true`
+  - `device_launch_precondition.status=proved`
+  - `device_launch_precondition.launch_status=launched`
+- iCloud log search:
+  - no `TaptionLogs/TaptionLogs-*.txt` file was found under
+    `$HOME/Library/Mobile Documents`
+- Validation:
+  - real-device proof gate tests passed:
+    `ios/Reports/Logs/nle-c64-real-device-proof-gate-tests.log`
+    (`7` tests)
+  - completion audit tests passed:
+    `ios/Reports/Logs/nle-c64-goal-completion-audit-tests.log`
+    (`23` tests)
+- Proof boundary:
+  - C64 proves only currentness of the final real-device proof gate.
+  - C64 also proves connected-iPad build/install/launch precondition.
+  - `status=unavailable` is not playback, visual, keyboard/focus, 120Hz, CPU,
+    frame-drop, cache, SwiftUI publish, AV1 route, or release proof.
 
 ## 2026-06-26 NLE C63 Device Launch Precondition Gate Checkpoint
 

@@ -597,6 +597,7 @@ def agent_output_classification_status(repo_root: Path) -> dict[str, Any]:
         "Noether",
         "Chandrasekhar",
         "Cicero",
+        "Huygens",
     ]
     allowed_classifications = {"채택", "수정채택", "보류", "폐기"}
     classified_outputs = evidence.get("classified_outputs")

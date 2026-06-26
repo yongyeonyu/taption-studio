@@ -241,6 +241,12 @@
       "classification": "수정채택",
       "checkpoint": "docs/NLE_C63_DEVICE_LAUNCH_PRECONDITION_GATE_CHECKPOINT_20260626.md",
       "evidence_refs": ["docs/NLE_C63_DEVICE_LAUNCH_PRECONDITION_GATE_CHECKPOINT_20260626.md"]
+    },
+    {
+      "source": "Huygens",
+      "classification": "채택",
+      "checkpoint": "docs/NLE_C64_CURRENT_HEAD_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE_C64_CURRENT_HEAD_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md"]
     }
   ],
   "open_outputs": []
