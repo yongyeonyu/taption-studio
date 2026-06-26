@@ -230,6 +230,9 @@ proved/partial/unproved status, and the next gate.
    - C4d checkpoint: playback active/selected/editing subtitle state no longer
      participates in the static subtitle surface signature; selected/active fill
      is a dynamic overlay above the static canvas and below text/chrome.
+   - C4e checkpoint: playback ticks no longer republish unchanged playhead snap
+     state, and playback-follow viewport/playhead coordinates are aligned to the
+     display pixel grid without lowering the 120Hz visual cadence.
 6. **Interaction Transaction Split**
    - Boundary resize, overwrite, diamond drag, and whole-segment move update a
      preview model during touch.

@@ -171,6 +171,8 @@ If owner instructions change, the latest owner instruction wins.
 - Dynamic playhead, frame/time widgets, dashes, and guides move independently.
 - Playback active/selected/editing subtitle state is dynamic overlay state; it
   must not rebuild the static subtitle surface.
+- Playback-follow offsets and playhead screen primitives must align to the
+  display pixel grid; 120Hz visual cadence must not be reduced to hide jitter.
 - Pixel-aligned hard 2D primitives own segment borders and playhead tail.
 - Simulation proof:
   - render surface geometry tests

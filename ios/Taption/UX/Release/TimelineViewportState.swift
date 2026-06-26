@@ -107,12 +107,16 @@ struct TimelineViewportState: Equatable, Sendable {
     mutating func followPlayheadCentered(
         viewportWidth: CGFloat,
         contentWidth: CGFloat,
-        playheadContentX: CGFloat
+        playheadContentX: CGFloat,
+        displayScale: CGFloat = 0
     ) {
-        let newOffset = Self.centeredPlaybackContentOffset(
-            viewportWidth: viewportWidth,
-            contentWidth: contentWidth,
-            playheadContentX: playheadContentX
+        let newOffset = Self.pixelAlignedContentOffset(
+            Self.centeredPlaybackContentOffset(
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth,
+                playheadContentX: playheadContentX
+            ),
+            displayScale: displayScale
         )
         guard contentOffsetX != newOffset else { return }
         contentOffsetX = newOffset
@@ -312,6 +316,16 @@ struct TimelineViewportState: Equatable, Sendable {
             contentWidth: contentWidth,
             contentX: playheadContentX
         )
+    }
+
+    static func pixelAlignedContentOffset(
+        _ contentOffsetX: CGFloat,
+        displayScale: CGFloat
+    ) -> CGFloat {
+        guard contentOffsetX.isFinite else { return 0 }
+        let scale = max(0, displayScale)
+        guard scale >= 1 else { return contentOffsetX }
+        return (contentOffsetX * scale).rounded() / scale
     }
 
     static func centeredContentOffset(

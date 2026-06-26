@@ -83,6 +83,23 @@ struct TimelineViewportLayoutTests {
         #expect(layout.isPlayheadVisible)
     }
 
+    @Test func playbackFollowPixelAlignsViewportOffsetWhenDisplayScaleIsProvided() {
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            playheadFrame: 600.25,
+            totalFrames: 1_200,
+            zoomState: TimelineZoomState(scale: 4),
+            followsPlaybackCentered: true,
+            displayScale: 2
+        )
+
+        #expect(layout.contentWidth == 4_000)
+        #expect(abs(layout.playheadContentX - 2_000.833_333) < 0.001)
+        #expect(layout.contentOffsetX == -1_501)
+        #expect(layout.playheadScreenX == 500)
+        #expect(layout.isPlayheadVisible)
+    }
+
     @Test func playbackFollowKeepsPlayheadCenteredWhenCenterIsReachable() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,

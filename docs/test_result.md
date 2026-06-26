@@ -7,7 +7,7 @@
 
 - date: `2026-06-26`
 - branch: `main`
-- scope: NLE C4d static/dynamic selection render-surface checkpoint on the
+- scope: NLE C4e playhead invalidation and pixel-alignment checkpoint on the
   v01.00.15 UI/UX preservation lane
 - release baseline: `v01.00.15` UI/UX contract; current app version is not
   advanced by this checkpoint
@@ -16,6 +16,24 @@
   `664f1d88-dcb7-42e9-9481-68cd20f7732e`
 - latest TestFlight result: build `73`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `6b67b988-8b88-444c-9a28-22330ac1a8d7`
+
+## 2026-06-26 NLE C4e Playhead Invalidation And Pixel Alignment Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C4E_PLAYHEAD_INVALIDATION_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md`
+- Change:
+  - playback ticks no longer republish `isPlayheadSnapped = false` when the
+    value is already false.
+  - playback-follow viewport offsets and playhead screen X align to the display
+    pixel grid when the real view provides `displayScale`.
+  - the device-max visual cadence path is unchanged; this checkpoint removes
+    redundant invalidation and subpixel jitter risk instead of lowering FPS.
+- Validation:
+  - `git diff --check` passed.
+  - focused playhead invalidation and viewport pixel-alignment tests passed:
+    `ios/Reports/Logs/nle-c4e-playhead-invalidation-tests.log`
+  - generic iOS build passed:
+    `ios/Reports/Logs/nle-c4e-generic-ios-build.log`
 
 ## 2026-06-26 NLE C4d Static/Dynamic Selection Surface Checkpoint
 

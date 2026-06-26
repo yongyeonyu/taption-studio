@@ -592,4 +592,20 @@ struct TimelineViewportStateTests {
         #expect(state.panStartContentOffsetX == -1600)
         #expect(state.isPlaybackCenterLocked == true)
     }
+
+    @Test func followPlayheadCenteredPixelAlignsOffsetWhenDisplayScaleIsProvided() {
+        var state = TimelineViewportState(contentOffsetX: -1500)
+
+        state.followPlayheadCentered(
+            viewportWidth: 1000,
+            contentWidth: 4000,
+            playheadContentX: 2000.25,
+            displayScale: 2
+        )
+
+        #expect(state.contentOffsetX == -1500.5)
+        #expect(state.panStartContentOffsetX == -1500.5)
+        #expect(state.isPlaybackCenterLocked == true)
+        #expect(CGFloat(2000.25) + state.contentOffsetX == 499.75)
+    }
 }

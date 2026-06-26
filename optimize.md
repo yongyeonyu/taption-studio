@@ -128,6 +128,8 @@ Taption's 01.00.15 UI/UX scenario unchanged.
     subtitle blocks.
   - C4d applied rule: playback active/selected/editing subtitle state is dynamic
     surface state, not a static subtitle canvas rebuild input.
+  - C4e applied rule: playback follow coordinates must be pixel-aligned at the
+    display scale, and unchanged snap state must not wake the SwiftUI tree.
 - Timeline drawing should use one retained drawing surface.
   - The hot path should treat subtitle blocks as primitive rect data, not as
     many independent SwiftUI views.

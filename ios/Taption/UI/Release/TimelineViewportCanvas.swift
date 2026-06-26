@@ -48,7 +48,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
         totalFrames: Int,
         zoomState: TimelineZoomState,
         viewportState: TimelineViewportState = TimelineViewportState(),
-        followsPlaybackCentered: Bool = false
+        followsPlaybackCentered: Bool = false,
+        displayScale: CGFloat = 0
     ) -> TimelineViewportLayout {
         make(
             viewportWidth: viewportWidth,
@@ -56,7 +57,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
             totalFrames: totalFrames,
             zoomState: zoomState,
             viewportState: viewportState,
-            followsPlaybackCentered: followsPlaybackCentered
+            followsPlaybackCentered: followsPlaybackCentered,
+            displayScale: displayScale
         )
     }
 
@@ -66,7 +68,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
         totalFrames: Int,
         zoomState: TimelineZoomState,
         viewportState: TimelineViewportState = TimelineViewportState(),
-        followsPlaybackCentered: Bool = false
+        followsPlaybackCentered: Bool = false,
+        displayScale: CGFloat = 0
     ) -> TimelineViewportLayout {
         let resolvedViewportWidth = max(1, viewportWidth)
         let resolvedTotalFrames = max(1, totalFrames)
@@ -90,10 +93,13 @@ struct TimelineViewportLayout: Equatable, Sendable {
 
         let contentOffsetX: CGFloat
         if followsPlaybackCentered {
-            contentOffsetX = TimelineViewportState.centeredPlaybackContentOffset(
-                viewportWidth: resolvedViewportWidth,
-                contentWidth: contentWidth,
-                playheadContentX: playheadContentX
+            contentOffsetX = pixelAligned(
+                TimelineViewportState.centeredPlaybackContentOffset(
+                    viewportWidth: resolvedViewportWidth,
+                    contentWidth: contentWidth,
+                    playheadContentX: playheadContentX
+                ),
+                displayScale: displayScale
             )
         } else {
             contentOffsetX = TimelineViewportState.resolvedContentOffset(
@@ -107,7 +113,7 @@ struct TimelineViewportLayout: Equatable, Sendable {
         // Keep playhead rendering anchored in the visible viewport.
         // This prevents accidental escape from the current screen during drag/zoom/pan races.
         let rawPlayheadScreenX = playheadContentX + contentOffsetX
-        let playheadScreenX = rawPlayheadScreenX
+        let playheadScreenX = pixelAligned(rawPlayheadScreenX, displayScale: displayScale)
         return TimelineViewportLayout(
             viewportWidth: resolvedViewportWidth,
             contentWidth: contentWidth,
@@ -116,6 +122,16 @@ struct TimelineViewportLayout: Equatable, Sendable {
             playheadScreenX: playheadScreenX,
             isPlayheadVisible: rawPlayheadScreenX >= 0 && rawPlayheadScreenX <= resolvedViewportWidth
         )
+    }
+
+    static func pixelAligned(
+        _ value: CGFloat,
+        displayScale: CGFloat
+    ) -> CGFloat {
+        guard value.isFinite else { return 0 }
+        let scale = max(0, displayScale)
+        guard scale >= 1 else { return value }
+        return (value * scale).rounded() / scale
     }
 
     func xPosition(frame: Int, totalFrames: Int) -> CGFloat {
@@ -351,6 +367,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     @State private var localPlayheadFrame: Double = 0
     @StateObject private var playbackRenderClock = TimelinePlaybackRenderClock()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
 
     init(
         videoState: VideoPresentationState,
@@ -420,7 +437,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                 totalFrames: totalFrames,
                 zoomState: zoomState,
                 viewportState: viewportState,
-                followsPlaybackCentered: followsPlaybackCentered
+                followsPlaybackCentered: followsPlaybackCentered,
+                displayScale: displayScale
             )
 
             ZStack(alignment: .topLeading) {
@@ -575,7 +593,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     zoomState: zoomState,
                     viewportState: viewportState,
-                    followsPlaybackCentered: followsPlaybackCentered
+                    followsPlaybackCentered: followsPlaybackCentered,
+                    displayScale: displayScale
                 )
                 if !syncSelectionFocusIfNeeded(currentLayout) {
                     syncPlaybackCenterIfNeeded(currentLayout)
@@ -620,7 +639,8 @@ struct TimelineViewportCanvas<Content: View>: View {
         viewportState.followPlayheadCentered(
             viewportWidth: layout.viewportWidth,
             contentWidth: layout.contentWidth,
-            playheadContentX: layout.playheadContentX
+            playheadContentX: layout.playheadContentX,
+            displayScale: displayScale
         )
         return true
     }

@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import CoreGraphics
 import Foundation
 import UIKit
@@ -1742,6 +1743,64 @@ extension ContentViewModelTests {
         #expect(model.videoState.currentFrame == 90)
         #expect(abs(model.videoState.currentTime - 3.0) < 0.0001)
         #expect(model.isPlaying == false)
+    }
+
+    @Test func playbackTickDoesNotRepublishUnchangedPlayheadSnapState() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.silentVideoState = model.videoState
+        model.isPlaying = true
+        model.isPlayheadSnapped = false
+        var publishedValues: [Bool] = []
+        let cancellable = model.$isPlayheadSnapped
+            .dropFirst()
+            .sink { publishedValues.append($0) }
+
+        model.syncPlaybackState(currentTime: 1)
+
+        withExtendedLifetime(cancellable) {
+            #expect(publishedValues.isEmpty)
+            #expect(model.isPlayheadSnapped == false)
+            #expect(model.silentVideoState.currentFrame == 30)
+            #expect(model.videoState.currentFrame == 0)
+        }
+    }
+
+    @Test func playbackTickClearsActivePlayheadSnapOnce() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.silentVideoState = model.videoState
+        model.isPlaying = true
+        model.isPlayheadSnapped = true
+        var publishedValues: [Bool] = []
+        let cancellable = model.$isPlayheadSnapped
+            .dropFirst()
+            .sink { publishedValues.append($0) }
+
+        model.syncPlaybackState(currentTime: 1)
+
+        withExtendedLifetime(cancellable) {
+            #expect(publishedValues == [false])
+            #expect(model.isPlayheadSnapped == false)
+            #expect(model.silentVideoState.currentFrame == 30)
+            #expect(model.videoState.currentFrame == 0)
+        }
     }
 
     @Test func togglePlaybackClearsStaleScrubPreviewSoObservedPlaybackTimeCanAdvancePlayhead() async {
