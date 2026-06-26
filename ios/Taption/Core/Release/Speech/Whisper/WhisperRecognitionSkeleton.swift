@@ -1,3 +1,5 @@
+@preconcurrency import AVFoundation
+import CryptoKit
 import Foundation
 
 nonisolated enum WhisperRecognitionBackendID: String, CaseIterable, Codable, Sendable {
@@ -165,6 +167,8 @@ nonisolated struct WhisperRecognitionModelDescriptor: Equatable, Codable, Sendab
     let id: WhisperRecognitionModelID
     let displayName: String
     let family: String
+    let runtimeVariant: String
+    let modelRepository: String
     let isMultilingual: Bool
     let gate: WhisperRecognitionModelGate
     let requiresChecksum: Bool
@@ -180,6 +184,8 @@ nonisolated enum WhisperRecognitionModelCatalog {
             id: .smallMultilingual,
             displayName: "Small Multilingual",
             family: "Whisper",
+            runtimeVariant: "openai_whisper-small",
+            modelRepository: "argmaxinc/whisperkit-coreml",
             isMultilingual: true,
             gate: .firstProof,
             requiresChecksum: true
@@ -188,6 +194,8 @@ nonisolated enum WhisperRecognitionModelCatalog {
             id: .mediumMultilingual,
             displayName: "Medium Multilingual",
             family: "Whisper",
+            runtimeVariant: "openai_whisper-medium",
+            modelRepository: "argmaxinc/whisperkit-coreml",
             isMultilingual: true,
             gate: .blockedUntilManifestProof,
             requiresChecksum: true
@@ -196,6 +204,8 @@ nonisolated enum WhisperRecognitionModelCatalog {
             id: .largeMultilingual,
             displayName: "Large Multilingual",
             family: "Whisper",
+            runtimeVariant: "openai_whisper-large",
+            modelRepository: "argmaxinc/whisperkit-coreml",
             isMultilingual: true,
             gate: .blockedUntilSmallProof,
             requiresChecksum: true
@@ -209,6 +219,49 @@ nonisolated enum WhisperRecognitionModelCatalog {
     static func descriptor(for id: WhisperRecognitionModelID) -> WhisperRecognitionModelDescriptor? {
         descriptors.first { $0.id == id }
     }
+}
+
+nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
+    let deviceTier: DevicePerformanceTier
+    let transcriptionWorkerCount: Int
+    let stagePublishMinimumInterval: TimeInterval
+    let firstProofClipLimit: TimeInterval
+    let keepsPlaybackLaneIndependent: Bool
+    let batchesDraftSubtitlePublishes: Bool
+
+    static func firstProof(for profile: DeviceResourceProfile) -> WhisperRecognitionPerformanceProfile {
+        let workerCount: Int
+        let publishInterval: TimeInterval
+        switch profile.performanceTier {
+        case .high:
+            workerCount = min(4, max(2, profile.activeProcessorCount - 2))
+            publishInterval = 0.25
+        case .medium:
+            workerCount = min(2, max(1, profile.activeProcessorCount - 2))
+            publishInterval = 0.35
+        case .low:
+            workerCount = 1
+            publishInterval = 0.5
+        }
+
+        return WhisperRecognitionPerformanceProfile(
+            deviceTier: profile.performanceTier,
+            transcriptionWorkerCount: workerCount,
+            stagePublishMinimumInterval: publishInterval,
+            firstProofClipLimit: 180,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+    }
+
+    static let balancedFirstProof = WhisperRecognitionPerformanceProfile(
+        deviceTier: .medium,
+        transcriptionWorkerCount: 2,
+        stagePublishMinimumInterval: 0.35,
+        firstProofClipLimit: 180,
+        keepsPlaybackLaneIndependent: true,
+        batchesDraftSubtitlePublishes: true
+    )
 }
 
 nonisolated enum WhisperRecognitionModelInstallState: String, Codable, Equatable, Sendable {
@@ -229,9 +282,55 @@ nonisolated struct WhisperRecognitionModelRecord: Equatable, Sendable {
 
 nonisolated struct WhisperRecognitionModelDownloadPlan: Equatable, Sendable {
     let modelID: WhisperRecognitionModelID
+    let runtimeVariant: String
+    let modelRepository: String
     let requiresChecksumVerification: Bool
     let storesInAppContainer: Bool
     let downloadsExecutableCode: Bool
+}
+
+nonisolated enum WhisperRecognitionModelChecksum {
+    static let algorithm = "sha256-directory-v1"
+
+    static func digest(for url: URL) throws -> String {
+        var hasher = SHA256()
+        let fileURLs = try regularFileURLs(under: url)
+        for fileURL in fileURLs {
+            let relativePath = fileURL.path.replacingOccurrences(of: url.path + "/", with: "")
+            hasher.update(data: Data(relativePath.utf8))
+            hasher.update(data: Data([0]))
+            try update(&hasher, withContentsOf: fileURL)
+            hasher.update(data: Data([0]))
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func regularFileURLs(under url: URL) throws -> [URL] {
+        let resourceKeys: Set<URLResourceKey> = [.isRegularFileKey]
+        guard let enumerator = FileManager.default.enumerator(
+            at: url,
+            includingPropertiesForKeys: Array(resourceKeys),
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+        return try enumerator.compactMap { item in
+            guard let fileURL = item as? URL else { return nil }
+            let values = try fileURL.resourceValues(forKeys: resourceKeys)
+            return values.isRegularFile == true ? fileURL : nil
+        }
+        .sorted { $0.path < $1.path }
+    }
+
+    private static func update(_ hasher: inout SHA256, withContentsOf fileURL: URL) throws {
+        let handle = try FileHandle(forReadingFrom: fileURL)
+        defer { try? handle.close() }
+        while true {
+            let chunk = try handle.read(upToCount: 1024 * 1024) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+    }
 }
 
 actor WhisperRecognitionModelStore {
@@ -253,9 +352,12 @@ actor WhisperRecognitionModelStore {
     }
 
     func downloadPlan(for modelID: WhisperRecognitionModelID) -> WhisperRecognitionModelDownloadPlan {
-        WhisperRecognitionModelDownloadPlan(
+        let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
+        return WhisperRecognitionModelDownloadPlan(
             modelID: modelID,
-            requiresChecksumVerification: WhisperRecognitionModelCatalog.descriptor(for: modelID)?.requiresChecksum ?? true,
+            runtimeVariant: descriptor?.runtimeVariant ?? "",
+            modelRepository: descriptor?.modelRepository ?? "",
+            requiresChecksumVerification: descriptor?.requiresChecksum ?? true,
             storesInAppContainer: true,
             downloadsExecutableCode: false
         )
@@ -386,6 +488,143 @@ nonisolated enum WhisperAudioPreprocessor {
     }
 }
 
+nonisolated struct WhisperRecognitionAudioExtractionRequest: Equatable, Sendable {
+    let sourceMediaURL: URL
+    let outputDirectory: URL
+    let maximumDuration: TimeInterval?
+}
+
+nonisolated struct WhisperRecognitionAudioExtractionResult: Equatable, Sendable {
+    let sourceMediaURL: URL
+    let audioURL: URL
+    let requestedDuration: TimeInterval?
+    let outputFileType: String
+    let outputSampleRate: Int
+    let channelCount: Int
+}
+
+actor WhisperRecognitionMediaAudioExtractor {
+    func extractAudio(
+        request: WhisperRecognitionAudioExtractionRequest
+    ) async throws -> WhisperRecognitionAudioExtractionResult {
+        try FileManager.default.createDirectory(
+            at: request.outputDirectory,
+            withIntermediateDirectories: true
+        )
+        let outputURL = request.outputDirectory.appendingPathComponent(
+            "WhisperRecognition-\(UUID().uuidString).caf"
+        )
+        if FileManager.default.fileExists(atPath: outputURL.path) {
+            try FileManager.default.removeItem(at: outputURL)
+        }
+
+        let asset = AVURLAsset(url: request.sourceMediaURL)
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        guard let audioTrack = audioTracks.first else {
+            throw WhisperRecognitionAudioExtractionError.noAudioTrack
+        }
+        let reader = try AVAssetReader(asset: asset)
+        if let maximumDuration = request.maximumDuration {
+            reader.timeRange = CMTimeRange(
+                start: .zero,
+                duration: CMTime(seconds: maximumDuration, preferredTimescale: 600)
+            )
+        }
+        let pcmSettings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 16_000,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ]
+        let readerOutput = AVAssetReaderTrackOutput(
+            track: audioTrack,
+            outputSettings: pcmSettings
+        )
+        readerOutput.alwaysCopiesSampleData = false
+        guard reader.canAdd(readerOutput) else {
+            throw WhisperRecognitionAudioExtractionError.exportFailed
+        }
+        reader.add(readerOutput)
+
+        let writer = try AVAssetWriter(outputURL: outputURL, fileType: .caf)
+        let writerInput = AVAssetWriterInput(
+            mediaType: .audio,
+            outputSettings: pcmSettings
+        )
+        writerInput.expectsMediaDataInRealTime = false
+        guard writer.canAdd(writerInput) else {
+            throw WhisperRecognitionAudioExtractionError.exportFailed
+        }
+        writer.add(writerInput)
+
+        guard writer.startWriting(), reader.startReading() else {
+            reader.cancelReading()
+            throw WhisperRecognitionAudioExtractionError.exportFailed
+        }
+        writer.startSession(atSourceTime: .zero)
+
+        var didReadAllSamples = false
+        while reader.status == .reading, !didReadAllSamples {
+            if writerInput.isReadyForMoreMediaData {
+                guard let sampleBuffer = readerOutput.copyNextSampleBuffer() else {
+                    didReadAllSamples = true
+                    break
+                }
+                guard writerInput.append(sampleBuffer) else {
+                    reader.cancelReading()
+                    throw WhisperRecognitionAudioExtractionError.exportFailed
+                }
+            } else {
+                try await Task.sleep(nanoseconds: 1_000_000)
+            }
+        }
+
+        guard reader.status == .completed || reader.status == .reading else {
+            writer.cancelWriting()
+            throw WhisperRecognitionAudioExtractionError.exportFailed
+        }
+        writerInput.markAsFinished()
+        guard await finishWriting(writer) else {
+            throw WhisperRecognitionAudioExtractionError.exportFailed
+        }
+
+        return WhisperRecognitionAudioExtractionResult(
+            sourceMediaURL: request.sourceMediaURL,
+            audioURL: outputURL,
+            requestedDuration: request.maximumDuration,
+            outputFileType: "caf",
+            outputSampleRate: 16_000,
+            channelCount: 1
+        )
+    }
+
+    private func finishWriting(_ writer: AVAssetWriter) async -> Bool {
+        let writerBox = WhisperRecognitionAssetWriterBox(writer)
+        return await withCheckedContinuation { continuation in
+            writerBox.writer.finishWriting {
+                continuation.resume(returning: writerBox.writer.status == .completed)
+            }
+        }
+    }
+}
+
+nonisolated private struct WhisperRecognitionAssetWriterBox: @unchecked Sendable {
+    let writer: AVAssetWriter
+
+    init(_ writer: AVAssetWriter) {
+        self.writer = writer
+    }
+}
+
+nonisolated enum WhisperRecognitionAudioExtractionError: Error, Equatable, Sendable {
+    case noAudioTrack
+    case exportFailed
+    case exportCancelled
+}
+
 nonisolated enum RecognitionStage: String, Codable, Sendable {
     case pending
     case modelLoading = "model_loading"
@@ -450,6 +689,7 @@ nonisolated struct RecognitionResourceMetricPacket: Equatable, Sendable {
 
 nonisolated struct WhisperRecognitionRequest: Equatable, Sendable {
     let mediaURL: URL
+    let recognitionAudioURL: URL?
     let duration: TimeInterval
     let backendID: WhisperRecognitionBackendID
     let modelID: WhisperRecognitionModelID
@@ -462,6 +702,8 @@ nonisolated struct WhisperRecognitionJobPlan: Equatable, Sendable {
     let model: WhisperRecognitionModelDescriptor
     let language: WhisperRecognitionLanguageResolution
     let audioPlan: WhisperAudioPreprocessingPlan
+    let audioExtractionRequired: Bool
+    let firstProofMaximumDuration: TimeInterval?
     let emitsImmutablePackets: Bool
     let commitEntryPoint: String
 }
@@ -472,7 +714,7 @@ nonisolated enum WhisperRecognitionServiceError: Error, Equatable, Sendable {
     case runtimeUnavailable
 }
 
-struct WhisperRecognitionService {
+nonisolated struct WhisperRecognitionService {
     func makeJobPlan(
         request: WhisperRecognitionRequest,
         systemLocaleIdentifier: String = Locale.current.identifier
@@ -491,6 +733,11 @@ struct WhisperRecognitionService {
                 systemLocaleIdentifier: systemLocaleIdentifier
             ),
             audioPlan: WhisperAudioPreprocessor.plan(mode: request.preprocessingMode),
+            audioExtractionRequired: request.recognitionAudioURL == nil,
+            firstProofMaximumDuration: min(
+                request.duration,
+                WhisperRecognitionPerformanceProfile.balancedFirstProof.firstProofClipLimit
+            ),
             emitsImmutablePackets: true,
             commitEntryPoint: "applySpeechAutoCaptionSegments"
         )
@@ -531,7 +778,7 @@ nonisolated struct WhisperRecognitionDraftTimelineSnapshot: Equatable, Sendable 
     let generatedThrough: TimeInterval?
 }
 
-struct WhisperRecognitionDraftTimelineController {
+nonisolated struct WhisperRecognitionDraftTimelineController {
     private(set) var rows: [WhisperRecognitionDraftRow] = []
     private(set) var generatedThrough: TimeInterval?
 
@@ -622,7 +869,7 @@ nonisolated struct WhisperRecognitionEstimate: Equatable, Sendable {
     let estimatedTotalSec: TimeInterval
 }
 
-struct WhisperRecognitionEstimateStore {
+nonisolated struct WhisperRecognitionEstimateStore {
     private(set) var reports: [WhisperRecognitionTimingReport] = []
     let maximumReportCount: Int
 
@@ -662,7 +909,7 @@ nonisolated struct WhisperRecognitionProgressState: Equatable, Sendable {
     let isComplete: Bool
 }
 
-struct WhisperRecognitionProgressController {
+nonisolated struct WhisperRecognitionProgressController {
     private(set) var state = WhisperRecognitionProgressState(stage: .pending, fraction: 0, isComplete: false)
 
     mutating func update(

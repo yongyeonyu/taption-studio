@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Taption
 
 struct WhisperRecognitionSkeletonTests {
@@ -70,6 +71,7 @@ struct WhisperRecognitionSkeletonTests {
         let service = WhisperRecognitionService()
         let request = WhisperRecognitionRequest(
             mediaURL: URL(fileURLWithPath: "/tmp/heydealer.mp4"),
+            recognitionAudioURL: nil,
             duration: 180,
             backendID: .whisperKit,
             modelID: .smallMultilingual,
@@ -85,6 +87,8 @@ struct WhisperRecognitionSkeletonTests {
         #expect(plan.audioPlan.outputSampleRate == 16_000)
         #expect(!plan.audioPlan.modifiesSourceMedia)
         #expect(!plan.audioPlan.modifiesPlaybackAudio)
+        #expect(plan.audioExtractionRequired)
+        #expect(plan.firstProofMaximumDuration == 180)
         #expect(plan.emitsImmutablePackets)
         #expect(plan.commitEntryPoint == "applySpeechAutoCaptionSegments")
     }
@@ -101,6 +105,7 @@ struct WhisperRecognitionSkeletonTests {
         let service = WhisperRecognitionService()
         let request = WhisperRecognitionRequest(
             mediaURL: mediaURL,
+            recognitionAudioURL: nil,
             duration: 180,
             backendID: .whisperKit,
             modelID: .smallMultilingual,
@@ -113,9 +118,70 @@ struct WhisperRecognitionSkeletonTests {
         #expect(request.duration == 180)
         #expect(plan.backend.id == .whisperKit)
         #expect(plan.model.id == .smallMultilingual)
+        #expect(plan.model.runtimeVariant == "openai_whisper-small")
+        #expect(plan.model.modelRepository == "argmaxinc/whisperkit-coreml")
+        #expect(plan.audioExtractionRequired)
         #expect(plan.audioPlan.outputSampleRate == 16_000)
         #expect(plan.audioPlan.channelCount == 1)
         #expect(plan.commitEntryPoint == "applySpeechAutoCaptionSegments")
+    }
+
+    @Test func firstThreeMinuteNASMediaSimulationExtractsRecognitionAudioWhenProvided() async throws {
+        guard let mediaPath = ProcessInfo.processInfo.environment["TAPTION_WHISPER_SIMULATION_MEDIA_PATH"],
+              !mediaPath.isEmpty
+        else {
+            return
+        }
+        let mediaURL = URL(fileURLWithPath: mediaPath)
+        #expect(FileManager.default.fileExists(atPath: mediaURL.path))
+
+        let outputDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TaptionWhisperSimulation-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: outputDirectory) }
+        let extractor = WhisperRecognitionMediaAudioExtractor()
+        let result = try await extractor.extractAudio(
+            request: WhisperRecognitionAudioExtractionRequest(
+                sourceMediaURL: mediaURL,
+                outputDirectory: outputDirectory,
+                maximumDuration: 180
+            )
+        )
+        let byteCount = try #require(
+            FileManager.default.attributesOfItem(atPath: result.audioURL.path)[.size] as? NSNumber
+        ).intValue
+
+        #expect(result.requestedDuration == 180)
+        #expect(result.outputFileType == "caf")
+        #expect(result.outputSampleRate == 16_000)
+        #expect(result.channelCount == 1)
+        #expect(byteCount > 0)
+    }
+
+    @Test func smallModelRuntimeRehearsalDownloadsLoadsDeletesAndRedownloadsWhenEnabled() async throws {
+        guard ProcessInfo.processInfo.environment["TAPTION_WHISPER_RUNTIME_REHEARSAL"] == "1" else {
+            return
+        }
+        let downloadBase = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TaptionWhisperRuntime-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: downloadBase) }
+        let runtime = WhisperKitRecognitionRuntime()
+
+        let firstInstall = try await runtime.downloadSmallModel(downloadBase: downloadBase)
+        let firstURL = try #require(firstInstall.localURL)
+        #expect(firstInstall.state == .installed)
+        #expect(firstInstall.modelID == .smallMultilingual)
+        #expect(firstInstall.checksum?.count == 64)
+        _ = try await runtime.loadSmallModel(from: firstURL)
+
+        try await runtime.deleteSmallModelArtifact(firstInstall)
+        #expect(!FileManager.default.fileExists(atPath: firstURL.path))
+
+        let secondInstall = try await runtime.downloadSmallModel(downloadBase: downloadBase)
+        let secondURL = try #require(secondInstall.localURL)
+        #expect(secondInstall.state == .installed)
+        #expect(secondInstall.modelID == .smallMultilingual)
+        #expect(secondInstall.checksum?.count == 64)
+        #expect(FileManager.default.fileExists(atPath: secondURL.path))
     }
 
     @Test func draftTimelineProtectsUserEditedRowsFromLaterRecognition() {
@@ -194,6 +260,40 @@ struct WhisperRecognitionSkeletonTests {
         #expect(complete.isComplete)
     }
 
+    @Test func performanceProfileBalancesWhisperSpeedWithEditorResponsiveness() {
+        let highProfile = DeviceResourceManager.currentProfile(
+            processInfo: WhisperStubProcessInfo(
+                physicalMemory: 12_000_000_000,
+                processorCount: 10,
+                activeProcessorCount: 8,
+                lowPowerModeEnabled: false,
+                thermalState: .nominal
+            ),
+            device: WhisperStubDevice(idiom: .pad, systemVersion: "18.0")
+        )
+        let constrainedProfile = DeviceResourceManager.currentProfile(
+            processInfo: WhisperStubProcessInfo(
+                physicalMemory: 4_000_000_000,
+                processorCount: 6,
+                activeProcessorCount: 4,
+                lowPowerModeEnabled: true,
+                thermalState: .serious
+            ),
+            device: WhisperStubDevice(idiom: .pad, systemVersion: "18.0")
+        )
+
+        let high = WhisperRecognitionPerformanceProfile.firstProof(for: highProfile)
+        let constrained = WhisperRecognitionPerformanceProfile.firstProof(for: constrainedProfile)
+
+        #expect(high.transcriptionWorkerCount == 4)
+        #expect(high.stagePublishMinimumInterval == 0.25)
+        #expect(constrained.transcriptionWorkerCount == 1)
+        #expect(constrained.stagePublishMinimumInterval == 0.5)
+        #expect(high.firstProofClipLimit == 180)
+        #expect(high.keepsPlaybackLaneIndependent)
+        #expect(high.batchesDraftSubtitlePublishes)
+    }
+
     @Test func packagingAndDraftTimelineProduceSegmentsForContentViewModelCommitPath() {
         let packet = RecognitionDraftSubtitlePacket(
             id: UUID(),
@@ -240,4 +340,17 @@ struct WhisperRecognitionSkeletonTests {
         #expect(invalid.failures.contains("schema_version"))
         #expect(valid.isValid)
     }
+}
+
+private struct WhisperStubProcessInfo: DeviceResourceProcessInfo {
+    let physicalMemory: UInt64
+    let processorCount: Int
+    let activeProcessorCount: Int
+    let lowPowerModeEnabled: Bool
+    let thermalState: ProcessInfo.ThermalState
+}
+
+private struct WhisperStubDevice: DeviceResourceDevice {
+    let idiom: UIUserInterfaceIdiom
+    let systemVersion: String
 }

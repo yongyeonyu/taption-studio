@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = A17C2B7E1D5944C0A0B8E003 /* WhisperKit */; };
 		B5E43A2D901A4B1F9C8E7D60 /* SwiftVLC in Frameworks */ = {isa = PBXBuildFile; productRef = B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */; };
 		C98CD83764001934E8D4F6CA /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = 28F83EB6ACB5000111B4D2A8 /* GoogleUserMessagingPlatform */; };
 		FC75C505E7980AA10FD28034 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = 2B07D81F4987117C0242D60A /* GoogleMobileAds */; };
@@ -71,6 +72,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */,
 				B5E43A2D901A4B1F9C8E7D60 /* SwiftVLC in Frameworks */,
 				FC75C505E7980AA10FD28034 /* GoogleMobileAds in Frameworks */,
 				C98CD83764001934E8D4F6CA /* GoogleUserMessagingPlatform in Frameworks */,
@@ -137,6 +139,7 @@
 				2B07D81F4987117C0242D60A /* GoogleMobileAds */,
 				28F83EB6ACB5000111B4D2A8 /* GoogleUserMessagingPlatform */,
 				B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */,
+				A17C2B7E1D5944C0A0B8E003 /* WhisperKit */,
 			);
 			productName = Taption;
 			productReference = 354C38762FB99B0D0027A7DE /* Taption.app */;
@@ -226,6 +229,7 @@
 				223D97F52FC2503B9AF05BBC /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
 				FA54E927ED6F13BBFE4FCE39 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
 				B5E43A2D901A4B1F9C8E7D61 /* XCRemoteSwiftPackageReference "SwiftVLC" */,
+				A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 354C38772FB99B0D0027A7DE /* Products */;
@@ -610,6 +614,14 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/argmaxinc/argmax-oss-swift.git";
+			requirement = {
+				kind = exactVersion;
+				version = 1.0.0;
+			};
+		};
 		223D97F52FC2503B9AF05BBC /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads.git";
@@ -637,6 +649,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		A17C2B7E1D5944C0A0B8E003 /* WhisperKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */;
+			productName = WhisperKit;
+		};
 		28F83EB6ACB5000111B4D2A8 /* GoogleUserMessagingPlatform */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = FA54E927ED6F13BBFE4FCE39 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */;
