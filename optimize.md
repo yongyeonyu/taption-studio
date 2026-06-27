@@ -237,10 +237,9 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
     explicit no-registered-route path.
   - approval packet refresh:
     `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
-  - `docs/evidence/software_codec_release_approval_packet.json` is regenerated
-    locally as an ignored review packet. It now lists decision-needed fields as
-    `license_notice`, `binary_size_review`, `app_store_review`, and
-    `release_ready_intent`; real-device proof is passed and not requested again.
+  - `docs/evidence/software_codec_release_approval_packet.json` can be
+    regenerated locally as an ignored review packet; after C88 it reports no
+    decision-needed fields.
   - validation matrix runner:
     `docs/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
   - `audit_nle_validation_matrix.py --require-covered` checks NLE owner seams,
@@ -260,9 +259,14 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
     `docs/NLE_C87_SOFTWARE_CODEC_OWNER_DECISION_PACKET_20260627.md`
   - C87 records the exact owner approvals needed without granting release
     readiness.
+  - owner approval:
+    `docs/NLE_C88_SOFTWARE_CODEC_RELEASE_GATE_APPROVAL_20260627.md`
+  - C88 applies owner approval for license notice, binary-size review,
+    App Store review-risk, and release-ready intent. The gate now audits as
+    `pass` with `release_ready=true`.
 - 남은 일:
-  - software codec license notice / binary-size approval / App Store
-    review-risk approval / release-ready intent gate
+  - no software codec / AV1 release gate action remains unless the release
+    candidate artifact or dependency set changes.
 
 ## Verification
 

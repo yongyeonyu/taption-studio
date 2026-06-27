@@ -17,6 +17,29 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C88 Software Codec Release Gate Approval
+
+- Source of truth:
+  - `docs/NLE_C88_SOFTWARE_CODEC_RELEASE_GATE_APPROVAL_20260627.md`
+  - `docs/evidence/software_codec_release_gate.json`
+- Change:
+  - owner approval applied for license notice, binary-size review, App Store
+    review-risk, and release-ready intent.
+  - software-codec approval packet output now reflects structured gate approval
+    as `approved` / `release_ready=true`.
+- Result:
+  - gate audit status `pass`
+  - release ready `true`
+  - missing gates `[]`
+  - packet decision-needed fields `[]`
+- Validation:
+  - `python3 -m json.tool docs/evidence/software_codec_release_gate.json >/dev/null`
+  - `python3 ios/Scripts/audit_software_codec_release_gate.py --repo-root . --require-release-ready`
+  - `python3 ios/Scripts/write_software_codec_release_approval_packet.py --repo-root .`
+  - `python3 ios/Scripts/test_audit_software_codec_release_gate.py`
+  - `python3 ios/Scripts/test_write_software_codec_release_approval_packet.py`
+  - `git diff --check`
+
 ## 2026-06-27 NLE C87 Software Codec Owner Decision Packet
 
 - Source of truth:

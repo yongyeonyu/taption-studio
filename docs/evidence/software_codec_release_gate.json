@@ -1,29 +1,29 @@
 {
   "schema_version": 1,
-  "release_ready_intent": false,
+  "release_ready_intent": true,
   "codec_runtime": "SwiftVLC/libVLC AV1 compatibility conversion to HEVC",
   "license_notice": {
-    "status": "open",
+    "status": "approved",
     "evidence_refs": [
       "docs/evidence/software_codec_release_observations.json",
       "ios/Taption/Core/Common/Help/HelpContent.swift"
     ],
-    "notes": "App-visible Help notice and local SwiftVLC license observations exist, but final license/release approval is not recorded."
+    "notes": "Owner approved the app-visible Help notice and local SwiftVLC/libVLC license observation evidence for the release candidate on 2026-06-27."
   },
   "binary_size_review": {
-    "status": "open",
+    "status": "approved",
     "evidence_refs": [
       "docs/evidence/software_codec_release_observations.json",
       "docs/evidence/release_binary_size_observations.json"
     ],
-    "notes": "Current 01.00.18 (74) archive/export size is observed in docs/evidence/release_binary_size_observations.json, but owner binary-size approval for the release candidate is still required."
+    "notes": "Owner approved the current 01.00.18 (74) archive/export size evidence for the release candidate on 2026-06-27."
   },
   "app_store_review": {
-    "status": "open",
+    "status": "approved",
     "evidence_refs": [
       "docs/evidence/software_codec_release_observations.json"
     ],
-    "notes": "Dependency facts are recorded, but explicit App Store review-risk approval for bundled software codec runtime dependencies is still required."
+    "notes": "Owner approved the bundled software-codec runtime dependency App Store review-risk gate for the release candidate on 2026-06-27."
   },
   "real_device_proof": {
     "status": "pass",
@@ -37,6 +37,6 @@
       "docs/evidence/nle_validation_matrix_real_device_proof.json",
       "docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md"
     ],
-    "notes": "Connected-iPad AV1 route, cancellation cleanup, 90-second soak, and validation-matrix proofs pass, including HEVC output artifacts, editor load, fallback retry events, cancel cleanup, nominal thermal start/end, current-session automation error count 0, and post-test termination. Legal/license, binary-size, App Store review-risk, and release-ready intent gates remain open."
+    "notes": "Connected-iPad AV1 route, cancellation cleanup, 90-second soak, and validation-matrix proofs pass, including HEVC output artifacts, editor load, fallback retry events, cancel cleanup, nominal thermal start/end, current-session automation error count 0, and post-test termination. Owner approved the remaining release gates on 2026-06-27."
   }
 }

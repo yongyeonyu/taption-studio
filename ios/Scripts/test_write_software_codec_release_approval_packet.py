@@ -130,8 +130,14 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
         self.assertIsNotNone(payload["generated_at"])
         self.assertFalse(payload["release_ready"])
         self.assertEqual(payload["release_approval"], "not_granted")
-        self.assertIn("not legal approval", payload["proof_boundary"])
-        self.assertIn("does not set release_ready_intent", payload["proof_boundary"])
+        self.assertIn(
+            "approval is sourced from docs/evidence/software_codec_release_gate.json",
+            payload["proof_boundary"],
+        )
+        self.assertIn(
+            "packet generation does not mutate approval fields",
+            payload["proof_boundary"],
+        )
         self.assertEqual(payload["release_audit"]["status"], "open")
         self.assertFalse(payload["release_audit"]["release_ready"])
         self.assertIn("release_ready_intent_true", payload["release_audit"]["missing_gates"])
@@ -198,6 +204,40 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
         )
         self.assertFalse(real_device_item["decision_needed"])
         self.assertTrue(real_device_item["gate_passed"])
+
+    def test_all_structured_gates_approved_marks_packet_release_ready(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            release_gate = self.write_fixture_repo(root)
+            proof_path = root / "ios/Reports/Logs/c60-real-device-proof-manifest.json"
+            for field in ["license_notice", "binary_size_review", "app_store_review"]:
+                entry = release_gate[field]
+                self.assertIsInstance(entry, dict)
+                entry["status"] = "approved"
+            real_device_proof = release_gate["real_device_proof"]
+            self.assertIsInstance(real_device_proof, dict)
+            real_device_proof["status"] = "pass"
+            real_device_proof["evidence_refs"] = [
+                str(proof_path.relative_to(root)),
+            ]
+            release_gate["release_ready_intent"] = True
+            (root / "docs/evidence/software_codec_release_gate.json").write_text(
+                json.dumps(release_gate, indent=2),
+                encoding="utf-8",
+            )
+            output = root / "docs/evidence/software_codec_release_approval_packet.json"
+
+            completed = self.run_script(root, output)
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "approved")
+        self.assertEqual(payload["release_gate_status"], "pass")
+        self.assertTrue(payload["release_ready"])
+        self.assertEqual(payload["release_approval"], "granted")
+        self.assertEqual(payload["decision_needed_fields"], [])
+        self.assertEqual(payload["owner_actions"], [])
+        self.assertTrue(payload["release_audit"]["release_ready"])
 
     def test_packet_generation_does_not_mutate_release_gate(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

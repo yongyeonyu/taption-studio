@@ -28,6 +28,11 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-27:
 
+- NLE C88 software-codec release gate approval이 완료되었습니다.
+  - 덱스 판정: owner 승인 적용. `license_notice`,
+    `binary_size_review`, `app_store_review`, `release_ready_intent`가 닫혔고
+    `audit_software_codec_release_gate.py --require-release-ready`가
+    `pass/release_ready=true`로 통과합니다.
 - NLE C87 software-codec owner decision packet이 추가되었습니다.
   - 덱스 판정: approval-prep only. 남은 gate는 license notice,
     binary-size review, App Store review-risk, release-ready intent이며,

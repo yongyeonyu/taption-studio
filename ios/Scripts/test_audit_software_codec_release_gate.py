@@ -63,24 +63,25 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr)
         result = json.loads(completed.stdout)
         self.assertTrue(result["runtime_dependency_present"])
-        self.assertFalse(result["release_ready"])
+        self.assertTrue(result["release_ready"])
         self.assertEqual(result["facts"]["swiftvlc_pin"]["version"], "0.10.0")
         self.assertIn(
             "ios/Taption/Core/Release/Media/AV1VLCVideoOnlyHEVCTranscoder.swift",
             result["facts"]["clibvlc_import_files"],
         )
 
-    def test_require_release_ready_fails_while_gates_are_open(self) -> None:
+    def test_require_release_ready_passes_when_current_repo_gates_are_approved(self) -> None:
         completed = run_audit("--require-release-ready")
 
-        self.assertEqual(completed.returncode, 5)
+        self.assertEqual(completed.returncode, 0)
         result = json.loads(completed.stdout)
+        self.assertTrue(result["release_ready"])
         self.assertTrue(result["gates"]["real_device_proof_pass"])
         self.assertNotIn("real_device_proof_pass", result["missing_gates"])
-        self.assertIn("release_ready_intent_true", result["missing_gates"])
-        self.assertIn("license_notice_approved", result["missing_gates"])
-        self.assertIn("binary_size_review_approved", result["missing_gates"])
-        self.assertIn("app_store_review_approved", result["missing_gates"])
+        self.assertNotIn("release_ready_intent_true", result["missing_gates"])
+        self.assertNotIn("license_notice_approved", result["missing_gates"])
+        self.assertNotIn("binary_size_review_approved", result["missing_gates"])
+        self.assertNotIn("app_store_review_approved", result["missing_gates"])
         self.assertNotIn("app_help_notice_present", result["missing_gates"])
         self.assertTrue(result["gates"]["app_help_notice_present"])
 

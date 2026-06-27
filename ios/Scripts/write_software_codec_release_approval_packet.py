@@ -238,23 +238,23 @@ def write_packet(repo_root: Path, output: Path) -> dict[str, Any]:
     device_manifest = latest_real_device_manifest(repo_root)
 
     items = approval_items(repo_root, release_evidence, release_audit)
+    release_ready = bool(release_audit.get("release_ready"))
     packet: dict[str, Any] = {
         "schema_version": 1,
         "generated_by": "ios/Scripts/write_software_codec_release_approval_packet.py",
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "current_git_sha": current_git_sha(repo_root),
-        "status": "approval_required",
+        "status": "approved" if release_ready else "approval_required",
         "packet_status": "generated",
         "release_gate_status": release_audit.get("status"),
-        "release_ready": False,
-        "release_approval": "not_granted",
+        "release_ready": release_ready,
+        "release_approval": "granted" if release_ready else "not_granted",
         "proof_boundary": [
-            "approval packet only",
-            "not legal approval",
-            "not App Store review approval",
-            "not owner binary-size approval",
-            "not connected-device proof",
-            "does not set release_ready_intent",
+            "generated packet only",
+            "approval is sourced from docs/evidence/software_codec_release_gate.json",
+            "packet generation does not mutate approval fields",
+            "packet generation does not create new legal analysis",
+            "packet generation does not create new connected-device proof",
         ],
         "release_audit": {
             "exit_code": release_audit_exit_code,

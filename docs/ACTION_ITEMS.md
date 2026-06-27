@@ -117,6 +117,14 @@
   and release-ready intent without granting approval.
   - proof:
     `docs/NLE_C87_SOFTWARE_CODEC_OWNER_DECISION_PACKET_20260627.md`
+- latest software-codec release gate approval: C88 applies owner approval for
+  license notice, binary-size review, App Store review-risk, and release-ready
+  intent. The structured release gate now audits as `pass` with
+  `release_ready=true`.
+  - evidence:
+    `docs/evidence/software_codec_release_gate.json`
+  - proof:
+    `docs/NLE_C88_SOFTWARE_CODEC_RELEASE_GATE_APPROVAL_20260627.md`
 - latest Whisper implementation proof: C09 closes post-v1 correction contract
   with beta-only manual SRT AI review bundles, checksum/timecode/count guarded
   text-only import validation, and hidden/deferred external AI provider
@@ -165,8 +173,8 @@
   - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라
     AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다.
   - next:
-    1. license notice / binary size / App Store review-risk approval
-    2. `audit_software_codec_release_gate.py --require-release-ready` 통과
+    1. no software-codec release gate action remains after C88 unless the
+       release candidate artifact or dependency set changes.
   - done:
     - C79 proves connected-iPad AV1 detection -> H.265 compatibility conversion
       -> HEVC artifact -> native editor/player load for the 30s AV1 fixture.
@@ -185,6 +193,13 @@
     - C85 proves the matrix on a connected iPad: basic features, editor
       workflow, speech fixture, NLE playback analyzer, AV1 route, and AV1
       cancel cleanup all passed.
+    - C86 refreshes binary-size evidence against the current `01.00.18 (74)`
+      archive/export and confirms the selected artifact matches the current
+      project version.
+    - C87 records the owner decision packet for license notice, binary-size
+      review, App Store review-risk, and release-ready intent.
+    - C88 applies owner approval and proves
+      `audit_software_codec_release_gate.py --require-release-ready` passes.
 
 ## P0. Release Ship Blockers
 
