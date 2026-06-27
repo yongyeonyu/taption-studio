@@ -332,6 +332,7 @@ extension ContentViewModel {
                 "document_commit_count": .int(0),
                 "autosave_count": .int(0),
                 "undo_record_count": .int(0),
+                "index_rebuild_count": .int(0),
                 "video_decode_count": .int(0),
                 "cut_analysis_count": .int(0)
             ]

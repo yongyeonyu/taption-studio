@@ -696,6 +696,7 @@ extension ContentViewModelTests {
         #expect(previewEvents.allSatisfy { $0.fields["document_commit_count"] == .int(0) })
         #expect(previewEvents.allSatisfy { $0.fields["autosave_count"] == .int(0) })
         #expect(previewEvents.allSatisfy { $0.fields["undo_record_count"] == .int(0) })
+        #expect(previewEvents.allSatisfy { $0.fields["index_rebuild_count"] == .int(0) })
         #expect(previewEvents.allSatisfy { $0.fields["video_decode_count"] == .int(0) })
         #expect(previewEvents.allSatisfy { $0.fields["cut_analysis_count"] == .int(0) })
         #expect(previewEvents[0].fields["bypasses_vad_snapping"] == .bool(true))

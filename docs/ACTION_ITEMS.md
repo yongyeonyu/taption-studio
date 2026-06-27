@@ -40,10 +40,11 @@
     - C72 routes touch-widget pan frame calculation through
       `NLEDragSkimmingPolicy.translatedFrame(...)` and the cached
       `TimelineViewportLayout` reverse lookup.
+    - C73 keeps drag preview and AVPlayer seek logs separated, and preview
+      evidence now records document/autosave/undo/index/decode/cut-analysis
+      counts as `0`.
   - next:
-    1. drag preview state와 AVPlayer seek coalescing 로그 분리
-    2. drag 중 document mutation/autosave/undo/index rebuild 0회 증명
-    3. global canvas mini-overview path와 main timeline cache path의 remaining
+    1. global canvas mini-overview path와 main timeline cache path의 remaining
        naming/diagnostic 정리
   - owner focus:
     - `ios/Taption/UX/Release/NLEDragSkimmingPolicy.swift`

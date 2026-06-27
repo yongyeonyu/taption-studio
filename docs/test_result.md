@@ -17,6 +17,20 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C73 Drag Preview Evidence Counter Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C73_DRAG_PREVIEW_EVIDENCE_COUNTER_CHECKPOINT_20260627.md`
+- Change:
+  - `timeline_drag_preview_updated` now records `index_rebuild_count=0`
+    alongside existing document/autosave/undo/video-decode/cut-analysis zero
+    counters.
+  - The focused drag-skimming test now asserts the index rebuild counter too.
+- Validation:
+  - `git diff --check`
+  - `ContentViewModelTests/timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation`
+  - `xcodebuild -project taption.xcodeproj -scheme Taption -configuration Release -destination 'generic/platform=iOS' build -quiet`
+
 ## 2026-06-27 NLE C72 Drag Skimming X-To-Frame Cache Checkpoint
 
 - Source of truth:
