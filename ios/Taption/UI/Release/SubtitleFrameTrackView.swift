@@ -1059,6 +1059,10 @@ struct SubtitleFrameTrackView: View {
         retainedPlaybackWindow: Bool
     ) {
         guard TimelineRenderPerformanceTuning.usesSubtitleStaticRenderDiagnosticsLogging,
+              SegmentTimelineStaticRenderCachePolicy.shouldRecordRebuild(
+                signature: signature,
+                contentWidth: contentWidth
+              ),
               let reason = SegmentTimelineStaticRenderCachePolicy.rebuildReason(
                 previous: lastStaticRenderSignature,
                 current: signature

@@ -131,6 +131,12 @@ struct TimelineViewportLayoutTests {
         #expect(store.rebuildCount == 2)
     }
 
+    @Test func frameXCoordinateCachePolicySkipsPlaceholderGeometry() {
+        #expect(!TimelineFrameXCoordinateCachePolicy.shouldResolveCache(viewportWidth: 1, totalFrames: 1_200))
+        #expect(!TimelineFrameXCoordinateCachePolicy.shouldResolveCache(viewportWidth: 1_000, totalFrames: 1))
+        #expect(TimelineFrameXCoordinateCachePolicy.shouldResolveCache(viewportWidth: 1_000, totalFrames: 1_200))
+    }
+
     @Test func layoutMakeAcceptsMatchingFrameXCacheWithoutGeometryDrift() {
         let cache = TimelineFrameXCoordinateCache(
             contentWidth: 4_000,

@@ -156,6 +156,12 @@ struct TimelineFrameXCoordinateCacheStore: Sendable {
     }
 }
 
+nonisolated enum TimelineFrameXCoordinateCachePolicy {
+    static func shouldResolveCache(viewportWidth: CGFloat, totalFrames: Int) -> Bool {
+        viewportWidth.isFinite && viewportWidth > 1 && totalFrames > 1
+    }
+}
+
 @MainActor
 private final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
     private var store = TimelineFrameXCoordinateCacheStore()
@@ -701,7 +707,10 @@ struct TimelineViewportCanvas<Content: View>: View {
                 totalFrames: totalFrames,
                 isPlaying: isInterpolatingPlayback
             )
-            let frameXCache: TimelineFrameXCoordinateCache? = proxy.size.width > 1
+            let frameXCache: TimelineFrameXCoordinateCache? = TimelineFrameXCoordinateCachePolicy.shouldResolveCache(
+                viewportWidth: proxy.size.width,
+                totalFrames: totalFrames
+            )
                 ? frameXCacheOwner.resolve(
                     contentWidth: zoomState.contentWidth(fitting: proxy.size.width),
                     totalFrames: totalFrames,
@@ -871,14 +880,17 @@ struct TimelineViewportCanvas<Content: View>: View {
                 }
             }
             .onReceive(playTimePublisher ?? PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>()) { timeInfo in
-                localPlayheadFrame = Double(timeInfo.currentFrame)
+                let isInterpolatingPlayback = followsPlaybackCentered && !isPlayheadScrubbing
+                if !isInterpolatingPlayback {
+                    localPlayheadFrame = Double(timeInfo.currentFrame)
+                }
                 var updatedState = videoState
                 updatedState.currentTime = timeInfo.currentTime
                 updatedState.currentFrame = timeInfo.currentFrame
                 playbackRenderClock.sync(
                     videoState: updatedState,
                     totalFrames: totalFrames,
-                    isPlaying: followsPlaybackCentered && !isPlayheadScrubbing
+                    isPlaying: isInterpolatingPlayback
                 )
             }
         }

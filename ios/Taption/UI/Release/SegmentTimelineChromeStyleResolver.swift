@@ -64,6 +64,13 @@ nonisolated enum SegmentTimelineStaticRenderCacheRebuildReason: String, Equatabl
 }
 
 nonisolated enum SegmentTimelineStaticRenderCachePolicy {
+    static func shouldRecordRebuild(
+        signature: SegmentTimelineStaticRenderSignature,
+        contentWidth: CGFloat
+    ) -> Bool {
+        contentWidth.isFinite && contentWidth > 1 && !signature.blocks.isEmpty
+    }
+
     static func rebuildReason(
         previous: SegmentTimelineStaticRenderSignature?,
         current: SegmentTimelineStaticRenderSignature

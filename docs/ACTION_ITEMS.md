@@ -18,34 +18,15 @@
 - release baseline: `v01.00.15` UI/UX contract
 - latest TestFlight result: `01.00.18 (74)`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `11e1256d-8626-4b49-9ba6-8f31fff38e65`
-- latest real-device negative proof: app-container log,
-  `status=analysis_failed`
+- latest real-device runtime proof: C71 app-container playback workload,
+  `failures=[]`
+  - CPU p95 `43.1`, display `120Hz`, observer `30fps`, frame drops `0`
+  - total cache rebuild `1`, playback cache rebuild `0`, SwiftUI
+    high-frequency publish `0`
+  - proof:
+    `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-nle-analysis.txt`
 
 ## P0. NLE Migration Remaining Work
-
-- `real-device runtime hot path`
-  - goal: 120Hz visual cadence 유지, CPU p95 `<=65`, playback cache rebuild `0`.
-  - current failing facts: C68 beta remote device test runner now produces a
-    real playback workload from app-container `Documents/test`; playback samples,
-    render packet samples, codec route, frame-drop, SwiftUI publish counter, and
-    playback-cache evidence are present. Strict gate still fails because CPU p95
-    is `66.8` against the `<=65` target.
-  - current HEAD refresh: `01.00.18 (74)` launch anchor now has
-    `automation_session_id`; input-session mismatch is fixed in the analyzer.
-    Launch-only cache rebuild improved from `5` to `1`. C68 proves the beta-only
-    remote test execution path, but final runtime proof remains negative until
-    CPU p95 closes at or below `65`.
-  - next:
-    1. CPU p95 `66.8 -> <=65` 원인 분리
-    2. `ios/Scripts/run_beta_device_test.sh` 기준 실기기 app-container
-       playback workload log로 final analyzer 재실행
-    3. strict analyzer failure 0개일 때 NLE runtime gate closeout
-  - owner focus:
-    - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
-    - `ios/Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift`
-    - `ios/Taption/UX/Release/PlaybackRefreshClock.swift`
-    - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
-    - `ios/Scripts/analyze_device_timeline_log.py`
 
 - `Final Cut Pro-style drag skimming`
   - goal: global canvas drag, widget drag, subtitle segment drag를 포인터-프레임

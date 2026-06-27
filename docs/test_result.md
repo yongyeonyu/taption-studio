@@ -14,9 +14,45 @@
 - current TestFlight build number: `74`
 - latest TestFlight result: build `74`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `11e1256d-8626-4b49-9ba6-8f31fff38e65`
-- latest NLE runtime checkpoint reference: NLE C67 remains a real-device
-  negative proof, but launch warmup cache rebuilds are reduced to the final
-  budget while playback workload evidence is still missing.
+- latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
+  app-container playback workload proof with strict analyzer `failures=[]`.
+
+## 2026-06-27 NLE C71 Runtime Hot Path Final Gate Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C71_RUNTIME_HOT_PATH_FINAL_GATE_CHECKPOINT_20260627.md`
+  - `ios/Reports/BetaDeviceTest/20260627T054537Z/beta-device-test.jsonl`
+  - `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-latest.jsonl`
+  - `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-input.jsonl`
+  - `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-nle-analysis.txt`
+- Change:
+  - playback-centered `TimelineViewportCanvas` no longer writes
+    `localPlayheadFrame` on every lightweight playback tick while the render
+    clock is already interpolating.
+  - frame-X cache resolution skips placeholder `totalFrames <= 1`.
+  - subtitle static render diagnostics skip empty/placeholder surfaces and keep
+    the first real render evidence.
+- Analyzer result:
+  - `failures=[]`
+  - playback samples `8`
+  - render packet samples `17`
+  - display `120Hz`, source `30fps`, observer `30fps`
+  - CPU p95 `43.1`
+  - frame drop count `0`
+  - cache rebuild count `1`, playback cache rebuild `0`
+  - SwiftUI high-frequency publish `0`
+- Validation:
+  - `git diff --check`
+  - `python3 ios/Scripts/test_analyze_device_timeline_log.py`
+  - focused simulator tests:
+    `TimelinePlaybackRenderClockPublishPolicyTests`,
+    `TimelineViewportLayoutTests`,
+    `PlaybackPerformanceMonitorTests`,
+    `TimelineRenderSurfaceStaticCacheTests`
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_beta_device_test.sh`
+  - strict analyzer collection:
+    `DEVICE_LABEL=ipad-beta-device-test-c71 ANALYZE_NLE_TIMELINE_LOG=1 ios/Scripts/collect_device_automation_log.sh`
+  - `xcodebuild -project taption.xcodeproj -scheme Taption -configuration Release -destination 'generic/platform=iOS' build -quiet`
 
 ## 2026-06-27 NLE C68 Beta Device Test Runner Checkpoint
 

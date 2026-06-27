@@ -132,6 +132,25 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
     }
 
+    @Test func placeholderStaticSubtitleSurfaceDoesNotEnterRebuildBudget() {
+        let placeholder = staticSignature(renderBlocks: [])
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let ready = staticSignature(renderBlocks: [renderBlock(for: segment, x: 20)])
+
+        #expect(!SegmentTimelineStaticRenderCachePolicy.shouldRecordRebuild(
+            signature: placeholder,
+            contentWidth: 1
+        ))
+        #expect(!SegmentTimelineStaticRenderCachePolicy.shouldRecordRebuild(
+            signature: placeholder,
+            contentWidth: 1_200
+        ))
+        #expect(SegmentTimelineStaticRenderCachePolicy.shouldRecordRebuild(
+            signature: ready,
+            contentWidth: 1_200
+        ))
+    }
+
     @Test func staticSubtitleSurfaceDiagnosticsExposeStableLogFields() {
         let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
         let signature = staticSignature(

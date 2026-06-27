@@ -14,24 +14,30 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
 - 화면 계약: iPad Pro는 최대 120Hz visual cadence를 유지한다. AVPlayer
   observer는 소스 영상 FPS까지만 책임진다.
 
-## Current Failing Proof
+## Current Runtime Proof
 
-최신 실기기 app-container 로그는 proof source로 유효하지만 결과는
-`analysis_failed`다. 이것은 완료 증거가 아니라 남은 work target이다.
+최신 실기기 app-container playback workload는 strict analyzer 기준으로
+통과했다. 증거 source는 C71 checkpoint다.
 
-- 확인됨:
+- source:
+  - `docs/NLE_C71_RUNTIME_HOT_PATH_FINAL_GATE_CHECKPOINT_20260627.md`
+  - `ios/Reports/BetaDeviceTest/20260627T054537Z/beta-device-test.jsonl`
+  - `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-latest.jsonl`
+  - `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-input.jsonl`
+  - `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-nle-analysis.txt`
+- result:
+  - `failures=[]`
   - `display_fps_max=120.0`
   - `source_fps_max=30.0`
   - `observer_fps_max=30.0`
   - `display_observer_decoupled=true`
-- 실패:
-  - CPU p95 `99.1` -> 목표 `<=65`
-  - static/cache rebuild `493` -> 목표 `<=1`
-  - render packet sample `0`
-  - frame-drop counter evidence 없음
-  - codec route evidence 없음
-  - `automation_session_id` 없음
-  - 실기기 visual proof 없음
+  - `playback_sample_count=8`
+  - `render_packet_sample_count=17`
+  - `cpu_p95_percent=43.1`
+  - `frame_drop_count=0`
+  - `cache_rebuild_event_count=1`
+  - `playback_cache_rebuild_event_count=0`
+  - `swiftui_publish_event_count=0`
 
 ## Non-Negotiables
 
@@ -48,18 +54,7 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
 
 ## Remaining Migration
 
-### 1. Runtime Hot Path
-
-- Playback tick은 `videoState` 전체 publish가 아니라 lightweight clock/render
-  channel로 흘린다.
-- Frame-to-X cache는 playback/drag hot path에서 O(1) lookup으로 사용하고,
-  zoom/viewport/media/document signature가 바뀔 때만 rebuild한다.
-- Static subtitle/waveform/ruler content는 retained 2D surface 또는 cache로
-  고정하고, playhead/guide/drag preview만 dynamic overlay로 움직인다.
-- 최신 실패 로그에서 잡힌 `cache_rebuild_event_count=493`의 owner를 찾아 playback 중
-  rebuild를 제거한다.
-
-### 2. Final Cut Pro-Style Drag Skimming
+### 1. Final Cut Pro-Style Drag Skimming
 
 Final Cut Pro식 즉각 스키밍은 "재생"이 아니라 포인터 위치를 캐시된
 frame/preview 후보로 즉시 매핑하는 동작으로 본다.
@@ -87,7 +82,7 @@ frame/preview 후보로 즉시 매핑하는 동작으로 본다.
   - cut boundary 후보가 생기면 `cut_exact` / `cut_detected` candidate로
     같은 snap candidate index에 추가한다.
 
-### 3. Cut Boundary Candidate Pipeline
+### 2. Cut Boundary Candidate Pipeline
 
 - 1순위: source project / render sidecar / stitched cut metadata의 exact
   boundary를 `cut_exact`으로 저장한다.
@@ -110,22 +105,15 @@ frame/preview 후보로 즉시 매핑하는 동작으로 본다.
   - boundary resize 빨간 점선과 move guide가 01.00.15처럼 보이는지 실기기
     screenshot/analysis로 증명
 
-### 4. Diagnostics And Proof
+### 3. Diagnostics And Proof
 
 - `automation_session_id`를 모든 real-device final-gate 로그에 넣는다.
 - render packet sample, frame-drop counter, codec route evidence를 real-device
   analyzer가 읽을 수 있게 복구한다.
-- final gate:
-  - playback samples >= 5
-  - render packet samples >= 5
-  - display >= 120Hz on iPad Pro
-  - observer/source FPS bound 유지
-  - CPU p95 <= 65
-  - dropped frames = 0
-  - playback cache rebuilds = 0
-  - SwiftUI high-frequency publish = 0
+- final runtime gate는 C71에서 통과했다. 앞으로 NLE 변경이 이 경로를
+  건드리면 같은 app-container playback workload로 회귀 검증한다.
 
-### 5. AV1 / Software Codec Lane
+### 4. AV1 / Software Codec Lane
 
 - 현재 editor path는 AV1 original direct playback이 아니라 AV1 감지 후 HEVC
   compatibility output을 만들어 native AVPlayer path로 로드한다.
