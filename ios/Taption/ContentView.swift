@@ -578,6 +578,15 @@ struct ContentView: View {
             },
             onPlayheadSnapChanged: { snapped in
                 model.isPlayheadSnapped = snapped
+            },
+            betaDeviceTestEditModeProbeRequestID: model.betaDeviceTestEditModeProbeRequestID,
+            betaDeviceTestEditModeProbeSegmentID: model.betaDeviceTestEditModeProbeSegmentID,
+            onBetaDeviceTestEditModeProbeResolved: { requestID, success, surface in
+                model.resolveBetaDeviceTestEditModeProbe(
+                    requestID: requestID,
+                    success: success,
+                    surface: surface
+                )
             }
         )
     }

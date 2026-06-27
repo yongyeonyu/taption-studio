@@ -55,6 +55,23 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - drag preview evidence records document/autosave/undo/index/decode/cut
     analysis counts as `0`.
 
+## Current Cut Boundary And Device Regression Proof
+
+- source:
+  - `docs/NLE_C75_CUT_BOUNDARY_BETA_REGRESSION_CHECKPOINT_20260627.md`
+  - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-device-regression.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-analysis.json`
+  - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/device-terminate-status.txt`
+  - `ios/Reports/WhisperProgressiveProof/20260627T070000Z-whisper-progressive-rerun/whisper-progressive-proof.jsonl`
+- result:
+  - project/sidecar confirmed and provisional cut-boundary metadata now maps
+    into Taption import fields and candidate stores.
+  - connected-iPad `device_regression` completed with assertion failures `0`,
+    workflow failures `0`, visual snapshots `9`, and post-test app termination
+    `status=terminated`.
+  - real Whisper progressive proof completed with status `ok`, subtitle count
+    `60`, and snapshot count `7`.
+
 ## Non-Negotiables
 
 - 01.00.15의 자막 세그먼트 fill/border, 빨간 점선, 이동 guide, arrow,
@@ -72,9 +89,15 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
 
 ### 1. Cut Boundary Candidate Pipeline
 
-- 1순위: source project / render sidecar / stitched cut metadata의 exact
-  boundary를 `cut_exact`으로 저장한다.
-- 2순위: sidecar 없는 일반 영상은 import/open 직후 background low-resolution
+- completed:
+  - source project / render sidecar / stitched cut metadata의 exact boundary를
+    `cut_exact` 후보로 가져오는 project metadata bridge.
+  - provisional project cut metadata를 `cut_detected` 후보로 가져오는 import
+    bridge.
+  - clip-derived exact boundaries와 project metadata boundaries를 frame-sorted
+    candidate store로 merge.
+- next:
+  - sidecar 없는 일반 영상은 import/open 직후 background low-resolution
   pre-scan으로 `cut_detected` 후보만 만든다.
 - 탐지 feature:
   - HSV/luma histogram delta

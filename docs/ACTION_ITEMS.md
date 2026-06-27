@@ -27,6 +27,13 @@
     `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-nle-analysis.txt`
 - latest drag-skimming proof: C74 completes the shared X-to-frame/naming
   cleanup for global canvas, touch widget, and subtitle movement paths.
+- latest beta device regression proof: C75 connected-iPad `device_regression`
+  completed with assertion failures `0`, workflow failures `0`, visual
+  snapshots `9`, and post-test app termination `status=terminated`.
+  - proof:
+    `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-device-regression.jsonl`
+  - termination:
+    `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/device-terminate-status.txt`
 
 ## P0. NLE Migration Remaining Work
 
@@ -37,12 +44,17 @@
     - low-resolution background pre-scan -> `cut_detected`
     - drag 중 PySceneDetect/OpenCV-style analysis 금지, 후보 binary search만 허용
   - next:
-    1. desktop roughcut sidecar의 stitched cut boundary payload 정리
-    2. Taption project/import model에 cut candidate store 추가
-    3. `SubtitleBoundarySnapCandidate` priority에 `cut_exact` / `cut_detected`
-       추가
-    4. low-resolution background pre-scan prototype 작성
-    5. drag 중 decode/analysis 0회 proof
+    1. low-resolution background pre-scan prototype 작성
+    2. `cut_detected` 후보를 exact/project metadata와 같은 candidate store에
+       연결
+    3. background scan completion / cancellation / stale-result 로그 추가
+    4. drag 중 decode/analysis 0회 proof를 cut-detected 후보까지 확장
+    5. connected-iPad visual ROI proof로 resize snap guide parity 확인
+  - done:
+    - C75 maps desktop/project confirmed and provisional cut-boundary metadata
+      into Taption import fields.
+    - C75 merges clip-derived exact boundaries with sidecar/project
+      `cut_exact` / provisional `cut_detected` candidates.
   - owner focus:
     - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
     - `ios/Taption/UX/Release/SubtitleBoundaryAdjustment+Common.swift`

@@ -17,6 +17,39 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C75 Cut Boundary And Beta Regression Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C75_CUT_BOUNDARY_BETA_REGRESSION_CHECKPOINT_20260627.md`
+  - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-device-regression.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-analysis.json`
+  - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/device-terminate-status.txt`
+  - `ios/Reports/WhisperProgressiveProof/20260627T070000Z-whisper-progressive-rerun/whisper-progressive-proof.jsonl`
+- Change:
+  - desktop/project confirmed and provisional cut-boundary metadata now imports
+    into Taption and merges with clip-derived cut candidates.
+  - beta-only connected-device automation now covers basic features, editor
+    boundary resize/segment move, speech-recognition fixture application,
+    NLE playback, visual snapshots, anomaly checks, and post-test app
+    termination.
+- Connected-iPad result:
+  - `device_regression` assertion failures `0`
+  - workflow failures `0`
+  - visual snapshots `9`
+  - post-test terminate status `terminated`
+  - terminate signal `SIGTERM`
+  - real Whisper progressive proof status `ok`, subtitle count `60`, snapshot
+    count `7`
+- Validation:
+  - `git diff --check`
+  - `bash -n ios/Scripts/run_beta_device_test.sh`
+  - focused simulator tests:
+    `AISSProjectReaderTests`,
+    `SubtitleBoundarySnappingTests`
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E TEST_PLAN=device_regression ios/Scripts/run_beta_device_test.sh`
+  - `xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' build -quiet`
+  - `xcodebuild -project taption.xcodeproj -scheme Taption -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/ReleaseVerifyDerivedData-C75 build -quiet`
+
 ## 2026-06-27 NLE C74 Global Canvas Overview Diagnostic Checkpoint
 
 - Source of truth:

@@ -138,6 +138,9 @@ struct EditorCanvasView: View {
     let timelineZoomScale: Double
     let onTimelineZoomScaleChanged: (Double) -> Void
     let onPlayheadSnapChanged: (Bool) -> Void
+    let betaDeviceTestEditModeProbeRequestID: UUID?
+    let betaDeviceTestEditModeProbeSegmentID: UUID?
+    let onBetaDeviceTestEditModeProbeResolved: (UUID, Bool, String) -> Void
     @State var keyboardHeight: CGFloat = 0
     @State var editorMode: EditorMode = .normal(selectedID: nil)
 
@@ -603,6 +606,12 @@ struct EditorCanvasView: View {
                         .frame(width: layoutSize.width, height: layoutSize.height)
                     }
                 }
+                BetaDeviceTestEditModeProbeView(requestID: betaDeviceTestEditModeProbeRequestID) { requestID in
+                    handleBetaDeviceTestEditModeProbe(requestID: requestID)
+                }
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
             .overlay(alignment: .topLeading) {
                 if landscapeEditingFrameLayout == nil {
@@ -1376,5 +1385,38 @@ struct EditorCanvasView: View {
         if let proposal = onTabPressed() {
             requestSubtitleMergeProposal(proposal)
         }
+    }
+
+    private func handleBetaDeviceTestEditModeProbe(requestID: UUID) {
+        guard let segmentID = betaDeviceTestEditModeProbeSegmentID,
+              timelineSubtitles.contains(where: { $0.id == segmentID })
+        else { return }
+        beginTimelineSubtitleTextEditing(segmentID)
+        DispatchQueue.main.async {
+            let success = editingTimelineSubtitleID == segmentID && editorMode.isEditing
+            onBetaDeviceTestEditModeProbeResolved(
+                requestID,
+                success,
+                editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"
+            )
+        }
+    }
+}
+
+private struct BetaDeviceTestEditModeProbeView: View {
+    let requestID: UUID?
+    let onRequest: (UUID) -> Void
+
+    var body: some View {
+        Color.clear
+            .onAppear {
+                if let requestID {
+                    onRequest(requestID)
+                }
+            }
+            .onChange(of: requestID) { _, newValue in
+                guard let newValue else { return }
+                onRequest(newValue)
+            }
     }
 }

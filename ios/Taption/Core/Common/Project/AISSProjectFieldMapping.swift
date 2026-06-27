@@ -45,6 +45,7 @@ nonisolated struct AISSProjectMappedFields: Equatable, Sendable {
     let mediaAsset: MediaAsset?
     let photoLibraryVideoIdentifier: String?
     let clips: [AISSProjectMappedClip]
+    let cutBoundaries: [AISSProjectCutBoundary]
     let timelineState: TimelineState
     let subtitleStorage: String
     let subtitleSRTPath: String
@@ -113,6 +114,7 @@ private nonisolated enum AISSProjectFieldMapper {
             mediaAsset: mediaAsset,
             photoLibraryVideoIdentifier: photoLibraryVideoIdentifier,
             clips: mappedClips,
+            cutBoundaries: sortedCutBoundaries(document.cutBoundaries + document.provisionalCutBoundaries),
             timelineState: TimelineState(
                 playheadTime: time(for: playheadFrame, fps: fps),
                 visibleStartTime: 0,
@@ -166,6 +168,16 @@ private nonisolated enum AISSProjectFieldMapper {
             fps: fps,
             sourceSize: sourceSize(width: clip.width, height: clip.height)
         )
+    }
+
+    private static func sortedCutBoundaries(_ boundaries: [AISSProjectCutBoundary]) -> [AISSProjectCutBoundary] {
+        guard boundaries.count > 1 else { return boundaries }
+        return boundaries.sorted { lhs, rhs in
+            if lhs.frame == rhs.frame {
+                return lhs.kind == .exact && rhs.kind != .exact
+            }
+            return lhs.frame < rhs.frame
+        }
     }
 
     private static func editableFinalTrack(for document: AISSProjectDocument) -> AISSProjectResolvedTextTrack? {

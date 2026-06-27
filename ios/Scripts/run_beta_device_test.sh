@@ -24,16 +24,56 @@ BUILD_SETTINGS_LOG_PATH="$REPORT_DIR/device-build-settings.log"
 INSTALL_LOG_PATH="$REPORT_DIR/device-install.log"
 LAUNCH_LOG_PATH="$REPORT_DIR/device-launch.log"
 LAUNCH_JSON_PATH="$REPORT_DIR/device-launch.json"
+TERMINATE_LOG_PATH="$REPORT_DIR/device-terminate.log"
+TERMINATE_JSON_PATH="$REPORT_DIR/device-terminate.json"
+TERMINATE_STATUS_PATH="$REPORT_DIR/device-terminate-status.txt"
 COPY_MEDIA_LOG_PATH="$REPORT_DIR/device-copy-media.log"
 COPY_MEDIA_JSON_PATH="$REPORT_DIR/device-copy-media.json"
 PROOF_TIMEOUT_SECONDS="${PROOF_TIMEOUT_SECONDS:-150}"
 PROOF_POLL_SECONDS="${PROOF_POLL_SECONDS:-3}"
 PROOF_LOG_COPY_TIMEOUT_SECONDS="${PROOF_LOG_COPY_TIMEOUT_SECONDS:-12}"
+VISUAL_SNAPSHOTS="${VISUAL_SNAPSHOTS:-1}"
+ANALYZE_BETA_DEVICE_TEST="${ANALYZE_BETA_DEVICE_TEST:-1}"
+TERMINATE_AFTER_TEST="${TERMINATE_AFTER_TEST:-1}"
 
 mkdir -p "$REPORT_DIR" "$LOG_DIR"
 
 # shellcheck disable=SC1091
 source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
+
+LAUNCHED_PID=""
+TERMINATE_COMPLETED=0
+
+terminate_launched_app() {
+  local reason="${1:-exit}"
+  if [[ "$TERMINATE_AFTER_TEST" != "1" || -z "$LAUNCHED_PID" || "$TERMINATE_COMPLETED" == "1" ]]; then
+    return 0
+  fi
+  TERMINATE_COMPLETED=1
+  {
+    echo "reason=$reason"
+    echo "pid=$LAUNCHED_PID"
+    echo "bundle_id=$BUNDLE_ID"
+  } >"$TERMINATE_STATUS_PATH"
+  if xcrun devicectl device process terminate \
+      --device "$DEVICE_ID" \
+      --pid "$LAUNCHED_PID" \
+      --timeout 12 \
+      --json-output "$TERMINATE_JSON_PATH" \
+      --log-output "$TERMINATE_LOG_PATH" \
+      >/dev/null 2>&1; then
+    echo "status=terminated" >>"$TERMINATE_STATUS_PATH"
+  else
+    echo "status=terminate_failed" >>"$TERMINATE_STATUS_PATH"
+    echo "terminate failed for pid=$LAUNCHED_PID; see $TERMINATE_LOG_PATH" >>"$TERMINATE_LOG_PATH"
+  fi
+}
+
+cleanup_launched_app() {
+  local exit_status=$?
+  terminate_launched_app "script_exit"
+  return "$exit_status"
+}
 
 if [[ -z "${DEVICE_ID:-}" ]]; then
   echo "DEVICE_ID is not set. Connected devices:" >&2
@@ -124,7 +164,7 @@ if device_is_locked; then
   exit 3
 fi
 
-ENV_JSON=$(printf '{"AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","TAPTION_BETA_DEVICE_TEST":"1","TAPTION_BETA_DEVICE_TEST_PLAN":"%s","TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_DURATION":"%s","TAPTION_BETA_DEVICE_TEST_PLAY_SECONDS":"%s","TAPTION_BETA_DEVICE_TEST_START_DELAY":"%s"}' "$TEST_PLAN" "$MEDIA_FILENAME" "$PROOF_LOG_FILENAME" "$DURATION_SECONDS" "$PLAYBACK_SECONDS" "$START_DELAY_SECONDS")
+ENV_JSON=$(printf '{"AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","TAPTION_BETA_DEVICE_TEST":"1","TAPTION_BETA_DEVICE_TEST_PLAN":"%s","TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_DURATION":"%s","TAPTION_BETA_DEVICE_TEST_PLAY_SECONDS":"%s","TAPTION_BETA_DEVICE_TEST_START_DELAY":"%s","TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS":"%s"}' "$TEST_PLAN" "$MEDIA_FILENAME" "$PROOF_LOG_FILENAME" "$DURATION_SECONDS" "$PLAYBACK_SECONDS" "$START_DELAY_SECONDS" "$VISUAL_SNAPSHOTS")
 
 xcrun devicectl device process launch \
   --device "$DEVICE_ID" \
@@ -133,6 +173,26 @@ xcrun devicectl device process launch \
   --json-output "$LAUNCH_JSON_PATH" \
   --log-output "$LAUNCH_LOG_PATH" \
   "$BUNDLE_ID" >/dev/null
+
+LAUNCHED_PID="$(python3 - "$LAUNCH_JSON_PATH" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+try:
+    payload = json.loads(path.read_text())
+except Exception:
+    print("")
+    raise SystemExit(0)
+process = payload.get("result", {}).get("process", {})
+pid = process.get("processIdentifier", "")
+print(pid if isinstance(pid, int) else "")
+PY
+)"
+if [[ -n "$LAUNCHED_PID" ]]; then
+  trap cleanup_launched_app EXIT
+fi
 
 REMOTE_LOG_PATH="Documents/test/$PROOF_LOG_FILENAME"
 COLLECT_DIR="$REPORT_DIR/collected"
@@ -170,6 +230,37 @@ done
 echo "report=$REPORT_DIR"
 echo "status=$status"
 echo "proof_log=$REPORT_DIR/$PROOF_LOG_FILENAME"
+
+OUTPUT_COPY_DIR="$REPORT_DIR/device-test-output"
+rm -rf "$OUTPUT_COPY_DIR"
+mkdir -p "$OUTPUT_COPY_DIR"
+xcrun devicectl device info files \
+  --device "$DEVICE_ID" \
+  --domain-type appDataContainer \
+  --domain-identifier "$BUNDLE_ID" \
+  --subdirectory "Documents/test" \
+  --json-output "$REPORT_DIR/device-test-output-files.json" \
+  >"$REPORT_DIR/device-test-output-files.txt" 2>&1 || true
+xcrun devicectl device copy from \
+  --timeout "$PROOF_LOG_COPY_TIMEOUT_SECONDS" \
+  --device "$DEVICE_ID" \
+  --domain-type appDataContainer \
+  --domain-identifier "$BUNDLE_ID" \
+  --source "Documents/test" \
+  --destination "$OUTPUT_COPY_DIR" \
+  >"$REPORT_DIR/device-copy-test-output.out" 2>"$REPORT_DIR/device-copy-test-output.err" || true
+echo "output_dir=$OUTPUT_COPY_DIR"
+
+if [[ "$ANALYZE_BETA_DEVICE_TEST" == "1" && -f "$REPORT_DIR/$PROOF_LOG_FILENAME" ]]; then
+  python3 "$ROOT_DIR/Scripts/analyze_beta_device_test.py" \
+    --log "$REPORT_DIR/$PROOF_LOG_FILENAME" \
+    --artifact-dir "$OUTPUT_COPY_DIR" \
+    --summary "$REPORT_DIR/beta-device-test-analysis.json" \
+    --require-ok
+fi
+
+terminate_launched_app "after_test"
+echo "terminate_status=$TERMINATE_STATUS_PATH"
 
 if [[ "$status" != "completed" ]]; then
   exit 1

@@ -292,8 +292,9 @@ extension ContentViewModel {
                 )
             }
             snapSpeechRangesToFPS(fps)
-            let cutBoundaryStore = TimelineCutBoundaryCandidateStore.exactStitchedClipBoundaries(
-                from: mappedFields.clips,
+            let cutBoundaryStore = TimelineCutBoundaryCandidateStore.projectMetadata(
+                clips: mappedFields.clips,
+                cutBoundaries: mappedFields.cutBoundaries,
                 totalFrames: totalFrames
             )
             timelineCutBoundaryCandidates = cutBoundaryStore
@@ -303,6 +304,7 @@ extension ContentViewModel {
                     "source": .string("project_clip_metadata"),
                     "status": .string(cutBoundaryStore.isEmpty ? "empty_no_stitched_clip_boundaries" : "ok"),
                     "clip_count": .int(mappedFields.clips.count),
+                    "project_cut_boundary_count": .int(mappedFields.cutBoundaries.count),
                     "total_frames": .int(totalFrames),
                     "candidate_count": .int(cutBoundaryStore.count),
                     "cut_exact_candidate_count": .int(cutBoundaryStore.exactCount),

@@ -78,6 +78,31 @@ nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
         return exact(frames: frames, totalFrames: resolvedTotalFrames)
     }
 
+    static func projectMetadata(
+        clips: [AISSProjectMappedClip],
+        cutBoundaries: [AISSProjectCutBoundary],
+        totalFrames: Int
+    ) -> TimelineCutBoundaryCandidateStore {
+        let resolvedTotalFrames = max(0, totalFrames)
+        let clipCandidates = clips.flatMap { clip in
+            [clip.timelineStartFrame, clip.timelineEndFrame]
+        }.filter { frame in
+            frame > 0 && frame < resolvedTotalFrames
+        }.map { frame in
+            TimelineCutBoundaryCandidate(frame: frame, kind: .exact)
+        }
+        let explicitCandidates = cutBoundaries.map { boundary in
+            TimelineCutBoundaryCandidate(
+                frame: boundary.frame,
+                kind: boundary.kind == .exact ? .exact : .detected
+            )
+        }
+        return TimelineCutBoundaryCandidateStore(
+            candidates: clipCandidates + explicitCandidates,
+            totalFrames: resolvedTotalFrames
+        )
+    }
+
     func snapCandidates() -> [SubtitleBoundarySnapCandidate] {
         candidates.map { candidate in
             SubtitleBoundarySnapCandidate(

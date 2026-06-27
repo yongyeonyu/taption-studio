@@ -3,18 +3,25 @@ import Foundation
 #if DEBUG
 import AVFoundation
 import CoreGraphics
+import UIKit
 
 private enum BetaDeviceTestPlan: String {
+    case basicFeatures = "basic_features"
+    case deviceRegression = "device_regression"
+    case editorWorkflow = "editor_workflow"
     case nlePlayback = "nle_playback"
+    case speechRecognition = "speech_recognition"
 }
 
 private struct BetaDeviceTestConfiguration {
     let plan: BetaDeviceTestPlan
+    let testDirectory: URL
     let mediaURL: URL
     let proofLogURL: URL
     let duration: TimeInterval
     let playbackSeconds: TimeInterval
     let startDelaySeconds: TimeInterval
+    let visualSnapshotsEnabled: Bool
 
     nonisolated static func make(
         environment: [String: String],
@@ -66,6 +73,11 @@ private struct BetaDeviceTestConfiguration {
             )
         )
         let testDirectory = Self.testDirectory(fileManager: fileManager)
+        let visualSnapshotsEnabled = Self.flag(
+            "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS",
+            in: environment,
+            defaultValue: true
+        )
         let mediaURL: URL
         if let path = environment["TAPTION_BETA_DEVICE_TEST_MEDIA_PATH"],
            !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -78,11 +90,13 @@ private struct BetaDeviceTestConfiguration {
         }
         return BetaDeviceTestConfiguration(
             plan: plan,
+            testDirectory: testDirectory,
             mediaURL: mediaURL,
             proofLogURL: testDirectory.appendingPathComponent(logFilename, isDirectory: false),
             duration: duration,
             playbackSeconds: playbackSeconds,
-            startDelaySeconds: startDelaySeconds
+            startDelaySeconds: startDelaySeconds,
+            visualSnapshotsEnabled: visualSnapshotsEnabled
         )
     }
 
@@ -116,6 +130,22 @@ private struct BetaDeviceTestConfiguration {
             return defaultValue
         }
         return parsed
+    }
+
+    private nonisolated static func flag(
+        _ key: String,
+        in environment: [String: String],
+        defaultValue: Bool
+    ) -> Bool {
+        guard let value = environment[key] else { return defaultValue }
+        switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "1", "true", "yes", "y", "on":
+            return true
+        case "0", "false", "no", "n", "off":
+            return false
+        default:
+            return defaultValue
+        }
     }
 }
 
@@ -205,6 +235,10 @@ extension ContentViewModel {
         Self.didStartBetaDeviceTest = true
 
         let configuration = BetaDeviceTestConfiguration.make(environment: environment)
+        Self.cleanBetaDeviceTestArtifacts(
+            in: configuration.testDirectory,
+            preservingMediaFilename: configuration.mediaURL.lastPathComponent
+        )
         let proofLogger = BetaDeviceTestFileEventLogger(outputURL: configuration.proofLogURL)
         do {
             try proofLogger.reset()
@@ -237,11 +271,388 @@ extension ContentViewModel {
         proofLogger.log("beta_device_test_requested", fields: fields)
 
         switch configuration.plan {
+        case .basicFeatures:
+            await performBasicFeaturesBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger,
+                emitsCompletion: true
+            )
+        case .deviceRegression:
+            await performBasicFeaturesBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger,
+                emitsCompletion: false
+            )
+            await performEditorWorkflowBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger,
+                emitsCompletion: false
+            )
+            await performSpeechRecognitionBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger,
+                emitsCompletion: false
+            )
+            await performNLEPlaybackBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
+        case .editorWorkflow:
+            await performEditorWorkflowBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger,
+                emitsCompletion: true
+            )
         case .nlePlayback:
             await performNLEPlaybackBetaDeviceTest(
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .speechRecognition:
+            await performSpeechRecognitionBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger,
+                emitsCompletion: true
+            )
+        }
+    }
+
+    private static func cleanBetaDeviceTestArtifacts(
+        in directory: URL,
+        preservingMediaFilename: String
+    ) {
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        ) else {
+            return
+        }
+        for file in files {
+            guard file.lastPathComponent != preservingMediaFilename else { continue }
+            guard file.lastPathComponent.hasPrefix("beta-device-test") else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    private func performBasicFeaturesBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger,
+        emitsCompletion: Bool
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        var startFields = betaDeviceTestFields(configuration: configuration)
+        startFields["workflow"] = .string("basic_features")
+        startFields["stage"] = .string("started")
+        startFields.merge(betaDeviceTestBlockingSurfaceFields()) { _, new in new }
+        logAutomation("beta_device_test_basic_features_started", fields: startFields)
+        proofLogger.log("beta_device_test_basic_features_started", fields: startFields)
+
+        clearBetaDeviceTestBlockingSurfaces(proofLogger: proofLogger)
+        prepareBetaDeviceTestMedia(mediaURL: configuration.mediaURL, duration: configuration.duration)
+        try? await Task.sleep(nanoseconds: 700_000_000)
+
+        logBetaDeviceTestAssertion(
+            "video_load",
+            passed: FileManager.default.fileExists(atPath: configuration.mediaURL.path)
+                && player != nil
+                && videoState.totalFrames > 0
+                && !subtitles.isEmpty,
+            fields: [
+                "media_file_exists": .bool(FileManager.default.fileExists(atPath: configuration.mediaURL.path)),
+                "player_ready": .bool(player != nil),
+                "total_frames": .int(videoState.totalFrames),
+                "subtitle_count": .int(subtitles.count)
+            ],
+            proofLogger: proofLogger
+        )
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "basic_video_loaded",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+
+        let frameDisplayText = FrameClockSync.clockText(
+            frame: videoState.currentFrame,
+            fps: videoState.normalizedFPS
+        )
+        logBetaDeviceTestAssertion(
+            "frame_display",
+            passed: !frameDisplayText.isEmpty && videoState.currentFrame == 0,
+            fields: [
+                "current_frame": .int(videoState.currentFrame),
+                "frame_display_text": .string(frameDisplayText)
+            ],
+            proofLogger: proofLogger
+        )
+
+        let playheadTargetFrame = min(max(1, videoState.totalFrames / 20), max(1, videoState.totalFrames - 1))
+        seek(toFrame: playheadTargetFrame, exact: true, clearsSelection: false)
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        logBetaDeviceTestAssertion(
+            "playhead_seek",
+            passed: videoState.currentFrame == playheadTargetFrame,
+            fields: [
+                "target_frame": .int(playheadTargetFrame),
+                "actual_frame": .int(videoState.currentFrame)
+            ],
+            proofLogger: proofLogger
+        )
+
+        let globalCanvasTargetFrame = min(playheadTargetFrame + 45, max(1, videoState.totalFrames - 1))
+        scrubTimelineNavigation(
+            toFrame: globalCanvasTargetFrame,
+            finished: false,
+            timelineIsExpanded: false,
+            avoidEdgeSubtitleSelection: false,
+            bypassesVADSnapping: true
+        )
+        scrubTimelineNavigation(
+            toFrame: globalCanvasTargetFrame,
+            finished: true,
+            timelineIsExpanded: false,
+            avoidEdgeSubtitleSelection: false,
+            bypassesVADSnapping: true
+        )
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        logBetaDeviceTestAssertion(
+            "global_canvas_navigation",
+            passed: videoState.currentFrame == globalCanvasTargetFrame,
+            fields: [
+                "target_frame": .int(globalCanvasTargetFrame),
+                "actual_frame": .int(videoState.currentFrame),
+                "frame_mapping": .string("overview_fraction")
+            ],
+            proofLogger: proofLogger
+        )
+
+        togglePlayback(preservingSelectionForEditing: true)
+        try? await Task.sleep(nanoseconds: 900_000_000)
+        let didStartPlayback = isPlaying
+        logBetaDeviceTestAssertion(
+            "playback_start",
+            passed: didStartPlayback,
+            fields: betaDeviceTestPlayerFields(),
+            proofLogger: proofLogger
+        )
+        togglePlayback(preservingSelectionForEditing: true)
+        try? await Task.sleep(nanoseconds: 350_000_000)
+        logBetaDeviceTestAssertion(
+            "playback_stop",
+            passed: !isPlaying,
+            fields: betaDeviceTestPlayerFields(),
+            proofLogger: proofLogger
+        )
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "basic_playback_stopped",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+
+        let editSegmentID = subtitles.first(where: { !$0.isGap })?.id
+        if let editSegmentID {
+            selectedSubtitleID = editSegmentID
+            betaDeviceTestEditModeProbeStatus = "requested"
+            betaDeviceTestEditModeProbeSegmentID = editSegmentID
+            betaDeviceTestEditModeProbeRequestID = UUID()
+            try? await Task.sleep(nanoseconds: 900_000_000)
+        }
+        logBetaDeviceTestAssertion(
+            "edit_mode_probe",
+            passed: betaDeviceTestEditModeProbeStatus == "ok",
+            fields: [
+                "segment_id": .string(editSegmentID?.uuidString ?? ""),
+                "probe_status": .string(betaDeviceTestEditModeProbeStatus)
+            ],
+            proofLogger: proofLogger
+        )
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "basic_edit_mode",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+
+        let boundarySegmentID = subtitles.first(where: { !$0.isGap })?.id
+        var boundaryPassed = false
+        var boundaryResultFrame = -1
+        if let boundarySegmentID {
+            beginSubtitleBoundaryDrag(segmentID: boundarySegmentID, edge: .end, behavior: .singleEdge)
+            finishSubtitleBoundaryDrag(segmentID: boundarySegmentID, edge: .end, behavior: .singleEdge, targetFrame: 72)
+            boundaryResultFrame = subtitles.first(where: { $0.id == boundarySegmentID }).map {
+                FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound
+            } ?? -1
+            boundaryPassed = boundaryResultFrame == 72
+        }
+        logBetaDeviceTestAssertion(
+            "subtitle_segment_boundary_adjustment",
+            passed: boundaryPassed,
+            fields: [
+                "segment_id": .string(boundarySegmentID?.uuidString ?? ""),
+                "expected_end_frame": .int(72),
+                "actual_end_frame": .int(boundaryResultFrame)
+            ],
+            proofLogger: proofLogger
+        )
+
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields["workflow"] = .string("basic_features")
+        completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        completedFields["subtitle_count"] = .int(subtitles.count)
+        completedFields["current_frame"] = .int(videoState.currentFrame)
+        completedFields["is_playing"] = .bool(isPlaying)
+        completedFields["edit_mode_probe_status"] = .string(betaDeviceTestEditModeProbeStatus)
+        completedFields["anomaly_count"] = .int(anomalies.count)
+        completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
+        completedFields.merge(betaDeviceTestBlockingSurfaceFields()) { _, new in new }
+        let passed = anomalies.isEmpty
+            && !isPlaying
+            && betaDeviceTestEditModeProbeStatus == "ok"
+            && boundaryPassed
+        completedFields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation("beta_device_test_basic_features_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_basic_features_completed", fields: completedFields)
+        if emitsCompletion {
+            logAutomation("beta_device_test_completed", fields: completedFields)
+            proofLogger.log("beta_device_test_completed", fields: completedFields)
+        }
+    }
+
+    private func performEditorWorkflowBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger,
+        emitsCompletion: Bool
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        prepareBetaDeviceTestMedia(mediaURL: configuration.mediaURL, duration: configuration.duration)
+        try? await Task.sleep(nanoseconds: 700_000_000)
+
+        var startFields = betaDeviceTestFields(configuration: configuration)
+        startFields["workflow"] = .string("editor_workflow")
+        startFields["stage"] = .string("started")
+        startFields["subtitle_count"] = .int(subtitles.count)
+        logAutomation("beta_device_test_editor_workflow_started", fields: startFields)
+        proofLogger.log("beta_device_test_editor_workflow_started", fields: startFields)
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "editor_initial",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+
+        let boundaryLeft = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Boundary left", source: "Beta Device Test")
+        let boundaryRight = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Boundary right", source: "Beta Device Test")
+        subtitles = [boundaryLeft, boundaryRight]
+        selectedSubtitleID = boundaryLeft.id
+        beginSubtitleBoundaryDrag(segmentID: boundaryLeft.id, edge: .end, behavior: .singleEdge)
+        finishSubtitleBoundaryDrag(segmentID: boundaryLeft.id, edge: .end, behavior: .singleEdge, targetFrame: 45)
+        let boundaryResult = subtitles.first(where: { $0.id == boundaryLeft.id }).map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound
+        } ?? -1
+        let boundaryPassed = boundaryResult == 45
+        logBetaDeviceTestAssertion(
+            "boundary_resize",
+            passed: boundaryPassed,
+            fields: [
+                "expected_end_frame": .int(45),
+                "actual_end_frame": .int(boundaryResult)
+            ],
+            proofLogger: proofLogger
+        )
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "editor_boundary_resize",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+
+        let previous = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Previous", source: "Beta Device Test")
+        let current = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Move me", source: "Beta Device Test")
+        let next = SubtitleSegment(index: 3, start: 4.0, end: 5.0, text: "Next", source: "Beta Device Test")
+        subtitles = [previous, current, next]
+        selectedSubtitleID = current.id
+        beginSubtitleSegmentMove(segmentID: current.id)
+        finishSubtitleSegmentMove(segmentID: current.id, targetStartFrame: 31)
+        let moveResult = subtitles.first(where: { $0.id == current.id }).map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound
+        } ?? -1
+        let movePassed = moveResult == 30
+        logBetaDeviceTestAssertion(
+            "segment_move",
+            passed: movePassed,
+            fields: [
+                "expected_start_frame": .int(30),
+                "actual_start_frame": .int(moveResult)
+            ],
+            proofLogger: proofLogger
+        )
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "editor_segment_move",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        let assertionFailureCount = [boundaryPassed, movePassed].filter { !$0 }.count
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields["workflow"] = .string("editor_workflow")
+        completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        completedFields["subtitle_count"] = .int(subtitles.count)
+        completedFields["selected_subtitle_id"] = .string(selectedSubtitleID?.uuidString ?? "")
+        completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+        completedFields["anomaly_count"] = .int(anomalies.count)
+        completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
+        completedFields["status"] = .string(anomalies.isEmpty && assertionFailureCount == 0 ? "ok" : "failed")
+        logAutomation("beta_device_test_editor_workflow_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_editor_workflow_completed", fields: completedFields)
+        if emitsCompletion {
+            logAutomation("beta_device_test_completed", fields: completedFields)
+            proofLogger.log("beta_device_test_completed", fields: completedFields)
+        }
+    }
+
+    private func performSpeechRecognitionBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger,
+        emitsCompletion: Bool
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        prepareBetaDeviceTestMedia(mediaURL: configuration.mediaURL, duration: configuration.duration)
+        try? await Task.sleep(nanoseconds: 500_000_000)
+
+        let sourceLabel = SpeechAutoCaptionSegmentMapper.sourceLabel(
+            for: .sfSpeechRecognizerOnDevice,
+            localeIdentifier: "ko-KR"
+        )
+        let recognized = [
+            SubtitleSegment(index: 1, start: 0.25, end: 1.8, text: "beta speech recognition one", source: sourceLabel),
+            SubtitleSegment(index: 2, start: 2.2, end: 4.0, text: "beta speech recognition two", source: sourceLabel),
+            SubtitleSegment(index: 3, start: 4.3, end: 6.2, text: "beta speech recognition three", source: sourceLabel)
+        ]
+        applySpeechAutoCaptionSegments(recognized, sourceLabel: sourceLabel)
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "speech_recognition_applied",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        let nonEmptyTextCount = subtitles.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
+        let sourceMatches = subtitles.allSatisfy { $0.source == sourceLabel }
+        let passed = anomalies.isEmpty && subtitles.count == recognized.count && nonEmptyTextCount == recognized.count && sourceMatches
+        var fields = betaDeviceTestFields(configuration: configuration)
+        fields["workflow"] = .string("speech_recognition")
+        fields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        fields["recognized_fixture_count"] = .int(recognized.count)
+        fields["subtitle_count"] = .int(subtitles.count)
+        fields["non_empty_text_count"] = .int(nonEmptyTextCount)
+        fields["source_label"] = .string(sourceLabel)
+        fields["source_matches"] = .bool(sourceMatches)
+        fields["anomaly_count"] = .int(anomalies.count)
+        fields["anomalies"] = .string(anomalies.joined(separator: ","))
+        fields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation("beta_device_test_speech_recognition_completed", fields: fields)
+        proofLogger.log("beta_device_test_speech_recognition_completed", fields: fields)
+        if emitsCompletion {
+            logAutomation("beta_device_test_completed", fields: fields)
+            proofLogger.log("beta_device_test_completed", fields: fields)
         }
     }
 
@@ -292,6 +703,11 @@ extension ContentViewModel {
         try? await Task.sleep(nanoseconds: 750_000_000)
         logAutomation("beta_device_test_player_ready", fields: betaDeviceTestPlayerFields())
         proofLogger.log("beta_device_test_player_ready", fields: betaDeviceTestPlayerFields())
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "playback_ready",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
 
         togglePlayback(preservingSelectionForEditing: true)
         var startedFields = betaDeviceTestPlayerFields()
@@ -308,6 +724,11 @@ extension ContentViewModel {
         }
         try? await Task.sleep(nanoseconds: 250_000_000)
         logPlaybackSwiftUIPublishBudgetSample()
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "playback_completed",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
 
         var completedFields = betaDeviceTestFields(configuration: configuration)
         completedFields.merge(betaDeviceTestPlayerFields()) { _, new in new }
@@ -316,7 +737,10 @@ extension ContentViewModel {
         completedFields["current_frame"] = .int(videoState.currentFrame)
         completedFields["subtitle_count"] = .int(subtitles.count)
         completedFields["is_playing"] = .bool(isPlaying)
-        completedFields["status"] = .string("ok")
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        completedFields["anomaly_count"] = .int(anomalies.count)
+        completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
+        completedFields["status"] = .string(anomalies.isEmpty ? "ok" : "failed")
         logAutomation("beta_device_test_completed", fields: completedFields)
         proofLogger.log("beta_device_test_completed", fields: completedFields)
     }
@@ -383,6 +807,148 @@ extension ContentViewModel {
         )
         fields["proof_kind"] = .string("beta_device_test")
         return fields
+    }
+
+    private func logBetaDeviceTestAssertion(
+        _ assertion: String,
+        passed: Bool,
+        fields: [String: AutomationLogValue],
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) {
+        var eventFields = fields
+        eventFields["assertion"] = .string(assertion)
+        eventFields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation("beta_device_test_assertion", fields: eventFields)
+        proofLogger.log("beta_device_test_assertion", fields: eventFields)
+    }
+
+    private func betaDeviceTestBlockingSurfaceFields() -> [String: AutomationLogValue] {
+        [
+            "launch_interstitial_blocking": .bool(isLaunchInterstitialBlocking),
+            "launch_interstitial_requested": .bool(didRequestLaunchInterstitial),
+            "launch_interstitial_ordering_resolved": .bool(didResolveLaunchInterstitialOrdering),
+            "autosave_recovery_prompt_present": .bool(subtitleAutosaveRecoveryPrompt != nil),
+            "import_repair_prompt_present": .bool(subtitleImportRepairPrompt != nil),
+            "speaker_save_prompt_present": .bool(subtitleSpeakerSavePrompt != nil)
+        ]
+    }
+
+    private func clearBetaDeviceTestBlockingSurfaces(
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) {
+        let before = betaDeviceTestBlockingSurfaceFields()
+        if isLaunchInterstitialBlocking {
+            resolveLaunchInterstitialOrdering()
+        }
+        if subtitleAutosaveRecoveryPrompt != nil {
+            dismissSubtitleAutosaveRecoveryPrompt()
+        }
+        if subtitleImportRepairPrompt != nil {
+            dismissSubtitleImportRepairInfo()
+        }
+        let after = betaDeviceTestBlockingSurfaceFields()
+        var fields = before
+        for (key, value) in after {
+            fields["after_\(key)"] = value
+        }
+        fields["status"] = .string("ok")
+        logAutomation("beta_device_test_blocking_surfaces_resolved", fields: fields)
+        proofLogger.log("beta_device_test_blocking_surfaces_resolved", fields: fields)
+    }
+
+    private func betaDeviceTestTimelineAnomalies() -> [String] {
+        var anomalies: [String] = []
+        let fps = videoState.normalizedFPS
+        var previousEndFrame = 0
+        for segment in subtitles {
+            let range = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
+            if range.lowerBound < 0 {
+                anomalies.append("negative_start_frame:\(segment.index)")
+            }
+            if range.upperBound <= range.lowerBound {
+                anomalies.append("non_positive_duration:\(segment.index)")
+            }
+            if range.lowerBound < previousEndFrame {
+                anomalies.append("overlap_or_unsorted:\(segment.index)")
+            }
+            if !segment.isGap && segment.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                anomalies.append("empty_subtitle_text:\(segment.index)")
+            }
+            previousEndFrame = max(previousEndFrame, range.upperBound)
+        }
+        let expectedIndexes = subtitles.isEmpty ? [] : Array(1...subtitles.count)
+        if subtitles.map(\.index) != expectedIndexes {
+            anomalies.append("non_contiguous_indexes")
+        }
+        return anomalies
+    }
+
+    private func captureBetaDeviceTestVisualSnapshot(
+        label: String,
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        guard configuration.visualSnapshotsEnabled else { return }
+        await MainActor.run {
+            let safeLabel = label
+                .replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: " ", with: "_")
+            let filename = "beta-device-test-\(safeLabel).png"
+            let outputURL = configuration.testDirectory.appendingPathComponent(filename, isDirectory: false)
+            var fields: [String: AutomationLogValue] = [
+                "label": .string(label),
+                "filename": .string(filename)
+            ]
+            do {
+                guard let window = Self.betaDeviceTestKeyWindow() else {
+                    fields["status"] = .string("failed")
+                    fields["reason"] = .string("missing_window")
+                    logAutomation("beta_device_test_visual_snapshot", fields: fields)
+                    proofLogger.log("beta_device_test_visual_snapshot", fields: fields)
+                    return
+                }
+                let bounds = window.bounds
+                guard bounds.width > 0, bounds.height > 0 else {
+                    fields["status"] = .string("failed")
+                    fields["reason"] = .string("empty_window_bounds")
+                    logAutomation("beta_device_test_visual_snapshot", fields: fields)
+                    proofLogger.log("beta_device_test_visual_snapshot", fields: fields)
+                    return
+                }
+                let renderer = UIGraphicsImageRenderer(bounds: bounds)
+                let image = renderer.image { _ in
+                    window.drawHierarchy(in: bounds, afterScreenUpdates: true)
+                }
+                guard let pngData = image.pngData() else {
+                    fields["status"] = .string("failed")
+                    fields["reason"] = .string("png_encode_failed")
+                    logAutomation("beta_device_test_visual_snapshot", fields: fields)
+                    proofLogger.log("beta_device_test_visual_snapshot", fields: fields)
+                    return
+                }
+                try FileManager.default.createDirectory(
+                    at: outputURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                try pngData.write(to: outputURL, options: .atomic)
+                fields["status"] = .string(pngData.count > 8_192 ? "ok" : "suspect")
+                fields["file_size_bytes"] = .int(pngData.count)
+                fields["width"] = .double(Double(bounds.width))
+                fields["height"] = .double(Double(bounds.height))
+            } catch {
+                fields["status"] = .string("failed")
+                fields["reason"] = .string(error.localizedDescription)
+            }
+            logAutomation("beta_device_test_visual_snapshot", fields: fields)
+            proofLogger.log("beta_device_test_visual_snapshot", fields: fields)
+        }
+    }
+
+    @MainActor private static func betaDeviceTestKeyWindow() -> UIWindow? {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first(where: { $0.isKeyWindow })
     }
 
     private func betaDeviceTestFailureFields(

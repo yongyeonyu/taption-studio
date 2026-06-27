@@ -21,6 +21,70 @@ struct SubtitleBoundarySnappingTests {
         #expect(store.nearestCandidate(to: 80, maximumDistance: 5) == nil)
     }
 
+    @Test func projectMetadataCandidateStoreMergesClipAndSidecarCutBoundaries() {
+        let clips = [
+            AISSProjectMappedClip(
+                id: "clip_1",
+                order: 0,
+                kind: .video,
+                sourceURL: nil,
+                displayName: "Clip 1.mov",
+                timelineStartFrame: 0,
+                timelineEndFrame: 120,
+                timelineStart: 0,
+                timelineEnd: 4,
+                sourceFrameCount: 120,
+                sourceDuration: 4,
+                fps: 30,
+                sourceSize: nil
+            ),
+            AISSProjectMappedClip(
+                id: "clip_2",
+                order: 1,
+                kind: .video,
+                sourceURL: nil,
+                displayName: "Clip 2.mov",
+                timelineStartFrame: 120,
+                timelineEndFrame: 240,
+                timelineStart: 4,
+                timelineEnd: 8,
+                sourceFrameCount: 120,
+                sourceDuration: 4,
+                fps: 30,
+                sourceSize: nil
+            )
+        ]
+        let boundaries = [
+            AISSProjectCutBoundary(
+                frame: 120,
+                time: 4,
+                fps: 30,
+                kind: .detected,
+                source: "opencv-gray-pyramid60",
+                detector: "pioneer",
+                status: "provisional"
+            ),
+            AISSProjectCutBoundary(
+                frame: 180,
+                time: 6,
+                fps: 30,
+                kind: .exact,
+                source: "roughcut_sidecar",
+                detector: "desktop_sidecar",
+                status: "confirmed"
+            )
+        ]
+
+        let store = TimelineCutBoundaryCandidateStore.projectMetadata(
+            clips: clips,
+            cutBoundaries: boundaries,
+            totalFrames: 240
+        )
+
+        #expect(store.candidates.map(\.frame) == [120, 180])
+        #expect(store.candidates.map(\.kind) == [.exact, .exact])
+    }
+
     @Test func cutExactCandidateOutranksSubtitleAtSameBoundaryFrame() throws {
         let current = SubtitleSegment(index: 1, start: 0, end: 1, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2, end: 3, text: "Next")

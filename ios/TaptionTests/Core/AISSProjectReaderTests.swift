@@ -17,6 +17,10 @@ struct AISSProjectReaderTests {
         #expect(document.timeline.primaryFPS == 29.97)
         #expect(document.timeline.clips.count == 1)
         #expect(document.timeline.clips[0].sourcePath == "/Users/example/Movies/Desktop Sample.mp4")
+        #expect(document.cutBoundaries.map(\.frame) == [300, 900])
+        #expect(document.cutBoundaries.map(\.kind) == [.exact, .exact])
+        #expect(document.provisionalCutBoundaries.map(\.frame) == [450])
+        #expect(document.provisionalCutBoundaries.map(\.kind) == [.detected])
         #expect(document.usesExternalSubtitleStorage)
         #expect(document.subtitles.srtPath == "Desktop Sample.assets/subtitles/final.srt")
         #expect(document.subtitles.segmentCount == 3)
@@ -71,6 +75,8 @@ struct AISSProjectReaderTests {
         #expect(mapped.clips.first?.timelineStartFrame == 0)
         #expect(mapped.clips.first?.timelineEndFrame == 1798)
         #expect(mapped.clips.first?.sourceFrameCount == 1798)
+        #expect(mapped.cutBoundaries.map(\.frame) == [300, 450, 900])
+        #expect(mapped.cutBoundaries.map(\.kind) == [.exact, .detected, .exact])
         #expect(mapped.assetBaseURL?.path.hasSuffix("Desktop Sample.assets") == true)
         #expect(mapped.editableFinalTrack?.role == .editable)
         #expect(mapped.editableFinalTrack?.url?.path.hasSuffix("Desktop Sample.assets/subtitles/final.srt") == true)
@@ -285,6 +291,34 @@ private let externalProjectJSON = """
             "source_frame_count": 1798
           }
         ]
+      }
+    ]
+  },
+  "analysis": {
+    "cut_boundary_schema": "cut_boundary.v1",
+    "cut_boundaries": [
+      {
+        "timeline_frame": 300,
+        "timeline_sec": 10.010,
+        "fps": 29.97,
+        "source": "roughcut_sidecar",
+        "detector": "desktop_sidecar"
+      },
+      {
+        "frame": 900,
+        "time": 30.030,
+        "fps": 29.97,
+        "source": "roughcut_sidecar",
+        "detector": "desktop_sidecar"
+      }
+    ],
+    "cut_boundary_provisional_schema": "cut_boundary.provisional.v1",
+    "cut_boundary_provisional_boundaries": [
+      {
+        "timeline_sec": 15.015,
+        "fps": 29.97,
+        "source": "opencv-gray-pyramid60",
+        "detector": "pioneer"
       }
     ]
   },

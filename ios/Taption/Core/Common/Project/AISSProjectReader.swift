@@ -18,6 +18,8 @@ nonisolated struct AISSProjectDocument: Equatable, Sendable {
     let subtitles: AISSProjectSubtitles
     let assetStorage: AISSProjectAssetStorage?
     let editorState: AISSProjectEditorState
+    let cutBoundaries: [AISSProjectCutBoundary]
+    let provisionalCutBoundaries: [AISSProjectCutBoundary]
 
     nonisolated var usesExternalSubtitleStorage: Bool {
         subtitles.storage == "external_srt" || assetStorage?.mode == "external_srt"
@@ -95,6 +97,21 @@ nonisolated struct AISSProjectClip: Equatable, Sendable {
     let sourceFrameCount: Int
 }
 
+nonisolated enum AISSProjectCutBoundaryKind: String, Equatable, Sendable {
+    case exact = "cut_exact"
+    case detected = "cut_detected"
+}
+
+nonisolated struct AISSProjectCutBoundary: Equatable, Sendable {
+    let frame: Int
+    let time: TimeInterval
+    let fps: Double
+    let kind: AISSProjectCutBoundaryKind
+    let source: String
+    let detector: String
+    let status: String
+}
+
 nonisolated struct AISSProjectSubtitles: Equatable, Sendable {
     let srtPath: String
     let storage: String
@@ -153,11 +170,17 @@ enum AISSProjectReader {
         let video = videoHeader(from: dictionary(root["video"]))
         let timeline = timeline(from: dictionary(root["timeline"]), fallbackVideo: video)
         let assetStorage = assetStorage(from: dictionary(root["asset_storage"]))
+        let editorStateDictionary = dictionary(root["editor_state"])
         let subtitles = subtitles(
             from: dictionary(root["subtitles"]),
             assetStorage: assetStorage
         )
-        let editorState = editorState(from: dictionary(root["editor_state"]))
+        let editorState = editorState(from: editorStateDictionary)
+        let cutBoundaryPayload = cutBoundaryPayload(
+            from: root,
+            editorState: editorStateDictionary,
+            primaryFPS: timeline.primaryFPS
+        )
 
         return AISSProjectDocument(
             sourceURL: sourceURL,
@@ -171,7 +194,9 @@ enum AISSProjectReader {
             timeline: timeline,
             subtitles: subtitles,
             assetStorage: assetStorage,
-            editorState: editorState
+            editorState: editorState,
+            cutBoundaries: cutBoundaryPayload.confirmed,
+            provisionalCutBoundaries: cutBoundaryPayload.provisional
         )
     }
 
@@ -299,12 +324,107 @@ enum AISSProjectReader {
         return result
     }
 
+    private static func cutBoundaryPayload(
+        from root: [String: Any],
+        editorState: [String: Any],
+        primaryFPS: Double
+    ) -> (confirmed: [AISSProjectCutBoundary], provisional: [AISSProjectCutBoundary]) {
+        let rootAnalysis = dictionary(root["analysis"])
+        let editorAnalysis = dictionary(editorState["analysis"])
+        let editorMulticlip = dictionary(editorState["multiclip"])
+        let confirmedRows = firstArray(
+            rootAnalysis["cut_boundaries"],
+            editorAnalysis["cut_boundaries"],
+            editorMulticlip["cut_boundaries"]
+        )
+        let provisionalRows = firstArray(
+            rootAnalysis["cut_boundary_provisional_boundaries"],
+            editorAnalysis["cut_boundary_provisional_boundaries"],
+            editorMulticlip["cut_boundary_provisional_boundaries"]
+        )
+        return (
+            confirmed: cutBoundaries(from: confirmedRows, kind: .exact, primaryFPS: primaryFPS),
+            provisional: cutBoundaries(from: provisionalRows, kind: .detected, primaryFPS: primaryFPS)
+        )
+    }
+
+    private static func cutBoundaries(
+        from rows: [Any],
+        kind: AISSProjectCutBoundaryKind,
+        primaryFPS: Double
+    ) -> [AISSProjectCutBoundary] {
+        var result: [AISSProjectCutBoundary] = []
+        var seenFrames: Set<Int> = []
+        for rowValue in rows {
+            let row = dictionary(rowValue)
+            guard !row.isEmpty else { continue }
+            let fps = normalizedFPS(
+                firstPositiveDouble(
+                    double(row["timeline_frame_rate"]),
+                    double(row["frame_rate"]),
+                    double(row["fps"]),
+                    primaryFPS
+                )
+            )
+            let frame = firstPositiveInt(
+                int(row["timeline_frame"]),
+                int(row["frame"]),
+                int(row["start_frame"]),
+                int(row["timeline_start_frame"]),
+                frame(
+                    for: firstPositiveDouble(
+                        double(row["timeline_sec"]),
+                        double(row["time"]),
+                        double(row["start"]),
+                        double(row["timeline_start"])
+                    ),
+                    fps: fps
+                )
+            )
+            guard frame > 0, !seenFrames.contains(frame) else { continue }
+            seenFrames.insert(frame)
+            let time = firstPositiveDouble(
+                double(row["timeline_sec"]),
+                double(row["time"]),
+                double(row["start"]),
+                double(row["timeline_start"]),
+                Double(frame) / fps
+            )
+            result.append(
+                AISSProjectCutBoundary(
+                    frame: frame,
+                    time: time,
+                    fps: fps,
+                    kind: kind,
+                    source: string(row["source"], default: "visual"),
+                    detector: string(row["detector"], default: "opencv-gray-pyramid60"),
+                    status: string(row["status"], default: kind == .exact ? "confirmed" : "provisional")
+                )
+            )
+        }
+        return result.sorted { lhs, rhs in
+            if lhs.frame == rhs.frame {
+                return lhs.kind.rawValue < rhs.kind.rawValue
+            }
+            return lhs.frame < rhs.frame
+        }
+    }
+
     private static func dictionary(_ value: Any?) -> [String: Any] {
         value as? [String: Any] ?? [:]
     }
 
     private static func array(_ value: Any?) -> [Any] {
         value as? [Any] ?? []
+    }
+
+    private static func firstArray(_ values: Any?...) -> [Any] {
+        for value in values {
+            if let array = value as? [Any] {
+                return array
+            }
+        }
+        return []
     }
 
     private static func string(_ value: Any?, default defaultValue: String = "") -> String {
@@ -370,6 +490,19 @@ enum AISSProjectReader {
             return Int(parsed.rounded())
         }
         return defaultValue
+    }
+
+    private static func firstPositiveDouble(_ values: Double...) -> Double {
+        values.first(where: { $0 > 0 }) ?? 0
+    }
+
+    private static func firstPositiveInt(_ values: Int...) -> Int {
+        values.first(where: { $0 > 0 }) ?? 0
+    }
+
+    private static func frame(for time: TimeInterval, fps: Double) -> Int {
+        guard time > 0 else { return 0 }
+        return Int((time * normalizedFPS(fps)).rounded())
     }
 
     private static func normalizedFPS(_ fps: Double) -> Double {

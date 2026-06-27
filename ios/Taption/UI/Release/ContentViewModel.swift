@@ -251,6 +251,9 @@ final class ContentViewModel: ObservableObject {
     var pendingAutosaveRecoveryPlayheadFrame: Int?
     @Published var subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     @Published var subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
+    @Published var betaDeviceTestEditModeProbeRequestID: UUID? = nil
+    @Published var betaDeviceTestEditModeProbeSegmentID: UUID? = nil
+    @Published var betaDeviceTestEditModeProbeStatus: String = "idle"
     @Published var temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     @Published var av1TranscodingPrompt: AV1TranscodingAlertPromptState? = nil
     @Published var isAV1TranscodingInProgress = false
@@ -1230,6 +1233,24 @@ final class ContentViewModel: ObservableObject {
                 "ycbcr_matrix": .string(videoState.details.yCbCrMatrix ?? AppUIStrings.videoInfoUnavailableValue),
                 "hdr": .string(videoState.details.hdrSummary ?? AppUIStrings.videoInfoUnavailableValue),
                 "status": .string("ok")
+            ]
+        )
+    }
+
+    func resolveBetaDeviceTestEditModeProbe(
+        requestID: UUID,
+        success: Bool,
+        surface: String
+    ) {
+        guard betaDeviceTestEditModeProbeRequestID == requestID else { return }
+        betaDeviceTestEditModeProbeStatus = success ? "ok" : "failed"
+        logAutomation(
+            "beta_device_test_edit_mode_probe_resolved",
+            fields: [
+                "request_id": .string(requestID.uuidString),
+                "segment_id": .string(betaDeviceTestEditModeProbeSegmentID?.uuidString ?? ""),
+                "surface": .string(surface),
+                "status": .string(success ? "ok" : "failed")
             ]
         )
     }
