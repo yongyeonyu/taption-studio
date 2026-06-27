@@ -168,11 +168,13 @@ struct EditorLayoutEditingBottomLeftHandleView: View {
     var body: some View {
         LShapeHandle(isActive: isDragActive)
             .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
+            .offset(EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset)
             .frame(
-                width: EditorLayoutLHandleTouchTarget.normalSize.width,
-                height: EditorLayoutLHandleTouchTarget.normalSize.height,
+                width: EditorLayoutLHandleTouchTarget.landscapeEditingSize.width,
+                height: EditorLayoutLHandleTouchTarget.landscapeEditingSize.height,
                 alignment: .topLeading
             )
+            .background(Color.black.opacity(0.001))
             .contentShape(Rectangle())
             .zIndex(EditorLayoutLHandleTouchTarget.topmostZIndex)
             .accessibilityElement(children: .ignore)
@@ -199,7 +201,8 @@ struct EditorLayoutEditingBottomLeftHandleView: View {
                         mode: "editing",
                         hitTarget: "bottom_left",
                         translation: CGSize(width: value.translation.width, height: 0),
-                        layout: layout
+                        layout: layout,
+                        touchTargetSize: EditorLayoutLHandleTouchTarget.landscapeEditingSize
                     )
                 }
                 handleDragChanged(translationX: value.translation.width)
@@ -210,7 +213,8 @@ struct EditorLayoutEditingBottomLeftHandleView: View {
                     mode: "editing",
                     hitTarget: "bottom_left",
                     translation: CGSize(width: value.translation.width, height: 0),
-                    layout: layout
+                    layout: layout,
+                    touchTargetSize: EditorLayoutLHandleTouchTarget.landscapeEditingSize
                 )
                 var transaction = Transaction(animation: nil)
                 transaction.disablesAnimations = true
@@ -238,7 +242,8 @@ private func logEditorLayoutLHandleDrag(
     mode: String,
     hitTarget: String,
     translation: CGSize,
-    layout: EditorPadLandscapeLayout
+    layout: EditorPadLandscapeLayout,
+    touchTargetSize: CGSize = EditorLayoutLHandleTouchTarget.normalSize
 ) {
     AutomationLogger.shared.log(
         "editor_layout_l_handle_drag",
@@ -252,8 +257,10 @@ private func logEditorLayoutLHandleDrag(
             "subtitle_width": .double(Double(layout.subtitleWidth)),
             "top_height": .double(Double(layout.topHeight)),
             "video_width": .double(Double(layout.videoWidth)),
-            "touch_target_width": .double(Double(EditorLayoutLHandleTouchTarget.normalSize.width)),
-            "touch_target_height": .double(Double(EditorLayoutLHandleTouchTarget.normalSize.height))
+            "touch_target_width": .double(Double(touchTargetSize.width)),
+            "touch_target_height": .double(Double(touchTargetSize.height)),
+            "topmost_z_index": .double(EditorLayoutLHandleTouchTarget.topmostZIndex),
+            "hit_test_priority": .string("frontmost_l_handle")
         ]
     )
 }

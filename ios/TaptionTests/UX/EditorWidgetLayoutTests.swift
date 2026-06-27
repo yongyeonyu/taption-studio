@@ -543,10 +543,11 @@ struct EditorWidgetLayoutTests {
 
         #expect(abs(layout.horizontalSplitX - 721) < 0.001)
         #expect(layout.verticalSplitY == 344)
-        #expect(layout.cornerHandleFrame.width == 30)
-        #expect(layout.cornerHandleFrame.height == 30)
+        #expect(layout.cornerHandleFrame.width == EditorLayoutLHandleTouchTarget.normalSize.width)
+        #expect(layout.cornerHandleFrame.height == EditorLayoutLHandleTouchTarget.normalSize.height)
         #expect(layout.cornerHandleFrame.minX == layout.topHorizontalInset + layout.subtitleWidth + layout.splitHandleReservedWidth)
-        #expect(layout.cornerHandleFrame.maxY == layout.topHeight)
+        #expect(layout.cornerHandleFrame.minY == layout.topHeight - EditorLayoutSplitHandleMetrics.handleSize)
+        #expect(layout.cornerHandleFrame.maxY > layout.topHeight)
         #expect(layout.preference.subtitleWidthFraction == 0.60)
         #expect(layout.preference.topHeightFraction == 0.43)
     }
@@ -573,12 +574,14 @@ struct EditorWidgetLayoutTests {
         let cornerPoint = CGPoint(x: visibleFrame.minX + 6, y: visibleFrame.minY + 24)
 
         #expect(layout.containsCornerHandleInteraction(at: CGPoint(x: layout.cornerHandleFrame.minX + 15, y: layout.cornerHandleFrame.minY + 15)))
+        #expect(layout.containsCornerHandleInteraction(at: CGPoint(x: layout.cornerHandleFrame.maxX - 1, y: layout.cornerHandleFrame.maxY - 1)))
         #expect(layout.containsCornerHandleInteraction(at: CGPoint(x: layout.cornerHandleFrame.minX - 5, y: layout.cornerHandleFrame.minY)) == false)
         #expect(touchFrame.contains(verticalStrokePoint))
         #expect(touchFrame.contains(horizontalStrokePoint))
         #expect(touchFrame.contains(cornerPoint))
-        #expect(touchFrame.width >= 44)
-        #expect(touchFrame.height >= 44)
+        #expect(touchFrame.width == EditorLayoutLHandleTouchTarget.normalSize.width)
+        #expect(touchFrame.height == EditorLayoutLHandleTouchTarget.normalSize.height)
+        #expect(EditorLayoutLHandleTouchTarget.topmostZIndex >= 10_000)
     }
 
     @Test func padLandscapeHorizontalDragGeneratesClampedPreferenceWithinBounds() throws {

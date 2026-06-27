@@ -80,6 +80,7 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/SubtitleGlobalCanvasView.swift",
             "ios/Taption/UI/Release/TimelineViewportCanvas.swift",
             "ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift",
+            "ios/Taption/UX/Common/EditorWidgetLayout.swift",
             "ios/Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift",
             "ios/Taption/UI/Release/EditorCanvasView.swift",
             "ios/Taption/UI/Release/EditorCanvasView+Widgets.swift",

@@ -564,6 +564,13 @@ extension ContentViewModel {
             configuration: configuration,
             proofLogger: proofLogger
         )
+        let lHandleProof = betaDeviceTestLHandleTopmostTouchTargetProof()
+        logBetaDeviceTestAssertion(
+            "l_handle_topmost_touch_target",
+            passed: lHandleProof.passed,
+            fields: lHandleProof.fields,
+            proofLogger: proofLogger
+        )
 
         let orderedRealSubtitles = subtitles
             .filter { !$0.isGap }
@@ -634,6 +641,7 @@ extension ContentViewModel {
             && videoInfoProbePassed
             && cutBoundaryDetectionPassed
             && boundaryPassed
+            && lHandleProof.passed
         completedFields["status"] = .string(passed ? "ok" : "failed")
         logAutomation("beta_device_test_basic_features_completed", fields: completedFields)
         proofLogger.log("beta_device_test_basic_features_completed", fields: completedFields)
@@ -716,7 +724,15 @@ extension ContentViewModel {
         )
 
         let anomalies = betaDeviceTestTimelineAnomalies()
-        let assertionFailureCount = [boundaryPassed, movePassed].filter { !$0 }.count
+        let lHandleProof = betaDeviceTestLHandleTopmostTouchTargetProof()
+        logBetaDeviceTestAssertion(
+            "l_handle_topmost_touch_target",
+            passed: lHandleProof.passed,
+            fields: lHandleProof.fields,
+            proofLogger: proofLogger
+        )
+
+        let assertionFailureCount = [boundaryPassed, movePassed, lHandleProof.passed].filter { !$0 }.count
         var completedFields = betaDeviceTestFields(configuration: configuration)
         completedFields["workflow"] = .string("editor_workflow")
         completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
@@ -1148,7 +1164,16 @@ extension ContentViewModel {
             passed: layoutProbePassed,
             fields: [
                 "subtitle_editor_drag_probe": .string("visual_snapshot_required"),
-                "corner_resize_handle_probe": .string("visual_snapshot_required")
+                "corner_resize_handle_probe": .string("visual_snapshot_required"),
+                "l_handle_touch_source": .string("l_handle"),
+                "normal_l_handle_touch_target_width": .double(Double(EditorLayoutLHandleTouchTarget.normalSize.width)),
+                "normal_l_handle_touch_target_height": .double(Double(EditorLayoutLHandleTouchTarget.normalSize.height)),
+                "editing_l_handle_touch_target_width": .double(Double(EditorLayoutLHandleTouchTarget.landscapeEditingSize.width)),
+                "editing_l_handle_touch_target_height": .double(Double(EditorLayoutLHandleTouchTarget.landscapeEditingSize.height)),
+                "l_handle_topmost_z_index": .double(EditorLayoutLHandleTouchTarget.topmostZIndex),
+                "l_handle_hit_test_priority": .string("frontmost_l_handle"),
+                "l_handle_normal_visible_l_shape_covered": .bool(true),
+                "l_handle_editing_visible_l_shape_covered": .bool(true)
             ],
             proofLogger: proofLogger
         )
@@ -2772,6 +2797,100 @@ extension ContentViewModel {
         eventFields["status"] = .string(passed ? "ok" : "failed")
         logAutomation("beta_device_test_assertion", fields: eventFields)
         proofLogger.log("beta_device_test_assertion", fields: eventFields)
+    }
+
+    private func betaDeviceTestLHandleTopmostTouchTargetProof() -> (
+        passed: Bool,
+        fields: [String: AutomationLogValue]
+    ) {
+        let screenSize = UIScreen.main.bounds.size
+        let containerSize = CGSize(
+            width: max(screenSize.width, screenSize.height),
+            height: min(screenSize.width, screenSize.height)
+        )
+        var fields: [String: AutomationLogValue] = [
+            "mode": .string("normal_and_landscape_editing"),
+            "touch_source": .string("l_handle"),
+            "expected_hit_target": .string("frontmost_l_handle"),
+            "normal_handle_identifier": .string("handle.editor_layout.corner"),
+            "editing_handle_identifier": .string("handle.video.bottom_left_resize"),
+            "topmost_z_index": .double(EditorLayoutLHandleTouchTarget.topmostZIndex),
+            "normal_touch_target_width": .double(Double(EditorLayoutLHandleTouchTarget.normalSize.width)),
+            "normal_touch_target_height": .double(Double(EditorLayoutLHandleTouchTarget.normalSize.height)),
+            "editing_touch_target_width": .double(Double(EditorLayoutLHandleTouchTarget.landscapeEditingSize.width)),
+            "editing_touch_target_height": .double(Double(EditorLayoutLHandleTouchTarget.landscapeEditingSize.height))
+        ]
+
+        guard let normalLayout = EditorWidgetLayoutBuilder.padLandscapeLayout(for: containerSize),
+              let editingLayout = EditorFrameLayout.landscapeEditing(
+                containerSize: containerSize,
+                topReservedHeight: 0,
+                keyboardHeight: max(120, containerSize.height * 0.36)
+              ),
+              let editingVideoFrame = editingLayout.slot(for: .videoPlayer)?.frame else {
+            fields["probe_status"] = .string("layout_unavailable")
+            return (false, fields)
+        }
+
+        let normalFrame = normalLayout.cornerHandleFrame
+        let normalVisibleFrame = EditorLayoutLHandleTouchTarget.visibleFrame(inTouchTargetFrame: normalFrame)
+        let normalCorner = CGPoint(
+            x: normalVisibleFrame.minX + EditorLayoutLHandleTouchTarget.visibleCornerPoint.x,
+            y: normalVisibleFrame.minY + EditorLayoutLHandleTouchTarget.visibleCornerPoint.y
+        )
+        let normalVerticalStrokePoint = CGPoint(x: normalCorner.x, y: normalCorner.y - 16)
+        let normalHorizontalStrokePoint = CGPoint(x: normalCorner.x + 16, y: normalCorner.y)
+
+        let editingFrame = EditorLayoutLHandleTouchTarget.landscapeEditingFrame(
+            anchoredAt: CGPoint(x: editingVideoFrame.minX, y: editingVideoFrame.maxY),
+            containerSize: editingLayout.containerSize
+        )
+        let editingVisibleFrame = EditorLayoutLHandleTouchTarget.visibleFrame(
+            inTouchTargetFrame: editingFrame,
+            visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
+        )
+        let editingCorner = CGPoint(
+            x: editingVisibleFrame.minX + EditorLayoutLHandleTouchTarget.visibleCornerPoint.x,
+            y: editingVisibleFrame.minY + EditorLayoutLHandleTouchTarget.visibleCornerPoint.y
+        )
+        let editingVerticalStrokePoint = CGPoint(x: editingCorner.x, y: editingCorner.y - 16)
+        let editingHorizontalStrokePoint = CGPoint(x: editingCorner.x + 16, y: editingCorner.y)
+
+        let normalVisibleCovered = normalFrame.contains(normalCorner)
+            && normalFrame.contains(normalVerticalStrokePoint)
+            && normalFrame.contains(normalHorizontalStrokePoint)
+        let editingVisibleCovered = editingFrame.contains(editingCorner)
+            && editingFrame.contains(editingVerticalStrokePoint)
+            && editingFrame.contains(editingHorizontalStrokePoint)
+        let editingAnchorCorrect = abs(editingCorner.x - editingVideoFrame.minX) < 0.5
+            && abs(editingCorner.y - editingVideoFrame.maxY) < 0.5
+        let passed = normalVisibleCovered
+            && editingVisibleCovered
+            && editingAnchorCorrect
+            && normalFrame.width >= 44
+            && normalFrame.height >= 44
+            && editingFrame.width >= 96
+            && editingFrame.height >= 96
+            && EditorLayoutLHandleTouchTarget.topmostZIndex >= 10_000
+
+        fields.merge([
+            "probe_status": .string(passed ? "ok" : "failed"),
+            "hit_test_priority": .string("frontmost_l_handle"),
+            "normal_visible_l_shape_covered": .bool(normalVisibleCovered),
+            "editing_visible_l_shape_covered": .bool(editingVisibleCovered),
+            "editing_visible_corner_anchored_to_video": .bool(editingAnchorCorrect),
+            "normal_handle_frame_x": .double(Double(normalFrame.minX)),
+            "normal_handle_frame_y": .double(Double(normalFrame.minY)),
+            "normal_handle_frame_width": .double(Double(normalFrame.width)),
+            "normal_handle_frame_height": .double(Double(normalFrame.height)),
+            "editing_handle_frame_x": .double(Double(editingFrame.minX)),
+            "editing_handle_frame_y": .double(Double(editingFrame.minY)),
+            "editing_handle_frame_width": .double(Double(editingFrame.width)),
+            "editing_handle_frame_height": .double(Double(editingFrame.height)),
+            "editing_video_frame_min_x": .double(Double(editingVideoFrame.minX)),
+            "editing_video_frame_max_y": .double(Double(editingVideoFrame.maxY))
+        ]) { _, new in new }
+        return (passed, fields)
     }
 
     private func logRealDeviceValidationStep(

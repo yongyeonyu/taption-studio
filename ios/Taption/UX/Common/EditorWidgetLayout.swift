@@ -99,11 +99,11 @@ nonisolated struct EditorPadLandscapeLayout: Equatable {
     var cornerHandleFrame: CGRect {
         let videoPlayerMinX = topHorizontalInset + subtitleWidth + splitHandleReservedWidth
         let videoPlayerMaxY = topHeight
-        return CGRect(
-            x: videoPlayerMinX,
-            y: videoPlayerMaxY - EditorLayoutSplitHandleMetrics.handleSize,
-            width: EditorLayoutSplitHandleMetrics.handleSize,
-            height: EditorLayoutSplitHandleMetrics.handleSize
+        return EditorLayoutLHandleTouchTarget.normalFrame(
+            at: CGPoint(
+                x: videoPlayerMinX,
+                y: videoPlayerMaxY - EditorLayoutSplitHandleMetrics.handleSize
+            )
         )
     }
 
