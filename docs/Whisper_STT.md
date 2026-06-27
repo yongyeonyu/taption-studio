@@ -94,27 +94,20 @@ Last updated: `2026-06-27`
 
 ## Implementation Sequence
 
-1. Small-model feasibility:
-   - Add WhisperKit runtime.
-   - Add only Small multilingual model first.
-   - Download, checksum, store, load, delete, and redownload.
-   - Extract current media audio.
-   - Run one short Korean clip on real iPad/iPhone.
-   - Generate draft subtitles and commit only through `applySpeechAutoCaptionSegments`.
-2. Progressive recognition:
+1. Progressive recognition:
    - Publish stable completed ranges while later ranges keep recognizing.
    - Let the user play, scrub, listen, and edit early generated rows.
    - Protect `user_edited` rows from later STT overwrite.
-3. Subtitle quality:
+2. Subtitle quality:
    - Apply desktop-derived static packaging profile for length, line breaks, timing, CPS, and overlap cleanup.
-4. Audio preprocessing:
+3. Audio preprocessing:
    - Add conservative denoise.
    - Add Clear Voice speech gain normalization for recognition-only temporary audio.
-5. Window strategy:
+4. Window strategy:
    - Test `whole_file`, `window_180s`, `window_600s`, and `adaptive_window`.
-6. Backend alternatives:
+5. Backend alternatives:
    - Run micro-spikes for iOS/mobile ASR candidates using the same clips.
-7. High-tier ensemble mode:
+6. High-tier ensemble mode:
    - Add optional `STT1 + STT2 + VAD` cross-check only after single-model pipeline is stable.
    - Gate by `DeviceResourceManager`, model size, battery, thermal state, memory, and benchmark proof.
    - Store STT1/STT2/VAD candidate artifacts locally beside the project.

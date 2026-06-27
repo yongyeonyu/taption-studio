@@ -65,7 +65,7 @@ copy_proxy_payload() {
   cp "$PROXY_PATH" "$LOCAL_PAYLOAD_DIR/$PROXY_FILENAME"
   xcrun devicectl device copy to \
     --device "$DEVICE_ID" \
-    --source "$REPORT_DIR/payload/WhisperProof" \
+    --source "$REPORT_DIR/payload" \
     --destination Documents \
     --domain-type appDataContainer \
     --domain-identifier "$BUNDLE_ID" \
@@ -151,7 +151,7 @@ copy_proof_log_from_device() {
   xcrun devicectl device copy from \
     --device "$DEVICE_ID" \
     --source "Documents/WhisperProof/$PROOF_LOG_NAME" \
-    --destination "$REPORT_DIR" \
+    --destination "$PROOF_LOG_LOCAL" \
     --domain-type appDataContainer \
     --domain-identifier "$BUNDLE_ID" \
     --timeout 60 \
