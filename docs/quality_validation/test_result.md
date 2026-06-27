@@ -23,6 +23,46 @@
   silence-segment UI validation from `2026-06-28`; see
   `docs/real_device_testing/debug.md`.
 
+## 2026-06-28 NLE Playhead Subtitle Measurement Bypass
+
+- Source of truth:
+  - `docs/nle_engine/NLE_C89_PLAYHEAD_SUBTITLE_MEASUREMENT_BYPASS_CHECKPOINT_20260628.md`
+  - `ios/Reports/BetaDeviceTest/playhead-measurement-bypass-device/`
+  - `ios/Reports/BetaDeviceTest/playhead-measurement-bypass-strict-nle/`
+- Change:
+  - added `PlayheadSubtitleMeasurementPolicy`.
+  - while playback is active, `PlayheadSubtitleWidget` skips its
+    subtitle-width `GeometryReader` / `PreferenceKey` measurement path and keeps
+    the last measured width.
+  - `isPlaying` now flows from `EditorCanvasView+Widgets.swift` through
+    `TimelinePlayheadOverlayView` into the unified playhead overlay.
+  - `run_nle_timeline_playback_rehearsal.sh` now includes
+    `PlayheadVisualStateTests`.
+  - changed-feature routing now maps the actual
+    `ios/Taption/UX/Common/PlayheadVisualState.swift` owner path.
+- Supersedes:
+  - the rejected 2026-06-23 playhead subtitle width-measurement bypass experiment
+    recorded below, because the current patch has fresh focused tests and strict
+    connected-iPad NLE analyzer proof with no frame drops.
+- Validation:
+  - `git diff --check`
+  - `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/PlayheadVisualStateTests -only-testing:TaptionTests/PlaybackPerformanceMonitorTests -only-testing:TaptionTests/TimelinePlaybackRenderClockPublishPolicyTests -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests -quiet`
+  - `cd ios && python3 Scripts/test_analyze_device_timeline_log.py`
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `cd ios && python3 Scripts/run_changed_feature_device_validation.py --repo-root .. --device-id 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E --media-path /tmp/taption-heydealer-first180s.mp4 --run-id playhead-measurement-bypass-device`
+  - strict iPad NLE proof with `ANALYZE_NLE_TIMELINE_LOG=1` and analyzer args:
+    `--require-fresh --expected-version 01.00.19 --expected-build 75 --min-playback-samples 1 --min-render-packet-samples 1 --min-display-fps 119 --require-observer-source-bound --require-display-observer-decoupled --require-frame-drop-evidence --max-frame-drop-count 0 --require-cache-rebuild-counter-evidence --max-cache-rebuild-events 1 --max-playback-cache-rebuild-events 0 --require-swiftui-publish-counter-evidence --max-swiftui-publish-events 0`
+- Result:
+  - changed-feature device proof: `basic_features`, `editor_workflow`, and
+    `nle_playback` all passed.
+  - strict NLE proof: `failures=[]`, `display_fps_max=120.0`,
+    `source_fps_max=30.0`, `observer_fps_max=30.0`,
+    `display_observer_decoupled=true`, `playback_sample_count=4`,
+    `render_packet_sample_count=9`, `cpu_p95_percent=47.8`,
+    `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`, and
+    `swiftui_publish_event_count=0`.
+
 ## 2026-06-28 STT Blank-State Hard Gate
 
 - Source of truth:

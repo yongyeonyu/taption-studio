@@ -249,6 +249,19 @@
     cheap immutable packet or indexed projection for the current frame.
   - defer nonessential boundary analysis, snapping candidate refresh, and cache
     rebuild work while playback is active.
+- Current implementation status:
+  - C89 adds a playback-only playhead subtitle measurement bypass:
+    `PlayheadSubtitleWidget` stops installing its subtitle-width
+    `GeometryReader` while playback is active and keeps the last measured width.
+  - connected iPad changed-feature proof `playhead-measurement-bypass-device`
+    passed `basic_features`, `editor_workflow`, and `nle_playback`.
+  - strict connected iPad NLE analyzer proof
+    `playhead-measurement-bypass-strict-nle` passed with display `120.0`,
+    source/observer `30.0`, frame drops `0`, playback cache rebuilds `0`,
+    SwiftUI publish events `0`, and render packet samples present.
+  - keep this item live because representative dense-boundary and snap on/off
+    coverage still needs a broader proof pass before claiming the boundary hitch
+    is fully eliminated.
 - Required proof:
   - connected iPad playback proof over clips with dense subtitle boundaries.
   - 120Hz visual cadence / observer-source decoupling remains intact.
@@ -259,7 +272,7 @@
   - `ios/Taption/UI/Release/TimelinePlayheadOverlayComponents.swift`
   - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
   - `ios/Taption/UX/Release/PlaybackRefreshClock.swift`
-  - `ios/Taption/UX/Release/PlayheadVisualState.swift`
+  - `ios/Taption/UX/Common/PlayheadVisualState.swift`
   - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
   - `ios/Taption/UI/Release/SubtitleSegmentRenderWindow.swift`
   - `docs/nle_engine/optimize.md`

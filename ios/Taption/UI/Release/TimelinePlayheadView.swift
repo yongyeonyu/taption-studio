@@ -9,6 +9,14 @@ struct PlayheadWidgetWidthPreferenceKey: PreferenceKey {
     }
 }
 
+struct PlayheadSubtitleMeasurementPolicy {
+    static let fallbackWidth: CGFloat = 80
+
+    static func acceptsWidthMeasurement(_ width: CGFloat, isPlaying: Bool) -> Bool {
+        width.isFinite && width > 0 && !isPlaying
+    }
+}
+
 // Decoupled Time/Frame Widget (placed on the left of tail line)
 struct PlayheadTimeFrameWidget: View {
     let timeText: String
@@ -57,6 +65,7 @@ struct PlayheadTimeFrameWidget: View {
 // Decoupled Subtitle Preview Widget (placed on the right of tail line)
 struct PlayheadSubtitleWidget: View {
     let activeSubtitleText: String
+    let isPlaying: Bool
     let onWidthMeasured: (CGFloat) -> Void
 
     @Environment(\.editorInterfaceSettings) private var settings
@@ -76,14 +85,16 @@ struct PlayheadSubtitleWidget: View {
                     .stroke(Color.white.opacity(0.18), lineWidth: 1)
             )
             .shadow(color: Color.black.opacity(0.35), radius: 3, y: 1)
-            .background(
-                GeometryReader { proxy in
-                    Color.clear
-                        .preference(key: PlayheadWidgetWidthPreferenceKey.self, value: proxy.size.width)
+            .background {
+                if !isPlaying {
+                    GeometryReader { proxy in
+                        Color.clear
+                            .preference(key: PlayheadWidgetWidthPreferenceKey.self, value: proxy.size.width)
+                    }
                 }
-            )
+            }
             .onPreferenceChange(PlayheadWidgetWidthPreferenceKey.self) { width in
-                if width > 0 {
+                if PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(width, isPlaying: isPlaying) {
                     onWidthMeasured(width)
                 }
             }
@@ -98,10 +109,11 @@ struct PlayheadUnifiedOverlayView: View {
     let clampedXPosition: CGFloat
     let viewportWidth: CGFloat
     let rulerHeight: CGFloat
+    let isPlaying: Bool
     let onTapTimeFrame: (() -> Void)?
 
     @State private var measuredTimeWidth: CGFloat = 46.0
-    @State private var measuredSubtitleWidth: CGFloat = 80.0
+    @State private var measuredSubtitleWidth: CGFloat = PlayheadSubtitleMeasurementPolicy.fallbackWidth
     @Environment(\.editorInterfaceSettings) private var settings
 
     var body: some View {
@@ -158,7 +170,7 @@ struct PlayheadUnifiedOverlayView: View {
                     }
 
                     if showSub {
-                        PlayheadSubtitleWidget(activeSubtitleText: activeSubtitleText) { width in
+                        PlayheadSubtitleWidget(activeSubtitleText: activeSubtitleText, isPlaying: isPlaying) { width in
                             measuredSubtitleWidth = width
                         }
                         .frame(minHeight: rulerHeight, alignment: .center)

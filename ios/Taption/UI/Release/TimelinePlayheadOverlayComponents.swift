@@ -149,6 +149,7 @@ struct TimelinePlayheadOverlayView: View {
     let trackpadSliceVisualOffsetY: CGFloat
     let playheadScrubLayout: TimelineViewportLayout
     let activeSubtitleText: String
+    let isPlaying: Bool
     let onBeginSliceDrag: () -> Void
     let onSliceDragActivityChanged: (Bool) -> Void
     let onBeginPlayheadScrub: () -> Void
@@ -202,6 +203,7 @@ struct TimelinePlayheadOverlayView: View {
                         rulerHeight: TimelineWaveformPlayheadMetrics.scaledRulerHeight(
                             verticalScale: waveformVerticalScale
                         ),
+                        isPlaying: isPlaying,
                         onTapTimeFrame: onRequestFrameJump
                     )
                     .offset(x: 0, y: waveformWidgetFrame.minY)

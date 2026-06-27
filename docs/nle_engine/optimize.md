@@ -19,9 +19,15 @@ action item은 `docs/planning_queue/ACTION_ITEMS.md`의 `P0. NLE Migration Remai
 ## Current Runtime Proof
 
 최신 실기기 app-container playback workload는 strict analyzer 기준으로
-통과했다. 증거 source는 C71 checkpoint다.
+통과했다. 기준 source는 C71 checkpoint이며, 현재 hot-path refresh는 C89
+playhead subtitle measurement bypass checkpoint다.
 
 - source:
+  - `docs/nle_engine/NLE_C89_PLAYHEAD_SUBTITLE_MEASUREMENT_BYPASS_CHECKPOINT_20260628.md`
+  - C89 strict proof:
+    `ios/Reports/BetaDeviceTest/playhead-measurement-bypass-strict-nle/nle-device-timeline-analysis.txt`
+  - C89 changed-feature proof:
+    `ios/Reports/BetaDeviceTest/playhead-measurement-bypass-device/changed-feature-device-validation-manifest.json`
   - `docs/nle_engine/NLE_C71_RUNTIME_HOT_PATH_FINAL_GATE_CHECKPOINT_20260627.md`
   - post-evidence refresh:
     `ios/Reports/BetaDeviceTest/20260627T-postevidence-nle-playback/beta-device-test.jsonl`
@@ -38,6 +44,11 @@ action item은 `docs/planning_queue/ACTION_ITEMS.md`의 `P0. NLE Migration Remai
   - `display_fps_max=120.0`
   - `source_fps_max=30.0`
   - `observer_fps_max=30.0`
+  - C89 strict proof records `display_observer_decoupled=true`,
+    `playback_sample_count=4`, `render_packet_sample_count=9`,
+    `cpu_p95_percent=47.8`, `frame_drop_count=0`,
+    `playback_cache_rebuild_event_count=0`, and
+    `swiftui_publish_event_count=0`.
   - `display_observer_decoupled=true` on C71 analyzer; post-commit analyzer
     keeps display `120.0` and observer/source `30.0` with strict
     `failures=[]`

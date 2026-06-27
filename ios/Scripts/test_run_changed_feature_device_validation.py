@@ -85,6 +85,38 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             payload = json.loads(manifest.read_text(encoding="utf-8"))
         self.assertEqual(payload["selected_plans"], ["basic_features", "nle_playback"])
 
+    def test_playhead_visual_state_owner_uses_common_path(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UX/Common/PlayheadVisualState.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], ["basic_features", "nle_playback"])
+
+    def test_nle_rehearsal_script_maps_as_validation_infra(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Scripts/run_nle_timeline_playback_rehearsal.sh",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("validation_infra", groups)
+
     def test_unmapped_change_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = Path(temp) / "manifest.json"

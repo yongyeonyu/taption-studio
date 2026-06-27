@@ -18,6 +18,7 @@ owner_selectors=(
   "-only-testing:TaptionTests/PlaybackRefreshClockTests"
   "-only-testing:TaptionTests/VideoPlaybackUXControllerTests"
   "-only-testing:TaptionTests/PlaybackPerformanceMonitorTests"
+  "-only-testing:TaptionTests/PlayheadVisualStateTests"
   "-only-testing:TaptionTests/TimelinePlaybackRenderClockPublishPolicyTests"
   "-only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests"
   "-only-testing:TaptionTests/TimelineViewportLayoutTests"

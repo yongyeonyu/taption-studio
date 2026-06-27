@@ -15,6 +15,15 @@ struct PlayheadVisualStateTests {
         #expect(PlayheadVisualState.moving.accentName == "fluorescent_purple")
     }
 
+    @Test func subtitleWidgetWidthMeasurementIsFrozenDuringPlayback() {
+        #expect(PlayheadSubtitleMeasurementPolicy.fallbackWidth == 80)
+        #expect(PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(120, isPlaying: false))
+        #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(120, isPlaying: true))
+        #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(0, isPlaying: false))
+        #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(-12, isPlaying: false))
+        #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(.nan, isPlaying: false))
+    }
+
     @Test func subtitleTrackPlayheadRestsAboveDiamondVisual() {
         #expect(PlayheadVisualState.subtitleTrackRestingY == 8.0)
         #expect(abs(PlayheadVisualState.playheadHandleWidth - 11.2) < 0.0001)

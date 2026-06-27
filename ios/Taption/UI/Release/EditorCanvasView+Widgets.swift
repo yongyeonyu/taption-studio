@@ -257,6 +257,7 @@ extension EditorCanvasView {
                     trackpadSliceVisualOffsetY: trackpadSliceVisualOffsetY,
                     playheadScrubLayout: playheadScrubLayout,
                     activeSubtitleText: activeSubtitleText,
+                    isPlaying: isPlaying,
                     onBeginSliceDrag: {
                         onPausePlaybackForTimelineInteraction()
                     },
