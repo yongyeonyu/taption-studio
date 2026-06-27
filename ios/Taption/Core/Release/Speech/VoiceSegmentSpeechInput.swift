@@ -7,6 +7,7 @@ import Speech
 enum VoiceInputPlaceholderPolicy {
     static let placeholderSource = "voice_input_pending"
     static let recognizedTranscriptSource = "voice_input_recognized"
+    static let whisperRecognizedTranscriptSource = "WhisperKit Progressive Draft"
 
     static func isPendingPlaceholder(_ segment: SubtitleSegment) -> Bool {
         guard !segment.isGap else { return false }
@@ -16,6 +17,7 @@ enum VoiceInputPlaceholderPolicy {
     static func isRecognizedTranscript(_ segment: SubtitleSegment) -> Bool {
         guard !segment.isGap else { return false }
         return segment.source == recognizedTranscriptSource
+            || segment.source == whisperRecognizedTranscriptSource
     }
 }
 

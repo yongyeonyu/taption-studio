@@ -95,11 +95,9 @@
 2771:    @Test func backgroundFlushWritesAutosaveBackupBeforeDebounce() async throws {
 2800:    @Test func directSaveRemovesAutosaveBackupFiles() async throws {
 2826:    @Test func loadingReplacementSRTFlushesAutosaveBackupForPreviousSession() async throws {
-2857:    @Test func nextLaunchShowsAutosaveRecoveryPrompt() async throws {
-2893:    @Test func launchInterstitialFinishesBeforeAutosaveRecoveryPromptAppears() async throws {
-2940:    @Test func restoringAutosaveRecoveryLoadsBackupAndKeepsUnsavedState() async throws {
-2974:    @Test func restoringAutosaveRecoveryAlsoRestoresSpeakerAvatarMetadata() async throws {
-3016:    @Test func savingRestoredAutosaveRecoveryRemovesBackupFiles() async throws {
+2857:    @Test func autosaveBackupMarksRecentProjectWithTemporarySaveWithoutRecoveryPrompt() async throws {
+2893:    @Test func launchInterstitialCompletesWithoutRecoveryPrompt() async throws {
+2940:    @Test func directSaveClearsAutosaveBackupAndTemporarySaveMarker() async throws {
 3052:    @Test func continuingSRTExportDirectSaveAlsoExportsVoiceScriptRecordingsToSiblingFolder() async throws {
 3090:    @Test func saveAsUsesNextNumberedFilenameAndOpensExporter() async throws {
 3111:    @Test func cancellingSRTExportAdGateRestoresPreviousStatus() {

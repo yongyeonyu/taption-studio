@@ -250,14 +250,14 @@ final class ContentViewModel: ObservableObject {
     @Published var voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
     @Published var voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
     @Published var voiceScriptState: VoiceScriptAuthoringState
-    @Published var subtitleAutosaveRecoveryPrompt: SubtitleAutosaveRecoveryPromptState?
     @Published var timelineZoomScale: Double = 1.0
-    var pendingAutosaveRecoveryPlayheadFrame: Int?
     @Published var subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     @Published var subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
     @Published var betaDeviceTestEditModeProbeRequestID: UUID? = nil
     @Published var betaDeviceTestEditModeProbeSegmentID: UUID? = nil
     @Published var betaDeviceTestEditModeProbeStatus: String = "idle"
+    @Published var betaDeviceTestVideoInfoProbeRequestID: UUID? = nil
+    @Published var betaDeviceTestVideoInfoProbeStatus: String = "idle"
     @Published var temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     @Published var av1TranscodingPrompt: AV1TranscodingAlertPromptState? = nil
     @Published var isAV1TranscodingInProgress = false
@@ -352,7 +352,6 @@ final class ContentViewModel: ObservableObject {
     let subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore
     let subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore
     let subtitleAutosaveDebounceInterval: TimeInterval
-    let subtitleAutosaveRecoveryEnabled: Bool
     let voiceSegmentSpeechTranscriber: any VoiceSegmentSpeechTranscribing
     let voiceInputLiveVADCapturer: any VoiceInputLiveVADCapturing
     let automationLogger: @MainActor (String, [String: AutomationLogValue]) -> Void
@@ -409,11 +408,9 @@ final class ContentViewModel: ObservableObject {
     var whisperProgressiveProtectedRanges: [UUID: RecognitionTimeRange] = [:]
     var whisperProgressiveProofTask: Task<Void, Never>?
     var whisperUserRecognitionTask: Task<Void, Never>?
+    var whisperModelDownloadTask: Task<Void, Never>?
+    var whisperModelDownloadProgressTask: Task<Void, Never>?
     var whisperMenuModelURLsByID: [WhisperRecognitionModelID: URL] = [:]
-    var didCheckSubtitleAutosaveRecovery = false
-    var pendingSubtitleAutosaveRecoverySnapshot: SubtitleAutosaveBackupSnapshot?
-    var subtitleAutosaveRecoveryContextOverride: SubtitleAutosaveBackupContext?
-    var subtitleAutosaveRecoverySourceDisplayNameOverride: String?
     let srtSaveAdRandomValueProvider: @MainActor () -> Double
     let srtSaveAdIgnoreTestDefault: Bool
 
@@ -462,7 +459,6 @@ final class ContentViewModel: ObservableObject {
         subtitleStyleUserSettingsStore: SubtitleStyleUserSettingsStore? = nil,
         subtitleAutosaveBackupStore: SubtitleAutosaveBackupStore = SubtitleAutosaveBackupStore(),
         subtitleAutosaveDebounceInterval: TimeInterval = 30,
-        subtitleAutosaveRecoveryEnabled: Bool? = nil,
         voiceSegmentSpeechTranscriber: (any VoiceSegmentSpeechTranscribing)? = nil,
         voiceInputLiveVADCapturer: (any VoiceInputLiveVADCapturing)? = nil,
         srtSaveAdGateOverride: Bool? = nil,
@@ -572,13 +568,12 @@ final class ContentViewModel: ObservableObject {
         self.voiceInputSpeechSessionState = nil
         self.voiceInputLiveVADSessionState = nil
         self.voiceScriptState = VoiceScriptAuthoringState()
-        self.subtitleAutosaveRecoveryPrompt = nil
         self.subtitleImportRepairPrompt = nil
         self.subtitleSpeakerSavePrompt = nil
         self.temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
         let forcedRecentProjects = Self.forcedRecentProjectsFromEnvironment()
         self.recentProjects = forcedRecentProjects.isEmpty
-            ? resolvedRecentProjectStore.mergeManagedProjects(resolvedLocalProjectStore.projectFiles())
+            ? resolvedRecentProjectStore.load()
             : forcedRecentProjects
         self.waveformLoader = waveformLoader
         self.speechRegionLoader = speechRegionLoader
@@ -604,8 +599,6 @@ final class ContentViewModel: ObservableObject {
             0,
             subtitleAutosaveDebounceOverride ?? subtitleAutosaveDebounceInterval
         )
-        self.subtitleAutosaveRecoveryEnabled = subtitleAutosaveRecoveryEnabled
-            ?? (ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil)
         self.voiceSegmentSpeechTranscriber = voiceSegmentSpeechTranscriber ?? VoiceSegmentSpeechTranscriberFactory.makeFromEnvironment()
         self.voiceInputLiveVADCapturer = voiceInputLiveVADCapturer ?? VoiceInputLiveVADCapturerFactory.makeFromEnvironment()
         self.automationLogger = automationLogger
@@ -657,6 +650,8 @@ final class ContentViewModel: ObservableObject {
         subtitleAutosaveTask?.cancel()
         subtitleVideoExportTask?.cancel()
         whisperUserRecognitionTask?.cancel()
+        whisperModelDownloadTask?.cancel()
+        whisperModelDownloadProgressTask?.cancel()
         whisperProgressiveProofTask?.cancel()
         let transcodeService = activeAV1TranscodeService
         activeAV1TranscodeTask?.cancel()
@@ -1026,10 +1021,23 @@ final class ContentViewModel: ObservableObject {
     }
 
     var projectBrowserEntries: [RecentProjectEntry] {
-        recentProjects.filter { entry in
-            guard entry.sourceKind == .aissProject else { return false }
-            let resolvedURL = recentProjectStore.resolvedURL(for: entry)
-            return localProjectStore.isManagedProjectURL(resolvedURL)
+        var seenNames = Set<String>()
+        return localProjectStore.projectFiles().compactMap { project -> RecentProjectEntry? in
+            let standardizedURL = project.url.standardizedFileURL
+            let filenameKey = standardizedURL.lastPathComponent.lowercased()
+            guard seenNames.insert(filenameKey).inserted else { return nil }
+            let autosaveContext = SubtitleAutosaveBackupStore.projectContext(for: standardizedURL)
+            let temporarySaveAt = (try? subtitleAutosaveBackupStore.backupMetadata(for: autosaveContext))?.savedAt
+            return RecentProjectEntry(
+                id: standardizedURL.path,
+                displayName: standardizedURL.deletingPathExtension().lastPathComponent,
+                path: standardizedURL.path,
+                bookmarkData: nil,
+                lastOpenedAt: project.modifiedAt,
+                sourceKind: .aissProject,
+                autosaveContext: autosaveContext,
+                lastTemporarySaveAt: temporarySaveAt
+            )
         }
     }
 
@@ -1057,7 +1065,36 @@ final class ContentViewModel: ObservableObject {
     }
 
     func refreshManagedProjectEntries() {
-        recentProjects = recentProjectStore.mergeManagedProjects(localProjectStore.projectFiles())
+        recentProjects = recentProjectStore.load()
+    }
+
+    func deleteProjectBrowserEntry(_ entry: RecentProjectEntry) {
+        let projectURL = URL(fileURLWithPath: entry.path).standardizedFileURL
+        do {
+            let removed = try localProjectStore.deleteProject(at: projectURL)
+            recentProjects = recentProjectStore.removeProjects(path: entry.path)
+            statusMessage = removed
+                ? AppUIStrings.projectDeletedMessage(projectURL.lastPathComponent)
+                : AppUIStrings.projectBrowserDeleteFailedMessage
+            logAutomation(
+                "project_browser_project_deleted",
+                fields: [
+                    "filename": .string(projectURL.lastPathComponent),
+                    "removed": .bool(removed),
+                    "status": .string(removed ? "ok" : "missing")
+                ]
+            )
+        } catch {
+            statusMessage = AppUIStrings.projectBrowserDeleteFailedMessage
+            logAutomation(
+                "project_browser_project_delete_failed",
+                fields: [
+                    "filename": .string(projectURL.lastPathComponent),
+                    "status": .string("error"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+        }
     }
 
     func onAppear() {
@@ -1086,7 +1123,6 @@ final class ContentViewModel: ObservableObject {
         runWhisperDeviceProofIfRequested(environment: environment)
         runWhisperProgressiveProofIfRequested(environment: environment)
         runBetaDeviceTestIfRequested(environment: environment)
-        checkSubtitleAutosaveRecoveryAfterLaunchInterstitialIfReady()
     }
 
     func applySpeechAutoCaptionSegments(_ segments: [SubtitleSegment], sourceLabel: String) {
@@ -1262,6 +1298,23 @@ final class ContentViewModel: ObservableObject {
             fields: [
                 "request_id": .string(requestID.uuidString),
                 "segment_id": .string(betaDeviceTestEditModeProbeSegmentID?.uuidString ?? ""),
+                "surface": .string(surface),
+                "status": .string(success ? "ok" : "failed")
+            ]
+        )
+    }
+
+    func resolveBetaDeviceTestVideoInfoProbe(
+        requestID: UUID,
+        success: Bool,
+        surface: String
+    ) {
+        guard betaDeviceTestVideoInfoProbeRequestID == requestID else { return }
+        betaDeviceTestVideoInfoProbeStatus = success ? "ok" : "failed"
+        logAutomation(
+            "beta_device_test_video_info_probe_resolved",
+            fields: [
+                "request_id": .string(requestID.uuidString),
                 "surface": .string(surface),
                 "status": .string(success ? "ok" : "failed")
             ]

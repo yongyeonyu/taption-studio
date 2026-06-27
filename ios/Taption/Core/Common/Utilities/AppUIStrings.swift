@@ -134,7 +134,13 @@ enum AppUIStrings {
     static let projectBrowserEmptyTitle = "No projects yet"
     static let projectBrowserEmptyDetail = "Saved projects will appear here."
     static let projectBrowserImportTitle = "Import Project File"
+    static let projectBrowserDeleteTitle = "Delete"
+    static let projectBrowserDeleteFailedMessage = "Project delete failed."
     static let recentProjectUnavailableMessage = "Recent project unavailable. Use Open File."
+    static let recentProjectTemporarySaveTitle = "Recent temporary save"
+    static let sttMenuTitle = "STT"
+    static let sttMenuTopTitle = "STT"
+    static let sttMenuBottomTitle = "STT"
     static let subtitleEditorPanelTitle = "Subtitle Editor"
     static let videoPanelTitle = "Video Player"
     static let timelinePanelTitle = "Waveform"
@@ -175,14 +181,6 @@ enum AppUIStrings {
     static let subtitleImportRepairTitle = "Subtitle Errors Fixed"
     static let subtitleImportRepairOKTitle = "OK"
     static let subtitleImportRepairAppliedMessage = "Subtitle errors fixed."
-    static let subtitleAutosaveRecoveryTitle = "Restore Autosave Backup"
-    static let subtitleAutosaveRecoveryRestoreTitle = "Restore"
-    static let subtitleAutosaveRecoveryLaterTitle = "Later"
-    static let subtitleAutosaveRecoverySourceTitle = "Source"
-    static let subtitleAutosaveRecoverySavedTitle = "Saved"
-    static let subtitleAutosaveRecoverySubtitleCountTitle = "Subtitles"
-    static let subtitleAutosaveRecoveryChangedCountTitle = "Changed"
-    static let subtitleAutosaveRecoveryAppliedMessage = "Autosave backup restored. Save to keep it."
     static let autoCaptionImportFailedMessage = "Auto-caption produced no subtitles."
     static let silencePlayheadAddTitle = "Silence playhead add"
     static let silencePlayheadPreviousTitle = "Use previous silence"
@@ -726,7 +724,6 @@ enum AppUIStrings {
     }
 
     static let subtitleImportRepairDetailTemplate = "{count} subtitle timing errors were found and fixed automatically."
-    static let subtitleAutosaveRecoveryDetailTemplate = "Unsaved subtitle backup found for {sourceDisplayName}, saved at {savedAt}. Restore it now?"
     static let subtitleStyleSpeakerAvatarImportFailedTemplate = "Avatar import failed: {reason}"
     static let subtitleStyleSpeakerAvatarSaveFailedTemplate = "Avatar library save failed: {reason}"
     static let subtitleStyleSaveFailedTemplate = "Subtitle style save failed: {reason}"
@@ -737,6 +734,14 @@ enum AppUIStrings {
 
     static func openManagedProjectAccessibility(_ name: String) -> String {
         "Open project: \(name)"
+    }
+
+    static func projectDeletedMessage(_ filename: String) -> String {
+        "Project deleted: \(filename)"
+    }
+
+    static func recentProjectTemporarySaveDetail(_ savedAt: String) -> String {
+        "\(recentProjectTemporarySaveTitle): \(savedAt)"
     }
 
     static func videoLoadedMessage(_ filename: String) -> String {
@@ -783,16 +788,6 @@ enum AppUIStrings {
         applyingReplacements(
             ["{count}": "\(overlapCount)"],
             to: subtitleImportRepairDetailTemplate
-        )
-    }
-
-    static func subtitleAutosaveRecoveryDetail(sourceDisplayName: String, savedAt: String) -> String {
-        applyingReplacements(
-            [
-                "{sourceDisplayName}": sourceDisplayName,
-                "{savedAt}": savedAt
-            ],
-            to: subtitleAutosaveRecoveryDetailTemplate
         )
     }
 

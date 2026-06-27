@@ -108,7 +108,6 @@ extension ContentViewModel {
 
     func exitEditorSession() {
         flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.exitSession.rawValue)
-        clearSubtitleAutosaveRecoveryOverride()
         mediaOpenPreparationTask?.cancel()
         mediaOpenPreparationTask = nil
         subtitleVideoExportTask?.cancel()

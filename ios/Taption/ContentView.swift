@@ -128,6 +128,9 @@ struct ContentView: View {
                 model.dismissProjectBrowser()
                 model.openRecentProject(entry)
             },
+            onDeleteProject: { entry in
+                model.deleteProjectBrowserEntry(entry)
+            },
             onImportProjectFile: {
                 model.dismissProjectBrowser()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
@@ -342,7 +345,6 @@ struct ContentView: View {
             homeBannerAdPresentation: model.homeBannerAdPresentation,
             srtExportAdGatePresentation: model.srtExportAdGatePresentation,
             subtitleVideoExportAdGatePresentation: model.subtitleVideoExportAdGatePresentation,
-            subtitleAutosaveRecoveryPrompt: model.subtitleAutosaveRecoveryPrompt,
             subtitleImportRepairPrompt: model.subtitleImportRepairPrompt,
             subtitleSpeakerSavePrompt: model.subtitleSpeakerSavePrompt,
             av1TranscodingPrompt: model.av1TranscodingPrompt,
@@ -366,6 +368,9 @@ struct ContentView: View {
             },
             onDownloadWhisperRecognitionModel: {
                 model.downloadSelectedWhisperRecognitionModel()
+            },
+            onCancelWhisperRecognitionModelDownload: {
+                model.cancelWhisperRecognitionModelDownload()
             },
             onDeleteWhisperRecognitionModel: {
                 model.deleteSelectedWhisperRecognitionModel()
@@ -515,12 +520,6 @@ struct ContentView: View {
             onCancelSpeakerTaggedSRTSave: {
                 model.cancelSpeakerTaggedSRTSavePrompt()
             },
-            onRestoreSubtitleAutosaveRecovery: {
-                model.restoreSubtitleAutosaveRecovery()
-            },
-            onDismissSubtitleAutosaveRecovery: {
-                model.dismissSubtitleAutosaveRecoveryPrompt()
-            },
             onConfirmSubtitleImportRepair: {
                 model.dismissSubtitleImportRepairInfo()
             },
@@ -604,6 +603,14 @@ struct ContentView: View {
             betaDeviceTestEditModeProbeSegmentID: model.betaDeviceTestEditModeProbeSegmentID,
             onBetaDeviceTestEditModeProbeResolved: { requestID, success, surface in
                 model.resolveBetaDeviceTestEditModeProbe(
+                    requestID: requestID,
+                    success: success,
+                    surface: surface
+                )
+            },
+            betaDeviceTestVideoInfoProbeRequestID: model.betaDeviceTestVideoInfoProbeRequestID,
+            onBetaDeviceTestVideoInfoProbeResolved: { requestID, success, surface in
+                model.resolveBetaDeviceTestVideoInfoProbe(
                     requestID: requestID,
                     success: success,
                     surface: surface

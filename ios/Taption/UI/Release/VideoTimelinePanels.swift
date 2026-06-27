@@ -179,18 +179,6 @@ struct SubtitleSegmentsPanelView: View {
                 identifier: "panel.subtitle_track"
             )
         }
-        .overlay(alignment: .topTrailing) {
-            WhisperRecognitionMenuButton(
-                state: whisperMenuState,
-                onSelectModel: onSelectWhisperModel,
-                onDownloadModel: onDownloadWhisperModel,
-                onDeleteModel: onDeleteWhisperModel,
-                onStartRecognition: onStartWhisperRecognition,
-                onStopRecognition: onStopWhisperRecognition
-            )
-            .padding(.top, 6)
-            .padding(.trailing, 8)
-        }
         .overlay(alignment: .bottom) {
             // 삭제 금지: 터치 위젯 상단 형광선과 겹쳐 보이는 회색 이중선 제거.
             // 자막 세그먼트 패널 하단 테두리는 가리고, 터치 위젯 상단 라인만 남긴다.

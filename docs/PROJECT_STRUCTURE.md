@@ -125,7 +125,6 @@ taption/
 │   │   │       ├── EditorTextInputNavigationController.swift
 │   │   │       ├── KeyboardNavigationOverlayPolicy.swift
 │   │   │       ├── SpeakerDecoratedTextLayout.swift
-│   │   │       ├── SubtitleAutosaveRecoveryPromptState.swift
 │   │   │       └── SubtitleImportRepairPromptState.swift
 │   │   ├── UI/
 │   │   │   ├── Common/

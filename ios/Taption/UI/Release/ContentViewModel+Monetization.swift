@@ -115,7 +115,6 @@ extension ContentViewModel {
                     environment: launchEnvironment,
                     context: context
                 )
-                checkSubtitleAutosaveRecoveryAfterLaunchInterstitialIfReady()
             }
         }
     

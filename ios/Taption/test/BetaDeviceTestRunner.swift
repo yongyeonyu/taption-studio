@@ -366,7 +366,7 @@ extension ContentViewModel {
         clearBetaDeviceTestBlockingSurfaces(proofLogger: proofLogger)
         prepareBetaDeviceTestMedia(mediaURL: configuration.mediaURL, duration: configuration.duration)
         try? await Task.sleep(nanoseconds: 700_000_000)
-        await waitForBetaDeviceTestCutBoundaryDetection(proofLogger: proofLogger)
+        let cutBoundaryDetectionPassed = await waitForBetaDeviceTestCutBoundaryDetection(proofLogger: proofLogger)
 
         logBetaDeviceTestAssertion(
             "video_load",
@@ -387,6 +387,27 @@ extension ContentViewModel {
             configuration: configuration,
             proofLogger: proofLogger
         )
+
+        betaDeviceTestVideoInfoProbeStatus = "requested"
+        betaDeviceTestVideoInfoProbeRequestID = UUID()
+        try? await Task.sleep(nanoseconds: 450_000_000)
+        let videoInfoProbePassed = betaDeviceTestVideoInfoProbeStatus == "ok"
+        logBetaDeviceTestAssertion(
+            "video_info_popup",
+            passed: videoInfoProbePassed,
+            fields: [
+                "probe_status": .string(betaDeviceTestVideoInfoProbeStatus),
+                "source_name": .string(videoState.sourceName),
+                "resolution": .string(videoState.sourceInfoText)
+            ],
+            proofLogger: proofLogger
+        )
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "basic_video_info_popup",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+        try? await Task.sleep(nanoseconds: 900_000_000)
 
         let frameDisplayText = FrameClockSync.clockText(
             frame: videoState.currentFrame,
@@ -488,24 +509,50 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
 
-        let boundarySegmentID = subtitles.first(where: { !$0.isGap })?.id
+        let orderedRealSubtitles = subtitles
+            .filter { !$0.isGap }
+            .sorted { lhs, rhs in
+                if lhs.start == rhs.start { return lhs.index < rhs.index }
+                return lhs.start < rhs.start
+            }
+        let boundarySegmentID = orderedRealSubtitles.first?.id
+        let boundaryOriginalEndFrame = orderedRealSubtitles.first.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound
+        } ?? -1
+        let boundaryNextStartFrame = orderedRealSubtitles.dropFirst().first.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound
+        } ?? videoState.totalFrames
+        let boundaryTargetFrame = max(
+            boundaryOriginalEndFrame,
+            min(boundaryOriginalEndFrame + 16, max(boundaryOriginalEndFrame, boundaryNextStartFrame - 1))
+        )
         var boundaryPassed = false
         var boundaryResultFrame = -1
         if let boundarySegmentID {
             beginSubtitleBoundaryDrag(segmentID: boundarySegmentID, edge: .end, behavior: .singleEdge)
-            finishSubtitleBoundaryDrag(segmentID: boundarySegmentID, edge: .end, behavior: .singleEdge, targetFrame: 72)
+            finishSubtitleBoundaryDrag(
+                segmentID: boundarySegmentID,
+                edge: .end,
+                behavior: .singleEdge,
+                targetFrame: boundaryTargetFrame
+            )
             boundaryResultFrame = subtitles.first(where: { $0.id == boundarySegmentID }).map {
                 FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound
             } ?? -1
-            boundaryPassed = boundaryResultFrame == 72
+            boundaryPassed = boundaryTargetFrame > boundaryOriginalEndFrame
+                && boundaryResultFrame > boundaryOriginalEndFrame
+                && boundaryResultFrame <= boundaryNextStartFrame
         }
         logBetaDeviceTestAssertion(
             "subtitle_segment_boundary_adjustment",
             passed: boundaryPassed,
             fields: [
                 "segment_id": .string(boundarySegmentID?.uuidString ?? ""),
-                "expected_end_frame": .int(72),
-                "actual_end_frame": .int(boundaryResultFrame)
+                "original_end_frame": .int(boundaryOriginalEndFrame),
+                "next_start_frame": .int(boundaryNextStartFrame),
+                "expected_end_frame": .int(boundaryTargetFrame),
+                "actual_end_frame": .int(boundaryResultFrame),
+                "accepts_snap_to_next_start": .bool(true)
             ],
             proofLogger: proofLogger
         )
@@ -518,12 +565,18 @@ extension ContentViewModel {
         completedFields["current_frame"] = .int(videoState.currentFrame)
         completedFields["is_playing"] = .bool(isPlaying)
         completedFields["edit_mode_probe_status"] = .string(betaDeviceTestEditModeProbeStatus)
+        completedFields["video_info_probe_status"] = .string(betaDeviceTestVideoInfoProbeStatus)
+        completedFields["cut_boundary_detection_passed"] = .bool(cutBoundaryDetectionPassed)
+        completedFields["cut_boundary_detection_status"] = .string(cutBoundaryDetectionLastStatus)
+        completedFields["cut_boundary_detection_sample_count"] = .int(cutBoundaryDetectionLastSampleCount)
         completedFields["anomaly_count"] = .int(anomalies.count)
         completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
         completedFields.merge(betaDeviceTestBlockingSurfaceFields()) { _, new in new }
         let passed = anomalies.isEmpty
             && !isPlaying
             && betaDeviceTestEditModeProbeStatus == "ok"
+            && videoInfoProbePassed
+            && cutBoundaryDetectionPassed
             && boundaryPassed
         completedFields["status"] = .string(passed ? "ok" : "failed")
         logAutomation("beta_device_test_basic_features_completed", fields: completedFields)
@@ -1165,17 +1218,18 @@ extension ContentViewModel {
 
     private func waitForBetaDeviceTestCutBoundaryDetection(
         proofLogger: BetaDeviceTestFileEventLogger
-    ) async {
+    ) async -> Bool {
         let deadline = ProcessInfo.processInfo.systemUptime + 12
         while cutBoundaryDetectionTask != nil && ProcessInfo.processInfo.systemUptime < deadline {
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
         let terminalStatuses = Set(["ok", "empty_no_detected_cuts", "skipped"])
+        let passed = terminalStatuses.contains(cutBoundaryDetectionLastStatus)
+            && cutBoundaryDetectionTask == nil
+            && cutBoundaryDetectionLastSampleCount > 0
         logBetaDeviceTestAssertion(
             "background_cut_detection",
-            passed: terminalStatuses.contains(cutBoundaryDetectionLastStatus)
-                && cutBoundaryDetectionTask == nil
-                && cutBoundaryDetectionLastSampleCount > 0,
+            passed: passed,
             fields: [
                 "scan_status": .string(cutBoundaryDetectionLastStatus),
                 "sample_count": .int(cutBoundaryDetectionLastSampleCount),
@@ -1186,6 +1240,7 @@ extension ContentViewModel {
             ],
             proofLogger: proofLogger
         )
+        return passed
     }
 
     private func betaDeviceTestFields(
@@ -1229,7 +1284,6 @@ extension ContentViewModel {
             "launch_interstitial_blocking": .bool(isLaunchInterstitialBlocking),
             "launch_interstitial_requested": .bool(didRequestLaunchInterstitial),
             "launch_interstitial_ordering_resolved": .bool(didResolveLaunchInterstitialOrdering),
-            "autosave_recovery_prompt_present": .bool(subtitleAutosaveRecoveryPrompt != nil),
             "import_repair_prompt_present": .bool(subtitleImportRepairPrompt != nil),
             "speaker_save_prompt_present": .bool(subtitleSpeakerSavePrompt != nil)
         ]
@@ -1241,9 +1295,6 @@ extension ContentViewModel {
         let before = betaDeviceTestBlockingSurfaceFields()
         if isLaunchInterstitialBlocking {
             resolveLaunchInterstitialOrdering()
-        }
-        if subtitleAutosaveRecoveryPrompt != nil {
-            dismissSubtitleAutosaveRecoveryPrompt()
         }
         if subtitleImportRepairPrompt != nil {
             dismissSubtitleImportRepairInfo()

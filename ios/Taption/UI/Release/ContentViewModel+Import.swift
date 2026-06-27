@@ -505,7 +505,6 @@ extension ContentViewModel {
             _ importedSegments: [SubtitleSegment],
             quantizationContext: String
         ) {
-            clearSubtitleAutosaveRecoveryOverride()
             let prepared = speakerPreviewSegmentsIfNeeded(
                 trimmedSegmentsForAutomationIfNeeded(importedSegments)
             )

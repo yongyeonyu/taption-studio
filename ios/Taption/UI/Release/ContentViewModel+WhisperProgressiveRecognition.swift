@@ -234,9 +234,41 @@ extension ContentViewModel {
             ]
         )
 
-        whisperUserRecognitionTask = Task { @MainActor [weak self] in
+        startWhisperModelDownloadProgressTicker(modelID: modelID)
+        whisperModelDownloadTask = Task { @MainActor [weak self] in
             await self?.performWhisperMenuModelDownload(modelID: modelID)
         }
+    }
+
+    func cancelWhisperRecognitionModelDownload() {
+        guard let task = whisperModelDownloadTask else {
+            logAutomation(
+                "whisper_menu_model_download_cancel_ignored",
+                fields: [
+                    "model_id": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                    "reason": .string("not_downloading")
+                ]
+            )
+            return
+        }
+        task.cancel()
+        whisperModelDownloadTask = nil
+        whisperModelDownloadProgressTask?.cancel()
+        whisperModelDownloadProgressTask = nil
+        cleanupWhisperMenuPartialDownload(modelID: whisperRecognitionMenuState.selectedModelID)
+        updateWhisperRecognitionMenuState(
+            phase: .cancelled,
+            progressFraction: whisperRecognitionMenuState.progressFraction,
+            detailText: "Model download cancelled"
+        )
+        logAutomation(
+            "whisper_menu_model_download_cancelled",
+            fields: [
+                "model_id": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                "progress_fraction": .double(whisperRecognitionMenuState.progressFraction),
+                "status": .string("cancelled")
+            ]
+        )
     }
 
     func deleteSelectedWhisperRecognitionModel() {
@@ -272,10 +304,6 @@ extension ContentViewModel {
         let modelID = whisperRecognitionMenuState.selectedModelID
         guard whisperMenuModelIsEnabled(modelID) else {
             rejectWhisperMenuAction("start_recognition", modelID: modelID, reason: "model_gate")
-            return
-        }
-        guard whisperMenuModelIsReadyForRecognition(modelID) else {
-            rejectWhisperMenuAction("start_recognition", modelID: modelID, reason: "model_missing")
             return
         }
         guard let mediaURL = selectedVideoURL else {
@@ -364,9 +392,14 @@ extension ContentViewModel {
     }
 
     private func performWhisperMenuModelDownload(modelID: WhisperRecognitionModelID) async {
-        defer { whisperUserRecognitionTask = nil }
+        defer {
+            whisperModelDownloadTask = nil
+            whisperModelDownloadProgressTask?.cancel()
+            whisperModelDownloadProgressTask = nil
+        }
         do {
             let record = try await downloadWhisperMenuModel(modelID)
+            try Task.checkCancellation()
             guard let modelURL = record.localURL else {
                 throw WhisperKitRecognitionRuntimeError.unsupportedModel
             }
@@ -384,6 +417,20 @@ extension ContentViewModel {
                     "status": .string("ok")
                 ]
             )
+        } catch is CancellationError {
+            cleanupWhisperMenuPartialDownload(modelID: modelID)
+            updateWhisperRecognitionMenuState(
+                phase: .cancelled,
+                progressFraction: whisperRecognitionMenuState.progressFraction,
+                detailText: "Model download cancelled"
+            )
+            logAutomation(
+                "whisper_menu_model_download_cancelled",
+                fields: [
+                    "model_id": .string(modelID.rawValue),
+                    "status": .string("cancelled")
+                ]
+            )
         } catch {
             updateWhisperRecognitionMenuState(
                 phase: .failed,
@@ -392,6 +439,65 @@ extension ContentViewModel {
             )
             logAutomation(
                 "whisper_menu_model_download_failed",
+                fields: [
+                    "model_id": .string(modelID.rawValue),
+                    "error": .string(String(describing: error)),
+                    "status": .string("failed")
+                ]
+            )
+        }
+    }
+
+    private func startWhisperModelDownloadProgressTicker(modelID: WhisperRecognitionModelID) {
+        whisperModelDownloadProgressTask?.cancel()
+        whisperModelDownloadProgressTask = Task { @MainActor [weak self] in
+            var progress = 0.08
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 450_000_000)
+                guard let self else { return }
+                guard self.whisperRecognitionMenuState.phase == .downloading,
+                      self.whisperRecognitionMenuState.selectedModelID == modelID
+                else {
+                    return
+                }
+                progress = min(0.86, max(progress + 0.045, self.whisperRecognitionMenuState.progressFraction + 0.025))
+                self.updateWhisperRecognitionMenuState(
+                    phase: .downloading,
+                    progressFraction: progress,
+                    detailText: "Downloading \(self.whisperMenuModelDisplayName(modelID))"
+                )
+                self.logAutomation(
+                    "whisper_menu_model_download_progress",
+                    fields: [
+                        "model_id": .string(modelID.rawValue),
+                        "progress_fraction": .double(progress),
+                        "status": .string("running")
+                    ]
+                )
+            }
+        }
+    }
+
+    private func cleanupWhisperMenuPartialDownload(modelID: WhisperRecognitionModelID) {
+        guard !whisperRecognitionMenuState.installedModelIDs.contains(modelID) else { return }
+        let fileManager = FileManager.default
+        let directoryURL = Self.whisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager)
+        guard fileManager.fileExists(atPath: directoryURL.path) else { return }
+
+        do {
+            try fileManager.removeItem(at: directoryURL)
+            whisperMenuModelURLsByID[modelID] = nil
+            logAutomation(
+                "whisper_menu_model_partial_download_removed",
+                fields: [
+                    "model_id": .string(modelID.rawValue),
+                    "path_tail": .string(directoryURL.lastPathComponent),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            logAutomation(
+                "whisper_menu_model_partial_download_remove_failed",
                 fields: [
                     "model_id": .string(modelID.rawValue),
                     "error": .string(String(describing: error)),
@@ -523,6 +629,7 @@ extension ContentViewModel {
             }
             logAutomation("whisper_menu_recognition_completed", fields: fields)
         } catch is CancellationError {
+            cleanupWhisperMenuPartialDownload(modelID: modelID)
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
@@ -577,13 +684,13 @@ extension ContentViewModel {
     }
 
     private func downloadWhisperMenuModel(_ modelID: WhisperRecognitionModelID) async throws -> WhisperRecognitionModelRecord {
-        guard modelID == .smallMultilingual else {
-            throw WhisperKitRecognitionRuntimeError.unsupportedModel
-        }
+        try Task.checkCancellation()
         let runtime = WhisperKitRecognitionRuntime()
-        let record = try await runtime.downloadSmallModel(
+        let record = try await runtime.downloadModel(
+            modelID,
             downloadBase: Self.whisperMenuModelBaseURL(fileManager: .default)
         )
+        try Task.checkCancellation()
         if let modelURL = record.localURL {
             whisperMenuModelURLsByID[modelID] = modelURL
         }
@@ -635,7 +742,7 @@ extension ContentViewModel {
     }
 
     private func whisperMenuModelIsEnabled(_ modelID: WhisperRecognitionModelID) -> Bool {
-        WhisperRecognitionModelExpansionGate.decision(for: modelID).isDownloadEnabled
+        WhisperRecognitionModelCatalog.descriptor(for: modelID) != nil
     }
 
     private func whisperMenuModelIsReadyForRecognition(_ modelID: WhisperRecognitionModelID) -> Bool {

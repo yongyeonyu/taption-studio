@@ -141,6 +141,26 @@ struct SubtitleAutosaveBackupStore: Sendable {
         return latestSnapshot
     }
 
+    func backupMetadata(for context: SubtitleAutosaveBackupContext) throws -> SubtitleAutosaveBackupMetadata? {
+        let fileSet = fileSet(for: context)
+        guard FileManager.default.fileExists(atPath: fileSet.metadataURL.path),
+              FileManager.default.fileExists(atPath: fileSet.srtURL.path) else {
+            return nil
+        }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let data = try Data(contentsOf: fileSet.metadataURL)
+        return try decoder.decode(SubtitleAutosaveBackupMetadata.self, from: data)
+    }
+
+    static func projectContext(for url: URL) -> SubtitleAutosaveBackupContext {
+        let standardized = url.standardizedFileURL
+        return SubtitleAutosaveBackupContext(
+            displayStem: standardized.deletingPathExtension().lastPathComponent,
+            rawIdentity: standardized.path
+        )
+    }
+
     nonisolated static func defaultBaseDirectoryURL() -> URL {
         let fileManager = FileManager.default
         let baseDirectory = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first

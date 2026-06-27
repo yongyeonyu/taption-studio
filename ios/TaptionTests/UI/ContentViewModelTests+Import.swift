@@ -157,7 +157,9 @@ extension ContentViewModelTests {
         let projectURL = localProject.directory.appendingPathComponent("Managed Project.aissproj")
         try FileManager.default.createDirectory(at: localProject.directory, withIntermediateDirectories: true)
         try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
-        let defaults = try #require(UserDefaults(suiteName: "ContentViewModelTests.\(UUID().uuidString)"))
+        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
         let recentStore = RecentProjectStore(defaults: defaults)
         let externalProjectURL = FileManager.default.temporaryDirectory
             .appending(path: UUID().uuidString, directoryHint: .notDirectory)
@@ -176,6 +178,34 @@ extension ContentViewModelTests {
         #expect(model.isImportPickerPresented == false)
         #expect(model.projectBrowserEntries.map(\.displayName) == ["Managed Project"])
         #expect(model.projectBrowserEntries.allSatisfy { $0.sourceKind == .aissProject })
+    }
+
+    @Test func projectBrowserDeleteRemovesManagedProjectAndAssets() throws {
+        let localProject = makeLocalProjectStore()
+        let projectURL = localProject.directory.appendingPathComponent("Delete Me.aissproj")
+        let assetsURL = localProject.directory.appendingPathComponent("Delete Me.assets", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: assetsURL.appendingPathComponent("subtitles", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        let defaults = try #require(UserDefaults(suiteName: "ContentViewModelTests.\(UUID().uuidString)"))
+        let recentStore = RecentProjectStore(defaults: defaults)
+        _ = recentStore.recordProject(url: projectURL)
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: localProject.store
+        )
+
+        let entry = try #require(model.projectBrowserEntries.first)
+        model.deleteProjectBrowserEntry(entry)
+
+        #expect(!FileManager.default.fileExists(atPath: projectURL.path))
+        #expect(!FileManager.default.fileExists(atPath: assetsURL.path))
+        #expect(model.projectBrowserEntries.isEmpty)
+        #expect(model.recentProjects.isEmpty)
+        #expect(model.statusMessage == AppUIStrings.projectDeletedMessage("Delete Me.aissproj"))
     }
 
     @Test func importingPlainTextBuildsTwoSecondSubtitleSeedsAndSkipsBlankLines() throws {
@@ -668,37 +698,6 @@ extension ContentViewModelTests {
         #expect(model.selectedSrtURL?.standardizedFileURL.path == mixedFixture.srtURL.standardizedFileURL.path)
         #expect(model.selectedPhotoLibraryVideoIdentifier == "photos-recent-id")
         #expect(model.subtitles.map(\.text) == ["Hello from SRT"])
-    }
-
-    @Test func autosaveRestorePreselectsPhotoVideoBeforeRestoringSRT() throws {
-        let suiteName = "ContentViewModelTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-        let model = ContentViewModel(
-            previewMode: false,
-            recentProjectStore: RecentProjectStore(defaults: defaults)
-        )
-        let fixture = try makePairedFixture(stem: "autosave_photos_srt")
-        let metadata = SubtitleAutosaveBackupMetadata(
-            savedAt: Date(timeIntervalSince1970: 0),
-            trigger: "test",
-            sourceDisplayName: fixture.srtURL.lastPathComponent,
-            subtitleCount: 1,
-            changedSegmentCount: 1,
-            projectPath: nil,
-            subtitlePath: fixture.srtURL.standardizedFileURL.path,
-            videoPath: nil,
-            photoLibraryVideoIdentifier: "photos-autosave-id",
-            subtitleMetadata: nil
-        )
-
-        #expect(model.restoreAutosaveLinkedSourceIfPossible(from: metadata))
-
-        #expect(model.selectedSrtURL?.standardizedFileURL.path == fixture.srtURL.standardizedFileURL.path)
-        #expect(model.selectedPhotoLibraryVideoIdentifier == "photos-autosave-id")
-        #expect(model.loadedAISSProjectURL == nil)
-        #expect(model.recentProjects.first?.sourceKind == .mediaSession)
-        #expect(model.recentProjects.first?.photoLibraryVideoIdentifier == "photos-autosave-id")
     }
 
     @Test func missingRecentProjectIsRemovedAndReportsEnglishStatus() async throws {

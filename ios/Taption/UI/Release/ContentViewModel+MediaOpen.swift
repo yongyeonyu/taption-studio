@@ -196,17 +196,10 @@ extension ContentViewModel {
         func applyVideoMetadata(_ metadata: VideoFileMetadata, sourceName: String) {
             let fps = FrameClockSync.normalizeFPS(metadata.fps)
             let totalFrames = FrameClockSync.frameCount(duration: metadata.duration, fps: fps)
-            let initialFrame: Int
-            if let pending = pendingAutosaveRecoveryPlayheadFrame {
-                initialFrame = pending
-                pendingAutosaveRecoveryPlayheadFrame = nil
-            } else {
-                initialFrame = 0
-            }
             videoState = VideoPresentationState(
-                currentTime: FrameClockSync.time(for: initialFrame, fps: fps),
+                currentTime: 0,
                 duration: FrameClockSync.time(for: totalFrames, fps: fps),
-                currentFrame: initialFrame,
+                currentFrame: 0,
                 totalFrames: totalFrames,
                 fps: fps,
                 resolution: metadata.resolution,
@@ -215,9 +208,6 @@ extension ContentViewModel {
                 sourceTimecode: metadata.sourceTimecode
             )
             playbackController.updateSourceFPS(fps)
-            if initialFrame > 0 {
-                seek(toFrame: initialFrame, exact: true, clearsSelection: false)
-            }
             if needsPostMetadataImportedSubtitleNormalization {
                 let quantized = quantizeSubtitleSegments(subtitles, fps: fps)
                 subtitles = absorbingShortImportedSilenceGaps(in: quantized, fps: fps)
@@ -266,13 +256,7 @@ extension ContentViewModel {
             cancelBackgroundCutBoundaryDetection(reason: "project_timeline_metadata")
             let fps = FrameClockSync.normalizeFPS(mappedFields.primaryFPS)
             let totalFrames = max(0, mappedFields.totalFrames)
-            let initialFrame: Int
-            if let pending = pendingAutosaveRecoveryPlayheadFrame {
-                initialFrame = pending
-                pendingAutosaveRecoveryPlayheadFrame = nil
-            } else {
-                initialFrame = mappedFields.lastPlayheadFrame
-            }
+            let initialFrame = mappedFields.lastPlayheadFrame
             videoState = VideoPresentationState(
                 currentTime: FrameClockSync.time(for: initialFrame, fps: fps),
                 duration: mappedFields.totalDuration,

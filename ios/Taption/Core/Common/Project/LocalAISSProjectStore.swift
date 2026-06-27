@@ -78,6 +78,34 @@ struct LocalAISSProjectStore {
         }
     }
 
+    @discardableResult
+    func deleteProject(at url: URL) throws -> Bool {
+        let projectURL = url.standardizedFileURL
+        guard isManagedProjectURL(projectURL),
+              projectURL.pathExtension.lowercased() == "aissproj" else {
+            return false
+        }
+
+        var removed = false
+        if fileManager.fileExists(atPath: projectURL.path) {
+            try fileManager.removeItem(at: projectURL)
+            removed = true
+        }
+
+        let assetsURL = projectURL
+            .deletingLastPathComponent()
+            .appendingPathComponent(
+                "\(projectURL.deletingPathExtension().lastPathComponent).assets",
+                isDirectory: true
+            )
+        if fileManager.fileExists(atPath: assetsURL.path) {
+            try fileManager.removeItem(at: assetsURL)
+            removed = true
+        }
+
+        return removed
+    }
+
     func save(_ request: LocalAISSProjectSaveRequest) throws -> LocalAISSProjectSaveResult {
         try fileManager.createDirectory(at: projectDirectoryURL, withIntermediateDirectories: true)
 
@@ -132,13 +160,7 @@ struct LocalAISSProjectStore {
         }
 
         let baseName = safeFilenameStem(projectName)
-        var candidate = projectDirectoryURL.appendingPathComponent("\(baseName).aissproj")
-        var suffix = 1
-        while fileManager.fileExists(atPath: candidate.path) {
-            candidate = projectDirectoryURL.appendingPathComponent("\(baseName)_\(String(format: "%02d", suffix)).aissproj")
-            suffix += 1
-        }
-        return candidate.standardizedFileURL
+        return projectDirectoryURL.appendingPathComponent("\(baseName).aissproj").standardizedFileURL
     }
 
     private func writeReferenceTracks(

@@ -16,6 +16,13 @@ struct PadBottomMenuBarView: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    let whisperRecognitionMenuState: WhisperRecognitionMenuState
+    let onSelectWhisperRecognitionModel: (WhisperRecognitionModelID) -> Void
+    let onDownloadWhisperRecognitionModel: () -> Void
+    let onCancelWhisperRecognitionModelDownload: () -> Void
+    let onDeleteWhisperRecognitionModel: () -> Void
+    let onStartWhisperRecognition: () -> Void
+    let onStopWhisperRecognition: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -236,6 +243,16 @@ struct PadBottomMenuBarView: View {
                 AppUIStrings.styleMenuTitle,
                 translationKey: MainMenuTranslationKey.caption,
                 action: onStyle
+            )
+            STTRecognitionMenuButton(
+                state: whisperRecognitionMenuState,
+                selectedMenuID: selectedMenuID,
+                onSelectModel: onSelectWhisperRecognitionModel,
+                onDownloadModel: onDownloadWhisperRecognitionModel,
+                onCancelDownload: onCancelWhisperRecognitionModelDownload,
+                onDeleteModel: onDeleteWhisperRecognitionModel,
+                onStartRecognition: onStartWhisperRecognition,
+                onStopRecognition: onStopWhisperRecognition
             )
             footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
             footerButton(.help, AppUIStrings.helpMenuTitle, translationKey: MainMenuTranslationKey.help, action: onHelp)

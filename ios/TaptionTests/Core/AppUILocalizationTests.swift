@@ -42,15 +42,6 @@ struct AppUILocalizationTests {
         )
         #expect(
             localization.text(
-                AppUIStrings.subtitleAutosaveRecoveryDetailTemplate,
-                replacements: [
-                    "{sourceDisplayName}": "sample.srt",
-                    "{savedAt}": "2026-05-31 12:34:56"
-                ]
-            ) == "sample.srt의 미저장 자막 백업(2026-05-31 12:34:56)을 찾았습니다. 지금 복구할까요?"
-        )
-        #expect(
-            localization.text(
                 AppUIStrings.subtitleStyleSpeakerAvatarImportFailedTemplate,
                 replacements: ["{reason}": "permission denied"]
             ) == "아바타 가져오기에 실패했습니다: permission denied"

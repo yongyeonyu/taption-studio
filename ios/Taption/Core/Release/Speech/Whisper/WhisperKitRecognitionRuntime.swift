@@ -9,8 +9,14 @@ actor WhisperKitRecognitionRuntime {
     }
 
     func downloadSmallModel(downloadBase: URL) async throws -> WhisperRecognitionModelRecord {
-        let descriptor = WhisperRecognitionModelCatalog.firstProofModel
-        guard descriptor.id == .smallMultilingual else {
+        try await downloadModel(.smallMultilingual, downloadBase: downloadBase)
+    }
+
+    func downloadModel(
+        _ modelID: WhisperRecognitionModelID,
+        downloadBase: URL
+    ) async throws -> WhisperRecognitionModelRecord {
+        guard let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID) else {
             throw WhisperKitRecognitionRuntimeError.unsupportedModel
         }
         await store.markDownloading(descriptor.id)

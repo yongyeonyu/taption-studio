@@ -215,6 +215,22 @@
 
 ## P1. Release-Adjacent Backlog
 
+- `bottom STT menu / Whisper action proof`
+  - 하단 오른쪽 메인 메뉴의 `자막` 다음 위치에 STT 메뉴를 유지한다.
+  - 한국어 UI에서는 `자막인식`, 영어 UI에서는 `STT`로 표시한다.
+  - 모델 3종 선택, 다운로드, 다운로드 진행바, 다운로드 취소, 삭제, STT 시작/중지 액션의 실제 iPad 동작 로그를 남긴다.
+  - STT 시작이 비디오/모델 상태별로 막히지 않는지 검증하고, 생성 자막은 형광 파랑 인식 자막 스타일로 표시되는지 UI proof 한다.
+  - 남은 proof: 세 모델별 다운로드/취소/삭제, 다운로드 후 Recognition 시작, 중지, 실패 복구, 생성 자막 색상 스크린샷.
+
+- `subtitle video export includes source audio`
+  - 자막 출력 진행 중 자막영상을 만들 때 원본 비디오의 음성 트랙을 함께 포함한다.
+  - export path별 오디오 트랙 유지 여부, 무음/무오디오 소스 fallback, 싱크 drift, 파일 크기/코덱 로그를 자동 테스트와 실기기 로그로 검증한다.
+
+- `beta basic_features cut-boundary sampling truth`
+  - simulator `basic_features`에서 `background_cut_detection`이 `sample_count=0` / `empty_no_detected_cuts`로 실패하는 경로를 분리한다.
+  - final status가 실패 assertion을 숨기지 않도록 유지하고, `AVAssetImageGenerator` 실패 원인/샘플 실패 카운트/환경 차이를 로그로 남긴다.
+  - proof: `ios/Reports/BetaDeviceTest/20260627T134529Z-sim-video-info-strict/beta-device-test.jsonl`
+
 - `first-release feature gating / internal-vs-release surface`
   - hidden/disabled/upsell surface proof
   - Help/App Store/popup wording conflict check

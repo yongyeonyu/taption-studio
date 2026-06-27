@@ -36,6 +36,14 @@ struct HomeRecentProjectsView: View {
                                     .foregroundStyle(Color.white.opacity(0.48))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
+
+                                if let temporarySaveText = entry.lastTemporarySaveDisplayText {
+                                    Text(AppUIStrings.recentProjectTemporarySaveDetail(temporarySaveText))
+                                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(Color.cyan.opacity(0.88))
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
                             }
 
                             Spacer(minLength: 6)
@@ -45,7 +53,7 @@ struct HomeRecentProjectsView: View {
                                 .foregroundStyle(Color.white.opacity(0.42))
                         }
                         .padding(.horizontal, 10)
-                        .frame(height: 44)
+                        .frame(height: entry.lastTemporarySaveAt == nil ? 44 : 56)
                         .background(Color.white.opacity(0.045))
                         .overlay(
                             RoundedRectangle(cornerRadius: 6)
@@ -69,6 +77,7 @@ struct HomeRecentProjectsView: View {
 struct ProjectBrowserView: View {
     let entries: [RecentProjectEntry]
     let onOpenProject: (RecentProjectEntry) -> Void
+    let onDeleteProject: (RecentProjectEntry) -> Void
     let onImportProjectFile: () -> Void
     let onDismiss: () -> Void
 
@@ -109,6 +118,14 @@ struct ProjectBrowserView: View {
                                             .foregroundStyle(.secondary)
                                             .lineLimit(1)
                                             .truncationMode(.middle)
+
+                                        if let temporarySaveText = entry.lastTemporarySaveDisplayText {
+                                            Text(AppUIStrings.recentProjectTemporarySaveDetail(temporarySaveText))
+                                                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                                .foregroundStyle(Color.cyan)
+                                                .lineLimit(1)
+                                                .truncationMode(.middle)
+                                        }
                                     }
 
                                     Spacer(minLength: 8)
@@ -121,6 +138,14 @@ struct ProjectBrowserView: View {
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
+                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                Button(role: .destructive) {
+                                    onDeleteProject(entry)
+                                } label: {
+                                    Label(AppUIStrings.projectBrowserDeleteTitle, systemImage: "trash.fill")
+                                }
+                                .tint(.red)
+                            }
                         }
                     }
                 }

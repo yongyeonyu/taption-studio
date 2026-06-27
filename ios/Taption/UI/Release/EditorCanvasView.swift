@@ -21,7 +21,6 @@ struct EditorCanvasView: View {
     let homeBannerAdPresentation: HomeBannerAdPresentation
     let srtExportAdGatePresentation: ExportAdGatePresentation?
     let subtitleVideoExportAdGatePresentation: ExportAdGatePresentation?
-    let subtitleAutosaveRecoveryPrompt: SubtitleAutosaveRecoveryPromptState?
     let subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
     let subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
     let av1TranscodingPrompt: AV1TranscodingAlertPromptState?
@@ -36,6 +35,7 @@ struct EditorCanvasView: View {
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
     let onSelectWhisperRecognitionModel: (WhisperRecognitionModelID) -> Void
     let onDownloadWhisperRecognitionModel: () -> Void
+    let onCancelWhisperRecognitionModelDownload: () -> Void
     let onDeleteWhisperRecognitionModel: () -> Void
     let onStartWhisperRecognition: () -> Void
     let onStopWhisperRecognition: () -> Void
@@ -115,8 +115,6 @@ struct EditorCanvasView: View {
     let onCancelSubtitleVideoExport: () -> Void
     let onConfirmSpeakerTaggedSRTSave: (Bool) -> Void
     let onCancelSpeakerTaggedSRTSave: () -> Void
-    let onRestoreSubtitleAutosaveRecovery: () -> Void
-    let onDismissSubtitleAutosaveRecovery: () -> Void
     let onConfirmSubtitleImportRepair: () -> Void
     let onCancelSubtitleImportRepair: () -> Void
     let onApplySubtitleStyle: (SubtitleStyleSettings) -> Void
@@ -147,6 +145,8 @@ struct EditorCanvasView: View {
     let betaDeviceTestEditModeProbeRequestID: UUID?
     let betaDeviceTestEditModeProbeSegmentID: UUID?
     let onBetaDeviceTestEditModeProbeResolved: (UUID, Bool, String) -> Void
+    let betaDeviceTestVideoInfoProbeRequestID: UUID?
+    let onBetaDeviceTestVideoInfoProbeResolved: (UUID, Bool, String) -> Void
     @State var keyboardHeight: CGFloat = 0
     @State var editorMode: EditorMode = .normal(selectedID: nil)
 
@@ -612,8 +612,14 @@ struct EditorCanvasView: View {
                         .frame(width: layoutSize.width, height: layoutSize.height)
                     }
                 }
-                BetaDeviceTestEditModeProbeView(requestID: betaDeviceTestEditModeProbeRequestID) { requestID in
+                BetaDeviceTestProbeView(requestID: betaDeviceTestEditModeProbeRequestID) { requestID in
                     handleBetaDeviceTestEditModeProbe(requestID: requestID)
+                }
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                BetaDeviceTestProbeView(requestID: betaDeviceTestVideoInfoProbeRequestID) { requestID in
+                    handleBetaDeviceTestVideoInfoProbe(requestID: requestID)
                 }
                 .frame(width: 0, height: 0)
                 .allowsHitTesting(false)
@@ -1407,9 +1413,30 @@ struct EditorCanvasView: View {
             )
         }
     }
+
+    private func handleBetaDeviceTestVideoInfoProbe(requestID: UUID) {
+        guard isVideoLoaded else {
+            onBetaDeviceTestVideoInfoProbeResolved(requestID, false, "video_not_loaded")
+            return
+        }
+        requestVideoInfo()
+        DispatchQueue.main.async {
+            let success = isVideoInfoPopupPresented
+            onBetaDeviceTestVideoInfoProbeResolved(
+                requestID,
+                success,
+                success ? "popup_presented" : "popup_not_presented"
+            )
+            if success {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                    isVideoInfoPopupPresented = false
+                }
+            }
+        }
+    }
 }
 
-private struct BetaDeviceTestEditModeProbeView: View {
+private struct BetaDeviceTestProbeView: View {
     let requestID: UUID?
     let onRequest: (UUID) -> Void
 

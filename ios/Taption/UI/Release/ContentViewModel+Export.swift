@@ -290,9 +290,6 @@ extension ContentViewModel {
         }
 
         var subtitleAutosaveSourceDisplayName: String {
-            if let override = subtitleAutosaveRecoverySourceDisplayNameOverride {
-                return override
-            }
             if let projectURL = loadedAISSProjectURL {
                 return projectURL.lastPathComponent
             }
@@ -309,9 +306,6 @@ extension ContentViewModel {
         }
 
         var subtitleAutosaveContext: SubtitleAutosaveBackupContext {
-            if let override = subtitleAutosaveRecoveryContextOverride {
-                return override
-            }
             let photoLibraryIdentity = selectedPhotoLibraryVideoIdentifier.map { "photo_library:\($0)" }
             let mediaIdentity = selectedVideoURL?.standardizedFileURL.path ?? photoLibraryIdentity
             let subtitleIdentity = projectEditableFinalTrackURL?.standardizedFileURL.path
@@ -456,7 +450,6 @@ extension ContentViewModel {
                 pendingSRTSaveFormat = nil
                 subtitleSpeakerSavePrompt = nil
                 removeAutosaveBackupIfPossible(reason: .explicitSave)
-                clearSubtitleAutosaveRecoveryOverride()
                 resetSubtitleSaveBaseline()
                 refreshPlaybackAfterExternalPresentation(reason: "aiss_project_final_track_save_success")
                 statusMessage = AppUIStrings.projectFinalTrackSavedMessage(result.trackURL.lastPathComponent)
@@ -540,7 +533,6 @@ extension ContentViewModel {
             pendingSRTSaveFormat = nil
             subtitleSpeakerSavePrompt = nil
             removeAutosaveBackupIfPossible(reason: .explicitSave)
-            clearSubtitleAutosaveRecoveryOverride()
             resetSubtitleSaveBaseline()
             refreshPlaybackAfterExternalPresentation(reason: "srt_save_success")
             _ = saveCurrentLocalProjectSnapshot(

@@ -888,11 +888,16 @@ extension ContentViewModelTests {
         #expect(model.selectedSrtURL?.lastPathComponent == "autosave_replacement.srt")
     }
 
-    @Test func nextLaunchShowsAutosaveRecoveryPrompt() async throws {
+    @Test func autosaveBackupMarksRecentProjectWithTemporarySaveWithoutRecoveryPrompt() async throws {
         let backupDirectory = makeAutosaveDirectory()
         let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
+        let recentSuiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let recentDefaults = try #require(UserDefaults(suiteName: recentSuiteName))
+        defer { recentDefaults.removePersistentDomain(forName: recentSuiteName) }
+        let recentStore = RecentProjectStore(defaults: recentDefaults)
         let firstLaunch = ContentViewModel(
             previewMode: false,
+            recentProjectStore: recentStore,
             subtitleAutosaveBackupStore: store,
             subtitleAutosaveDebounceInterval: 0
         )
@@ -906,22 +911,29 @@ extension ContentViewModelTests {
             return files.srtURL != nil && files.metadataURL != nil
         })
 
+        let files = autosaveFiles(in: backupDirectory)
+        let metadataURL = try #require(files.metadataURL)
+        let metadata = try loadAutosaveMetadata(from: metadataURL)
+        let recentEntry = try #require(recentStore.load().first)
+        #expect(recentEntry.lastTemporarySaveAt == metadata.savedAt)
+        #expect(recentEntry.lastTemporarySaveDisplayText != nil)
+
+        let recorder = AutomationEventRecorder()
         let secondLaunch = ContentViewModel(
             previewMode: false,
             removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
             removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
+            recentProjectStore: recentStore,
             subtitleAutosaveBackupStore: store,
-            subtitleAutosaveRecoveryEnabled: true
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
         )
         secondLaunch.onAppear()
-        await waitForViewModelTasks(until: {
-            secondLaunch.subtitleAutosaveRecoveryPrompt != nil
-        })
+        await waitForViewModelTasks()
 
-        let prompt = try #require(secondLaunch.subtitleAutosaveRecoveryPrompt)
-        #expect(prompt.sourceDisplayName == "autosave_recovery_prompt.srt")
-        #expect(prompt.subtitleCount == 1)
-        #expect(prompt.changedSegmentCount == 1)
+        #expect(!recorder.events.contains { $0.0 == "subtitle_autosave_recovery_prompted" })
+        #expect(secondLaunch.recentProjects.first?.lastTemporarySaveAt == metadata.savedAt)
     }
 
     @Test func launchInterstitialMonetizationStateForcesFreeInReleaseAndInternalChannels() {
@@ -1002,7 +1014,7 @@ extension ContentViewModelTests {
         })
     }
 
-    @Test func launchInterstitialFinishesBeforeAutosaveRecoveryPromptAppears() async throws {
+    @Test func launchInterstitialCompletesWithoutRecoveryPrompt() async throws {
         let backupDirectory = makeAutosaveDirectory()
         let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
         let firstLaunch = ContentViewModel(
@@ -1028,8 +1040,7 @@ extension ContentViewModelTests {
             removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
             adMobAdServing: adProbe,
             launchInterstitialPresentationOverride: true,
-            subtitleAutosaveBackupStore: store,
-            subtitleAutosaveRecoveryEnabled: true
+            subtitleAutosaveBackupStore: store
         )
 
         secondLaunch.onAppear()
@@ -1038,139 +1049,50 @@ extension ContentViewModelTests {
         })
 
         #expect(secondLaunch.isLaunchInterstitialBlocking)
-        #expect(secondLaunch.subtitleAutosaveRecoveryPrompt == nil)
 
         adProbe.completeShow()
         await waitForViewModelTasks(until: {
-            secondLaunch.subtitleAutosaveRecoveryPrompt != nil
+            secondLaunch.isLaunchInterstitialBlocking == false
         })
 
-        let prompt = try #require(secondLaunch.subtitleAutosaveRecoveryPrompt)
         #expect(secondLaunch.isLaunchInterstitialBlocking == false)
-        #expect(prompt.sourceDisplayName == "autosave_after_launch_ad.srt")
+        #expect(autosaveFiles(in: backupDirectory).metadataURL != nil)
     }
 
-    @Test func restoringAutosaveRecoveryLoadsBackupAndKeepsUnsavedState() async throws {
+    @Test func directSaveClearsAutosaveBackupAndTemporarySaveMarker() async throws {
         let backupDirectory = makeAutosaveDirectory()
         let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
-        let firstLaunch = ContentViewModel(
+        let recentSuiteName = "ContentViewModelTests.\(UUID().uuidString)"
+        let recentDefaults = try #require(UserDefaults(suiteName: recentSuiteName))
+        defer { recentDefaults.removePersistentDomain(forName: recentSuiteName) }
+        let recentStore = RecentProjectStore(defaults: recentDefaults)
+        let model = ContentViewModel(
             previewMode: false,
+            recentProjectStore: recentStore,
             subtitleAutosaveBackupStore: store,
             subtitleAutosaveDebounceInterval: 0
         )
-        let fixture = try makePairedFixture(stem: "autosave_recovery_restore")
+        let fixture = try makePairedFixture(stem: "autosave_temporary_cleanup")
 
-        firstLaunch.handleImportResult(.success([fixture.srtURL]))
-        let firstID = try #require(firstLaunch.subtitles.first?.id)
-        firstLaunch.updateSubtitleText(for: firstID, to: "Recovered restore text")
+        model.handleImportResult(.success([fixture.srtURL]))
+        let firstID = try #require(model.subtitles.first?.id)
+        model.updateSubtitleText(for: firstID, to: "Temporary cleanup text")
         await waitForViewModelTasks(until: {
             let files = autosaveFiles(in: backupDirectory)
             return files.srtURL != nil && files.metadataURL != nil
         })
 
-        let secondLaunch = ContentViewModel(
-            previewMode: false,
-            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
-            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
-            subtitleAutosaveBackupStore: store,
-            subtitleAutosaveRecoveryEnabled: true
-        )
-        secondLaunch.onAppear()
-        await waitForViewModelTasks(until: { secondLaunch.subtitleAutosaveRecoveryPrompt != nil })
-        secondLaunch.restoreSubtitleAutosaveRecovery()
-        await waitForViewModelTasks()
-
-        #expect(secondLaunch.subtitleAutosaveRecoveryPrompt == nil)
-        #expect(secondLaunch.subtitles.first?.text == "Recovered restore text")
-        #expect(secondLaunch.selectedSrtURL?.lastPathComponent == "autosave_recovery_restore.srt")
-        #expect(secondLaunch.unsavedSubtitleChanges.isEmpty == false)
-        #expect(secondLaunch.statusMessage == AppUIStrings.subtitleAutosaveRecoveryAppliedMessage)
-    }
-
-    @Test func restoringAutosaveRecoveryAlsoRestoresSpeakerAvatarMetadata() async throws {
-        let backupDirectory = makeAutosaveDirectory()
-        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
-        let firstLaunch = ContentViewModel(
-            previewMode: false,
-            subtitleAutosaveBackupStore: store,
-            subtitleAutosaveDebounceInterval: 0
-        )
-        let fixture = try makePairedFixture(stem: "autosave_recovery_metadata")
-        let avatarToken = SpeakerAvatarCatalog.assetToken(for: "restore-avatar")
-
-        firstLaunch.handleImportResult(.success([fixture.srtURL]))
-        let firstID = try #require(firstLaunch.subtitles.first?.id)
-        firstLaunch.updateSubtitleText(for: firstID, to: "Speaker one\nSpeaker two")
-        firstLaunch.assignNextSpeaker(to: firstID, lineIndex: 0, lineCount: 2)
-        firstLaunch.assignNextSpeaker(to: firstID, lineIndex: 1, lineCount: 2)
-        firstLaunch.assignNextSpeaker(to: firstID, lineIndex: 1, lineCount: 2)
-        var style = firstLaunch.subtitleStyleSettings
-        style.speakerS1Prefix = "[S1]"
-        style.speakerS2Prefix = "[S2]"
-        style.speakerS1Image = avatarToken
-        firstLaunch.applySubtitleStyleSettings(style)
-        await waitForViewModelTasks(until: {
-            let files = autosaveFiles(in: backupDirectory)
-            return files.srtURL != nil && files.metadataURL != nil
-        })
-
-        let secondLaunch = ContentViewModel(
-            previewMode: false,
-            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
-            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
-            subtitleAutosaveBackupStore: store,
-            subtitleAutosaveRecoveryEnabled: true
-        )
-        secondLaunch.onAppear()
-        await waitForViewModelTasks(until: { secondLaunch.subtitleAutosaveRecoveryPrompt != nil })
-        secondLaunch.restoreSubtitleAutosaveRecovery()
-        await waitForViewModelTasks()
-
-        #expect(secondLaunch.subtitleStyleSettings.speakerS1Prefix == "[S1]")
-        #expect(secondLaunch.subtitleStyleSettings.speakerS2Prefix == "[S2]")
-        #expect(secondLaunch.subtitleStyleSettings.speakerS1Image == avatarToken)
-        #expect(secondLaunch.subtitles.first?.resolvedSpeakerLineAssignments(lineCount: 2) == ["00", "01"])
-    }
-
-    @Test func savingRestoredAutosaveRecoveryRemovesBackupFiles() async throws {
-        let backupDirectory = makeAutosaveDirectory()
-        let store = SubtitleAutosaveBackupStore(baseDirectoryURL: backupDirectory)
-        let firstLaunch = ContentViewModel(
-            previewMode: false,
-            subtitleAutosaveBackupStore: store,
-            subtitleAutosaveDebounceInterval: 0
-        )
-        let fixture = try makePairedFixture(stem: "autosave_recovery_cleanup")
-
-        firstLaunch.handleImportResult(.success([fixture.srtURL]))
-        let firstID = try #require(firstLaunch.subtitles.first?.id)
-        firstLaunch.updateSubtitleText(for: firstID, to: "Recovered cleanup text")
-        await waitForViewModelTasks(until: {
-            let files = autosaveFiles(in: backupDirectory)
-            return files.srtURL != nil && files.metadataURL != nil
-        })
-
-        let secondLaunch = ContentViewModel(
-            previewMode: false,
-            removeAdsEntitlementRestorer: { Task { RemoveAdsStoreKitResult(status: .notPurchased) } },
-            removeAdsTransactionUpdates: { AsyncStream { $0.finish() } },
-            subtitleAutosaveBackupStore: store,
-            subtitleAutosaveRecoveryEnabled: true
-        )
-        secondLaunch.onAppear()
-        await waitForViewModelTasks(until: {
-            secondLaunch.subtitleAutosaveRecoveryPrompt != nil
-        })
-        secondLaunch.restoreSubtitleAutosaveRecovery()
-        secondLaunch.requestSRTExport()
-        secondLaunch.continueSRTExportAfterAdGate()
+        #expect(recentStore.load().first?.lastTemporarySaveAt != nil)
+        model.requestSRTExport()
+        model.continueSRTExportAfterAdGate()
         await waitForViewModelTasks()
 
         let saved = try String(contentsOf: fixture.srtURL, encoding: .utf8)
         let files = autosaveFiles(in: backupDirectory)
-        #expect(saved.contains("Recovered cleanup text"))
+        #expect(saved.contains("Temporary cleanup text"))
         #expect(files.srtURL == nil)
         #expect(files.metadataURL == nil)
+        #expect(recentStore.load().first?.lastTemporarySaveAt == nil)
     }
 
     @Test func continuingSRTExportDirectSaveAlsoExportsVoiceScriptRecordingsToSiblingFolder() async throws {

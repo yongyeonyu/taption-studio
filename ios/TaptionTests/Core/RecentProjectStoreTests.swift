@@ -57,6 +57,32 @@ struct RecentProjectStoreTests {
         #expect(entry.folderDisplayName == directory.lastPathComponent)
     }
 
+    @Test func recordProjectKeepsChronologicalHistoryForSameProjectFile() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = RecentProjectStore(defaults: defaults, limit: 5)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let projectURL = directory.appending(path: "Repeat History.aissproj")
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+
+        _ = store.recordProject(url: projectURL, now: Date(timeIntervalSince1970: 1))
+        let entries = store.recordProject(url: projectURL, now: Date(timeIntervalSince1970: 2))
+
+        #expect(entries.count == 2)
+        #expect(entries.map(\.path) == [
+            projectURL.standardizedFileURL.path,
+            projectURL.standardizedFileURL.path
+        ])
+        #expect(Set(entries.map(\.id)).count == 2)
+        #expect(entries.map(\.lastOpenedAt) == [
+            Date(timeIntervalSince1970: 2),
+            Date(timeIntervalSince1970: 1)
+        ])
+    }
+
     @Test func mergeManagedProjectsAddsProjectFolderFilesAndPreservesExistingRecency() throws {
         let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
@@ -161,6 +187,30 @@ struct RecentProjectStoreTests {
         #expect(entries.map(\.photoLibraryVideoIdentifier) == ["photos-B", "photos-A"])
         #expect(Set(entries.map(\.id)).count == 2)
         #expect(entries.allSatisfy { $0.path == subtitleURL.standardizedFileURL.path })
+    }
+
+    @Test func updateTemporarySaveMarksAndClearsMatchingAutosaveContext() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = RecentProjectStore(defaults: defaults)
+        let directory = FileManager.default.temporaryDirectory
+            .appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let projectURL = directory.appending(path: "Temporary Sample.aissproj")
+        try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
+        let context = SubtitleAutosaveBackupContext(displayStem: "Temporary Sample", rawIdentity: projectURL.path)
+        _ = store.recordProject(url: projectURL, autosaveContext: context)
+        let savedAt = Date(timeIntervalSince1970: 1_777_777_777)
+
+        var entries = store.updateTemporarySave(for: context, savedAt: savedAt)
+
+        #expect(entries.first?.lastTemporarySaveAt == savedAt)
+        #expect(entries.first?.lastTemporarySaveDisplayText != nil)
+
+        entries = store.updateTemporarySave(for: context, savedAt: nil)
+
+        #expect(entries.first?.lastTemporarySaveAt == nil)
     }
 
     @Test func loadDefaultsLegacyEntriesToAISSProjectKind() throws {

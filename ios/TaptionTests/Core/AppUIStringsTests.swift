@@ -172,18 +172,11 @@ struct AppUIStringsTests {
             AppUIStrings.subtitleRowDeletedMessage,
             AppUIStrings.srtExportCompletedMessage("sample.srt"),
             AppUIStrings.srtExportFailed("disk full"),
-            AppUIStrings.subtitleAutosaveRecoveryTitle,
-            AppUIStrings.subtitleAutosaveRecoveryRestoreTitle,
-            AppUIStrings.subtitleAutosaveRecoveryLaterTitle,
-            AppUIStrings.subtitleAutosaveRecoverySourceTitle,
-            AppUIStrings.subtitleAutosaveRecoverySavedTitle,
-            AppUIStrings.subtitleAutosaveRecoverySubtitleCountTitle,
-            AppUIStrings.subtitleAutosaveRecoveryChangedCountTitle,
-            AppUIStrings.subtitleAutosaveRecoveryAppliedMessage,
-            AppUIStrings.subtitleAutosaveRecoveryDetail(
-                sourceDisplayName: "sample.srt",
-                savedAt: "2026-05-31 12:34:56"
-            ),
+            AppUIStrings.projectBrowserDeleteTitle,
+            AppUIStrings.projectBrowserDeleteFailedMessage,
+            AppUIStrings.recentProjectTemporarySaveTitle,
+            AppUIStrings.projectDeletedMessage("sample.aissproj"),
+            AppUIStrings.recentProjectTemporarySaveDetail("2026-05-31 12:34:56"),
             AppUIStrings.homeBannerAdTitle,
             AppUIStrings.homeBannerAdDetail,
             AppUIStrings.homeBannerAdUnitTitle,
@@ -273,17 +266,18 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.videoInfoUnavailableValue == "Information not available")
     }
 
-    @Test func autosaveRecoveryStringsStayEnglishAndActionable() {
-        #expect(AppUIStrings.subtitleAutosaveRecoveryTitle == "Restore Autosave Backup")
-        #expect(AppUIStrings.subtitleAutosaveRecoveryRestoreTitle == "Restore")
-        #expect(AppUIStrings.subtitleAutosaveRecoveryLaterTitle == "Later")
-        #expect(AppUIStrings.subtitleAutosaveRecoveryAppliedMessage == "Autosave backup restored. Save to keep it.")
+    @Test func projectBrowserAndSTTStringsStayActionable() {
+        #expect(AppUIStrings.projectBrowserDeleteTitle == "Delete")
+        #expect(AppUIStrings.projectBrowserDeleteFailedMessage == "Project delete failed.")
+        #expect(AppUIStrings.recentProjectTemporarySaveTitle == "Recent temporary save")
+        #expect(AppUIStrings.projectDeletedMessage("sample.aissproj") == "Project deleted: sample.aissproj")
         #expect(
-            AppUIStrings.subtitleAutosaveRecoveryDetail(
-                sourceDisplayName: "sample.srt",
-                savedAt: "2026-05-31 12:34:56"
-            ).contains("Restore it now?")
+            AppUIStrings.recentProjectTemporarySaveDetail("2026-05-31 12:34:56")
+                == "Recent temporary save: 2026-05-31 12:34:56"
         )
+        #expect(AppUIStrings.sttMenuTitle == "STT")
+        #expect(AppUILocalization(language: .korean).text(key: "menu.stt", source: AppUIStrings.sttMenuTitle) == "자막인식")
+        #expect(AppUILocalization.english.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle) == "STT")
     }
 
     @Test func settingsStringsStayEnglishAndActionable() {

@@ -28,7 +28,10 @@ extension ContentViewModel {
                 to: result.finalSRTURL,
                 mode: "local_project"
             )
-            recentProjects = recentProjectStore.recordProject(url: result.projectURL)
+            recentProjects = recentProjectStore.recordProject(
+                url: result.projectURL,
+                autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: result.projectURL)
+            )
             if updatesStatus {
                 statusMessage = AppUIStrings.localProjectSavedMessage(result.projectURL.lastPathComponent)
             }
@@ -73,7 +76,6 @@ extension ContentViewModel {
         pendingSRTSaveFormat = nil
         subtitleSpeakerSavePrompt = nil
         removeAutosaveBackupIfPossible(reason: .explicitSave)
-        clearSubtitleAutosaveRecoveryOverride()
         resetSubtitleSaveBaseline()
         refreshPlaybackAfterExternalPresentation(reason: "local_project_save_success")
         return true
@@ -205,8 +207,10 @@ extension ContentViewModel {
             loadedAISSProjectURL = url
             projectEditableFinalTrackURL = result.trackURL
             reacquireSelectedFileSecurityScopes()
-            clearSubtitleAutosaveRecoveryOverride()
-            recentProjects = recentProjectStore.recordProject(url: url)
+            recentProjects = recentProjectStore.recordProject(
+                url: url,
+                autosaveContext: SubtitleAutosaveBackupStore.projectContext(for: url)
+            )
             selectedSubtitleID = nil
             lastPlaybackActiveSubtitleID = nil
             resetSubtitleEditHistory()
@@ -260,7 +264,10 @@ extension ContentViewModel {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    func recordRecentMediaSessionIfPossible(reason: String) {
+    func recordRecentMediaSessionIfPossible(
+        reason: String,
+        lastTemporarySaveAt: Date? = nil
+    ) {
         guard loadedAISSProjectURL == nil,
               projectEditableFinalTrackURL == nil,
               let subtitleURL = activeSRTSaveURL else {
@@ -278,7 +285,8 @@ extension ContentViewModel {
             videoURL: selectedVideoURL,
             photoLibraryVideoIdentifier: photoLibraryVideoIdentifier,
             displayName: subtitleAutosaveSourceDisplayName,
-            autosaveContext: subtitleAutosaveContext
+            autosaveContext: subtitleAutosaveContext,
+            lastTemporarySaveAt: lastTemporarySaveAt
         )
         logAutomation(
             "recent_media_session_recorded",
@@ -404,7 +412,8 @@ extension ContentViewModel {
             videoURL: restoredVideoURL,
             photoLibraryVideoIdentifier: photoLibraryVideoIdentifier,
             displayName: entry.displayName,
-            autosaveContext: entry.autosaveContext
+            autosaveContext: entry.autosaveContext,
+            lastTemporarySaveAt: entry.lastTemporarySaveAt
         )
     }
 }

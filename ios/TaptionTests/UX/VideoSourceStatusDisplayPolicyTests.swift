@@ -50,4 +50,17 @@ struct VideoSourceStatusDisplayPolicyTests {
         #expect(content.sourceNameText == "3840x2160 | 59.94fps")
         #expect(content.usesTruncatedSourceName == false)
     }
+
+    @Test func centerPlaybackHitAreaLeavesVideoInfoButtonTappable() {
+        let panelSize = CGSize(width: 620, height: 320)
+        let hitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: panelSize)
+        let videoInfoButtonRect = CGRect(
+            x: panelSize.width - 250,
+            y: panelSize.height - 36,
+            width: 250,
+            height: 36
+        )
+
+        #expect(!hitRect.intersects(videoInfoButtonRect))
+    }
 }

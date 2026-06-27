@@ -56,4 +56,83 @@ struct LocalAISSProjectStoreTests {
         #expect(loaded.mappedFields.photoLibraryVideoIdentifier == "C44AF739-127D-572D-AD83-417C7E879045/L0/001")
         #expect(loaded.subtitles.map(\.text) == ["First managed line", "Second managed line"])
     }
+
+    @Test func savingSameProjectNameReusesOneProjectFile() throws {
+        let projectDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("project", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: projectDirectory.deletingLastPathComponent()) }
+
+        let store = LocalAISSProjectStore(projectDirectoryURL: projectDirectory)
+        let first = try store.save(
+            makeSaveRequest(
+                projectName: "Repeated Name",
+                text: "First version"
+            )
+        )
+        let second = try store.save(
+            makeSaveRequest(
+                projectName: "Repeated Name",
+                text: "Second version"
+            )
+        )
+
+        #expect(first.projectURL == second.projectURL)
+        #expect(second.projectURL.lastPathComponent == "Repeated Name.aissproj")
+        #expect(store.projectFiles().map(\.url) == [second.projectURL.standardizedFileURL])
+
+        let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: second.projectURL)
+        #expect(loaded.subtitles.map(\.text) == ["Second version"])
+    }
+
+    @Test func deleteProjectRemovesProjectFileAndAssetsDirectory() throws {
+        let projectDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("local-project-store-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("project", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: projectDirectory.deletingLastPathComponent()) }
+
+        let store = LocalAISSProjectStore(projectDirectoryURL: projectDirectory)
+        let result = try store.save(
+            makeSaveRequest(
+                projectName: "Delete Local",
+                text: "Delete me"
+            )
+        )
+        let assetsURL = result.projectURL
+            .deletingLastPathComponent()
+            .appendingPathComponent("Delete Local.assets", isDirectory: true)
+
+        #expect(try store.deleteProject(at: result.projectURL))
+        #expect(!FileManager.default.fileExists(atPath: result.projectURL.path))
+        #expect(!FileManager.default.fileExists(atPath: assetsURL.path))
+        #expect(store.projectFiles().isEmpty)
+    }
+
+    private func makeSaveRequest(
+        projectName: String,
+        text: String
+    ) -> LocalAISSProjectSaveRequest {
+        LocalAISSProjectSaveRequest(
+            projectName: projectName,
+            subtitles: [
+                SubtitleSegment(index: 1, start: 0, end: 1.2, text: text)
+            ],
+            referenceTracks: [],
+            speakerColorMode: .plain,
+            styleSettings: .desktopDefault,
+            videoState: VideoPresentationState(
+                currentTime: 0,
+                duration: 1.2,
+                currentFrame: 0,
+                totalFrames: 36,
+                fps: 30,
+                resolution: CGSize(width: 1920, height: 1080),
+                sourceName: "\(projectName).mov"
+            ),
+            selectedVideoURL: nil,
+            selectedPhotoLibraryVideoIdentifier: nil,
+            selectedPhotoLibraryVideoDisplayName: nil,
+            existingProjectURL: nil
+        )
+    }
 }

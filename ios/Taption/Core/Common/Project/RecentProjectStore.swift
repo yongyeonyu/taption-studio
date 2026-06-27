@@ -13,6 +13,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
     let lastOpenedAt: Date
     let sourceKind: RecentProjectSourceKind
     let autosaveContext: SubtitleAutosaveBackupContext?
+    let lastTemporarySaveAt: Date?
     let subtitlePath: String?
     let videoPath: String?
     let photoLibraryVideoIdentifier: String?
@@ -25,6 +26,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         case lastOpenedAt
         case sourceKind
         case autosaveContext
+        case lastTemporarySaveAt
         case subtitlePath
         case videoPath
         case photoLibraryVideoIdentifier
@@ -38,6 +40,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         lastOpenedAt: Date,
         sourceKind: RecentProjectSourceKind = .aissProject,
         autosaveContext: SubtitleAutosaveBackupContext? = nil,
+        lastTemporarySaveAt: Date? = nil,
         subtitlePath: String? = nil,
         videoPath: String? = nil,
         photoLibraryVideoIdentifier: String? = nil
@@ -49,6 +52,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         self.lastOpenedAt = lastOpenedAt
         self.sourceKind = sourceKind
         self.autosaveContext = autosaveContext
+        self.lastTemporarySaveAt = lastTemporarySaveAt
         self.subtitlePath = subtitlePath
         self.videoPath = videoPath
         self.photoLibraryVideoIdentifier = photoLibraryVideoIdentifier
@@ -63,6 +67,7 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         lastOpenedAt = try container.decode(Date.self, forKey: .lastOpenedAt)
         sourceKind = try container.decodeIfPresent(RecentProjectSourceKind.self, forKey: .sourceKind) ?? .aissProject
         autosaveContext = try container.decodeIfPresent(SubtitleAutosaveBackupContext.self, forKey: .autosaveContext)
+        lastTemporarySaveAt = try container.decodeIfPresent(Date.self, forKey: .lastTemporarySaveAt)
         subtitlePath = try container.decodeIfPresent(String.self, forKey: .subtitlePath)
         videoPath = try container.decodeIfPresent(String.self, forKey: .videoPath)
         photoLibraryVideoIdentifier = try container.decodeIfPresent(String.self, forKey: .photoLibraryVideoIdentifier)
@@ -71,6 +76,20 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
     var folderDisplayName: String {
         let parent = URL(fileURLWithPath: path).deletingLastPathComponent().lastPathComponent
         return parent.isEmpty ? path : parent
+    }
+
+    var lastTemporarySaveDisplayText: String? {
+        guard let lastTemporarySaveAt else { return nil }
+        return Self.temporarySaveTimestamp(lastTemporarySaveAt)
+    }
+
+    static func temporarySaveTimestamp(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter.string(from: date)
     }
 }
 
@@ -116,40 +135,51 @@ struct RecentProjectStore {
     func mergeManagedProjects(_ projects: [LocalAISSProjectFile]) -> [RecentProjectEntry] {
         guard !projects.isEmpty else { return load() }
         let current = load()
-        let currentByID = Dictionary(current.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let currentByPath = Dictionary(current.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         let projectEntries = projects.compactMap { project -> RecentProjectEntry? in
             let path = normalizedPath(for: project.url)
             guard !path.isEmpty else { return nil }
-            let existing = currentByID[path]
+            let existing = currentByPath[path]
             return RecentProjectEntry(
                 id: path,
                 displayName: project.url.deletingPathExtension().lastPathComponent,
                 path: path,
                 bookmarkData: existing?.bookmarkData ?? makeBookmarkData(for: project.url),
                 lastOpenedAt: max(existing?.lastOpenedAt ?? project.modifiedAt, project.modifiedAt),
-                sourceKind: .aissProject
+                sourceKind: .aissProject,
+                autosaveContext: existing?.autosaveContext,
+                lastTemporarySaveAt: existing?.lastTemporarySaveAt
             )
         }
-        let projectIDs = Set(projectEntries.map(\.id))
-        let updated = normalized(projectEntries + current.filter { !projectIDs.contains($0.id) })
+        let projectPaths = Set(projectEntries.map(\.path))
+        let updated = normalized(projectEntries + current.filter { !projectPaths.contains($0.path) })
         save(updated)
         return updated
     }
 
     @discardableResult
-    func recordProject(url: URL, now: Date = Date()) -> [RecentProjectEntry] {
+    func recordProject(
+        url: URL,
+        now: Date = Date(),
+        autosaveContext: SubtitleAutosaveBackupContext? = nil,
+        lastTemporarySaveAt: Date? = nil
+    ) -> [RecentProjectEntry] {
         let path = normalizedPath(for: url)
-        guard !path.isEmpty else { return load() }
+        let current = load()
+        guard !path.isEmpty else { return current }
+        let existing = current.first { $0.path == path && $0.sourceKind == .aissProject }
 
         let entry = RecentProjectEntry(
-            id: path,
+            id: Self.historyID(identity: path, openedAt: now),
             displayName: url.deletingPathExtension().lastPathComponent,
             path: path,
             bookmarkData: makeBookmarkData(for: url),
             lastOpenedAt: now,
-            sourceKind: .aissProject
+            sourceKind: .aissProject,
+            autosaveContext: autosaveContext ?? existing?.autosaveContext,
+            lastTemporarySaveAt: lastTemporarySaveAt ?? existing?.lastTemporarySaveAt
         )
-        let updated = normalized([entry] + load().filter { $0.id != entry.id })
+        let updated = normalized([entry] + current)
         save(updated)
         return updated
     }
@@ -161,16 +191,18 @@ struct RecentProjectStore {
         photoLibraryVideoIdentifier: String?,
         displayName: String,
         autosaveContext: SubtitleAutosaveBackupContext?,
+        lastTemporarySaveAt: Date? = nil,
         now: Date = Date()
     ) -> [RecentProjectEntry] {
         let subtitlePath = normalizedPath(for: subtitleURL)
-        guard !subtitlePath.isEmpty else { return load() }
+        let current = load()
+        guard !subtitlePath.isEmpty else { return current }
         let videoPath = videoURL.map { normalizedPath(for: $0) }
         let photoIdentifier = photoLibraryVideoIdentifier?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .nilIfEmpty
         guard videoPath?.isEmpty == false || photoIdentifier != nil else {
-            return load()
+            return current
         }
 
         let identity = Self.mediaSessionIdentity(
@@ -178,8 +210,11 @@ struct RecentProjectStore {
             videoPath: videoPath,
             photoLibraryVideoIdentifier: photoIdentifier
         )
+        let existing = current.first {
+            $0.sourceKind == .mediaSession && Self.mediaSessionIdentity(for: $0) == identity
+        }
         let entry = RecentProjectEntry(
-            id: identity,
+            id: Self.historyID(identity: identity, openedAt: now),
             displayName: displayName.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
                 ?? subtitleURL.deletingPathExtension().lastPathComponent,
             path: subtitlePath,
@@ -187,18 +222,56 @@ struct RecentProjectStore {
             lastOpenedAt: now,
             sourceKind: .mediaSession,
             autosaveContext: autosaveContext,
+            lastTemporarySaveAt: lastTemporarySaveAt ?? existing?.lastTemporarySaveAt,
             subtitlePath: subtitlePath,
             videoPath: videoPath,
             photoLibraryVideoIdentifier: photoIdentifier
         )
-        let updated = normalized([entry] + load().filter { $0.id != entry.id })
+        let updated = normalized([entry] + current)
         save(updated)
         return updated
     }
 
     @discardableResult
+    func updateTemporarySave(
+        for autosaveContext: SubtitleAutosaveBackupContext,
+        savedAt: Date?
+    ) -> [RecentProjectEntry] {
+        let current = load()
+        var didUpdate = false
+        let updated = current.map { entry -> RecentProjectEntry in
+            guard entry.autosaveContext == autosaveContext else { return entry }
+            didUpdate = true
+            return RecentProjectEntry(
+                id: entry.id,
+                displayName: entry.displayName,
+                path: entry.path,
+                bookmarkData: entry.bookmarkData,
+                lastOpenedAt: entry.lastOpenedAt,
+                sourceKind: entry.sourceKind,
+                autosaveContext: entry.autosaveContext,
+                lastTemporarySaveAt: savedAt,
+                subtitlePath: entry.subtitlePath,
+                videoPath: entry.videoPath,
+                photoLibraryVideoIdentifier: entry.photoLibraryVideoIdentifier
+            )
+        }
+        guard didUpdate else { return current }
+        save(updated)
+        return load()
+    }
+
+    @discardableResult
     func removeProject(id: String) -> [RecentProjectEntry] {
         let updated = load().filter { $0.id != id }
+        save(updated)
+        return updated
+    }
+
+    @discardableResult
+    func removeProjects(path: String) -> [RecentProjectEntry] {
+        let normalizedPath = URL(fileURLWithPath: path).standardizedFileURL.path
+        let updated = load().filter { $0.path != normalizedPath }
         save(updated)
         return updated
     }
@@ -225,15 +298,9 @@ struct RecentProjectStore {
     }
 
     private func normalized(_ entries: [RecentProjectEntry]) -> [RecentProjectEntry] {
-        var seen = Set<String>()
         return entries
             .sorted { lhs, rhs in
                 lhs.lastOpenedAt > rhs.lastOpenedAt
-            }
-            .filter { entry in
-                guard !seen.contains(entry.id) else { return false }
-                seen.insert(entry.id)
-                return true
             }
             .prefix(limit)
             .map { $0 }
@@ -262,6 +329,18 @@ struct RecentProjectStore {
             "video:\(videoPath ?? "")",
             "photo:\(photoLibraryVideoIdentifier ?? "")"
         ].joined(separator: "|")
+    }
+
+    private static func mediaSessionIdentity(for entry: RecentProjectEntry) -> String {
+        mediaSessionIdentity(
+            subtitlePath: entry.subtitlePath ?? entry.path,
+            videoPath: entry.videoPath,
+            photoLibraryVideoIdentifier: entry.photoLibraryVideoIdentifier
+        )
+    }
+
+    private static func historyID(identity: String, openedAt: Date) -> String {
+        "\(identity)|opened:\(Int64((openedAt.timeIntervalSince1970 * 1_000_000).rounded()))"
     }
 
     private func storedURL(for entry: RecentProjectEntry) -> URL {

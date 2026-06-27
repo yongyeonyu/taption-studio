@@ -420,15 +420,16 @@ extension EditorCanvasView {
             .overlay {
                 GeometryReader { proxy in
                     if isVideoLoaded {
+                        let hitAreaSize = VideoCenterPlaybackHitAreaPolicy.size(for: proxy.size)
                         Button(action: handleVideoCenterPlaybackTap) {
                             Rectangle()
                                 .fill(Color.white.opacity(0.001))
                         }
                         .frame(
-                            width: max(44, proxy.size.width - 80),
-                            height: max(44, proxy.size.height)
+                            width: hitAreaSize.width,
+                            height: hitAreaSize.height
                         )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                         .contentShape(Rectangle())
                         .buttonStyle(.plain)
                         .accessibilityLabel(AppUIStrings.videoCenterPlaybackToggleTitle)
@@ -720,6 +721,13 @@ extension EditorCanvasView {
                     activeSubtitleSelectionMove = nil
                     onOpenProjectFile()
                 },
+                whisperRecognitionMenuState: whisperRecognitionMenuState,
+                onSelectWhisperRecognitionModel: onSelectWhisperRecognitionModel,
+                onDownloadWhisperRecognitionModel: onDownloadWhisperRecognitionModel,
+                onCancelWhisperRecognitionModelDownload: onCancelWhisperRecognitionModelDownload,
+                onDeleteWhisperRecognitionModel: onDeleteWhisperRecognitionModel,
+                onStartWhisperRecognition: onStartWhisperRecognition,
+                onStopWhisperRecognition: onStopWhisperRecognition,
                 onVoice: {
                     switch VoiceInputMenuContextResolver.primaryToolbarButtonAction(
                         isPremiumActive: isPremiumActive,

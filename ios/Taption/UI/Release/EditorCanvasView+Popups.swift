@@ -790,22 +790,6 @@ extension EditorCanvasView {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            if let recoveryPrompt = subtitleAutosaveRecoveryPrompt {
-                ZStack {
-                    Color.black.opacity(0.58)
-                        .contentShape(Rectangle())
-                        .onTapGesture(perform: onDismissSubtitleAutosaveRecovery)
-
-                    SubtitleAutosaveRecoveryPopupView(
-                        prompt: recoveryPrompt,
-                        onRestore: onRestoreSubtitleAutosaveRecovery,
-                        onLater: onDismissSubtitleAutosaveRecovery
-                    )
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
             if let repairPrompt = subtitleImportRepairPrompt {
                 ZStack {
                     Color.black.opacity(0.58)

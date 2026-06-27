@@ -262,7 +262,6 @@ extension ContentViewModel {
                         "is_force_release_ad_mode": .bool(isForceReleaseAdMode)
                     ]
                 )
-                self?.checkSubtitleAutosaveRecoveryAfterLaunchInterstitialIfReady()
             }
         }
     }
@@ -270,14 +269,6 @@ extension ContentViewModel {
     func resolveLaunchInterstitialOrdering() {
         isLaunchInterstitialBlocking = false
         didResolveLaunchInterstitialOrdering = true
-    }
-
-    func checkSubtitleAutosaveRecoveryAfterLaunchInterstitialIfReady() {
-        guard didResolveLaunchInterstitialOrdering,
-              !isLaunchInterstitialBlocking else {
-            return
-        }
-        checkSubtitleAutosaveRecoveryIfNeeded()
     }
 
     nonisolated static func shouldForceLaunchInterstitialAdMode(

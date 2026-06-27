@@ -107,8 +107,8 @@ struct EditorChromePalette {
 
     var recognizedVoiceInputTextAccent: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.055, green: 0.580, blue: 0.315)
-            : Color(red: 0.230, green: 1.0, blue: 0.120)
+            ? Color(red: 0.000, green: 0.450, blue: 1.000)
+            : Color(red: 0.000, green: 0.920, blue: 1.000)
     }
 
     var accentAlert: Color {

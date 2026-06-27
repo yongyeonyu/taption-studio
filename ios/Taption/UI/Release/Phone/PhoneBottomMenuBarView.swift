@@ -16,6 +16,13 @@ struct PhoneBottomMenuBarView: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    let whisperRecognitionMenuState: WhisperRecognitionMenuState
+    let onSelectWhisperRecognitionModel: (WhisperRecognitionModelID) -> Void
+    let onDownloadWhisperRecognitionModel: () -> Void
+    let onCancelWhisperRecognitionModelDownload: () -> Void
+    let onDeleteWhisperRecognitionModel: () -> Void
+    let onStartWhisperRecognition: () -> Void
+    let onStopWhisperRecognition: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -200,6 +207,17 @@ struct PhoneBottomMenuBarView: View {
                     .disabled(!isVoiceEnabled)
             }
             Button(uiText(AppUIStrings.styleMenuTitle, key: MainMenuTranslationKey.caption), action: onStyle)
+            Menu(uiText(AppUIStrings.sttMenuTitle, key: "menu.stt")) {
+                STTRecognitionMenuContent(
+                    state: whisperRecognitionMenuState,
+                    onSelectModel: onSelectWhisperRecognitionModel,
+                    onDownloadModel: onDownloadWhisperRecognitionModel,
+                    onCancelDownload: onCancelWhisperRecognitionModelDownload,
+                    onDeleteModel: onDeleteWhisperRecognitionModel,
+                    onStartRecognition: onStartWhisperRecognition,
+                    onStopRecognition: onStopWhisperRecognition
+                )
+            }
             Button(uiText(AppUIStrings.settingsMenuTitle, key: MainMenuTranslationKey.settings), action: onSettings)
             Button(uiText(AppUIStrings.helpMenuTitle, key: MainMenuTranslationKey.help), action: onHelp)
         } label: {
@@ -212,6 +230,20 @@ struct PhoneBottomMenuBarView: View {
         }
         .accessibilityLabel("Menu")
         .accessibilityIdentifier("button.footer_menu")
+    }
+
+    private func sttRecognitionMenuButton(compact: Bool) -> some View {
+        STTRecognitionMenuButton(
+            state: whisperRecognitionMenuState,
+            selectedMenuID: selectedMenuID,
+            compact: compact,
+            onSelectModel: onSelectWhisperRecognitionModel,
+            onDownloadModel: onDownloadWhisperRecognitionModel,
+            onCancelDownload: onCancelWhisperRecognitionModelDownload,
+            onDeleteModel: onDeleteWhisperRecognitionModel,
+            onStartRecognition: onStartWhisperRecognition,
+            onStopRecognition: onStopWhisperRecognition
+        )
     }
 
     private var footerExitButton: some View {
