@@ -171,6 +171,7 @@ struct CompactPhoneHomeView: View {
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
     let onHelp: () -> Void
+    let onExit: () -> Void
     let onOpenProject: (RecentProjectEntry) -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -228,6 +229,14 @@ struct CompactPhoneHomeView: View {
                             accent: Color(red: 0.95, green: 0.58, blue: 0.18),
                             action: onHelp
                         )
+
+                        compactHomeActionButton(
+                            title: uiText(AppUIStrings.exitMenuTitle),
+                            systemImage: "xmark.circle.fill",
+                            accent: Color(red: 1.0, green: 0.30, blue: 0.34),
+                            background: Color(red: 1.0, green: 0.30, blue: 0.34).opacity(0.16),
+                            action: onExit
+                        )
                     }
 
                     if !recentProjects.isEmpty {
@@ -248,6 +257,7 @@ struct CompactPhoneHomeView: View {
         title: String,
         systemImage: String,
         accent: Color,
+        background: Color = Color.white.opacity(0.05),
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -269,7 +279,7 @@ struct CompactPhoneHomeView: View {
             }
             .padding(.horizontal, 16)
             .frame(height: 60)
-            .background(Color.white.opacity(0.05))
+            .background(background)
             .overlay(
                 RoundedRectangle(cornerRadius: 10)
                     .stroke(accent.opacity(0.5), lineWidth: 1)

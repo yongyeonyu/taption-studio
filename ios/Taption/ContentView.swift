@@ -47,6 +47,7 @@ struct ContentView: View {
                 },
                 onOpenProjectFile: { model.presentProjectBrowser() },
                 onHelp: { presentHelp() },
+                onExit: { model.handleExitRequest() },
                 onOpenProject: { entry in
                     model.openRecentProject(entry)
                 }
