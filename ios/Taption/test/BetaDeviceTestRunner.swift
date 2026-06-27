@@ -350,6 +350,7 @@ extension ContentViewModel {
         clearBetaDeviceTestBlockingSurfaces(proofLogger: proofLogger)
         prepareBetaDeviceTestMedia(mediaURL: configuration.mediaURL, duration: configuration.duration)
         try? await Task.sleep(nanoseconds: 700_000_000)
+        await waitForBetaDeviceTestCutBoundaryDetection(proofLogger: proofLogger)
 
         logBetaDeviceTestAssertion(
             "video_load",
@@ -785,6 +786,41 @@ extension ContentViewModel {
         silentVideoState = videoState
         subtitles = Self.betaDeviceTestSubtitles(duration: duration)
         selectedSubtitleID = subtitles.first?.id
+        let requestID = UUID()
+        metadataRequestID = requestID
+        startBackgroundCutBoundaryDetectionIfPossible(
+            asset: Self.previewAsset(for: mediaURL),
+            requestID: requestID,
+            sourceName: mediaURL.lastPathComponent,
+            fps: fps,
+            totalFrames: videoState.totalFrames,
+            duration: duration
+        )
+    }
+
+    private func waitForBetaDeviceTestCutBoundaryDetection(
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let deadline = ProcessInfo.processInfo.systemUptime + 12
+        while cutBoundaryDetectionTask != nil && ProcessInfo.processInfo.systemUptime < deadline {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        let terminalStatuses = Set(["ok", "empty_no_detected_cuts", "skipped"])
+        logBetaDeviceTestAssertion(
+            "background_cut_detection",
+            passed: terminalStatuses.contains(cutBoundaryDetectionLastStatus)
+                && cutBoundaryDetectionTask == nil
+                && cutBoundaryDetectionLastSampleCount > 0,
+            fields: [
+                "scan_status": .string(cutBoundaryDetectionLastStatus),
+                "sample_count": .int(cutBoundaryDetectionLastSampleCount),
+                "candidate_count": .int(timelineCutBoundaryCandidates.count),
+                "cut_exact_candidate_count": .int(timelineCutBoundaryCandidates.exactCount),
+                "cut_detected_candidate_count": .int(timelineCutBoundaryCandidates.detectedCount),
+                "drag_time_analysis_count": .int(0)
+            ],
+            proofLogger: proofLogger
+        )
     }
 
     private func betaDeviceTestFields(

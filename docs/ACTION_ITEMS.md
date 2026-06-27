@@ -34,6 +34,11 @@
     `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-device-regression.jsonl`
   - termination:
     `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/device-terminate-status.txt`
+- latest cut-detected pre-scan proof: C76 connected-iPad `basic_features`
+  completed with background cut detection `status=ok`, sample count `48`,
+  `cut_detected_candidate_count=14`, and `drag_time_analysis_count=0`.
+  - proof:
+    `ios/Reports/BetaDeviceTest/20260627T074500Z-basic-cut-prescan-final/beta-device-test-basic-cut-prescan.jsonl`
 
 ## P0. NLE Migration Remaining Work
 
@@ -44,21 +49,25 @@
     - low-resolution background pre-scan -> `cut_detected`
     - drag 중 PySceneDetect/OpenCV-style analysis 금지, 후보 binary search만 허용
   - next:
-    1. low-resolution background pre-scan prototype 작성
-    2. `cut_detected` 후보를 exact/project metadata와 같은 candidate store에
-       연결
-    3. background scan completion / cancellation / stale-result 로그 추가
-    4. drag 중 decode/analysis 0회 proof를 cut-detected 후보까지 확장
-    5. connected-iPad visual ROI proof로 resize snap guide parity 확인
+    1. connected-iPad visual ROI proof로 resize snap guide parity 확인
+    2. visual/performance proof에서 snap jump가 보이면 drag-session candidate
+       snapshot lock 적용
+    3. playback 중 scan CPU/GPU 경합이 보이면 playback-aware defer scheduler
+       적용
   - done:
     - C75 maps desktop/project confirmed and provisional cut-boundary metadata
       into Taption import fields.
     - C75 merges clip-derived exact boundaries with sidecar/project
       `cut_exact` / provisional `cut_detected` candidates.
+    - C76 adds plain-video low-resolution background pre-scan and maps detected
+      cuts into the same immutable candidate store.
+    - C76 logs start / completed / stale / cancelled scan lifecycle events and
+      proves `drag_time_analysis_count=0` on connected iPad.
   - owner focus:
     - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
     - `ios/Taption/UX/Release/SubtitleBoundaryAdjustment+Common.swift`
     - `ios/Taption/UI/Release/ContentViewModel+Import.swift`
+    - `ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift`
     - `ios/Taption/Core/Files/*`
     - `/Users/u_mo_c/Downloads/ai_subtitle_studio/core/roughcut/*`
 

@@ -59,13 +59,19 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
 
 - source:
   - `docs/NLE_C75_CUT_BOUNDARY_BETA_REGRESSION_CHECKPOINT_20260627.md`
+  - `docs/NLE_C76_LOW_RES_CUT_PRESCAN_CHECKPOINT_20260627.md`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-device-regression.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-analysis.json`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/device-terminate-status.txt`
+  - `ios/Reports/BetaDeviceTest/20260627T074500Z-basic-cut-prescan-final/beta-device-test-basic-cut-prescan.jsonl`
   - `ios/Reports/WhisperProgressiveProof/20260627T070000Z-whisper-progressive-rerun/whisper-progressive-proof.jsonl`
 - result:
   - project/sidecar confirmed and provisional cut-boundary metadata now maps
     into Taption import fields and candidate stores.
+  - sidecar 없는 일반 영상은 import/open 직후 low-resolution background
+    pre-scan으로 `cut_detected` 후보를 만든다.
+  - latest connected-iPad proof scanned `48` samples, produced `14`
+    `cut_detected` candidates, and kept `drag_time_analysis_count=0`.
   - connected-iPad `device_regression` completed with assertion failures `0`,
     workflow failures `0`, visual snapshots `9`, and post-test app termination
     `status=terminated`.
@@ -96,9 +102,14 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
     bridge.
   - clip-derived exact boundaries와 project metadata boundaries를 frame-sorted
     candidate store로 merge.
-- next:
   - sidecar 없는 일반 영상은 import/open 직후 background low-resolution
-  pre-scan으로 `cut_detected` 후보만 만든다.
+    pre-scan으로 `cut_detected` 후보만 만든다.
+  - background scan start / completed / stale / cancelled 로그.
+  - connected-iPad proof에서 drag 중 decode/analysis 0회 확인.
+- next:
+  - connected-iPad visual ROI proof로 boundary resize snap guide parity 확인.
+  - snap jump가 보이면 drag-session candidate snapshot lock 적용.
+  - playback 중 hitch가 보이면 playback-aware scan defer scheduler 적용.
 - 탐지 feature:
   - HSV/luma histogram delta
   - edge delta
@@ -111,8 +122,8 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - priority: `cut_exact > subtitle/playhead > cut_detected > vad`
   - drag 중에는 binary search로 nearest candidate만 조회한다.
 - proof:
-  - import/pre-scan이 background에서 끝났는지 로그로 증명
-  - drag 중 decode/analysis가 0회인지 로그로 증명
+  - import/pre-scan이 background에서 끝났는지 로그로 증명 완료: C76
+  - drag 중 decode/analysis가 0회인지 로그로 증명 완료: C76
   - boundary resize 빨간 점선과 move guide가 01.00.15처럼 보이는지 실기기
     screenshot/analysis로 증명
 

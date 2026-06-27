@@ -118,6 +118,7 @@ extension ContentViewModel {
         lumaProjectPreparationID = nil
         metadataLoadTask?.cancel()
         metadataLoadTask = nil
+        cancelBackgroundCutBoundaryDetection(reason: "exit_editor_session")
         clearPreparedSubtitleVideoExport(removeFile: true)
         if let lumaPreparedDirectoryURL {
             try? FileManager.default.removeItem(at: lumaPreparedDirectoryURL)

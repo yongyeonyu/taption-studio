@@ -236,7 +236,7 @@ extension ContentViewModel {
                 "cut_boundary_candidate_store_updated",
                 fields: [
                     "source": .string("plain_video"),
-                    "status": .string("empty_no_sidecar_detector"),
+                    "status": .string("pending_low_resolution_prescan"),
                     "total_frames": .int(totalFrames),
                     "candidate_count": .int(0),
                     "cut_exact_candidate_count": .int(0),
@@ -263,6 +263,7 @@ extension ContentViewModel {
         }
     
         func applyProjectTimelineMetadata(_ mappedFields: AISSProjectMappedFields) {
+            cancelBackgroundCutBoundaryDetection(reason: "project_timeline_metadata")
             let fps = FrameClockSync.normalizeFPS(mappedFields.primaryFPS)
             let totalFrames = max(0, mappedFields.totalFrames)
             let initialFrame: Int
@@ -519,6 +520,7 @@ extension ContentViewModel {
     
         func startMetadataLoad(from asset: AVAsset, requestID: UUID, sourceName: String) {
             metadataLoadTask?.cancel()
+            cancelBackgroundCutBoundaryDetection(reason: "metadata_load_started")
             metadataLoadTask = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: VideoPreviewPerformancePolicy.deferredMetadataLoadDelayNanoseconds)
                 guard !Task.isCancelled else { return }
@@ -526,8 +528,138 @@ extension ContentViewModel {
                 await MainActor.run {
                     guard let self, self.metadataRequestID == requestID else { return }
                     self.applyVideoMetadata(metadata, sourceName: sourceName)
+                    let fps = FrameClockSync.normalizeFPS(metadata.fps)
+                    self.startBackgroundCutBoundaryDetectionIfPossible(
+                        asset: asset,
+                        requestID: requestID,
+                        sourceName: sourceName,
+                        fps: fps,
+                        totalFrames: FrameClockSync.frameCount(duration: metadata.duration, fps: fps),
+                        duration: metadata.duration
+                    )
                 }
             }
+        }
+
+        func startBackgroundCutBoundaryDetectionIfPossible(
+            asset: AVAsset?,
+            requestID: UUID?,
+            sourceName: String,
+            fps: Double,
+            totalFrames: Int,
+            duration: TimeInterval
+        ) {
+            cancelBackgroundCutBoundaryDetection(reason: "new_scan_started")
+            cutBoundaryDetectionLastStatus = "idle"
+            cutBoundaryDetectionLastSampleCount = 0
+            guard let asset, let requestID, totalFrames > 1, duration > 0 else {
+                cutBoundaryDetectionLastStatus = "skipped"
+                logAutomation(
+                    "cut_boundary_background_scan_skipped",
+                    fields: [
+                        "source": .string("low_resolution_prescan"),
+                        "status": .string("missing_asset_or_empty_timeline"),
+                        "source_name": .string(sourceName),
+                        "total_frames": .int(totalFrames),
+                        "drag_time_analysis_count": .int(0)
+                    ]
+                )
+                return
+            }
+
+            logAutomation(
+                "cut_boundary_background_scan_started",
+                fields: [
+                    "source": .string("low_resolution_prescan"),
+                    "source_name": .string(sourceName),
+                    "total_frames": .int(totalFrames),
+                    "fps": .double(fps),
+                    "duration_sec": .double(duration),
+                    "drag_time_analysis_count": .int(0)
+                ]
+            )
+            cutBoundaryDetectionLastStatus = "started"
+            cutBoundaryDetectionTask = Task { [weak self] in
+                let result = await VideoCutBoundaryBackgroundDetector.detect(
+                    in: asset,
+                    fps: fps,
+                    totalFrames: totalFrames,
+                    duration: duration
+                )
+                await MainActor.run {
+                    guard let self else { return }
+                    guard self.metadataRequestID == requestID,
+                          self.videoState.sourceName == sourceName,
+                          self.videoState.totalFrames == totalFrames
+                    else {
+                        self.logAutomation(
+                            "cut_boundary_background_scan_stale",
+                            fields: [
+                                "source": .string("low_resolution_prescan"),
+                                "source_name": .string(sourceName),
+                                "detected_frame_count": .int(result.frames.count),
+                                "sample_count": .int(result.sampleCount),
+                                "drag_time_analysis_count": .int(0),
+                                "status": .string("stale_result_ignored")
+                            ]
+                        )
+                        self.cutBoundaryDetectionLastStatus = "stale"
+                        self.cutBoundaryDetectionLastSampleCount = result.sampleCount
+                        return
+                    }
+
+                    let store = TimelineCutBoundaryCandidateStore.detected(
+                        frames: result.frames,
+                        totalFrames: totalFrames
+                    )
+                    self.timelineCutBoundaryCandidates = store
+                    self.cutBoundaryDetectionLastStatus = store.isEmpty ? "empty_no_detected_cuts" : "ok"
+                    self.cutBoundaryDetectionLastSampleCount = result.sampleCount
+                    self.logAutomation(
+                        "cut_boundary_background_scan_completed",
+                        fields: [
+                            "source": .string("low_resolution_prescan"),
+                            "source_name": .string(sourceName),
+                            "detected_frame_count": .int(result.frames.count),
+                            "sample_count": .int(result.sampleCount),
+                            "elapsed_sec": .double(result.durationSeconds),
+                            "status": .string("ok"),
+                            "drag_time_analysis_count": .int(0)
+                        ]
+                    )
+                    self.logAutomation(
+                        "cut_boundary_candidate_store_updated",
+                        fields: [
+                            "source": .string("low_resolution_prescan"),
+                            "status": .string(store.isEmpty ? "empty_no_detected_cuts" : "ok"),
+                            "total_frames": .int(totalFrames),
+                            "candidate_count": .int(store.count),
+                            "cut_exact_candidate_count": .int(store.exactCount),
+                            "cut_detected_candidate_count": .int(store.detectedCount),
+                            "sample_count": .int(result.sampleCount),
+                            "immutable_candidate_array": .bool(true),
+                            "drag_time_analysis_count": .int(0)
+                        ]
+                    )
+                    self.cutBoundaryDetectionTask = nil
+                }
+            }
+        }
+
+        func cancelBackgroundCutBoundaryDetection(reason: String) {
+            guard cutBoundaryDetectionTask != nil else { return }
+            cutBoundaryDetectionTask?.cancel()
+            cutBoundaryDetectionTask = nil
+            cutBoundaryDetectionLastStatus = "cancelled"
+            logAutomation(
+                "cut_boundary_background_scan_cancelled",
+                fields: [
+                    "source": .string("low_resolution_prescan"),
+                    "reason": .string(reason),
+                    "drag_time_analysis_count": .int(0),
+                    "status": .string("cancelled")
+                ]
+            )
         }
     
         static func previewAsset(for url: URL) -> AVURLAsset {

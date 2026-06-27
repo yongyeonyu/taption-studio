@@ -195,7 +195,11 @@ final class ContentViewModel: ObservableObject {
             invalidatePlayheadSnapCandidateCache()
         }
     }
-    @Published var timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore
+    @Published var timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore {
+        didSet {
+            invalidatePlayheadSnapCandidateCache()
+        }
+    }
     @Published var waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     @Published var waveformSpeechRegionDisplayProgress: Double
     @Published var isPlayheadSnapped: Bool = false
@@ -363,6 +367,9 @@ final class ContentViewModel: ObservableObject {
     var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
+    var cutBoundaryDetectionTask: Task<Void, Never>?
+    var cutBoundaryDetectionLastStatus = "idle"
+    var cutBoundaryDetectionLastSampleCount = 0
     var launchInterstitialTask: Task<Void, Never>?
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
     var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
@@ -643,6 +650,7 @@ final class ContentViewModel: ObservableObject {
         waveformLoadTask?.cancel()
         deferredWaveformStartTask?.cancel()
         metadataLoadTask?.cancel()
+        cutBoundaryDetectionTask?.cancel()
         subtitleAutosaveTask?.cancel()
         subtitleVideoExportTask?.cancel()
         let transcodeService = activeAV1TranscodeService

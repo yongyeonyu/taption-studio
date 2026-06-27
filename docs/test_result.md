@@ -17,6 +17,35 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C76 Low-Resolution Cut Pre-Scan Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C76_LOW_RES_CUT_PRESCAN_CHECKPOINT_20260627.md`
+  - `ios/Reports/BetaDeviceTest/20260627T074500Z-basic-cut-prescan-final/beta-device-test-basic-cut-prescan.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T074500Z-basic-cut-prescan-final/beta-device-test-analysis.json`
+  - `ios/Reports/BetaDeviceTest/20260627T074500Z-basic-cut-prescan-final/device-terminate-status.txt`
+- Change:
+  - plain-video media open now starts a background low-resolution
+    `cut_detected` pre-scan after metadata load.
+  - detector samples low-resolution frames with `AVAssetImageGenerator` and
+    uses luma histogram, luma delta, and edge delta.
+  - scan lifecycle logs cover start, completed, stale, and cancelled states.
+  - beta device `basic_features` now asserts background cut detection.
+- Connected-iPad result:
+  - assertion failures `0`
+  - scan status `ok`
+  - sample count `48`
+  - `cut_detected_candidate_count=14`
+  - `drag_time_analysis_count=0`
+  - post-test terminate status `terminated`
+- Validation:
+  - `git diff --check`
+  - focused simulator tests:
+    `VideoCutBoundaryBackgroundDetectorTests`,
+    `SubtitleBoundarySnappingTests`
+  - `xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/DebugVerifyDerivedData-C76 build -quiet`
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E TEST_PLAN=basic_features RUN_ID=20260627T074500Z-basic-cut-prescan-final PROOF_LOG_FILENAME=beta-device-test-basic-cut-prescan.jsonl PLAYBACK_SECONDS=2 ios/Scripts/run_beta_device_test.sh`
+
 ## 2026-06-27 NLE C75 Cut Boundary And Beta Regression Checkpoint
 
 - Source of truth:
