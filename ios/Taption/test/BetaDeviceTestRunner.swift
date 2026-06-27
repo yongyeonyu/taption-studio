@@ -11,6 +11,7 @@ private enum BetaDeviceTestPlan: String {
     case editorWorkflow = "editor_workflow"
     case nlePlayback = "nle_playback"
     case speechRecognition = "speech_recognition"
+    case sttMenuActions = "stt_menu_actions"
     case av1Route = "av1_route"
     case av1CancelCleanup = "av1_cancel_cleanup"
 }
@@ -316,6 +317,12 @@ extension ContentViewModel {
             )
         case .speechRecognition:
             await performSpeechRecognitionBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger,
+                emitsCompletion: true
+            )
+        case .sttMenuActions:
+            await performSTTMenuActionsBetaDeviceTest(
                 configuration: configuration,
                 proofLogger: proofLogger,
                 emitsCompletion: true
@@ -723,6 +730,382 @@ extension ContentViewModel {
         if emitsCompletion {
             logAutomation("beta_device_test_completed", fields: fields)
             proofLogger.log("beta_device_test_completed", fields: fields)
+        }
+    }
+
+    private func performSTTMenuActionsBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger,
+        emitsCompletion: Bool
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let descriptors = WhisperRecognitionModelCatalog.descriptors
+        let fileManager = FileManager.default
+        let originalMenuState = whisperRecognitionMenuState
+        let originalModelURLs = whisperMenuModelURLsByID
+        let modelBackups = Self.backUpBetaDeviceTestWhisperModelArtifacts(
+            for: descriptors.map(\.id),
+            testDirectory: configuration.testDirectory,
+            fileManager: fileManager
+        )
+        defer {
+            whisperModelDownloadTask?.cancel()
+            whisperModelDownloadTask = nil
+            whisperModelDownloadProgressTask?.cancel()
+            whisperModelDownloadProgressTask = nil
+            whisperUserRecognitionTask?.cancel()
+            whisperUserRecognitionTask = nil
+            whisperRecognitionMenuState = originalMenuState
+            whisperMenuModelURLsByID = originalModelURLs
+            Self.removeBetaDeviceTestWhisperModelArtifacts(
+                for: descriptors.map(\.id),
+                fileManager: fileManager
+            )
+            Self.restoreBetaDeviceTestWhisperModelBackups(
+                modelBackups,
+                fileManager: fileManager
+            )
+        }
+
+        var startFields = betaDeviceTestFields(configuration: configuration)
+        startFields["workflow"] = .string("stt_menu_actions")
+        startFields["model_count"] = .int(descriptors.count)
+        logAutomation("beta_device_test_stt_menu_actions_started", fields: startFields)
+        proofLogger.log("beta_device_test_stt_menu_actions_started", fields: startFields)
+
+        var assertionFailureCount = 0
+        func recordAssertion(
+            _ assertion: String,
+            passed: Bool,
+            fields: [String: AutomationLogValue]
+        ) {
+            if !passed {
+                assertionFailureCount += 1
+            }
+            logBetaDeviceTestAssertion(
+                assertion,
+                passed: passed,
+                fields: fields,
+                proofLogger: proofLogger
+            )
+        }
+
+        selectedVideoURL = nil
+        let firstModelID = descriptors.first?.id ?? .smallMultilingual
+        selectWhisperRecognitionModel(firstModelID)
+        startWhisperRecognition()
+        let missingVideoRejected = whisperRecognitionMenuState.phase == .failed
+            && whisperRecognitionMenuState.detailText.localizedCaseInsensitiveContains("video")
+        recordAssertion(
+            "stt_menu_start_requires_video",
+            passed: missingVideoRejected,
+            fields: [
+                "workflow": .string("stt_menu_actions"),
+                "model_id": .string(firstModelID.rawValue),
+                "phase": .string(whisperRecognitionMenuState.phase.rawValue),
+                "detail": .string(whisperRecognitionMenuState.detailText)
+            ]
+        )
+
+        prepareBetaDeviceTestMedia(mediaURL: configuration.mediaURL, duration: configuration.duration)
+        try? await Task.sleep(nanoseconds: 300_000_000)
+
+        var selectedModelCount = 0
+        for descriptor in descriptors {
+            selectWhisperRecognitionModel(descriptor.id)
+            let selectedPassed = whisperRecognitionMenuState.selectedModelID == descriptor.id
+            if selectedPassed {
+                selectedModelCount += 1
+            }
+            logBetaDeviceTestWhisperModelAction(
+                actionType: "select",
+                modelID: descriptor.id,
+                status: selectedPassed ? "success" : "failed",
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "display_name": .string(descriptor.displayName),
+                    "gate": .string(descriptor.gate.rawValue)
+                ],
+                proofLogger: proofLogger
+            )
+            recordAssertion(
+                "stt_menu_model_select_\(descriptor.id.rawValue)",
+                passed: selectedPassed,
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "model_id": .string(descriptor.id.rawValue),
+                    "selected_model_id": .string(whisperRecognitionMenuState.selectedModelID.rawValue)
+                ]
+            )
+        }
+
+        var downloadCancelCount = 0
+        var progressVisibleCount = 0
+        for descriptor in descriptors {
+            let modelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+                for: descriptor.id,
+                fileManager: fileManager
+            )
+            try? fileManager.removeItem(at: modelURL)
+            try? fileManager.createDirectory(at: modelURL, withIntermediateDirectories: true)
+            let markerURL = modelURL.appendingPathComponent("beta-stt-partial.marker", isDirectory: false)
+            try? Data("partial:\(descriptor.id.rawValue)".utf8).write(to: markerURL, options: .atomic)
+            let beforeStats = Self.betaDeviceTestDirectoryStats(modelURL, fileManager: fileManager)
+
+            selectWhisperRecognitionModel(descriptor.id)
+            downloadSelectedWhisperRecognitionModel()
+            let downloadStarted = whisperRecognitionMenuState.phase == .downloading
+                && whisperModelDownloadTask != nil
+            let progressVisible = whisperRecognitionMenuState.phase == .downloading
+                && whisperRecognitionMenuState.progressFraction >= 0
+                && whisperRecognitionMenuState.progressFraction <= 1
+            if progressVisible {
+                progressVisibleCount += 1
+            }
+            logBetaDeviceTestWhisperModelAction(
+                actionType: "download",
+                modelID: descriptor.id,
+                status: downloadStarted ? "success" : "failed",
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "progress_fraction": .double(whisperRecognitionMenuState.progressFraction),
+                    "progress_visible": .bool(progressVisible)
+                ],
+                proofLogger: proofLogger
+            )
+
+            cancelWhisperRecognitionModelDownload()
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            let afterStats = Self.betaDeviceTestDirectoryStats(modelURL, fileManager: fileManager)
+            let cancelPassed = downloadStarted
+                && whisperRecognitionMenuState.phase == .cancelled
+                && whisperModelDownloadTask == nil
+                && afterStats.fileCount == 0
+                && !fileManager.fileExists(atPath: modelURL.path)
+            if cancelPassed {
+                downloadCancelCount += 1
+            }
+            logBetaDeviceTestWhisperModelAction(
+                actionType: "cancel",
+                modelID: descriptor.id,
+                status: cancelPassed ? "success" : "failed",
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "progress_fraction": .double(whisperRecognitionMenuState.progressFraction)
+                ],
+                proofLogger: proofLogger
+            )
+            logBetaDeviceTestWhisperDiskCleanup(
+                modelID: descriptor.id,
+                freedBytes: max(0, beforeStats.byteCount - afterStats.byteCount),
+                remainingFileCount: afterStats.fileCount,
+                status: cancelPassed ? "success" : "failed",
+                proofLogger: proofLogger
+            )
+            recordAssertion(
+                "stt_menu_model_download_cancel_\(descriptor.id.rawValue)",
+                passed: cancelPassed && progressVisible,
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "model_id": .string(descriptor.id.rawValue),
+                    "download_started": .bool(downloadStarted),
+                    "progress_visible": .bool(progressVisible),
+                    "remaining_file_count": .int(afterStats.fileCount),
+                    "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+                ]
+            )
+        }
+
+        var deleteCount = 0
+        for descriptor in descriptors {
+            let modelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+                for: descriptor.id,
+                fileManager: fileManager
+            )
+            try? fileManager.removeItem(at: modelURL)
+            try? fileManager.createDirectory(at: modelURL, withIntermediateDirectories: true)
+            let markerURL = modelURL.appendingPathComponent("beta-stt-installed.marker", isDirectory: false)
+            try? Data("installed:\(descriptor.id.rawValue)".utf8).write(to: markerURL, options: .atomic)
+            let beforeStats = Self.betaDeviceTestDirectoryStats(modelURL, fileManager: fileManager)
+            whisperMenuModelURLsByID[descriptor.id] = modelURL
+            whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                selectedModelID: descriptor.id,
+                installedModelIDs: [descriptor.id],
+                phase: .idle,
+                progressFraction: 1,
+                detailText: "\(descriptor.displayName) downloaded"
+            )
+
+            deleteSelectedWhisperRecognitionModel()
+            await waitForBetaDeviceTestMenuPhaseToLeave(.deleting, timeout: 2)
+            let afterStats = Self.betaDeviceTestDirectoryStats(modelURL, fileManager: fileManager)
+            let deletePassed = !fileManager.fileExists(atPath: modelURL.path)
+                && !whisperRecognitionMenuState.installedModelIDs.contains(descriptor.id)
+                && whisperRecognitionMenuState.phase != .deleting
+            if deletePassed {
+                deleteCount += 1
+            }
+            logBetaDeviceTestWhisperModelAction(
+                actionType: "delete",
+                modelID: descriptor.id,
+                status: deletePassed ? "success" : "failed",
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "deleted_artifact_count": .int(max(0, beforeStats.fileCount - afterStats.fileCount))
+                ],
+                proofLogger: proofLogger
+            )
+            logBetaDeviceTestWhisperDiskCleanup(
+                modelID: descriptor.id,
+                freedBytes: max(0, beforeStats.byteCount - afterStats.byteCount),
+                remainingFileCount: afterStats.fileCount,
+                status: deletePassed ? "success" : "failed",
+                proofLogger: proofLogger
+            )
+            recordAssertion(
+                "stt_menu_model_delete_\(descriptor.id.rawValue)",
+                passed: deletePassed,
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "model_id": .string(descriptor.id.rawValue),
+                    "remaining_file_count": .int(afterStats.fileCount),
+                    "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+                ]
+            )
+        }
+
+        let recognitionModelID = WhisperRecognitionModelCatalog.firstProofModel.id
+        let recognitionModelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+            for: recognitionModelID,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: recognitionModelURL)
+        try? fileManager.createDirectory(at: recognitionModelURL, withIntermediateDirectories: true)
+        try? Data("recognition:\(recognitionModelID.rawValue)".utf8).write(
+            to: recognitionModelURL.appendingPathComponent("beta-stt-recognition.marker", isDirectory: false),
+            options: .atomic
+        )
+        whisperMenuModelURLsByID[recognitionModelID] = recognitionModelURL
+        whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: recognitionModelID,
+            installedModelIDs: [recognitionModelID],
+            phase: .idle,
+            progressFraction: 1,
+            detailText: "Small Multilingual downloaded"
+        )
+
+        let resourceProfile = DeviceResourceManager.currentProfile()
+        let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
+        startWhisperRecognition()
+        let recognitionStarted = whisperRecognitionMenuState.phase == .recognizing
+            && whisperUserRecognitionTask != nil
+        var recognitionStartedFields: [String: AutomationLogValue] = [
+            "workflow": .string("stt_menu_actions"),
+            "model_id": .string(recognitionModelID.rawValue),
+            "media_duration_sec": .double(videoState.duration),
+            "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+            "status": .string(recognitionStarted ? "success" : "failed")
+        ]
+        recognitionStartedFields["progress_fraction"] = .double(whisperRecognitionMenuState.progressFraction)
+        logAutomation("whisper_recognition_started", fields: recognitionStartedFields)
+        proofLogger.log("whisper_recognition_started", fields: recognitionStartedFields)
+
+        stopWhisperRecognition()
+        let recognitionStopped = recognitionStarted
+            && whisperRecognitionMenuState.phase == .cancelled
+            && whisperUserRecognitionTask == nil
+        let recognitionStoppedFields: [String: AutomationLogValue] = [
+            "workflow": .string("stt_menu_actions"),
+            "model_id": .string(recognitionModelID.rawValue),
+            "status": .string(recognitionStopped ? "success" : "failed")
+        ]
+        logAutomation("whisper_recognition_stopped", fields: recognitionStoppedFields)
+        proofLogger.log("whisper_recognition_stopped", fields: recognitionStoppedFields)
+        recordAssertion(
+            "stt_menu_recognition_start_stop",
+            passed: recognitionStopped,
+            fields: [
+                "workflow": .string("stt_menu_actions"),
+                "model_id": .string(recognitionModelID.rawValue),
+                "recognition_started": .bool(recognitionStarted),
+                "recognition_stopped": .bool(recognitionStopped),
+                "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+            ]
+        )
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        if recognitionStopped, whisperRecognitionMenuState.phase == .failed {
+            whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                selectedModelID: recognitionModelID,
+                installedModelIDs: [recognitionModelID],
+                phase: .cancelled,
+                progressFraction: whisperRecognitionMenuState.progressFraction,
+                detailText: "Recognition stopped"
+            )
+        }
+
+        let generatedSource = Self.whisperProgressiveRecognitionSourceLabel
+        let generatedSegments = [
+            SubtitleSegment(index: 1, start: 0.2, end: 1.9, text: "STT beta recognized one", source: generatedSource),
+            SubtitleSegment(index: 2, start: 2.1, end: 3.8, text: "STT beta recognized two", source: generatedSource),
+            SubtitleSegment(index: 3, start: 4.2, end: 5.9, text: "STT beta recognized three", source: generatedSource)
+        ]
+        applySpeechAutoCaptionSegments(generatedSegments, sourceLabel: generatedSource)
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "stt_menu_generated_subtitle_cyan",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+        let generatedSourceMatches = subtitles.allSatisfy { $0.source == generatedSource }
+        let recognizedStyleMatches = subtitles.allSatisfy {
+            VoiceInputPlaceholderPolicy.isRecognizedTranscript($0)
+        }
+        let recognitionCompletedFields: [String: AutomationLogValue] = [
+            "workflow": .string("stt_menu_actions"),
+            "model_id": .string(recognitionModelID.rawValue),
+            "output_segment_count": .int(subtitles.count),
+            "duration_elapsed_ms": .int(Int((ProcessInfo.processInfo.systemUptime - startedUptime) * 1000)),
+            "recognized_source": .string(generatedSource),
+            "style_role": .string("fluorescent_cyan_recognized_transcript"),
+            "source_matches": .bool(generatedSourceMatches),
+            "style_matches": .bool(recognizedStyleMatches),
+            "status": .string(generatedSourceMatches && recognizedStyleMatches ? "success" : "failed")
+        ]
+        logAutomation("whisper_recognition_completed", fields: recognitionCompletedFields)
+        proofLogger.log("whisper_recognition_completed", fields: recognitionCompletedFields)
+        recordAssertion(
+            "stt_menu_generated_subtitle_fluorescent_cyan",
+            passed: generatedSourceMatches && recognizedStyleMatches,
+            fields: [
+                "workflow": .string("stt_menu_actions"),
+                "recognized_source": .string(generatedSource),
+                "subtitle_count": .int(subtitles.count),
+                "source_matches": .bool(generatedSourceMatches),
+                "style_matches": .bool(recognizedStyleMatches)
+            ]
+        )
+
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        let passed = assertionFailureCount == 0 && anomalies.isEmpty
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields["workflow"] = .string("stt_menu_actions")
+        completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        completedFields["model_count"] = .int(descriptors.count)
+        completedFields["selected_model_count"] = .int(selectedModelCount)
+        completedFields["download_cancel_count"] = .int(downloadCancelCount)
+        completedFields["download_progress_visible_count"] = .int(progressVisibleCount)
+        completedFields["delete_count"] = .int(deleteCount)
+        completedFields["recognition_start_stop_passed"] = .bool(recognitionStopped)
+        completedFields["recognized_subtitle_style_passed"] = .bool(generatedSourceMatches && recognizedStyleMatches)
+        completedFields["subtitle_count"] = .int(subtitles.count)
+        completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+        completedFields["anomaly_count"] = .int(anomalies.count)
+        completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
+        completedFields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation("beta_device_test_stt_menu_actions_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_stt_menu_actions_completed", fields: completedFields)
+        if emitsCompletion {
+            logAutomation("beta_device_test_completed", fields: completedFields)
+            proofLogger.log("beta_device_test_completed", fields: completedFields)
         }
     }
 
@@ -1241,6 +1624,160 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
         return passed
+    }
+
+    private func waitForBetaDeviceTestMenuPhaseToLeave(
+        _ phase: WhisperRecognitionMenuPhase,
+        timeout: TimeInterval
+    ) async {
+        let deadline = ProcessInfo.processInfo.systemUptime + max(0, timeout)
+        while whisperRecognitionMenuState.phase == phase
+            && ProcessInfo.processInfo.systemUptime < deadline {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+    }
+
+    private func logBetaDeviceTestWhisperModelAction(
+        actionType: String,
+        modelID: WhisperRecognitionModelID,
+        status: String,
+        fields: [String: AutomationLogValue],
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) {
+        var eventFields = fields
+        eventFields["action_type"] = .string(actionType)
+        eventFields["model_id"] = .string(modelID.rawValue)
+        eventFields["status"] = .string(status)
+        logAutomation("whisper_model_action", fields: eventFields)
+        proofLogger.log("whisper_model_action", fields: eventFields)
+    }
+
+    private func logBetaDeviceTestWhisperDiskCleanup(
+        modelID: WhisperRecognitionModelID,
+        freedBytes: Int,
+        remainingFileCount: Int,
+        status: String,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) {
+        let fields: [String: AutomationLogValue] = [
+            "workflow": .string("stt_menu_actions"),
+            "model_id": .string(modelID.rawValue),
+            "freed_bytes": .int(freedBytes),
+            "remaining_files_in_cache": .int(remainingFileCount),
+            "status": .string(status)
+        ]
+        logAutomation("whisper_disk_cleanup_verified", fields: fields)
+        proofLogger.log("whisper_disk_cleanup_verified", fields: fields)
+    }
+
+    private static func betaDeviceTestWhisperMenuModelBaseURL(fileManager: FileManager) -> URL {
+        let baseURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        return baseURL
+            .appendingPathComponent("WhisperModels", isDirectory: true)
+            .appendingPathComponent("Menu", isDirectory: true)
+    }
+
+    private static func betaDeviceTestWhisperMenuModelDirectoryURL(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager
+    ) -> URL {
+        let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
+        let folderName = descriptor?.runtimeVariant ?? modelID.rawValue
+        return betaDeviceTestWhisperMenuModelBaseURL(fileManager: fileManager)
+            .appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    private static func betaDeviceTestDirectoryStats(
+        _ directoryURL: URL,
+        fileManager: FileManager
+    ) -> (fileCount: Int, byteCount: Int) {
+        guard fileManager.fileExists(atPath: directoryURL.path),
+              let enumerator = fileManager.enumerator(
+                at: directoryURL,
+                includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]
+              ) else {
+            return (0, 0)
+        }
+        var fileCount = 0
+        var byteCount = 0
+        for case let fileURL as URL in enumerator {
+            guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+                  values.isRegularFile == true else {
+                continue
+            }
+            fileCount += 1
+            byteCount += values.fileSize ?? 0
+        }
+        return (fileCount, byteCount)
+    }
+
+    private static func backUpBetaDeviceTestWhisperModelArtifacts(
+        for modelIDs: [WhisperRecognitionModelID],
+        testDirectory: URL,
+        fileManager: FileManager
+    ) -> [WhisperRecognitionModelID: URL] {
+        let backupRoot = testDirectory
+            .appendingPathComponent("stt-menu-model-backups", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        var backups: [WhisperRecognitionModelID: URL] = [:]
+        for modelID in modelIDs {
+            let modelURL = betaDeviceTestWhisperMenuModelDirectoryURL(
+                for: modelID,
+                fileManager: fileManager
+            )
+            guard fileManager.fileExists(atPath: modelURL.path) else { continue }
+            let backupURL = backupRoot.appendingPathComponent(
+                modelURL.lastPathComponent,
+                isDirectory: true
+            )
+            do {
+                try fileManager.createDirectory(
+                    at: backupURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                try fileManager.moveItem(at: modelURL, to: backupURL)
+                backups[modelID] = backupURL
+            } catch {
+                try? fileManager.copyItem(at: modelURL, to: backupURL)
+                if fileManager.fileExists(atPath: backupURL.path) {
+                    try? fileManager.removeItem(at: modelURL)
+                    backups[modelID] = backupURL
+                }
+            }
+        }
+        return backups
+    }
+
+    private static func removeBetaDeviceTestWhisperModelArtifacts(
+        for modelIDs: [WhisperRecognitionModelID],
+        fileManager: FileManager
+    ) {
+        for modelID in modelIDs {
+            let modelURL = betaDeviceTestWhisperMenuModelDirectoryURL(
+                for: modelID,
+                fileManager: fileManager
+            )
+            try? fileManager.removeItem(at: modelURL)
+        }
+    }
+
+    private static func restoreBetaDeviceTestWhisperModelBackups(
+        _ backups: [WhisperRecognitionModelID: URL],
+        fileManager: FileManager
+    ) {
+        for (modelID, backupURL) in backups {
+            let modelURL = betaDeviceTestWhisperMenuModelDirectoryURL(
+                for: modelID,
+                fileManager: fileManager
+            )
+            try? fileManager.removeItem(at: modelURL)
+            try? fileManager.createDirectory(
+                at: modelURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try? fileManager.moveItem(at: backupURL, to: modelURL)
+        }
     }
 
     private func betaDeviceTestFields(

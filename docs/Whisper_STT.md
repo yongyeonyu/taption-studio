@@ -26,6 +26,15 @@ Last updated: `2026-06-27`
   output peak `-1.00 dBFS`.
 - Test lifecycle: app termination recorded at
   `ios/Reports/WhisperProgressiveProof/20260627T-final-whisper-progressive/device-terminate-status.txt`.
+- Latest connected-iPad STT menu proof:
+  `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/beta-device-test.jsonl`
+- Menu result: `status=ok`, assertion failures `0`, three-model
+  select/download-progress/cancel/delete counts all `3`, Recognition
+  start/stop passed, generated subtitle style passed.
+- UI snapshot:
+  `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/device-test-output/beta-device-test-stt_menu_generated_subtitle_cyan.png`.
+- Menu test lifecycle: app termination recorded at
+  `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/device-terminate-status.txt`.
 
 ## Commercial Release Direction
 

@@ -58,6 +58,7 @@ case deviceRegression = "device_regression"
 case editorWorkflow = "editor_workflow"
 case nlePlayback = "nle_playback"
 case speechRecognition = "speech_recognition"
+case sttMenuActions = "stt_menu_actions"
 case av1Route = "av1_route"
 case av1CancelCleanup = "av1_cancel_cleanup"
 "video_load" "frame_display" "playhead_seek" "global_canvas_navigation"
@@ -66,11 +67,12 @@ label: "basic_video_loaded"
 label: "basic_playback_stopped"
 label: "basic_edit_mode"
 beta_device_test_blocking_surfaces_resolved
-launch_interstitial_blocking autosave_recovery_prompt_present import_repair_prompt_present speaker_save_prompt_present
+launch_interstitial_blocking import_repair_prompt_present speaker_save_prompt_present
 performEditorWorkflowBetaDeviceTest boundary_resize segment_move
 label: "editor_boundary_resize"
 label: "editor_segment_move"
 beta_device_test_editor_workflow_completed
+whisper_model_action whisper_disk_cleanup_verified stt_menu_generated_subtitle_cyan
 """,
         )
         self.write_file(

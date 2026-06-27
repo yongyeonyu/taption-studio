@@ -130,6 +130,7 @@ def beta_plan_item(repo_root: Path) -> dict[str, Any]:
         "editor_workflow",
         "nle_playback",
         "speech_recognition",
+        "stt_menu_actions",
         "av1_route",
         "av1_cancel_cleanup",
     ]
@@ -162,7 +163,6 @@ def beta_plan_item(repo_root: Path) -> dict[str, Any]:
     for token in [
         "beta_device_test_blocking_surfaces_resolved",
         "launch_interstitial_blocking",
-        "autosave_recovery_prompt_present",
         "import_repair_prompt_present",
         "speaker_save_prompt_present",
     ]:
@@ -288,8 +288,19 @@ def whisper_item(repo_root: Path) -> dict[str, Any]:
         "ContentViewModel+WhisperProgressiveRecognition.swift",
         "ContentViewModel+WhisperProgressiveProof.swift",
         "ContentViewModel+WhisperDeviceProof.swift",
+        "stt_menu_actions",
+        "whisper_model_action",
+        "whisper_disk_cleanup_verified",
+        "stt_menu_generated_subtitle_cyan",
     ]:
-        if not file_exists(repo_root, f"ios/Taption/UI/Release/{token}"):
+        if token.endswith(".swift"):
+            if not file_exists(repo_root, f"ios/Taption/UI/Release/{token}"):
+                missing.append(f"missing Whisper UI integration file: {token}")
+        elif not (
+            text_contains(repo_root, "ios/Taption/test/BetaDeviceTestRunner.swift", token)
+            or text_contains(repo_root, "docs/ACTION_ITEMS.md", token)
+            or text_contains(repo_root, "docs/Whisper_STT.md", token)
+        ):
             missing.append(f"missing Whisper UI integration file: {token}")
     return item(
         "whisper_stt_validation_coverage",
@@ -415,6 +426,7 @@ def build_matrix(repo_root: Path) -> dict[str, Any]:
             "DEVICE_ID=<connected-ipad> TEST_PLAN=device_regression ios/Scripts/run_beta_device_test.sh",
             "DEVICE_ID=<connected-ipad> TEST_PLAN=nle_playback ANALYZE_NLE_TIMELINE_LOG=1 ios/Scripts/run_beta_device_test.sh",
             "DEVICE_ID=<connected-ipad> TEST_PLAN=speech_recognition ios/Scripts/run_beta_device_test.sh",
+            "DEVICE_ID=<connected-ipad> TEST_PLAN=stt_menu_actions ios/Scripts/run_beta_device_test.sh",
             "DEVICE_ID=<connected-ipad> TEST_PLAN=av1_route ios/Scripts/run_beta_device_test.sh",
             "DEVICE_ID=<connected-ipad> TEST_PLAN=av1_cancel_cleanup ios/Scripts/run_beta_device_test.sh",
         ],

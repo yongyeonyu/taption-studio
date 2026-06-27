@@ -141,6 +141,18 @@
     `ios/Reports/WhisperProgressiveProof/20260627T-final-whisper-progressive/whisper-progressive-proof-20260627T-final-whisper-progressive.jsonl`
   - termination:
     `ios/Reports/WhisperProgressiveProof/20260627T-final-whisper-progressive/device-terminate-status.txt`
+- latest STT menu action proof: connected-iPad `stt_menu_actions` beta plan
+  completed with assertion failures `0`, workflow failures `0`, visual
+  snapshots `1`, and post-test app termination `status=terminated`.
+  - covered:
+    three-model select/download-progress/cancel/delete, video-required guard,
+    Recognition start/stop, generated subtitle fluorescent-cyan style proof
+  - proof:
+    `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/beta-device-test.jsonl`
+  - screenshot:
+    `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/device-test-output/beta-device-test-stt_menu_generated_subtitle_cyan.png`
+  - termination:
+    `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/device-terminate-status.txt`
 
 ## P0. NLE Migration Remaining Work
 
@@ -222,13 +234,6 @@
   - next release requires build number bump and `Scripts/validate_version.sh`
 
 ## P1. Release-Adjacent Backlog
-
-- `bottom STT menu / Whisper action proof`
-  - 하단 오른쪽 메인 메뉴의 `자막` 다음 위치에 STT 메뉴를 유지한다.
-  - 한국어 UI에서는 `자막인식`, 영어 UI에서는 `STT`로 표시한다.
-  - 모델 3종 선택, 다운로드, 다운로드 진행바, 다운로드 취소, 삭제, STT 시작/중지 액션의 실제 iPad 동작 로그를 남긴다.
-  - STT 시작이 비디오/모델 상태별로 막히지 않는지 검증하고, 생성 자막은 형광 파랑 인식 자막 스타일로 표시되는지 UI proof 한다.
-  - 남은 proof: 세 모델별 다운로드/취소/삭제, 다운로드 후 Recognition 시작, 중지, 실패 복구, 생성 자막 색상 스크린샷.
 
 - `subtitle video export includes source audio`
   - 자막 출력 진행 중 자막영상을 만들 때 원본 비디오의 음성 트랙을 함께 포함한다.

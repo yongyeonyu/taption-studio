@@ -137,11 +137,11 @@ if [[ "$RUN_DEVICE_VALIDATION" == "1" ]]; then
     echo "DEVICE_ID is required when RUN_DEVICE_VALIDATION=1" >&2
     exit 2
   fi
-  for plan in basic_features editor_workflow speech_recognition nle_playback; do
+  for plan in basic_features editor_workflow speech_recognition stt_menu_actions nle_playback; do
     run_beta_plan "$plan" "$MEDIA_PATH" "1" ""
   done
 else
-  for plan in basic_features editor_workflow speech_recognition nle_playback; do
+  for plan in basic_features editor_workflow speech_recognition stt_menu_actions nle_playback; do
     record_command "device:$plan" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=$plan $ROOT_DIR/Scripts/run_beta_device_test.sh"
   done
 fi
