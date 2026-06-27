@@ -136,35 +136,6 @@
   - `ios/Taption/UX/Common/EditorWidgetLayout.swift`
   - `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
 
-### `Subtitle/video close controls for regeneration workflow`
-
-- Owner requirement:
-  - 자막 에디터 왼쪽 상단에 `[x]`를 추가해 현재 불러온 자막만 닫을 수 있어야 한다.
-  - 비디오 플레이어 오른쪽 하단에 `[x]`를 추가해 현재 불러온 영상과 waveform을
-    닫을 수 있어야 한다.
-  - 자막 닫기는 STT/Auto Caption 재생성을 위한 blank subtitle state를 만들어야 하며,
-    영상과 waveform은 유지한다.
-  - 영상 닫기는 waveform과 player 상태를 같이 닫고, 사용자가 파일/앨범에서 다른
-    영상을 다시 불러올 수 있게 한다. 자막 row는 별도 `[x]`로 닫기 전까지 보존한다.
-- Current implementation status:
-  - subtitle `[x]` blank-state regeneration path is implemented and has connected
-    iPad STT-menu proof.
-  - keep this item live for video `[x]` real-device proof and for regression guard
-    whenever STT/Auto Caption proof starts from a video+subtitle pair.
-- Required proof:
-  - for every STT/Auto Caption proof that starts from a video+SRT pair, tap
-    subtitle `[x]`, verify subtitle rows/source are empty while video remains
-    loaded, then start Auto Caption from that blank subtitle state.
-  - video `[x]`는 video/player/waveform state를 비우고 subtitle state를 보존해야 한다.
-  - app-container/iCloud automation log에 `subtitles_closed_for_regeneration`,
-    `video_closed` 이벤트와 preserved/cleared state fields를 남긴다.
-- Likely owner files:
-  - `ios/Taption/UI/Release/SubtitleEditorPanelView.swift`
-  - `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
-  - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
-  - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
-  - `ios/TaptionTests/UI/ContentViewModelTests.swift`
-
 ### `release monetization / paid-first policy decision`
 
 - Decision: first public release is paid-upfront/no-ads.

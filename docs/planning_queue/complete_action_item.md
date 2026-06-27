@@ -101,6 +101,32 @@
     `subtitle_count_before_close=4`, `subtitle_count_after_close=0`,
     `video_still_loaded=true`, `blank_state_status=blank_state_ready`.
 
+- `Subtitle/video close controls for regeneration workflow`
+  - 완료: subtitle editor `[x]`는 STT/Auto Caption 재생성을 위한 blank subtitle
+    state를 만들고, video player `[x]`는 현재 video/player/waveform만 닫으면서
+    subtitle rows와 selected subtitle/SRT state를 보존하는 경로를 검증했다.
+  - STT 테스트 규칙: 영상+자막 세트로 시작한 STT/Auto Caption 검증은 반드시
+    subtitle editor `[x]`로 자막을 먼저 닫아 `No subtitles loaded.` / video
+    preserved 상태를 확인한 뒤 처음부터 새 Auto Caption 생성을 시작한다.
+    video `[x]`는 새 영상 로드 경로 검증에만 사용하고, STT blank-state 전처리로
+    사용하지 않는다.
+  - proof:
+    - subtitle `[x]`:
+      `ios/Reports/BetaDeviceTest/current-stt2-toggle-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
+    - video `[x]` connected iPad manifest:
+      `ios/Reports/BetaDeviceTest/current-video-close-proof-device/changed-feature-device-validation-manifest.json`
+    - video `[x]` basic proof:
+      `ios/Reports/BetaDeviceTest/current-video-close-proof-device-basic_features/beta-device-test-basic_features.jsonl`
+    - video `[x]` app log:
+      `ios/Reports/BetaDeviceTest/current-video-close-proof-device-basic_features/automation-latest.jsonl`
+  - 핵심 fields: `assertion=video_closed`, `source=beta_device_video_x_close`,
+    `selected_video_cleared=true`, `player_cleared=true`,
+    `video_state_empty=true`, `waveform_cleared=true`,
+    `subtitle_count_before=24`, `subtitle_count_after=24`,
+    `subtitles_preserved=true`, `selected_subtitle_preserved=true`,
+    `is_video_loaded_after=false`, `waveform_load_state_after=idle`,
+    `waveform_cache_empty=true`.
+
 - `Use STT2 fixed candidate menu proof`
   - 완료: `Use STT2` on/off control이 fixed candidate metadata를 노출하고,
     current runtime이 `single_whisperkit_progressive` / STT2 `not_run`으로

@@ -628,6 +628,14 @@ extension ContentViewModel {
         )
 
         let anomalies = betaDeviceTestTimelineAnomalies()
+        let videoCloseProof = betaDeviceTestVideoCloseControlProof(configuration: configuration)
+        let videoCloseProofPassed = videoCloseProof.passed
+        logBetaDeviceTestAssertion(
+            "video_closed",
+            passed: videoCloseProof.passed,
+            fields: videoCloseProof.fields,
+            proofLogger: proofLogger
+        )
         var completedFields = betaDeviceTestFields(configuration: configuration)
         completedFields["workflow"] = .string("basic_features")
         completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
@@ -641,6 +649,7 @@ extension ContentViewModel {
         completedFields["cut_boundary_detection_sample_count"] = .int(cutBoundaryDetectionLastSampleCount)
         completedFields["anomaly_count"] = .int(anomalies.count)
         completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
+        completedFields["video_close_control_passed"] = .bool(videoCloseProofPassed)
         completedFields.merge(betaDeviceTestBlockingSurfaceFields()) { _, new in new }
         let passed = anomalies.isEmpty
             && !isPlaying
@@ -650,6 +659,7 @@ extension ContentViewModel {
             && boundaryPassed
             && lHandleProof.passed
             && exitChromeProof.passed
+            && videoCloseProofPassed
         completedFields["status"] = .string(passed ? "ok" : "failed")
         logAutomation("beta_device_test_basic_features_completed", fields: completedFields)
         proofLogger.log("beta_device_test_basic_features_completed", fields: completedFields)
@@ -2923,6 +2933,91 @@ extension ContentViewModel {
                 "red_box_pixel_check_status": .string("not_measured"),
                 "expected_visual": .string("neutral_exit_chrome"),
                 "preserves_exit_action": .bool(true)
+            ]
+        )
+    }
+
+    private func betaDeviceTestVideoCloseControlProof(
+        configuration: BetaDeviceTestConfiguration
+    ) -> (
+        passed: Bool,
+        fields: [String: AutomationLogValue]
+    ) {
+        if waveformPeaks.isEmpty {
+            waveformPeaks = [0.20, 0.65, 0.35, 0.10]
+            waveformCache = WaveformLowResolutionCache.build(
+                peaks: waveformPeaks,
+                duration: max(1, videoState.duration),
+                fps: videoState.normalizedFPS,
+                sourceID: videoState.sourceName
+            )
+            waveformLoadState = .loaded(
+                requestID: UUID(),
+                peakCount: waveformPeaks.count,
+                cacheLevelCount: 1
+            )
+            waveformSpeechRanges = [WaveformSpeechRange(start: 0.4, end: 1.6)]
+        }
+
+        let subtitleIDsBefore = subtitles.map(\.id)
+        let selectedSubtitleIDBefore = selectedSubtitleID
+        let subtitleCountBefore = subtitles.count
+        let selectedSrtBefore = selectedSrtURL?.lastPathComponent ?? ""
+        let hadVideoBefore = isVideoLoaded
+        let hadSelectedVideoBefore = selectedVideoURL == configuration.mediaURL
+        let hadPlayerBefore = player != nil
+        let waveformPeakCountBefore = waveformPeaks.count
+        let speechRangeCountBefore = waveformSpeechRanges.count
+
+        closeCurrentVideo(source: "beta_device_video_x_close")
+
+        let subtitleIDsAfter = subtitles.map(\.id)
+        let subtitlesPreserved = subtitleIDsAfter == subtitleIDsBefore
+            && subtitles.count == subtitleCountBefore
+        let selectedSubtitlePreserved = selectedSubtitleID == selectedSubtitleIDBefore
+        let selectedVideoCleared = selectedVideoURL == nil
+            && selectedPhotoLibraryVideoIdentifier == nil
+        let waveformCleared = waveformPeaks.isEmpty
+            && waveformSpeechRanges.isEmpty
+            && waveformCache.isEmpty
+            && waveformLoadState == .idle
+        let passed = hadVideoBefore
+            && hadSelectedVideoBefore
+            && hadPlayerBefore
+            && subtitleCountBefore > 0
+            && subtitlesPreserved
+            && selectedSubtitlePreserved
+            && selectedVideoCleared
+            && player == nil
+            && videoState == .empty
+            && waveformCleared
+
+        return (
+            passed,
+            [
+                "probe_status": .string(passed ? "ok" : "failed"),
+                "proof_kind": .string("state_route_plus_automation_log"),
+                "workflow": .string("basic_features"),
+                "source": .string("beta_device_video_x_close"),
+                "close_control_identifier": .string("button.video.close"),
+                "had_video_before": .bool(hadVideoBefore),
+                "had_selected_video_before": .bool(hadSelectedVideoBefore),
+                "had_player_before": .bool(hadPlayerBefore),
+                "selected_video_cleared": .bool(selectedVideoCleared),
+                "player_cleared": .bool(player == nil),
+                "video_state_empty": .bool(videoState == .empty),
+                "waveform_cleared": .bool(waveformCleared),
+                "subtitle_count_before": .int(subtitleCountBefore),
+                "subtitle_count_after": .int(subtitles.count),
+                "subtitles_preserved": .bool(subtitlesPreserved),
+                "selected_subtitle_preserved": .bool(selectedSubtitlePreserved),
+                "selected_srt_filename_before": .string(selectedSrtBefore),
+                "selected_srt_filename_after": .string(selectedSrtURL?.lastPathComponent ?? ""),
+                "waveform_peak_count_before": .int(waveformPeakCountBefore),
+                "waveform_peak_count_after": .int(waveformPeaks.count),
+                "speech_range_count_before": .int(speechRangeCountBefore),
+                "speech_range_count_after": .int(waveformSpeechRanges.count),
+                "status": .string("video_and_waveform_cleared")
             ]
         )
     }

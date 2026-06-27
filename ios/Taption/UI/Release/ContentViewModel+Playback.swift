@@ -224,6 +224,9 @@ extension ContentViewModel {
         let hadFileVideo = selectedVideoURL != nil
         let hadPhotoVideo = selectedPhotoLibraryVideoIdentifier != nil
         let hadPlayer = player != nil
+        let selectedSrtURLBeforeClose = selectedSrtURL
+        let selectedSubtitleIDBeforeClose = selectedSubtitleID
+        let hadRuntimeOverrides = loadedMediaRuntimeOverrides != nil
         let subtitleCount = subtitles.count
         let waveformPeakCount = waveformPeaks.count
         let speechRangeCount = waveformSpeechRanges.count
@@ -258,6 +261,18 @@ extension ContentViewModel {
         isSelectedSubtitleLoopPlaybackActive = false
         setPlaybackActive(false)
         statusMessage = AppUIStrings.videoClosedMessage
+        let selectedVideoCleared = selectedVideoURL == nil && selectedPhotoLibraryVideoIdentifier == nil
+        let photoVideoCleared = selectedPhotoLibraryVideoIdentifier == nil
+        let playerCleared = player == nil
+        let runtimeOverridesCleared = loadedMediaRuntimeOverrides == nil
+        let videoStateEmpty = videoState == .empty
+        let waveformCleared = waveformPeaks.isEmpty
+            && waveformSpeechRanges.isEmpty
+            && waveformCache.isEmpty
+            && waveformLoadState == .idle
+        let subtitlesPreserved = subtitles.count == subtitleCount
+        let selectedSrtPreserved = selectedSrtURL == selectedSrtURLBeforeClose
+        let selectedSubtitlePreserved = selectedSubtitleID == selectedSubtitleIDBeforeClose
         logAutomation(
             "video_closed",
             fields: [
@@ -265,9 +280,25 @@ extension ContentViewModel {
                 "had_file_video": .bool(hadFileVideo),
                 "had_photo_video": .bool(hadPhotoVideo),
                 "had_player": .bool(hadPlayer),
-                "subtitle_count_preserved": .int(subtitleCount),
-                "waveform_peak_count": .int(waveformPeakCount),
-                "speech_range_count": .int(speechRangeCount),
+                "had_runtime_overrides": .bool(hadRuntimeOverrides),
+                "is_video_loaded_after": .bool(isVideoLoaded),
+                "selected_video_cleared": .bool(selectedVideoCleared),
+                "photo_video_cleared": .bool(photoVideoCleared),
+                "player_cleared": .bool(playerCleared),
+                "runtime_overrides_cleared": .bool(runtimeOverridesCleared),
+                "video_state_empty": .bool(videoStateEmpty),
+                "waveform_cleared": .bool(waveformCleared),
+                "waveform_cache_empty": .bool(waveformCache.isEmpty),
+                "waveform_load_state_after": .string(waveformLoadState.accessibilityValue),
+                "subtitle_count_before": .int(subtitleCount),
+                "subtitle_count_after": .int(subtitles.count),
+                "subtitles_preserved": .bool(subtitlesPreserved),
+                "selected_srt_preserved": .bool(selectedSrtPreserved),
+                "selected_subtitle_preserved": .bool(selectedSubtitlePreserved),
+                "waveform_peak_count_before": .int(waveformPeakCount),
+                "waveform_peak_count_after": .int(waveformPeaks.count),
+                "speech_range_count_before": .int(speechRangeCount),
+                "speech_range_count_after": .int(waveformSpeechRanges.count),
                 "status": .string("video_and_waveform_cleared")
             ]
         )

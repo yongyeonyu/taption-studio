@@ -97,8 +97,9 @@ struct ContentViewModelTests {
             recorder.append(event, fields: fields)
         })
         let subtitle = SubtitleSegment(index: 1, start: 1, end: 3, text: "Keep me")
+        let srtURL = URL(fileURLWithPath: "/tmp/source.srt")
         model.selectedVideoURL = URL(fileURLWithPath: "/tmp/source.mov")
-        model.selectedSrtURL = URL(fileURLWithPath: "/tmp/source.srt")
+        model.selectedSrtURL = srtURL
         model.videoState = VideoPresentationState(
             currentTime: 10,
             duration: 20,
@@ -118,11 +119,18 @@ struct ContentViewModelTests {
         )
         model.waveformLoadState = .loaded(requestID: UUID(), peakCount: 3, cacheLevelCount: 1)
         model.waveformSpeechRanges = [WaveformSpeechRange(start: 1, end: 2)]
+        model.selectedSubtitleID = subtitle.id
+        model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+            exportSource: .fileURL(URL(fileURLWithPath: "/tmp/runtime.mov")),
+            waveformSourceID: "source.mov",
+            waveformCacheKey: "runtime-override:source.mov"
+        )
 
         model.closeCurrentVideo()
 
         #expect(model.selectedVideoURL == nil)
         #expect(model.selectedPhotoLibraryVideoIdentifier == nil)
+        #expect(model.isVideoLoaded == false)
         #expect(model.loadedMediaRuntimeOverrides?.waveformSourceID == nil)
         #expect(model.player == nil)
         #expect(model.videoState == .empty)
@@ -131,12 +139,34 @@ struct ContentViewModelTests {
         #expect(model.waveformLoadState == .idle)
         #expect(model.waveformSpeechRanges.isEmpty)
         #expect(model.subtitles == [subtitle])
-        #expect(model.selectedSrtURL?.lastPathComponent == "source.srt")
+        #expect(model.selectedSrtURL == srtURL)
+        #expect(model.selectedSubtitleID == subtitle.id)
         #expect(model.statusMessage == AppUIStrings.videoClosedMessage)
         #expect(recorder.events.contains { event, fields in
             event == "video_closed"
+                && fields["source"] == .string("video_player_close_button")
                 && fields["had_file_video"] == .bool(true)
-                && fields["subtitle_count_preserved"] == .int(1)
+                && fields["had_photo_video"] == .bool(false)
+                && fields["had_player"] == .bool(false)
+                && fields["had_runtime_overrides"] == .bool(true)
+                && fields["is_video_loaded_after"] == .bool(false)
+                && fields["selected_video_cleared"] == .bool(true)
+                && fields["photo_video_cleared"] == .bool(true)
+                && fields["player_cleared"] == .bool(true)
+                && fields["runtime_overrides_cleared"] == .bool(true)
+                && fields["video_state_empty"] == .bool(true)
+                && fields["waveform_cleared"] == .bool(true)
+                && fields["waveform_cache_empty"] == .bool(true)
+                && fields["waveform_load_state_after"] == .string("idle")
+                && fields["subtitle_count_before"] == .int(1)
+                && fields["subtitle_count_after"] == .int(1)
+                && fields["subtitles_preserved"] == .bool(true)
+                && fields["selected_srt_preserved"] == .bool(true)
+                && fields["selected_subtitle_preserved"] == .bool(true)
+                && fields["waveform_peak_count_before"] == .int(3)
+                && fields["waveform_peak_count_after"] == .int(0)
+                && fields["speech_range_count_before"] == .int(1)
+                && fields["speech_range_count_after"] == .int(0)
                 && fields["status"] == .string("video_and_waveform_cleared")
         })
     }
