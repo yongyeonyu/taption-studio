@@ -94,10 +94,18 @@ Last updated: `2026-06-27`
 
 ## Implementation Sequence
 
-1. Post-v1 correction:
-   - Desktop 오답노트/correction memory, Apple on-device AI, ChatGPT/Gemini/Claude, Gemma, website checks, and manual SRT AI round-trip.
-   - ChatGPT Pro should be supported first through user-driven export/import, not by assuming Taption can run a mobile ChatGPT CLI.
-   - Direct API mode requires separate opt-in, cost/privacy copy, and provider-key handling because ChatGPT subscription billing is separate from OpenAI API usage.
+- Current ordered Whisper implementation sequence is closed as of C09.
+- Post-v1 correction now starts from a beta-only manual SRT AI review round
+  trip contract:
+  - Taption exports subtitle-only review bundles; source media is not sent.
+  - Import accepts text-only SRT corrections when project checksum, subtitle
+    count, timecodes, and current source rows still match.
+  - Import rejects stale project/checksum mismatch, subtitle count mismatch,
+    empty reviewed text, invalid timecode order, and unauthorized timing edits.
+- ChatGPT Pro, Gemini, Claude, Apple on-device AI, Gemma/local LLM, website
+  checks, desktop correction memory, structured API mode, and ChatGPT Apps/MCP
+  connector mode remain hidden/deferred until a separate opt-in privacy, cost,
+  provider-key, rollback, and UI review path is approved.
 
 ## Optional High-Tier STT Ensemble Mode
 

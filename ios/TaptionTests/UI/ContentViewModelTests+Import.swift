@@ -6,6 +6,56 @@ import Testing
 @testable import Taption
 
 extension ContentViewModelTests {
+    @Test func manualAIReviewBundleUsesCurrentSubtitlesAndValidatesTextOnlyImport() throws {
+        let firstID = UUID(uuidString: "00000000-0000-0000-0000-000000000301")!
+        let secondID = UUID(uuidString: "00000000-0000-0000-0000-000000000302")!
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 180,
+            currentFrame: 0,
+            totalFrames: 5400,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "review.mp4"
+        )
+        model.subtitles = [
+            SubtitleSegment(id: firstID, index: 1, start: 0, end: 1.5, text: "helo wrld"),
+            SubtitleSegment(id: secondID, index: 2, start: 2, end: 3.5, text: "Taption 100")
+        ]
+        model.unsavedSubtitleChanges = SubtitleUnsavedChangeSet(
+            timingChangedIDs: [],
+            timingHighlightedIDs: [],
+            textChangedIDs: [secondID],
+            metadataChangedIDs: []
+        )
+
+        let bundle = try model.makeManualAIReviewBundle(sourceRuntime: "WhisperKit Small")
+        let corrected = """
+        1
+        00:00:00,000 --> 00:00:01,500
+        hello world
+
+        2
+        00:00:02,000 --> 00:00:03,500
+        Taption 100
+        """
+
+        let result = model.validateManualAIReviewSRTImport(
+            corrected,
+            projectChecksum: bundle.manifest.projectChecksum,
+            manifest: bundle.manifest
+        )
+
+        #expect(bundle.manifest.mediaDuration == 180)
+        #expect(bundle.segmentsJSON.contains(secondID.uuidString))
+        #expect(bundle.segmentsJSON.contains("\"userEdited\" : true"))
+        #expect(result.accepted)
+        #expect(result.changeCount == 1)
+        #expect(result.reviewedSegments[0].id == firstID)
+        #expect(result.reviewedSegments[0].text == "hello world")
+    }
+
     @Test func loadingPhotoLibraryVideoUsesDirectPhotoSourceWithoutSelectedFileURL() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

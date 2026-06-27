@@ -104,14 +104,14 @@
     `docs/evidence/nle_validation_matrix_real_device_proof.json`
   - proof:
     `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
-- latest Whisper implementation proof: C08 closes repo-side release readiness
-  with paid-upfront/no-ad runtime policy, App Store/Help/privacy copy updates,
-  compatible-device Recognition policy, and hardened subtitle-side model
-  delete/start menu behavior.
+- latest Whisper implementation proof: C09 closes post-v1 correction contract
+  with beta-only manual SRT AI review bundles, checksum/timecode/count guarded
+  text-only import validation, and hidden/deferred external AI provider
+  surfaces.
   - evidence:
-    `docs/evidence/whisper_release_readiness_proof.json`
+    `docs/evidence/whisper_post_v1_correction_proof.json`
   - proof:
-    `docs/WHISPER_C08_RELEASE_READINESS_CHECKPOINT_20260627.md`
+    `docs/WHISPER_C09_POST_V1_CORRECTION_CHECKPOINT_20260627.md`
 
 ## P0. NLE Migration Remaining Work
 

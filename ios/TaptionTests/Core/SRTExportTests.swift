@@ -70,4 +70,101 @@ struct SRTExportTests {
             }
         )
     }
+
+    @Test func aiReviewBundleExportsManualRoundTripWithPrivacyGuardrails() throws {
+        let firstID = UUID(uuidString: "00000000-0000-0000-0000-000000000101")!
+        let secondID = UUID(uuidString: "00000000-0000-0000-0000-000000000102")!
+        let segments = [
+            SubtitleSegment(id: firstID, index: 1, start: 0, end: 1.5, text: "helo wrld"),
+            SubtitleSegment(id: secondID, index: 2, start: 2, end: 3.5, text: "Taption 100")
+        ]
+
+        let bundle = try AIReviewBundleBuilder.build(
+            segments: segments,
+            mediaDuration: 180,
+            languageIdentifier: "en-US",
+            sourceRuntime: "WhisperKit Small",
+            userEditedSegmentIDs: [secondID],
+            protectedTerms: ["Taption", "100"]
+        )
+
+        #expect(AIReviewIntegrationPolicy.manualRoundTripVisibility == .betaOnly)
+        #expect(AIReviewIntegrationPolicy.structuredAPISurface == .hidden)
+        #expect(!AIReviewIntegrationPolicy.sendsSourceMedia)
+        #expect(bundle.manifest.schemaVersion == 1)
+        #expect(bundle.manifest.subtitleCount == 2)
+        #expect(bundle.manifest.projectChecksum.count == 64)
+        #expect(bundle.manifest.bundleChecksum.count == 64)
+        #expect(bundle.subtitlesSRT.contains("helo wrld"))
+        #expect(bundle.segmentsJSON.contains(firstID.uuidString))
+        #expect(bundle.instructionsMarkdown.contains("Preserve segment order"))
+    }
+
+    @Test func aiReviewTextOnlyImportAcceptsTextEditsAndRejectsUnsafeChanges() throws {
+        let firstID = UUID(uuidString: "00000000-0000-0000-0000-000000000201")!
+        let secondID = UUID(uuidString: "00000000-0000-0000-0000-000000000202")!
+        let segments = [
+            SubtitleSegment(id: firstID, index: 1, start: 0, end: 1.5, text: "helo wrld"),
+            SubtitleSegment(id: secondID, index: 2, start: 2, end: 3.5, text: "Taption 100")
+        ]
+        let bundle = try AIReviewBundleBuilder.build(
+            segments: segments,
+            mediaDuration: 180,
+            languageIdentifier: "en-US",
+            sourceRuntime: "WhisperKit Small"
+        )
+        let corrected = """
+        1
+        00:00:00,000 --> 00:00:01,500
+        hello world
+
+        2
+        00:00:02,000 --> 00:00:03,500
+        Taption 100
+        """
+
+        let accepted = AIReviewImportValidator.validateTextOnlySRT(
+            corrected,
+            projectChecksum: bundle.manifest.projectChecksum,
+            manifest: bundle.manifest,
+            originalSegments: segments
+        )
+
+        #expect(accepted.accepted)
+        #expect(accepted.changeCount == 1)
+        #expect(accepted.reviewedSegments[0].id == firstID)
+        #expect(accepted.reviewedSegments[0].text == "hello world")
+        #expect(accepted.reviewedSegments[1].text == "Taption 100")
+
+        let checksumRejected = AIReviewImportValidator.validateTextOnlySRT(
+            corrected,
+            projectChecksum: "bad-checksum",
+            manifest: bundle.manifest,
+            originalSegments: segments
+        )
+        #expect(checksumRejected.rejectionReason == .projectChecksumMismatch)
+
+        let staleProjectRejected = AIReviewImportValidator.validateTextOnlySRT(
+            corrected,
+            projectChecksum: bundle.manifest.projectChecksum,
+            manifest: bundle.manifest,
+            originalSegments: [
+                SubtitleSegment(id: UUID(), index: 1, start: 0, end: 1.5, text: "helo wrld"),
+                segments[1]
+            ]
+        )
+        #expect(staleProjectRejected.rejectionReason == .projectChecksumMismatch)
+
+        let moved = corrected.replacingOccurrences(
+            of: "00:00:02,000 --> 00:00:03,500",
+            with: "00:00:02,100 --> 00:00:03,500"
+        )
+        let timeRejected = AIReviewImportValidator.validateTextOnlySRT(
+            moved,
+            projectChecksum: bundle.manifest.projectChecksum,
+            manifest: bundle.manifest,
+            originalSegments: segments
+        )
+        #expect(timeRejected.rejectionReason == .unauthorizedTimecodeChange)
+    }
 }

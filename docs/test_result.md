@@ -17,6 +17,23 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 Whisper C09 Post-v1 Correction Checkpoint
+
+- Source of truth:
+  - `docs/WHISPER_C09_POST_V1_CORRECTION_CHECKPOINT_20260627.md`
+  - `docs/evidence/whisper_post_v1_correction_proof.json`
+- Change:
+  - beta-only manual SRT AI review round-trip contract added.
+  - external/direct AI correction surfaces remain hidden/deferred.
+  - reviewed SRT import accepts text-only corrections while preserving original
+    segment ids, timing, speaker metadata, and source row ownership.
+  - reviewed SRT import rejects stale project/checksum mismatch, subtitle count
+    mismatch, unauthorized timecode changes, invalid timecode order, and empty
+    reviewed text.
+- Validation:
+  - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/SRTExportTests -only-testing:TaptionTests/ContentViewModelTests/manualAIReviewBundleUsesCurrentSubtitlesAndValidatesTextOnlyImport -quiet`
+  - `TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -quiet`
+
 ## 2026-06-27 NLE C85 Validation Matrix Real-Device Proof Checkpoint
 
 - Source of truth:

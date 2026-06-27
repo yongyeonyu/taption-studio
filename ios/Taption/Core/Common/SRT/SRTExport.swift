@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 enum SRTExport {
@@ -76,5 +77,248 @@ enum SRTExport {
     ) -> String {
         let suffix = String(format: "%02d", max(0, index))
         return "\(stem)_\(suffix).\(pathExtension)"
+    }
+}
+
+enum AIReviewSurfaceVisibility: String, Codable, Sendable {
+    case hidden
+    case betaOnly = "beta_only"
+    case releaseBlocked = "release_blocked"
+}
+
+enum AIReviewIntegrationPolicy {
+    nonisolated static let manualRoundTripVisibility: AIReviewSurfaceVisibility = .betaOnly
+    nonisolated static let structuredAPISurface: AIReviewSurfaceVisibility = .hidden
+    nonisolated static let chatGPTAppsConnectorSurface: AIReviewSurfaceVisibility = .hidden
+    nonisolated static let desktopCompanionSurface: AIReviewSurfaceVisibility = .hidden
+    nonisolated static let sendsSourceMedia = false
+    nonisolated static let requiresExplicitExternalDisclosure = true
+    nonisolated static let requiresProviderCostDisclosure = true
+}
+
+struct AIReviewSegmentRecord: Codable, Equatable, Sendable {
+    let segmentID: String
+    let index: Int
+    let start: TimeInterval
+    let end: TimeInterval
+    let originalText: String
+    let userEdited: Bool
+    let protectedTerms: [String]
+}
+
+struct AIReviewBundleManifest: Codable, Equatable, Sendable {
+    let schemaVersion: Int
+    let projectChecksum: String
+    let mediaDuration: TimeInterval
+    let languageIdentifier: String
+    let subtitleCount: Int
+    let sourceRuntime: String
+    let bundleChecksum: String
+}
+
+struct AIReviewBundle: Equatable, Sendable {
+    let manifest: AIReviewBundleManifest
+    let subtitlesSRT: String
+    let segmentsJSON: String
+    let instructionsMarkdown: String
+}
+
+enum AIReviewImportRejectionReason: String, Codable, Sendable {
+    case projectChecksumMismatch = "project_checksum_mismatch"
+    case subtitleCountMismatch = "subtitle_count_mismatch"
+    case unauthorizedTimecodeChange = "unauthorized_timecode_change"
+    case invalidTimecodeOrder = "invalid_timecode_order"
+    case emptyReviewedText = "empty_reviewed_text"
+}
+
+struct AIReviewImportValidationResult: Equatable, Sendable {
+    let accepted: Bool
+    let rejectionReason: AIReviewImportRejectionReason?
+    let changeCount: Int
+    let reviewedSegments: [SubtitleSegment]
+
+    nonisolated static func rejected(_ reason: AIReviewImportRejectionReason) -> AIReviewImportValidationResult {
+        AIReviewImportValidationResult(
+            accepted: false,
+            rejectionReason: reason,
+            changeCount: 0,
+            reviewedSegments: []
+        )
+    }
+}
+
+enum AIReviewBundleBuilder {
+    nonisolated static func build(
+        segments: [SubtitleSegment],
+        mediaDuration: TimeInterval,
+        languageIdentifier: String,
+        sourceRuntime: String,
+        userEditedSegmentIDs: Set<UUID> = [],
+        protectedTerms: [String] = []
+    ) throws -> AIReviewBundle {
+        let normalizedSegments = normalizedReviewSegments(segments)
+        let records = normalizedSegments.map { segment in
+            AIReviewSegmentRecord(
+                segmentID: segment.id.uuidString,
+                index: segment.index,
+                start: segment.start,
+                end: segment.end,
+                originalText: segment.text,
+                userEdited: userEditedSegmentIDs.contains(segment.id),
+                protectedTerms: protectedTerms
+            )
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let segmentsData = try encoder.encode(records)
+        let segmentsJSON = String(data: segmentsData, encoding: .utf8) ?? "[]"
+        let subtitlesSRT = SRTExport.contents(for: normalizedSegments)
+        let projectChecksum = checksum(
+            segments: normalizedSegments,
+            mediaDuration: mediaDuration,
+            languageIdentifier: languageIdentifier
+        )
+        let instructions = instructionsMarkdown(
+            languageIdentifier: languageIdentifier,
+            sourceRuntime: sourceRuntime
+        )
+        let bundleChecksum = checksum(strings: [subtitlesSRT, segmentsJSON, instructions])
+        let manifest = AIReviewBundleManifest(
+            schemaVersion: 1,
+            projectChecksum: projectChecksum,
+            mediaDuration: mediaDuration,
+            languageIdentifier: languageIdentifier,
+            subtitleCount: normalizedSegments.count,
+            sourceRuntime: sourceRuntime,
+            bundleChecksum: bundleChecksum
+        )
+        return AIReviewBundle(
+            manifest: manifest,
+            subtitlesSRT: subtitlesSRT,
+            segmentsJSON: segmentsJSON,
+            instructionsMarkdown: instructions
+        )
+    }
+
+    nonisolated static func normalizedReviewSegments(_ segments: [SubtitleSegment]) -> [SubtitleSegment] {
+        segments
+            .filter { !$0.isGap }
+            .sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.end != rhs.end { return lhs.end < rhs.end }
+                return lhs.index < rhs.index
+            }
+    }
+
+    nonisolated static func checksum(
+        segments: [SubtitleSegment],
+        mediaDuration: TimeInterval,
+        languageIdentifier: String
+    ) -> String {
+        let payload = segments.map {
+            [
+                $0.id.uuidString,
+                String($0.index),
+                String(format: "%.3f", $0.start),
+                String(format: "%.3f", $0.end),
+                $0.text
+            ].joined(separator: "\u{1f}")
+        }.joined(separator: "\u{1e}")
+        return checksum(strings: [
+            String(format: "%.3f", mediaDuration),
+            languageIdentifier,
+            payload
+        ])
+    }
+
+    nonisolated static func checksum(strings: [String]) -> String {
+        let joined = strings.joined(separator: "\u{1d}")
+        let digest = SHA256.hash(data: Data(joined.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    private nonisolated static func instructionsMarkdown(
+        languageIdentifier: String,
+        sourceRuntime: String
+    ) -> String {
+        """
+        # Taption AI Review Instructions
+
+        Language: \(languageIdentifier)
+        Source runtime: \(sourceRuntime)
+
+        Return corrected subtitle text only as valid SRT or strict JSON.
+        Preserve segment order, segment count, timecodes, and ids.
+        Do not add, delete, split, merge, or move segments unless the user explicitly asks for suggestion mode.
+        Preserve names, numbers, speaker labels, and protected terms unless the reason is clearly marked.
+        """
+    }
+}
+
+enum AIReviewImportValidator {
+    nonisolated static func validateTextOnlySRT(
+        _ reviewedSRT: String,
+        projectChecksum: String,
+        manifest: AIReviewBundleManifest,
+        originalSegments: [SubtitleSegment],
+        timeTolerance: TimeInterval = 0.001
+    ) -> AIReviewImportValidationResult {
+        let original = AIReviewBundleBuilder.normalizedReviewSegments(originalSegments)
+        guard projectChecksum == manifest.projectChecksum else {
+            return .rejected(.projectChecksumMismatch)
+        }
+        let currentProjectChecksum = AIReviewBundleBuilder.checksum(
+            segments: original,
+            mediaDuration: manifest.mediaDuration,
+            languageIdentifier: manifest.languageIdentifier
+        )
+        guard currentProjectChecksum == manifest.projectChecksum else {
+            return .rejected(.projectChecksumMismatch)
+        }
+        let reviewed = SRTParser.parse(reviewedSRT)
+            .filter { !$0.isGap }
+            .sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.end != rhs.end { return lhs.end < rhs.end }
+                return lhs.index < rhs.index
+            }
+        guard reviewed.count == manifest.subtitleCount,
+              reviewed.count == original.count else {
+            return .rejected(.subtitleCountMismatch)
+        }
+        guard reviewed.allSatisfy({ !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            return .rejected(.emptyReviewedText)
+        }
+
+        for index in reviewed.indices {
+            if index > 0, reviewed[index].start < reviewed[index - 1].end {
+                return .rejected(.invalidTimecodeOrder)
+            }
+            guard abs(reviewed[index].start - original[index].start) <= timeTolerance,
+                  abs(reviewed[index].end - original[index].end) <= timeTolerance else {
+                return .rejected(.unauthorizedTimecodeChange)
+            }
+        }
+
+        let merged = zip(original, reviewed).map { originalSegment, reviewedSegment in
+            SubtitleSegment(
+                id: originalSegment.id,
+                index: originalSegment.index,
+                start: originalSegment.start,
+                end: originalSegment.end,
+                text: reviewedSegment.text,
+                speaker: originalSegment.speaker,
+                speakerLineAssignments: originalSegment.speakerLineAssignments,
+                isGap: originalSegment.isGap,
+                source: "ai_review_manual_srt"
+            )
+        }
+        let changeCount = zip(original, merged).filter { $0.text != $1.text }.count
+        return AIReviewImportValidationResult(
+            accepted: true,
+            rejectionReason: nil,
+            changeCount: changeCount,
+            reviewedSegments: merged
+        )
     }
 }

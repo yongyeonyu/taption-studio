@@ -28,6 +28,13 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-27:
 
+- Whisper C09 post-v1 correction contract가 완료되었습니다.
+  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c09_correction_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c09_correction_20260627.md)
+  - 덱스 판정: 수정채택. 외부 AI/API/provider surface는 hidden/deferred로
+    유지하고, beta-only manual SRT AI review bundle과 checksum/timecode/
+    count guarded text-only import validator를 C09에 반영했습니다. autosave,
+    diff preview, one-step rollback, provider-key/cost/privacy UI, direct API
+    integration은 별도 owner-approved 후속으로 보류했습니다.
 - Whisper C08 release readiness가 완료되었습니다.
   - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_release_readiness_qa_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_release_readiness_qa_20260627.md)
   - 덱스 판정: 수정채택. paid-upfront/no-ad release runtime policy,

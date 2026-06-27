@@ -2,6 +2,32 @@ import Foundation
 
 // MARK: - Subtitle Import Correction & Repair Extension
 extension ContentViewModel {
+    func makeManualAIReviewBundle(
+        sourceRuntime: String = "Taption Recognition"
+    ) throws -> AIReviewBundle {
+        try AIReviewBundleBuilder.build(
+            segments: subtitles,
+            mediaDuration: max(0, videoState.duration),
+            languageIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier ?? "und",
+            sourceRuntime: sourceRuntime,
+            userEditedSegmentIDs: unsavedSubtitleChanges.textChangedIDs
+                .union(unsavedSubtitleChanges.timingChangedIDs)
+        )
+    }
+
+    func validateManualAIReviewSRTImport(
+        _ reviewedSRT: String,
+        projectChecksum: String,
+        manifest: AIReviewBundleManifest
+    ) -> AIReviewImportValidationResult {
+        AIReviewImportValidator.validateTextOnlySRT(
+            reviewedSRT,
+            projectChecksum: projectChecksum,
+            manifest: manifest,
+            originalSegments: subtitles
+        )
+    }
+
     func confirmSubtitleImportRepair() {
         let repaired = repairedImportedSubtitleErrors(
             in: subtitles,
