@@ -68,10 +68,12 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `docs/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
   - `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
   - `docs/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
+  - `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
   - `docs/evidence/nle_real_device_visual_proof.json`
   - `docs/evidence/software_codec_av1_real_device_route_proof.json`
   - `docs/evidence/software_codec_av1_cancellation_cleanup_proof.json`
   - `docs/evidence/software_codec_av1_90s_soak_proof.json`
+  - `docs/evidence/nle_validation_matrix_real_device_proof.json`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-device-regression.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-analysis.json`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/device-terminate-status.txt`
@@ -135,6 +137,9 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - NLE validation coverage is now machine-readable through
     `audit_nle_validation_matrix.py` and runnable through
     `run_nle_validation_matrix.sh`.
+  - connected-iPad validation matrix passed all required device plans:
+    basic features, editor workflow, speech fixture, NLE playback analyzer, AV1
+    route, and AV1 cancel cleanup.
   - real Whisper progressive proof completed with status `ok`, subtitle count
     `60`, and snapshot count `7`.
 
@@ -242,6 +247,10 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
     basic feature beta-device assertions, subtitle edit workflow, UI visual
     proof, performance trace, Whisper STT, AV1 route, and full runner coverage
     as one machine-readable matrix.
+  - connected-iPad validation matrix proof:
+    `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
+  - C85 matrix status `passed`, required failures `0`, all `6 / 6` device plans
+    passed, and each plan terminated the app after test.
 - 남은 일:
   - software codec license notice / binary size / App Store review-risk gate
 

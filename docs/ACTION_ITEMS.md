@@ -97,6 +97,13 @@
   proof, performance trace, Whisper, and AV1 validation coverage.
   - proof:
     `docs/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
+- latest NLE validation matrix real-device proof: C85 connected-iPad matrix
+  passed all required feature/UI/performance/Whisper/AV1 device plans with
+  post-test termination for each plan.
+  - evidence:
+    `docs/evidence/nle_validation_matrix_real_device_proof.json`
+  - proof:
+    `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
 
 ## P0. NLE Migration Remaining Work
 
@@ -154,6 +161,9 @@
     - C84 adds `audit_nle_validation_matrix.py` and
       `run_nle_validation_matrix.sh` so implemented NLE feature validation
       coverage is checked as one matrix before full runtime execution.
+    - C85 proves the matrix on a connected iPad: basic features, editor
+      workflow, speech fixture, NLE playback analyzer, AV1 route, and AV1
+      cancel cleanup all passed.
 
 ## P0. Release Ship Blockers
 

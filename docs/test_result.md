@@ -17,6 +17,27 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C85 Validation Matrix Real-Device Proof Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
+  - `docs/evidence/nle_validation_matrix_real_device_proof.json`
+- Connected-iPad result:
+  - matrix status `passed`
+  - required failures `0`
+  - device plans passed `6 / 6`
+  - every device plan ended with post-test `status=terminated`
+  - basic features assertions `9`, failures `0`, snapshots `3`
+  - editor workflow assertions `2`, failures `0`, snapshots `3`
+  - speech fixture subtitles `3`, anomalies `0`
+  - NLE analyzer `failures=[]`, display/source/observer max FPS
+    `120.0 / 30.0 / 30.0`, CPU p95 `44.5`, frame drops `0`,
+    render packet samples `17`, SwiftUI publish events `0`
+  - AV1 route assertions `6`, failures `0`, output HEVC `hvc1`, `450` frames
+  - AV1 cancel cleanup assertions `7`, failures `0`
+- Validation:
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_DEVICE_VALIDATION=1 RUN_AV1_DEVICE_VALIDATION=1 MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 AV1_MEDIA_PATH=/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/Generated/nle-c29-long-av1-30s.mp4 MATRIX_RUN_ID=20260627T181500Z-nle-validation-matrix-real-device REPORT_ROOT=ios/Reports/NLEValidationMatrix/20260627T181500Z-nle-validation-matrix-real-device ios/Scripts/run_nle_validation_matrix.sh`
+
 ## 2026-06-27 NLE C84 Validation Matrix Runner Checkpoint
 
 - Source of truth:
