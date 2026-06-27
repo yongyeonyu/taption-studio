@@ -66,19 +66,32 @@ extension ContentViewModel {
         else {
             return
         }
-        whisperProgressiveProtectedRanges[segmentID] = RecognitionTimeRange(
-            start: segment.start,
-            end: segment.end
-        )
-        logAutomation(
-            "whisper_progressive_user_edit_protected",
-            fields: [
-                "segment_id": .string(segmentID.uuidString),
-                "start_sec": .double(segment.start),
-                "end_sec": .double(segment.end),
-                "status": .string("ok")
-            ]
-        )
+        protectWhisperProgressiveSegment(segment, reason: "direct_edit")
+    }
+
+    func syncWhisperProgressiveProtectedRanges(afterUserEditFrom before: [SubtitleSegment]) {
+        guard !subtitles.isEmpty else {
+            whisperProgressiveProtectedRanges.removeAll()
+            return
+        }
+
+        var beforeByID: [UUID: SubtitleSegment] = [:]
+        beforeByID.reserveCapacity(before.count)
+        for segment in before {
+            beforeByID[segment.id] = segment
+        }
+
+        let currentIDs = Set(subtitles.map(\.id))
+        whisperProgressiveProtectedRanges = whisperProgressiveProtectedRanges.filter { currentIDs.contains($0.key) }
+
+        for segment in subtitles where segment.source == Self.whisperProgressiveRecognitionSourceLabel {
+            if let previous = beforeByID[segment.id] {
+                guard Self.didUserEditWhisperProgressiveSegment(previous, segment) else { continue }
+                protectWhisperProgressiveSegment(segment, reason: "changed")
+            } else {
+                protectWhisperProgressiveSegment(segment, reason: "derived")
+            }
+        }
     }
 
     private static func subtitleSegments(
@@ -112,6 +125,44 @@ extension ContentViewModel {
         _ range: RecognitionTimeRange
     ) -> Bool {
         segment.end > range.start && segment.start < range.end
+    }
+
+    private func protectWhisperProgressiveSegment(
+        _ segment: SubtitleSegment,
+        reason: String
+    ) {
+        whisperProgressiveProtectedRanges[segment.id] = RecognitionTimeRange(
+            start: segment.start,
+            end: segment.end
+        )
+        logAutomation(
+            "whisper_progressive_user_edit_protected",
+            fields: [
+                "segment_id": .string(segment.id.uuidString),
+                "start_sec": .double(segment.start),
+                "end_sec": .double(segment.end),
+                "reason": .string(reason),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    private static func didUserEditWhisperProgressiveSegment(
+        _ previous: SubtitleSegment,
+        _ current: SubtitleSegment
+    ) -> Bool {
+        guard previous.source == whisperProgressiveRecognitionSourceLabel
+            || current.source == whisperProgressiveRecognitionSourceLabel
+        else {
+            return false
+        }
+        return previous.start != current.start
+            || previous.end != current.end
+            || previous.text != current.text
+            || previous.speaker != current.speaker
+            || previous.speakerLineAssignments != current.speakerLineAssignments
+            || previous.isGap != current.isGap
+            || previous.source != current.source
     }
 
     private static func whisperProgressiveStatusMessage(

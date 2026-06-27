@@ -60,7 +60,7 @@ actor WhisperKitRecognitionRuntime {
             usePrefillPrompt: true,
             skipSpecialTokens: true,
             withoutTimestamps: false,
-            wordTimestamps: true,
+            wordTimestamps: false,
             concurrentWorkerCount: performanceProfile.transcriptionWorkerCount
         )
         let results = await whisperKit.transcribeWithResults(
@@ -111,7 +111,7 @@ actor WhisperKitRecognitionRuntime {
                         usePrefillPrompt: true,
                         skipSpecialTokens: true,
                         withoutTimestamps: false,
-                        wordTimestamps: true,
+                        wordTimestamps: false,
                         concurrentWorkerCount: performanceProfile.transcriptionWorkerCount
                     )
 

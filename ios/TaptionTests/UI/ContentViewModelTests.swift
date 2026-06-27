@@ -131,6 +131,76 @@ struct ContentViewModelTests {
         #expect(model.whisperProgressiveProtectedRanges[originalID] == RecognitionTimeRange(start: 10, end: 14))
     }
 
+    @Test func whisperProgressiveTimingEditRefreshesProtectedRange() {
+        let model = ContentViewModel(previewMode: false)
+        let originalID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: originalID,
+                start: 10,
+                end: 14,
+                text: "machine row",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        model.updateSubtitleTiming(for: originalID, startText: "00:09.00", endText: "00:15.00")
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 14.2,
+                end: 14.8,
+                text: "late timing overwrite",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ], sequence: 2))
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == originalID)
+        #expect(model.subtitles[0].start == 9)
+        #expect(model.subtitles[0].end == 15)
+        #expect(model.whisperProgressiveProtectedRanges[originalID] == RecognitionTimeRange(start: 9, end: 15))
+    }
+
+    @Test func whisperProgressiveSplitProtectsDerivedRows() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "fixture.mp4"
+        )
+        let originalID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: originalID,
+                start: 0,
+                end: 6,
+                text: "left right",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        model.splitSubtitleSegment(
+            segmentID: originalID,
+            splitFrame: 90,
+            leftText: "left",
+            rightText: "right"
+        )
+
+        #expect(model.subtitles.count == 2)
+        #expect(model.subtitles.allSatisfy { $0.source == ContentViewModel.whisperProgressiveRecognitionSourceLabel })
+        #expect(model.whisperProgressiveProtectedRanges.count == 2)
+        #expect(model.whisperProgressiveProtectedRanges[model.subtitles[0].id] == RecognitionTimeRange(start: 0, end: 3))
+        #expect(model.whisperProgressiveProtectedRanges[model.subtitles[1].id] == RecognitionTimeRange(start: 3, end: 6))
+    }
+
     private func makeWhisperProgressiveSnapshotPacket(
         rows: [WhisperRecognitionDraftRow],
         sequence: Int = 1

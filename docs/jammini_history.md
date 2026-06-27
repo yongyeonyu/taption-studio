@@ -8,6 +8,14 @@
 
 ---
 
+## 🔍 111. Whisper_STT progressive recognition 완료 주장 및 proof gaps 진단 (2026-06-27)
+- **내용**: 71e1844e 및 c6768a38 커밋으로 반영된 Whisper progressive recognition 기능 완료 주장에 필요한 증거와 false-confidence risk를 `서린` 관점으로 진단하고 분석했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **사용자 편집 Overwrite 유실 리스크**: 직접 텍스트/타이밍 입력에는 보호 훅이 있었지만 경계 드래그, 세그먼트 이동, Slice/Split, merge 등 `subtitles = rows` 경로 일부는 보호 range 갱신을 우회할 수 있어, 후속 윈도우 인식 스냅샷이나 지연(late) 도착 패킷에 의해 사용자가 맞춘 자막이 machine 자막으로 Overwrite될 위험을 식별했습니다. (2) **성능/반응성 검증 공백**: 백그라운드 WhisperKit ANE/CoreML 연산 시 실기기 CPU/메모리 부하 상태에서 사용자 재생/스크럽/편집 시의 Hitch Rate 및 touch jitter 메트릭이 누락되었습니다. (3) **시뮬레이터 검증의 한계**: Jetsam 메모리 크래시나 iOS 백그라운드 서스펜션(eviction) 라이프사이클 복구 검증이 시뮬레이터에서는 수행될 수 없음을 분석했습니다. (4) **실기기 로그 부재**: lock state로 인해 실기기 로그가 정상 수집되지 않았음을 경고했습니다.
+  - **최적화 대책**: 타이밍 및 슬라이스 등 모든 사용자 조작 발생 시 protection mapping 갱신 연동 패치와, 기기 잠금 해제 상태의 실기기 interactive proof 수집을 보완 대책으로 제안했습니다.
+  - **덱스 판정**: 수정 채택. `registerSubtitleEdit(before:)` 중앙 후크로 text/timing/split/merge/drag 계열 progressive row 변경 보호를 보강하고, WhisperKit decoding의 미사용 word timestamp 계산을 비활성화해 속도 개선 proof를 재실행했습니다.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_whisper_progressive_proof_gaps_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_progressive_proof_gaps_20260627.md)
+
 ## 🔍 110. GPU compositor offload patch review (2026-06-25)
 - **내용**: `LightweightVideoPlayerView` 및 `SegmentTimelineChromeStyleResolver` 변경 사항에 대해 코덱 등록 제거, AVPlayerLayer compositor 플래그 고정, SubtitleSegmentTrackCanvasLayer의 비동기 드로잉 전환이 blur-free 01.00.15 chrome/input contract나 playback responsiveness를 깨뜨릴 수 있는지 감사하고 분석했습니다.
 - **조치 결과**:

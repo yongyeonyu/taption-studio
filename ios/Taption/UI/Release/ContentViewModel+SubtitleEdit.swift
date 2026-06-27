@@ -152,6 +152,7 @@ extension ContentViewModel {
     }
 
     func registerSubtitleEdit(before: [SubtitleSegment]) {
+        syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
         subtitleEditHistory.registerChange(before: before, after: subtitles)
         canUndoSubtitleEdit = subtitleEditHistory.canUndo
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
