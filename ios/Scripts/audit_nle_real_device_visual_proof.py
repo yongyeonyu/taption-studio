@@ -15,7 +15,7 @@ import subprocess
 from typing import Any
 
 
-DEFAULT_EVIDENCE = Path("docs/evidence/nle_real_device_visual_proof.json")
+DEFAULT_EVIDENCE = Path("docs/validation_evidence/nle_real_device_visual_proof.json")
 REQUIRED_SCENARIOS = [
     "segment_fill_border",
     "playhead_tail",
@@ -35,8 +35,8 @@ VISUAL_PROOF_RELEVANT_PREFIXES = (
     "ios/Scripts/build_nle_real_device_visual_evidence.py",
     "ios/Scripts/run_nle_real_device_proof_gate.py",
     "ios/Scripts/test_audit_nle_real_device_visual_proof.py",
-    "docs/NLE/NLE_GOAL_PROTOCOL.md",
-    "docs/NLE/NLE_EXECUTION_PROTOCOL.md",
+    "docs/nle_engine/NLE_GOAL_PROTOCOL.md",
+    "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md",
 )
 SIMULATOR_REF_MARKERS = ("simulator", "iphonesimulator")
 

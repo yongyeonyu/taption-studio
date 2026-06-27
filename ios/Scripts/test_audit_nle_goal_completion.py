@@ -80,7 +80,7 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
         (logs / "device-launch.log").write_text(launch_text, encoding="utf-8")
 
     def write_passing_visual_proof(self, root: Path, git_sha: str) -> None:
-        evidence_dir = root / "docs/evidence"
+        evidence_dir = root / "docs/validation_evidence"
         logs = root / "ios/Reports/Logs"
         evidence_dir.mkdir(parents=True, exist_ok=True)
         logs.mkdir(parents=True, exist_ok=True)
@@ -132,7 +132,10 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
 
     def write_fixture_repo(self, root: Path) -> None:
         docs = root / "docs"
-        docs_nle = docs / "NLE"
+        docs_nle = docs / "nle_engine"
+        planning_queue = docs / "planning_queue"
+        quality_validation = docs / "quality_validation"
+        validation_evidence = docs / "validation_evidence"
         scripts = root / "ios/Scripts"
         logs = root / "ios/Reports/Logs"
         code = root / "ios/Taption/Core/Codecs"
@@ -140,7 +143,20 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
         ux_release = root / "ios/Taption/UX/Release"
         playback_sync = root / "ios/Taption/UX/Common/PlaybackSync"
         ux_tests = root / "ios/TaptionTests/UX"
-        for path in [docs, docs_nle, scripts, logs, code, ui, ux_release, playback_sync, ux_tests]:
+        for path in [
+            docs,
+            docs_nle,
+            planning_queue,
+            quality_validation,
+            validation_evidence,
+            scripts,
+            logs,
+            code,
+            ui,
+            ux_release,
+            playback_sync,
+            ux_tests,
+        ]:
             path.mkdir(parents=True, exist_ok=True)
 
         (docs_nle / "NLE_C43_FULL_NON_DEVICE_GOAL_REHEARSAL_RUNNER_CHECKPOINT_20260626.md").write_text(
@@ -163,10 +179,9 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
             "C14\nC20\n수정채택\n",
             encoding="utf-8",
         )
-        (root / "implementation_plan.md").write_text("", encoding="utf-8")
-        (root / "docs/NLE/optimize.md").write_text("", encoding="utf-8")
-        (docs / "ACTION_ITEMS.md").write_text("", encoding="utf-8")
-        (docs / "test_result.md").write_text("", encoding="utf-8")
+        (docs_nle / "optimize.md").write_text("", encoding="utf-8")
+        (planning_queue / "ACTION_ITEMS.md").write_text("", encoding="utf-8")
+        (quality_validation / "test_result.md").write_text("", encoding="utf-8")
         (code / "MediaCodecRouteOwner.swift").write_text("enum MediaCodecRouteOwner {}\n", encoding="utf-8")
         (ui / "TimelineViewportCanvas.swift").write_text("struct TimelineFrameXCoordinateCache {}\n", encoding="utf-8")
         (ux_release / "FrameClockSync.swift").write_text(
@@ -234,8 +249,7 @@ struct PlaybackSubtitleSyncTests {
         )
         (scripts / "analyze_device_timeline_log.py").write_text("# analyzer\n", encoding="utf-8")
         (scripts / "audit_av1_current_path.py").write_text("# audit\n", encoding="utf-8")
-        evidence_dir = docs / "evidence"
-        evidence_dir.mkdir(parents=True, exist_ok=True)
+        evidence_dir = validation_evidence
         (evidence_dir / "software_codec_release_gate.json").write_text(
             json.dumps(
                 {
@@ -300,9 +314,9 @@ struct PlaybackSubtitleSyncTests {
                         {
                             "source": source,
                             "classification": "수정채택",
-                            "checkpoint": "docs/NLE/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md",
+                            "checkpoint": "docs/nle_engine/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md",
                             "evidence_refs": [
-                                "docs/NLE/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
+                                "docs/nle_engine/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
                             ],
                         }
                         for source in required_agent_sources
@@ -333,10 +347,10 @@ struct PlaybackSubtitleSyncTests {
                             "owner": owner,
                             "status": "explicit",
                             "module_refs": [
-                                "docs/NLE/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
+                                "docs/nle_engine/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
                             ],
                             "test_refs": [
-                                "docs/NLE/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
+                                "docs/nle_engine/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
                             ],
                         }
                         for owner in required_owner_names
@@ -641,7 +655,7 @@ struct PlaybackSubtitleSyncTests {
             manifest["git_sha"] = base_sha
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             self.commit_all(root, "record manifest sha")
-            (root / "docs/test_result.md").write_text("docs only change\n", encoding="utf-8")
+            (root / "docs/quality_validation/test_result.md").write_text("docs only change\n", encoding="utf-8")
             self.commit_all(root, "docs only")
 
             result = self.run_script(root)
@@ -699,7 +713,7 @@ struct PlaybackSubtitleSyncTests {
             manifest["git_sha"] = base_sha
             manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
             self.commit_all(root, "record manifest sha")
-            (root / "docs/test_result.md").write_text("dirty docs only\n", encoding="utf-8")
+            (root / "docs/quality_validation/test_result.md").write_text("dirty docs only\n", encoding="utf-8")
 
             result = self.run_script(root)
 
@@ -948,8 +962,8 @@ struct PlaybackSubtitleSyncTests {
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(root)
-            evidence_path = root / "docs/evidence/software_codec_release_gate.json"
-            ref_path = root / "docs/evidence/license.md"
+            evidence_path = root / "docs/validation_evidence/software_codec_release_gate.json"
+            ref_path = root / "docs/validation_evidence/license.md"
             ref_path.write_text("proof\n", encoding="utf-8")
             evidence_path.write_text(
                 json.dumps(
@@ -958,7 +972,7 @@ struct PlaybackSubtitleSyncTests {
                         "release_ready_intent": True,
                         "license_notice": {
                             "status": "approved",
-                            "evidence_refs": ["docs/evidence/license.md"],
+                            "evidence_refs": ["docs/validation_evidence/license.md"],
                         },
                     }
                 ),
@@ -998,7 +1012,7 @@ struct PlaybackSubtitleSyncTests {
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(root)
-            evidence_path = root / "docs/evidence/nle_agent_output_classification.json"
+            evidence_path = root / "docs/validation_evidence/nle_agent_output_classification.json"
             payload = json.loads(evidence_path.read_text(encoding="utf-8"))
             payload["classified_outputs"] = [
                 entry
@@ -1019,7 +1033,7 @@ struct PlaybackSubtitleSyncTests {
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(root)
-            evidence_path = root / "docs/evidence/nle_owner_seams.json"
+            evidence_path = root / "docs/validation_evidence/nle_owner_seams.json"
             payload = json.loads(evidence_path.read_text(encoding="utf-8"))
             payload["owners"] = [
                 entry

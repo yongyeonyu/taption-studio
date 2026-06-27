@@ -1408,9 +1408,9 @@ struct EditorCanvasView: View {
         guard let segmentID = betaDeviceTestEditModeProbeSegmentID,
               timelineSubtitles.contains(where: { $0.id == segmentID })
         else { return }
-        beginTimelineSubtitleTextEditing(segmentID)
+        beginSubtitleEditorTextEditing(segmentID)
         DispatchQueue.main.async {
-            let success = editingTimelineSubtitleID == segmentID && editorMode.isEditing
+            let success = editingSubtitleEditorID == segmentID && editorMode.isEditing
             onBetaDeviceTestEditModeProbeResolved(
                 requestID,
                 success,

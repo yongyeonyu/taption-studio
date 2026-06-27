@@ -7,6 +7,9 @@
 
 import SwiftUI
 import AVFoundation
+#if os(iOS)
+import UIKit
+#endif
 
 @main
 struct TaptionApp: App {
@@ -23,6 +26,22 @@ struct TaptionApp: App {
         // eligibility only allows secret activation after launch, never default UI.
         AppEnvironment.adminModeOverride = nil
         let appEnvironment = AppEnvironment.current
+        #if os(iOS)
+        if appEnvironment.channel == .internalBuild {
+            let wasIdleTimerDisabled = UIApplication.shared.isIdleTimerDisabled
+            UIApplication.shared.isIdleTimerDisabled = true
+            AutomationLogger.shared.log(
+                "debug_beta_idle_timer_policy_applied",
+                fields: [
+                    "app_channel": .string(appEnvironment.channel.rawValue),
+                    "previous_idle_timer_disabled": .bool(wasIdleTimerDisabled),
+                    "idle_timer_disabled": .bool(true),
+                    "release_channel_follows_device_settings": .bool(true),
+                    "status": .string("ok")
+                ]
+            )
+        }
+        #endif
         if NSClassFromString("XCTestCase") == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
             ProductManager(appEnvironment: appEnvironment).resetToChannelDefaults()
             MonetizationManager(appEnvironment: appEnvironment).resetToChannelDefaults()

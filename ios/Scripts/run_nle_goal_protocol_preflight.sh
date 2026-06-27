@@ -43,19 +43,19 @@ require_doc_contains() {
 }
 
 verify_protocol_docs() {
-  require_doc_contains "docs/NLE/NLE_GOAL_PROTOCOL.md" "GOAL_PACKET"
-  require_doc_contains "docs/NLE/NLE_GOAL_PROTOCOL.md" "NLE_TARGET_RUN"
-  require_doc_contains "docs/NLE/NLE_GOAL_PROTOCOL.md" "Agent Creation Protocol"
-  require_doc_contains "docs/NLE/NLE_GOAL_PROTOCOL.md" "v01.00.15"
-  require_doc_contains "docs/NLE/NLE_GOAL_PROTOCOL.md" "120Hz"
-  require_doc_contains "docs/NLE/NLE_GOAL_PROTOCOL.md" "MediaCodecRouteOwner"
+  require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "GOAL_PACKET"
+  require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "NLE_TARGET_RUN"
+  require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "Agent Creation Protocol"
+  require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "v01.00.15"
+  require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "120Hz"
+  require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "MediaCodecRouteOwner"
 
-  require_doc_contains "docs/NLE/NLE_EXECUTION_PROTOCOL.md" "Long-Running Operation Guard"
-  require_doc_contains "docs/NLE/NLE_EXECUTION_PROTOCOL.md" "C0 Required Agent Set"
-  require_doc_contains "docs/NLE/NLE_EXECUTION_PROTOCOL.md" "run_nle_timeline_playback_rehearsal.sh"
-  require_doc_contains "docs/NLE/NLE_EXECUTION_PROTOCOL.md" "run_av1_hevc_rehearsal.sh"
-  require_doc_contains "docs/NLE/NLE_EXECUTION_PROTOCOL.md" "AVPlayer observer cadence"
-  require_doc_contains "docs/NLE/NLE_EXECUTION_PROTOCOL.md" "software-codec release gate"
+  require_doc_contains "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md" "Long-Running Operation Guard"
+  require_doc_contains "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md" "C0 Required Agent Set"
+  require_doc_contains "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md" "run_nle_timeline_playback_rehearsal.sh"
+  require_doc_contains "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md" "run_av1_hevc_rehearsal.sh"
+  require_doc_contains "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md" "AVPlayer observer cadence"
+  require_doc_contains "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md" "software-codec release gate"
 }
 
 verify_sleep_guard() {

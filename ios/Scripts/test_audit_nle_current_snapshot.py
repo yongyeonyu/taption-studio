@@ -20,11 +20,12 @@ class NLECurrentSnapshotAuditTests(unittest.TestCase):
 
     def write_repo(self, root: Path, snapshot_scope: str) -> None:
         docs = root / "docs"
-        docs_nle = docs / "NLE"
-        docs.mkdir(parents=True, exist_ok=True)
+        docs_nle = docs / "nle_engine"
+        docs_quality = docs / "quality_validation"
         docs_nle.mkdir(parents=True, exist_ok=True)
+        docs_quality.mkdir(parents=True, exist_ok=True)
         (docs_nle / "NLE_C40_EXAMPLE.md").write_text("# C40\n", encoding="utf-8")
-        (docs / "test_result.md").write_text(
+        (docs_quality / "test_result.md").write_text(
             "\n".join(
                 [
                     "# test_result.md",

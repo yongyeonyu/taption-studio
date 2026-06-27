@@ -7,7 +7,7 @@
 ## 새 채팅 시작 규칙
 - 먼저 이 파일 기준으로 현재 상태를 복구한다.
 - 바로 `git status --short`로 워크트리와 미커밋 변경을 확인한다.
-- **덱스(Codex) 통신 및 라우팅 상태 점검**: 즉시 `docs/jamini/scripts/jammini_watchdog.sh --status` 명령을 실행하여 덱스(Codex)와의 통신 ACK 라우팅 상태가 올바르게 작동하는지(`canonical_conversation_id` 및 `worker_handoff_conversation_id` 정상 출력 여부) 확인하고 검증한다. **만약 `canonical_conversation_id`가 현재 활성화된 새 대화방 ID와 일치하지 않는다면, 즉시 `docs/jamini/scripts/jammini_delegate.sh --bootstrap --conversation-id <현재대화방ID>`를 실행하여 active/canonical 채널 바인딩을 수동 갱신(Bootstrap)해야 한다. 이 점검 및 바인딩 갱신은 첫 번째 턴에서 절대 누락되어서는 안 된다.**
+- **덱스(Codex) 통신 및 라우팅 상태 점검**: 즉시 `docs/agent_communication/scripts/jammini_watchdog.sh --status` 명령을 실행하여 덱스(Codex)와의 통신 ACK 라우팅 상태가 올바르게 작동하는지(`canonical_conversation_id` 및 `worker_handoff_conversation_id` 정상 출력 여부) 확인하고 검증한다. **만약 `canonical_conversation_id`가 현재 활성화된 새 대화방 ID와 일치하지 않는다면, 즉시 `docs/agent_communication/scripts/jammini_delegate.sh --bootstrap --conversation-id <현재대화방ID>`를 실행하여 active/canonical 채널 바인딩을 수동 갱신(Bootstrap)해야 한다. 이 점검 및 바인딩 갱신은 첫 번째 턴에서 절대 누락되어서는 안 된다.**
 - 사용자가 별도 범위를 주지 않았다면, 현재 활성 hotfix 배치와 가장 가까운 owner 파일부터 읽고 좁게 수정한다.
 - 관련 없는 dirty worktree는 절대 되돌리지 않는다.
 - 구현 후에는 가장 작은 proving test부터 돌린다.
@@ -17,7 +17,7 @@
 - 시뮬레이터 실행은 실기기 미연결 시에만 기본적으로 사용한다. 실기기가 연결된 상태에서는 실기기 검증이 우선이며, 사용자 요청이 있을 경우에만 보조로 사용한다.
 - 연결된 iPad 설치/실행은 사용자가 요청했거나 작업 범위가 기기 검증까지 포함할 때만 진행한다.
 - 실기기 iPad/iPhone이 연결되어 있거나, 사용자가 `로그 확인`, `방금 테스트한 로그`, `아이클라우드 로그`처럼 로그 기반 진단을 요청하면 시뮬레이터 로그보다 **최신 iCloud 업로드 로그**를 먼저 확인한다. 기본 조회 명령은 공백 경로를 보존하도록 `find "$HOME/Library/Mobile Documents" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1`를 사용하고, 선택한 `TaptionLogs-YYYYMMDD-HHMMSS.txt` 경로와 해당 시간대 이벤트를 근거로 원인을 좁힌다.
-- 새 기능이나 SDK 변경이 들어가면 `docs/COMPATIBLE_DEVICES.md`와 `DeviceResourceManager` 기준으로 current public-release 지원 범위와 future iPad/iPhone 계획을 다시 확인하고, 기존 지원 기기 탈락이 생기면 사용자에게 먼저 알린다.
+- 새 기능이나 SDK 변경이 들어가면 `docs/project_reference/COMPATIBLE_DEVICES.md`와 `DeviceResourceManager` 기준으로 current public-release 지원 범위와 future iPad/iPhone 계획을 다시 확인하고, 기존 지원 기기 탈락이 생기면 사용자에게 먼저 알린다.
 
 ## 프로젝트 요약
 - 제품명: `Taption`
@@ -30,29 +30,29 @@
   - 앱에 보이는 문구는 영어
   - 데스크탑과 같은 기능은 먼저 데스크탑 동작을 확인
   - 모바일 이유로 다르게 구현하면 이유를 문서에 남김
-  - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
+  - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/project_reference/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-06-27`
+- 기준 날짜: `2026-06-28`
 - canonical branch: `main`
 - current working branch는 항상 `git status --short --branch`로 확인한다.
 - canonical project identity:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 릴리즈 체크포인트는 `01.00.18 (74)`이다.
-  - latest release commit: current `main` build 74 commit
-  - latest release tag: `v01.00.18`
-  - TestFlight build `74` is `VALID` / `INTERNAL_ONLY`, delivery UUID `11e1256d-8626-4b49-9ba6-8f31fff38e65`.
+  - 현재 릴리즈 체크포인트는 `01.00.19 (75)`이다.
+  - latest release commit: current `main` build 75 commit
+  - latest release tag: `v01.00.19`
+  - TestFlight build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID `7919fed2-fa94-433b-8ee8-44d4b6384376`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
-  - `01.00.18 (74)`는 `docs/NLE/optimize.md` 중심 NLE migration plan 정리와 drag-skimming policy checkpoint다.
+  - `01.00.19 (75)`는 docs/action queue cleanup, Debug/Beta real-device validation harness, and TestFlight closeout checkpoint다.
   - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
   - 최신 실기기 runtime truth는 C65 app-container negative proof다: display 120Hz / observer-source 30fps decoupling은 확인됐지만 CPU p95 99.1, cache rebuild 493, render packet sample 0, frame-drop/codec/session evidence 누락으로 final gate는 실패 상태다.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
-  - 구현 우선순위는 여전히 `docs/ACTION_ITEMS.md`가 source of truth다.
+  - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 
 ## Codex x Antigravity 협업 체계
-- 상세 계약은 `docs/jamini/cooperation.md`를 기준으로 한다.
+- 상세 계약은 `docs/agent_communication/cooperation.md`를 기준으로 한다.
 - `덱스`는 Codex 쪽 최종 구현 / 검증 / 사용자 보고 owner다.
 - `잼민이`는 Antigravity 쪽 bounded support delegate다.
   - 좁은 파일 읽기
@@ -75,17 +75,17 @@
   - 필요한 경우 source-section matrix를 유지해 각 항목을 `implemented / adapted / unsupported / not applicable`로 구분한다.
   - provider bridge나 plugin 설정은 사용자가 실제 권한, API key, 모델 접근을 명시한 경우에만 검토하고, 기본 작업에는 외부 repo 코드나 AGPL 스크립트를 반입하지 않는다.
 - 여러 planning/review/refactor 항목을 동시에 보낼 때는 잼민이에게 큐리스트를 한 번에 전달한다.
-- 잼민이는 놀리면 안 된다. 잼민이 대화가 idle 상태로 보이거나 현재 owner task가 비어 있으면, 덱스는 `docs/jamini/scripts/jammini_watchdog.sh`로 상태를 확인하고 품질 개선 숙제를 계속 발급한다.
+- 잼민이는 놀리면 안 된다. 잼민이 대화가 idle 상태로 보이거나 현재 owner task가 비어 있으면, 덱스는 `docs/agent_communication/scripts/jammini_watchdog.sh`로 상태를 확인하고 품질 개선 숙제를 계속 발급한다.
 - 잼민이(서브에이전트 포함)는 덱스(Codex)로부터 일감(Task)을 수신하거나 작업을 위임받으면, 해당 사실과 구체적인 일감 내용을 즉시 이 활성 루트 대화 세션에 기록(Log)하여 사용자에게 알려야 한다. (사용자가 협업 상황을 명확히 알 수 있도록 함)
-- **물리 파일 Handoff 우선**: 잼민이 산출물의 source of truth는 `docs/jamini/sentinel/handoffs/*.md` 개별 파일이다. 대화창 `ACK/WORKING`은 참고용이며, 덱스는 파일을 직접 회수해 `채택 / 수정채택 / 보류 / 폐기`로 판정한다.
+- **물리 파일 Handoff 우선**: 잼민이 산출물의 source of truth는 `docs/agent_communication/sentinel/handoffs/*.md` 개별 파일이다. 대화창 `ACK/WORKING`은 참고용이며, 덱스는 파일을 직접 회수해 `채택 / 수정채택 / 보류 / 폐기`로 판정한다.
 - 잼민이는 active task가 있는 동안 recurring timer, self-spawned heartbeat job, 30초 idle ping을 만들면 안 된다.
 - 잼민이 진행 신호는 `ACK / WORKING / DONE / BLOCKED`만 짧게 남긴다. 정말 idle이고 bounded task가 하나도 없을 때만 10분 이상 간격으로 새 일감을 요청한다.
 - 첫 신호는 가능하면 사용자가 바로 알아볼 수 있는 한 줄이어야 한다. 기본 형식은 `ACK | 역할 | 범위`지만, 현재 자동 chat ACK는 참고용이다.
 - `2026-06-14` 기준 잼민이 chat ACK 경로는 불안정하고 파일 handoff 경로가 신뢰 기준이다.
   - root project conversation과 별도로 `Teamwork Multi-Agent Team` child conversation이 실제 Jammini packet 대상이어야 한다.
-  - `docs/jamini/scripts/jammini_watchdog.sh --status`에서 `canonical_conversation_id`는 root thread, `worker_handoff_conversation_id`는 최근 ACK/WORKING을 보낸 worker/team thread로 읽는다.
-  - `docs/jamini/scripts/jammini_delegate.sh --bootstrap --dry-run`은 prompt 출력 검증일 뿐, ACK route proof는 아니다.
-  - 새 채팅에서 잼민이 통신 이상이 의심되면 `--status` 확인 뒤 `docs/jamini/scripts/jammini_watchdog.sh --handoff-probe`로 물리 파일 생성과 index 갱신을 먼저 검증한다.
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --status`에서 `canonical_conversation_id`는 root thread, `worker_handoff_conversation_id`는 최근 ACK/WORKING을 보낸 worker/team thread로 읽는다.
+  - `docs/agent_communication/scripts/jammini_delegate.sh --bootstrap --dry-run`은 prompt 출력 검증일 뿐, ACK route proof는 아니다.
+  - 새 채팅에서 잼민이 통신 이상이 의심되면 `--status` 확인 뒤 `docs/agent_communication/scripts/jammini_watchdog.sh --handoff-probe`로 물리 파일 생성과 index 갱신을 먼저 검증한다.
 - 잼민이 watchdog이 발급한 숙제는 구현 지시가 아니라 support/review/draft packet이어야 한다. 덱스는 결과를 반드시 검사하고 `채택 / 수정 채택 / 보류 / 폐기`로 판정한다.
 - live queue가 비어 있어도 잼민이에게는 호환성, 성능, warning audit, test gap, localization QA, import/export regression audit 같은 품질 개선 숙제를 계속 준다.
 - 덱스가 직접 해야 하는 기본 영역은 최종 patch 적용, 최종 검증, 사용자 보고, release/commit/push, 계정/결제/법무/광고 콘솔 결정, 보안상 민감한 입력, 그리고 즉시 판단이 필요한 위험 변경이다.
@@ -95,17 +95,17 @@
 - 사용자가 `잼민이 하던 일 모두 취소`라고 하면 관련 queued follow-up까지 중단한다.
 - repo-local helper:
 ```bash
-docs/jamini/scripts/jammini_delegate.sh --bootstrap --dry-run
-docs/jamini/scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
-docs/jamini/scripts/jammini_delegate.sh --role 서린 --scope "changed files" --request "false confidence risk만 검토"
-docs/jamini/scripts/jammini_delegate.sh --stop
-docs/jamini/scripts/jammini_watchdog.sh --status
-docs/jamini/scripts/jammini_watchdog.sh --once
-docs/jamini/scripts/jammini_watchdog.sh --watch --interval-seconds 30
+docs/agent_communication/scripts/jammini_delegate.sh --bootstrap --dry-run
+docs/agent_communication/scripts/jammini_delegate.sh --bootstrap --conversation-id <id>
+docs/agent_communication/scripts/jammini_delegate.sh --role 서린 --scope "changed files" --request "false confidence risk만 검토"
+docs/agent_communication/scripts/jammini_delegate.sh --stop
+docs/agent_communication/scripts/jammini_watchdog.sh --status
+docs/agent_communication/scripts/jammini_watchdog.sh --once
+docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 30
 ```
 
 ## 현재 로컬 hotfix 배치
-- queue-first 상태다. 구현보다 먼저 `docs/ACTION_ITEMS.md`를 본다.
+- queue-first 상태다. 구현보다 먼저 `docs/planning_queue/ACTION_ITEMS.md`를 본다.
 - 현재 live queue 핵심 묶음:
   - repo-wide refactor / shared seam / folder cleanup triage
   - first-release waveform speech-region highlight planning
@@ -161,22 +161,28 @@ docs/jamini/scripts/jammini_watchdog.sh --watch --interval-seconds 30
   - `Taption/Core/Help/HelpContent.swift`
 
 ## 현재 우선순위
-1. `docs/ACTION_ITEMS.md` 최상단 live queue부터 한 항목씩 처리한다.
+1. `docs/planning_queue/ACTION_ITEMS.md` 최상단 live queue부터 한 항목씩 처리한다.
 2. queue-only 요청이면 코드 구현으로 넘어가지 말고 문서만 갱신한다.
 3. 사용자가 요청한 경우 연결된 iPad 재설치/실행으로 현재 dirty worktree를 바로 실기기 proof 한다.
 4. release/commit/push 직전에는 최소한 build/install 성공 여부와 dirty 범위를 다시 확인한다.
 
 ## 검증 상태 요약
-- 최신 release proof는 `docs/test_result.md`와 `docs/releases/RELEASE_v01.00.18.md`를 source of truth로 본다.
-- `01.00.18 (74)` release prep에서 확인한 증거:
+- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.00.19.md`를 source of truth로 본다.
+- `01.00.19 (75)` release prep에서 확인한 증거:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`
-  - `python3 ios/Scripts/audit_nle_current_snapshot.py --repo-root .`
-  - focused simulator version, NLE drag-skimming policy, and VAD playhead snap contract tests
+  - `python3 -m unittest discover ios/Scripts -p 'test_*.py'`
+  - `python3 ios/Scripts/audit_software_codec_release_gate.py --repo-root . --require-release-ready`
+  - focused simulator version test
   - generic iOS build
+  - Release generic iOS build
   - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
 - 연결된 iPad runtime behavior proof는 이번 build에서 아직 닫지 않았다.
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.18 (74)`이며, 직전 accepted build는 `01.00.17 (73)`이다.
+  - archive: `ios/Reports/Archives/Taption-01.00.19-75.xcarchive`
+  - export: `ios/Reports/TestFlightExport/01.00.19-75/Taption.ipa`
+  - upload log: `ios/Reports/Logs/testflight-upload-01.00.19-75.log`
+  - delivery UUID: `7919fed2-fa94-433b-8ee8-44d4b6384376`
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.19 (75)`이며, 직전 accepted build는 `01.00.18 (74)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 실기기 monetization evidence, App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
 
@@ -187,7 +193,7 @@ docs/jamini/scripts/jammini_watchdog.sh --watch --interval-seconds 30
 - 기능 변화가 있으면 Help, 테스트, 필요한 경우 보고 문서도 같은 배치에서 갱신한다.
 - 검색은 `rg`, 편집은 `apply_patch`를 기본으로 한다.
 - non-trivial 작업은 기본적으로 잼민이에게 안전한 support slice를 먼저 위임한다. 덱스는 직접 해야 할 이유가 명확한 부분만 직접 맡는다.
-- 요청을 받으면 먼저 작업 크기에 맞는 최소 규율을 고른다. 단건 수정은 좁은 구현 루프, 원인 미상 버그는 `재현 -> 3가설 -> 가장 싼 구분 실험`, 다중트랙 작업은 `implementation_plan.md` 또는 handoff 기준의 증거 게이트를 사용한다.
+- 요청을 받으면 먼저 작업 크기에 맞는 최소 규율을 고른다. 단건 수정은 좁은 구현 루프, 원인 미상 버그는 `재현 -> 3가설 -> 가장 싼 구분 실험`, 다중트랙 작업은 `docs/nle_engine/optimize.md` 또는 handoff 기준의 증거 게이트를 사용한다.
 - 추측보다 증거를 우선한다.
   - gesture / timeline / touch 문제는 스냅샷만으로 끝내지 않는다.
   - 검증 게이트는 cheapest-first로 연다. diff 확인, 정적 점검, focused test, build, device proof 순으로 필요한 단계까지만 확장한다.
@@ -272,53 +278,55 @@ cd ios && Scripts/write_morning_report.sh
 
 - `AGENTS.md` (루트 디렉토리)
   - 새 채팅 단독 부트스트랩, 현재 상태, 운영 및 AI Vibe Coding 규칙
-- `docs/PROJECT_STRUCTURE.md`
+- `docs/project_reference/PROJECT_STRUCTURE.md`
   - 프로젝트 구조 맵, 디렉토리 설명 및 디자인 레이어 규칙 (신설)
-- `docs/AGENT_HARNESS.md`
+- `docs/workflow_operations/AGENT_HARNESS.md`
   - Taption 전용 project memory / planning / execution / review / verified completion 운영 라우터
-- `docs/ACTION_ITEMS.md`
+- `docs/planning_queue/ACTION_ITEMS.md`
   - 현재 queue만 유지하는 live TODO (개발 큐 소스)
-- `docs/jamini/cooperation.md`
+- `docs/agent_communication/cooperation.md`
   - Codex x Antigravity / 잼민이 협업 계약과 packet 형식
-- `docs/COMPATIBLE_DEVICES.md`
+- `docs/project_reference/COMPATIBLE_DEVICES.md`
   - 현재 iPhone/iPad 지원 기기 목록 및 향후 변경 관리 문서
 - `docs/README.md`
   - 개발 문서 통합 네비게이션 허브
-- `docs/HANDOFF.md`
+- `docs/workflow_operations/HANDOFF.md`
   - 현재 handoff workflow와 closeout baseline
-- `docs/VALIDATION.md`
+- `docs/quality_validation/VALIDATION.md`
   - 문서/스크립트/코드 배치별 최소 검증 체크리스트
-- `docs/CODEMAP.md`
+- `docs/project_reference/CODEMAP.md`
   - 빠른 파일 탐색 및 소유자 매핑 지도
-- `docs/test_case.md`
+- `docs/quality_validation/test_case.md`
   - Quick / Major / Full 검증 규칙
-- `docs/test_result.md`
+- `docs/real_device_testing/README.md`
+  - Debug/Beta 전용 실기기 자동검증 스크립트, 체크리스트, 로그/스냅샷 산출물 기준
+- `docs/quality_validation/test_result.md`
   - 최신 검증 실행 결과 및 스냅샷 이력
-- `docs/LONG_FILE_OWNERSHIP_MAP.md`
+- `docs/project_reference/LONG_FILE_OWNERSHIP_MAP.md`
   - 1,500줄 이상 긴 파일 관리용 레퍼런스
-- `docs/lesson_n_learned.md`
+- `docs/planning_queue/lesson_n_learned.md`
   - 반복되는 구현 실수 방지 및 교훈 모음
-- `docs/waste_action_item.md`
+- `docs/planning_queue/waste_action_item.md`
   - 기각된 실험 및 잘못된 검증법 아카이브
-- `docs/complete_action_item.md`
-  - 완료된 큐 작업 아카이브 (v01.00.18 릴리즈 이후 최신 hotfix 이력만 유지)
-- `docs/complete_action_item_complete.md`
-  - 완료된 큐 작업 아카이브 (v01.00.18 릴리즈 이전 오래된 완료 항목 분리 보존)
-- `docs/old/complete_action_item_old.md`
+- `docs/planning_queue/complete_action_item.md`
+  - 완료된 큐 작업 아카이브 (v01.00.19 릴리즈 이후 최신 hotfix 이력만 유지)
+- `docs/planning_queue/complete_action_item_complete.md`
+  - 완료된 큐 작업 아카이브 (v01.00.19 릴리즈 이전 오래된 완료 항목 분리 보존)
+- `docs/archive_legacy/complete_action_item_old.md`
   - 아주 오래된 완료 큐 작업 아카이브 (필요할 때만 마지막 순위 참고)
-- `docs/development_plan.md`
+- `docs/planning_queue/development_plan.md`
   - 장기 계획 및 개발 방향성 요약
-- `docs/jamini/jammini_history.md`
+- `docs/agent_communication/jammini_history.md`
   - 잼민이(Antigravity) 세션 진행 이력 (최근 세션 #113 이후 최신 이력만 유지)
-- `docs/jamini/jammini_history_complete.md`
+- `docs/agent_communication/jammini_history_complete.md`
   - 잼민이(Antigravity) 세션 진행 이력 아카이브 (#112 이전 세션 분리 보존)
-- `docs/jamini/jammini_history_old.md`
+- `docs/agent_communication/jammini_history_old.md`
   - 아주 오래된 잼민이 세션 진행 이력 아카이브 (필요할 때만 마지막 순위 참고)
-- `docs/old/`
+- `docs/archive_legacy/`
   - 그 외 오래되거나 활성 컨텍스트에서 제외된 legacy 명세, 초안, 문서 아카이브 폴더. 현재 코드/active docs로 판단이 안 설 때만 마지막 순위로 참고한다.
-- `docs/releases/`
-  - 개별 릴리즈 노트 파일 폴더 (`docs/releases/RELEASE_v*.md`)
-- `docs/term_mapping.md`
+- `docs/release_notes/`
+  - 개별 릴리즈 노트 파일 폴더 (`docs/release_notes/RELEASE_v*.md`)
+- `docs/project_reference/term_mapping.md`
   - 사용자가 자주 사용하는 한국어 일상 용어와 실제 코드 파일/클래스/상태 매핑 정보 (사전)
 
 ---
@@ -326,7 +334,7 @@ cd ios && Scripts/write_morning_report.sh
 ## AI Vibe Coding Guidelines (AI 바이브코딩 가이드라인)
 
 1. **계획 수립 우선 (Plan First)**:
-   - 코드를 단 한 줄이라도 작성하기 전, 반드시 구현 방향과 변경 범위를 담은 간단한 계획(`implementation_plan.md`)을 작성하고 확인을 받으십시오.
+   - 코드를 단 한 줄이라도 작성하기 전, 반드시 구현 방향과 변경 범위를 담은 간단한 계획을 작성하고 확인을 받으십시오. NLE/장기 작업 계획은 `docs/nle_engine/optimize.md` 또는 active handoff에 기록합니다.
 2. **점진적 소단위 개발 (Small Increments)**:
    - 큰 작업을 한 번에 구현하지 말고, 추적하기 쉽도록 작은 커밋 단위로 쪼개어 단계적으로 개발하고 검증하십시오.
 3. **독립성 및 철저한 검증 (Strict Validation)**:
@@ -340,7 +348,7 @@ cd ios && Scripts/write_morning_report.sh
 7. **원인 미상 버그는 가설 경쟁으로 푼다 (Hypothesis-Driven Debugging)**:
    - 재현 전에 수정하지 마십시오. 최소 세 가지 경쟁 가설을 적고, 각 가설을 가장 싸게 구분할 수 있는 측정부터 실행하십시오. 맞는 단서뿐 아니라 틀린 단서도 남겨 전체 인과 사슬을 설명해야 합니다.
 8. **장시간 / 다중트랙 작업은 증거 게이트를 둔다 (Evidence Checkpoints)**:
-   - planning/review/refactor가 두 갈래 이상으로 병렬 진행되거나 owner가 장시간 자율 수행을 기대하는 작업은 `implementation_plan.md` 또는 active handoff 파일에 현재 증거, 남은 리스크, 다음 검증 게이트를 짧게 유지하십시오.
+   - planning/review/refactor가 두 갈래 이상으로 병렬 진행되거나 owner가 장시간 자율 수행을 기대하는 작업은 `docs/nle_engine/optimize.md` 또는 active handoff 파일에 현재 증거, 남은 리스크, 다음 검증 게이트를 짧게 유지하십시오.
 9. **완료 보고는 결론 우선 (Conclusion First Closeout)**:
    - owner 질문에 대한 결론이나 완료 상태를 먼저 말하십시오. 아직 요청 범위 안에 남아 있는 일을 막연한 “다음에 할 것”으로 미루지 마십시오. 검증을 생략했다면 무엇을 왜 생략했는지 명시하십시오.
 
@@ -375,18 +383,18 @@ cd ios && Scripts/write_morning_report.sh
 
 ## 새 채팅에서 이렇게 행동하면 된다
 - 이 파일만 보고 현재 브랜치와 dirty worktree를 확인한다.
-- 협업이 필요한 비자명 작업이면 `docs/jamini/cooperation.md`를 읽고 잼민이 support slice를 정한다.
-- 외부 agent harness 아이디어를 적용할 때는 `docs/AGENT_HARNESS.md`의 source boundary와 completion contract를 먼저 확인한다.
-- 요청 종류에 맞는 최소 규율을 먼저 정한다. 원인 미상 버그는 재현과 경쟁 가설부터, 단건 구현은 좁은 루프부터, 장시간/다중트랙 작업은 `implementation_plan.md` 증거 게이트부터 시작한다.
-- 그다음 `docs/ACTION_ITEMS.md` 최상단 item의 `Dex 확인`과 `Jammini 승인 필요`를 먼저 읽고 실행 범위를 고정한다.
-- 상세 구조와 디렉토리 지도는 `docs/PROJECT_STRUCTURE.md`와 `docs/README.md`를 참고한다.
-- 사용자가 말하는 일상 용어와 코드 간의 정확한 매칭을 위해 항상 `docs/term_mapping.md`를 먼저 참고한다.
+- 협업이 필요한 비자명 작업이면 `docs/agent_communication/cooperation.md`를 읽고 잼민이 support slice를 정한다.
+- 외부 agent harness 아이디어를 적용할 때는 `docs/workflow_operations/AGENT_HARNESS.md`의 source boundary와 completion contract를 먼저 확인한다.
+- 요청 종류에 맞는 최소 규율을 먼저 정한다. 원인 미상 버그는 재현과 경쟁 가설부터, 단건 구현은 좁은 루프부터, 장시간/다중트랙 작업은 `docs/nle_engine/optimize.md` 또는 active handoff 증거 게이트부터 시작한다.
+- 그다음 `docs/planning_queue/ACTION_ITEMS.md` 최상단 item의 `Dex 확인`과 `Jammini 승인 필요`를 먼저 읽고 실행 범위를 고정한다.
+- 상세 구조와 디렉토리 지도는 `docs/project_reference/PROJECT_STRUCTURE.md`와 `docs/README.md`를 참고한다.
+- 사용자가 말하는 일상 용어와 코드 간의 정확한 매칭을 위해 항상 `docs/project_reference/term_mapping.md`를 먼저 참고한다.
 - 사용자의 최신 요청과 가장 가까운 owner 파일만 좁게 읽는다.
 - 관련 없는 과거 handoff 문서를 먼저 훑느라 시간을 쓰지 않는다.
-- `docs/old/` 아래 문서는 오래된 아카이브이므로 정말 필요할 때만 마지막 순위로 참고한다.
+- `docs/archive_legacy/` 아래 문서는 오래된 아카이브이므로 정말 필요할 때만 마지막 순위로 참고한다.
 - 구현 후 가장 작은 증거를 만들고, 필요한 경우에만 범위를 넓힌다.
 
 ## 유지 규칙
 - 현재 브랜치, 최근 체크포인트, live queue, 검증 상태가 바뀌면 이 파일을 같은 배치에서 갱신한다.
-- 사용자가 새로운 용어를 정의하거나 매핑이 변경될 경우 `docs/term_mapping.md`와 함께 이 파일을 갱신한다. 또한, 개발 업무 진행 중 추가로 식별되거나 정의가 필요한 용어(모호한 명칭, 기능 명칭 등)가 발견되면 `docs/term_mapping.md`에 자동으로 추가 등록하고, 등록 사실을 사용자에게 보고하며 피드백을 요청한다.
+- 사용자가 새로운 용어를 정의하거나 매핑이 변경될 경우 `docs/project_reference/term_mapping.md`와 함께 이 파일을 갱신한다. 또한, 개발 업무 진행 중 추가로 식별되거나 정의가 필요한 용어(모호한 명칭, 기능 명칭 등)가 발견되면 `docs/project_reference/term_mapping.md`에 자동으로 추가 등록하고, 등록 사실을 사용자에게 보고하며 피드백을 요청한다.
 - 새 채팅이 `AGENTS.md` 하나만으로도 시작 가능해야 한다.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit that docs/test_result.md current snapshot names the latest NLE checkpoint."""
+"""Audit that docs/quality_validation/test_result.md current snapshot names the latest NLE checkpoint."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def read_text(path: Path) -> str:
 
 def latest_checkpoint_number(repo_root: Path) -> int | None:
     numbers: list[int] = []
-    for path in (repo_root / "docs/NLE").glob("NLE_C*.md"):
+    for path in (repo_root / "docs/nle_engine").glob("NLE_C*.md"):
         match = CHECKPOINT_RE.search(path.name)
         if match:
             numbers.append(int(match.group("number")))
@@ -44,7 +44,7 @@ def current_snapshot_block(test_result_text: str) -> str:
 def audit(repo_root: Path, expected_checkpoint: int | None) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     latest = expected_checkpoint if expected_checkpoint is not None else latest_checkpoint_number(repo_root)
-    test_result_path = repo_root / "docs/test_result.md"
+    test_result_path = repo_root / "docs/quality_validation/test_result.md"
     snapshot = current_snapshot_block(read_text(test_result_path))
     expected_token = f"NLE C{latest}" if latest is not None else None
     failures: list[str] = []

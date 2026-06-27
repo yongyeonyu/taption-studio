@@ -256,8 +256,10 @@ final class ContentViewModel: ObservableObject {
     @Published var betaDeviceTestEditModeProbeRequestID: UUID? = nil
     @Published var betaDeviceTestEditModeProbeSegmentID: UUID? = nil
     @Published var betaDeviceTestEditModeProbeStatus: String = "idle"
+    @Published var betaDeviceTestEditModeProbeSurface: String = ""
     @Published var betaDeviceTestVideoInfoProbeRequestID: UUID? = nil
     @Published var betaDeviceTestVideoInfoProbeStatus: String = "idle"
+    @Published var betaDeviceTestVideoInfoProbeSurface: String = ""
     @Published var temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     @Published var av1TranscodingPrompt: AV1TranscodingAlertPromptState? = nil
     @Published var isAV1TranscodingInProgress = false
@@ -1293,6 +1295,7 @@ final class ContentViewModel: ObservableObject {
     ) {
         guard betaDeviceTestEditModeProbeRequestID == requestID else { return }
         betaDeviceTestEditModeProbeStatus = success ? "ok" : "failed"
+        betaDeviceTestEditModeProbeSurface = surface
         logAutomation(
             "beta_device_test_edit_mode_probe_resolved",
             fields: [
@@ -1311,6 +1314,7 @@ final class ContentViewModel: ObservableObject {
     ) {
         guard betaDeviceTestVideoInfoProbeRequestID == requestID else { return }
         betaDeviceTestVideoInfoProbeStatus = success ? "ok" : "failed"
+        betaDeviceTestVideoInfoProbeSurface = surface
         logAutomation(
             "beta_device_test_video_info_probe_resolved",
             fields: [

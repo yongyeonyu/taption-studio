@@ -38,7 +38,7 @@ class AV1CurrentPathAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             temp_root = Path(temp)
             self._write_minimal_required_files(temp_root)
-            lesson = temp_root / "docs/lesson_n_learned.md"
+            lesson = temp_root / "docs/planning_queue/lesson_n_learned.md"
             lesson.write_text(
                 lesson.read_text(encoding="utf-8")
                 + "\n- AV1 영상 표시만 SwiftVLC/libVLC `VideoView`로 우회한다.\n",
@@ -58,13 +58,12 @@ class AV1CurrentPathAuditTests(unittest.TestCase):
             "ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift": "from: outputURL\nskipAV1Prompt: true\n",
             "ios/Taption/Core/Release/Media/AV1ReaderWriterHEVCTranscoder.swift": "AVVideoCodecType.hevc\n",
             "ios/Taption/Core/Release/Media/VideoPlaybackCodecRegistration.swift": "AV1 no longer enters a direct playback path\n",
-            "docs/ACTION_ITEMS.md": "현재 AV1 release path는 direct original-AV1 editor playback이 아니라\n",
-            "docs/NLE/NLE_EXECUTION_PROTOCOL.md": "Do not describe that path as direct original-AV1\n",
-            "docs/NLE/NLE_GOAL_PROTOCOL.md": "\n",
-            "docs/COMPATIBLE_DEVICES.md": "\n",
-            "docs/lesson_n_learned.md": "현재 release path는 AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다\n",
-            "implementation_plan.md": "\n",
-            "docs/NLE/optimize.md": "\n",
+            "docs/planning_queue/ACTION_ITEMS.md": "현재 AV1 release path는 direct original-AV1 editor playback이 아니라\n",
+            "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md": "Do not describe that path as direct original-AV1\n",
+            "docs/nle_engine/NLE_GOAL_PROTOCOL.md": "\n",
+            "docs/project_reference/COMPATIBLE_DEVICES.md": "\n",
+            "docs/planning_queue/lesson_n_learned.md": "현재 release path는 AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다\n",
+            "docs/nle_engine/optimize.md": "\n",
         }
         for relative_path, text in required_files.items():
             path = root / relative_path

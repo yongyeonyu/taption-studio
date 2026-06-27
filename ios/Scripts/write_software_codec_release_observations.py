@@ -17,7 +17,7 @@ import sys
 from typing import Any
 
 
-DEFAULT_OUTPUT = Path("docs/evidence/software_codec_release_observations.json")
+DEFAULT_OUTPUT = Path("docs/validation_evidence/software_codec_release_observations.json")
 
 
 def read_text(path: Path) -> str:

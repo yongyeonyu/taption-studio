@@ -94,7 +94,7 @@ def item(
 
 
 def owner_seam_item(repo_root: Path) -> dict[str, Any]:
-    path = repo_root / "docs/evidence/nle_owner_seams.json"
+    path = repo_root / "docs/validation_evidence/nle_owner_seams.json"
     payload = load_json(path)
     owners = payload.get("owners", [])
     mapped = []
@@ -105,7 +105,7 @@ def owner_seam_item(repo_root: Path) -> dict[str, Any]:
             if isinstance(entry, dict) and isinstance(entry.get("owner"), str)
         ]
     missing = []
-    check_file(repo_root, "docs/evidence/nle_owner_seams.json", missing)
+    check_file(repo_root, "docs/validation_evidence/nle_owner_seams.json", missing)
     for owner in REQUIRED_NLE_OWNERS:
         if owner not in mapped:
             missing.append(f"missing NLE owner seam: {owner}")
@@ -115,7 +115,7 @@ def owner_seam_item(repo_root: Path) -> dict[str, Any]:
         "nle_owner_architecture",
         "NLE owner architecture seams are explicit.",
         ["evidence_manifest", "completion_audit"],
-        ["docs/evidence/nle_owner_seams.json", "ios/Scripts/audit_nle_goal_completion.py"],
+        ["docs/validation_evidence/nle_owner_seams.json", "ios/Scripts/audit_nle_goal_completion.py"],
         missing,
     )
 
@@ -195,7 +195,7 @@ def editor_workflow_item(repo_root: Path) -> dict[str, Any]:
         "subtitle_edit_workflow_coverage",
         "Subtitle boundary resize and segment move are covered by beta-device workflow proof.",
         ["beta_device", "visual_snapshot", "automation_log"],
-        [runner, "docs/evidence/nle_real_device_visual_proof.json"],
+        [runner, "docs/validation_evidence/nle_real_device_visual_proof.json"],
         missing,
     )
 
@@ -298,8 +298,8 @@ def whisper_item(repo_root: Path) -> dict[str, Any]:
                 missing.append(f"missing Whisper UI integration file: {token}")
         elif not (
             text_contains(repo_root, "ios/Taption/test/BetaDeviceTestRunner.swift", token)
-            or text_contains(repo_root, "docs/ACTION_ITEMS.md", token)
-            or text_contains(repo_root, "docs/Whisper_STT.md", token)
+            or text_contains(repo_root, "docs/planning_queue/ACTION_ITEMS.md", token)
+            or text_contains(repo_root, "docs/speech_stt/Whisper_STT.md", token)
         ):
             missing.append(f"missing Whisper UI integration file: {token}")
     return item(
@@ -309,23 +309,24 @@ def whisper_item(repo_root: Path) -> dict[str, Any]:
         [
             "ios/TaptionTests/Core/Speech/WhisperRecognitionSkeletonTests.swift",
             "ios/Scripts/run_whisper_progressive_device_proof.sh",
-            "docs/Whisper_STT.md",
+            "docs/speech_stt/Whisper_STT.md",
         ],
         missing,
     )
 
 
 def av1_item(repo_root: Path) -> dict[str, Any]:
-    gate = load_json(repo_root / "docs/evidence/software_codec_release_gate.json")
+    gate = load_json(repo_root / "docs/validation_evidence/software_codec_release_gate.json")
     real_device = gate.get("real_device_proof", {})
+    codec_route_text = read_text(repo_root / "ios/Taption/Core/Codecs/CodecRoutePlanner.swift")
     missing = []
     for path in [
         "ios/Taption/Core/Codecs/CodecRoutePlanner.swift",
         "ios/Taption/Core/Codecs/MediaCodecRouteOwner.swift",
         "ios/TaptionTests/Core/MediaCodecRouteOwnerTests.swift",
-        "docs/evidence/software_codec_av1_real_device_route_proof.json",
-        "docs/evidence/software_codec_av1_cancellation_cleanup_proof.json",
-        "docs/evidence/software_codec_av1_90s_soak_proof.json",
+        "docs/validation_evidence/software_codec_av1_real_device_route_proof.json",
+        "docs/validation_evidence/software_codec_av1_cancellation_cleanup_proof.json",
+        "docs/validation_evidence/software_codec_av1_90s_soak_proof.json",
     ]:
         check_file(repo_root, path, missing)
     for token in [
@@ -334,11 +335,19 @@ def av1_item(repo_root: Path) -> dict[str, Any]:
         "MediaCodecRoutePlanner.firstReleaseRouteDefinitions",
         "av1_to_hevc",
     ]:
-        if not (
-            text_contains(repo_root, "ios/Taption/test/BetaDeviceTestRunner.swift", token)
-            or text_contains(repo_root, "ios/Taption/Core/Codecs/CodecRoutePlanner.swift", token)
-            or text_contains(repo_root, "docs/ACTION_ITEMS.md", token)
-        ):
+        if token == "MediaCodecRoutePlanner.firstReleaseRouteDefinitions":
+            token_present = (
+                token in codec_route_text
+                or ("MediaCodecRoutePlanner" in codec_route_text and "firstReleaseRouteDefinitions" in codec_route_text)
+                or text_contains(repo_root, "docs/planning_queue/ACTION_ITEMS.md", token)
+            )
+        else:
+            token_present = (
+                text_contains(repo_root, "ios/Taption/test/BetaDeviceTestRunner.swift", token)
+                or token in codec_route_text
+                or text_contains(repo_root, "docs/planning_queue/ACTION_ITEMS.md", token)
+            )
+        if not token_present:
             missing.append(f"missing AV1 route coverage token: {token}")
     if not isinstance(real_device, dict) or real_device.get("status") != "pass":
         missing.append("software codec real_device_proof.status is not pass")
@@ -348,7 +357,7 @@ def av1_item(repo_root: Path) -> dict[str, Any]:
         ["unit_test", "beta_device", "artifact_probe", "release_gate_audit"],
         [
             "ios/TaptionTests/Core/MediaCodecRouteOwnerTests.swift",
-            "docs/evidence/software_codec_release_gate.json",
+            "docs/validation_evidence/software_codec_release_gate.json",
         ],
         missing,
     )

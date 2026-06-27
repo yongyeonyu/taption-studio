@@ -235,7 +235,7 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     private func handleEscapePress() {
-        // Escape must not become another edit-dismiss path; see docs/lesson_n_learned.md.
+        // Escape must not become another edit-dismiss path; see docs/planning_queue/lesson_n_learned.md.
         suppressEscapeResignUntil = CACurrentMediaTime() + Self.escapeResignSuppressionWindow
         onEscapePressed?()
     }

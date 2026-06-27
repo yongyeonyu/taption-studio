@@ -83,7 +83,7 @@ class ReleaseBinarySizeObservationsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             ipa, archive_root = self.write_fixture_repo(root)
-            output = root / "docs/evidence/release_binary_size_observations.json"
+            output = root / "docs/validation_evidence/release_binary_size_observations.json"
 
             completed = subprocess.run(
                 [

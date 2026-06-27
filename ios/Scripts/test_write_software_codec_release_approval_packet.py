@@ -27,24 +27,24 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
             encoding="utf-8",
         )
 
-        evidence_dir = root / "docs/evidence"
+        evidence_dir = root / "docs/validation_evidence"
         evidence_dir.mkdir(parents=True, exist_ok=True)
         release_gate: dict[str, object] = {
             "schema_version": 1,
             "release_ready_intent": False,
             "license_notice": {
                 "status": "open",
-                "evidence_refs": ["docs/evidence/software_codec_release_observations.json"],
+                "evidence_refs": ["docs/validation_evidence/software_codec_release_observations.json"],
                 "notes": "Fixture license notice still needs approval.",
             },
             "binary_size_review": {
                 "status": "open",
-                "evidence_refs": ["docs/evidence/release_binary_size_observations.json"],
+                "evidence_refs": ["docs/validation_evidence/release_binary_size_observations.json"],
                 "notes": "Fixture binary size still needs approval.",
             },
             "app_store_review": {
                 "status": "open",
-                "evidence_refs": ["docs/evidence/software_codec_release_observations.json"],
+                "evidence_refs": ["docs/validation_evidence/software_codec_release_observations.json"],
                 "notes": "Fixture App Store risk still needs approval.",
             },
             "real_device_proof": {
@@ -118,7 +118,7 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(root)
-            output = root / "docs/evidence/software_codec_release_approval_packet.json"
+            output = root / "docs/validation_evidence/software_codec_release_approval_packet.json"
 
             completed = self.run_script(root, output)
 
@@ -131,7 +131,7 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
         self.assertFalse(payload["release_ready"])
         self.assertEqual(payload["release_approval"], "not_granted")
         self.assertIn(
-            "approval is sourced from docs/evidence/software_codec_release_gate.json",
+            "approval is sourced from docs/validation_evidence/software_codec_release_gate.json",
             payload["proof_boundary"],
         )
         self.assertIn(
@@ -179,17 +179,17 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             release_gate = self.write_fixture_repo(root)
-            proof_path = root / "docs/evidence/device-proof.json"
+            proof_path = root / "docs/validation_evidence/device-proof.json"
             proof_path.write_text("{}", encoding="utf-8")
             real_device_proof = release_gate["real_device_proof"]
             self.assertIsInstance(real_device_proof, dict)
             real_device_proof["status"] = "pass"
-            real_device_proof["evidence_refs"] = ["docs/evidence/device-proof.json"]
-            (root / "docs/evidence/software_codec_release_gate.json").write_text(
+            real_device_proof["evidence_refs"] = ["docs/validation_evidence/device-proof.json"]
+            (root / "docs/validation_evidence/software_codec_release_gate.json").write_text(
                 json.dumps(release_gate, indent=2),
                 encoding="utf-8",
             )
-            output = root / "docs/evidence/software_codec_release_approval_packet.json"
+            output = root / "docs/validation_evidence/software_codec_release_approval_packet.json"
 
             completed = self.run_script(root, output)
 
@@ -221,11 +221,11 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
                 str(proof_path.relative_to(root)),
             ]
             release_gate["release_ready_intent"] = True
-            (root / "docs/evidence/software_codec_release_gate.json").write_text(
+            (root / "docs/validation_evidence/software_codec_release_gate.json").write_text(
                 json.dumps(release_gate, indent=2),
                 encoding="utf-8",
             )
-            output = root / "docs/evidence/software_codec_release_approval_packet.json"
+            output = root / "docs/validation_evidence/software_codec_release_approval_packet.json"
 
             completed = self.run_script(root, output)
 
@@ -243,8 +243,8 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             expected_release_gate = self.write_fixture_repo(root)
-            output = root / "docs/evidence/software_codec_release_approval_packet.json"
-            release_gate_path = root / "docs/evidence/software_codec_release_gate.json"
+            output = root / "docs/validation_evidence/software_codec_release_approval_packet.json"
+            release_gate_path = root / "docs/validation_evidence/software_codec_release_gate.json"
 
             completed = self.run_script(root, output)
             actual_release_gate = json.loads(release_gate_path.read_text(encoding="utf-8"))
@@ -261,12 +261,12 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
             license_notice = release_gate["license_notice"]
             self.assertIsInstance(license_notice, dict)
             license_notice["status"] = "approved"
-            license_notice["evidence_refs"] = ["docs/evidence/missing-license-proof.md"]
-            (root / "docs/evidence/software_codec_release_gate.json").write_text(
+            license_notice["evidence_refs"] = ["docs/validation_evidence/missing-license-proof.md"]
+            (root / "docs/validation_evidence/software_codec_release_gate.json").write_text(
                 json.dumps(release_gate, indent=2),
                 encoding="utf-8",
             )
-            output = root / "docs/evidence/software_codec_release_approval_packet.json"
+            output = root / "docs/validation_evidence/software_codec_release_approval_packet.json"
 
             completed = self.run_script(root, output)
 
@@ -287,7 +287,7 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
             self.write_fixture_repo(root)
             for path in (root / "ios/Reports/Logs").glob("*real-device-proof*manifest.json"):
                 path.unlink()
-            output = root / "docs/evidence/software_codec_release_approval_packet.json"
+            output = root / "docs/validation_evidence/software_codec_release_approval_packet.json"
 
             completed = self.run_script(root, output)
 
@@ -304,9 +304,9 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(root)
-            binary_path = root / "docs/evidence/release_binary_size_observations.json"
+            binary_path = root / "docs/validation_evidence/release_binary_size_observations.json"
             binary_path.write_text("{", encoding="utf-8")
-            output = root / "docs/evidence/software_codec_release_approval_packet.json"
+            output = root / "docs/validation_evidence/software_codec_release_approval_packet.json"
 
             completed = self.run_script(root, output)
 

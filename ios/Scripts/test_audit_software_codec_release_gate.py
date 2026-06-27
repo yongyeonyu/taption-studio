@@ -42,10 +42,11 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         help_dir.mkdir(parents=True, exist_ok=True)
         (help_dir / "HelpContent.swift").write_text("SwiftVLC libVLC\n", encoding="utf-8")
         docs_dir = root / "docs"
-        docs_dir.mkdir(parents=True, exist_ok=True)
-        (docs_dir / "test_result.md").write_text(docs_text, encoding="utf-8")
+        quality_dir = docs_dir / "quality_validation"
+        quality_dir.mkdir(parents=True, exist_ok=True)
+        (quality_dir / "test_result.md").write_text(docs_text, encoding="utf-8")
         if evidence is not None:
-            evidence_dir = docs_dir / "evidence"
+            evidence_dir = docs_dir / "validation_evidence"
             evidence_dir.mkdir(parents=True, exist_ok=True)
             (evidence_dir / "software_codec_release_gate.json").write_text(
                 json.dumps(evidence),
@@ -131,11 +132,11 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
             },
             "binary_size_review": {
                 "status": "approved",
-                "evidence_refs": ["docs/releases/archive-size.md"],
+                "evidence_refs": ["docs/release_notes/archive-size.md"],
             },
             "app_store_review": {
                 "status": "approved",
-                "evidence_refs": ["docs/releases/app-store-review-risk.md"],
+                "evidence_refs": ["docs/release_notes/app-store-review-risk.md"],
             },
             "real_device_proof": {
                 "status": "pass",
@@ -147,8 +148,8 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
             self.write_fixture_repo(root, evidence=evidence)
             for ref in [
                 "docs/legal/license-review.md",
-                "docs/releases/archive-size.md",
-                "docs/releases/app-store-review-risk.md",
+                "docs/release_notes/archive-size.md",
+                "docs/release_notes/app-store-review-risk.md",
                 "ios/Reports/Logs/device-av1-route.json",
             ]:
                 self.write_ref(root, ref)
@@ -171,11 +172,11 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
             },
             "binary_size_review": {
                 "status": "approved",
-                "evidence_refs": ["docs/releases/missing-archive-size.md"],
+                "evidence_refs": ["docs/release_notes/missing-archive-size.md"],
             },
             "app_store_review": {
                 "status": "approved",
-                "evidence_refs": ["docs/releases/missing-app-store-review-risk.md"],
+                "evidence_refs": ["docs/release_notes/missing-app-store-review-risk.md"],
             },
             "real_device_proof": {
                 "status": "pass",
@@ -201,7 +202,7 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(root)
-            evidence_dir = root / "docs/evidence"
+            evidence_dir = root / "docs/validation_evidence"
             evidence_dir.mkdir(parents=True, exist_ok=True)
             (evidence_dir / "software_codec_release_gate.json").write_text("{", encoding="utf-8")
 

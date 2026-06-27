@@ -30,7 +30,7 @@ class NLEValidationMatrixAuditTests(unittest.TestCase):
     def write_fixture_repo(self, root: Path) -> None:
         self.write_file(
             root,
-            "docs/evidence/nle_owner_seams.json",
+            "docs/validation_evidence/nle_owner_seams.json",
             json.dumps(
                 {
                     "owners": [{"owner": owner} for owner in [
@@ -123,9 +123,9 @@ testDragEndDiamondToCenteredPlayheadKeepsSnapTouchingTail
             "ios/Taption/Core/Codecs/CodecRoutePlanner.swift",
             "ios/Taption/Core/Codecs/MediaCodecRouteOwner.swift",
             "ios/TaptionTests/Core/MediaCodecRouteOwnerTests.swift",
-            "docs/evidence/software_codec_av1_real_device_route_proof.json",
-            "docs/evidence/software_codec_av1_cancellation_cleanup_proof.json",
-            "docs/evidence/software_codec_av1_90s_soak_proof.json",
+            "docs/validation_evidence/software_codec_av1_real_device_route_proof.json",
+            "docs/validation_evidence/software_codec_av1_cancellation_cleanup_proof.json",
+            "docs/validation_evidence/software_codec_av1_90s_soak_proof.json",
             "ios/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh",
             "ios/Scripts/run_nle_goal_protocol_preflight.sh",
             "ios/Scripts/audit_nle_goal_completion.py",
@@ -133,15 +133,15 @@ testDragEndDiamondToCenteredPlayheadKeepsSnapTouchingTail
             self.write_file(root, path, "MediaCodecRoutePlanner.firstReleaseRouteDefinitions av1_to_hevc RUN_GENERIC_BUILD=1 RUN_TIMELINE_REHEARSAL=1 RUN_AV1_REHEARSAL=1 RUN_UI_DRIFT full_non_device_goal_rehearsal")
         self.write_file(
             root,
-            "docs/ACTION_ITEMS.md",
+            "docs/planning_queue/ACTION_ITEMS.md",
             "MediaCodecRoutePlanner.firstReleaseRouteDefinitions av1_to_hevc",
         )
         self.write_file(
             root,
-            "docs/evidence/software_codec_release_gate.json",
+            "docs/validation_evidence/software_codec_release_gate.json",
             json.dumps({"real_device_proof": {"status": "pass"}}),
         )
-        self.write_file(root, "docs/Whisper_STT.md")
+        self.write_file(root, "docs/speech_stt/Whisper_STT.md")
 
     def test_fixture_repo_is_covered(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

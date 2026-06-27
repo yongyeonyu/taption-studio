@@ -8,4 +8,4 @@ else
   workspace_root="$(cd "$script_dir/../.." && pwd)"
 fi
 
-exec "$workspace_root/docs/jamini/scripts/jammini_watchdog.sh" "$@"
+exec "$workspace_root/docs/agent_communication/scripts/jammini_watchdog.sh" "$@"

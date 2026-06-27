@@ -1,0 +1,62 @@
+{
+  "id": "whisper_c05_ensemble_mode",
+  "date": "2026-06-27",
+  "status": "passed",
+  "scope": "High-tier STT1 + STT2 + VAD ensemble planning, gating, artifacts, and subtitle-side compact status",
+  "media_path": "/tmp/taption-heydealer-first180s.mp4",
+  "same_clip_simulation": {
+    "enabled": true,
+    "duration_sec": 180,
+    "test": "WhisperRecognitionSkeletonTests.firstThreeMinuteNASMediaSimulationBuildsEnsemblePlanAndArtifactsWhenProvided"
+  },
+  "gates": {
+    "internal_beta_required": true,
+    "high_tier_device_required": true,
+    "low_power_mode_blocks": true,
+    "thermal_serious_or_critical_blocks": true,
+    "battery_lte_30_percent_blocks": true,
+    "memory_gate_bytes": 7000000000,
+    "benchmark_proof_required": true,
+    "medium_large_models_blocked_until_manifest_or_small_proof": true,
+    "staggered_execution_required": true
+  },
+  "artifact_layout": [
+    "Recognition/STT1.srt",
+    "Recognition/STT2.srt",
+    "Recognition/VAD.json",
+    "Recognition/final_assembled.srt",
+    "Recognition/ensemble_manifest.json"
+  ],
+  "menu_surface": {
+    "location": "subtitle track top trailing Whisper menu",
+    "model_select": true,
+    "model_download": true,
+    "model_delete": true,
+    "start_recognition": true,
+    "stop_recognition": true,
+    "compact_indicators": [
+      "STT1",
+      "STT2",
+      "VAD"
+    ]
+  },
+  "validation": [
+    {
+      "command": "TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -only-testing:TaptionTests/ContentViewModelTests/whisperMenuSelectsModelsAndRejectsUnavailableActions -only-testing:TaptionTests/ContentViewModelTests/whisperMenuStateExposesCompactEnsembleIndicatorsForSubtitleSideMenu -quiet",
+      "status": "passed"
+    },
+    {
+      "command": "xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet",
+      "status": "passed"
+    }
+  ],
+  "jammini_handoff": {
+    "path": "docs/agent_communication/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md",
+    "dex_disposition": "modified_adopted",
+    "deferred": [
+      "actual dual-model runtime execution",
+      "VAD/STT timestamp sync correction algorithm",
+      "real-device peak-memory logging for STT2"
+    ]
+  }
+}

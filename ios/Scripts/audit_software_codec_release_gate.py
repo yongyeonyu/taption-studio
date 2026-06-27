@@ -16,7 +16,7 @@ import sys
 from typing import Any
 
 
-DEFAULT_EVIDENCE_FILE = Path("docs/evidence/software_codec_release_gate.json")
+DEFAULT_EVIDENCE_FILE = Path("docs/validation_evidence/software_codec_release_gate.json")
 EXPECTED_EVIDENCE_SCHEMA_VERSION = 1
 
 RELEASE_EVIDENCE_FIELDS = {

@@ -13,5 +13,5 @@ workspace_root = subprocess.check_output(
     text=True,
     stderr=subprocess.DEVNULL,
 ).strip()
-target = Path(workspace_root) / "docs/jamini/scripts/lib/jammini_conversation_resolver.py"
+target = Path(workspace_root) / "docs/agent_communication/scripts/lib/jammini_conversation_resolver.py"
 runpy.run_path(str(target), run_name="__main__")

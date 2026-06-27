@@ -7,12 +7,12 @@ REPO_DIR="$(cd "$IOS_DIR/.." && pwd)"
 required_files=(
   "$REPO_DIR/AGENTS.md"
   "$REPO_DIR/docs/README.md"
-  "$REPO_DIR/docs/AGENT_HARNESS.md"
-  "$REPO_DIR/docs/ACTION_ITEMS.md"
-  "$REPO_DIR/docs/VALIDATION.md"
-  "$REPO_DIR/docs/HANDOFF.md"
-  "$REPO_DIR/docs/test_result.md"
-  "$REPO_DIR/implementation_plan.md"
+  "$REPO_DIR/docs/workflow_operations/AGENT_HARNESS.md"
+  "$REPO_DIR/docs/planning_queue/ACTION_ITEMS.md"
+  "$REPO_DIR/docs/quality_validation/VALIDATION.md"
+  "$REPO_DIR/docs/workflow_operations/HANDOFF.md"
+  "$REPO_DIR/docs/quality_validation/test_result.md"
+  "$REPO_DIR/docs/nle_engine/optimize.md"
 )
 
 for file in "${required_files[@]}"; do
@@ -34,10 +34,10 @@ require_reference() {
 }
 
 require_reference "$REPO_DIR/docs/README.md" "AGENT_HARNESS.md" "docs hub"
-require_reference "$REPO_DIR/AGENTS.md" "docs/AGENT_HARNESS.md" "bootstrap"
-require_reference "$REPO_DIR/docs/VALIDATION.md" "check_agent_harness.sh" "validation"
-require_reference "$REPO_DIR/docs/HANDOFF.md" "docs/AGENT_HARNESS.md" "handoff"
-require_reference "$REPO_DIR/docs/AGENT_HARNESS.md" "Completion Contract" "harness completion contract"
-require_reference "$REPO_DIR/docs/AGENT_HARNESS.md" "Source Boundary" "harness source boundary"
+require_reference "$REPO_DIR/AGENTS.md" "docs/workflow_operations/AGENT_HARNESS.md" "bootstrap"
+require_reference "$REPO_DIR/docs/quality_validation/VALIDATION.md" "check_agent_harness.sh" "validation"
+require_reference "$REPO_DIR/docs/workflow_operations/HANDOFF.md" "docs/workflow_operations/AGENT_HARNESS.md" "handoff"
+require_reference "$REPO_DIR/docs/workflow_operations/AGENT_HARNESS.md" "Completion Contract" "harness completion contract"
+require_reference "$REPO_DIR/docs/workflow_operations/AGENT_HARNESS.md" "Source Boundary" "harness source boundary"
 
 echo "Agent harness wiring OK"

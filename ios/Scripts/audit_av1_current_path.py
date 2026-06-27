@@ -39,15 +39,15 @@ REQUIRED_SUBSTRINGS = {
 
 DOC_REQUIRED_SUBSTRINGS = {
     "action_items_current_path": (
-        "docs/ACTION_ITEMS.md",
+        "docs/planning_queue/ACTION_ITEMS.md",
         "현재 AV1 release path는 direct original-AV1 editor playback이 아니라",
     ),
     "nle_protocol_direct_path_warning": (
-        "docs/NLE/NLE_EXECUTION_PROTOCOL.md",
+        "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md",
         "Do not describe that path as direct original-AV1",
     ),
     "lesson_current_path": (
-        "docs/lesson_n_learned.md",
+        "docs/planning_queue/lesson_n_learned.md",
         "현재 release path는 AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다",
     ),
 }
@@ -87,13 +87,12 @@ def audit(repo_root: Path) -> dict[str, Any]:
             failures.append(f"missing {name}: {relative_path} lacks {needle!r}")
 
     active_doc_paths = [
-        "docs/ACTION_ITEMS.md",
-        "docs/NLE/NLE_EXECUTION_PROTOCOL.md",
-        "docs/NLE/NLE_GOAL_PROTOCOL.md",
-        "docs/COMPATIBLE_DEVICES.md",
-        "docs/lesson_n_learned.md",
-        "implementation_plan.md",
-        "docs/NLE/optimize.md",
+        "docs/planning_queue/ACTION_ITEMS.md",
+        "docs/nle_engine/NLE_EXECUTION_PROTOCOL.md",
+        "docs/nle_engine/NLE_GOAL_PROTOCOL.md",
+        "docs/project_reference/COMPATIBLE_DEVICES.md",
+        "docs/planning_queue/lesson_n_learned.md",
+        "docs/nle_engine/optimize.md",
     ]
     banned_hits: list[dict[str, str]] = []
     for relative_path in active_doc_paths:

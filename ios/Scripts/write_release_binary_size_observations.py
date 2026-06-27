@@ -20,7 +20,7 @@ from typing import Any
 import zipfile
 
 
-DEFAULT_OUTPUT = Path("docs/evidence/release_binary_size_observations.json")
+DEFAULT_OUTPUT = Path("docs/validation_evidence/release_binary_size_observations.json")
 EXPORT_LABEL_RE = re.compile(r"(?P<version>\d+\.\d+\.\d+)-(?P<build>\d+)$")
 
 

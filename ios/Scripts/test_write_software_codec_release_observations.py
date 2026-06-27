@@ -65,7 +65,7 @@ class SoftwareCodecReleaseObservationsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             artifact_root, checkout_root = self.write_fixture_repo(root)
-            output = root / "docs/evidence/software_codec_release_observations.json"
+            output = root / "docs/validation_evidence/software_codec_release_observations.json"
 
             completed = subprocess.run(
                 [
