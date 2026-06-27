@@ -18,13 +18,13 @@
 - release baseline: `v01.00.15` UI/UX contract
 - latest TestFlight result: `01.00.18 (74)`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `11e1256d-8626-4b49-9ba6-8f31fff38e65`
-- latest real-device runtime proof: C71 app-container playback workload,
-  `failures=[]`
-  - CPU p95 `43.1`, display `120Hz`, observer `30fps`, frame drops `0`
+- latest real-device runtime proof: post-evidence app-container playback
+  workload with `failures=[]`
+  - CPU p95 `56.8`, display `120Hz`, observer `30fps`, frame drops `0`
   - total cache rebuild `1`, playback cache rebuild `0`, SwiftUI
     high-frequency publish `0`
   - proof:
-    `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-nle-analysis.txt`
+    `ios/Reports/BetaDeviceTest/20260627T-postevidence-nle-playback/nle-device-timeline-analysis.txt`
 - latest drag-skimming proof: C74 completes the shared X-to-frame/naming
   cleanup for global canvas, touch widget, and subtitle movement paths.
 - latest beta device regression proof: C75 connected-iPad `device_regression`
@@ -39,17 +39,17 @@
   `cut_detected_candidate_count=14`, and `drag_time_analysis_count=0`.
   - proof:
     `ios/Reports/BetaDeviceTest/20260627T074500Z-basic-cut-prescan-final/beta-device-test-basic-cut-prescan.jsonl`
-- latest real-device visual ROI proof: C78 refresh connected-iPad
-  `device_regression` completed after diagnostics logging changes with assertion
-  failures `0`, workflow failures `0`, visual snapshots `9`, and post-test app
-  termination `status=terminated`; all required visual proof scenarios passed
-  the evidence audit.
+- latest real-device visual ROI proof: post-commit connected-iPad
+  `device_regression` completed after menu/project/STT workflow changes with
+  assertion failures `0`, workflow failures `0`, visual snapshots `10`, and
+  post-test app termination `status=terminated`; all required visual proof
+  scenarios passed the evidence audit.
   - evidence:
     `docs/evidence/nle_real_device_visual_proof.json`
   - proof:
-    `ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh/beta-device-test-visual-roi-refresh.jsonl`
+    `ios/Reports/BetaDeviceTest/20260627T-postcommit-visual-roi/beta-device-test-visual-roi-postcommit.jsonl`
   - termination:
-    `ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh/device-terminate-status.txt`
+    `ios/Reports/BetaDeviceTest/20260627T-postcommit-visual-roi/device-terminate-status.txt`
 - latest diagnostics final-gate proof: C78 connected-iPad `nle_playback`
   copied automation `latest`/`input` logs into the beta report, included
   matching `automation_session_id` in beta proof records, and passed the strict

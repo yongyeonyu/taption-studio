@@ -21,6 +21,12 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
 
 - source:
   - `docs/NLE_C71_RUNTIME_HOT_PATH_FINAL_GATE_CHECKPOINT_20260627.md`
+  - post-evidence refresh:
+    `ios/Reports/BetaDeviceTest/20260627T-postevidence-nle-playback/beta-device-test.jsonl`
+  - post-evidence analyzer:
+    `ios/Reports/BetaDeviceTest/20260627T-postevidence-nle-playback/nle-device-timeline-analysis.txt`
+  - post-evidence real-device gate:
+    `ios/Reports/Logs/nle-postevidence-real-device-proof-manifest.json`
   - `ios/Reports/BetaDeviceTest/20260627T054537Z/beta-device-test.jsonl`
   - `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-latest.jsonl`
   - `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-input.jsonl`
@@ -30,10 +36,12 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `display_fps_max=120.0`
   - `source_fps_max=30.0`
   - `observer_fps_max=30.0`
-  - `display_observer_decoupled=true`
+  - `display_observer_decoupled=true` on C71 analyzer; post-commit analyzer
+    keeps display `120.0` and observer/source `30.0` with strict
+    `failures=[]`
   - `playback_sample_count=8`
   - `render_packet_sample_count=17`
-  - `cpu_p95_percent=43.1`
+  - `cpu_p95_percent=56.8` on post-evidence proof (`43.1` on C71)
   - `frame_drop_count=0`
   - `cache_rebuild_event_count=1`
   - `playback_cache_rebuild_event_count=0`
@@ -69,6 +77,8 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
   - `docs/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
   - `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
+  - post-commit visual refresh:
+    `ios/Reports/BetaDeviceTest/20260627T-postcommit-visual-roi/beta-device-test-visual-roi-postcommit.jsonl`
   - `docs/evidence/nle_real_device_visual_proof.json`
   - `docs/evidence/software_codec_av1_real_device_route_proof.json`
   - `docs/evidence/software_codec_av1_cancellation_cleanup_proof.json`
@@ -113,8 +123,8 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - connected-iPad visual ROI proof passed all required scenarios:
     `segment_fill_border`, `playhead_tail`, `resize_dashed_preview`,
     `move_guide`, `arrow_diamond_handles`, and `keyboard_focus_edit_mode`.
-    The evidence manifest was refreshed after C78 diagnostics logging changes
-    against `20260627T093500Z-visual-roi-refresh`.
+    The evidence manifest was refreshed after the post-commit menu/project/STT
+    workflow batch against `20260627T-postcommit-visual-roi`.
   - diagnostics final-gate proof now copies app automation logs into the beta
     report, includes matching `automation_session_id` in beta proof records, and
     passes NLE analyzer with `failures=[]`.
