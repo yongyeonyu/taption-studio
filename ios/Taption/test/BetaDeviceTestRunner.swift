@@ -11,6 +11,7 @@ private enum BetaDeviceTestPlan: String {
     case editorWorkflow = "editor_workflow"
     case nlePlayback = "nle_playback"
     case speechRecognition = "speech_recognition"
+    case av1Route = "av1_route"
 }
 
 private struct BetaDeviceTestConfiguration {
@@ -317,6 +318,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger,
                 emitsCompletion: true
+            )
+        case .av1Route:
+            await performAV1RouteBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
             )
         }
     }
@@ -750,6 +756,171 @@ extension ContentViewModel {
         proofLogger.log("beta_device_test_completed", fields: completedFields)
     }
 
+    private func performAV1RouteBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        guard FileManager.default.fileExists(atPath: configuration.mediaURL.path) else {
+            let fields = betaDeviceTestFailureFields(
+                stage: "media_missing",
+                error: configuration.mediaURL.path,
+                configuration: configuration
+            )
+            logAutomation("beta_device_test_failed", fields: fields)
+            proofLogger.log("beta_device_test_failed", fields: fields)
+            return
+        }
+
+        var startedFields = betaDeviceTestFields(
+            configuration: configuration,
+            sourceCodecLabel: "AV1"
+        )
+        startedFields["workflow"] = .string("av1_route")
+        startedFields["stage"] = .string("started")
+        startedFields["thermal_state_start"] = .string(betaDeviceTestThermalState())
+        logAutomation("beta_device_test_av1_route_started", fields: startedFields)
+        proofLogger.log("beta_device_test_av1_route_started", fields: startedFields)
+
+        clearBetaDeviceTestBlockingSurfaces(proofLogger: proofLogger)
+        let sourceIsAV1 = await detectAV1Codec(in: Self.previewAsset(for: configuration.mediaURL))
+        logBetaDeviceTestAssertion(
+            "av1_source_detected",
+            passed: sourceIsAV1,
+            fields: [
+                "source_path": .string(configuration.mediaURL.lastPathComponent),
+                "source_codec_expected": .string("av1")
+            ],
+            proofLogger: proofLogger
+        )
+        guard sourceIsAV1 else {
+            var fields = betaDeviceTestFields(
+                configuration: configuration,
+                sourceCodecLabel: "AV1"
+            )
+            fields["workflow"] = .string("av1_route")
+            fields["status"] = .string("failed")
+            fields["reason"] = .string("source_not_av1")
+            logAutomation("beta_device_test_completed", fields: fields)
+            proofLogger.log("beta_device_test_completed", fields: fields)
+            return
+        }
+
+        loadVideoDirectlyIfAllowed(
+            from: configuration.mediaURL,
+            displayName: configuration.mediaURL.lastPathComponent,
+            skipAV1Prompt: false
+        )
+
+        let promptAppeared = await waitForBetaDeviceTestAV1Prompt(timeout: 15)
+        logBetaDeviceTestAssertion(
+            "av1_prompt_presented",
+            passed: promptAppeared,
+            fields: [
+                "prompt_present": .bool(av1TranscodingPrompt != nil),
+                "selected_source": .string(av1TranscodingPrompt?.displayName ?? "")
+            ],
+            proofLogger: proofLogger
+        )
+        guard promptAppeared else {
+            var fields = betaDeviceTestFields(
+                configuration: configuration,
+                sourceCodecLabel: "AV1"
+            )
+            fields["workflow"] = .string("av1_route")
+            fields["status"] = .string("failed")
+            fields["reason"] = .string("prompt_timeout")
+            logAutomation("beta_device_test_completed", fields: fields)
+            proofLogger.log("beta_device_test_completed", fields: fields)
+            return
+        }
+
+        confirmAV1Transcoding()
+        let timeout = max(45, min(360, configuration.duration * 5))
+        let transcodeWait = await waitForBetaDeviceTestAV1TranscodeCompletion(timeout: timeout)
+        let transcodeElapsed = ProcessInfo.processInfo.systemUptime - startedUptime
+        let outputURL = selectedVideoURL
+        let outputCodec = await betaDeviceTestFirstVideoCodecFourCC(outputURL)
+        let outputDuration = await betaDeviceTestVideoDuration(outputURL)
+        let outputArtifactURL = copyBetaDeviceTestAV1OutputIfPossible(
+            outputURL,
+            to: configuration.testDirectory
+        )
+        let outputIsHEVC = ["hvc1", "hev1"].contains(outputCodec)
+        let outputLoaded = transcodeWait
+            && outputIsHEVC
+            && outputURL != nil
+            && outputURL?.standardizedFileURL != configuration.mediaURL.standardizedFileURL
+            && player != nil
+            && videoState.totalFrames > 0
+
+        logBetaDeviceTestAssertion(
+            "av1_transcode_completed",
+            passed: transcodeWait && outputURL != nil,
+            fields: [
+                "transcode_elapsed_sec": .double(transcodeElapsed),
+                "progress": .double(av1TranscodingProgress),
+                "is_transcoding": .bool(isAV1TranscodingInProgress),
+                "output_filename": .string(outputURL.map(AutomationLogger.pathTail) ?? "")
+            ],
+            proofLogger: proofLogger
+        )
+        logBetaDeviceTestAssertion(
+            "av1_output_codec_hevc",
+            passed: outputIsHEVC,
+            fields: [
+                "output_codec_fourcc": .string(outputCodec ?? ""),
+                "output_duration_sec": .double(outputDuration ?? -1),
+                "output_file_size_bytes": .int(Self.betaDeviceTestFileSize(outputURL) ?? -1)
+            ],
+            proofLogger: proofLogger
+        )
+        logBetaDeviceTestAssertion(
+            "av1_output_loaded_for_editing",
+            passed: outputLoaded,
+            fields: [
+                "player_ready": .bool(player != nil),
+                "total_frames": .int(videoState.totalFrames),
+                "duration_sec": .double(videoState.duration),
+                "selected_output_differs_from_source": .bool(outputURL?.standardizedFileURL != configuration.mediaURL.standardizedFileURL)
+            ],
+            proofLogger: proofLogger
+        )
+        logBetaDeviceTestAssertion(
+            "av1_output_artifact_copied",
+            passed: outputArtifactURL != nil,
+            fields: [
+                "artifact_filename": .string(outputArtifactURL?.lastPathComponent ?? ""),
+                "artifact_file_size_bytes": .int(Self.betaDeviceTestFileSize(outputArtifactURL) ?? -1)
+            ],
+            proofLogger: proofLogger
+        )
+
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "av1_route_loaded",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+
+        var completedFields = betaDeviceTestFields(
+            configuration: configuration,
+            sourceCodecLabel: "AV1"
+        )
+        completedFields["workflow"] = .string("av1_route")
+        completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        completedFields["transcode_elapsed_sec"] = .double(transcodeElapsed)
+        completedFields["output_codec_fourcc"] = .string(outputCodec ?? "")
+        completedFields["output_duration_sec"] = .double(outputDuration ?? -1)
+        completedFields["output_file_size_bytes"] = .int(Self.betaDeviceTestFileSize(outputURL) ?? -1)
+        completedFields["artifact_filename"] = .string(outputArtifactURL?.lastPathComponent ?? "")
+        completedFields["thermal_state_end"] = .string(betaDeviceTestThermalState())
+        completedFields["player_ready"] = .bool(player != nil)
+        completedFields["total_frames"] = .int(videoState.totalFrames)
+        completedFields["status"] = .string(outputLoaded && outputArtifactURL != nil ? "ok" : "failed")
+        logAutomation("beta_device_test_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
     private func prepareBetaDeviceTestMedia(mediaURL: URL, duration: TimeInterval) {
         selectedVideoURL = mediaURL
         selectedPhotoLibraryVideoIdentifier = nil
@@ -828,7 +999,8 @@ extension ContentViewModel {
     }
 
     private func betaDeviceTestFields(
-        configuration: BetaDeviceTestConfiguration
+        configuration: BetaDeviceTestConfiguration,
+        sourceCodecLabel: String = "h264"
     ) -> [String: AutomationLogValue] {
         var fields = Self.appendingCodecRouteAutomationFields(
             to: [
@@ -842,7 +1014,7 @@ extension ContentViewModel {
                 "start_delay_sec": .double(configuration.startDelaySeconds),
                 "status": .string("started")
             ],
-            sourceCodecLabel: "h264",
+            sourceCodecLabel: sourceCodecLabel,
             outputContainer: .mp4
         )
         fields["proof_kind"] = .string("beta_device_test")
@@ -1032,6 +1204,112 @@ extension ContentViewModel {
         return fields
     }
 
+    private func waitForBetaDeviceTestAV1Prompt(timeout: TimeInterval) async -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if av1TranscodingPrompt != nil {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return av1TranscodingPrompt != nil
+    }
+
+    private func waitForBetaDeviceTestAV1TranscodeCompletion(timeout: TimeInterval) async -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if !isAV1TranscodingInProgress,
+               av1TranscodingPrompt == nil,
+               selectedVideoURL != nil,
+               player != nil,
+               videoState.totalFrames > 0 {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        return false
+    }
+
+    private func copyBetaDeviceTestAV1OutputIfPossible(
+        _ outputURL: URL?,
+        to directory: URL
+    ) -> URL? {
+        guard let outputURL,
+              FileManager.default.fileExists(atPath: outputURL.path) else {
+            return nil
+        }
+        let destinationURL = directory.appendingPathComponent(
+            "beta-device-test-av1-hevc-output.mp4",
+            isDirectory: false
+        )
+        do {
+            try FileManager.default.createDirectory(
+                at: destinationURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            if FileManager.default.fileExists(atPath: destinationURL.path) {
+                try FileManager.default.removeItem(at: destinationURL)
+            }
+            try FileManager.default.copyItem(at: outputURL, to: destinationURL)
+            return destinationURL
+        } catch {
+            logAutomation(
+                "beta_device_test_av1_output_copy_failed",
+                fields: [
+                    "status": .string("failed"),
+                    "reason": .string(error.localizedDescription)
+                ]
+            )
+            return nil
+        }
+    }
+
+    private func betaDeviceTestFirstVideoCodecFourCC(_ url: URL?) async -> String? {
+        guard let url else { return nil }
+        let asset = AVURLAsset(url: url)
+        guard let videoTrack = try? await asset.loadTracks(withMediaType: .video).first,
+              let formatDescription = try? await videoTrack.load(.formatDescriptions).first else {
+            return nil
+        }
+        return Self.betaDeviceTestFourCharacterCode(CMFormatDescriptionGetMediaSubType(formatDescription))
+    }
+
+    private func betaDeviceTestVideoDuration(_ url: URL?) async -> Double? {
+        guard let url else { return nil }
+        let asset = AVURLAsset(url: url)
+        guard let duration = try? await asset.load(.duration).seconds,
+              duration.isFinite else {
+            return nil
+        }
+        return duration
+    }
+
+    private nonisolated static func betaDeviceTestFourCharacterCode(_ code: FourCharCode) -> String {
+        String(bytes: [
+            UInt8((code >> 24) & 0xFF),
+            UInt8((code >> 16) & 0xFF),
+            UInt8((code >> 8) & 0xFF),
+            UInt8(code & 0xFF)
+        ], encoding: .ascii)?
+            .trimmingCharacters(in: .controlCharacters.union(.whitespacesAndNewlines))
+            .lowercased() ?? ""
+    }
+
+    private nonisolated func betaDeviceTestThermalState() -> String {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal:
+            return "nominal"
+        case .fair:
+            return "fair"
+        case .serious:
+            return "serious"
+        case .critical:
+            return "critical"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
     private nonisolated static func betaDeviceTestSubtitles(duration: TimeInterval) -> [SubtitleSegment] {
         let rowCount = 24
         let stride = max(1.5, min(7.0, duration / Double(rowCount)))
@@ -1054,6 +1332,11 @@ extension ContentViewModel {
             return nil
         }
         return values.fileSize
+    }
+
+    private nonisolated static func betaDeviceTestFileSize(_ url: URL?) -> Int? {
+        guard let url else { return nil }
+        return betaDeviceTestFileSize(url)
     }
 
     private nonisolated static func betaDeviceTestItemStatus(_ status: AVPlayerItem.Status?) -> String {
