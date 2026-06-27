@@ -33,6 +33,12 @@ struct EditorCanvasView: View {
     let voiceInputSpeechSessionState: VoiceSegmentSpeechInputSessionState?
     let voiceInputLiveVADSessionState: VoiceInputLiveVADSessionState?
     let voiceScriptState: VoiceScriptAuthoringState
+    let whisperRecognitionMenuState: WhisperRecognitionMenuState
+    let onSelectWhisperRecognitionModel: (WhisperRecognitionModelID) -> Void
+    let onDownloadWhisperRecognitionModel: () -> Void
+    let onDeleteWhisperRecognitionModel: () -> Void
+    let onStartWhisperRecognition: () -> Void
+    let onStopWhisperRecognition: () -> Void
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
     let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void

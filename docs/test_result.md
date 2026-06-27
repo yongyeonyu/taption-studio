@@ -6107,6 +6107,33 @@
 - Checkpoint doc:
   `docs/NLE_C28_SOFTWARE_CODEC_HELP_NOTICE_CHECKPOINT_20260626.md`.
 
+## 2026-06-27 Whisper C01 Packaging And Menu
+
+- Desktop-derived Whisper subtitle packaging is implemented for STT draft
+  packets: whitespace normalization, subtitle-sized chunking, two-line wrapping,
+  CPS-bounded duration, min/max duration, and overlap cleanup.
+- Subtitle-side Whisper menu is present at
+  `button.subtitle_track.whisper_menu` with model selection, model download,
+  model delete, Recognition start, and Recognition stop actions.
+- Connected-iPad progressive proof passed:
+  `ios/Reports/WhisperProgressiveProof/20260627T182240Z-whisper-packaging-device-proof/whisper-progressive-proof.jsonl`.
+  - device: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
+  - media: `/tmp/taption-heydealer-first180s.mp4`
+  - status: `completed`
+  - snapshot count: `7`
+  - subtitle count: `61`
+  - protected row count: `1`
+  - elapsed: `46.781123995780945`
+- Focused test proof passed:
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -only-testing:TaptionTests/ContentViewModelTests/whisperMenuSelectsModelsAndRejectsUnavailableActions -quiet`
+  - `cd ios && TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests/firstThreeMinuteNASMediaSimulationBuildsJobPlanWhenProvided -only-testing:TaptionTests/WhisperRecognitionSkeletonTests/firstThreeMinuteNASMediaSimulationExtractsRecognitionAudioWhenProvided -quiet`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testWhisperMenuIsAvailableBesideSubtitleTrack -quiet`
+  - `git diff --check`
+- Structured evidence:
+  `docs/evidence/whisper_packaging_menu_proof.json`.
+- Checkpoint doc:
+  `docs/WHISPER_C01_PACKAGING_MENU_CHECKPOINT_20260627.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`

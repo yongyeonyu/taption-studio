@@ -9,12 +9,33 @@ struct SubtitleSegmentsPanelView: View {
 
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
+    let whisperMenuState: WhisperRecognitionMenuState
+    let onSelectWhisperModel: (WhisperRecognitionModelID) -> Void
+    let onDownloadWhisperModel: () -> Void
+    let onDeleteWhisperModel: () -> Void
+    let onStartWhisperRecognition: () -> Void
+    let onStopWhisperRecognition: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
-    init(context: TimelinePresentationContext, callbacks: TimelineInteractionCallbacks) {
+    init(
+        context: TimelinePresentationContext,
+        callbacks: TimelineInteractionCallbacks,
+        whisperMenuState: WhisperRecognitionMenuState = WhisperRecognitionMenuState(),
+        onSelectWhisperModel: @escaping (WhisperRecognitionModelID) -> Void = { _ in },
+        onDownloadWhisperModel: @escaping () -> Void = {},
+        onDeleteWhisperModel: @escaping () -> Void = {},
+        onStartWhisperRecognition: @escaping () -> Void = {},
+        onStopWhisperRecognition: @escaping () -> Void = {}
+    ) {
         self.context = context
         self.callbacks = callbacks
+        self.whisperMenuState = whisperMenuState
+        self.onSelectWhisperModel = onSelectWhisperModel
+        self.onDownloadWhisperModel = onDownloadWhisperModel
+        self.onDeleteWhisperModel = onDeleteWhisperModel
+        self.onStartWhisperRecognition = onStartWhisperRecognition
+        self.onStopWhisperRecognition = onStopWhisperRecognition
     }
 
     private var forceRightControlColumnForLandscapeTextEditing: Bool {
@@ -157,6 +178,18 @@ struct SubtitleSegmentsPanelView: View {
                 value: TimelinePlayerSync.accessibilityValue(for: context.videoState),
                 identifier: "panel.subtitle_track"
             )
+        }
+        .overlay(alignment: .topTrailing) {
+            WhisperRecognitionMenuButton(
+                state: whisperMenuState,
+                onSelectModel: onSelectWhisperModel,
+                onDownloadModel: onDownloadWhisperModel,
+                onDeleteModel: onDeleteWhisperModel,
+                onStartRecognition: onStartWhisperRecognition,
+                onStopRecognition: onStopWhisperRecognition
+            )
+            .padding(.top, 6)
+            .padding(.trailing, 8)
         }
         .overlay(alignment: .bottom) {
             // 삭제 금지: 터치 위젯 상단 형광선과 겹쳐 보이는 회색 이중선 제거.
@@ -1117,6 +1150,123 @@ struct AccessibilitySentinel: View {
             .accessibilityLabel(label)
             .accessibilityValue(value ?? "")
             .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct WhisperRecognitionMenuButton: View {
+    let state: WhisperRecognitionMenuState
+    let onSelectModel: (WhisperRecognitionModelID) -> Void
+    let onDownloadModel: () -> Void
+    let onDeleteModel: () -> Void
+    let onStartRecognition: () -> Void
+    let onStopRecognition: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    private var selectedDescriptor: WhisperRecognitionModelDescriptor? {
+        WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID)
+    }
+
+    private var selectedModelIsEnabled: Bool {
+        selectedDescriptor?.isEnabledForFirstProof == true
+    }
+
+    private var isModelOperationBusy: Bool {
+        switch state.phase {
+        case .downloading, .deleting:
+            return true
+        case .recognizing, .idle, .installed, .cancelled, .failed:
+            return false
+        }
+    }
+
+    var body: some View {
+        Menu {
+            Section("Whisper Model") {
+                ForEach(WhisperRecognitionModelCatalog.descriptors, id: \.id) { descriptor in
+                    Button {
+                        onSelectModel(descriptor.id)
+                    } label: {
+                        Label(
+                            modelTitle(for: descriptor),
+                            systemImage: descriptor.id == state.selectedModelID ? "checkmark.circle.fill" : "circle"
+                        )
+                    }
+                }
+            }
+            Section("Model Files") {
+                Button {
+                    onDownloadModel()
+                } label: {
+                    Label("Download Model", systemImage: "arrow.down.circle")
+                }
+                .disabled(!selectedModelIsEnabled || isModelOperationBusy || state.isRecognitionRunning)
+
+                Button(role: .destructive) {
+                    onDeleteModel()
+                } label: {
+                    Label("Delete Model", systemImage: "trash")
+                }
+                .disabled(!selectedModelIsEnabled || isModelOperationBusy || state.isRecognitionRunning)
+            }
+            Section("Recognition") {
+                Button {
+                    onStartRecognition()
+                } label: {
+                    Label("Start Recognition", systemImage: "waveform.badge.mic")
+                }
+                .disabled(!selectedModelIsEnabled || state.phase.isBusy)
+
+                Button {
+                    onStopRecognition()
+                } label: {
+                    Label("Stop Recognition", systemImage: "stop.circle")
+                }
+                .disabled(!state.isRecognitionRunning)
+            }
+            Section {
+                Text(state.detailText)
+                if state.isRecognitionRunning {
+                    Text("\(Int((state.progressFraction * 100).rounded()))%")
+                }
+            }
+        } label: {
+            Image(systemName: state.isRecognitionRunning ? "waveform.badge.mic" : "waveform")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(state.isRecognitionRunning ? Color.cyan : editorInterfaceSettings.palette.primaryText)
+                .frame(width: 34, height: 34)
+                .background(
+                    Circle()
+                        .fill(editorInterfaceSettings.palette.panelBackground.opacity(0.92))
+                )
+                .overlay(
+                    Circle()
+                        .stroke(editorInterfaceSettings.palette.primaryText.opacity(0.22), lineWidth: 1)
+                )
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Whisper Recognition")
+        .accessibilityValue(accessibilityValue)
+        .accessibilityIdentifier("button.subtitle_track.whisper_menu")
+    }
+
+    private var accessibilityValue: String {
+        [
+            selectedDescriptor?.displayName ?? state.selectedModelID.rawValue,
+            state.phase.rawValue,
+            state.detailText
+        ].joined(separator: " | ")
+    }
+
+    private func modelTitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
+        guard descriptor.isEnabledForFirstProof else {
+            return "\(descriptor.displayName) · gated"
+        }
+        if state.installedModelIDs.contains(descriptor.id) {
+            return "\(descriptor.displayName) · downloaded"
+        }
+        return descriptor.displayName
     }
 }
 

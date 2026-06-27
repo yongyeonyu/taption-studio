@@ -91,7 +91,7 @@ actor WhisperKitRecognitionRuntime {
         performanceProfile: WhisperRecognitionPerformanceProfile = .balancedFirstProof
     ) -> AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error> {
         AsyncThrowingStream { continuation in
-            Task {
+            let task = Task {
                 do {
                     let whisperKit = try await self.makeWhisperKit(modelFolder: modelFolder)
                     let jobID = UUID()
@@ -116,6 +116,7 @@ actor WhisperKitRecognitionRuntime {
                     )
 
                     for window in plan.windows {
+                        try Task.checkCancellation()
                         _ = coordinator.startWindow(window, jobID: jobID)
                         let audioResult = try await extractor.extractAudio(
                             request: WhisperRecognitionAudioExtractionRequest(
@@ -129,6 +130,7 @@ actor WhisperKitRecognitionRuntime {
                             audioPaths: [audioResult.audioURL.path],
                             decodeOptions: options
                         )
+                        try Task.checkCancellation()
                         let transcriptionResults = try results.flatMap { try $0.get() }
                         let packets = makeDraftPackets(
                             from: transcriptionResults,
@@ -163,6 +165,9 @@ actor WhisperKitRecognitionRuntime {
                 } catch {
                     continuation.finish(throwing: error)
                 }
+            }
+            continuation.onTermination = { _ in
+                task.cancel()
             }
         }
     }

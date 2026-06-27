@@ -262,6 +262,7 @@ final class ContentViewModel: ObservableObject {
     @Published var av1TranscodingPrompt: AV1TranscodingAlertPromptState? = nil
     @Published var isAV1TranscodingInProgress = false
     @Published var av1TranscodingProgress: Double = 0.0
+    @Published var whisperRecognitionMenuState = WhisperRecognitionMenuState()
     var activeAV1TranscodeTask: Task<Void, Never>? = nil
     var activeAV1TranscodeService: AV1HEVCTranscodingService? = nil
     var loadedMediaRuntimeOverrides: LoadedMediaRuntimeOverrides?
@@ -407,6 +408,8 @@ final class ContentViewModel: ObservableObject {
     var subtitleVideoExportTask: Task<Void, Never>?
     var whisperProgressiveProtectedRanges: [UUID: RecognitionTimeRange] = [:]
     var whisperProgressiveProofTask: Task<Void, Never>?
+    var whisperUserRecognitionTask: Task<Void, Never>?
+    var whisperMenuModelURLsByID: [WhisperRecognitionModelID: URL] = [:]
     var didCheckSubtitleAutosaveRecovery = false
     var pendingSubtitleAutosaveRecoverySnapshot: SubtitleAutosaveBackupSnapshot?
     var subtitleAutosaveRecoveryContextOverride: SubtitleAutosaveBackupContext?
@@ -653,6 +656,8 @@ final class ContentViewModel: ObservableObject {
         cutBoundaryDetectionTask?.cancel()
         subtitleAutosaveTask?.cancel()
         subtitleVideoExportTask?.cancel()
+        whisperUserRecognitionTask?.cancel()
+        whisperProgressiveProofTask?.cancel()
         let transcodeService = activeAV1TranscodeService
         activeAV1TranscodeTask?.cancel()
         activeAV1TranscodeTask = nil

@@ -669,7 +669,13 @@ extension EditorCanvasView {
                     onConfirmVoiceInputSpeechSession: onConfirmVoiceInputSpeechSession,
                     onCancelVoiceInputPanels: cancelVoiceInputPanels,
                     onPlayheadSnapChanged: onPlayheadSnapChanged
-                )
+                ),
+                whisperMenuState: whisperRecognitionMenuState,
+                onSelectWhisperModel: onSelectWhisperRecognitionModel,
+                onDownloadWhisperModel: onDownloadWhisperRecognitionModel,
+                onDeleteWhisperModel: onDeleteWhisperRecognitionModel,
+                onStartWhisperRecognition: onStartWhisperRecognition,
+                onStopWhisperRecognition: onStopWhisperRecognition
             )
             .zIndex(isPortraitIntegratedEditMode ? 2 : 0)
             .environment(\.editorInterfaceSettings, editorInterfaceSettings)

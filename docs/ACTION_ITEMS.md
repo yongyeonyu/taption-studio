@@ -104,6 +104,12 @@
     `docs/evidence/nle_validation_matrix_real_device_proof.json`
   - proof:
     `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
+- latest Whisper implementation proof: C01 completes desktop-derived subtitle
+  packaging and adds the subtitle-side Whisper model/Recognition menu.
+  - evidence:
+    `docs/evidence/whisper_packaging_menu_proof.json`
+  - proof:
+    `docs/WHISPER_C01_PACKAGING_MENU_CHECKPOINT_20260627.md`
 
 ## P0. NLE Migration Remaining Work
 

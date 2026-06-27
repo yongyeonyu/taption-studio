@@ -151,10 +151,59 @@ nonisolated enum WhisperRecognitionBackendCatalog {
     }
 }
 
-nonisolated enum WhisperRecognitionModelID: String, CaseIterable, Codable, Sendable {
+nonisolated enum WhisperRecognitionModelID: String, CaseIterable, Codable, Hashable, Sendable {
     case smallMultilingual = "small_multilingual"
     case mediumMultilingual = "medium_multilingual"
     case largeMultilingual = "large_multilingual"
+}
+
+nonisolated enum WhisperRecognitionMenuPhase: String, Equatable, Sendable {
+    case idle
+    case downloading
+    case installed
+    case recognizing
+    case deleting
+    case cancelled
+    case failed
+
+    var isBusy: Bool {
+        switch self {
+        case .downloading, .recognizing, .deleting:
+            return true
+        case .idle, .installed, .cancelled, .failed:
+            return false
+        }
+    }
+}
+
+nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
+    var selectedModelID: WhisperRecognitionModelID
+    var installedModelIDs: Set<WhisperRecognitionModelID>
+    var phase: WhisperRecognitionMenuPhase
+    var progressFraction: Double
+    var detailText: String
+
+    init(
+        selectedModelID: WhisperRecognitionModelID = .smallMultilingual,
+        installedModelIDs: Set<WhisperRecognitionModelID> = [],
+        phase: WhisperRecognitionMenuPhase = .idle,
+        progressFraction: Double = 0,
+        detailText: String = "Whisper ready"
+    ) {
+        self.selectedModelID = selectedModelID
+        self.installedModelIDs = installedModelIDs
+        self.phase = phase
+        self.progressFraction = min(1, max(0, progressFraction))
+        self.detailText = detailText
+    }
+
+    var isRecognitionRunning: Bool {
+        phase == .recognizing
+    }
+
+    var isSelectedModelInstalled: Bool {
+        installedModelIDs.contains(selectedModelID)
+    }
 }
 
 nonisolated enum WhisperRecognitionModelGate: String, Codable, Sendable {
@@ -1145,22 +1194,204 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         from packets: [RecognitionDraftSubtitlePacket],
         profile: WhisperSubtitlePackagingProfile = .koreanInitial
     ) -> [RecognitionDraftSubtitlePacket] {
-        packets.map { packet in
-            let trimmedText = packet.text
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .replacingOccurrences(of: "\n\n", with: "\n")
-            let resolvedEnd = max(packet.start + profile.minDurationSec, min(packet.end, packet.start + profile.hardMaxDurationSec))
-            return RecognitionDraftSubtitlePacket(
-                id: packet.id,
-                jobID: packet.jobID,
-                windowID: packet.windowID,
-                start: max(0, packet.start),
-                end: resolvedEnd,
-                text: trimmedText,
-                isStable: packet.isStable,
-                sequence: packet.sequence
+        let orderedPackets = packets.sorted { lhs, rhs in
+            if lhs.start == rhs.start {
+                return lhs.sequence < rhs.sequence
+            }
+            return lhs.start < rhs.start
+        }
+
+        var packaged: [RecognitionDraftSubtitlePacket] = []
+        var previousEnd: TimeInterval = 0
+
+        for packet in orderedPackets {
+            let normalizedText = normalizedDisplayText(packet.text)
+            guard !normalizedText.isEmpty else { continue }
+
+            let textChunks = subtitleTextChunks(from: normalizedText, profile: profile)
+            guard !textChunks.isEmpty else { continue }
+
+            var nextStart = max(max(0, packet.start), previousEnd)
+            let rawDuration = max(packet.end - max(0, packet.start), profile.minDurationSec * Double(textChunks.count))
+            let durations = subtitleDurations(for: textChunks, rawDuration: rawDuration, profile: profile)
+
+            for (splitIndex, chunk) in textChunks.enumerated() {
+                let duration = durations.indices.contains(splitIndex) ? durations[splitIndex] : profile.minDurationSec
+                let resolvedEnd = max(nextStart + profile.minDurationSec, nextStart + duration)
+                packaged.append(RecognitionDraftSubtitlePacket(
+                    id: splitIndex == 0 ? packet.id : splitID(for: packet.id, splitIndex: splitIndex),
+                    jobID: packet.jobID,
+                    windowID: packet.windowID,
+                    start: nextStart,
+                    end: resolvedEnd,
+                    text: displayText(for: chunk, profile: profile),
+                    isStable: packet.isStable,
+                    sequence: splitSequence(base: packet.sequence, splitIndex: splitIndex)
+                ))
+                nextStart = resolvedEnd
+                previousEnd = resolvedEnd
+            }
+        }
+
+        return packaged
+    }
+
+    private static func normalizedDisplayText(_ text: String) -> String {
+        text
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func subtitleTextChunks(
+        from text: String,
+        profile: WhisperSubtitlePackagingProfile
+    ) -> [String] {
+        let maximumChunkLength = max(1, profile.hardMaxCompactChars * max(1, profile.maxDisplayLines))
+        return splitText(text, maximumCharacters: maximumChunkLength)
+    }
+
+    private static func displayText(
+        for text: String,
+        profile: WhisperSubtitlePackagingProfile
+    ) -> String {
+        let maximumLineLength = max(1, profile.hardMaxCompactChars)
+        let lineLimit = max(1, profile.maxDisplayLines)
+        let splitLines = splitText(text, maximumCharacters: maximumLineLength)
+        let lines = (0..<min(lineLimit, splitLines.count)).map { splitLines[$0] }
+        return rebalanceOrphanLine(lines, profile: profile).joined(separator: "\n")
+    }
+
+    private static func splitText(_ text: String, maximumCharacters: Int) -> [String] {
+        let normalized = normalizedDisplayText(text)
+        guard !normalized.isEmpty else { return [] }
+
+        var chunks: [String] = []
+        var current = ""
+        for word in normalized.split(separator: " ").map(String.init) {
+            if word.count > maximumCharacters {
+                if !current.isEmpty {
+                    chunks.append(current)
+                    current = ""
+                }
+                chunks.append(contentsOf: splitLongToken(word, maximumCharacters: maximumCharacters))
+                continue
+            }
+
+            if current.isEmpty {
+                current = word
+            } else if current.count + 1 + word.count <= maximumCharacters {
+                current += " " + word
+            } else {
+                chunks.append(current)
+                current = word
+            }
+        }
+
+        if !current.isEmpty {
+            chunks.append(current)
+        }
+        return chunks
+    }
+
+    private static func splitLongToken(_ token: String, maximumCharacters: Int) -> [String] {
+        guard maximumCharacters > 0 else { return [token] }
+        var chunks: [String] = []
+        var current = ""
+        for character in token {
+            if current.count >= maximumCharacters {
+                chunks.append(current)
+                current = ""
+            }
+            current.append(character)
+        }
+        if !current.isEmpty {
+            chunks.append(current)
+        }
+        return chunks
+    }
+
+    private static func rebalanceOrphanLine(
+        _ lines: [String],
+        profile: WhisperSubtitlePackagingProfile
+    ) -> [String] {
+        guard lines.count == 2,
+              lines[1].count <= profile.orphanLineMaxChars,
+              lines[0].count > profile.targetCompactChars.lowerBound
+        else {
+            return lines
+        }
+
+        var firstLine = lines[0]
+        var secondLine = lines[1]
+        while secondLine.count <= profile.orphanLineMaxChars,
+              firstLine.count > profile.targetCompactChars.lowerBound,
+              secondLine.count < profile.hardMaxCompactChars,
+              let character = firstLine.popLast() {
+            secondLine.insert(character, at: secondLine.startIndex)
+        }
+        return [
+            firstLine.trimmingCharacters(in: .whitespaces),
+            secondLine.trimmingCharacters(in: .whitespaces)
+        ].filter { !$0.isEmpty }
+    }
+
+    private static func subtitleDurations(
+        for chunks: [String],
+        rawDuration: TimeInterval,
+        profile: WhisperSubtitlePackagingProfile
+    ) -> [TimeInterval] {
+        guard !chunks.isEmpty else { return [] }
+
+        let cappedMaximum = profile.hardMaxDurationSec * Double(chunks.count)
+        let baseDurations = chunks.map { chunk in
+            min(
+                profile.hardMaxDurationSec,
+                max(profile.minDurationSec, Double(chunk.count) / max(0.1, profile.maxCPS))
             )
         }
+        let baseTotal = baseDurations.reduce(0, +)
+        let targetTotal = min(cappedMaximum, max(rawDuration, baseTotal))
+        var durations = baseDurations
+        var remaining = max(0, targetTotal - baseTotal)
+
+        while remaining > 0.0001 {
+            var distributed = false
+            for index in durations.indices where remaining > 0.0001 {
+                let capacity = max(0, profile.hardMaxDurationSec - durations[index])
+                guard capacity > 0 else { continue }
+                let increment = min(capacity, remaining / Double(chunks.count))
+                durations[index] += increment
+                remaining -= increment
+                distributed = true
+            }
+            if !distributed { break }
+        }
+
+        return durations
+    }
+
+    private static func splitID(for id: UUID, splitIndex: Int) -> UUID {
+        let source = "\(id.uuidString)#\(splitIndex)"
+        let digest = SHA256.hash(data: Data(source.utf8))
+        let bytes = Array(digest.prefix(16))
+        return UUID(uuid: (
+            bytes[0], bytes[1], bytes[2], bytes[3],
+            bytes[4], bytes[5],
+            bytes[6], bytes[7],
+            bytes[8], bytes[9],
+            bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]
+        ))
+    }
+
+    private static func splitSequence(base: Int, splitIndex: Int) -> Int {
+        guard splitIndex > 0 else { return base }
+        let multiplier = 1_000
+        if base <= (Int.max - splitIndex) / multiplier {
+            return base * multiplier + splitIndex
+        }
+        return base + splitIndex
     }
 }
 

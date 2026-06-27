@@ -200,7 +200,13 @@ extension EditorCanvasView {
 
                 SubtitleSegmentsPanelView(
                     context: context,
-                    callbacks: callbacks
+                    callbacks: callbacks,
+                    whisperMenuState: whisperRecognitionMenuState,
+                    onSelectWhisperModel: onSelectWhisperRecognitionModel,
+                    onDownloadWhisperModel: onDownloadWhisperRecognitionModel,
+                    onDeleteWhisperModel: onDeleteWhisperRecognitionModel,
+                    onStartWhisperRecognition: onStartWhisperRecognition,
+                    onStopWhisperRecognition: onStopWhisperRecognition
                 )
                 .frame(height: subtitleSegmentsHeight)
             }

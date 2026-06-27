@@ -358,6 +358,22 @@ struct ContentView: View {
             voiceInputSpeechSessionState: model.voiceInputSpeechSessionState,
             voiceInputLiveVADSessionState: model.voiceInputLiveVADSessionState,
             voiceScriptState: model.voiceScriptState,
+            whisperRecognitionMenuState: model.whisperRecognitionMenuState,
+            onSelectWhisperRecognitionModel: { modelID in
+                model.selectWhisperRecognitionModel(modelID)
+            },
+            onDownloadWhisperRecognitionModel: {
+                model.downloadSelectedWhisperRecognitionModel()
+            },
+            onDeleteWhisperRecognitionModel: {
+                model.deleteSelectedWhisperRecognitionModel()
+            },
+            onStartWhisperRecognition: {
+                model.startWhisperRecognition()
+            },
+            onStopWhisperRecognition: {
+                model.stopWhisperRecognition()
+            },
             onSelectSubtitle: { segmentID in
                 model.selectSubtitle(segmentID)
             },

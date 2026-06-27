@@ -3735,6 +3735,30 @@ final class TaptionUITests: XCTestCase {
         add(attachment)
     }
 
+    @MainActor
+    func testWhisperMenuIsAvailableBesideSubtitleTrack() throws {
+        let app = launchAppWithLocalFixture(maxPreloadSegments: "8")
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+
+        let whisperMenu = app.buttons["button.subtitle_track.whisper_menu"]
+        XCTAssertTrue(whisperMenu.waitForExistence(timeout: 8), "Missing Whisper menu beside subtitle track")
+        XCTAssertTrue(whisperMenu.isHittable, "Whisper menu should be hittable")
+
+        whisperMenu.tap()
+
+        XCTAssertTrue(app.buttons["Download Model"].waitForExistence(timeout: 3), "Missing Download Model menu item")
+        XCTAssertTrue(app.buttons["Start Recognition"].exists, "Missing Start Recognition menu item")
+        XCTAssertTrue(app.buttons["Stop Recognition"].exists, "Missing Stop Recognition menu item")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Small Multilingual")).firstMatch.exists)
+
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "whisper-menu-subtitle-track"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     private func formattedBenchmark(_ value: Double) -> String {
         String(format: "%.3f", value)
     }

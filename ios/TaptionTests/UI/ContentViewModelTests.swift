@@ -201,6 +201,29 @@ struct ContentViewModelTests {
         #expect(model.whisperProgressiveProtectedRanges[model.subtitles[1].id] == RecognitionTimeRange(start: 3, end: 6))
     }
 
+    @Test func whisperMenuSelectsModelsAndRejectsUnavailableActions() {
+        var events: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            events.append(event)
+        })
+
+        model.selectWhisperRecognitionModel(.mediumMultilingual)
+        model.downloadSelectedWhisperRecognitionModel()
+
+        #expect(model.whisperRecognitionMenuState.selectedModelID == .mediumMultilingual)
+        #expect(model.whisperRecognitionMenuState.phase == .failed)
+        #expect(model.whisperRecognitionMenuState.detailText.contains("not enabled"))
+        #expect(events.contains("whisper_menu_model_selected"))
+        #expect(events.contains("whisper_menu_action_rejected"))
+
+        model.selectWhisperRecognitionModel(.smallMultilingual)
+        model.startWhisperRecognition()
+
+        #expect(model.whisperRecognitionMenuState.selectedModelID == .smallMultilingual)
+        #expect(model.whisperRecognitionMenuState.phase == .failed)
+        #expect(model.whisperRecognitionMenuState.detailText == "Open a video before Recognition")
+    }
+
     private func makeWhisperProgressiveSnapshotPacket(
         rows: [WhisperRecognitionDraftRow],
         sequence: Int = 1

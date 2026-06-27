@@ -585,10 +585,62 @@ struct WhisperRecognitionSkeletonTests {
         let segments = controller.finalizedSegments(sourceLabel: "WhisperKit Small")
 
         #expect(sanitized[0].start == 0)
-        #expect(sanitized[0].end == 4.5)
+        #expect(sanitized[0].end == 5.5)
         #expect(sanitized[0].text == "hello")
         #expect(segments.count == 1)
         #expect(segments[0].source == "WhisperKit Small")
+    }
+
+    @Test func desktopPackagingProfileSplitsWrapsAndCleansOverlaps() {
+        let jobID = UUID()
+        let firstID = UUID()
+        let secondID = UUID()
+        let windowID = UUID()
+        let longKoreanText = "가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하가나다라마바사아자차카타파하"
+        let packets = [
+            RecognitionDraftSubtitlePacket(
+                id: firstID,
+                jobID: jobID,
+                windowID: windowID,
+                start: 0,
+                end: 1.2,
+                text: longKoreanText,
+                isStable: true,
+                sequence: 10
+            ),
+            RecognitionDraftSubtitlePacket(
+                id: secondID,
+                jobID: jobID,
+                windowID: windowID,
+                start: 0.5,
+                end: 2,
+                text: "  next    subtitle  ",
+                isStable: true,
+                sequence: 11
+            )
+        ]
+
+        let sanitized = WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: packets)
+
+        #expect(sanitized.count == 3)
+        #expect(sanitized[0].id == firstID)
+        #expect(sanitized[1].id != firstID)
+        #expect(sanitized[2].id == secondID)
+        #expect(sanitized[0].text.split(separator: "\n").count == 2)
+        #expect(sanitized[1].text.split(separator: "\n").count == 1)
+        #expect(sanitized[2].text == "next subtitle")
+        for packet in sanitized {
+            let duration = packet.end - packet.start
+            let displayGlyphCount = packet.text.filter { !$0.isWhitespace }.count
+            #expect(duration >= 0.2)
+            #expect(duration <= 5.5)
+            #expect(Double(displayGlyphCount) / duration <= 12.0001)
+            for line in packet.text.split(separator: "\n") {
+                #expect(line.count <= 24)
+            }
+        }
+        #expect(sanitized[1].start >= sanitized[0].end)
+        #expect(sanitized[2].start >= sanitized[1].end)
     }
 
     @Test func desktopProfileBridgeRequiresManifestChecksumAndSourceVersion() {
