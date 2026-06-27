@@ -1069,6 +1069,7 @@ final class ContentViewModel: ObservableObject {
         requestForcedSRTExportAdGateIfNeeded()
         runWhisperDeviceProofIfRequested(environment: environment)
         runWhisperProgressiveProofIfRequested(environment: environment)
+        runBetaDeviceTestIfRequested(environment: environment)
         checkSubtitleAutosaveRecoveryAfterLaunchInterstitialIfReady()
     }
 

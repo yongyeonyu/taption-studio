@@ -25,20 +25,21 @@
 
 - `real-device runtime hot path`
   - goal: 120Hz visual cadence 유지, CPU p95 `<=65`, playback cache rebuild `0`.
-  - current failing facts: CPU p95 `99.1`, cache rebuild `493`, render packet
-    sample `0`, frame-drop evidence 없음, codec route evidence 없음,
-    `automation_session_id` 없음.
+  - current failing facts: C68 beta remote device test runner now produces a
+    real playback workload from app-container `Documents/test`; playback samples,
+    render packet samples, codec route, frame-drop, SwiftUI publish counter, and
+    playback-cache evidence are present. Strict gate still fails because CPU p95
+    is `66.8` against the `<=65` target.
   - current HEAD refresh: `01.00.18 (74)` launch anchor now has
     `automation_session_id`; input-session mismatch is fixed in the analyzer.
-    Launch-only cache rebuild improved from `5` to `1`, and the cache-budget
-    analyzer failure is gone for launch-only proof. This is still negative
-    proof because playback workload samples were not present.
+    Launch-only cache rebuild improved from `5` to `1`. C68 proves the beta-only
+    remote test execution path, but final runtime proof remains negative until
+    CPU p95 closes at or below `65`.
   - next:
-    1. 실제 playback workload에서 `subtitle_frame_track` / `waveform_panel`
-       cache rebuild 0회 증명
-    2. render packet / frame-drop / codec route / SwiftUI publish counter
-       diagnostics 복구
-    3. 실기기 app-container playback workload log로 final analyzer 재실행
+    1. CPU p95 `66.8 -> <=65` 원인 분리
+    2. `ios/Scripts/run_beta_device_test.sh` 기준 실기기 app-container
+       playback workload log로 final analyzer 재실행
+    3. strict analyzer failure 0개일 때 NLE runtime gate closeout
   - owner focus:
     - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
     - `ios/Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift`

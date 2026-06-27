@@ -8,6 +8,10 @@ extension ContentViewModel {
         }
 
         var launchEnvironment = environment
+        if Self.isBetaDeviceTestRequested(environment: environment) {
+            launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+            return launchEnvironment
+        }
         launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "1"
         return launchEnvironment
     }
@@ -312,6 +316,9 @@ extension ContentViewModel {
         environment: [String: String],
         override: Bool? = nil
     ) -> Bool {
+        if isBetaDeviceTestRequested(environment: environment) {
+            return false
+        }
         if let override {
             return override
         }

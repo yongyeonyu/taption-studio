@@ -18,6 +18,39 @@
   negative proof, but launch warmup cache rebuilds are reduced to the final
   budget while playback workload evidence is still missing.
 
+## 2026-06-27 NLE C68 Beta Device Test Runner Checkpoint
+
+- Added beta/debug-only remote device test runner source under
+  `ios/Taption/test`.
+- Added `ios/Scripts/run_beta_device_test.sh` to install/launch a connected
+  iPad, copy test media into app-container `Documents/test`, and collect the
+  app-written proof log.
+- Connected iPad proof:
+  - `ios/Reports/BetaDeviceTest/20260627T052945Z/beta-device-test.jsonl`
+  - `ios/Reports/Automation/20260627-143142-ipad-beta-device-test-latest.jsonl`
+  - `ios/Reports/Automation/20260627-143142-ipad-beta-device-test-nle-analysis.txt`
+- Proof result:
+  - `beta_device_test_completed`
+  - media existed in `Documents/test`, size `31094703`
+  - AVPlayer item was `ready_to_play`, duration `180`
+  - playback completed at `current_frame=474`
+- Analyzer result:
+  - playback samples `8`
+  - render packet samples `17`
+  - display `120Hz`, observer `30fps`
+  - codec route, frame-drop, SwiftUI publish counter evidence present
+  - playback cache rebuild `0`
+  - CPU p95 `66.8`, so strict final NLE runtime gate remains open
+- Validation:
+  - `git diff --check`
+  - `bash -n ios/Scripts/run_beta_device_test.sh`
+  - `python3 ios/Scripts/test_analyze_device_timeline_log.py`
+  - focused simulator tests:
+    `PlaybackPerformanceMonitorTests`,
+    `TimelineRenderSurfaceStaticCacheTests`,
+    `TimelineViewportLayoutTests`
+  - `xcodebuild -project taption.xcodeproj -scheme Taption -configuration Release -destination 'generic/platform=iOS' build -quiet`
+
 ## 2026-06-27 NLE C67 Cache Warmup Reduction Checkpoint
 
 - Source of truth:
