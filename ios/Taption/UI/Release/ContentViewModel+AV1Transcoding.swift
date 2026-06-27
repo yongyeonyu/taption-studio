@@ -81,7 +81,16 @@ extension ContentViewModel {
                 )
             } catch is AV1HEVCTranscodeCancellationError {
                 return
+            } catch is CancellationError {
+                self.isAV1TranscodingInProgress = false
+                self.av1TranscodingProgress = 0.0
+                return
             } catch {
+                if Task.isCancelled {
+                    self.isAV1TranscodingInProgress = false
+                    self.av1TranscodingProgress = 0.0
+                    return
+                }
                 let failureContext = transcodeService.lastFailureContext
                 let exportError = failureContext?.error
                 let statusRaw = failureContext?.statusRaw ?? -1
@@ -123,13 +132,28 @@ extension ContentViewModel {
     }
 
     func cancelAV1TranscodingActive() {
+        let progressAtCancel = av1TranscodingProgress
+        let outputURL = activeAV1TranscodeService?.activeOutputURL
+        let outputExistedBeforeRemoval = outputURL.map {
+            FileManager.default.fileExists(atPath: $0.path)
+        } ?? false
+        var outputRemovalSucceeded = false
+        var outputRemovalError = ""
+
         activeAV1TranscodeTask?.cancel()
         activeAV1TranscodeTask = nil
         activeAV1TranscodeService?.cancel()
         isAV1TranscodingInProgress = false
         av1TranscodingProgress = 0.0
-        if let outputURL = activeAV1TranscodeService?.activeOutputURL {
-            try? FileManager.default.removeItem(at: outputURL)
+        if let outputURL {
+            do {
+                if FileManager.default.fileExists(atPath: outputURL.path) {
+                    try FileManager.default.removeItem(at: outputURL)
+                    outputRemovalSucceeded = true
+                }
+            } catch {
+                outputRemovalError = error.localizedDescription
+            }
         }
         activeAV1TranscodeService = nil
         statusMessage = "H.265 conversion cancelled."
@@ -137,7 +161,15 @@ extension ContentViewModel {
             "av1_transcode_completed",
             fields: Self.appendingCodecRouteAutomationFields(
                 to: [
-                    "status": .string("cancelled")
+                    "status": .string("cancelled"),
+                    "progress_at_cancel": .double(progressAtCancel),
+                    "output_filename": .string(outputURL.map(AutomationLogger.pathTail) ?? ""),
+                    "output_existed_before_removal": .bool(outputExistedBeforeRemoval),
+                    "output_removed": .bool(outputRemovalSucceeded),
+                    "output_exists_after_removal": .bool(outputURL.map {
+                        FileManager.default.fileExists(atPath: $0.path)
+                    } ?? false),
+                    "output_removal_error": .string(outputRemovalError)
                 ],
                 sourceCodecLabel: "AV1"
             )

@@ -155,6 +155,7 @@ fi
 STAGING_DIR="$REPORT_DIR/staging"
 mkdir -p "$STAGING_DIR/test"
 cp "$MEDIA_PATH" "$STAGING_DIR/test/$MEDIA_FILENAME"
+: >"$STAGING_DIR/test/$PROOF_LOG_FILENAME"
 
 xcrun devicectl device copy to \
   --device "$DEVICE_ID" \

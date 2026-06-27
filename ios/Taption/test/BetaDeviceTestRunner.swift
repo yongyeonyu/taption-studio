@@ -12,6 +12,7 @@ private enum BetaDeviceTestPlan: String {
     case nlePlayback = "nle_playback"
     case speechRecognition = "speech_recognition"
     case av1Route = "av1_route"
+    case av1CancelCleanup = "av1_cancel_cleanup"
 }
 
 private struct BetaDeviceTestConfiguration {
@@ -321,6 +322,11 @@ extension ContentViewModel {
             )
         case .av1Route:
             await performAV1RouteBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
+        case .av1CancelCleanup:
+            await performAV1CancelCleanupBetaDeviceTest(
                 configuration: configuration,
                 proofLogger: proofLogger
             )
@@ -772,6 +778,10 @@ extension ContentViewModel {
             return
         }
 
+        let cleanedGeneratedOutputs = cleanBetaDeviceTestAV1GeneratedOutputs(
+            for: configuration.mediaURL,
+            in: configuration.testDirectory
+        )
         var startedFields = betaDeviceTestFields(
             configuration: configuration,
             sourceCodecLabel: "AV1"
@@ -779,6 +789,7 @@ extension ContentViewModel {
         startedFields["workflow"] = .string("av1_route")
         startedFields["stage"] = .string("started")
         startedFields["thermal_state_start"] = .string(betaDeviceTestThermalState())
+        startedFields["cleaned_generated_output_count"] = .int(cleanedGeneratedOutputs.count)
         logAutomation("beta_device_test_av1_route_started", fields: startedFields)
         proofLogger.log("beta_device_test_av1_route_started", fields: startedFields)
 
@@ -917,6 +928,185 @@ extension ContentViewModel {
         completedFields["player_ready"] = .bool(player != nil)
         completedFields["total_frames"] = .int(videoState.totalFrames)
         completedFields["status"] = .string(outputLoaded && outputArtifactURL != nil ? "ok" : "failed")
+        logAutomation("beta_device_test_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
+    private func performAV1CancelCleanupBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        guard FileManager.default.fileExists(atPath: configuration.mediaURL.path) else {
+            let fields = betaDeviceTestFailureFields(
+                stage: "media_missing",
+                error: configuration.mediaURL.path,
+                configuration: configuration
+            )
+            logAutomation("beta_device_test_failed", fields: fields)
+            proofLogger.log("beta_device_test_failed", fields: fields)
+            return
+        }
+
+        let cleanedGeneratedOutputs = cleanBetaDeviceTestAV1GeneratedOutputs(
+            for: configuration.mediaURL,
+            in: configuration.testDirectory
+        )
+        let tempFilesBefore = betaDeviceTestAV1TranscodeTempFilenames()
+        let selectedURLBeforeCancel = selectedVideoURL
+        var startedFields = betaDeviceTestFields(
+            configuration: configuration,
+            sourceCodecLabel: "AV1"
+        )
+        startedFields["workflow"] = .string("av1_cancel_cleanup")
+        startedFields["stage"] = .string("started")
+        startedFields["thermal_state_start"] = .string(betaDeviceTestThermalState())
+        startedFields["cleaned_generated_output_count"] = .int(cleanedGeneratedOutputs.count)
+        startedFields["cleaned_generated_output_filenames"] = .string(cleanedGeneratedOutputs.filenames)
+        startedFields["temp_file_count_before"] = .int(tempFilesBefore.count)
+        logAutomation("beta_device_test_av1_cancel_cleanup_started", fields: startedFields)
+        proofLogger.log("beta_device_test_av1_cancel_cleanup_started", fields: startedFields)
+
+        clearBetaDeviceTestBlockingSurfaces(proofLogger: proofLogger)
+        let sourceIsAV1 = await detectAV1Codec(in: Self.previewAsset(for: configuration.mediaURL))
+        logBetaDeviceTestAssertion(
+            "av1_source_detected",
+            passed: sourceIsAV1,
+            fields: [
+                "source_path": .string(configuration.mediaURL.lastPathComponent),
+                "source_codec_expected": .string("av1")
+            ],
+            proofLogger: proofLogger
+        )
+        guard sourceIsAV1 else {
+            var fields = betaDeviceTestFields(
+                configuration: configuration,
+                sourceCodecLabel: "AV1"
+            )
+            fields["workflow"] = .string("av1_cancel_cleanup")
+            fields["status"] = .string("failed")
+            fields["reason"] = .string("source_not_av1")
+            logAutomation("beta_device_test_completed", fields: fields)
+            proofLogger.log("beta_device_test_completed", fields: fields)
+            return
+        }
+
+        loadVideoDirectlyIfAllowed(
+            from: configuration.mediaURL,
+            displayName: configuration.mediaURL.lastPathComponent,
+            skipAV1Prompt: false
+        )
+
+        let promptAppeared = await waitForBetaDeviceTestAV1Prompt(timeout: 15)
+        logBetaDeviceTestAssertion(
+            "av1_prompt_presented",
+            passed: promptAppeared,
+            fields: [
+                "prompt_present": .bool(av1TranscodingPrompt != nil),
+                "selected_source": .string(av1TranscodingPrompt?.displayName ?? "")
+            ],
+            proofLogger: proofLogger
+        )
+        guard promptAppeared else {
+            var fields = betaDeviceTestFields(
+                configuration: configuration,
+                sourceCodecLabel: "AV1"
+            )
+            fields["workflow"] = .string("av1_cancel_cleanup")
+            fields["status"] = .string("failed")
+            fields["reason"] = .string("prompt_timeout")
+            logAutomation("beta_device_test_completed", fields: fields)
+            proofLogger.log("beta_device_test_completed", fields: fields)
+            return
+        }
+
+        confirmAV1Transcoding()
+        let startState = await waitForBetaDeviceTestAV1TranscodeStart(timeout: 30)
+        let outputURLAtCancel = startState.outputURL
+        logBetaDeviceTestAssertion(
+            "av1_transcode_started_before_cancel",
+            passed: startState.started && outputURLAtCancel != nil,
+            fields: [
+                "is_transcoding": .bool(isAV1TranscodingInProgress),
+                "progress": .double(startState.progress),
+                "output_filename": .string(outputURLAtCancel.map(AutomationLogger.pathTail) ?? "")
+            ],
+            proofLogger: proofLogger
+        )
+
+        cancelAV1TranscodingActive()
+        let settleState = await waitForBetaDeviceTestAV1CancellationSettle(
+            outputURL: outputURLAtCancel,
+            tempFilesBefore: tempFilesBefore,
+            timeout: 12
+        )
+        let selectedURLAfterCancel = selectedVideoURL
+        let selectedVideoUnchanged = selectedURLAfterCancel?.standardizedFileURL
+            == selectedURLBeforeCancel?.standardizedFileURL
+
+        logBetaDeviceTestAssertion(
+            "av1_cancel_state_cleared",
+            passed: settleState.settled,
+            fields: [
+                "prompt_present": .bool(av1TranscodingPrompt != nil),
+                "is_transcoding": .bool(isAV1TranscodingInProgress),
+                "active_task_present": .bool(activeAV1TranscodeTask != nil),
+                "active_service_present": .bool(activeAV1TranscodeService != nil),
+                "progress": .double(av1TranscodingProgress)
+            ],
+            proofLogger: proofLogger
+        )
+        logBetaDeviceTestAssertion(
+            "av1_cancel_output_removed",
+            passed: outputURLAtCancel != nil && !settleState.outputExistsAfterCancel,
+            fields: [
+                "output_filename": .string(outputURLAtCancel.map(AutomationLogger.pathTail) ?? ""),
+                "output_exists_after_cancel": .bool(settleState.outputExistsAfterCancel)
+            ],
+            proofLogger: proofLogger
+        )
+        logBetaDeviceTestAssertion(
+            "av1_cancel_temp_cleanup",
+            passed: settleState.newTempFilesAfterCancel.isEmpty,
+            fields: [
+                "new_temp_file_count_after_cancel": .int(settleState.newTempFilesAfterCancel.count),
+                "new_temp_filenames_after_cancel": .string(Self.betaDeviceTestJoinedFilenames(settleState.newTempFilesAfterCancel))
+            ],
+            proofLogger: proofLogger
+        )
+        logBetaDeviceTestAssertion(
+            "av1_cancel_did_not_load_output",
+            passed: selectedVideoUnchanged,
+            fields: [
+                "selected_before": .string(selectedURLBeforeCancel.map(AutomationLogger.pathTail) ?? ""),
+                "selected_after": .string(selectedURLAfterCancel.map(AutomationLogger.pathTail) ?? "")
+            ],
+            proofLogger: proofLogger
+        )
+
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "av1_cancel_cleanup_settled",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+
+        let passed = startState.started
+            && outputURLAtCancel != nil
+            && settleState.settled
+            && !settleState.outputExistsAfterCancel
+            && settleState.newTempFilesAfterCancel.isEmpty
+            && selectedVideoUnchanged
+        var completedFields = betaDeviceTestFields(
+            configuration: configuration,
+            sourceCodecLabel: "AV1"
+        )
+        completedFields["workflow"] = .string("av1_cancel_cleanup")
+        completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        completedFields["progress_at_cancel"] = .double(startState.progress)
+        completedFields["output_filename"] = .string(outputURLAtCancel.map(AutomationLogger.pathTail) ?? "")
+        completedFields["new_temp_file_count_after_cancel"] = .int(settleState.newTempFilesAfterCancel.count)
+        completedFields["thermal_state_end"] = .string(betaDeviceTestThermalState())
+        completedFields["status"] = .string(passed ? "ok" : "failed")
         logAutomation("beta_device_test_completed", fields: completedFields)
         proofLogger.log("beta_device_test_completed", fields: completedFields)
     }
@@ -1228,6 +1418,120 @@ extension ContentViewModel {
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
         return false
+    }
+
+    private func waitForBetaDeviceTestAV1TranscodeStart(
+        timeout: TimeInterval
+    ) async -> (started: Bool, outputURL: URL?, progress: Double) {
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            let outputURL = activeAV1TranscodeService?.activeOutputURL
+            if isAV1TranscodingInProgress,
+               av1TranscodingPrompt == nil,
+               outputURL != nil {
+                return (true, outputURL, av1TranscodingProgress)
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        return (
+            isAV1TranscodingInProgress,
+            activeAV1TranscodeService?.activeOutputURL,
+            av1TranscodingProgress
+        )
+    }
+
+    private func waitForBetaDeviceTestAV1CancellationSettle(
+        outputURL: URL?,
+        tempFilesBefore: Set<String>,
+        timeout: TimeInterval
+    ) async -> (settled: Bool, outputExistsAfterCancel: Bool, newTempFilesAfterCancel: Set<String>) {
+        let deadline = ProcessInfo.processInfo.systemUptime + timeout
+        var stableSince: TimeInterval?
+        var latestOutputExists = outputURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        var latestNewTempFiles: Set<String> = []
+
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            latestOutputExists = outputURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+            latestNewTempFiles = betaDeviceTestAV1TranscodeTempFilenames().subtracting(tempFilesBefore)
+            let stateCleared = !isAV1TranscodingInProgress
+                && av1TranscodingPrompt == nil
+                && activeAV1TranscodeTask == nil
+                && activeAV1TranscodeService == nil
+                && av1TranscodingProgress == 0
+            let clean = stateCleared && !latestOutputExists && latestNewTempFiles.isEmpty
+            let now = ProcessInfo.processInfo.systemUptime
+            if clean {
+                if stableSince == nil {
+                    stableSince = now
+                }
+                if let stableSince, now - stableSince >= 1.0 {
+                    return (true, latestOutputExists, latestNewTempFiles)
+                }
+            } else {
+                stableSince = nil
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+
+        return (false, latestOutputExists, latestNewTempFiles)
+    }
+
+    private func betaDeviceTestAV1TranscodeTempFilenames() -> Set<String> {
+        let directory = TaptionTemporaryWorkspace.videoCompatibilityDirectory()
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+        return Set(
+            files
+                .map(\.lastPathComponent)
+                .filter { $0.hasPrefix("transcoded_") }
+        )
+    }
+
+    private func cleanBetaDeviceTestAV1GeneratedOutputs(
+        for sourceURL: URL,
+        in testDirectory: URL
+    ) -> (count: Int, filenames: String) {
+        guard sourceURL.deletingLastPathComponent().standardizedFileURL == testDirectory.standardizedFileURL,
+              let files = try? FileManager.default.contentsOfDirectory(
+                at: testDirectory,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+              ) else {
+            return (0, "")
+        }
+        let sourceStem = sourceURL.deletingPathExtension().lastPathComponent
+        let generatedPrefix = "\(sourceStem)_HEVC"
+        var removedFilenames: [String] = []
+        for file in files {
+            let filename = file.lastPathComponent
+            guard filename.hasPrefix(generatedPrefix),
+                  file.pathExtension.lowercased() == "mp4" else {
+                continue
+            }
+            do {
+                try FileManager.default.removeItem(at: file)
+                removedFilenames.append(filename)
+            } catch {
+                logAutomation(
+                    "beta_device_test_av1_generated_output_cleanup_failed",
+                    fields: [
+                        "status": .string("failed"),
+                        "filename": .string(filename),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+        }
+        return (removedFilenames.count, removedFilenames.sorted().joined(separator: ","))
+    }
+
+    private nonisolated static func betaDeviceTestJoinedFilenames(_ filenames: Set<String>) -> String {
+        filenames.sorted().joined(separator: ",")
     }
 
     private func copyBetaDeviceTestAV1OutputIfPossible(
