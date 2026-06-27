@@ -8,6 +8,15 @@
 
 ---
 
+## 🔍 115. Whisper C04 backend alternatives micro-spike 검토 (2026-06-27)
+- **내용**: WhisperKit, Apple SpeechAnalyzer/SFSpeechRecognizer, whisper.cpp, sherpa, Vosk, Speech Swift, Picovoice 후보의 iOS/mobile micro-spike 가능성, release/App Review/privacy risk, same-clip proof blocker를 `한결` 관점으로 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) WhisperKit만 현재 빌드에서 실기기 baseline proof가 있는 release-candidate eligible backend로 유지해야 합니다. (2) SFSpeech는 on-device locale proof와 timestamp gap 검증이 필요합니다. (3) SpeechAnalyzer는 iOS 26 device/API proof가 필요합니다. (4) whisper.cpp/sherpa/Vosk/Speech Swift/Picovoice는 integration, binary size, license/commercial approval, Korean subtitle-grade proof가 필요합니다.
+  - **덱스 판정**: 수정채택. same-clip backend proof fields와 release/App Review/privacy blocker 기록은 C04에 반영했고, Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md)
+
+---
+
 ## 🔍 114. Whisper C03 window strategy 관련 분석 및 검토 (2026-06-27)
 - **내용**: `whole_file`, `window_180s`, `window_600s`, `adaptive_window` 전략의 모바일 false-confidence 위험, 실기기 증거 요건, 3분 실제 영상 검증 로그 필드를 `서린` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:

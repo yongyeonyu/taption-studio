@@ -14,6 +14,32 @@ struct WhisperRecognitionSkeletonTests {
         #expect(WhisperRecognitionBackendCatalog.v1RuntimeCandidates.contains { $0.id == .whisperKit })
     }
 
+    @Test func backendMicroSpikeReportsCoverCandidatesWithoutPromotingUnprovedAlternatives() throws {
+        let reports = WhisperRecognitionBackendSpikeCatalog.reports(
+            sameClipProofPath: "/tmp/taption-heydealer-first180s.mp4",
+            baselineProofRunID: "20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof"
+        )
+        let reportIDs = Set(reports.map(\.backendID))
+        let descriptorIDs = Set(WhisperRecognitionBackendCatalog.descriptors.map(\.id))
+        let whisperKit = try #require(reports.first { $0.backendID == .whisperKit })
+        let alternatives = reports.filter { $0.backendID != .whisperKit }
+
+        #expect(reportIDs == descriptorIDs)
+        #expect(whisperKit.currentBuildRunnable)
+        #expect(whisperKit.releaseCandidateEligible)
+        #expect(whisperKit.readiness == .currentPrimaryProofPassed)
+        #expect(whisperKit.sameClipProofPath == "/tmp/taption-heydealer-first180s.mp4")
+        #expect(whisperKit.baselineProofRunID == "20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof")
+        #expect(alternatives.allSatisfy { !$0.currentBuildRunnable })
+        #expect(alternatives.allSatisfy { !$0.releaseCandidateEligible })
+        #expect(alternatives.allSatisfy { $0.realDeviceProofStatus == "missing_same_clip_device_proof" })
+        #expect(WhisperRecognitionBackendSpikeCatalog.releaseCandidateIDs(
+            sameClipProofPath: "/tmp/taption-heydealer-first180s.mp4",
+            baselineProofRunID: "20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof"
+        ) == [.whisperKit])
+        _ = try JSONEncoder().encode(reports)
+    }
+
     @Test func modelCatalogEnablesOnlySmallForFirstProof() {
         let enabled = WhisperRecognitionModelCatalog.descriptors.filter(\.isEnabledForFirstProof)
 
@@ -128,6 +154,28 @@ struct WhisperRecognitionSkeletonTests {
         #expect(plan.audioPlan.settings.maxGainDB == 9)
         #expect(plan.audioPlan.settings.peakCeilingDBFS == -1)
         #expect(plan.commitEntryPoint == "applySpeechAutoCaptionSegments")
+    }
+
+    @Test func firstThreeMinuteNASMediaSimulationBuildsBackendSpikeReportsWhenProvided() throws {
+        guard let mediaPath = ProcessInfo.processInfo.environment["TAPTION_WHISPER_SIMULATION_MEDIA_PATH"],
+              !mediaPath.isEmpty
+        else {
+            return
+        }
+        let mediaURL = URL(fileURLWithPath: mediaPath)
+        #expect(FileManager.default.fileExists(atPath: mediaURL.path))
+
+        let reports = WhisperRecognitionBackendSpikeCatalog.reports(
+            sameClipProofPath: mediaURL.path,
+            baselineProofRunID: "20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof"
+        )
+
+        #expect(reports.count == WhisperRecognitionBackendCatalog.descriptors.count)
+        #expect(reports.allSatisfy { $0.sameClipProofPath == mediaURL.path })
+        #expect(reports.contains { $0.backendID == .appleSpeechAnalyzer && $0.readiness == .requiresOSDeviceSpike })
+        #expect(reports.contains { $0.backendID == .appleSFSpeechOnDevice && $0.readiness == .requiresOnDeviceLocaleProof })
+        #expect(reports.contains { $0.backendID == .whisperCpp && $0.readiness == .requiresNativeIntegration })
+        #expect(reports.contains { $0.backendID == .picovoice && $0.readiness == .requiresCommercialApproval })
     }
 
     @Test func firstThreeMinuteNASMediaSimulationBuildsWindowStrategyPlansWhenProvided() throws {

@@ -6208,6 +6208,30 @@
 - Checkpoint doc:
   `docs/WHISPER_C03_WINDOW_STRATEGY_CHECKPOINT_20260627.md`.
 
+## 2026-06-27 Whisper C04 Backend Alternatives Micro-Spike
+
+- Added a backend micro-spike report catalog for:
+  `WhisperKit`, `Apple SpeechAnalyzer`, `Apple SFSpeechRecognizer On-Device`,
+  `whisper.cpp`, `sherpa-onnx`, `sherpa-ncnn`, `Vosk`, `Speech Swift`, and
+  `Picovoice`.
+- The report records source reference, license status, OS/device blocker,
+  offline/network behavior, Korean/English proof status, model size/storage
+  blocker, timestamp support, recognition mode, acceleration path,
+  real-device proof status, subtitle packaging compatibility, and release
+  eligibility.
+- Only `WhisperKit` remains release-candidate eligible in the current build.
+- Same-clip baseline:
+  `20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof`
+  using `/tmp/taption-heydealer-first180s.mp4`.
+- Focused test proof passed:
+  - `TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -quiet`
+  - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `git diff --check`
+- Structured evidence:
+  `docs/evidence/whisper_backend_spike_proof.json`.
+- Checkpoint doc:
+  `docs/WHISPER_C04_BACKEND_SPIKE_CHECKPOINT_20260627.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`

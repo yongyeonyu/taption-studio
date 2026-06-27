@@ -28,6 +28,9 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-27:
 
+- Whisper C04 backend alternatives micro-spike review가 완료되었습니다.
+  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md)
+  - 덱스 판정: 수정채택. same-clip backend proof fields와 release/App Review/privacy blocker 기록은 C04에 반영했고, Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
 - Whisper C03 window strategy에 대한 QA 및 False Confidence 진단 리뷰가 완료되었습니다.
   - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md)
   - 덱스 판정: 수정채택. strategy log fields, 실기기 proof, idle-timer guard, stale proof-log filename fix는 C03에 반영했고, memory peak logging 및 VAD overlap/context-cache windowing은 후속 최적화로 보류했습니다.

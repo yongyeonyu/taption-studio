@@ -46,7 +46,7 @@
   - TestFlight build `74` is `VALID` / `INTERNAL_ONLY`, delivery UUID `11e1256d-8626-4b49-9ba6-8f31fff38e65`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
   - `01.00.18 (74)`는 `optimize.md` 중심 NLE migration plan 정리와 drag-skimming policy checkpoint다.
-  - **최근 완료 세션**: 2026-06-27 기준으로 세션 #114 (Whisper C03 window strategy QA / false-confidence review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, strategy log fields, 실기기 proof, idle-timer guard, stale proof-log filename fix는 반영했고 memory peak/VAD overlap windowing은 후속 최적화로 보류했습니다.
+  - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
   - 최신 실기기 runtime truth는 C65 app-container negative proof다: display 120Hz / observer-source 30fps decoupling은 확인됐지만 CPU p95 99.1, cache rebuild 493, render packet sample 0, frame-drop/codec/session evidence 누락으로 final gate는 실패 상태다.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/ACTION_ITEMS.md`가 source of truth다.

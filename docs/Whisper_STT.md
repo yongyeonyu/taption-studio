@@ -94,23 +94,21 @@ Last updated: `2026-06-27`
 
 ## Implementation Sequence
 
-1. Backend alternatives:
-   - Run micro-spikes for iOS/mobile ASR candidates using the same clips.
-2. High-tier ensemble mode:
+1. High-tier ensemble mode:
    - Add optional `STT1 + STT2 + VAD` cross-check only after single-model pipeline is stable.
    - Gate by `DeviceResourceManager`, model size, battery, thermal state, memory, and benchmark proof.
    - Store STT1/STT2/VAD candidate artifacts locally beside the project.
    - UI shows final assembled subtitles only, with compact status indicators for active STT1/STT2/VAD work.
-3. Model expansion:
+2. Model expansion:
    - Add Large only after Small pipeline proof.
    - Add Medium only after Taption-controlled manifest/checksum/download proof.
-4. Speaker recognition:
+3. Speaker recognition:
    - Local speaker ids only; connect to existing icon/avatar/emoji, dash/prefix, and color.
-5. Release readiness:
+4. Release readiness:
    - Paid upfront App Store configuration.
    - No ad surfaces in the first public release.
    - Help copy, App Review notes, privacy copy, model delete UI, compatible-device matrix, and real-device logs.
-6. Post-v1 correction:
+5. Post-v1 correction:
    - Desktop 오답노트/correction memory, Apple on-device AI, ChatGPT/Gemini/Claude, Gemma, website checks, and manual SRT AI round-trip.
    - ChatGPT Pro should be supported first through user-driven export/import, not by assuming Taption can run a mobile ChatGPT CLI.
    - Direct API mode requires separate opt-in, cost/privacy copy, and provider-key handling because ChatGPT subscription billing is separate from OpenAI API usage.
