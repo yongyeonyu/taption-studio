@@ -47,6 +47,9 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertEqual(payload["status"], "planned")
         self.assertEqual(payload["selected_plans"], ["speech_recognition", "stt_menu_actions"])
         self.assertEqual(payload["unmapped_files"], [])
+        commands = {command["name"]: command["command"] for command in payload["commands"]}
+        self.assertIn("STAGE_PAIRED_SUBTITLE=1", commands["device:speech_recognition"])
+        self.assertIn("STAGE_PAIRED_SUBTITLE=1", commands["device:stt_menu_actions"])
 
     def test_l_handle_change_selects_basic_and_editor_workflow(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

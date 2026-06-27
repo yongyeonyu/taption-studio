@@ -30,6 +30,38 @@ def find_artifact(artifact_dir: Path | None, filename: str) -> Path | None:
     return matches[0] if matches else None
 
 
+def truthy(record, name) -> bool:
+    return field(record, name) is True
+
+
+def first_assertion(assertions: list[dict], name: str) -> dict | None:
+    return next((record for record in assertions if field(record, "assertion") == name), None)
+
+
+def validate_blank_state_assertion(record: dict | None, assertion: str, failures: list[str]) -> bool:
+    if record is None:
+        failures.append(f"missing_assertion_{assertion}")
+        return False
+    passed = True
+    required = {
+        "status": "ok",
+        "close_required": True,
+        "used_paired_subtitle": True,
+        "subtitle_count_after_close": 0,
+        "video_still_loaded": True,
+        "blank_state_status": "blank_state_ready",
+    }
+    for key, expected in required.items():
+        if field(record, key) != expected:
+            failures.append(f"{assertion}_{key}_{field(record, key, 'missing')}")
+            passed = False
+    before_close = field(record, "subtitle_count_before_close")
+    if not isinstance(before_close, int) or before_close <= 0:
+        failures.append(f"{assertion}_subtitle_count_before_close_{before_close}")
+        passed = False
+    return passed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Analyze Taption beta device test proof logs.")
     parser.add_argument("--log", required=True, type=Path)
@@ -43,6 +75,8 @@ def main() -> int:
     failed = [record for _, record in records if field(record, "event") == "beta_device_test_failed"]
     assertions = [record for _, record in records if field(record, "event") == "beta_device_test_assertion"]
     snapshots = [record for _, record in records if field(record, "event") == "beta_device_test_visual_snapshot"]
+    requested = [record for _, record in records if field(record, "event") == "beta_device_test_requested"]
+    test_plan = str(field(requested[-1], "test_plan", "")) if requested else ""
     workflow_completed = [
         record
         for _, record in records
@@ -82,9 +116,21 @@ def main() -> int:
     if missing_snapshot_files:
         failures.append(f"missing_snapshot_files_{len(missing_snapshot_files)}")
 
+    required_blank_state_assertions: list[str] = []
+    if test_plan == "speech_recognition":
+        required_blank_state_assertions.append("speech_recognition_blank_subtitle_state_before_generation")
+    elif test_plan == "stt_menu_actions":
+        required_blank_state_assertions.append("stt_menu_pair_subtitles_closed_before_generation")
+
+    blank_state_failures_before = len(failures)
+    for assertion in required_blank_state_assertions:
+        validate_blank_state_assertion(first_assertion(assertions, assertion), assertion, failures)
+    blank_state_required_passed = len(failures) == blank_state_failures_before
+
     summary = {
         "log": str(args.log),
         "artifact_dir": str(args.artifact_dir) if args.artifact_dir else "",
+        "test_plan": test_plan,
         "record_count": len(records),
         "completed_count": len(completed),
         "completed_status": field(completed[-1], "status") if completed else "",
@@ -96,6 +142,8 @@ def main() -> int:
         "visual_snapshot_count": len(snapshots),
         "visual_snapshot_failure_count": len(snapshot_failures),
         "missing_snapshot_files": missing_snapshot_files,
+        "required_blank_state_assertions": required_blank_state_assertions,
+        "blank_state_required_passed": blank_state_required_passed,
         "failures": failures,
     }
 

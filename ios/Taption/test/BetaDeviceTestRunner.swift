@@ -1567,8 +1567,37 @@ extension ContentViewModel {
         emitsCompletion: Bool
     ) async {
         let startedUptime = ProcessInfo.processInfo.systemUptime
-        prepareBetaDeviceTestMedia(mediaURL: configuration.mediaURL, duration: configuration.duration)
+        let preparedMedia = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: configuration.duration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
         try? await Task.sleep(nanoseconds: 500_000_000)
+        let subtitleCountBeforeBlankState = subtitles.count
+        let blankStateCloseRequired = subtitleCountBeforeBlankState > 0
+        if blankStateCloseRequired {
+            closeCurrentSubtitlesForRegeneration(source: "subtitle_editor_x_before_speech_recognition")
+        }
+        let blankStatePassed = !blankStateCloseRequired
+            || (subtitles.isEmpty && isVideoLoaded && selectedVideoURL == configuration.mediaURL)
+        logBetaDeviceTestAssertion(
+            "speech_recognition_blank_subtitle_state_before_generation",
+            passed: blankStatePassed,
+            fields: [
+                "workflow": .string("speech_recognition"),
+                "close_required": .bool(blankStateCloseRequired),
+                "paired_subtitle_exists": .bool(preparedMedia.pairedSubtitleExists),
+                "used_paired_subtitle": .bool(preparedMedia.usedPairedSubtitle),
+                "required_close_control": .string("subtitle_editor_x"),
+                "required_stt_precondition": .string("blank_subtitle_state_before_auto_caption"),
+                "subtitle_source_before_close": .string(preparedMedia.subtitleSource),
+                "subtitle_count_before_close": .int(subtitleCountBeforeBlankState),
+                "subtitle_count_after_close": .int(subtitles.count),
+                "video_still_loaded": .bool(isVideoLoaded),
+                "blank_state_status": .string(blankStatePassed ? "blank_state_ready" : "blank_state_failed")
+            ],
+            proofLogger: proofLogger
+        )
 
         let sourceLabel = SpeechAutoCaptionSegmentMapper.sourceLabel(
             for: .sfSpeechRecognizerOnDevice,
@@ -1589,10 +1618,18 @@ extension ContentViewModel {
         let anomalies = betaDeviceTestTimelineAnomalies()
         let nonEmptyTextCount = subtitles.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
         let sourceMatches = subtitles.allSatisfy { $0.source == sourceLabel }
-        let passed = anomalies.isEmpty && subtitles.count == recognized.count && nonEmptyTextCount == recognized.count && sourceMatches
+        let passed = blankStatePassed
+            && anomalies.isEmpty
+            && subtitles.count == recognized.count
+            && nonEmptyTextCount == recognized.count
+            && sourceMatches
         var fields = betaDeviceTestFields(configuration: configuration)
         fields["workflow"] = .string("speech_recognition")
         fields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        fields["blank_state_passed"] = .bool(blankStatePassed)
+        fields["blank_state_close_required"] = .bool(blankStateCloseRequired)
+        fields["used_paired_subtitle_before_blank_state"] = .bool(preparedMedia.usedPairedSubtitle)
+        fields["subtitle_count_before_blank_state"] = .int(subtitleCountBeforeBlankState)
         fields["recognized_fixture_count"] = .int(recognized.count)
         fields["subtitle_count"] = .int(subtitles.count)
         fields["non_empty_text_count"] = .int(nonEmptyTextCount)

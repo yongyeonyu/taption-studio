@@ -51,6 +51,10 @@
     including source/model/repository/license metadata, candidate count,
     coverage ratio, selected-source ratio, latency, memory, thermal, low-power,
     battery, VAD runtime, and cancellation fields.
+  - connected iPad blank-state hard-gate proof
+    `stt-blank-state-speech-hard-gate` / `stt-blank-state-menu-hard-gate` now
+    requires paired SRT staging and analyzer-required `[x]` close assertions
+    before Auto Caption/Recognition generation.
   - keep this item live for separate Korean/English connected-iPad clip proof and
     for any final VAD lifecycle wording/proof beyond the current visible `VAD on`
     state.

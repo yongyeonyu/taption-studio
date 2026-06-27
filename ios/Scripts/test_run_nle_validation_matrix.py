@@ -50,6 +50,9 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         self.assertIn("coverage:audit_nle_validation_matrix", names)
         self.assertIn("device:basic_features", names)
         self.assertIn("device:av1_route", names)
+        commands = {record["name"]: record["command"] for record in payload["commands"]}
+        self.assertIn("STAGE_PAIRED_SUBTITLE=1", commands["device:speech_recognition"])
+        self.assertIn("STAGE_PAIRED_SUBTITLE=1", commands["device:stt_menu_actions"])
 
 
 if __name__ == "__main__":

@@ -23,6 +23,37 @@
   silence-segment UI validation from `2026-06-28`; see
   `docs/real_device_testing/debug.md`.
 
+## 2026-06-28 STT Blank-State Hard Gate
+
+- Source of truth:
+  - `ios/Taption/test/BetaDeviceTestRunner.swift`
+  - `ios/Scripts/analyze_beta_device_test.py`
+  - `ios/Reports/BetaDeviceTest/stt-blank-state-speech-hard-gate-speech_recognition/`
+  - `ios/Reports/BetaDeviceTest/stt-blank-state-menu-hard-gate-stt_menu_actions/`
+- Change:
+  - `speech_recognition` beta-device proof now loads the paired SRT when present,
+    closes subtitles through the subtitle-editor `[x]` regeneration path, and logs
+    `speech_recognition_blank_subtitle_state_before_generation` before generation.
+  - STT-related changed-feature and NLE-matrix runners now stage paired subtitles
+    with `STAGE_PAIRED_SUBTITLE=1`.
+  - `analyze_beta_device_test.py` now hard-fails top-level `speech_recognition`
+    and `stt_menu_actions` plans if the required blank-state assertion or fields
+    are missing.
+- Validation:
+  - `git diff --check`
+  - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py`
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=stt-blank-state-speech-hard-gate TEST_PLAN=speech_recognition MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 STAGE_PAIRED_SUBTITLE=1 PROOF_LOG_FILENAME=beta-device-test-speech_recognition.jsonl REPORT_DIR=.../stt-blank-state-speech-hard-gate-speech_recognition SKIP_BUILD=0 Scripts/run_beta_device_test.sh`
+  - `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=stt-blank-state-menu-hard-gate TEST_PLAN=stt_menu_actions MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 STAGE_PAIRED_SUBTITLE=1 PROOF_LOG_FILENAME=beta-device-test-stt_menu_actions.jsonl REPORT_DIR=.../stt-blank-state-menu-hard-gate-stt_menu_actions SKIP_BUILD=1 Scripts/run_beta_device_test.sh`
+- Result:
+  - speech: `completed_status=ok`, `assertion_failure_count=0`,
+    `blank_state_required_passed=true`.
+  - menu: `completed_status=ok`, `assertion_failure_count=0`,
+    `blank_state_required_passed=true`.
+  - both plans proved `close_required=true`, `used_paired_subtitle=true`,
+    `subtitle_count_before_close=4`, `subtitle_count_after_close=0`,
+    `video_still_loaded=true`, and `blank_state_status=blank_state_ready`.
+
 ## 2026-06-28 Silence Segment UI Trace/Full Validation
 
 - Source of truth:

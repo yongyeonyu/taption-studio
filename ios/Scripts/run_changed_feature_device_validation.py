@@ -336,6 +336,8 @@ def command_for_plan(
         "REPORT_DIR": str(ios_root / "Reports/BetaDeviceTest" / plan_run_id),
         "SKIP_BUILD": "1" if skip_build else "0",
     }
+    if plan in {"speech_recognition", "stt_menu_actions"}:
+        env["STAGE_PAIRED_SUBTITLE"] = "1"
     if plan == "nle_playback":
         env["ANALYZE_NLE_TIMELINE_LOG"] = "1"
     log_path = report_root / f"{plan}.log"

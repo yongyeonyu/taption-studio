@@ -27,8 +27,14 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   `snapshot_count=4`, `progressive_update_count=3`, generated subtitle count `26`.
 - Latest connected-iPad STT menu proof:
   `ios/Reports/BetaDeviceTest/current-stt2-proof-fields-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
+- Latest blank-state hard-gate proof:
+  `ios/Reports/BetaDeviceTest/stt-blank-state-speech-hard-gate-speech_recognition/beta-device-test-analysis.json`
+  and
+  `ios/Reports/BetaDeviceTest/stt-blank-state-menu-hard-gate-stt_menu_actions/beta-device-test-analysis.json`
+  both report `blank_state_required_passed=true`.
 - Blank-state requirement: when a video+subtitle pair is loaded, STT/Auto Caption
-  proof must first tap subtitle `[x]` and log
+  proof must first tap subtitle `[x]` and log either
+  `speech_recognition_blank_subtitle_state_before_generation` or
   `stt_menu_pair_subtitles_closed_before_generation` with
   `close_required=true`, `used_paired_subtitle=true`,
   `subtitle_count_before_close=4`, `subtitle_count_after_close=0`,

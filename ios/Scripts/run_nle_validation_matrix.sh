@@ -94,6 +94,11 @@ run_beta_plan() {
       "NLE_ANALYZER_ARGS=--require-fresh --expected-version 01.00.18 --expected-build 74 --min-playback-samples 1 --min-render-packet-samples 1 --min-display-fps 119 --require-observer-source-bound --require-display-observer-decoupled --require-codec-route --require-frame-drop-evidence --max-frame-drop-count 0 --require-cache-rebuild-counter-evidence --max-cache-rebuild-events 1 --max-playback-cache-rebuild-events 0 --require-swiftui-publish-counter-evidence --max-swiftui-publish-events 0"
     )
   fi
+  if [[ "$plan" == "speech_recognition" || "$plan" == "stt_menu_actions" ]]; then
+    env_prefix+=(
+      "STAGE_PAIRED_SUBTITLE=1"
+    )
+  fi
   if [[ "$DRY_RUN" == "1" ]]; then
     record_command "device:$plan$extra_name" "$required" "dry_run" "" "${env_prefix[*]} ${command[*]}"
     return 0
@@ -142,7 +147,11 @@ if [[ "$RUN_DEVICE_VALIDATION" == "1" ]]; then
   done
 else
   for plan in basic_features editor_workflow speech_recognition stt_menu_actions nle_playback; do
-    record_command "device:$plan" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=$plan $ROOT_DIR/Scripts/run_beta_device_test.sh"
+    skipped_env="RUN_DEVICE_VALIDATION=1 TEST_PLAN=$plan"
+    if [[ "$plan" == "speech_recognition" || "$plan" == "stt_menu_actions" ]]; then
+      skipped_env="$skipped_env STAGE_PAIRED_SUBTITLE=1"
+    fi
+    record_command "device:$plan" "0" "skipped" "" "$skipped_env $ROOT_DIR/Scripts/run_beta_device_test.sh"
   done
 fi
 
