@@ -14,8 +14,38 @@
 - current TestFlight build number: `74`
 - latest TestFlight result: build `74`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `11e1256d-8626-4b49-9ba6-8f31fff38e65`
-- latest NLE runtime checkpoint reference: NLE C66 remains a real-device
-  negative proof, but now identifies cache rebuild owners by timeline surface.
+- latest NLE runtime checkpoint reference: NLE C67 remains a real-device
+  negative proof, but launch warmup cache rebuilds are reduced to the final
+  budget while playback workload evidence is still missing.
+
+## 2026-06-27 NLE C67 Cache Warmup Reduction Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C67_CACHE_WARMUP_REDUCTION_CHECKPOINT_20260627.md`
+  - `ios/Reports/Automation/20260627-140426-ipad-nle-cache-warmup-reduced-latest.jsonl`
+  - `ios/Reports/Automation/20260627-140426-ipad-nle-cache-warmup-reduced-input.jsonl`
+  - `ios/Reports/Automation/20260627-140426-ipad-nle-cache-warmup-reduced-nle-analysis.txt`
+- Change:
+  - `TimelineViewportCanvas` skips frame-X cache resolution during SwiftUI
+    placeholder width (`<= 1`).
+  - idle first-render frame-X cache construction is not logged as rebuild churn;
+    later signature changes and playing-path rebuilds remain logged.
+- Evidence:
+  - connected iPad install/launch succeeded for `01.00.18 (74)`.
+  - fresh app-container log anchor includes
+    `automation_session_id=06AB10A6-6600-4648-8709-B9154BE3D965`.
+  - `cache_rebuild_event_count` improved from C66 `5` to C67 `1`.
+  - `playback_cache_rebuild_event_count=0`.
+  - previous `cache_rebuild_events too high` analyzer failure is gone.
+- Remaining failures:
+  - playback workload samples are still missing in this launch-only proof.
+  - render packet samples are `2 < 5`.
+  - CPU p95, frame-drop evidence, codec-route evidence, and SwiftUI publish
+    counter evidence still need a current playback workload proof.
+- Validation:
+  - `python3 ios/Scripts/test_analyze_device_timeline_log.py`
+  - `xcodebuild test ... -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests -only-testing:TaptionTests/TimelineViewportLayoutTests`
+  - `git diff --check`
 
 ## 2026-06-27 NLE C66 Cache Owner Diagnostics Checkpoint
 

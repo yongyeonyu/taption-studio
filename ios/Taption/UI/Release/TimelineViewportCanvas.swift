@@ -174,6 +174,10 @@ private final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
             displayScale: displayScale
         )
         if store.rebuildCount != previousRebuildCount {
+            let reason = previousRebuildCount == 0 ? "first_render" : "signature_changed"
+            guard isPlaying || reason != "first_render" else {
+                return cache
+            }
             AutomationLogger.shared.log(
                 "timeline_frame_x_cache_rebuild",
                 fields: [
@@ -182,7 +186,7 @@ private final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
                     "display_scale": .double(Self.round2(Double(displayScale))),
                     "rebuild_count": .int(store.rebuildCount),
                     "is_playing": .bool(isPlaying),
-                    "reason": .string(previousRebuildCount == 0 ? "first_render" : "signature_changed"),
+                    "reason": .string(reason),
                     "surface_role": .string(surfaceRole)
                 ]
             )
@@ -697,13 +701,15 @@ struct TimelineViewportCanvas<Content: View>: View {
                 totalFrames: totalFrames,
                 isPlaying: isInterpolatingPlayback
             )
-            let frameXCache = frameXCacheOwner.resolve(
-                contentWidth: zoomState.contentWidth(fitting: max(1, proxy.size.width)),
-                totalFrames: totalFrames,
-                displayScale: displayScale,
-                isPlaying: isInterpolatingPlayback,
-                surfaceRole: diagnosticSurfaceRole
-            )
+            let frameXCache: TimelineFrameXCoordinateCache? = proxy.size.width > 1
+                ? frameXCacheOwner.resolve(
+                    contentWidth: zoomState.contentWidth(fitting: proxy.size.width),
+                    totalFrames: totalFrames,
+                    displayScale: displayScale,
+                    isPlaying: isInterpolatingPlayback,
+                    surfaceRole: diagnosticSurfaceRole
+                )
+                : nil
             let layout = TimelineViewportLayout.make(
                 viewportWidth: proxy.size.width,
                 playheadFrame: renderFrame,
