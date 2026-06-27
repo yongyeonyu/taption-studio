@@ -99,6 +99,7 @@ extension ContentViewModel {
     ) async {
         do {
             let startedAt = Date()
+            let startedUptime = ProcessInfo.processInfo.systemUptime
             let runtime = WhisperKitRecognitionRuntime()
             let install = try await runtime.downloadSmallModel(downloadBase: modelBaseURL)
             guard let modelURL = install.localURL else {
@@ -116,9 +117,18 @@ extension ContentViewModel {
             )
             var didSimulateEdit = false
             var snapshotCount = 0
+            var previousSnapshotUptime: TimeInterval?
+            var firstStableLatency: TimeInterval?
             for try await packet in stream {
                 snapshotCount += 1
                 applyWhisperProgressiveSnapshot(packet)
+                let snapshotUptime = ProcessInfo.processInfo.systemUptime
+                let proofElapsed = snapshotUptime - startedUptime
+                let publishInterval = snapshotUptime - (previousSnapshotUptime ?? startedUptime)
+                previousSnapshotUptime = snapshotUptime
+                if firstStableLatency == nil, !subtitles.isEmpty {
+                    firstStableLatency = proofElapsed
+                }
                 if shouldSimulateEdit, !didSimulateEdit, let first = subtitles.first {
                     let fields = await performWhisperProgressiveInteractiveProofSample(
                         segment: first,
@@ -131,7 +141,10 @@ extension ContentViewModel {
                 let fields = Self.whisperProgressiveProofSnapshotFields(
                     packet: packet,
                     subtitleCount: subtitles.count,
-                    protectedCount: whisperProgressiveProtectedRanges.count
+                    protectedCount: whisperProgressiveProtectedRanges.count,
+                    proofElapsed: proofElapsed,
+                    stablePublishInterval: publishInterval,
+                    firstStableLatency: firstStableLatency
                 )
                 proofLogger.log("whisper_progressive_review_snapshot", fields: fields)
             }
@@ -140,6 +153,7 @@ extension ContentViewModel {
                 "snapshot_count": .int(snapshotCount),
                 "subtitle_count": .int(subtitles.count),
                 "protected_row_count": .int(whisperProgressiveProtectedRanges.count),
+                "first_stable_latency_sec": .double(firstStableLatency ?? 0),
                 "elapsed_sec": .double(elapsed),
                 "status": .string("ok")
             ]
@@ -259,9 +273,12 @@ extension ContentViewModel {
     private static func whisperProgressiveProofSnapshotFields(
         packet: WhisperRecognitionProgressiveSnapshotPacket,
         subtitleCount: Int,
-        protectedCount: Int
+        protectedCount: Int,
+        proofElapsed: TimeInterval,
+        stablePublishInterval: TimeInterval,
+        firstStableLatency: TimeInterval?
     ) -> [String: AutomationLogValue] {
-        [
+        var fields: [String: AutomationLogValue] = [
             "window_sequence": .int(packet.sequence),
             "window_start": .double(packet.windowRange.start),
             "window_end": .double(packet.windowRange.end),
@@ -270,8 +287,14 @@ extension ContentViewModel {
             "is_final": .bool(packet.isFinal),
             "subtitle_count": .int(subtitleCount),
             "protected_row_count": .int(protectedCount),
+            "proof_elapsed_sec": .double(proofElapsed),
+            "stable_publish_interval_sec": .double(stablePublishInterval),
             "status": .string("ok")
         ]
+        if let firstStableLatency {
+            fields["first_stable_latency_sec"] = .double(firstStableLatency)
+        }
+        return fields
     }
 
     private static func whisperProgressiveProofMediaURL(
