@@ -104,13 +104,14 @@
     `docs/evidence/nle_validation_matrix_real_device_proof.json`
   - proof:
     `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
-- latest Whisper implementation proof: C06 adds model expansion gates so Medium
-  requires Taption-controlled manifest/checksum/download proof and Large stays
-  deferred until Small pipeline proof plus Large-specific runtime proof.
+- latest Whisper implementation proof: C07 maps local Recognition speaker ids
+  into existing `SpeakerPresentation` slots so generated subtitles can reuse
+  the current prefix/avatar/color presentation path without adding a new
+  diarization model.
   - evidence:
-    `docs/evidence/whisper_model_expansion_proof.json`
+    `docs/evidence/whisper_speaker_mapping_proof.json`
   - proof:
-    `docs/WHISPER_C06_MODEL_EXPANSION_CHECKPOINT_20260627.md`
+    `docs/WHISPER_C07_SPEAKER_MAPPING_CHECKPOINT_20260627.md`
 
 ## P0. NLE Migration Remaining Work
 

@@ -1597,8 +1597,31 @@ nonisolated struct RecognitionDraftSubtitlePacket: Identifiable, Equatable, Send
     let start: TimeInterval
     let end: TimeInterval
     let text: String
+    let speakerID: String?
     let isStable: Bool
     let sequence: Int
+
+    init(
+        id: UUID,
+        jobID: UUID,
+        windowID: UUID?,
+        start: TimeInterval,
+        end: TimeInterval,
+        text: String,
+        speakerID: String? = nil,
+        isStable: Bool,
+        sequence: Int
+    ) {
+        self.id = id
+        self.jobID = jobID
+        self.windowID = windowID
+        self.start = start
+        self.end = end
+        self.text = text
+        self.speakerID = speakerID
+        self.isStable = isStable
+        self.sequence = sequence
+    }
 }
 
 nonisolated struct RecognitionResourceMetricPacket: Equatable, Sendable {
@@ -2029,8 +2052,45 @@ nonisolated struct WhisperRecognitionDraftRow: Identifiable, Equatable, Sendable
     let start: TimeInterval
     let end: TimeInterval
     let text: String
+    let speakerID: String?
     let state: WhisperRecognitionDraftState
     let sourceWindowID: UUID?
+
+    init(
+        id: UUID,
+        start: TimeInterval,
+        end: TimeInterval,
+        text: String,
+        speakerID: String? = nil,
+        state: WhisperRecognitionDraftState,
+        sourceWindowID: UUID?
+    ) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.text = text
+        self.speakerID = speakerID
+        self.state = state
+        self.sourceWindowID = sourceWindowID
+    }
+}
+
+nonisolated enum WhisperRecognitionSpeakerIDMapper {
+    static func normalizedSpeakerID(_ rawSpeakerID: String?) -> String? {
+        guard let rawSpeakerID else { return nil }
+        let trimmed = rawSpeakerID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let lowercased = trimmed.lowercased()
+        let isSeparatorBasedLocalID = lowercased.contains("_") || lowercased.contains("-")
+        if isSeparatorBasedLocalID {
+            let digits = lowercased.filter(\.isNumber)
+            if let zeroBasedIndex = Int(digits),
+               SpeakerPresentation.slots.indices.contains(zeroBasedIndex) {
+                return SpeakerPresentation.slots[zeroBasedIndex].id
+            }
+        }
+        return SpeakerPresentation.normalizedID(rawSpeakerID)
+    }
 }
 
 nonisolated struct WhisperRecognitionDirtyRange: Equatable, Sendable {
@@ -2217,6 +2277,7 @@ nonisolated struct WhisperRecognitionDraftTimelineController {
             start: packet.start,
             end: packet.end,
             text: packet.text,
+            speakerID: WhisperRecognitionSpeakerIDMapper.normalizedSpeakerID(packet.speakerID),
             state: packet.isStable ? .stableDraft : .recognizing,
             sourceWindowID: packet.windowID
         )
@@ -2260,6 +2321,7 @@ nonisolated struct WhisperRecognitionDraftTimelineController {
                 start: row.start,
                 end: row.end,
                 text: row.text,
+                speakerID: row.speakerID,
                 state: .stableDraft,
                 sourceWindowID: row.sourceWindowID
             )
@@ -2275,14 +2337,15 @@ nonisolated struct WhisperRecognitionDraftTimelineController {
     mutating func markUserEdited(rowID: UUID, text: String) {
         guard let index = rows.firstIndex(where: { $0.id == rowID }) else { return }
         let row = rows[index]
-        rows[index] = WhisperRecognitionDraftRow(
-            id: row.id,
-            start: row.start,
-            end: row.end,
-            text: text,
-            state: .userEdited,
-            sourceWindowID: row.sourceWindowID
-        )
+            rows[index] = WhisperRecognitionDraftRow(
+                id: row.id,
+                start: row.start,
+                end: row.end,
+                text: text,
+                speakerID: row.speakerID,
+                state: .userEdited,
+                sourceWindowID: row.sourceWindowID
+            )
     }
 
     func finalizedSegments(sourceLabel: String) -> [SubtitleSegment] {
@@ -2302,6 +2365,7 @@ nonisolated struct WhisperRecognitionDraftTimelineController {
                     start: row.start,
                     end: max(row.start + 0.1, row.end),
                     text: row.text,
+                    speaker: row.speakerID,
                     source: sourceLabel
                 )
             }
@@ -2508,6 +2572,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
                     start: nextStart,
                     end: resolvedEnd,
                     text: displayText(for: chunk, profile: profile),
+                    speakerID: packet.speakerID,
                     isStable: packet.isStable,
                     sequence: splitSequence(base: packet.sequence, splitIndex: splitIndex)
                 ))

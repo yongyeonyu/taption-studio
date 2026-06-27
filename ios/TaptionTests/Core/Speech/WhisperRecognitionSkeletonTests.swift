@@ -266,6 +266,66 @@ struct WhisperRecognitionSkeletonTests {
         _ = try JSONEncoder().encode([medium, large])
     }
 
+    @Test func speakerIDMapperNormalizesLocalRecognitionIDsToPresentationSlots() {
+        #expect(WhisperRecognitionSpeakerIDMapper.normalizedSpeakerID("speaker_00") == "00")
+        #expect(WhisperRecognitionSpeakerIDMapper.normalizedSpeakerID("speaker_01") == "01")
+        #expect(WhisperRecognitionSpeakerIDMapper.normalizedSpeakerID("spk-2") == "02")
+        #expect(WhisperRecognitionSpeakerIDMapper.normalizedSpeakerID("S3") == "02")
+        #expect(WhisperRecognitionSpeakerIDMapper.normalizedSpeakerID("speaker_99") == nil)
+        #expect(WhisperRecognitionSpeakerIDMapper.normalizedSpeakerID("external-cloud-speaker") == nil)
+    }
+
+    @Test func draftTimelineFinalizedSegmentsCarrySpeakerIDsIntoExistingPresentation() {
+        var controller = WhisperRecognitionDraftTimelineController()
+        _ = controller.applyDraftPacket(RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: UUID(),
+            windowID: UUID(),
+            start: 0,
+            end: 2,
+            text: "speaker one line",
+            speakerID: "speaker_00",
+            isStable: true,
+            sequence: 1
+        ))
+        _ = controller.applyDraftPacket(RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: UUID(),
+            windowID: UUID(),
+            start: 2.2,
+            end: 4,
+            text: "speaker two line",
+            speakerID: "speaker_01",
+            isStable: true,
+            sequence: 2
+        ))
+
+        let segments = controller.finalizedSegments(sourceLabel: "Whisper Speaker Proof")
+
+        #expect(segments.map(\.speaker) == ["00", "01"])
+        #expect(SpeakerPresentation.slotIfKnown(for: segments[0].speaker)?.shortLabel == "S1")
+        #expect(SpeakerPresentation.slotIfKnown(for: segments[1].speaker)?.colorHex == "#75C76B")
+    }
+
+    @Test func subtitlePackagingPreservesRecognitionSpeakerIDAcrossSplitRows() {
+        let packet = RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: UUID(),
+            windowID: UUID(),
+            start: 0,
+            end: 6,
+            text: "first speaker keeps the same local id when this long sentence is split",
+            speakerID: "speaker_00",
+            isStable: true,
+            sequence: 1
+        )
+
+        let packaged = WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: [packet])
+
+        #expect(packaged.count > 1)
+        #expect(packaged.allSatisfy { $0.speakerID == "speaker_00" })
+    }
+
     @Test func modelStoreTracksDownloadDeleteAndRedownloadPlan() async {
         let store = WhisperRecognitionModelStore(clock: { Date(timeIntervalSince1970: 10) })
         let modelID = WhisperRecognitionModelID.smallMultilingual
@@ -531,6 +591,49 @@ struct WhisperRecognitionSkeletonTests {
         #expect(!largeDecision.isDownloadEnabled)
         #expect(smallProof.sameClipProofPath == mediaURL.path)
         _ = try JSONEncoder().encode([mediumDecision, largeDecision])
+    }
+
+    @Test func firstThreeMinuteNASMediaSimulationBuildsSpeakerMappingProofWhenProvided() throws {
+        guard let mediaPath = ProcessInfo.processInfo.environment["TAPTION_WHISPER_SIMULATION_MEDIA_PATH"],
+              !mediaPath.isEmpty
+        else {
+            return
+        }
+        let mediaURL = URL(fileURLWithPath: mediaPath)
+        #expect(FileManager.default.fileExists(atPath: mediaURL.path))
+        var controller = WhisperRecognitionDraftTimelineController()
+        _ = controller.applyDraftPacket(RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: UUID(),
+            windowID: UUID(),
+            start: 0,
+            end: 4,
+            text: "HeyDealer speaker one",
+            speakerID: "speaker_00",
+            isStable: true,
+            sequence: 1
+        ))
+        _ = controller.applyDraftPacket(RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: UUID(),
+            windowID: UUID(),
+            start: 4.2,
+            end: 8,
+            text: "HeyDealer speaker two",
+            speakerID: "speaker_01",
+            isStable: true,
+            sequence: 2
+        ))
+
+        let segments = controller.finalizedSegments(sourceLabel: "Whisper Speaker Proof")
+        let firstSlot = try #require(SpeakerPresentation.slotIfKnown(for: segments.first?.speaker))
+        let secondSlot = try #require(SpeakerPresentation.slotIfKnown(for: segments.last?.speaker))
+
+        #expect(mediaURL.path == mediaPath)
+        #expect(segments.count == 2)
+        #expect(firstSlot.name == "Speaker 1")
+        #expect(secondSlot.name == "Speaker 2")
+        #expect(secondSlot.colorHex == "#75C76B")
     }
 
     @Test func firstThreeMinuteNASMediaSimulationBuildsWindowStrategyPlansWhenProvided() throws {

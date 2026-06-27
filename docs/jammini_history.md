@@ -8,6 +8,15 @@
 
 ---
 
+## 🔍 118. Whisper C07 speaker recognition UI mapping QA slice 검토 (2026-06-27)
+- **내용**: Recognition local speaker id를 기존 icon/avatar/emoji/prefix/color presentation에 매핑할 때의 speaker override 유실, fallback layout, late-binding identity split 위험을 `유진` 관점으로 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) progressive recognition 중 사용자가 수정한 speaker 정보가 후속 window snapshot으로 덮이지 않도록 speaker 변경 보호가 필요합니다. (2) `speaker == nil`인 세그먼트는 깨진 아이콘 없이 fallback layout을 유지해야 합니다. (3) 단순 `segment.speaker` 값 테스트만으로는 실제 avatar/prefix/color UI 경로 proof가 부족합니다.
+  - **덱스 판정**: 수정채택. Local speaker id를 기존 `SpeakerPresentation` slot으로 연결하는 bridge와 split row 보존은 C07에 반영했고, 자동 색상 대비 보정, 화자명 편집 팝업 포커스 gesture test, 실제 diarization model integration은 후속으로 보류.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md)
+
+---
+
 ## 🔍 117. Whisper C06 model expansion QA slice 검토 (2026-06-27)
 - **내용**: Medium/Large 모델 확장 전 manifest/checksum/download proof, local cache 오진, partial download corruption, ANE/CPU fallback false-confidence 위험을 `서린` 관점으로 검토했습니다.
 - **조치 결과**:

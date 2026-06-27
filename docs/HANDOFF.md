@@ -28,6 +28,12 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-27:
 
+- Whisper C07 speaker mapping bridge가 완료되었습니다.
+  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md)
+  - 덱스 판정: 수정채택. Local speaker id를 기존 `SpeakerPresentation`
+    slot으로 연결하는 bridge와 split row 보존은 C07에 반영했고, 자동 색상
+    대비 보정, 화자명 편집 팝업 포커스 gesture test, 실제 diarization
+    model integration은 후속으로 보류했습니다.
 - Whisper C06 model expansion gate가 완료되었습니다.
   - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md)
   - 덱스 판정: 수정채택. Medium manifest/checksum/download proof fields,

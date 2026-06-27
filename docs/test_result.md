@@ -6283,6 +6283,29 @@
 - Checkpoint doc:
   `docs/WHISPER_C06_MODEL_EXPANSION_CHECKPOINT_20260627.md`.
 
+## 2026-06-27 Whisper C07 Speaker Mapping
+
+- Added local Recognition speaker id propagation into existing Taption speaker
+  presentation.
+- `RecognitionDraftSubtitlePacket` and `WhisperRecognitionDraftRow` now carry
+  optional `speakerID`.
+- `WhisperRecognitionSpeakerIDMapper` maps local ids such as `speaker_00`,
+  `speaker_01`, `spk-2`, and `S3` into existing `SpeakerPresentation` slots.
+- Finalized Recognition `SubtitleSegment` rows preserve `speaker`, so the
+  existing prefix/avatar/crop/border/color path remains the UI owner.
+- Subtitle packaging preserves speaker id across split rows.
+- Same-clip simulation path:
+  `/tmp/taption-heydealer-first180s.mp4`.
+- Focused test proof passed:
+  - `TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -only-testing:TaptionTests/SpeakerDecoratedTextLayoutTests -quiet`
+  - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `python3 -m json.tool docs/evidence/whisper_speaker_mapping_proof.json`
+  - `git diff --check`
+- Structured evidence:
+  `docs/evidence/whisper_speaker_mapping_proof.json`.
+- Checkpoint doc:
+  `docs/WHISPER_C07_SPEAKER_MAPPING_CHECKPOINT_20260627.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`
