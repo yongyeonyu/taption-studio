@@ -98,9 +98,20 @@ run_beta_plan() {
     record_command "device:$plan$extra_name" "$required" "dry_run" "" "${env_prefix[*]} ${command[*]}"
     return 0
   fi
+  set +e
   env "${env_prefix[@]}" "${command[@]}" >"$log_path" 2>&1
-  SKIP_BUILD_NEXT=1
-  record_command "device:$plan$extra_name" "$required" "passed" "0" "${env_prefix[*]} ${command[*]}"
+  local exit_code=$?
+  set -e
+  if [[ "$exit_code" == "0" ]]; then
+    SKIP_BUILD_NEXT=1
+    record_command "device:$plan$extra_name" "$required" "passed" "$exit_code" "${env_prefix[*]} ${command[*]}"
+    return 0
+  fi
+  record_command "device:$plan$extra_name" "$required" "failed" "$exit_code" "${env_prefix[*]} ${command[*]}"
+  if [[ "$required" == "1" ]]; then
+    echo "required beta-device validation step failed: $plan$extra_name (log: $log_path)" >&2
+    return "$exit_code"
+  fi
 }
 
 run_step \
