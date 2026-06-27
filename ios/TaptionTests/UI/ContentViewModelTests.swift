@@ -201,11 +201,15 @@ struct ContentViewModelTests {
         #expect(model.whisperProgressiveProtectedRanges[model.subtitles[1].id] == RecognitionTimeRange(start: 3, end: 6))
     }
 
-    @Test func whisperMenuSelectsModelsAndRejectsUnavailableActions() {
+    @Test func whisperMenuSelectsModelsAndRejectsUnavailableActions() throws {
         var events: [String] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
             events.append(event)
         })
+        let modelFolder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taption-whisper-menu-model-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: modelFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: modelFolder) }
 
         model.selectWhisperRecognitionModel(.mediumMultilingual)
         model.downloadSelectedWhisperRecognitionModel()
@@ -221,6 +225,18 @@ struct ContentViewModelTests {
 
         #expect(model.whisperRecognitionMenuState.selectedModelID == .smallMultilingual)
         #expect(model.whisperRecognitionMenuState.phase == .failed)
+        #expect(model.whisperRecognitionMenuState.detailText == "Download Small Multilingual before Recognition")
+
+        model.whisperMenuModelURLsByID[.smallMultilingual] = modelFolder
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual],
+            phase: .idle,
+            progressFraction: 0,
+            detailText: "Small Multilingual downloaded"
+        )
+        model.startWhisperRecognition()
+
         #expect(model.whisperRecognitionMenuState.detailText == "Open a video before Recognition")
     }
 
@@ -239,6 +255,40 @@ struct ContentViewModelTests {
         #expect(state.isRecognitionRunning)
         #expect(state.progressFraction == 0.42)
         #expect(state.compactEnsembleStatusText == "STT1 running · STT2 queued · VAD queued")
+    }
+
+    @Test func whisperMenuDeleteRemovesSelectedModelDirectoryOnly() async throws {
+        let fileManager = FileManager.default
+        let applicationSupportURL = try #require(
+            fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        )
+        let menuBaseURL = applicationSupportURL
+            .appendingPathComponent("WhisperModels", isDirectory: true)
+            .appendingPathComponent("Menu", isDirectory: true)
+        let smallURL = menuBaseURL.appendingPathComponent("openai_whisper-small", isDirectory: true)
+        let mediumURL = menuBaseURL.appendingPathComponent("openai_whisper-medium", isDirectory: true)
+
+        try? fileManager.removeItem(at: menuBaseURL)
+        try fileManager.createDirectory(at: smallURL, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: mediumURL, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: menuBaseURL) }
+
+        let model = ContentViewModel(previewMode: false)
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual],
+            phase: .idle,
+            progressFraction: 0,
+            detailText: "Small Multilingual downloaded"
+        )
+
+        model.deleteSelectedWhisperRecognitionModel()
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        #expect(!fileManager.fileExists(atPath: smallURL.path))
+        #expect(fileManager.fileExists(atPath: mediumURL.path))
+        #expect(fileManager.fileExists(atPath: menuBaseURL.path))
+        #expect(model.whisperRecognitionMenuState.installedModelIDs.isEmpty)
     }
 
     private func makeWhisperProgressiveSnapshotPacket(

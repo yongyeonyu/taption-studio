@@ -1168,7 +1168,11 @@ private struct WhisperRecognitionMenuButton: View {
     }
 
     private var selectedModelIsEnabled: Bool {
-        selectedDescriptor?.isEnabledForFirstProof == true
+        whisperModelIsDownloadEnabled(state.selectedModelID)
+    }
+
+    private var canStartRecognition: Bool {
+        selectedModelIsEnabled && state.isSelectedModelInstalled && !state.phase.isBusy
     }
 
     private var isModelOperationBusy: Bool {
@@ -1215,7 +1219,7 @@ private struct WhisperRecognitionMenuButton: View {
                 } label: {
                     Label("Start Recognition", systemImage: "waveform.badge.mic")
                 }
-                .disabled(!selectedModelIsEnabled || state.phase.isBusy)
+                .disabled(!canStartRecognition)
 
                 Button {
                     onStopRecognition()
@@ -1225,6 +1229,7 @@ private struct WhisperRecognitionMenuButton: View {
                 .disabled(!state.isRecognitionRunning)
             }
             Section {
+                Text(selectedModelStatusText)
                 Text(state.detailText)
                 Text(state.compactEnsembleStatusText)
                 if state.isRecognitionRunning {
@@ -1262,13 +1267,28 @@ private struct WhisperRecognitionMenuButton: View {
     }
 
     private func modelTitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
-        guard descriptor.isEnabledForFirstProof else {
+        guard whisperModelIsDownloadEnabled(descriptor.id) else {
             return "\(descriptor.displayName) · gated"
         }
         if state.installedModelIDs.contains(descriptor.id) {
             return "\(descriptor.displayName) · downloaded"
         }
         return descriptor.displayName
+    }
+
+    private var selectedModelStatusText: String {
+        let name = selectedDescriptor?.displayName ?? state.selectedModelID.rawValue
+        if !selectedModelIsEnabled {
+            return "\(name) · gated"
+        }
+        if state.isSelectedModelInstalled {
+            return "\(name) · downloaded"
+        }
+        return "\(name) · not downloaded"
+    }
+
+    private func whisperModelIsDownloadEnabled(_ modelID: WhisperRecognitionModelID) -> Bool {
+        WhisperRecognitionModelExpansionGate.decision(for: modelID).isDownloadEnabled
     }
 }
 

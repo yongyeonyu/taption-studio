@@ -274,6 +274,10 @@ extension ContentViewModel {
             rejectWhisperMenuAction("start_recognition", modelID: modelID, reason: "model_gate")
             return
         }
+        guard whisperMenuModelIsReadyForRecognition(modelID) else {
+            rejectWhisperMenuAction("start_recognition", modelID: modelID, reason: "model_missing")
+            return
+        }
         guard let mediaURL = selectedVideoURL else {
             rejectWhisperMenuAction("start_recognition", modelID: modelID, reason: "missing_video")
             return
@@ -400,9 +404,15 @@ extension ContentViewModel {
     private func performWhisperMenuModelDelete(modelID: WhisperRecognitionModelID) async {
         do {
             let fileManager = FileManager.default
-            let deleteURL = whisperMenuModelURLsByID[modelID] ?? Self.whisperMenuModelBaseURL(fileManager: fileManager)
-            if fileManager.fileExists(atPath: deleteURL.path) {
+            let deleteURLs = Self.whisperMenuModelDeleteCandidateURLs(
+                for: modelID,
+                recordedURL: whisperMenuModelURLsByID[modelID],
+                fileManager: fileManager
+            )
+            var deletedPathTails: [String] = []
+            for deleteURL in deleteURLs where fileManager.fileExists(atPath: deleteURL.path) {
                 try fileManager.removeItem(at: deleteURL)
+                deletedPathTails.append(deleteURL.lastPathComponent)
             }
             whisperMenuModelURLsByID[modelID] = nil
             var installed = whisperRecognitionMenuState.installedModelIDs
@@ -417,7 +427,8 @@ extension ContentViewModel {
                 "whisper_menu_model_delete_completed",
                 fields: [
                     "model_id": .string(modelID.rawValue),
-                    "deleted_path_tail": .string(deleteURL.lastPathComponent),
+                    "deleted_path_tail": .string(deletedPathTails.joined(separator: ",")),
+                    "deleted_artifact_count": .int(deletedPathTails.count),
                     "status": .string("ok")
                 ]
             )
@@ -599,6 +610,8 @@ extension ContentViewModel {
         switch reason {
         case "missing_video":
             detail = "Open a video before Recognition"
+        case "model_missing":
+            detail = "Download \(whisperMenuModelDisplayName(modelID)) before Recognition"
         case "model_gate":
             detail = whisperMenuModelGateDetail(modelID)
         default:
@@ -623,6 +636,14 @@ extension ContentViewModel {
 
     private func whisperMenuModelIsEnabled(_ modelID: WhisperRecognitionModelID) -> Bool {
         WhisperRecognitionModelExpansionGate.decision(for: modelID).isDownloadEnabled
+    }
+
+    private func whisperMenuModelIsReadyForRecognition(_ modelID: WhisperRecognitionModelID) -> Bool {
+        guard whisperRecognitionMenuState.installedModelIDs.contains(modelID),
+              let modelURL = whisperMenuModelURLsByID[modelID] else {
+            return false
+        }
+        return FileManager.default.fileExists(atPath: modelURL.path)
     }
 
     private func whisperMenuModelDisplayName(_ modelID: WhisperRecognitionModelID) -> String {
@@ -678,5 +699,36 @@ extension ContentViewModel {
         return baseURL
             .appendingPathComponent("WhisperModels", isDirectory: true)
             .appendingPathComponent("Menu", isDirectory: true)
+    }
+
+    private static func whisperMenuModelDirectoryURL(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager
+    ) -> URL {
+        let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
+        let folderName = descriptor?.runtimeVariant ?? modelID.rawValue
+        return whisperMenuModelBaseURL(fileManager: fileManager)
+            .appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    private static func whisperMenuModelDeleteCandidateURLs(
+        for modelID: WhisperRecognitionModelID,
+        recordedURL: URL?,
+        fileManager: FileManager
+    ) -> [URL] {
+        let baseURL = whisperMenuModelBaseURL(fileManager: fileManager).standardizedFileURL
+        let candidates = [
+            recordedURL,
+            whisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager)
+        ].compactMap { $0?.standardizedFileURL }
+
+        var seen: Set<String> = []
+        return candidates.filter { candidate in
+            guard candidate.path != baseURL.path, !seen.contains(candidate.path) else {
+                return false
+            }
+            seen.insert(candidate.path)
+            return true
+        }
     }
 }
