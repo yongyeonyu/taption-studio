@@ -46,47 +46,47 @@ session can restart safely without rediscovering the repo structure.
     binary-size review, App Store review-risk, release-ready intent는 owner
     승인 대기입니다.
 - Whisper C09 post-v1 correction contract가 완료되었습니다.
-  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c09_correction_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c09_correction_20260627.md)
+  - 물리 Handoff 리포트: [docs/jamini/sentinel/handoffs/review_whisper_c09_correction_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c09_correction_20260627.md)
   - 덱스 판정: 수정채택. 외부 AI/API/provider surface는 hidden/deferred로
     유지하고, beta-only manual SRT AI review bundle과 checksum/timecode/
     count guarded text-only import validator를 C09에 반영했습니다. autosave,
     diff preview, one-step rollback, provider-key/cost/privacy UI, direct API
     integration은 별도 owner-approved 후속으로 보류했습니다.
 - Whisper C08 release readiness가 완료되었습니다.
-  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_release_readiness_qa_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_release_readiness_qa_20260627.md)
+  - 물리 Handoff 리포트: [docs/jamini/sentinel/handoffs/review_whisper_release_readiness_qa_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_release_readiness_qa_20260627.md)
   - 덱스 판정: 수정채택. paid-upfront/no-ad release runtime policy,
     StoreKit/AdMob/consent surface suppression, App Store/Help/privacy copy,
     compatible-device Recognition resource policy, subtitle-side model delete
     hardening은 C08에 반영했습니다. 실제 App Store Connect 가격 선택은
     repo 밖 account-side release step으로 남깁니다.
 - Whisper C07 speaker mapping bridge가 완료되었습니다.
-  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md)
+  - 물리 Handoff 리포트: [docs/jamini/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md)
   - 덱스 판정: 수정채택. Local speaker id를 기존 `SpeakerPresentation`
     slot으로 연결하는 bridge와 split row 보존은 C07에 반영했고, 자동 색상
     대비 보정, 화자명 편집 팝업 포커스 gesture test, 실제 diarization
     model integration은 후속으로 보류했습니다.
 - Whisper C06 model expansion gate가 완료되었습니다.
-  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md)
+  - 물리 Handoff 리포트: [docs/jamini/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md)
   - 덱스 판정: 수정채택. Medium manifest/checksum/download proof fields,
     `downloadsExecutableCode == false`, retry/duration/local path proof, Large
     Small-proof gate는 C06에 반영했고, dynamic manifest CDN, offline recovery,
     실제 Medium/Large acceleration proof, CPU fallback hard-failure assertion은
     후속으로 보류했습니다.
 - Whisper C05 high-tier ensemble mode foundation이 완료되었습니다.
-  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md)
+  - 물리 Handoff 리포트: [docs/jamini/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md)
   - 덱스 판정: 수정채택. internal/beta, high-tier device, low power,
     thermal, battery, memory, benchmark, model gate와 `Recognition/`
     artifact proof는 C05에 반영했고, 실제 dual-model runtime execution,
     VAD/STT timestamp sync correction, real-device peak-memory logging은
     후속으로 보류했습니다.
 - Whisper C04 backend alternatives micro-spike review가 완료되었습니다.
-  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md)
+  - 물리 Handoff 리포트: [docs/jamini/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md)
   - 덱스 판정: 수정채택. same-clip backend proof fields와 release/App Review/privacy blocker 기록은 C04에 반영했고, Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
 - Whisper C03 window strategy에 대한 QA 및 False Confidence 진단 리뷰가 완료되었습니다.
-  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md)
+  - 물리 Handoff 리포트: [docs/jamini/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md)
   - 덱스 판정: 수정채택. strategy log fields, 실기기 proof, idle-timer guard, stale proof-log filename fix는 C03에 반영했고, memory peak logging 및 VAD overlap/context-cache windowing은 후속 최적화로 보류했습니다.
 - Whisper C02 audio preprocessing에 대한 QA 및 False Confidence 진단 리뷰가 완료되었습니다.
-  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md)
+  - 물리 Handoff 리포트: [docs/jamini/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md)
   - 덱스 판정: 수정채택. 임시 raw/processed CAF cleanup seam은 C02에 반영했고, CPU raw loop vDSP vectorization 및 in-memory PCM feeding은 후속 최적화로 보류했습니다.
 - 이전 세션 #112(NLE cut detected background pre-scan support 설계 분석 및 검토) 완료 요약 및 이력이 `jammini_history_complete.md` 및 `AGENTS.md`에 업데이트되었습니다.
 
@@ -158,7 +158,7 @@ Use these existing repo surfaces instead of inventing new ones:
 - completed queue history: `docs/complete_action_item.md`
 - release notes: `docs/releases/`
 - validation evidence: `ios/Reports/Logs/`, `ios/Reports/Automation/`, `ios/Reports/Snapshots/`
-- Jammini physical handoff: `.agents/sentinel/handoffs/*.md`
+- Jammini physical handoff: `docs/jamini/sentinel/handoffs/*.md`
 
 ## Handoff Checklist
 

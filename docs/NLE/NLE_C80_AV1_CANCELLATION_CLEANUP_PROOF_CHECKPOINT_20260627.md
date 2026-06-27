@@ -69,7 +69,7 @@ Date: 2026-06-27
 
 ## Jammini
 
-- `.agents/sentinel/handoffs/review_av1_cancellation_cleanup_proof_20260627.md`
+- `docs/jamini/sentinel/handoffs/review_av1_cancellation_cleanup_proof_20260627.md`
 - Dex disposition: partial adopt.
   - Adopted direct cancel hook proof, temp cleanup ownership checks, stable
     post-cancel wait, and false-error logging risk.

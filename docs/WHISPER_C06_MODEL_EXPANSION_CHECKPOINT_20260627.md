@@ -40,7 +40,7 @@ unproved Medium/Large runtime recognition.
 - Structured evidence:
   `docs/evidence/whisper_model_expansion_proof.json`
 - Jammini QA slice:
-  `.agents/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md`
+  `docs/jamini/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md`
 - Dex disposition:
   modified adopted. The proof fields were adopted; dynamic manifest CDN,
   offline recovery, actual Medium/Large acceleration proof, and CPU fallback

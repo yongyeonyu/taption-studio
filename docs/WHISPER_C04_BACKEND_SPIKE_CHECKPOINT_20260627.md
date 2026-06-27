@@ -56,7 +56,7 @@ Date: 2026-06-27
 ## Review Disposition
 
 - Jammini/한결 handoff:
-  `.agents/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md`
+  `docs/jamini/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md`
 - Dex disposition: modified adopt.
 - Adopted now: same-clip backend proof fields, release/App Review/privacy blocker recording, no promotion of unproved alternatives.
 - Deferred: Apple SpeechAnalyzer iOS 26 native API spike, memory peak logging, actual third-party package integration.

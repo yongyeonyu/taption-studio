@@ -51,7 +51,7 @@
     }
   ],
   "jammini_handoff": {
-    "path": ".agents/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md",
+    "path": "docs/jamini/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md",
     "dex_disposition": "modified_adopted",
     "deferred": [
       "actual dual-model runtime execution",

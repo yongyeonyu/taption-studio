@@ -27,7 +27,7 @@ Taption implements the harness through existing repo files:
 | Harness layer | Taption source of truth | What it controls |
 | --- | --- | --- |
 | Project memory | `AGENTS.md`, `docs/README.md`, `docs/PROJECT_STRUCTURE.md`, `docs/CODEMAP.md`, `docs/term_mapping.md`, `docs/lesson_n_learned.md` | Bootstrap state, owner maps, naming, recurring mistakes |
-| Planning | `docs/NLE/optimize.md`, `docs/NLE/NLE_GOAL_PROTOCOL.md`, `docs/NLE/NLE_EXECUTION_PROTOCOL.md`, `docs/ACTION_ITEMS.md`, `implementation_plan.md`, `.agents/sentinel/handoffs/*.md` | NLE plan context, goal/execution protocol, live queue, compatibility shim, Jammini support packets |
+| Planning | `docs/NLE/optimize.md`, `docs/NLE/NLE_GOAL_PROTOCOL.md`, `docs/NLE/NLE_EXECUTION_PROTOCOL.md`, `docs/ACTION_ITEMS.md`, `implementation_plan.md`, `docs/jamini/sentinel/handoffs/*.md` | NLE plan context, goal/execution protocol, live queue, compatibility shim, Jammini support packets |
 | Execution | Owner source files, focused scripts under `ios/Scripts/`, dirty-worktree rules in `AGENTS.md` | Small scoped changes that preserve unrelated work |
 | Review | Jammini physical handoffs plus Dex adoption decision | Support review, risk notes, defer/accept calls |
 | Verified completion | `docs/VALIDATION.md`, `docs/test_case.md`, `docs/test_result.md`, `ios/Reports/` | Focused tests, builds, logs, snapshots, skipped-proof disclosure |
@@ -64,13 +64,13 @@ execution are governed by `docs/NLE/NLE_EXECUTION_PROTOCOL.md`.
 ## Fixed Review Agents
 
 Taption keeps the standing review roles as local role cards under
-`.agents/sentinel/agents/`.
+`docs/jamini/sentinel/agents/`.
 
 | Agent | Role card | Default viewpoint |
 | --- | --- | --- |
-| `한결` | `.agents/sentinel/agents/hangyeol.md` | Architecture, rollback safety, state ownership, async/resource lifetime |
-| `서린` | `.agents/sentinel/agents/seorin.md` | QA skepticism, fixture truth, missing proof, false confidence, device edge cases |
-| `유진` | `.agents/sentinel/agents/yujin.md` | Editor workflow, subtitle-editing trust, interaction clarity, visual density |
+| `한결` | `docs/jamini/sentinel/agents/hangyeol.md` | Architecture, rollback safety, state ownership, async/resource lifetime |
+| `서린` | `docs/jamini/sentinel/agents/seorin.md` | QA skepticism, fixture truth, missing proof, false confidence, device edge cases |
+| `유진` | `docs/jamini/sentinel/agents/yujin.md` | Editor workflow, subtitle-editing trust, interaction clarity, visual density |
 
 These are review/support agents by default. They do not own final source edits,
 validation, release, commit, push, TestFlight, App Store, account, payment, tax,
@@ -153,7 +153,7 @@ deterministic checks first:
 - `ios/Scripts/check_agent_harness.sh` for harness documentation wiring.
 - `ios/Scripts/validate_version.sh` for release version consistency.
 - `ios/Scripts/check_local_fixtures.sh` for local media fixture readiness.
-- `ios/Scripts/jammini_watchdog.sh --status` for Codex/Jammini routing.
+- `docs/jamini/scripts/jammini_watchdog.sh --status` for Codex/Jammini routing.
 - `git diff --check` for whitespace and patch hygiene.
 - Focused Xcode test or build commands from `docs/VALIDATION.md` when source
   behavior changes.

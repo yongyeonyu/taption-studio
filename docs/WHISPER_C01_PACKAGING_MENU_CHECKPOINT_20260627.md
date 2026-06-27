@@ -55,7 +55,7 @@
 ## Review Disposition
 
 - Jammini handoff:
-  `.agents/sentinel/handoffs/review_whisper_subtitle_side_menu_ui_20260627.md`
+  `docs/jamini/sentinel/handoffs/review_whisper_subtitle_side_menu_ui_20260627.md`
 - Disposition: `modified adopt`.
 - Adopted:
   - compact icon entry instead of widening subtitle rows

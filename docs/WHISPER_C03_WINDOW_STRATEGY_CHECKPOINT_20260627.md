@@ -64,7 +64,7 @@ Date: 2026-06-27
 ## Review Disposition
 
 - Jammini/서린 handoff:
-  `.agents/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md`
+  `docs/jamini/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md`
 - Dex disposition: modified adopt.
 - Adopted now: strategy logs, real-device proof requirement, foreground idle-timer guard, stale proof-log filename fix.
 - Deferred: memory peak logging and VAD/context-cache adaptive windowing.

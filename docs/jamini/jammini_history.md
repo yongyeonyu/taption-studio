@@ -1,0 +1,67 @@
+# 잼민이 히스토리 (Codex 인수인계 문서)
+
+이 문서는 덱스(Codex)가 자리를 비운 동안 잼민이(Antigravity)가 수행한 작업 내역을 카테고리별로 기록한 인수인계 문서입니다.
+
+> [!NOTE]
+> 2026-06-03 이전의 오래된 잼민이 히스토리 내역은 [jammini_history_old.md](jammini_history_old.md) 아카이브 파일로 분리 보관하고 있습니다.
+> #111 이전 세션 완료 이력은 [jammini_history_complete.md](jammini_history_complete.md) 아카이브 파일로 분리하여 보존하고 있습니다.
+
+---
+
+## 🔍 118. Whisper C07 speaker recognition UI mapping QA slice 검토 (2026-06-27)
+- **내용**: Recognition local speaker id를 기존 icon/avatar/emoji/prefix/color presentation에 매핑할 때의 speaker override 유실, fallback layout, late-binding identity split 위험을 `유진` 관점으로 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) progressive recognition 중 사용자가 수정한 speaker 정보가 후속 window snapshot으로 덮이지 않도록 speaker 변경 보호가 필요합니다. (2) `speaker == nil`인 세그먼트는 깨진 아이콘 없이 fallback layout을 유지해야 합니다. (3) 단순 `segment.speaker` 값 테스트만으로는 실제 avatar/prefix/color UI 경로 proof가 부족합니다.
+  - **덱스 판정**: 수정채택. Local speaker id를 기존 `SpeakerPresentation` slot으로 연결하는 bridge와 split row 보존은 C07에 반영했고, 자동 색상 대비 보정, 화자명 편집 팝업 포커스 gesture test, 실제 diarization model integration은 후속으로 보류.
+  - 물리 산출물: [docs/jamini/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md)
+
+---
+
+## 🔍 117. Whisper C06 model expansion QA slice 검토 (2026-06-27)
+- **내용**: Medium/Large 모델 확장 전 manifest/checksum/download proof, local cache 오진, partial download corruption, ANE/CPU fallback false-confidence 위험을 `서린` 관점으로 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 개발 머신/시뮬레이터의 사전 다운로드 캐시가 manifest/checksum 실패를 우회할 수 있습니다. (2) Medium/Large는 실기기에서 ANE 할당 실패 후 CPU fallback으로 조용히 느려질 수 있으므로 acceleration 로그 proof가 필요합니다. (3) partial download는 directory exists 체크만으로 통과시키면 런타임 크래시로 이어질 수 있어 checksum과 byte count proof가 필요합니다.
+  - **덱스 판정**: 수정채택. Medium manifest/checksum/download proof fields, `downloadsExecutableCode == false`, retry/duration/local path proof, Large Small-proof gate는 C06에 반영했고, dynamic manifest CDN, offline recovery, 실제 Medium/Large acceleration proof, CPU fallback hard-failure assertion은 후속으로 보류.
+  - 물리 산출물: [docs/jamini/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md)
+
+---
+
+## 🔍 116. Whisper C05 high-tier ensemble QA slice 검토 (2026-06-27)
+- **내용**: `STT1 + STT2 + VAD` 고사양 앙상블 모드의 메모리/Jetsam, 배터리/발열 스로틀링, VAD/STT 싱크 지터 false-confidence 위험과 최소 proof fields를 `서린` 관점으로 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) dual-model 동시 적재는 실제 iPad/iPhone에서 peak memory/Jetsam 위험이 있으므로 staggered execution proof가 필요합니다. (2) battery 30% 이하, Low Power Mode, serious/critical thermal state는 STT2를 막거나 안전 취소해야 합니다. (3) `STT1.srt`, `STT2.srt`, `VAD.json`, `final_assembled.srt`, `ensemble_manifest.json` artifact 유실 여부를 3분 HeyDealer clip 기준으로 검증해야 합니다.
+  - **덱스 판정**: 수정채택. internal/beta, high-tier device, low power, thermal, battery, memory, benchmark, model gate와 local `Recognition/` artifact writer, subtitle-side compact STT1/STT2/VAD status는 C05에 반영했고, 실제 dual-model runtime execution, VAD/STT timestamp sync correction, real-device peak-memory logging은 후속으로 보류.
+  - 물리 산출물: [docs/jamini/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md)
+
+---
+
+## 🔍 115. Whisper C04 backend alternatives micro-spike 검토 (2026-06-27)
+- **내용**: WhisperKit, Apple SpeechAnalyzer/SFSpeechRecognizer, whisper.cpp, sherpa, Vosk, Speech Swift, Picovoice 후보의 iOS/mobile micro-spike 가능성, release/App Review/privacy risk, same-clip proof blocker를 `한결` 관점으로 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) WhisperKit만 현재 빌드에서 실기기 baseline proof가 있는 release-candidate eligible backend로 유지해야 합니다. (2) SFSpeech는 on-device locale proof와 timestamp gap 검증이 필요합니다. (3) SpeechAnalyzer는 iOS 26 device/API proof가 필요합니다. (4) whisper.cpp/sherpa/Vosk/Speech Swift/Picovoice는 integration, binary size, license/commercial approval, Korean subtitle-grade proof가 필요합니다.
+  - **덱스 판정**: 수정채택. same-clip backend proof fields와 release/App Review/privacy blocker 기록은 C04에 반영했고, Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류.
+  - 물리 산출물: [docs/jamini/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md)
+
+---
+
+## 🔍 114. Whisper C03 window strategy 관련 분석 및 검토 (2026-06-27)
+- **내용**: `whole_file`, `window_180s`, `window_600s`, `adaptive_window` 전략의 모바일 false-confidence 위험, 실기기 증거 요건, 3분 실제 영상 검증 로그 필드를 `서린` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `whole_file`은 짧은 영상에서는 빠르지만 긴 영상에서 memory/Jetsam 및 진행률 정체 위험이 있어 기기 tier와 duration으로 제한해야 한다고 판단했습니다. (2) `window_180s`와 `window_600s`는 경계 절단/context loss 및 low/medium 기기 메모리 위험이 있어 전략 로그와 실기기 proof가 필요합니다. (3) `adaptive_window`는 strategy, planned window count, effective window size, stable publish interval을 로그로 증명해야 합니다.
+  - **덱스 판정**: 수정채택. strategy log fields, 3분 실제 영상 실기기 proof, idle-timer guard, stale proof-log filename fix는 C03에 반영했고, memory peak logging 및 VAD overlap/context-cache windowing은 후속 최적화로 보류.
+  - 물리 산출물: [docs/jamini/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md)
+
+---
+
+## 🔍 113. Whisper C02 audio preprocessing 관련 분석 및 검토 (2026-06-27)
+- **내용**: Whisper C02 audio preprocessing 관련 임시 오디오 전처리 모드, RMS/peak/gain 메트릭 로깅, progressive snapshot 메트릭 전파 시의 false confidence, source/playback mutation risk 및 test gap을 `서린` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) **오디오 전처리**: `denoisePlusClearVoice` 분기 시 target RMS(-21 DBFS) 및 max gain(9dB), peak ceiling(-1 DBFS) 설정에 따른 gain 보정이 linear PCM samples 루프 방식으로 CPU에서 직접 돌고 있어, 120Hz ProMotion 환경 하에서의 CPU 점유 방지를 위한 vDSP/Accelerate 가속 필요성을 분석했습니다. (2) **False Confidence 및 metrics 전파**: 음수 DBFS 로그 수집 시 무음 대역 등에서 무한 음수 수렴 위험 및 UI statusMessage의 fraction 유실 방지 방안을 기획했습니다. (3) **Source/Playback Mutation & Cleanup**: 원본 재생 소스와 분리된 임시 오디오 CAF를 활용하므로 mutation risk는 낮으나 디스크 용량 관리(explicit GC) seam의 부재 위험을 식별했습니다. (4) **Test Gaps**: 합성 소스 테스트 외에 실제 interactive proof를 위한 metrics assert와 live data pipeline focused test 확보 필요성을 정의했습니다.
+  - **최적화 대책**: CPU raw loop 최적화를 위한 Accelerate vDSP integration, in-memory pcm direct feeding, lifecycle-bound files cleanup seam을 제안했습니다.
+  - **덱스 판정**: 수정채택. 임시 raw/processed CAF cleanup seam은 C02에 반영했고, vDSP vectorization / in-memory PCM feeding / 추가 silent-media metric guard는 후속 최적화로 보류.
+  - 물리 산출물: [docs/jamini/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md](file:///Users/u_mo_c/Documents/taption/docs/jamini/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md)
+
+---
+
+> [!NOTE]
+> #112 이전 세션 완료 이력은 [jammini_history_complete.md](jammini_history_complete.md) 아카이브 파일에 이관 보존되어 있습니다.

@@ -128,7 +128,7 @@ Activation steps:
 1. Record the active goal in the current Codex run when the tool is available.
 2. Inspect `git status --short --branch`; if dirty, classify the dirty files as
    `active target docs`, `current checkpoint code`, or `unrelated owner work`.
-3. Confirm Jammini routing with `ios/Scripts/jammini_watchdog.sh --status`.
+3. Confirm Jammini routing with `docs/jamini/scripts/jammini_watchdog.sh --status`.
 4. Create the initial agent set listed in the Agent Creation Protocol.
 5. Run `ios/Scripts/run_nle_goal_protocol_preflight.sh` when it exists, so the
    goal docs, sleep guard, route guard, core proof scripts, and generic build are
@@ -269,7 +269,7 @@ evidence boundaries.
 ### Jammini
 
 - Default bounded support delegate.
-- Produces physical handoff files under `.agents/sentinel/handoffs/*.md`.
+- Produces physical handoff files under `docs/jamini/sentinel/handoffs/*.md`.
 - Chat `ACK/WORKING/DONE` is only a signal; physical handoff plus Dex review is
   the source of truth.
 - Good Jammini slices:

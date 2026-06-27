@@ -1983,7 +1983,7 @@
     direct original-AV1 editor playback.
 - Validation:
   - current worktree/branch checked with `git status --short --branch`.
-  - Jammini routing checked with `ios/Scripts/jammini_watchdog.sh --status`.
+  - Jammini routing checked with `docs/jamini/scripts/jammini_watchdog.sh --status`.
   - current device availability checked with `cd ios && Scripts/list_test_devices.sh`.
   - iCloud Taption log lookup returned no files with the standard
     `TaptionLogs-*.txt` query.
@@ -2636,7 +2636,7 @@
   - Verified current code defaults remain `metal` with UIKit input overlay off,
     Metal boundary chrome off, subtitle 2D renderer on, and Metal subtitle
     primitives off by default.
-  - `ios/Scripts/jammini_watchdog.sh --status` reports the active conversation
+  - `docs/jamini/scripts/jammini_watchdog.sh --status` reports the active conversation
     as canonical.
 - P0 baseline:
   - Simulator fallback baselines exist for 11-inch and 13-inch because the
@@ -2967,7 +2967,7 @@
     is simulator fallback evidence only.
 - Verification passed:
   - `git status --short --branch`: `## main...origin/main`
-  - `ios/Scripts/jammini_watchdog.sh --status`: canonical conversation matched
+  - `docs/jamini/scripts/jammini_watchdog.sh --status`: canonical conversation matched
     the active conversation.
   - `TaptionUITests/testTimelinePlaybackSixtySecondMetricsMetal` on
     `iPad Air 11-inch (M4)`:
@@ -3134,7 +3134,7 @@
     repeated `BlockKey` array rebuild and deep block comparison during
     playhead-only ticks.
   - Jammini review
-    `.agents/sentinel/handoffs/review_visible_block_derived_cache_20260625.md`
+    `docs/jamini/sentinel/handoffs/review_visible_block_derived_cache_20260625.md`
     flagged full `visibleBlocks` / hit-target layout caching as risky for
     drag-preview freshness, diamond hit targets, and playback autoscroll sync.
     Dex applied that review as a boundary and limited the experiment to the
@@ -3170,7 +3170,7 @@
     using `Thread.current.threadDictionary`, keeping event names and timestamp
     string schema unchanged.
   - Jammini review
-    `.agents/sentinel/handoffs/review_automation_logger_timestamp_formatter_20260625.md`
+    `docs/jamini/sentinel/handoffs/review_automation_logger_timestamp_formatter_20260625.md`
     supported the per-thread cache shape but required UTC/fractional format
     parity and thread-safety checks.
 - Focused verification before rejection:
@@ -3298,7 +3298,7 @@
     `traitCollection.displayScale` and only uses cached/fallback scale when the
     trait scale is unavailable.
   - Jammini QA review was recorded in
-    `.agents/sentinel/handoffs/review_display_scale_caching_qa_20260625.md`;
+    `docs/jamini/sentinel/handoffs/review_display_scale_caching_qa_20260625.md`;
     accepted guidance: avoid fixed global scale caching and require invalidation
     awareness for external-display, split-view, and nil-window cases.
   - Focused `TimelineRenderPacketTests` and generic iOS build passed:
@@ -3361,7 +3361,7 @@
     with `sample_count=30`, `cpu_p95=64.9`, `frame_drop_count=0`,
     `frame_drop_p95_ms=0`, `rss_p95=501235712`, `max_elapsed_ms=58535`.
   - Jammini QA review was recorded in
-    `.agents/sentinel/handoffs/review_timeline_metal_schedule_draw_optimization_20260625.md`;
+    `docs/jamini/sentinel/handoffs/review_timeline_metal_schedule_draw_optimization_20260625.md`;
     accepted guidance: keep async run-loop scheduling because it acts as a
     coalescing and UIKit/CoreAnimation readiness guard.
 - Decision:
@@ -3396,7 +3396,7 @@
     with `sample_count=30`, `cpu_p95=67.6`, `frame_drop_count=0`,
     `frame_drop_p95_ms=0`, `rss_p95=500989952`, `max_elapsed_ms=58560`.
   - Jammini QA review was recorded in
-    `.agents/sentinel/handoffs/review_automation_logger_batch_diagnostics_20260625.md`;
+    `docs/jamini/sentinel/handoffs/review_automation_logger_batch_diagnostics_20260625.md`;
     accepted caution: preserve log order, polling visibility, session IDs, and
     avoid longer lock contention.
 - Decision:
@@ -3450,7 +3450,7 @@
     timeline-render path.
 - Preflight status:
   - `git status --short --branch`: `## main...origin/main [ahead 1]`
-  - `ios/Scripts/jammini_watchdog.sh --status`: canonical conversation matched
+  - `docs/jamini/scripts/jammini_watchdog.sh --status`: canonical conversation matched
     the active conversation, so no bootstrap was needed.
   - `TimelineRenderPerformanceTuning` current defaults are backend `metal`,
     UIKit input overlay disabled, Metal boundary chrome disabled, on-demand
@@ -3506,7 +3506,7 @@
     evidence only.
 - Verification passed:
   - `git status --short --branch`: `## main...origin/main`
-  - `ios/Scripts/jammini_watchdog.sh --status`: canonical conversation matched
+  - `docs/jamini/scripts/jammini_watchdog.sh --status`: canonical conversation matched
     the active conversation.
   - Current defaults checked in
     `TimelineRenderPerformanceTuning`: backend `metal`, UIKit input overlay
@@ -4333,7 +4333,7 @@
   CPU p95 `57.7`, frame-drop p95 `121.37ms`, drop count `3`).
   Skipping normal-playback `editorMode = .normal(selectedID:)` was rejected by
   Jammini handoff
-  `.agents/sentinel/handoffs/review_playback_selected_subtitle_fastpath_risk_20260623.md`
+  `docs/jamini/sentinel/handoffs/review_playback_selected_subtitle_fastpath_risk_20260623.md`
   due playback-to-edit, shortcut navigation, and stop-focus risks. A narrower
   no-animation transaction around that same state update was also reverted after
   worsening both candidates (`/tmp/taption-editor-mode-transaction-default-candidate-60s-11.xcresult`:
@@ -4665,9 +4665,9 @@
 - generic iOS build passed:
   `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - Jammini review adopted:
-  `.agents/sentinel/handoffs/review_project_browser_delete_autosave_recovery_20260622.md`
+  `docs/jamini/sentinel/handoffs/review_project_browser_delete_autosave_recovery_20260622.md`
   and
-  `.agents/sentinel/handoffs/review_autosave_recovery_project_delete_qa_20260622.md`
+  `docs/jamini/sentinel/handoffs/review_autosave_recovery_project_delete_qa_20260622.md`
 - project deletion is limited to managed `.aissproj` files directly under
   `Documents/project`; normal-mode timing edits and edit-mode text edits share
   the same `refreshSubtitleUnsavedChanges()` autosave scheduler.
@@ -4754,7 +4754,7 @@
 - static diff check passed:
   `git diff --check`
 - Jammini architecture review arrived at
-  `.agents/sentinel/handoffs/review_project_browser_latency_agent_harness_20260622.md`.
+  `docs/jamini/sentinel/handoffs/review_project_browser_latency_agent_harness_20260622.md`.
   Adopted: tiered evidence gates and clean-room local workflow. Deferred:
   always-on Xcode pre-build hooks and fixture expansion because they change
   developer workflow beyond this docs/script harness batch.
@@ -4824,7 +4824,7 @@
   `Portrait`, `EditMode`, `NormalMode`, and shared `Mode` owners for the low-risk
   files moved in this batch.
 - Jammini structure audit arrived at
-  `.agents/sentinel/handoffs/review_refactor_structure_audit_20260622.md` with
+  `docs/jamini/sentinel/handoffs/review_refactor_structure_audit_20260622.md` with
   `ACCEPT (with caution on PBXProj Membership)`.
 - Xcode file-move membership risk was checked through `PBXFileSystemSynchronizedRootGroup`
   project structure plus simulator test execution and generic iOS build proof.
@@ -4833,9 +4833,9 @@
 ## 2026-06-23 Optimize Continuation Proof
 
 - Start-state checks passed:
-  `git status --short --branch`; `ios/Scripts/jammini_watchdog.sh --status`.
+  `git status --short --branch`; `docs/jamini/scripts/jammini_watchdog.sh --status`.
 - Jammini review packet received:
-  `.agents/sentinel/handoffs/review_playback_frame_900_entry_hitch_next_patch_20260623.md`.
+  `docs/jamini/sentinel/handoffs/review_playback_frame_900_entry_hitch_next_patch_20260623.md`.
 - Focused active-subtitle/playback tests passed after reverting rejected experiments:
   `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/playbackFrameDrivesActiveSubtitleAndSkipsSilenceGaps -only-testing:TaptionTests/ContentViewModelTests/playbackActiveSubtitleSyncSkipsDuplicateFrameWithoutRelogging -only-testing:TaptionTests/ContentViewModelTests/playbackActiveSubtitleSyncRechecksSameFrameAfterExternalSelectionChange -only-testing:TaptionTests/PlaybackPerformanceMonitorTests -quiet`.
 - Rejected experiment, playhead subtitle width-measurement bypass while playing:
@@ -4932,7 +4932,7 @@
   passed on 11-inch `iPad Air 11-inch (M4)`.
 - Rejected `SegmentTimelineBlockView` Equatable isolation proposal:
   Jammini handoff
-  `.agents/sentinel/handoffs/review_segment_timeline_block_equatable_20260623.md`
+  `docs/jamini/sentinel/handoffs/review_segment_timeline_block_equatable_20260623.md`
   flagged text-focus/draft commit, geometry update, environment style, and
   gap/accessibility refresh risks. Dex accepted the rejection and did not apply
   the candidate.
@@ -5045,7 +5045,7 @@
   passes on both simulator sizes: 13-inch
   `/tmp/taption-boundary-keyboard-preserve-13.xcresult`, 11-inch
   `/tmp/taption-boundary-keyboard-preserve-11.xcresult`. Jammini handoff
-  `.agents/sentinel/handoffs/review_boundary_handle_keyboard_hide_20260623.md`
+  `docs/jamini/sentinel/handoffs/review_boundary_handle_keyboard_hide_20260623.md`
   recommended broader state promotion/lifecycle hardening; that is deferred
   unless real iPad logs show this same hide/recreate pattern again.
 - Metal default-candidate 20-repetition boundary-handle drag proof:

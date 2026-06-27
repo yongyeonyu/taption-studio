@@ -61,7 +61,7 @@ Result:
 ## Jammini Review Disposition
 
 - Source:
-  `.agents/sentinel/handoffs/review_nle_cut_scan_support_20260627.md`
+  `docs/jamini/sentinel/handoffs/review_nle_cut_scan_support_20260627.md`
 - Disposition: accept with edits.
 - Adopted:
   - `applyVideoMetadata` / media metadata seam

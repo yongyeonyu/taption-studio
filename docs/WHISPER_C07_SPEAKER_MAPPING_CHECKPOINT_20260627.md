@@ -31,7 +31,7 @@ diarization model.
 - Structured evidence:
   `docs/evidence/whisper_speaker_mapping_proof.json`
 - Jammini QA slice:
-  `.agents/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md`
+  `docs/jamini/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md`
 - Dex disposition:
   modified adopted. Speaker override and fallback risks were accounted for;
   automatic contrast correction, speaker rename popup focus tests, and real

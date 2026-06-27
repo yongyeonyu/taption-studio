@@ -53,7 +53,7 @@ Date: 2026-06-27
 ## Review Disposition
 
 - Jammini/서린 handoff:
-  `.agents/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md`
+  `docs/jamini/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md`
 - Dex disposition: modified adopt.
 - Adopted now: explicit raw/processed CAF cleanup seam.
 - Deferred: Accelerate/vDSP vectorization, in-memory PCM feeding, additional silent-media metric guard.

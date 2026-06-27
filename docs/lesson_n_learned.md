@@ -354,7 +354,7 @@
 ### 2026-06-14
 - 잼민이 협업 상태는 root `ACK`와 worker `WORKING`을 분리해서 확인해야 한다.
   - 이유: worker/team 대화에 패킷이 배달되어도 root conversation에 `WORKING`만 올라오고 `ACK`가 없으면 사용자는 잼민이가 일감을 받은 사실을 명확히 볼 수 없다. 이 상태를 정상 협업으로 보고하면 “잼민이가 논다”는 오판과 실제 라우팅 장애가 섞인다.
-  - 원칙: `ios/Scripts/jammini_watchdog.sh --ack-probe`에서 `root_ack_protocol=ok`와 worker receipt가 같이 보여야 정상이다. root에 non-ACK signal만 있으면 broken route로 보고, 덱스는 파일 handoff를 직접 검토해 relay하되 live 협업이라고 주장하지 않는다.
+  - 원칙: `docs/jamini/scripts/jammini_watchdog.sh --ack-probe`에서 `root_ack_protocol=ok`와 worker receipt가 같이 보여야 정상이다. root에 non-ACK signal만 있으면 broken route로 보고, 덱스는 파일 handoff를 직접 검토해 relay하되 live 협업이라고 주장하지 않는다.
 - 자석 off여도 무음 세그먼트 1개를 닫아 자막 경계에 붙이는 attach는 유지해야 한다.
   - 이유: 사용자가 일반 magnet snap은 끄더라도 `[자막][무음][자막]` 구조에서 gap을 정확히 닫거나 gap을 넘겨 붙이는 의도 자체는 여전히 유효하다. 이 attach까지 같이 꺼버리면 1프레임 gap이 남거나, 무음 경계를 넘긴 뒤에도 자막이 경계에 붙지 않아 기대한 “붙이기” 동작이 깨진다.
   - 원칙: 일반 magnet snap과 single-gap-close attach를 분리한다. `enableMagnetSnapping == false`여도 `singleGapAttachmentFrameIfNearOneGapClose`와 exact gap attachment는 유지하고, 대신 일반 subtitle/playhead/VAD magnet snap만 비활성화한다. 무음 1개를 닫는 경우 popup suppression은 그대로 유지한다.

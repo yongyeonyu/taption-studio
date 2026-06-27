@@ -13,6 +13,7 @@ Welcome to the Taption Developer Documentation Hub. This folder contains all the
 - Latest verification snapshot: [test_result.md](test_result.md)
 - Current live queue: [ACTION_ITEMS.md](ACTION_ITEMS.md)
 - Active NLE plan folder: [NLE/](NLE/)
+- Jamini communication pack: [jamini/](jamini/)
 - Active architecture goal protocol: [NLE_GOAL_PROTOCOL.md](NLE/NLE_GOAL_PROTOCOL.md)
 - Active execution protocol: [NLE_EXECUTION_PROTOCOL.md](NLE/NLE_EXECUTION_PROTOCOL.md)
 - Active target-run protocol: [NLE_GOAL_PROTOCOL.md](NLE/NLE_GOAL_PROTOCOL.md) section `NLE_TARGET_RUN`
@@ -31,11 +32,12 @@ Before writing code or starting a development sprint, review these files in orde
 6. **NLE Execution Protocol**: [NLE_EXECUTION_PROTOCOL.md](NLE/NLE_EXECUTION_PROTOCOL.md) (long-running execution, sleep guard, clean checkpoints, simulation gates, AV1 codec lane)
 7. **Project Structure & Architecture**: [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) (Repo structure, layer rules, and file split guidelines)
 8. **Active Backlog Queue**: [ACTION_ITEMS.md](ACTION_ITEMS.md) (Current task list and priorities)
-9. **Collaboration Contract**: [cooperation.md](cooperation.md) (Dex/Jammini delegation rules, debugging discipline, and evidence checkpoints)
-10. **QA Policy & Test Plan**: [test_case.md](test_case.md) (Test categories, local fixtures, and expected verification criteria)
-11. **Latest Test Results**: [test_result.md](test_result.md) (Validation run logs and reports)
-12. **Handoff & Validation**: [HANDOFF.md](HANDOFF.md), [VALIDATION.md](VALIDATION.md) (Current handoff workflow and closeout checklist)
-13. **Release Checkpoints**: [releases/](releases/) (Chronological folder containing individual release notes, latest: [v01.00.18](releases/RELEASE_v01.00.18.md))
+9. **Jamini Communication Pack**: [jamini/](jamini/) (Dex/Jammini scripts, handoffs, role cards, routing rules, and history)
+10. **Collaboration Contract**: [cooperation.md](jamini/cooperation.md) (Dex/Jammini delegation rules, debugging discipline, and evidence checkpoints)
+11. **QA Policy & Test Plan**: [test_case.md](test_case.md) (Test categories, local fixtures, and expected verification criteria)
+12. **Latest Test Results**: [test_result.md](test_result.md) (Validation run logs and reports)
+13. **Handoff & Validation**: [HANDOFF.md](HANDOFF.md), [VALIDATION.md](VALIDATION.md) (Current handoff workflow and closeout checklist)
+14. **Release Checkpoints**: [releases/](releases/) (Chronological folder containing individual release notes, latest: [v01.00.18](releases/RELEASE_v01.00.18.md))
 
 ---
 

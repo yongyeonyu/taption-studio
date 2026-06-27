@@ -49,7 +49,7 @@ status.
 - Structured evidence:
   `docs/evidence/whisper_ensemble_mode_proof.json`
 - Jammini QA slice:
-  `.agents/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md`
+  `docs/jamini/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md`
 - Dex disposition:
   modified adopted. The gate fields and artifact proof were adopted; actual
   dual-model runtime execution, VAD/STT timestamp sync correction, and

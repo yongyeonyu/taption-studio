@@ -24,7 +24,7 @@
     `수정채택`
 - validation:
   - `git status --short --branch`
-  - `ios/Scripts/jammini_watchdog.sh --status`
+  - `docs/jamini/scripts/jammini_watchdog.sh --status`
   - `cd ios && Scripts/list_test_devices.sh`
   - `find "$HOME/Library/Mobile Documents" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -5`
   - `git diff --check`

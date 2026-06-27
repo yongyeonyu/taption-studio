@@ -64,7 +64,7 @@
 ## Jammini Disposition
 
 - Handoff:
-  `.agents/sentinel/handoffs/review_nle_diagnostics_final_gate_log_20260627.md`
+  `docs/jamini/sentinel/handoffs/review_nle_diagnostics_final_gate_log_20260627.md`
 - Dex disposition: 수정채택.
 - Adopted:
   - proof log session id injection;

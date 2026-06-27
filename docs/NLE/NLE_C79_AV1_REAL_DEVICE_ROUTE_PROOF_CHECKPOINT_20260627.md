@@ -66,7 +66,7 @@ Date: 2026-06-27
 
 ## Jammini
 
-- `.agents/sentinel/handoffs/review_av1_software_codec_release_gate_20260627.md`
+- `docs/jamini/sentinel/handoffs/review_av1_software_codec_release_gate_20260627.md`
 - Dex disposition: partial adopt.
   - Adopted the need for connected-device route proof and explicit remaining
     gates.

@@ -53,7 +53,7 @@
     }
   ],
   "jammini_review": {
-    "handoff": ".agents/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md",
+    "handoff": "docs/jamini/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md",
     "dex_disposition": "modified_adopt",
     "adopted": [
       "explicit raw and processed CAF cleanup seam"

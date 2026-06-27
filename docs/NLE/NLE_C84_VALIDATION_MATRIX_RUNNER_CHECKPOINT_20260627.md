@@ -38,7 +38,7 @@ Date: 2026-06-27
 ## Jammini Disposition
 
 - Handoff:
-  `.agents/sentinel/handoffs/review_nle_validation_coverage_gap_20260627.md`
+  `docs/jamini/sentinel/handoffs/review_nle_validation_coverage_gap_20260627.md`
 - Dex disposition: 수정채택.
 - Adopted:
   - explicit whole-validation matrix;

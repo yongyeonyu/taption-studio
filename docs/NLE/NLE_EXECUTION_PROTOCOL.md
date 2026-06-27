@@ -120,7 +120,7 @@ If owner instructions change, the latest owner instruction wins.
 - If the worktree is dirty, hard-block broad code migration until Dex records a
   dirty-state classification and either commits the docs/checkpoint batch or
   writes an owner-approved dirty-state exception in the checkpoint ledger.
-- Confirm Jammini route with `ios/Scripts/jammini_watchdog.sh --status`.
+- Confirm Jammini route with `docs/jamini/scripts/jammini_watchdog.sh --status`.
 - Record `canonical_conversation_id`, `worker_handoff_conversation_id`, and
   whether a physical handoff route is available.
 - If active or worker ids are blank, treat Jammini chat ACK as unavailable and
@@ -782,7 +782,7 @@ stop_condition:
 expected_handoff_file:
 dex_adoption_status:
 baseline: v01.00.15 UI/UX
-output: physical handoff under .agents/sentinel/handoffs/
+output: physical handoff under docs/jamini/sentinel/handoffs/
 ```
 
 Jammini output is advisory until Dex classifies it as `채택`, `수정채택`, `보류`,
