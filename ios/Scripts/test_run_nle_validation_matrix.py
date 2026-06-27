@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import unittest
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "ios/Scripts/run_nle_validation_matrix.sh"
+
+
+class NLEValidationMatrixRunnerTests(unittest.TestCase):
+    def test_script_has_valid_bash_syntax(self) -> None:
+        result = subprocess.run(
+            ["bash", "-n", str(SCRIPT)],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_dry_run_writes_manifest_without_device(self) -> None:
+        report_root = REPO_ROOT / "ios/Reports/Logs/nle-validation-matrix-dry-run-test"
+        manifest = report_root / "manifest.json"
+        if manifest.exists():
+            manifest.unlink()
+        result = subprocess.run(
+            [
+                "env",
+                "DRY_RUN=1",
+                "MATRIX_RUN_ID=nle-validation-matrix-dry-run-test",
+                f"REPORT_ROOT={report_root}",
+                str(SCRIPT),
+            ],
+            cwd=REPO_ROOT,
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertTrue(payload["dry_run"])
+        self.assertEqual(payload["status"], "planned")
+        self.assertGreaterEqual(payload["command_count"], 8)
+        names = [record["name"] for record in payload["commands"]]
+        self.assertIn("coverage:audit_nle_validation_matrix", names)
+        self.assertIn("device:basic_features", names)
+        self.assertIn("device:av1_route", names)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

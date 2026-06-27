@@ -17,6 +17,26 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C84 Validation Matrix Runner Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
+- Change:
+  - added `ios/Scripts/audit_nle_validation_matrix.py`;
+  - added `ios/Scripts/run_nle_validation_matrix.sh`;
+  - added focused tests for both scripts.
+- Result:
+  - current validation coverage status `covered`
+  - coverage items `8`
+  - missing coverage items `0`
+  - dry-run matrix command count `8`
+  - dry-run required failures `0`
+- Validation:
+  - `python3 ios/Scripts/test_audit_nle_validation_matrix.py`
+  - `python3 ios/Scripts/test_run_nle_validation_matrix.py`
+  - `python3 ios/Scripts/audit_nle_validation_matrix.py --repo-root . --require-covered`
+  - `DRY_RUN=1 MATRIX_RUN_ID=nle-validation-matrix-manual-dry-run REPORT_ROOT=ios/Reports/Logs/nle-validation-matrix-manual-dry-run ios/Scripts/run_nle_validation_matrix.sh`
+
 ## 2026-06-27 NLE C83 Software Codec Approval Packet Refresh Checkpoint
 
 - Source of truth:

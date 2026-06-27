@@ -219,6 +219,52 @@ If owner instructions change, the latest owner instruction wins.
   - keyboard hide smoke
   - edit-mode playback cursor/focus tests
 
+## Unified Validation Matrix
+
+Before claiming broad NLE behavior coverage, run the matrix audit:
+
+```bash
+python3 ios/Scripts/audit_nle_validation_matrix.py --repo-root . --require-covered
+```
+
+For an execution plan without touching a device, run:
+
+```bash
+cd ios && DRY_RUN=1 Scripts/run_nle_validation_matrix.sh
+```
+
+For the full non-device rehearsal through the same matrix runner:
+
+```bash
+cd ios && RUN_NON_DEVICE_REHEARSAL=1 Scripts/run_nle_validation_matrix.sh
+```
+
+For connected-device validation, provide an unlocked iPad plus both general and
+AV1 media fixtures:
+
+```bash
+DEVICE_ID=<connected-ipad> \
+RUN_DEVICE_VALIDATION=1 \
+RUN_AV1_DEVICE_VALIDATION=1 \
+MEDIA_PATH=<general-video> \
+AV1_MEDIA_PATH=<av1-fixture> \
+ios/Scripts/run_nle_validation_matrix.sh
+```
+
+The matrix runner covers the automated validation surfaces for:
+
+- NLE owner architecture seams
+- basic editor feature assertions and visual snapshots
+- subtitle boundary resize and whole-segment move
+- UI visual proof and simulator UI drift guards
+- playback performance benchmark and trace logs
+- Whisper STT skeleton/progressive/device proof hooks
+- AV1 route, cancellation, soak, and route-table coverage
+- non-device rehearsal and completion audit routing
+
+The matrix runner does not grant legal, App Store review, binary-size, or
+release-ready approval. Those remain explicit owner gates.
+
 ### C7. Media Codec Route Owner / AV1 First
 
 - Import TaptionEncoder's route-based codec architecture concepts into Taption.

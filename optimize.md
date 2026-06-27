@@ -67,6 +67,7 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `docs/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md`
   - `docs/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
   - `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
+  - `docs/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
   - `docs/evidence/nle_real_device_visual_proof.json`
   - `docs/evidence/software_codec_av1_real_device_route_proof.json`
   - `docs/evidence/software_codec_av1_cancellation_cleanup_proof.json`
@@ -131,6 +132,9 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - software-codec approval packet generation now omits already-passed
     real-device proof from owner action requests while keeping legal, binary,
     App Store, and release-ready approvals open.
+  - NLE validation coverage is now machine-readable through
+    `audit_nle_validation_matrix.py` and runnable through
+    `run_nle_validation_matrix.sh`.
   - real Whisper progressive proof completed with status `ok`, subtitle count
     `60`, and snapshot count `7`.
 
@@ -232,6 +236,12 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
     locally as an ignored review packet. It now lists decision-needed fields as
     `license_notice`, `binary_size_review`, `app_store_review`, and
     `release_ready_intent`; real-device proof is passed and not requested again.
+  - validation matrix runner:
+    `docs/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
+  - `audit_nle_validation_matrix.py --require-covered` checks NLE owner seams,
+    basic feature beta-device assertions, subtitle edit workflow, UI visual
+    proof, performance trace, Whisper STT, AV1 route, and full runner coverage
+    as one machine-readable matrix.
 - 남은 일:
   - software codec license notice / binary size / App Store review-risk gate
 

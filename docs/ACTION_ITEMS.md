@@ -92,6 +92,11 @@
   proof is passed and no longer requested again.
   - proof:
     `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
+- latest NLE validation matrix proof: C84 adds a machine-readable coverage
+  audit plus host-level matrix runner for NLE structure, basic features, UI
+  proof, performance trace, Whisper, and AV1 validation coverage.
+  - proof:
+    `docs/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
 
 ## P0. NLE Migration Remaining Work
 
@@ -146,6 +151,9 @@
       `MediaCodecRoutePlanner.firstReleaseRouteDefinitions` and focused tests.
     - C83 refreshes the software-codec approval packet generator so passed
       real-device proof is not repeated as a required owner action.
+    - C84 adds `audit_nle_validation_matrix.py` and
+      `run_nle_validation_matrix.sh` so implemented NLE feature validation
+      coverage is checked as one matrix before full runtime execution.
 
 ## P0. Release Ship Blockers
 

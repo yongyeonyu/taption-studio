@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$ROOT_DIR/.." && pwd)"
+LOG_DIR="$ROOT_DIR/Reports/Logs"
+MATRIX_RUN_ID="${MATRIX_RUN_ID:-nle-validation-matrix-$(date -u +%Y%m%dT%H%M%SZ)}"
+REPORT_ROOT="${REPORT_ROOT:-$ROOT_DIR/Reports/NLEValidationMatrix/$MATRIX_RUN_ID}"
+MANIFEST_PATH="${MANIFEST_PATH:-$REPORT_ROOT/manifest.json}"
+MEDIA_PATH="${MEDIA_PATH:-/tmp/taption-heydealer-first180s.mp4}"
+AV1_MEDIA_PATH="${AV1_MEDIA_PATH:-}"
+RUN_NON_DEVICE_REHEARSAL="${RUN_NON_DEVICE_REHEARSAL:-0}"
+RUN_DEVICE_VALIDATION="${RUN_DEVICE_VALIDATION:-0}"
+RUN_AV1_DEVICE_VALIDATION="${RUN_AV1_DEVICE_VALIDATION:-0}"
+DRY_RUN="${DRY_RUN:-0}"
+
+mkdir -p "$REPORT_ROOT" "$LOG_DIR"
+
+commands_json="$REPORT_ROOT/commands.jsonl"
+: >"$commands_json"
+
+record_command() {
+  local name="$1"
+  local required="$2"
+  local status="$3"
+  local exit_code="$4"
+  local command_text="$5"
+  python3 - "$commands_json" "$name" "$required" "$status" "$exit_code" "$command_text" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+record = {
+    "name": sys.argv[2],
+    "required": sys.argv[3] == "1",
+    "status": sys.argv[4],
+    "exit_code": None if sys.argv[5] == "" else int(sys.argv[5]),
+    "command": sys.argv[6],
+}
+with path.open("a", encoding="utf-8") as handle:
+    handle.write(json.dumps(record, sort_keys=True) + "\n")
+PY
+}
+
+run_step() {
+  local name="$1"
+  local required="$2"
+  local log_path="$3"
+  shift 3
+  local command_text="$*"
+  if [[ "$DRY_RUN" == "1" ]]; then
+    record_command "$name" "$required" "dry_run" "" "$command_text"
+    return 0
+  fi
+  set +e
+  "$@" >"$log_path" 2>&1
+  local exit_code=$?
+  set -e
+  if [[ "$exit_code" == "0" ]]; then
+    record_command "$name" "$required" "passed" "$exit_code" "$command_text"
+    return 0
+  fi
+  record_command "$name" "$required" "failed" "$exit_code" "$command_text"
+  if [[ "$required" == "1" ]]; then
+    echo "required validation step failed: $name (log: $log_path)" >&2
+    return "$exit_code"
+  fi
+  return 0
+}
+
+run_beta_plan() {
+  local plan="$1"
+  local media_path="$2"
+  local required="$3"
+  local extra_name="$4"
+  local run_id="$MATRIX_RUN_ID-$plan$extra_name"
+  local log_path="$REPORT_ROOT/$plan$extra_name.log"
+  local proof_log_filename="beta-device-test-$plan$extra_name.jsonl"
+  local command=(
+    "$ROOT_DIR/Scripts/run_beta_device_test.sh"
+  )
+  local env_prefix=(
+    "RUN_ID=$run_id"
+    "TEST_PLAN=$plan"
+    "MEDIA_PATH=$media_path"
+    "PROOF_LOG_FILENAME=$proof_log_filename"
+    "REPORT_DIR=$ROOT_DIR/Reports/BetaDeviceTest/$run_id"
+    "SKIP_BUILD=${SKIP_BUILD_NEXT:-0}"
+  )
+  if [[ "$plan" == "nle_playback" ]]; then
+    env_prefix+=(
+      "ANALYZE_NLE_TIMELINE_LOG=1"
+      "NLE_ANALYZER_ARGS=--require-fresh --expected-version 01.00.18 --expected-build 74 --min-playback-samples 1 --min-render-packet-samples 1 --min-display-fps 119 --require-observer-source-bound --require-display-observer-decoupled --require-codec-route --require-frame-drop-evidence --max-frame-drop-count 0 --require-cache-rebuild-counter-evidence --max-cache-rebuild-events 1 --max-playback-cache-rebuild-events 0 --require-swiftui-publish-counter-evidence --max-swiftui-publish-events 0"
+    )
+  fi
+  if [[ "$DRY_RUN" == "1" ]]; then
+    record_command "device:$plan$extra_name" "$required" "dry_run" "" "${env_prefix[*]} ${command[*]}"
+    return 0
+  fi
+  env "${env_prefix[@]}" "${command[@]}" >"$log_path" 2>&1
+  SKIP_BUILD_NEXT=1
+  record_command "device:$plan$extra_name" "$required" "passed" "0" "${env_prefix[*]} ${command[*]}"
+}
+
+run_step \
+  "coverage:audit_nle_validation_matrix" \
+  "1" \
+  "$REPORT_ROOT/coverage-audit.log" \
+  python3 "$ROOT_DIR/Scripts/audit_nle_validation_matrix.py" --repo-root "$REPO_ROOT" --require-covered
+
+if [[ "$RUN_NON_DEVICE_REHEARSAL" == "1" ]]; then
+  run_step \
+    "non_device:goal_rehearsal" \
+    "1" \
+    "$REPORT_ROOT/non-device-rehearsal.log" \
+    env TAPTION_NLE_FULL_NON_DEVICE_RUN_ID="$MATRIX_RUN_ID-non-device" RUN_UI_DRIFT=1 \
+      "$ROOT_DIR/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh"
+else
+  record_command "non_device:goal_rehearsal" "0" "skipped" "" "RUN_NON_DEVICE_REHEARSAL=1 $ROOT_DIR/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh"
+fi
+
+SKIP_BUILD_NEXT=0
+if [[ "$RUN_DEVICE_VALIDATION" == "1" ]]; then
+  if [[ -z "${DEVICE_ID:-}" ]]; then
+    echo "DEVICE_ID is required when RUN_DEVICE_VALIDATION=1" >&2
+    exit 2
+  fi
+  for plan in basic_features editor_workflow speech_recognition nle_playback; do
+    run_beta_plan "$plan" "$MEDIA_PATH" "1" ""
+  done
+else
+  for plan in basic_features editor_workflow speech_recognition nle_playback; do
+    record_command "device:$plan" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=$plan $ROOT_DIR/Scripts/run_beta_device_test.sh"
+  done
+fi
+
+if [[ "$RUN_AV1_DEVICE_VALIDATION" == "1" ]]; then
+  if [[ -z "${DEVICE_ID:-}" ]]; then
+    echo "DEVICE_ID is required when RUN_AV1_DEVICE_VALIDATION=1" >&2
+    exit 2
+  fi
+  if [[ -z "$AV1_MEDIA_PATH" || ! -f "$AV1_MEDIA_PATH" ]]; then
+    echo "AV1_MEDIA_PATH must point to an AV1 fixture when RUN_AV1_DEVICE_VALIDATION=1" >&2
+    exit 2
+  fi
+  run_beta_plan "av1_route" "$AV1_MEDIA_PATH" "1" ""
+  run_beta_plan "av1_cancel_cleanup" "$AV1_MEDIA_PATH" "1" ""
+else
+  for plan in av1_route av1_cancel_cleanup; do
+    record_command "device:$plan" "0" "skipped" "" "RUN_AV1_DEVICE_VALIDATION=1 AV1_MEDIA_PATH=<av1-fixture> TEST_PLAN=$plan $ROOT_DIR/Scripts/run_beta_device_test.sh"
+  done
+fi
+
+python3 - "$MANIFEST_PATH" "$commands_json" "$MATRIX_RUN_ID" "$REPO_ROOT" "$DRY_RUN" <<'PY'
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+manifest_path = Path(sys.argv[1])
+commands_path = Path(sys.argv[2])
+run_id = sys.argv[3]
+repo_root = Path(sys.argv[4])
+dry_run = sys.argv[5] == "1"
+records = [
+    json.loads(line)
+    for line in commands_path.read_text(encoding="utf-8").splitlines()
+    if line.strip()
+]
+failed = [record for record in records if record["status"] == "failed"]
+required_failed = [record for record in failed if record["required"]]
+git_sha = subprocess.run(
+    ["git", "-C", str(repo_root), "rev-parse", "HEAD"],
+    check=False,
+    text=True,
+    capture_output=True,
+).stdout.strip()
+payload = {
+    "schema_version": 1,
+    "run_id": run_id,
+    "git_sha": git_sha,
+    "dry_run": dry_run,
+    "status": "failed" if required_failed else "planned" if dry_run else "passed",
+    "command_count": len(records),
+    "required_failed_count": len(required_failed),
+    "commands": records,
+    "proof_boundary": [
+        "matrix runner manifest",
+        "device plans run only when RUN_DEVICE_VALIDATION or RUN_AV1_DEVICE_VALIDATION is enabled",
+        "App Store/legal/release approvals remain outside this runner",
+    ],
+}
+manifest_path.parent.mkdir(parents=True, exist_ok=True)
+manifest_path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+print(json.dumps(payload, indent=2, sort_keys=True))
+if required_failed:
+    raise SystemExit(5)
+PY
+
+echo "NLE validation matrix manifest: $MANIFEST_PATH"
