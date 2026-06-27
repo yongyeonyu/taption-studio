@@ -355,6 +355,8 @@ struct AppUIStringsTests {
     }
 
     @Test func voiceSpeechStringsStayEnglishAndActionable() {
+        #expect(AppUIStrings.premiumFeatureSpeechTitle == "Voice Input")
+        #expect(AppUIStrings.premiumFeatureSpeechDetail.contains("Live VAD"))
         #expect(AppUIStrings.voiceInputSpeechPanelTitle == "Voice Input")
         #expect(AppUIStrings.voiceInputLiveVADPanelTitle == "Voice Capture")
         #expect(AppUIStrings.voiceInputLiveVADStartTitle == "Start")

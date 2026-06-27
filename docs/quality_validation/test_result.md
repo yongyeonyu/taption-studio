@@ -6503,7 +6503,7 @@
 ## 2026-06-27 Whisper C08 Release Readiness
 
 - Added `FirstPublicReleasePolicy` for the first public release:
-  paid upfront app, included on-device Recognition, no release-runtime ad
+  paid upfront app, included on-device Auto Caption, no release-runtime ad
   surfaces, no first-release `Remove Ads` IAP surface, and no ad-consent/ATT
   surface.
 - Release runtime resolves default free base state to
@@ -6512,9 +6512,9 @@
 - Suppressed launch interstitial forcing, ad preload, StoreKit product
   load/purchase/restore, and ad privacy options outside XCTest.
 - Updated App Store metadata/review notes, Help privacy copy, monetization
-  policy docs, and compatible-device Recognition resource policy.
+  policy docs, and compatible-device Auto Caption resource policy.
 - Hardened the subtitle-side Whisper menu:
-  Start Recognition requires a downloaded selected model, selected model status
+  Start Auto Caption requires a downloaded selected model, selected model status
   is visible in the menu, and delete no longer falls back to deleting the whole
   `WhisperModels/Menu` directory.
 - Same-clip simulation path:

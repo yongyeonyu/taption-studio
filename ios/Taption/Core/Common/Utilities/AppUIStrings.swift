@@ -466,7 +466,7 @@ enum AppUIStrings {
     static let premiumFeatureFooter = "Premium also skips save and export ad gates in this build."
     static let premiumFeatureSpeakerTitle = "Speaker Settings"
     static let premiumFeatureSpeakerDetail = "Custom speaker prefixes and avatar icons are available in Premium."
-    static let premiumFeatureSpeechTitle = "Speech Recognition"
+    static let premiumFeatureSpeechTitle = "Voice Input"
     static let premiumFeatureSpeechDetail = "Voice Input, Script mode recording, and Live VAD are available in Premium."
     static let premiumFeatureSubtitleVideoExportTitle = "Subtitle Video Export"
     static let premiumFeatureSubtitleVideoExportDetail = "UHD subtitle video export is available in Premium."

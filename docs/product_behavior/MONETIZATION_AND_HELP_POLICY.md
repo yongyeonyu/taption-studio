@@ -20,7 +20,7 @@
 - 첫 유료 모델은 앱 자체의 paid upfront 가격이다.
 - 앱 안에서는 `Remove Ads` 구매/복원 UI를 첫 공개 릴리즈에 노출하지 않는다.
 - 구매자는 광고를 제거하는 것이 아니라 광고 없는 앱을 처음부터 구매한다.
-- 자동 Recognition은 paid upfront 앱의 기본 포함 기능으로 본다.
+- 자동자막 / Auto Caption은 paid upfront 앱의 기본 포함 기능으로 본다.
 - 향후 Pro 기능 후보는 별도 paid add-on 또는 업데이트로만 검토한다.
 
 ## 광고 SDK 정책
@@ -38,7 +38,7 @@
 - 앱에는 `Help` 메뉴 또는 Help 화면이 항상 있어야 한다.
 - Help UI 문구는 영어로 작성한다.
 - Help 첫 화면에는 현재 가능한 기능과 제한사항을 짧게 보여준다.
-- Help에는 첫 공개 릴리즈가 paid upfront/no-ad 앱이며 자동 Recognition을 포함한다는 점을 설명한다.
+- Help에는 첫 공개 릴리즈가 paid upfront/no-ad 앱이며 자동자막 / Auto Caption을 포함한다는 점을 설명한다.
 - Export Help는 SRT save, future video/subtitle-video export, cancel/retry 상태, 실패/취소 파일 미노출 조건을 설명한다.
 - App Store 공개 설명 초안은 archived `docs/archive_legacy/APP_STORE_COPY_DRAFT.md`에 보관한다. 실제 현재 shipping copy 판단은 active release note와 현재 기능 상태를 우선한다.
 - Help 기본 콘텐츠는 데스크탑 Help처럼 주제별 요약, 사용 방법, 예시, 참고사항으로 나누어 관리한다.

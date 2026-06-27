@@ -43,7 +43,7 @@
   - speaker sticker / preset customization
   - custom font import
 - 첫 릴리즈 보류 기능:
-  - `Speech Recognition`
+  - `Auto Caption`
   - `Voice Input`
   - `Script mode`
   - `FCPXML Export`
@@ -283,7 +283,7 @@
   - custom font import
 - 아래 기능은 첫 릴리즈 포함 여부를 검증 뒤에 다시 판단하되, 기본값은 `disabled or hidden until approved`로 둔다.
   - `FCPXML Export`
-  - `Speech Recognition`
+  - `Auto Caption`
   - `Voice Input`
   - `Live VAD`
   - `Script mode`

@@ -89,24 +89,6 @@
   - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
   - `docs/speech_stt/Whisper_STT.md`
 
-### `Recognition menu naming: Auto Caption / 자동자막`
-
-- Owner requirement:
-  - Replace user-facing Korean `자막인식` naming with `자동자막`.
-  - Replace user-facing English `Recognition` menu/action naming with `Auto Caption`.
-  - Keep internal type/file names stable unless the implementation owner explicitly
-    chooses a narrow rename; this item is first about visible product copy.
-- Scope:
-  - menu label, popup title, start button/progress status, Help text, accessibility
-    labels, screenshots/test expectations, and release/App Store copy.
-  - keep lower-level engineering docs free to mention `Recognition` when referring
-    to existing owner files or code paths.
-- Required proof:
-  - Korean locale shows `자동자막` in the automatic-caption menu flow.
-  - English locale shows `Auto Caption` in the same flow.
-  - no remaining user-facing `자막인식` or ambiguous English `Recognition` label on
-    the release surface.
-
 ### `Exit red-box visual cleanup`
 
 - Owner requirement:

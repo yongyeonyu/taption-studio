@@ -139,6 +139,27 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             ["basic_features", "editor_workflow", "speech_recognition", "stt_menu_actions", "device_regression"],
         )
 
+    def test_auto_caption_release_copy_docs_map_without_unmapped_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "docs/product_behavior/MONETIZATION_AND_HELP_POLICY.md",
+                "--changed-file",
+                "docs/quality_validation/test_result.md",
+                "--changed-file",
+                "ios/Taption/Core/Common/Utilities/AppUIStrings.swift",
+                "--changed-file",
+                "ios/TaptionTests/Core/AppUIStringsTests.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], ["device_regression"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

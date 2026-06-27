@@ -13,9 +13,10 @@
 
 - `bottom STT menu / Whisper action proof`
   - 완료: 하단 오른쪽 메인 메뉴의 `자막` 다음 위치에 STT 메뉴 유지,
-    한국어 `자막인식` / 영어 `STT` 표시, 모델 3종 선택, 다운로드
-    진행 상태, 다운로드 취소, 삭제, Recognition 시작/중지, 생성 자막
-    형광 파랑 스타일 proof를 연결된 iPad에서 검증했다.
+    당시 Korean/English STT 메뉴 표시, 모델 3종 선택, 다운로드 진행 상태,
+    다운로드 취소, 삭제, start/stop, 생성 자막 형광 파랑 스타일 proof를
+    연결된 iPad에서 검증했다. 현재 user-facing 메뉴명은 `자동자막` /
+    `Auto Caption`으로 정리되어 있다.
   - proof:
     `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/beta-device-test.jsonl`
   - screenshot:
@@ -24,6 +25,27 @@
     `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/device-terminate-status.txt`
 
 ## 2026-06-28
+
+- `Recognition menu naming: Auto Caption / 자동자막`
+  - 완료: user-facing automatic-caption menu naming을 English `Auto Caption`,
+    Korean `자동자막`으로 정리했고, internal `WhisperRecognition*` type/file/log
+    vocabulary는 안정성을 위해 유지했다.
+  - proof:
+    - `ios/Taption/Core/Common/Utilities/AppUIStrings.swift`
+    - `ios/Taption/Resources/ko.lproj/Localizable.strings`
+    - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
+    - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+    - `ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift`
+    - `docs/product_behavior/MONETIZATION_AND_HELP_POLICY.md`
+    - `docs/project_reference/COMPATIBLE_DEVICES.md`
+  - 검증:
+    - `rg -n "자막인식" ios/Taption ios/TaptionTests ios/TaptionUITests` -> no matches
+    - `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py`
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/AppUIStringsTests/projectBrowserAndSTTStringsStayActionable -only-testing:TaptionTests/AppUIStringsTests/voiceSpeechStringsStayEnglishAndActionable -only-testing:TaptionTests/ContentViewModelTests/whisperMenuSelectsModelsAndRejectsUnavailableActions -only-testing:TaptionTests/ContentViewModelTests/whisperMenuStateExposesCompactEnsembleIndicatorsForSubtitleSideMenu -quiet`
+    - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+    - connected iPad changed-feature proof:
+      `ios/Reports/BetaDeviceTest/current-auto-caption-naming-device/changed-feature-device-validation-manifest.json`
+      with selected plan `device_regression`, `unmapped_files=[]`, `status=passed`.
 
 - `Auto Caption progressive one-line generation proof`
   - 완료: connected iPad progressive proof에서 Auto Caption 진행 바가 보이고,
