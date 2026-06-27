@@ -17,12 +17,7 @@ struct PadBottomMenuBarView: View {
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
-    let onSelectWhisperRecognitionModel: (WhisperRecognitionModelID) -> Void
-    let onDownloadWhisperRecognitionModel: () -> Void
-    let onCancelWhisperRecognitionModelDownload: () -> Void
-    let onDeleteWhisperRecognitionModel: () -> Void
-    let onStartWhisperRecognition: () -> Void
-    let onStopWhisperRecognition: () -> Void
+    let onSTTRecognitionMenu: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -170,18 +165,13 @@ struct PadBottomMenuBarView: View {
                 onExportFCPXML(.excludeVideo)
             }
         } label: {
-            Text(uiText(AppUIStrings.fcpxmlExportMenuTitle))
-                .font(.system(size: 16, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-                .frame(minWidth: 44, minHeight: 34)
-                .contentShape(Rectangle())
-                .overlay(alignment: .topLeading) {
-                    if !isPremiumActive {
-                        PremiumCrownBadgeView(compact: true)
-                            .offset(x: -3, y: -2)
-                    }
-                }
+            BottomMenuTextLabel(
+                title: uiText(AppUIStrings.fcpxmlExportMenuTitle),
+                fontSize: 16,
+                minWidth: 44,
+                minHeight: 34,
+                showsPremiumBadge: !isPremiumActive
+            )
                 .foregroundStyle(
                     BottomMenuItemPresentation.foregroundColor(
                         isEnabled: true,
@@ -197,33 +187,16 @@ struct PadBottomMenuBarView: View {
     }
 
     private var lumaMenu: some View {
-        Button {
-            onExportLuma()
-        } label: {
-            Text(uiText(AppUIStrings.lumaMenuTitle))
-                .font(.system(size: 16, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-                .frame(minWidth: 44, minHeight: 34)
-                .contentShape(Rectangle())
-                .overlay(alignment: .topLeading) {
-                    if !isPremiumActive {
-                        PremiumCrownBadgeView(compact: true)
-                            .offset(x: -3, y: -2)
-                    }
-                }
-                .foregroundStyle(
-                    BottomMenuItemPresentation.foregroundColor(
-                        isEnabled: true,
-                        isSelected: selectedMenuID == .luma,
-                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                    )
-                    .opacity(BottomMenuItemPresentation.enabledTextOpacity)
-                )
-                .offset(y: BottomMenuItemPresentation.loweredTextOffsetY)
-        }
-        .accessibilityLabel(uiText(AppUIStrings.lumaMenuTitle))
-        .accessibilityIdentifier("button.luma")
+        BottomMenuTextButton(
+            itemID: .luma,
+            title: uiText(AppUIStrings.lumaMenuTitle),
+            showsPremiumBadge: !isPremiumActive,
+            selectedMenuID: selectedMenuID,
+            accessibilityID: "button.luma",
+            compactMenuFontSize: 16,
+            minHeight: 34,
+            action: onExportLuma
+        )
     }
 
     private var rightMenuGroup: some View {
@@ -247,12 +220,7 @@ struct PadBottomMenuBarView: View {
             STTRecognitionMenuButton(
                 state: whisperRecognitionMenuState,
                 selectedMenuID: selectedMenuID,
-                onSelectModel: onSelectWhisperRecognitionModel,
-                onDownloadModel: onDownloadWhisperRecognitionModel,
-                onCancelDownload: onCancelWhisperRecognitionModelDownload,
-                onDeleteModel: onDeleteWhisperRecognitionModel,
-                onStartRecognition: onStartWhisperRecognition,
-                onStopRecognition: onStopWhisperRecognition
+                onPresentMenu: onSTTRecognitionMenu
             )
             footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
             footerButton(.help, AppUIStrings.helpMenuTitle, translationKey: MainMenuTranslationKey.help, action: onHelp)

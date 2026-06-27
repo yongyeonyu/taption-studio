@@ -102,6 +102,7 @@ extension EditorCanvasView {
         isVideoInfoPopupPresented = false
         isSubtitleStylePopupPresented = false
         isEditorSettingsPopupPresented = false
+        isWhisperRecognitionPopupPresented = false
         activeSubtitleSelectionMove = nil
     }
 

@@ -372,6 +372,8 @@ extension EditorCanvasView {
         }
         didRequestForcedEditorSettingsPopup = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            isSubtitleStylePopupPresented = false
+            isWhisperRecognitionPopupPresented = false
             isEditorSettingsPopupPresented = true
         }
     }
@@ -382,6 +384,8 @@ extension EditorCanvasView {
             return
         }
         didRequestForcedSubtitleStylePopup = true
+        isEditorSettingsPopupPresented = false
+        isWhisperRecognitionPopupPresented = false
         isSubtitleStylePopupPresented = true
     }
 
@@ -510,6 +514,7 @@ extension EditorCanvasView {
         onPausePlaybackForTimelineInteraction()
         isSubtitleStylePopupPresented = false
         isEditorSettingsPopupPresented = false
+        isWhisperRecognitionPopupPresented = false
         editorMode = .normal(selectedID: selectedSubtitleID)
         isVideoInfoPopupPresented = false
         pendingVideoFrameJumpDraft = nil
@@ -638,6 +643,20 @@ extension EditorCanvasView {
                     },
                     onSaveUserDefault: { settings in
                         onSaveSubtitleStyleUserSettings(settings)
+                    }
+                )
+            }
+            if isWhisperRecognitionPopupPresented {
+                STTRecognitionPopupView(
+                    state: whisperRecognitionMenuState,
+                    onSelectModel: onSelectWhisperRecognitionModel,
+                    onDownloadModel: onDownloadWhisperRecognitionModel,
+                    onCancelDownload: onCancelWhisperRecognitionModelDownload,
+                    onDeleteModel: onDeleteWhisperRecognitionModel,
+                    onStartRecognition: onStartWhisperRecognition,
+                    onStopRecognition: onStopWhisperRecognition,
+                    onDismiss: {
+                        isWhisperRecognitionPopupPresented = false
                     }
                 )
             }

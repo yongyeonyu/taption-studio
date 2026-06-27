@@ -17,12 +17,7 @@ struct PhoneBottomMenuBarView: View {
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
-    let onSelectWhisperRecognitionModel: (WhisperRecognitionModelID) -> Void
-    let onDownloadWhisperRecognitionModel: () -> Void
-    let onCancelWhisperRecognitionModelDownload: () -> Void
-    let onDeleteWhisperRecognitionModel: () -> Void
-    let onStartWhisperRecognition: () -> Void
-    let onStopWhisperRecognition: () -> Void
+    let onSTTRecognitionMenu: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -207,17 +202,7 @@ struct PhoneBottomMenuBarView: View {
                     .disabled(!isVoiceEnabled)
             }
             Button(uiText(AppUIStrings.styleMenuTitle, key: MainMenuTranslationKey.caption), action: onStyle)
-            Menu(uiText(AppUIStrings.sttMenuTitle, key: "menu.stt")) {
-                STTRecognitionMenuContent(
-                    state: whisperRecognitionMenuState,
-                    onSelectModel: onSelectWhisperRecognitionModel,
-                    onDownloadModel: onDownloadWhisperRecognitionModel,
-                    onCancelDownload: onCancelWhisperRecognitionModelDownload,
-                    onDeleteModel: onDeleteWhisperRecognitionModel,
-                    onStartRecognition: onStartWhisperRecognition,
-                    onStopRecognition: onStopWhisperRecognition
-                )
-            }
+            Button(uiText(AppUIStrings.sttMenuTitle, key: "menu.stt"), action: onSTTRecognitionMenu)
             Button(uiText(AppUIStrings.settingsMenuTitle, key: MainMenuTranslationKey.settings), action: onSettings)
             Button(uiText(AppUIStrings.helpMenuTitle, key: MainMenuTranslationKey.help), action: onHelp)
         } label: {
@@ -237,12 +222,7 @@ struct PhoneBottomMenuBarView: View {
             state: whisperRecognitionMenuState,
             selectedMenuID: selectedMenuID,
             compact: compact,
-            onSelectModel: onSelectWhisperRecognitionModel,
-            onDownloadModel: onDownloadWhisperRecognitionModel,
-            onCancelDownload: onCancelWhisperRecognitionModelDownload,
-            onDeleteModel: onDeleteWhisperRecognitionModel,
-            onStartRecognition: onStartWhisperRecognition,
-            onStopRecognition: onStopWhisperRecognition
+            onPresentMenu: onSTTRecognitionMenu
         )
     }
 

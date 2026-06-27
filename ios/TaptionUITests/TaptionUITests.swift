@@ -3759,6 +3759,34 @@ final class TaptionUITests: XCTestCase {
         add(attachment)
     }
 
+    @MainActor
+    func testBottomSTTRecognitionMenuOpensAsEditorPopup() throws {
+        let app = launchAppWithLocalFixture(maxPreloadSegments: "8")
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+
+        let sttButton = app.buttons["button.stt_recognition"].firstMatch
+        XCTAssertTrue(sttButton.waitForExistence(timeout: 8), "Missing bottom STT button")
+        XCTAssertTrue(sttButton.isHittable, "Bottom STT button should be hittable")
+
+        sttButton.tap()
+
+        let popup = app.otherElements["popup.stt_recognition"].firstMatch
+        XCTAssertTrue(popup.waitForExistence(timeout: 3), "STT should open as editor popup")
+        XCTAssertTrue(popup.buttons["Download"].exists, "Missing Download action in STT popup")
+        XCTAssertTrue(popup.buttons["Cancel"].exists, "Missing Cancel action in STT popup")
+        XCTAssertTrue(popup.buttons["Delete"].exists, "Missing Delete action in STT popup")
+        XCTAssertTrue(popup.buttons["Start"].exists, "Missing Start action in STT popup")
+        XCTAssertTrue(popup.buttons["Stop"].exists, "Missing Stop action in STT popup")
+        XCTAssertFalse(app.buttons["Download Model"].exists, "Bottom STT should not use the native menu item style")
+
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "bottom-stt-recognition-popup"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
     private func formattedBenchmark(_ value: Double) -> String {
         String(format: "%.3f", value)
     }

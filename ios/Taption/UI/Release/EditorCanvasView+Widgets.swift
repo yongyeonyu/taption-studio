@@ -722,12 +722,15 @@ extension EditorCanvasView {
                     onOpenProjectFile()
                 },
                 whisperRecognitionMenuState: whisperRecognitionMenuState,
-                onSelectWhisperRecognitionModel: onSelectWhisperRecognitionModel,
-                onDownloadWhisperRecognitionModel: onDownloadWhisperRecognitionModel,
-                onCancelWhisperRecognitionModelDownload: onCancelWhisperRecognitionModelDownload,
-                onDeleteWhisperRecognitionModel: onDeleteWhisperRecognitionModel,
-                onStartWhisperRecognition: onStartWhisperRecognition,
-                onStopWhisperRecognition: onStopWhisperRecognition,
+                onSTTRecognitionMenu: {
+                    cancelVoiceInputPanels()
+                    onStopVoiceScriptAuthoring()
+                    pendingSubtitleSelectionAction = nil
+                    activeSubtitleSelectionMove = nil
+                    isEditorSettingsPopupPresented = false
+                    isSubtitleStylePopupPresented = false
+                    isWhisperRecognitionPopupPresented = true
+                },
                 onVoice: {
                     switch VoiceInputMenuContextResolver.primaryToolbarButtonAction(
                         isPremiumActive: isPremiumActive,
@@ -754,6 +757,7 @@ extension EditorCanvasView {
                     pendingSubtitleSelectionAction = nil
                     activeSubtitleSelectionMove = nil
                     isSubtitleStylePopupPresented = false
+                    isWhisperRecognitionPopupPresented = false
                     isEditorSettingsPopupPresented = true
                 },
                 isVoiceEnabled: featureAccessSnapshot.voiceTools.isEnabled,
@@ -814,6 +818,7 @@ extension EditorCanvasView {
                     onStopVoiceScriptAuthoring()
                     pendingSubtitleSelectionAction = nil
                     isEditorSettingsPopupPresented = false
+                    isWhisperRecognitionPopupPresented = false
                     isSubtitleStylePopupPresented = true
                 },
                 isPremiumActive: isPremiumActive,
@@ -825,6 +830,8 @@ extension EditorCanvasView {
                     onStopVoiceScriptAuthoring()
                     pendingSubtitleSelectionAction = nil
                     isEditorSettingsPopupPresented = false
+                    isSubtitleStylePopupPresented = false
+                    isWhisperRecognitionPopupPresented = false
                     onHelp()
                 },
                 onExit: {
@@ -832,6 +839,8 @@ extension EditorCanvasView {
                     onStopVoiceScriptAuthoring()
                     pendingSubtitleSelectionAction = nil
                     isEditorSettingsPopupPresented = false
+                    isSubtitleStylePopupPresented = false
+                    isWhisperRecognitionPopupPresented = false
                     onExit()
                 }
             )

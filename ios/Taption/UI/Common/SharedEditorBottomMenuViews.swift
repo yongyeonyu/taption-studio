@@ -6,12 +6,7 @@ struct BottomMenuBarView: View {
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
-    let onSelectWhisperRecognitionModel: (WhisperRecognitionModelID) -> Void
-    let onDownloadWhisperRecognitionModel: () -> Void
-    let onCancelWhisperRecognitionModelDownload: () -> Void
-    let onDeleteWhisperRecognitionModel: () -> Void
-    let onStartWhisperRecognition: () -> Void
-    let onStopWhisperRecognition: () -> Void
+    let onSTTRecognitionMenu: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -37,7 +32,6 @@ struct BottomMenuBarView: View {
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
     let onExit: () -> Void
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var voiceBlinkActive = false
     @State private var voiceBlinkTimer: Timer?
@@ -66,12 +60,7 @@ struct BottomMenuBarView: View {
                     onOpenVideo: onOpenVideo,
                     onOpenProjectFile: onOpenProjectFile,
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
-                    onSelectWhisperRecognitionModel: onSelectWhisperRecognitionModel,
-                    onDownloadWhisperRecognitionModel: onDownloadWhisperRecognitionModel,
-                    onCancelWhisperRecognitionModelDownload: onCancelWhisperRecognitionModelDownload,
-                    onDeleteWhisperRecognitionModel: onDeleteWhisperRecognitionModel,
-                    onStartWhisperRecognition: onStartWhisperRecognition,
-                    onStopWhisperRecognition: onStopWhisperRecognition,
+                    onSTTRecognitionMenu: onSTTRecognitionMenu,
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,
@@ -105,12 +94,7 @@ struct BottomMenuBarView: View {
                     onOpenVideo: onOpenVideo,
                     onOpenProjectFile: onOpenProjectFile,
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
-                    onSelectWhisperRecognitionModel: onSelectWhisperRecognitionModel,
-                    onDownloadWhisperRecognitionModel: onDownloadWhisperRecognitionModel,
-                    onCancelWhisperRecognitionModelDownload: onCancelWhisperRecognitionModelDownload,
-                    onDeleteWhisperRecognitionModel: onDeleteWhisperRecognitionModel,
-                    onStartWhisperRecognition: onStartWhisperRecognition,
-                    onStopWhisperRecognition: onStopWhisperRecognition,
+                    onSTTRecognitionMenu: onSTTRecognitionMenu,
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,
@@ -142,7 +126,61 @@ struct BottomMenuBarView: View {
     }
 }
 
-struct STTRecognitionMenuContent: View {
+struct STTRecognitionMenuButton: View {
+    let state: WhisperRecognitionMenuState
+    let selectedMenuID: BottomMenuItemID?
+    var compact = false
+    let onPresentMenu: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    private var selectedDescriptor: WhisperRecognitionModelDescriptor? {
+        WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID)
+    }
+
+    private var isDownloadingSelectedModel: Bool {
+        state.phase == .downloading
+    }
+
+    var body: some View {
+        Button(action: onPresentMenu) {
+            BottomMenuTextLabel(
+                title: sttMenuTitle,
+                fontSize: compact ? 13 : 16,
+                minWidth: compact ? 44 : 56,
+                minHeight: compact ? 30 : 34,
+                progressFraction: isDownloadingSelectedModel || state.isRecognitionRunning ? state.progressFraction : nil,
+                progressAccessibilityID: isDownloadingSelectedModel
+                    ? "progress.stt_model_download"
+                    : "progress.stt_recognition",
+                progressTint: Color.cyan,
+                showsActivityDot: state.isRecognitionRunning,
+                activityDotColor: Color.cyan
+            )
+        }
+        .buttonStyle(BottomMenuTextButtonStyle(isEnabled: true, isSelected: selectedMenuID == .stt))
+        .environment(\.bottomMenuOverrideColor, state.isRecognitionRunning ? Color.cyan : nil)
+        .accessibilityLabel("Subtitle Recognition STT")
+        .accessibilityValue(accessibilityValue)
+        .accessibilityIdentifier("button.stt_recognition")
+    }
+
+    private var sttMenuTitle: String {
+        appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle)
+    }
+
+    private var accessibilityValue: String {
+        [
+            selectedDescriptor?.displayName ?? state.selectedModelID.rawValue,
+            state.phase.rawValue,
+            state.compactEnsembleStatusText,
+            state.detailText
+        ].joined(separator: " | ")
+    }
+}
+
+struct STTRecognitionPopupView: View {
     let state: WhisperRecognitionMenuState
     let onSelectModel: (WhisperRecognitionModelID) -> Void
     let onDownloadModel: () -> Void
@@ -150,6 +188,11 @@ struct STTRecognitionMenuContent: View {
     let onDeleteModel: () -> Void
     let onStartRecognition: () -> Void
     let onStopRecognition: () -> Void
+    let onDismiss: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.appUILocalization) private var appUILocalization
 
     private var selectedDescriptor: WhisperRecognitionModelDescriptor? {
         WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID)
@@ -173,81 +216,164 @@ struct STTRecognitionMenuContent: View {
     }
 
     var body: some View {
-        Section("Whisper Model") {
+        ZStack {
+            Color.black.opacity(0.58)
+                .ignoresSafeArea()
+                .onTapGesture(perform: onDismiss)
+
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                sectionTitle("Whisper Model")
+                modelRows
+                sectionTitle("Model Files")
+                modelFileControls
+                sectionTitle("Recognition")
+                recognitionControls
+                statusPanel
+            }
+            .padding(horizontalSizeClass == .compact ? 14 : 18)
+            .frame(width: popupWidth, alignment: .topLeading)
+            .background(editorInterfaceSettings.palette.popupBackground)
+            .overlay(
+                RoundedRectangle(cornerRadius: 0)
+                    .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
+            )
+            .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 22, x: 0, y: 12)
+            .padding(.horizontal, 18)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("popup.stt_recognition")
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text(selectedModelStatusText)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Spacer(minLength: 8)
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+            .accessibilityIdentifier("button.stt_recognition.close")
+        }
+    }
+
+    private var modelRows: some View {
+        VStack(spacing: 6) {
             ForEach(WhisperRecognitionModelCatalog.descriptors, id: \.id) { descriptor in
-                Button {
-                    onSelectModel(descriptor.id)
-                } label: {
-                    Label(
-                        modelTitle(for: descriptor),
-                        systemImage: descriptor.id == state.selectedModelID ? "checkmark.circle.fill" : "circle"
-                    )
-                }
-            }
-        }
-
-        Section("Model Files") {
-            if isDownloadingSelectedModel {
-                ProgressView(value: state.progressFraction)
-                Text("Download \(Int((state.progressFraction * 100).rounded()))%")
-            }
-
-            Button {
-                onDownloadModel()
-            } label: {
-                Label("Download Model", systemImage: "arrow.down.circle")
-            }
-            .disabled(isModelOperationBusy || state.isRecognitionRunning || state.isSelectedModelInstalled)
-
-            Button(role: .cancel) {
-                onCancelDownload()
-            } label: {
-                Label("Cancel Download", systemImage: "xmark.circle")
-            }
-            .disabled(!isDownloadingSelectedModel)
-
-            Button(role: .destructive) {
-                onDeleteModel()
-            } label: {
-                Label("Delete Model", systemImage: "trash")
-            }
-            .disabled(isModelOperationBusy || state.isRecognitionRunning)
-        }
-
-        Section("Recognition") {
-            Button {
-                onStartRecognition()
-            } label: {
-                Label("Start Recognition", systemImage: "waveform.badge.mic")
-            }
-            .disabled(!canStartRecognition)
-
-            Button {
-                onStopRecognition()
-            } label: {
-                Label("Stop Recognition", systemImage: "stop.circle")
-            }
-            .disabled(!state.isRecognitionRunning)
-        }
-
-        Section {
-            Text(selectedModelStatusText)
-            Text(state.detailText)
-            Text(state.compactEnsembleStatusText)
-            if state.isRecognitionRunning {
-                Text("\(Int((state.progressFraction * 100).rounded()))%")
+                STTPopupRowButton(
+                    title: descriptor.displayName,
+                    subtitle: descriptor.gate.rawValue,
+                    systemImage: descriptor.id == state.selectedModelID ? "checkmark.circle.fill" : "circle",
+                    isSelected: descriptor.id == state.selectedModelID,
+                    trailingText: state.installedModelIDs.contains(descriptor.id) ? "Downloaded" : nil,
+                    action: {
+                        onSelectModel(descriptor.id)
+                    }
+                )
             }
         }
     }
 
-    private func modelTitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
-        if state.installedModelIDs.contains(descriptor.id) {
-            return "\(descriptor.displayName) · downloaded"
+    private var modelFileControls: some View {
+        VStack(spacing: 8) {
+            if isDownloadingSelectedModel {
+                VStack(alignment: .leading, spacing: 5) {
+                    ProgressView(value: state.progressFraction)
+                        .progressViewStyle(.linear)
+                        .tint(Color.cyan)
+                        .accessibilityIdentifier("progress.stt_popup_model_download")
+                    Text("Download \(Int((state.progressFraction * 100).rounded()))%")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                }
+            }
+            HStack(spacing: 8) {
+                STTPopupCommandButton(
+                    title: "Download",
+                    systemImage: "arrow.down.circle",
+                    isEnabled: !isModelOperationBusy && !state.isRecognitionRunning && !state.isSelectedModelInstalled,
+                    action: onDownloadModel
+                )
+                STTPopupCommandButton(
+                    title: "Cancel",
+                    systemImage: "xmark.circle",
+                    isEnabled: isDownloadingSelectedModel,
+                    action: onCancelDownload
+                )
+                STTPopupCommandButton(
+                    title: "Delete",
+                    systemImage: "trash",
+                    isEnabled: !isModelOperationBusy && !state.isRecognitionRunning,
+                    isDestructive: true,
+                    action: onDeleteModel
+                )
+            }
         }
-        if descriptor.id == state.selectedModelID, state.phase == .downloading {
-            return "\(descriptor.displayName) · downloading"
+    }
+
+    private var recognitionControls: some View {
+        HStack(spacing: 8) {
+            STTPopupCommandButton(
+                title: "Start",
+                systemImage: "waveform.badge.mic",
+                isEnabled: canStartRecognition,
+                action: onStartRecognition
+            )
+            STTPopupCommandButton(
+                title: "Stop",
+                systemImage: "stop.circle",
+                isEnabled: state.isRecognitionRunning,
+                action: onStopRecognition
+            )
         }
-        return descriptor.displayName
+    }
+
+    private var statusPanel: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(state.detailText)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .lineLimit(2)
+                .minimumScaleFactor(0.82)
+            Text(state.compactEnsembleStatusText)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            if state.isRecognitionRunning {
+                Text("\(Int((state.progressFraction * 100).rounded()))%")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(Color.cyan)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.black.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.05 : 0.25))
+        .overlay(
+            RoundedRectangle(cornerRadius: 0)
+                .stroke(editorInterfaceSettings.palette.popupBorder.opacity(0.65), lineWidth: 1)
+        )
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(.system(size: 11, weight: .bold))
+            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            .textCase(.uppercase)
     }
 
     private var selectedModelStatusText: String {
@@ -260,104 +386,109 @@ struct STTRecognitionMenuContent: View {
         }
         return "\(name) · not downloaded"
     }
+
+    private var popupWidth: CGFloat {
+        horizontalSizeClass == .compact ? 336 : 420
+    }
 }
 
-struct STTRecognitionMenuButton: View {
-    let state: WhisperRecognitionMenuState
-    let selectedMenuID: BottomMenuItemID?
-    var compact = false
-    let onSelectModel: (WhisperRecognitionModelID) -> Void
-    let onDownloadModel: () -> Void
-    let onCancelDownload: () -> Void
-    let onDeleteModel: () -> Void
-    let onStartRecognition: () -> Void
-    let onStopRecognition: () -> Void
+private struct STTPopupRowButton: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    let isSelected: Bool
+    let trailingText: String?
+    let action: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @Environment(\.appUILocalization) private var appUILocalization
-
-    private var selectedDescriptor: WhisperRecognitionModelDescriptor? {
-        WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID)
-    }
-
-    private var isDownloadingSelectedModel: Bool {
-        state.phase == .downloading
-    }
 
     var body: some View {
-        Menu {
-            STTRecognitionMenuContent(
-                state: state,
-                onSelectModel: onSelectModel,
-                onDownloadModel: onDownloadModel,
-                onCancelDownload: onCancelDownload,
-                onDeleteModel: onDeleteModel,
-                onStartRecognition: onStartRecognition,
-                onStopRecognition: onStopRecognition
-            )
-        } label: {
-            VStack(spacing: 3) {
-                Text(sttMenuTitle)
-                    .font(.system(size: compact ? 13 : 16, weight: .bold))
-                if isDownloadingSelectedModel {
-                    ProgressView(value: state.progressFraction)
-                        .progressViewStyle(.linear)
-                        .frame(width: compact ? 42 : 54)
-                        .tint(Color.cyan)
-                        .accessibilityIdentifier("progress.stt_model_download")
-                } else if state.isRecognitionRunning {
-                    ProgressView(value: state.progressFraction)
-                        .progressViewStyle(.linear)
-                        .frame(width: compact ? 42 : 54)
-                        .tint(Color.cyan)
-                        .accessibilityIdentifier("progress.stt_recognition")
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(isSelected ? Color.cyan : editorInterfaceSettings.palette.secondaryText)
+                    .frame(width: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    Text(subtitle)
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                }
+                Spacer(minLength: 8)
+                if let trailingText {
+                    Text(trailingText)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(Color.cyan)
+                        .lineLimit(1)
                 }
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.82)
-            .frame(minWidth: compact ? 44 : 56, minHeight: compact ? 30 : 34)
-            .contentShape(Rectangle())
-            .foregroundStyle(menuForegroundColor)
-            .overlay(alignment: .topTrailing) {
-                if state.isRecognitionRunning {
-                    Circle()
-                        .fill(Color.cyan)
-                        .frame(width: 6, height: 6)
-                        .offset(x: 2, y: -1)
-                }
-            }
-            .offset(y: BottomMenuItemPresentation.loweredTextOffsetY)
+            .padding(.horizontal, 10)
+            .frame(height: 42)
+            .background(rowBackground)
+            .overlay(RoundedRectangle(cornerRadius: 0).stroke(rowBorder, lineWidth: 1))
         }
-        .menuStyle(.button)
         .buttonStyle(.plain)
-        .accessibilityLabel("Subtitle Recognition STT")
-        .accessibilityValue(accessibilityValue)
-        .accessibilityIdentifier("button.stt_recognition")
     }
 
-    private var sttMenuTitle: String {
-        appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle)
+    private var rowBackground: Color {
+        isSelected ? Color.cyan.opacity(0.13) : Color.white.opacity(0.035)
     }
 
-    private var menuForegroundColor: Color {
-        if state.isRecognitionRunning {
-            return Color.cyan
+    private var rowBorder: Color {
+        isSelected ? Color.cyan.opacity(0.82) : editorInterfaceSettings.palette.popupBorder.opacity(0.55)
+    }
+}
+
+private struct STTPopupCommandButton: View {
+    let title: String
+    let systemImage: String
+    var isEnabled = true
+    var isDestructive = false
+    let action: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.system(size: 12, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.82)
+                .foregroundStyle(foregroundColor)
+                .frame(maxWidth: .infinity)
+                .frame(height: 34)
+                .background(Color.white.opacity(isEnabled ? 0.06 : 0.025))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 0)
+                        .stroke(borderColor, lineWidth: 1)
+                )
         }
-        return BottomMenuItemPresentation.foregroundColor(
-            isEnabled: true,
-            isSelected: selectedMenuID == .stt,
-            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-        )
-        .opacity(BottomMenuItemPresentation.enabledTextOpacity)
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .accessibilityLabel(title)
     }
 
-    private var accessibilityValue: String {
-        [
-            selectedDescriptor?.displayName ?? state.selectedModelID.rawValue,
-            state.phase.rawValue,
-            state.compactEnsembleStatusText,
-            state.detailText
-        ].joined(separator: " | ")
+    private var foregroundColor: Color {
+        guard isEnabled else {
+            return editorInterfaceSettings.palette.mutedText.opacity(0.58)
+        }
+        if isDestructive {
+            return Color(red: 1.0, green: 0.22, blue: 0.30)
+        }
+        return editorInterfaceSettings.palette.primaryText
+    }
+
+    private var borderColor: Color {
+        guard isEnabled else {
+            return editorInterfaceSettings.palette.popupBorder.opacity(0.28)
+        }
+        if isDestructive {
+            return Color(red: 1.0, green: 0.22, blue: 0.30).opacity(0.55)
+        }
+        return editorInterfaceSettings.palette.popupBorder.opacity(0.65)
     }
 }
 
@@ -558,6 +689,51 @@ struct VideoTransportButton: View {
     }
 }
 
+struct BottomMenuTextLabel: View {
+    let title: String
+    var fontSize: CGFloat = 16
+    var minWidth: CGFloat = 44
+    var minHeight: CGFloat = 34
+    var showsPremiumBadge = false
+    var progressFraction: Double? = nil
+    var progressAccessibilityID: String? = nil
+    var progressTint: Color = Color.cyan
+    var showsActivityDot = false
+    var activityDotColor: Color = Color.cyan
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Text(title)
+                .font(.system(size: fontSize, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+            if let progressFraction {
+                ProgressView(value: progressFraction)
+                    .progressViewStyle(.linear)
+                    .frame(width: max(42, minWidth - 2))
+                    .tint(progressTint)
+                    .accessibilityIdentifier(progressAccessibilityID ?? "progress.bottom_menu")
+            }
+        }
+        .frame(minWidth: minWidth, minHeight: minHeight)
+        .contentShape(Rectangle())
+        .overlay(alignment: .topLeading) {
+            if showsPremiumBadge {
+                PremiumCrownBadgeView(compact: true)
+                    .offset(x: -3, y: -2)
+            }
+        }
+        .overlay(alignment: .topTrailing) {
+            if showsActivityDot {
+                Circle()
+                    .fill(activityDotColor)
+                    .frame(width: 6, height: 6)
+                    .offset(x: 2, y: -1)
+            }
+        }
+    }
+}
+
 struct BottomMenuTextButton: View {
     let itemID: BottomMenuItemID
     let title: String
@@ -576,18 +752,13 @@ struct BottomMenuTextButton: View {
 
     var body: some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: compactMenuFontSize, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-                .frame(minWidth: 44, minHeight: minHeight)
-                .contentShape(Rectangle())
-                .overlay(alignment: .topLeading) {
-                    if showsPremiumBadge {
-                        PremiumCrownBadgeView(compact: true)
-                            .offset(x: -3, y: -2)
-                    }
-                }
+            BottomMenuTextLabel(
+                title: title,
+                fontSize: compactMenuFontSize,
+                minWidth: 44,
+                minHeight: minHeight,
+                showsPremiumBadge: showsPremiumBadge
+            )
         }
         .buttonStyle(BottomMenuTextButtonStyle(isEnabled: isEnabled, isSelected: isSelected))
         .environment(\.bottomMenuOverrideColor, overrideColor)

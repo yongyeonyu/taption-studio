@@ -177,6 +177,7 @@ struct EditorCanvasView: View {
     @State var pendingSubtitleTimeEditDraft: SubtitleTimeEditDraftState?
     @State var isSubtitleStylePopupPresented = false
     @State var isEditorSettingsPopupPresented = false
+    @State var isWhisperRecognitionPopupPresented = false
     @State var premiumFeaturePrompt: PremiumFeature?
     @State var isVoiceInputPanelPresented = false
     @State var voiceInputBoundaryStartFrame: Int?
@@ -470,6 +471,7 @@ struct EditorCanvasView: View {
             && pendingSubtitleMergeProposal == nil
             && pendingSubtitleSelectionAction == nil
             && !isSubtitleStylePopupPresented
+            && !isWhisperRecognitionPopupPresented
             && srtExportAdGatePresentation == nil
     }
 
@@ -487,6 +489,9 @@ struct EditorCanvasView: View {
         }
         if isSubtitleStylePopupPresented {
             return .style
+        }
+        if isWhisperRecognitionPopupPresented {
+            return .stt
         }
         if voiceScriptState.isActive
             || voiceInputSpeechSessionState != nil
