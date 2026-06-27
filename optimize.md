@@ -251,8 +251,14 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
     `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
   - C85 matrix status `passed`, required failures `0`, all `6 / 6` device plans
     passed, and each plan terminated the app after test.
+  - release binary-size observation refresh:
+    `docs/NLE_C86_RELEASE_BINARY_SIZE_REFRESH_CHECKPOINT_20260627.md`
+  - `docs/evidence/release_binary_size_observations.json` now points at the
+    current `01.00.18 (74)` archive/export: IPA `24.7MB`, archive `83.0MB`,
+    app bundle `42.7MB`, and `selected_artifact_matches_current_project_version=true`.
 - 남은 일:
-  - software codec license notice / binary size / App Store review-risk gate
+  - software codec license notice / binary-size approval / App Store
+    review-risk approval / release-ready intent gate
 
 ## Verification
 

@@ -17,6 +17,30 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C86 Release Binary Size Refresh Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C86_RELEASE_BINARY_SIZE_REFRESH_CHECKPOINT_20260627.md`
+  - `docs/evidence/release_binary_size_observations.json`
+- Change:
+  - refreshed software-codec release binary-size evidence against the current
+    `01.00.18 (74)` archive/export.
+  - selected artifact now matches the current project version.
+- Result:
+  - IPA size `24.7MB`
+  - archive size `83.0MB`
+  - app bundle size `42.7MB`
+  - release gate still `open`; owner approval remains required for license
+    notice, binary-size review, App Store review-risk, and release-ready intent.
+- Validation:
+  - `python3 ios/Scripts/write_release_binary_size_observations.py --repo-root . --ipa ios/Reports/TestFlightExport/01.00.18-74/Taption.ipa --archive ios/Reports/Archives/Taption-01.00.18-74.xcarchive`
+  - `python3 -m json.tool docs/evidence/release_binary_size_observations.json >/dev/null`
+  - `python3 -m json.tool docs/evidence/software_codec_release_gate.json >/dev/null`
+  - `python3 ios/Scripts/test_write_release_binary_size_observations.py`
+  - `python3 ios/Scripts/test_write_software_codec_release_approval_packet.py`
+  - `python3 ios/Scripts/write_software_codec_release_approval_packet.py --repo-root .`
+  - `python3 ios/Scripts/audit_software_codec_release_gate.py --repo-root .`
+
 ## 2026-06-27 Whisper C09 Post-v1 Correction Checkpoint
 
 - Source of truth:

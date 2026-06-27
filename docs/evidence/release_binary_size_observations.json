@@ -2,33 +2,33 @@
   "app_bundle": {
     "exists": true,
     "info": {
-      "build_number": "73",
-      "marketing_version": "01.00.17"
+      "build_number": "74",
+      "marketing_version": "01.00.18"
     },
-    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.17-73.xcarchive/Products/Applications/Taption.app",
-    "size_bytes": 45407495,
-    "size_human": "43.3MB"
+    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.18-74.xcarchive/Products/Applications/Taption.app",
+    "size_bytes": 44759310,
+    "size_human": "42.7MB"
   },
   "archive": {
     "exists": true,
-    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.17-73.xcarchive",
-    "size_bytes": 89687083,
-    "size_human": "85.5MB"
+    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.18-74.xcarchive",
+    "size_bytes": 87053866,
+    "size_human": "83.0MB"
   },
   "binary_size_approval": "not_granted",
-  "current_git_sha": "795db3068c27b984271f0209eaaec57ab3ffee0a",
+  "current_git_sha": "84f90cb728993e8594fa45d6ffedd316d5f1d063",
   "current_project_version": {
-    "build_number": "50",
-    "marketing_version": "01.00.15"
+    "build_number": "74",
+    "marketing_version": "01.00.18"
   },
   "distribution_summary": {
     "app": {
       "architectures": [
         "arm64"
       ],
-      "build": "73",
+      "build": "74",
       "name": "Taption.app",
-      "version": "01.00.17"
+      "version": "01.00.18"
     },
     "embedded_binaries": [
       {
@@ -49,13 +49,13 @@
       }
     ],
     "exists": true,
-    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/TestFlightExport/01.00.17-73/DistributionSummary.plist"
+    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/TestFlightExport/01.00.18-74/DistributionSummary.plist"
   },
   "embedded_frameworks": [
     {
       "build": "1340",
       "name": "GoogleMobileAds.framework",
-      "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.17-73.xcarchive/Products/Applications/Taption.app/Frameworks/GoogleMobileAds.framework",
+      "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.18-74.xcarchive/Products/Applications/Taption.app/Frameworks/GoogleMobileAds.framework",
       "size_bytes": 59535,
       "size_human": "58.1KB",
       "version": "13.4.0"
@@ -63,7 +63,7 @@
     {
       "build": "1",
       "name": "UserMessagingPlatform.framework",
-      "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.17-73.xcarchive/Products/Applications/Taption.app/Frameworks/UserMessagingPlatform.framework",
+      "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.18-74.xcarchive/Products/Applications/Taption.app/Frameworks/UserMessagingPlatform.framework",
       "size_bytes": 56604,
       "size_human": "55.3KB",
       "version": "3.1.0"
@@ -71,41 +71,41 @@
   ],
   "executable": {
     "exists": true,
-    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.17-73.xcarchive/Products/Applications/Taption.app/Taption",
-    "sha256": "cc8ce924b670174e032e3d1b6de6b975ded186e5d8bbde52a9cbc5455f26ad0f",
-    "size_bytes": 44507520,
-    "size_human": "42.4MB"
+    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.18-74.xcarchive/Products/Applications/Taption.app/Taption",
+    "sha256": "8c5580a950eea9a728de86ffb376f82a4eb5a5f1b8b0d4d5d0d2b512cf192dae",
+    "size_bytes": 43859408,
+    "size_human": "41.8MB"
   },
   "generated_by": "ios/Scripts/write_release_binary_size_observations.py",
   "ipa": {
     "exists": true,
-    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/TestFlightExport/01.00.17-73/Taption.ipa",
-    "sha256": "4454f34309598f91a7777a217507531ca4ad69291ac7511db54204962579f971",
-    "size_bytes": 26498816,
-    "size_human": "25.3MB"
+    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/TestFlightExport/01.00.18-74/Taption.ipa",
+    "sha256": "8444c9d31c7e5b2a5d53c03974449cce5bf8dbdf8620d9278a8d2639d6b93b0d",
+    "size_bytes": 25922268,
+    "size_human": "24.7MB"
   },
   "ipa_zip": {
-    "compressed_size_bytes": 26471762,
-    "compressed_size_human": "25.2MB",
+    "compressed_size_bytes": 25895214,
+    "compressed_size_human": "24.7MB",
     "exists": true,
     "file_count": 110,
     "largest_entries": [
       {
-        "compressed_size_bytes": 20282921,
-        "compressed_size_human": "19.3MB",
+        "compressed_size_bytes": 20003383,
+        "compressed_size_human": "19.1MB",
         "path": "Payload/Taption.app/Taption",
-        "uncompressed_size_bytes": 44505744,
-        "uncompressed_size_human": "42.4MB"
+        "uncompressed_size_bytes": 43857632,
+        "uncompressed_size_human": "41.8MB"
       },
       {
-        "compressed_size_bytes": 5659256,
-        "compressed_size_human": "5.4MB",
-        "path": "Symbols/A49C1C5E-3CF9-3BCA-95C6-61E88A8D6CD0.symbols",
-        "uncompressed_size_bytes": 30361324,
-        "uncompressed_size_human": "29.0MB"
+        "compressed_size_bytes": 5362296,
+        "compressed_size_human": "5.1MB",
+        "path": "Symbols/97619AF3-F532-3CB5-929F-AB52FC887EAF.symbols",
+        "uncompressed_size_bytes": 28861020,
+        "uncompressed_size_human": "27.5MB"
       },
       {
-        "compressed_size_bytes": 153991,
+        "compressed_size_bytes": 153992,
         "compressed_size_human": "150.4KB",
         "path": "Payload/Taption.app/Assets.car",
         "uncompressed_size_bytes": 183880,
@@ -119,14 +119,14 @@
         "uncompressed_size_human": "85.7KB"
       },
       {
-        "compressed_size_bytes": 4136,
+        "compressed_size_bytes": 4138,
         "compressed_size_human": "4.0KB",
         "path": "Payload/Taption.app/Frameworks/GoogleMobileAds.framework/GoogleMobileAds",
         "uncompressed_size_bytes": 49424,
         "uncompressed_size_human": "48.3KB"
       },
       {
-        "compressed_size_bytes": 4122,
+        "compressed_size_bytes": 4119,
         "compressed_size_human": "4.0KB",
         "path": "Payload/Taption.app/Frameworks/UserMessagingPlatform.framework/UserMessagingPlatform",
         "uncompressed_size_bytes": 49376,
@@ -161,9 +161,9 @@
         "uncompressed_size_human": "15.1KB"
       }
     ],
-    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/TestFlightExport/01.00.17-73/Taption.ipa",
-    "uncompressed_size_bytes": 75775752,
-    "uncompressed_size_human": "72.3MB",
+    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/TestFlightExport/01.00.18-74/Taption.ipa",
+    "uncompressed_size_bytes": 73627263,
+    "uncompressed_size_human": "70.2MB",
     "valid_zip": true
   },
   "proof_boundary": [
@@ -175,10 +175,10 @@
   ],
   "release_approval": "not_granted",
   "schema_version": 1,
-  "selected_artifact_matches_current_project_version": false,
+  "selected_artifact_matches_current_project_version": true,
   "selected_export_label": {
-    "build": "73",
-    "label": "01.00.17-73",
-    "version": "01.00.17"
+    "build": "74",
+    "label": "01.00.18-74",
+    "version": "01.00.18"
   }
 }

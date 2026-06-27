@@ -28,6 +28,13 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-27:
 
+- NLE C86 release binary-size refresh가 완료되었습니다.
+  - 덱스 판정: 승인 전 evidence refresh. `01.00.18 (74)` archive/export를
+    기준으로 `docs/evidence/release_binary_size_observations.json`를
+    갱신했고, selected artifact가 current project version과 일치함을
+    확인했습니다. 이것은 binary-size approval이 아니며, license notice,
+    binary-size review, App Store review-risk, release-ready intent는 owner
+    승인 대기입니다.
 - Whisper C09 post-v1 correction contract가 완료되었습니다.
   - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c09_correction_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c09_correction_20260627.md)
   - 덱스 판정: 수정채택. 외부 AI/API/provider surface는 hidden/deferred로

@@ -104,6 +104,14 @@
     `docs/evidence/nle_validation_matrix_real_device_proof.json`
   - proof:
     `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
+- latest release binary-size observation: C86 refreshes the software-codec
+  binary-size evidence against the current `01.00.18 (74)` archive/export.
+  The artifact now matches the current project version, but owner binary-size
+  approval remains open.
+  - evidence:
+    `docs/evidence/release_binary_size_observations.json`
+  - proof:
+    `docs/NLE_C86_RELEASE_BINARY_SIZE_REFRESH_CHECKPOINT_20260627.md`
 - latest Whisper implementation proof: C09 closes post-v1 correction contract
   with beta-only manual SRT AI review bundles, checksum/timecode/count guarded
   text-only import validation, and hidden/deferred external AI provider
