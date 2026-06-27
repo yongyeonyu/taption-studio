@@ -129,6 +129,54 @@
   - no remaining user-facing `자막인식` or ambiguous English `Recognition` label on
     the release surface.
 
+### `Exit red-box visual cleanup`
+
+- Owner requirement:
+  - `종료` flow에서 보이는 빨간 박스를 삭제한다.
+  - 이 항목은 owner가 지적한 visible red-box 제거만 다룬다. 종료 버튼/팝업의
+    정상 동작, 안전한 종료 처리, 저장/검증/광고/프리미엄 상태는 바꾸지 않는다.
+- First diagnosis:
+  - 실제 빨간 박스가 종료 버튼의 의도된 스타일인지, Debug/Beta 검증 overlay인지,
+    focus/accessibility/debug border인지, validation snapshot marker인지 먼저 식별한다.
+  - source owner를 찾기 전에는 red 계열 색상 전체 제거처럼 넓게 수정하지 않는다.
+- Required proof:
+  - 수정 전/후 screenshot 또는 connected iPad visual proof로 빨간 박스가 사라졌음을 확인한다.
+  - `종료` 동작 자체는 그대로 동작해야 하며, app termination/status log나 최소 UI
+    smoke proof로 회귀가 없음을 남긴다.
+  - Debug/Beta real-device validation overlay를 제거한 경우, 필요한 내부 검증 로그는
+    계속 남아야 한다.
+- Likely owner discovery:
+  - 종료 버튼/팝업 UI owner, Debug/Beta validation overlay owner, accessibility/focus
+    border owner를 `rg`로 먼저 좁힌 뒤 가장 작은 파일만 수정한다.
+
+### `Video player L-handle topmost touch target`
+
+- Owner requirement:
+  - 비디오 플레이어의 `ㄴ`자 핸들은 일반모드와 편집모드 모두에서 `ㄴ` 모양 전체를
+    포함하는 터치 영역을 가져야 한다.
+  - 이 터치 영역은 레이어 제일 앞으로 올라와야 하며, hit-test에서 가장 먼저 입력을
+    받아야 한다.
+  - 보이는 핸들 모양은 유지하되, 터치 가능한 영역이 `ㄴ` stroke 일부나 좁은 코너
+    포인트에만 걸리지 않게 한다.
+- Interaction contract:
+  - 일반모드와 편집모드에서 동일하게 자막 패널 너비 / 비디오 영역 높이 조절이
+    시작되어야 한다.
+  - 주변 비디오 플레이어, 자막 에디터, 타임라인, 팝업, 플레이헤드/슬라이스 입력과
+    hit-test 경쟁이 생기면 `ㄴ` 핸들이 우선 입력을 받아야 한다.
+  - 다른 조절 핸들, 텍스트 편집 포커스, 재생 제어, 자막 선택 동작을 깨지 않는다.
+- Required proof:
+  - connected iPad visual/input proof에서 일반모드와 편집모드 각각 `ㄴ` 전체 영역
+    안쪽의 vertical stroke, horizontal stroke, corner를 터치해 drag가 시작되는지 확인한다.
+  - minimal UI trace에 touch source, mode, hit target, drag start/end, resulting
+    video/editor layout delta를 남긴다.
+  - overlap/z-order 회귀가 없도록 편집모드 텍스트 포커스와 재생 컨트롤 근처 터치를
+    함께 확인한다.
+- Likely owner files:
+  - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
+  - `ios/Taption/UX/Release/EditorWidgetLayout.swift`
+  - `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
+
 ### `release monetization / paid-first policy decision`
 
 - Decide whether the first public release is paid-upfront/no-ads or free/ad-supported.
