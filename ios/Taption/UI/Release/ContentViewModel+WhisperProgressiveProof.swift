@@ -1,0 +1,299 @@
+import AVFoundation
+import CoreGraphics
+import Foundation
+
+extension ContentViewModel {
+    private static var didStartWhisperProgressiveProof = false
+
+    func runWhisperProgressiveProofIfRequested(environment: [String: String]) {
+        guard Self.progressiveEnvironmentFlag("TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF", in: environment) else { return }
+        guard !Self.didStartWhisperProgressiveProof else {
+            logAutomation(
+                "whisper_progressive_proof_ignored",
+                fields: ["reason": .string("already_started")]
+            )
+            return
+        }
+        Self.didStartWhisperProgressiveProof = true
+
+        let fileManager = FileManager.default
+        let proofLogURL = Self.whisperProgressiveProofLogURL(environment: environment, fileManager: fileManager)
+        let proofLogger = WhisperDeviceProofFileEventLogger(outputURL: proofLogURL)
+        do {
+            try proofLogger.reset()
+        } catch {
+            logAutomation(
+                "whisper_progressive_proof_failed",
+                fields: [
+                    "stage": .string("proof_log_reset"),
+                    "error": .string(error.localizedDescription),
+                    "status": .string("failed")
+                ]
+            )
+            return
+        }
+
+        let mediaURL = Self.whisperProgressiveProofMediaURL(environment: environment, fileManager: fileManager)
+        let modelBaseURL = Self.whisperProgressiveProofModelBaseURL(fileManager: fileManager)
+        let scratchURL = TaptionTemporaryWorkspace
+            .voiceDirectory(fileManager: fileManager)
+            .appendingPathComponent("WhisperProgressiveProof", isDirectory: true)
+        let profile = WhisperRecognitionPerformanceProfile.firstProof(for: DeviceResourceManager.currentProfile())
+        let duration = Self.environmentDouble(
+            "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_DURATION",
+            in: environment,
+            defaultValue: 180
+        )
+        let windowDuration = Self.environmentDouble(
+            "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_WINDOW",
+            in: environment,
+            defaultValue: 30
+        )
+        let shouldSimulateEdit = Self.progressiveEnvironmentFlag(
+            "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_SIMULATE_EDIT",
+            in: environment,
+            defaultValue: true
+        )
+        let locale = environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LOCALE"] ?? "ko-KR"
+        whisperProgressiveProtectedRanges.removeAll()
+        prepareWhisperProgressiveProofMediaPreview(mediaURL: mediaURL, duration: duration)
+
+        let startedFields: [String: AutomationLogValue] = [
+            "media_filename": .string(mediaURL.lastPathComponent),
+            "proof_log_filename": .string(proofLogURL.lastPathComponent),
+            "duration_sec": .double(duration),
+            "window_sec": .double(windowDuration),
+            "worker_count": .int(profile.transcriptionWorkerCount),
+            "simulate_user_edit": .bool(shouldSimulateEdit),
+            "playback_preview_ready": .bool(player != nil),
+            "status": .string("started")
+        ]
+        logAutomation("whisper_progressive_proof_requested", fields: startedFields)
+        proofLogger.log("whisper_progressive_proof_requested", fields: startedFields)
+
+        whisperProgressiveProofTask = Task { [weak self] in
+            await self?.performWhisperProgressiveProof(
+                mediaURL: mediaURL,
+                modelBaseURL: modelBaseURL,
+                scratchURL: scratchURL,
+                duration: duration,
+                windowDuration: windowDuration,
+                localeIdentifier: locale,
+                performanceProfile: profile,
+                shouldSimulateEdit: shouldSimulateEdit,
+                proofLogger: proofLogger
+            )
+        }
+    }
+
+    private func performWhisperProgressiveProof(
+        mediaURL: URL,
+        modelBaseURL: URL,
+        scratchURL: URL,
+        duration: TimeInterval,
+        windowDuration: TimeInterval,
+        localeIdentifier: String,
+        performanceProfile: WhisperRecognitionPerformanceProfile,
+        shouldSimulateEdit: Bool,
+        proofLogger: WhisperDeviceProofFileEventLogger
+    ) async {
+        do {
+            let startedAt = Date()
+            let runtime = WhisperKitRecognitionRuntime()
+            let install = try await runtime.downloadSmallModel(downloadBase: modelBaseURL)
+            guard let modelURL = install.localURL else {
+                throw WhisperKitRecognitionRuntimeError.unsupportedModel
+            }
+            let stream = await runtime.transcribeSmallModelMediaProgressively(
+                mediaURL: mediaURL,
+                modelFolder: modelURL,
+                scratchDirectory: scratchURL,
+                duration: duration,
+                windowDuration: windowDuration,
+                localeIdentifier: localeIdentifier,
+                sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
+                performanceProfile: performanceProfile
+            )
+            var didSimulateEdit = false
+            var snapshotCount = 0
+            for try await packet in stream {
+                snapshotCount += 1
+                applyWhisperProgressiveSnapshot(packet)
+                if shouldSimulateEdit, !didSimulateEdit, let first = subtitles.first {
+                    updateSubtitleText(for: first.id, to: "\(first.text) owner edit")
+                    didSimulateEdit = true
+                    let fields: [String: AutomationLogValue] = [
+                        "segment_id": .string(first.id.uuidString),
+                        "window_sequence": .int(packet.sequence),
+                        "status": .string("ok")
+                    ]
+                    logAutomation("whisper_progressive_proof_user_edit_simulated", fields: fields)
+                    proofLogger.log("whisper_progressive_proof_user_edit_simulated", fields: fields)
+                }
+                let fields = Self.whisperProgressiveProofSnapshotFields(
+                    packet: packet,
+                    subtitleCount: subtitles.count,
+                    protectedCount: whisperProgressiveProtectedRanges.count
+                )
+                proofLogger.log("whisper_progressive_review_snapshot", fields: fields)
+            }
+            let elapsed = Date().timeIntervalSince(startedAt)
+            let fields: [String: AutomationLogValue] = [
+                "snapshot_count": .int(snapshotCount),
+                "subtitle_count": .int(subtitles.count),
+                "protected_row_count": .int(whisperProgressiveProtectedRanges.count),
+                "elapsed_sec": .double(elapsed),
+                "status": .string("ok")
+            ]
+            statusMessage = "Recognition complete · \(subtitles.count) draft rows"
+            logAutomation("whisper_progressive_proof_completed", fields: fields)
+            proofLogger.log("whisper_progressive_proof_completed", fields: fields)
+        } catch {
+            let fields: [String: AutomationLogValue] = [
+                "error": .string(String(describing: error)),
+                "status": .string("failed")
+            ]
+            statusMessage = "Recognition proof failed."
+            logAutomation("whisper_progressive_proof_failed", fields: fields)
+            proofLogger.log("whisper_progressive_proof_failed", fields: fields)
+        }
+    }
+
+    private func prepareWhisperProgressiveProofMediaPreview(
+        mediaURL: URL,
+        duration: TimeInterval
+    ) {
+        selectedVideoURL = mediaURL
+        selectedPhotoLibraryVideoIdentifier = nil
+        let fps: Double = 60
+        player = playbackController.preparePlayer(
+            for: mediaURL,
+            disablePlayer: false,
+            sourceFPS: fps,
+            onTimeUpdate: { [weak self] currentTime, _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.syncPlaybackState(currentTime: currentTime)
+                    self.setPlaybackActive(self.playbackController.isPlaying)
+                }
+            },
+            onPlaybackDiagnostic: { [weak self] event in
+                Task { @MainActor in
+                    self?.logPlaybackDiagnosticEvent(event)
+                }
+            },
+            onPlaybackEnded: { [weak self] in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.setPlaybackActive(false)
+                    self.syncPlaybackState(currentTime: self.videoState.duration)
+                }
+            }
+        )
+        videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: duration,
+            currentFrame: 0,
+            totalFrames: max(1, Int((duration * fps).rounded())),
+            fps: fps,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: mediaURL.lastPathComponent
+        )
+        silentVideoState = videoState
+        logAutomation(
+            "whisper_progressive_proof_media_preview_ready",
+            fields: [
+                "filename": .string(mediaURL.lastPathComponent),
+                "duration_sec": .double(duration),
+                "fps": .double(fps),
+                "total_frames": .int(videoState.totalFrames),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    private static func whisperProgressiveProofSnapshotFields(
+        packet: WhisperRecognitionProgressiveSnapshotPacket,
+        subtitleCount: Int,
+        protectedCount: Int
+    ) -> [String: AutomationLogValue] {
+        [
+            "window_sequence": .int(packet.sequence),
+            "window_start": .double(packet.windowRange.start),
+            "window_end": .double(packet.windowRange.end),
+            "generated_through": .double(packet.snapshot.generatedThrough ?? 0),
+            "progress_fraction": .double(packet.progress.fraction),
+            "is_final": .bool(packet.isFinal),
+            "subtitle_count": .int(subtitleCount),
+            "protected_row_count": .int(protectedCount),
+            "status": .string("ok")
+        ]
+    }
+
+    private static func whisperProgressiveProofMediaURL(
+        environment: [String: String],
+        fileManager: FileManager
+    ) -> URL {
+        if let path = environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MEDIA_PATH"],
+           !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return URL(fileURLWithPath: path)
+        }
+        let filename = environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MEDIA_FILENAME"] ?? "taption-heydealer-first180s.mp4"
+        return progressiveDocumentsDirectory(fileManager: fileManager)
+            .appendingPathComponent("WhisperProof", isDirectory: true)
+            .appendingPathComponent(filename, isDirectory: false)
+    }
+
+    private static func whisperProgressiveProofLogURL(
+        environment: [String: String],
+        fileManager: FileManager
+    ) -> URL {
+        let filename = environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LOG_FILENAME"] ?? "whisper-progressive-proof.jsonl"
+        return progressiveDocumentsDirectory(fileManager: fileManager)
+            .appendingPathComponent("WhisperProof", isDirectory: true)
+            .appendingPathComponent(filename, isDirectory: false)
+    }
+
+    private static func whisperProgressiveProofModelBaseURL(fileManager: FileManager) -> URL {
+        let baseURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        return baseURL
+            .appendingPathComponent("WhisperModels", isDirectory: true)
+            .appendingPathComponent("ProgressiveProof", isDirectory: true)
+    }
+
+    private static func progressiveDocumentsDirectory(fileManager: FileManager) -> URL {
+        fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+    }
+
+    private static func progressiveEnvironmentFlag(
+        _ key: String,
+        in environment: [String: String],
+        defaultValue: Bool = false
+    ) -> Bool {
+        guard let value = environment[key] else { return defaultValue }
+        switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "1", "true", "yes", "y", "on":
+            return true
+        case "0", "false", "no", "n", "off":
+            return false
+        default:
+            return defaultValue
+        }
+    }
+
+    private static func environmentDouble(
+        _ key: String,
+        in environment: [String: String],
+        defaultValue: Double
+    ) -> Double {
+        guard let value = environment[key],
+              let parsed = Double(value),
+              parsed.isFinite,
+              parsed > 0 else {
+            return defaultValue
+        }
+        return parsed
+    }
+}

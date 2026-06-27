@@ -41,6 +41,7 @@ extension ContentViewModel {
 
         let before = subtitles
         subtitles[index] = current.updatingText(newText)
+        markWhisperProgressiveSegmentEditedIfNeeded(segmentID: segmentID)
         selectedSubtitleID = segmentID
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleTextEditedMessage
@@ -106,6 +107,7 @@ extension ContentViewModel {
 
         let before = subtitles
         subtitles[index] = updated
+        markWhisperProgressiveSegmentEditedIfNeeded(segmentID: segmentID)
         selectedSubtitleID = segmentID
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.subtitleTimingEditedMessage

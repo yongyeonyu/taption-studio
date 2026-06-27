@@ -395,6 +395,8 @@ final class ContentViewModel: ObservableObject {
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?
     var subtitleVideoExportTask: Task<Void, Never>?
+    var whisperProgressiveProtectedRanges: [UUID: RecognitionTimeRange] = [:]
+    var whisperProgressiveProofTask: Task<Void, Never>?
     var didCheckSubtitleAutosaveRecovery = false
     var pendingSubtitleAutosaveRecoverySnapshot: SubtitleAutosaveBackupSnapshot?
     var subtitleAutosaveRecoveryContextOverride: SubtitleAutosaveBackupContext?
@@ -1066,6 +1068,7 @@ final class ContentViewModel: ObservableObject {
         preloadLocalFixturesIfNeeded()
         requestForcedSRTExportAdGateIfNeeded()
         runWhisperDeviceProofIfRequested(environment: environment)
+        runWhisperProgressiveProofIfRequested(environment: environment)
         checkSubtitleAutosaveRecoveryAfterLaunchInterstitialIfReady()
     }
 

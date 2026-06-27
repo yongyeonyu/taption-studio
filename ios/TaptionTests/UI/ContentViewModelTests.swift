@@ -62,4 +62,96 @@ struct ContentViewModelTests {
         #expect(model.subtitleVideoExportSourceDisplayName == "original.mp4")
         #expect(model.burnedSubtitleVideoExportSource == .fileURL(preparedExportURL))
     }
+
+    @Test func whisperProgressiveSnapshotPublishesStableRowsIntoEditorWithoutRecognizingRows() {
+        var events: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            events.append(event)
+        })
+        let stableID = UUID()
+        let recognizingID = UUID()
+        let packet = makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: stableID,
+                start: 0,
+                end: 2,
+                text: "stable row",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            ),
+            WhisperRecognitionDraftRow(
+                id: recognizingID,
+                start: 2,
+                end: 4,
+                text: "recognizing row",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ])
+
+        model.applyWhisperProgressiveSnapshot(packet)
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == stableID)
+        #expect(model.subtitles[0].text == "stable row")
+        #expect(model.subtitles[0].source == ContentViewModel.whisperProgressiveRecognitionSourceLabel)
+        #expect(model.statusMessage.contains("Recognition"))
+        #expect(events.contains("whisper_progressive_review_snapshot"))
+    }
+
+    @Test func whisperProgressiveUserEditSuppressesLaterOverlappingNewIDRows() {
+        let model = ContentViewModel(previewMode: false)
+        let originalID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: originalID,
+                start: 10,
+                end: 14,
+                text: "machine row",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        model.updateSubtitleText(for: originalID, to: "owner edit")
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 11,
+                end: 13,
+                text: "late overwrite",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ], sequence: 2))
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == originalID)
+        #expect(model.subtitles[0].text == "owner edit")
+        #expect(model.whisperProgressiveProtectedRanges[originalID] == RecognitionTimeRange(start: 10, end: 14))
+    }
+
+    private func makeWhisperProgressiveSnapshotPacket(
+        rows: [WhisperRecognitionDraftRow],
+        sequence: Int = 1
+    ) -> WhisperRecognitionProgressiveSnapshotPacket {
+        let windowID = UUID()
+        return WhisperRecognitionProgressiveSnapshotPacket(
+            jobID: UUID(),
+            windowID: windowID,
+            windowRange: RecognitionTimeRange(start: 0, end: 30),
+            snapshot: WhisperRecognitionDraftTimelineSnapshot(
+                rows: rows,
+                dirtyRanges: [WhisperRecognitionDirtyRange(start: 0, end: 30)],
+                generatedThrough: 30
+            ),
+            progress: WhisperRecognitionProgressState(
+                stage: .recognizing,
+                fraction: 0.5,
+                isComplete: false
+            ),
+            sequence: sequence,
+            isFinal: false
+        )
+    }
 }
