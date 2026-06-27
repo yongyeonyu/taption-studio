@@ -130,6 +130,13 @@ extension ContentViewModel {
             "audio_filename": .string(result.audioFileName),
             "audio_sample_rate": .int(result.audioSampleRate),
             "audio_channel_count": .int(result.audioChannelCount),
+            "audio_preprocessing_mode": .string(result.audioPreprocessingMetrics.mode.rawValue),
+            "audio_preprocessing_input_rms_dbfs": .double(result.audioPreprocessingMetrics.inputRMSDBFS),
+            "audio_preprocessing_output_rms_dbfs": .double(result.audioPreprocessingMetrics.outputRMSDBFS),
+            "audio_preprocessing_input_peak_dbfs": .double(result.audioPreprocessingMetrics.inputPeakDBFS),
+            "audio_preprocessing_output_peak_dbfs": .double(result.audioPreprocessingMetrics.outputPeakDBFS),
+            "audio_preprocessing_gain_db": .double(result.audioPreprocessingMetrics.appliedGainDB),
+            "audio_preprocessing_limiter_guard": .string(result.audioPreprocessingMetrics.limiterGuardApplied ? "true" : "false"),
             "proof_log_filename": .string(proofLogURL.lastPathComponent),
             "status": .string("ok")
         ]

@@ -39,25 +39,26 @@ extension ContentViewModel {
             progress: packet.progress,
             subtitleCount: merged.count
         )
-        logAutomation(
-            "whisper_progressive_review_snapshot",
-            fields: [
-                "window_sequence": .int(packet.sequence),
-                "window_start": .double(packet.windowRange.start),
-                "window_end": .double(packet.windowRange.end),
-                "generated_through": .double(packet.snapshot.generatedThrough ?? 0),
-                "progress_fraction": .double(packet.progress.fraction),
-                "is_final": .bool(packet.isFinal),
-                "stable_row_count": .int(generatedSegments.count),
-                "protected_row_count": .int(protectedSegments.count),
-                "subtitle_count": .int(merged.count),
-                "selected_before": .string(selectedBefore?.uuidString ?? ""),
-                "selected_after": .string(selectedSubtitleID?.uuidString ?? ""),
-                "playhead_frame_before": .int(playheadFrameBefore),
-                "playhead_frame_after": .int(videoState.currentFrame),
-                "status": .string("ok")
-            ]
-        )
+        var fields: [String: AutomationLogValue] = [
+            "window_sequence": .int(packet.sequence),
+            "window_start": .double(packet.windowRange.start),
+            "window_end": .double(packet.windowRange.end),
+            "generated_through": .double(packet.snapshot.generatedThrough ?? 0),
+            "progress_fraction": .double(packet.progress.fraction),
+            "is_final": .bool(packet.isFinal),
+            "stable_row_count": .int(generatedSegments.count),
+            "protected_row_count": .int(protectedSegments.count),
+            "subtitle_count": .int(merged.count),
+            "selected_before": .string(selectedBefore?.uuidString ?? ""),
+            "selected_after": .string(selectedSubtitleID?.uuidString ?? ""),
+            "playhead_frame_before": .int(playheadFrameBefore),
+            "playhead_frame_after": .int(videoState.currentFrame),
+            "status": .string("ok")
+        ]
+        if let metrics = packet.audioPreprocessingMetrics {
+            fields.merge(Self.whisperAudioPreprocessingFields(metrics), uniquingKeysWith: { _, new in new })
+        }
+        logAutomation("whisper_progressive_review_snapshot", fields: fields)
     }
 
     func markWhisperProgressiveSegmentEditedIfNeeded(segmentID: UUID) {
@@ -125,6 +126,22 @@ extension ContentViewModel {
         _ range: RecognitionTimeRange
     ) -> Bool {
         segment.end > range.start && segment.start < range.end
+    }
+
+    static func whisperAudioPreprocessingFields(
+        _ metrics: WhisperRecognitionAudioProcessingMetrics
+    ) -> [String: AutomationLogValue] {
+        [
+            "audio_preprocessing_mode": .string(metrics.mode.rawValue),
+            "audio_preprocessing_denoise": .bool(metrics.denoiseApplied),
+            "audio_preprocessing_clear_voice": .bool(metrics.clearVoiceApplied),
+            "audio_preprocessing_input_rms_dbfs": .double(metrics.inputRMSDBFS),
+            "audio_preprocessing_output_rms_dbfs": .double(metrics.outputRMSDBFS),
+            "audio_preprocessing_input_peak_dbfs": .double(metrics.inputPeakDBFS),
+            "audio_preprocessing_output_peak_dbfs": .double(metrics.outputPeakDBFS),
+            "audio_preprocessing_gain_db": .double(metrics.appliedGainDB),
+            "audio_preprocessing_limiter_guard": .bool(metrics.limiterGuardApplied)
+        ]
     }
 
     private func protectWhisperProgressiveSegment(
@@ -445,9 +462,11 @@ extension ContentViewModel {
                 performanceProfile: performanceProfile
             )
             var snapshotCount = 0
+            var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
             for try await packet in stream {
                 try Task.checkCancellation()
                 snapshotCount += 1
+                lastAudioPreprocessingMetrics = packet.audioPreprocessingMetrics
                 applyWhisperProgressiveSnapshot(packet)
                 updateWhisperRecognitionMenuState(
                     phase: .recognizing,
@@ -464,15 +483,19 @@ extension ContentViewModel {
                 detailText: "Recognition complete"
             )
             statusMessage = "Recognition complete · \(subtitles.count) draft rows"
-            logAutomation(
-                "whisper_menu_recognition_completed",
-                fields: [
-                    "model_id": .string(modelID.rawValue),
-                    "snapshot_count": .int(snapshotCount),
-                    "subtitle_count": .int(subtitles.count),
-                    "status": .string("ok")
-                ]
-            )
+            var fields: [String: AutomationLogValue] = [
+                "model_id": .string(modelID.rawValue),
+                "snapshot_count": .int(snapshotCount),
+                "subtitle_count": .int(subtitles.count),
+                "status": .string("ok")
+            ]
+            if let lastAudioPreprocessingMetrics {
+                fields.merge(
+                    Self.whisperAudioPreprocessingFields(lastAudioPreprocessingMetrics),
+                    uniquingKeysWith: { _, new in new }
+                )
+            }
+            logAutomation("whisper_menu_recognition_completed", fields: fields)
         } catch is CancellationError {
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,

@@ -1,3 +1,4 @@
+@preconcurrency import AVFoundation
 import Foundation
 import Testing
 import UIKit
@@ -123,7 +124,44 @@ struct WhisperRecognitionSkeletonTests {
         #expect(plan.audioExtractionRequired)
         #expect(plan.audioPlan.outputSampleRate == 16_000)
         #expect(plan.audioPlan.channelCount == 1)
+        #expect(plan.audioPlan.settings.targetSpeechRMSDBFS == -21)
+        #expect(plan.audioPlan.settings.maxGainDB == 9)
+        #expect(plan.audioPlan.settings.peakCeilingDBFS == -1)
         #expect(plan.commitEntryPoint == "applySpeechAutoCaptionSegments")
+    }
+
+    @Test func audioPreprocessingAppliesConservativeClearVoiceToTemporaryAudio() async throws {
+        let outputDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TaptionWhisperPreprocessing-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: outputDirectory) }
+        try FileManager.default.createDirectory(
+            at: outputDirectory,
+            withIntermediateDirectories: true
+        )
+        let sourceURL = outputDirectory.appendingPathComponent("synthetic-low-voice.caf")
+        try Self.writeSyntheticVoiceFixture(to: sourceURL, amplitude: 0.012)
+
+        let extractor = WhisperRecognitionMediaAudioExtractor()
+        let result = try await extractor.extractAudio(
+            request: WhisperRecognitionAudioExtractionRequest(
+                sourceMediaURL: sourceURL,
+                outputDirectory: outputDirectory,
+                maximumDuration: 1,
+                preprocessingMode: .denoisePlusClearVoice
+            )
+        )
+
+        #expect(result.rawAudioURL != result.audioURL)
+        #expect(result.temporaryAudioURLs.count == 2)
+        #expect(FileManager.default.fileExists(atPath: result.rawAudioURL.path))
+        #expect(FileManager.default.fileExists(atPath: result.audioURL.path))
+        #expect(result.preprocessingMetrics.mode == .denoisePlusClearVoice)
+        #expect(result.preprocessingMetrics.denoiseApplied)
+        #expect(result.preprocessingMetrics.clearVoiceApplied)
+        #expect(result.preprocessingMetrics.appliedGainDB > 0)
+        #expect(result.preprocessingMetrics.outputRMSDBFS > result.preprocessingMetrics.inputRMSDBFS)
+        #expect(result.preprocessingMetrics.outputPeakDBFS <= result.preprocessingMetrics.peakCeilingDBFS + 0.1)
+        #expect(result.preprocessingMetrics.processedAudioChanged)
     }
 
     @Test func firstThreeMinuteNASMediaSimulationExtractsRecognitionAudioWhenProvided() async throws {
@@ -155,6 +193,11 @@ struct WhisperRecognitionSkeletonTests {
         #expect(result.outputFileType == "caf")
         #expect(result.outputSampleRate == 16_000)
         #expect(result.channelCount == 1)
+        #expect(result.rawAudioURL != result.audioURL)
+        #expect(result.preprocessingMetrics.mode == .denoisePlusClearVoice)
+        #expect(result.preprocessingMetrics.denoiseApplied)
+        #expect(result.preprocessingMetrics.clearVoiceApplied)
+        #expect(result.preprocessingMetrics.outputPeakDBFS <= result.preprocessingMetrics.peakCeilingDBFS + 0.1)
         #expect(byteCount > 0)
     }
 
@@ -664,6 +707,49 @@ struct WhisperRecognitionSkeletonTests {
         #expect(!invalid.isValid)
         #expect(invalid.failures.contains("schema_version"))
         #expect(valid.isValid)
+    }
+
+    private static func writeSyntheticVoiceFixture(to url: URL, amplitude: Double) throws {
+        let sampleRate = 44_100.0
+        let frameCount = AVAudioFrameCount(sampleRate)
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ]
+        guard let format = AVAudioFormat(
+            commonFormat: .pcmFormatFloat32,
+            sampleRate: sampleRate,
+            channels: 1,
+            interleaved: false
+        ),
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount),
+            let samples = buffer.floatChannelData?[0]
+        else {
+            Issue.record("Failed to create synthetic voice fixture.")
+            return
+        }
+
+        buffer.frameLength = frameCount
+        for frame in 0..<Int(frameCount) {
+            let time = Double(frame) / sampleRate
+            let carrier = sin(2 * Double.pi * 220 * time)
+            let overtone = sin(2 * Double.pi * 440 * time) * 0.35
+            let floorNoise = frame.isMultiple(of: 97) ? 0.0008 : 0
+            samples[frame] = Float((carrier + overtone) * amplitude + floorNoise)
+        }
+
+        let file = try AVAudioFile(
+            forWriting: url,
+            settings: settings,
+            commonFormat: .pcmFormatFloat32,
+            interleaved: false
+        )
+        try file.write(from: buffer)
     }
 }
 

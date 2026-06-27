@@ -126,6 +126,9 @@ actor WhisperKitRecognitionRuntime {
                                 startTime: window.timeRange.start
                             )
                         )
+                        defer {
+                            removeTemporaryRecognitionAudio(audioResult)
+                        }
                         let results = await whisperKit.transcribeWithResults(
                             audioPaths: [audioResult.audioURL.path],
                             decodeOptions: options
@@ -158,7 +161,8 @@ actor WhisperKitRecognitionRuntime {
                             snapshot: snapshot,
                             progress: progress,
                             sequence: window.sequence,
-                            isFinal: isFinal
+                            isFinal: isFinal,
+                            audioPreprocessingMetrics: audioResult.preprocessingMetrics
                         ))
                     }
                     continuation.finish()
@@ -184,6 +188,15 @@ actor WhisperKitRecognitionRuntime {
             useBackgroundDownloadSession: false
         )
         return try await WhisperKit(config)
+    }
+
+    private nonisolated func removeTemporaryRecognitionAudio(
+        _ result: WhisperRecognitionAudioExtractionResult,
+        fileManager: FileManager = .default
+    ) {
+        for url in result.temporaryAudioURLs where fileManager.fileExists(atPath: url.path) {
+            try? fileManager.removeItem(at: url)
+        }
     }
 
     private func makeDraftPackets(

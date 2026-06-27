@@ -24,6 +24,7 @@ nonisolated struct WhisperDeviceProofRunResult: Sendable {
     let audioFileName: String
     let audioSampleRate: Int
     let audioChannelCount: Int
+    let audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics
 }
 
 nonisolated enum WhisperDeviceProofRunError: Error, Equatable, Sendable {
@@ -124,13 +125,24 @@ actor WhisperDeviceProofRunner {
                 maximumDuration: request.performanceProfile.firstProofClipLimit
             )
         )
+        defer {
+            removeTemporaryRecognitionAudio(audioResult)
+        }
         eventLogger?.log(
             "whisper_device_proof_audio_extracted",
             fields: [
                 "audio_filename": .string(audioResult.audioURL.lastPathComponent),
+                "raw_audio_filename": .string(audioResult.rawAudioURL.lastPathComponent),
                 "audio_file_type": .string(audioResult.outputFileType),
                 "audio_sample_rate": .int(audioResult.outputSampleRate),
                 "audio_channel_count": .int(audioResult.channelCount),
+                "audio_preprocessing_mode": .string(audioResult.preprocessingMetrics.mode.rawValue),
+                "audio_preprocessing_input_rms_dbfs": .double(audioResult.preprocessingMetrics.inputRMSDBFS),
+                "audio_preprocessing_output_rms_dbfs": .double(audioResult.preprocessingMetrics.outputRMSDBFS),
+                "audio_preprocessing_input_peak_dbfs": .double(audioResult.preprocessingMetrics.inputPeakDBFS),
+                "audio_preprocessing_output_peak_dbfs": .double(audioResult.preprocessingMetrics.outputPeakDBFS),
+                "audio_preprocessing_gain_db": .double(audioResult.preprocessingMetrics.appliedGainDB),
+                "audio_preprocessing_limiter_guard": .string(audioResult.preprocessingMetrics.limiterGuardApplied ? "true" : "false"),
                 "status": .string("ok")
             ]
         )
@@ -229,8 +241,18 @@ actor WhisperDeviceProofRunner {
             modelFolderName: finalModelURL.lastPathComponent,
             audioFileName: audioResult.audioURL.lastPathComponent,
             audioSampleRate: audioResult.outputSampleRate,
-            audioChannelCount: audioResult.channelCount
+            audioChannelCount: audioResult.channelCount,
+            audioPreprocessingMetrics: audioResult.preprocessingMetrics
         )
+    }
+
+    private func removeTemporaryRecognitionAudio(
+        _ result: WhisperRecognitionAudioExtractionResult,
+        fileManager: FileManager = .default
+    ) {
+        for url in result.temporaryAudioURLs where fileManager.fileExists(atPath: url.path) {
+            try? fileManager.removeItem(at: url)
+        }
     }
 
     private func modelFields(

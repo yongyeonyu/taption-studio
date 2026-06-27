@@ -26,6 +26,13 @@ session can restart safely without rediscovering the repo structure.
 
 ## Latest Repository Note
 
+2026-06-27:
+
+- Whisper C02 audio preprocessing에 대한 QA 및 False Confidence 진단 리뷰가 완료되었습니다.
+  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md)
+  - 덱스 판정: 수정채택. 임시 raw/processed CAF cleanup seam은 C02에 반영했고, CPU raw loop vDSP vectorization 및 in-memory PCM feeding은 후속 최적화로 보류했습니다.
+- 이전 세션 #112(NLE cut detected background pre-scan support 설계 분석 및 검토) 완료 요약 및 이력이 `jammini_history_complete.md` 및 `AGENTS.md`에 업데이트되었습니다.
+
 2026-06-25:
 
 - `01.00.17 (71)` is the current Metal timeline + 2D subtitle-track fallback

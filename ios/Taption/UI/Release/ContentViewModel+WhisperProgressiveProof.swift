@@ -123,8 +123,10 @@ extension ContentViewModel {
             var previousSnapshotUptime: TimeInterval?
             var firstStableLatency: TimeInterval?
             var recognitionFirstStableLatency: TimeInterval?
+            var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
             for try await packet in stream {
                 snapshotCount += 1
+                lastAudioPreprocessingMetrics = packet.audioPreprocessingMetrics
                 applyWhisperProgressiveSnapshot(packet)
                 let snapshotUptime = ProcessInfo.processInfo.systemUptime
                 let proofElapsed = snapshotUptime - startedUptime
@@ -157,7 +159,7 @@ extension ContentViewModel {
                 proofLogger.log("whisper_progressive_review_snapshot", fields: fields)
             }
             let elapsed = Date().timeIntervalSince(startedAt)
-            let fields: [String: AutomationLogValue] = [
+            var fields: [String: AutomationLogValue] = [
                 "snapshot_count": .int(snapshotCount),
                 "subtitle_count": .int(subtitles.count),
                 "protected_row_count": .int(whisperProgressiveProtectedRanges.count),
@@ -167,6 +169,12 @@ extension ContentViewModel {
                 "elapsed_sec": .double(elapsed),
                 "status": .string("ok")
             ]
+            if let lastAudioPreprocessingMetrics {
+                fields.merge(
+                    Self.whisperAudioPreprocessingFields(lastAudioPreprocessingMetrics),
+                    uniquingKeysWith: { _, new in new }
+                )
+            }
             statusMessage = "Recognition complete · \(subtitles.count) draft rows"
             logAutomation("whisper_progressive_proof_completed", fields: fields)
             proofLogger.log("whisper_progressive_proof_completed", fields: fields)
@@ -309,6 +317,9 @@ extension ContentViewModel {
         }
         if let recognitionFirstStableLatency {
             fields["recognition_first_stable_latency_sec"] = .double(recognitionFirstStableLatency)
+        }
+        if let metrics = packet.audioPreprocessingMetrics {
+            fields.merge(Self.whisperAudioPreprocessingFields(metrics), uniquingKeysWith: { _, new in new })
         }
         return fields
     }

@@ -8,20 +8,15 @@
 
 ---
 
-## 🔍 112. NLE cut detected background pre-scan support 설계 분석 및 검토 (2026-06-27)
-- **내용**: sidecar가 없는 일반 영상 import/open 직후 background low-resolution pre-scan으로 `cut_detected` 후보를 만들 때의 아키텍처 Seam, 위험 파일, 최소 테스트/로그 proof 요건을 `한결` 관점으로 검토하고 분석했습니다.
+## 🔍 113. Whisper C02 audio preprocessing 관련 분석 및 검토 (2026-06-27)
+- **내용**: Whisper C02 audio preprocessing 관련 임시 오디오 전처리 모드, RMS/peak/gain 메트릭 로깅, progressive snapshot 메트릭 전파 시의 false confidence, source/playback mutation risk 및 test gap을 `서린` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:
-  - **검토 결과**: (1) **아키텍처 Seam**: `applyVideoMetadata` 진입점에서 백그라운드 태스크를 실행하고, `ContentViewModel` 내 `videoCutPreScanTask` 멤버로 태스크의 수명주기를 취소/제어하며, 완료 시 `@MainActor`에서 `timelineCutBoundaryCandidates`를 일괄 갱신하는 접점을 설계했습니다. (2) **위험 파일**: 다중 미디어 교체 시 스캔 오버랩 위험 및 자막 드래그 제스처 세션 도중 스냅 후보가 동적으로 변경되어 UI 튕김이나 crash를 유발하는 위험을 포착했습니다. (3) **최소 테스트/로그 Proof**: 스캔 상태(`started`/`completed`/`cancelled`) 로깅 규격 및 극단적 크기, 프레임 정렬 유효성 검증을 위한 unit test 케이스, 재생 중 스캔을 일시정지하여 120Hz Hitch를 예방하는 dynamic scheduler of the real-device proof 요건을 기획했습니다.
-  - **최적화 대책**: 드래그 세션 시작 시 Snap Candidate 리스트를 스냅샷으로 락(Lock)하는 방어 설계와 재생 시 pre-scan을 연기(Defer)하는 dynamic load control을 제안했습니다.
-  - **덱스 판정**: 수정채택. `applyVideoMetadata` 이후 background scanner
-    seam, ContentViewModel-owned task lifecycle, low-resolution
-    `AVAssetImageGenerator` detector, start/completed/stale/cancelled logs,
-    focused tests, and connected-iPad proof는 C76에 반영. playback-aware
-    scheduler와 drag-session candidate snapshot lock은 visual/performance
-    proof에서 필요성이 확인되면 후속 적용.
-  - 물리 산출물: [.agents/sentinel/handoffs/review_nle_cut_scan_support_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_nle_cut_scan_support_20260627.md)
+  - **검토 결과**: (1) **오디오 전처리**: `denoisePlusClearVoice` 분기 시 target RMS(-21 DBFS) 및 max gain(9dB), peak ceiling(-1 DBFS) 설정에 따른 gain 보정이 linear PCM samples 루프 방식으로 CPU에서 직접 돌고 있어, 120Hz ProMotion 환경 하에서의 CPU 점유 방지를 위한 vDSP/Accelerate 가속 필요성을 분석했습니다. (2) **False Confidence 및 metrics 전파**: 음수 DBFS 로그 수집 시 무음 대역 등에서 무한 음수 수렴 위험 및 UI statusMessage의 fraction 유실 방지 방안을 기획했습니다. (3) **Source/Playback Mutation & Cleanup**: 원본 재생 소스와 분리된 임시 오디오 CAF를 활용하므로 mutation risk는 낮으나 디스크 용량 관리(explicit GC) seam의 부재 위험을 식별했습니다. (4) **Test Gaps**: 합성 소스 테스트 외에 실제 interactive proof를 위한 metrics assert와 live data pipeline focused test 확보 필요성을 정의했습니다.
+  - **최적화 대책**: CPU raw loop 최적화를 위한 Accelerate vDSP integration, in-memory pcm direct feeding, lifecycle-bound files cleanup seam을 제안했습니다.
+  - **덱스 판정**: 수정채택. 임시 raw/processed CAF cleanup seam은 C02에 반영했고, vDSP vectorization / in-memory PCM feeding / 추가 silent-media metric guard는 후속 최적화로 보류.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md)
 
 ---
 
 > [!NOTE]
-> #111 이전 세션 완료 이력은 [jammini_history_complete.md](jammini_history_complete.md) 아카이브 파일에 이관 보존되어 있습니다.
+> #112 이전 세션 완료 이력은 [jammini_history_complete.md](jammini_history_complete.md) 아카이브 파일에 이관 보존되어 있습니다.

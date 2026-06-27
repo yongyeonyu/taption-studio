@@ -6134,6 +6134,38 @@
 - Checkpoint doc:
   `docs/WHISPER_C01_PACKAGING_MENU_CHECKPOINT_20260627.md`.
 
+## 2026-06-27 Whisper C02 Audio Preprocessing And Cleanup
+
+- Recognition-only temporary audio preprocessing is implemented for Whisper STT:
+  conservative denoise, bounded Clear Voice gain normalization, peak ceiling
+  guard, and structured RMS/peak/gain metrics.
+- Source media, editor playback audio, and export audio are not modified.
+- Progressive recognition snapshot and completion logs include
+  `audio_preprocessing_*` fields.
+- Raw and processed `WhisperRecognition*.caf` files are cleaned after each
+  progressive recognition window.
+- Connected-iPad progressive proof passed:
+  `ios/Reports/WhisperProgressiveProof/20260627T185800Z-whisper-audio-preprocessing-cleanup-device-proof/whisper-progressive-proof.jsonl`.
+  - device: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
+  - media: `/tmp/taption-heydealer-first180s.mp4`
+  - status: `completed`
+  - snapshot count: `7`
+  - subtitle count: `59`
+  - protected row count: `1`
+  - elapsed: `47.34395909309387`
+  - completion mode: `denoise_plus_clear_voice`
+  - completion gain: `-0.9999999999999997 dB`
+  - completion input/output peak: `0` -> `-1.0000002900227403 dBFS`
+  - collected proof report residual `WhisperRecognition*.caf`: `0`
+- Focused test proof passed:
+  - `TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -only-testing:TaptionTests/ContentViewModelTests/whisperMenuSelectsModelsAndRejectsUnavailableActions -quiet`
+  - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `git diff --check`
+- Structured evidence:
+  `docs/evidence/whisper_audio_preprocessing_cleanup_proof.json`.
+- Checkpoint doc:
+  `docs/WHISPER_C02_AUDIO_PREPROCESSING_CHECKPOINT_20260627.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`

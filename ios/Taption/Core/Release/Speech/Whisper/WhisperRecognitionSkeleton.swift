@@ -503,17 +503,35 @@ nonisolated enum WhisperAudioPreprocessingMode: String, Codable, CaseIterable, S
     case denoiseOnly = "denoise_only"
     case clearVoiceOnly = "clear_voice_only"
     case denoisePlusClearVoice = "denoise_plus_clear_voice"
+
+    var appliesDenoise: Bool {
+        self == .denoiseOnly || self == .denoisePlusClearVoice
+    }
+
+    var appliesClearVoice: Bool {
+        self == .clearVoiceOnly || self == .denoisePlusClearVoice
+    }
+
+    var appliesProcessing: Bool {
+        appliesDenoise || appliesClearVoice
+    }
 }
 
 nonisolated struct WhisperAudioPreprocessingSettings: Equatable, Codable, Sendable {
     let targetSpeechRMSDBFS: Double
     let maxGainDB: Double
     let peakCeilingDBFS: Double
+    let noiseGateRMSRatio: Double
+    let noiseGateMaximumAmplitude: Double
+    let noiseGateAttenuation: Double
 
     static let conservative = WhisperAudioPreprocessingSettings(
         targetSpeechRMSDBFS: -21,
         maxGainDB: 9,
-        peakCeilingDBFS: -1
+        peakCeilingDBFS: -1,
+        noiseGateRMSRatio: 0.35,
+        noiseGateMaximumAmplitude: 0.018,
+        noiseGateAttenuation: 0.55
     )
 }
 
@@ -544,36 +562,75 @@ nonisolated enum WhisperAudioPreprocessor {
     }
 }
 
+nonisolated struct WhisperRecognitionAudioProcessingMetrics: Equatable, Codable, Sendable {
+    let mode: WhisperAudioPreprocessingMode
+    let denoiseApplied: Bool
+    let clearVoiceApplied: Bool
+    let inputRMSDBFS: Double
+    let outputRMSDBFS: Double
+    let inputPeakDBFS: Double
+    let outputPeakDBFS: Double
+    let targetSpeechRMSDBFS: Double
+    let peakCeilingDBFS: Double
+    let noiseGateThresholdDBFS: Double
+    let appliedGainDB: Double
+    let limiterGuardApplied: Bool
+    let processedAudioChanged: Bool
+}
+
+nonisolated private struct WhisperRecognitionSampleMetrics: Equatable, Sendable {
+    let rms: Double
+    let peak: Double
+    let sampleCount: Int
+}
+
 nonisolated struct WhisperRecognitionAudioExtractionRequest: Equatable, Sendable {
     let sourceMediaURL: URL
     let outputDirectory: URL
     let maximumDuration: TimeInterval?
     let startTime: TimeInterval
+    let preprocessingMode: WhisperAudioPreprocessingMode
+    let preprocessingSettings: WhisperAudioPreprocessingSettings
 
     init(
         sourceMediaURL: URL,
         outputDirectory: URL,
         maximumDuration: TimeInterval?,
-        startTime: TimeInterval = 0
+        startTime: TimeInterval = 0,
+        preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice,
+        preprocessingSettings: WhisperAudioPreprocessingSettings = .conservative
     ) {
         self.sourceMediaURL = sourceMediaURL
         self.outputDirectory = outputDirectory
         self.maximumDuration = maximumDuration
         self.startTime = max(0, startTime)
+        self.preprocessingMode = preprocessingMode
+        self.preprocessingSettings = preprocessingSettings
     }
 }
 
 nonisolated struct WhisperRecognitionAudioExtractionResult: Equatable, Sendable {
     let sourceMediaURL: URL
+    let rawAudioURL: URL
     let audioURL: URL
     let sourceStartTime: TimeInterval
     let requestedDuration: TimeInterval?
     let outputFileType: String
     let outputSampleRate: Int
     let channelCount: Int
+    let preprocessingMetrics: WhisperRecognitionAudioProcessingMetrics
+
+    var temporaryAudioURLs: [URL] {
+        if rawAudioURL == audioURL {
+            return [audioURL]
+        }
+        return [rawAudioURL, audioURL]
+    }
 }
 
 actor WhisperRecognitionMediaAudioExtractor {
+    private static let audioProcessingChunkFrameCount: AVAudioFrameCount = 16_384
+
     func extractAudio(
         request: WhisperRecognitionAudioExtractionRequest
     ) async throws -> WhisperRecognitionAudioExtractionResult {
@@ -666,15 +723,26 @@ actor WhisperRecognitionMediaAudioExtractor {
         guard await finishWriting(writer) else {
             throw WhisperRecognitionAudioExtractionError.exportFailed
         }
+        let plan = WhisperAudioPreprocessor.plan(
+            mode: request.preprocessingMode,
+            settings: request.preprocessingSettings
+        )
+        let preprocessedAudio = try preprocessedAudio(
+            rawAudioURL: outputURL,
+            outputDirectory: request.outputDirectory,
+            plan: plan
+        )
 
         return WhisperRecognitionAudioExtractionResult(
             sourceMediaURL: request.sourceMediaURL,
-            audioURL: outputURL,
+            rawAudioURL: outputURL,
+            audioURL: preprocessedAudio.audioURL,
             sourceStartTime: request.startTime,
             requestedDuration: request.maximumDuration,
             outputFileType: "caf",
             outputSampleRate: 16_000,
-            channelCount: 1
+            channelCount: 1,
+            preprocessingMetrics: preprocessedAudio.metrics
         )
     }
 
@@ -685,6 +753,280 @@ actor WhisperRecognitionMediaAudioExtractor {
                 continuation.resume(returning: writerBox.writer.status == .completed)
             }
         }
+    }
+
+    private func preprocessedAudio(
+        rawAudioURL: URL,
+        outputDirectory: URL,
+        plan: WhisperAudioPreprocessingPlan
+    ) throws -> (audioURL: URL, metrics: WhisperRecognitionAudioProcessingMetrics) {
+        let inputMetrics = try measureSamples(at: rawAudioURL)
+        let threshold = denoiseThreshold(for: inputMetrics.rms, settings: plan.settings)
+        let clearVoiceGain = clearVoiceGain(
+            inputRMS: inputMetrics.rms,
+            inputPeak: inputMetrics.peak,
+            mode: plan.mode,
+            settings: plan.settings
+        )
+        let needsProcessedFile = plan.mode.appliesProcessing || clearVoiceGain != 1
+
+        guard needsProcessedFile else {
+            let metrics = audioProcessingMetrics(
+                mode: plan.mode,
+                settings: plan.settings,
+                inputMetrics: inputMetrics,
+                outputMetrics: inputMetrics,
+                threshold: threshold,
+                appliedGain: 1,
+                processedAudioChanged: false
+            )
+            return (rawAudioURL, metrics)
+        }
+
+        let processedURL = outputDirectory.appendingPathComponent(
+            "WhisperRecognitionProcessed-\(UUID().uuidString).caf"
+        )
+        if FileManager.default.fileExists(atPath: processedURL.path) {
+            try FileManager.default.removeItem(at: processedURL)
+        }
+
+        let outputMetrics = try writeProcessedAudio(
+            from: rawAudioURL,
+            to: processedURL,
+            mode: plan.mode,
+            settings: plan.settings,
+            denoiseThreshold: threshold,
+            gain: clearVoiceGain
+        )
+        let metrics = audioProcessingMetrics(
+            mode: plan.mode,
+            settings: plan.settings,
+            inputMetrics: inputMetrics,
+            outputMetrics: outputMetrics,
+            threshold: threshold,
+            appliedGain: clearVoiceGain,
+            processedAudioChanged: true
+        )
+        return (processedURL, metrics)
+    }
+
+    private func measureSamples(at url: URL) throws -> WhisperRecognitionSampleMetrics {
+        let file = try AVAudioFile(forReading: url)
+        guard let buffer = AVAudioPCMBuffer(
+            pcmFormat: file.processingFormat,
+            frameCapacity: Self.audioProcessingChunkFrameCount
+        ) else {
+            throw WhisperRecognitionAudioExtractionError.exportFailed
+        }
+
+        var sumSquares = 0.0
+        var peak = 0.0
+        var sampleCount = 0
+        while file.framePosition < file.length {
+            let remaining = file.length - file.framePosition
+            let frameCount = AVAudioFrameCount(
+                min(AVAudioFramePosition(Self.audioProcessingChunkFrameCount), remaining)
+            )
+            try file.read(into: buffer, frameCount: frameCount)
+            accumulateSamples(
+                in: buffer,
+                sumSquares: &sumSquares,
+                peak: &peak,
+                sampleCount: &sampleCount
+            )
+        }
+        return sampleMetrics(sumSquares: sumSquares, peak: peak, sampleCount: sampleCount)
+    }
+
+    private func writeProcessedAudio(
+        from inputURL: URL,
+        to outputURL: URL,
+        mode: WhisperAudioPreprocessingMode,
+        settings: WhisperAudioPreprocessingSettings,
+        denoiseThreshold: Double,
+        gain: Double
+    ) throws -> WhisperRecognitionSampleMetrics {
+        let inputFile = try AVAudioFile(forReading: inputURL)
+        let outputFile = try AVAudioFile(
+            forWriting: outputURL,
+            settings: recognitionPCMSettings(),
+            commonFormat: .pcmFormatFloat32,
+            interleaved: false
+        )
+        guard let buffer = AVAudioPCMBuffer(
+            pcmFormat: inputFile.processingFormat,
+            frameCapacity: Self.audioProcessingChunkFrameCount
+        ) else {
+            throw WhisperRecognitionAudioExtractionError.exportFailed
+        }
+
+        let ceiling = amplitude(fromDBFS: settings.peakCeilingDBFS)
+        var sumSquares = 0.0
+        var peak = 0.0
+        var sampleCount = 0
+        while inputFile.framePosition < inputFile.length {
+            let remaining = inputFile.length - inputFile.framePosition
+            let frameCount = AVAudioFrameCount(
+                min(AVAudioFramePosition(Self.audioProcessingChunkFrameCount), remaining)
+            )
+            try inputFile.read(into: buffer, frameCount: frameCount)
+            processSamples(
+                in: buffer,
+                mode: mode,
+                settings: settings,
+                denoiseThreshold: denoiseThreshold,
+                gain: gain,
+                peakCeiling: ceiling
+            )
+            accumulateSamples(
+                in: buffer,
+                sumSquares: &sumSquares,
+                peak: &peak,
+                sampleCount: &sampleCount
+            )
+            try outputFile.write(from: buffer)
+        }
+        return sampleMetrics(sumSquares: sumSquares, peak: peak, sampleCount: sampleCount)
+    }
+
+    private func processSamples(
+        in buffer: AVAudioPCMBuffer,
+        mode: WhisperAudioPreprocessingMode,
+        settings: WhisperAudioPreprocessingSettings,
+        denoiseThreshold: Double,
+        gain: Double,
+        peakCeiling: Double
+    ) {
+        guard let channelData = buffer.floatChannelData else { return }
+        let channelCount = Int(buffer.format.channelCount)
+        let frameLength = Int(buffer.frameLength)
+        for channelIndex in 0..<channelCount {
+            let samples = channelData[channelIndex]
+            for frameIndex in 0..<frameLength {
+                var sample = Double(samples[frameIndex])
+                if mode.appliesDenoise, abs(sample) < denoiseThreshold {
+                    sample *= settings.noiseGateAttenuation
+                }
+                sample *= gain
+                sample = min(max(sample, -peakCeiling), peakCeiling)
+                samples[frameIndex] = Float(sample)
+            }
+        }
+    }
+
+    private func accumulateSamples(
+        in buffer: AVAudioPCMBuffer,
+        sumSquares: inout Double,
+        peak: inout Double,
+        sampleCount: inout Int
+    ) {
+        guard let channelData = buffer.floatChannelData else { return }
+        let channelCount = Int(buffer.format.channelCount)
+        let frameLength = Int(buffer.frameLength)
+        for channelIndex in 0..<channelCount {
+            let samples = channelData[channelIndex]
+            for frameIndex in 0..<frameLength {
+                let sample = Double(samples[frameIndex])
+                sumSquares += sample * sample
+                peak = max(peak, abs(sample))
+            }
+        }
+        sampleCount += frameLength * channelCount
+    }
+
+    private func sampleMetrics(
+        sumSquares: Double,
+        peak: Double,
+        sampleCount: Int
+    ) -> WhisperRecognitionSampleMetrics {
+        guard sampleCount > 0 else {
+            return WhisperRecognitionSampleMetrics(rms: 0, peak: 0, sampleCount: 0)
+        }
+        return WhisperRecognitionSampleMetrics(
+            rms: sqrt(sumSquares / Double(sampleCount)),
+            peak: peak,
+            sampleCount: sampleCount
+        )
+    }
+
+    private func clearVoiceGain(
+        inputRMS: Double,
+        inputPeak: Double,
+        mode: WhisperAudioPreprocessingMode,
+        settings: WhisperAudioPreprocessingSettings
+    ) -> Double {
+        guard mode.appliesProcessing else { return 1 }
+
+        var gain = 1.0
+        if mode.appliesClearVoice, inputRMS > 0 {
+            let target = amplitude(fromDBFS: settings.targetSpeechRMSDBFS)
+            let maxGain = amplitude(fromDBFS: settings.maxGainDB)
+            gain = min(max(target / inputRMS, 1), maxGain)
+        }
+        let ceiling = amplitude(fromDBFS: settings.peakCeilingDBFS)
+        if inputPeak > 0, inputPeak * gain > ceiling {
+            gain = min(gain, ceiling / inputPeak)
+        }
+        return max(0, gain)
+    }
+
+    private func denoiseThreshold(
+        for rms: Double,
+        settings: WhisperAudioPreprocessingSettings
+    ) -> Double {
+        min(settings.noiseGateMaximumAmplitude, max(0.001, rms * settings.noiseGateRMSRatio))
+    }
+
+    private func audioProcessingMetrics(
+        mode: WhisperAudioPreprocessingMode,
+        settings: WhisperAudioPreprocessingSettings,
+        inputMetrics: WhisperRecognitionSampleMetrics,
+        outputMetrics: WhisperRecognitionSampleMetrics,
+        threshold: Double,
+        appliedGain: Double,
+        processedAudioChanged: Bool
+    ) -> WhisperRecognitionAudioProcessingMetrics {
+        WhisperRecognitionAudioProcessingMetrics(
+            mode: mode,
+            denoiseApplied: mode.appliesDenoise,
+            clearVoiceApplied: mode.appliesClearVoice,
+            inputRMSDBFS: dbfs(from: inputMetrics.rms),
+            outputRMSDBFS: dbfs(from: outputMetrics.rms),
+            inputPeakDBFS: dbfs(from: inputMetrics.peak),
+            outputPeakDBFS: dbfs(from: outputMetrics.peak),
+            targetSpeechRMSDBFS: settings.targetSpeechRMSDBFS,
+            peakCeilingDBFS: settings.peakCeilingDBFS,
+            noiseGateThresholdDBFS: dbfs(from: threshold),
+            appliedGainDB: dbfs(fromGain: appliedGain),
+            limiterGuardApplied: appliedGain < 1 || outputMetrics.peak >= amplitude(fromDBFS: settings.peakCeilingDBFS),
+            processedAudioChanged: processedAudioChanged
+        )
+    }
+
+    private func amplitude(fromDBFS value: Double) -> Double {
+        pow(10, value / 20)
+    }
+
+    private func dbfs(from amplitude: Double) -> Double {
+        guard amplitude > 0 else { return -120 }
+        return max(-120, 20 * log10(amplitude))
+    }
+
+    private func dbfs(fromGain gain: Double) -> Double {
+        guard gain > 0 else { return -120 }
+        return 20 * log10(gain)
+    }
+
+    private func recognitionPCMSettings() -> [String: Any] {
+        [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: 16_000,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ]
     }
 }
 
@@ -877,6 +1219,27 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     let progress: WhisperRecognitionProgressState
     let sequence: Int
     let isFinal: Bool
+    let audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
+
+    init(
+        jobID: UUID,
+        windowID: UUID,
+        windowRange: RecognitionTimeRange,
+        snapshot: WhisperRecognitionDraftTimelineSnapshot,
+        progress: WhisperRecognitionProgressState,
+        sequence: Int,
+        isFinal: Bool,
+        audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics? = nil
+    ) {
+        self.jobID = jobID
+        self.windowID = windowID
+        self.windowRange = windowRange
+        self.snapshot = snapshot
+        self.progress = progress
+        self.sequence = sequence
+        self.isFinal = isFinal
+        self.audioPreprocessingMetrics = audioPreprocessingMetrics
+    }
 }
 
 nonisolated enum WhisperRecognitionProgressivePlanner {
