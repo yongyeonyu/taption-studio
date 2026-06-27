@@ -380,11 +380,23 @@ struct TimelineViewportLayout: Equatable, Sendable {
     }
 
     func xPosition(frame: Int, totalFrames: Int) -> CGFloat {
-        frameGeometry(totalFrames: totalFrames).xPosition(frame: frame)
+        contentX(frame: frame, totalFrames: totalFrames)
     }
 
     func viewportX(frame: Int, totalFrames: Int) -> CGFloat {
-        frameGeometry(totalFrames: totalFrames).viewportX(frame: frame)
+        contentX(frame: frame, totalFrames: totalFrames) + contentOffsetX
+    }
+
+    func contentX(frame: Int, totalFrames: Int) -> CGFloat {
+        let resolvedTotalFrames = max(1, totalFrames)
+        if let frameXCache,
+           frameXCache.matchesTimeline(
+            contentWidth: contentWidth,
+            totalFrames: resolvedTotalFrames
+           ) {
+            return frameXCache.contentX(forFrame: frame)
+        }
+        return frameGeometry(totalFrames: totalFrames).xPosition(frame: frame)
     }
 
     func frame(atViewportX viewportX: CGFloat, totalFrames: Int) -> Int {

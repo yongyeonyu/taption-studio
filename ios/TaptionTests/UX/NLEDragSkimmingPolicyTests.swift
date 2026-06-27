@@ -1,4 +1,5 @@
 import Testing
+import CoreGraphics
 @testable import Taption
 
 @Suite("NLE Drag Skimming Policy Tests")
@@ -29,5 +30,34 @@ struct NLEDragSkimmingPolicyTests {
     @Test func cutBoundaryCandidateKindsAreStable() {
         #expect(NLEDragSkimmingPolicy.cutBoundaryCandidateKind(isExactSidecarBoundary: true) == "cut_exact")
         #expect(NLEDragSkimmingPolicy.cutBoundaryCandidateKind(isExactSidecarBoundary: false) == "cut_detected")
+    }
+
+    @Test func translatedTrackpadFrameUsesLayoutReverseLookupWithoutChangingSensitivity() {
+        let cache = TimelineFrameXCoordinateCache(
+            contentWidth: 4_000,
+            totalFrames: 1_000,
+            displayScale: 2
+        )
+        let layout = TimelineViewportLayout.make(
+            viewportWidth: 1_000,
+            currentFrame: 500,
+            totalFrames: 1_000,
+            zoomState: TimelineZoomState(scale: 4),
+            viewportState: TimelineViewportState(contentOffsetX: -1_500),
+            displayScale: 2,
+            frameXCache: cache
+        )
+
+        let frame = NLEDragSkimmingPolicy.translatedFrame(
+            anchorFrame: 500,
+            viewportTranslationX: 100,
+            layout: layout,
+            totalFrames: 1_000,
+            dampedTouchWidth: 400,
+            sensitivity: 0.25,
+            surface: .widgetPlayheadDrag
+        )
+
+        #expect(frame == 563)
     }
 }

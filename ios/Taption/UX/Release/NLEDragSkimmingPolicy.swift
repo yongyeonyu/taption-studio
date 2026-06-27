@@ -53,6 +53,34 @@ enum NLEDragSkimmingPolicy {
         )
     }
 
+    static func translatedFrame(
+        anchorFrame: Int,
+        viewportTranslationX: CGFloat,
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        dampedTouchWidth: CGFloat,
+        sensitivity: CGFloat,
+        surface: NLEDragSkimmingSurface
+    ) -> Int {
+        let resolvedTotalFrames = max(totalFrames, 1)
+        let anchorContentX = layout.contentX(
+            frame: FrameClockSync.clampedFrame(anchorFrame, totalFrames: resolvedTotalFrames),
+            totalFrames: resolvedTotalFrames
+        )
+        let fractionDelta = TimelineTrackpadPanDirection.navigationFractionDelta(
+            forTouchTranslation: viewportTranslationX,
+            touchWidth: dampedTouchWidth,
+            sensitivity: sensitivity
+        )
+        let targetContentX = anchorContentX + (layout.contentWidth * fractionDelta)
+        return frame(
+            atViewportX: targetContentX + layout.contentOffsetX,
+            layout: layout,
+            totalFrames: resolvedTotalFrames,
+            surface: surface
+        )
+    }
+
     static func speechRangesForBoundaryDrag(
         behavior: SubtitleBoundaryDragBehavior,
         speechRanges: [WaveformSpeechRange]

@@ -37,10 +37,14 @@
     - widget playhead drag already bypasses VAD snapping.
     - subtitle segment movement removes VAD speech ranges from movement snap
       candidates.
+    - C72 routes touch-widget pan frame calculation through
+      `NLEDragSkimmingPolicy.translatedFrame(...)` and the cached
+      `TimelineViewportLayout` reverse lookup.
   - next:
-    1. X-to-frame cache lookup을 global canvas / widget drag hot path에 직접 연결
-    2. drag preview state와 AVPlayer seek coalescing 로그 분리
-    3. drag 중 document mutation/autosave/undo/index rebuild 0회 증명
+    1. drag preview state와 AVPlayer seek coalescing 로그 분리
+    2. drag 중 document mutation/autosave/undo/index rebuild 0회 증명
+    3. global canvas mini-overview path와 main timeline cache path의 remaining
+       naming/diagnostic 정리
   - owner focus:
     - `ios/Taption/UX/Release/NLEDragSkimmingPolicy.swift`
     - `ios/Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift`

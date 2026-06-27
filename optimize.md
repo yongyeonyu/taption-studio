@@ -73,6 +73,9 @@ frame/preview 후보로 즉시 매핑하는 동작으로 본다.
 - Widget drag:
   - 기존 trackpad playhead scrub처럼 VAD snapping을 bypass한다.
   - drag는 preview, release는 commit/seek 경계로 유지한다.
+  - C72에서 touch-widget pan frame 계산은
+    `NLEDragSkimmingPolicy.translatedFrame(...)`을 통해 cached
+    `TimelineViewportLayout` reverse lookup을 사용한다.
 - Subtitle segment move:
   - VAD speech range는 movement 후보에서 제거한다.
   - subtitle/cut boundary guide만 사용하고, document commit은 release에서만

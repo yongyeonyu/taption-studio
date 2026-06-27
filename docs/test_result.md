@@ -17,6 +17,42 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C72 Drag Skimming X-To-Frame Cache Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C72_DRAG_SKIMMING_X_TO_FRAME_CACHE_CHECKPOINT_20260627.md`
+  - `ios/Reports/BetaDeviceTest/20260627T055629Z/beta-device-test.jsonl`
+  - `ios/Reports/Automation/20260627-145754-ipad-beta-device-test-c72-drag-cache-regression-latest.jsonl`
+  - `ios/Reports/Automation/20260627-145754-ipad-beta-device-test-c72-drag-cache-regression-input.jsonl`
+  - `ios/Reports/Automation/20260627-145754-ipad-beta-device-test-c72-drag-cache-regression-nle-analysis.txt`
+- Change:
+  - `TimelineViewportLayout` exposes cached `contentX(frame:)`, and
+    `viewportX(frame:)` now uses the same coordinate path.
+  - touch-widget pan frame calculation routes through
+    `NLEDragSkimmingPolicy.translatedFrame(...)` and layout reverse lookup while
+    preserving existing sensitivity math.
+- Analyzer regression result:
+  - `failures=[]`
+  - playback samples `8`
+  - render packet samples `17`
+  - display `120Hz`, source `30fps`, observer `30fps`
+  - CPU p95 `44.6`
+  - frame drop count `0`
+  - cache rebuild count `1`, playback cache rebuild `0`
+  - SwiftUI high-frequency publish `0`
+- Validation:
+  - `git diff --check`
+  - focused simulator tests:
+    `NLEDragSkimmingPolicyTests`,
+    `TimelineViewportLayoutTests`,
+    `TimelineViewportStateTests`,
+    `TimelineScrubSeekCoalescerTests`,
+    `ContentViewModelTests/timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation`
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_beta_device_test.sh`
+  - strict analyzer collection:
+    `DEVICE_LABEL=ipad-beta-device-test-c72-drag-cache-regression ANALYZE_NLE_TIMELINE_LOG=1 ios/Scripts/collect_device_automation_log.sh`
+  - `xcodebuild -project taption.xcodeproj -scheme Taption -configuration Release -destination 'generic/platform=iOS' build -quiet`
+
 ## 2026-06-27 NLE C71 Runtime Hot Path Final Gate Checkpoint
 
 - Source of truth:
