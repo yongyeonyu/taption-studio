@@ -35,4 +35,9 @@ struct BottomMenuPresentationTests {
     @Test func bottomMenuTextIsLoweredSlightly() {
         #expect(BottomMenuItemPresentation.loweredTextOffsetY == 2)
     }
+
+    @Test func exitMenuUsesNeutralChromeInsteadOfDestructiveRole() {
+        #expect(BottomMenuItemPresentation.exitChromePolicy == "neutral")
+        #expect(BottomMenuItemPresentation.exitButtonRole == nil)
+    }
 }

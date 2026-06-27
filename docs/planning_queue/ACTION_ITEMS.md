@@ -89,26 +89,6 @@
   - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
   - `docs/speech_stt/Whisper_STT.md`
 
-### `Exit red-box visual cleanup`
-
-- Owner requirement:
-  - `종료` flow에서 보이는 빨간 박스를 삭제한다.
-  - 이 항목은 owner가 지적한 visible red-box 제거만 다룬다. 종료 버튼/팝업의
-    정상 동작, 안전한 종료 처리, 저장/검증/광고/프리미엄 상태는 바꾸지 않는다.
-- First diagnosis:
-  - 실제 빨간 박스가 종료 버튼의 의도된 스타일인지, Debug/Beta 검증 overlay인지,
-    focus/accessibility/debug border인지, validation snapshot marker인지 먼저 식별한다.
-  - source owner를 찾기 전에는 red 계열 색상 전체 제거처럼 넓게 수정하지 않는다.
-- Required proof:
-  - 수정 전/후 screenshot 또는 connected iPad visual proof로 빨간 박스가 사라졌음을 확인한다.
-  - `종료` 동작 자체는 그대로 동작해야 하며, app termination/status log나 최소 UI
-    smoke proof로 회귀가 없음을 남긴다.
-  - Debug/Beta real-device validation overlay를 제거한 경우, 필요한 내부 검증 로그는
-    계속 남아야 한다.
-- Likely owner discovery:
-  - 종료 버튼/팝업 UI owner, Debug/Beta validation overlay owner, accessibility/focus
-    border owner를 `rg`로 먼저 좁힌 뒤 가장 작은 파일만 수정한다.
-
 ### `Video player L-handle topmost touch target`
 
 - Owner requirement:

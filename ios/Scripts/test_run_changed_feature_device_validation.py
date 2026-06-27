@@ -160,6 +160,23 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertEqual(payload["unmapped_files"], [])
         self.assertEqual(payload["selected_plans"], ["device_regression"])
 
+    def test_quality_test_case_doc_maps_as_planning_only(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "docs/quality_validation/test_case.md",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("planning_docs", groups)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

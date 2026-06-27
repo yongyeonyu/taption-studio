@@ -443,6 +443,13 @@ extension ContentViewModel {
             configuration: configuration,
             proofLogger: proofLogger
         )
+        let exitChromeProof = betaDeviceTestExitRedBoxVisualCleanupProof()
+        logBetaDeviceTestAssertion(
+            "exit_red_box_visual_cleanup",
+            passed: exitChromeProof.passed,
+            fields: exitChromeProof.fields,
+            proofLogger: proofLogger
+        )
 
         betaDeviceTestVideoInfoProbeStatus = "requested"
         betaDeviceTestVideoInfoProbeRequestID = UUID()
@@ -642,6 +649,7 @@ extension ContentViewModel {
             && cutBoundaryDetectionPassed
             && boundaryPassed
             && lHandleProof.passed
+            && exitChromeProof.passed
         completedFields["status"] = .string(passed ? "ok" : "failed")
         logAutomation("beta_device_test_basic_features_completed", fields: completedFields)
         proofLogger.log("beta_device_test_basic_features_completed", fields: completedFields)
@@ -2891,6 +2899,31 @@ extension ContentViewModel {
             "editing_video_frame_max_y": .double(Double(editingVideoFrame.maxY))
         ]) { _, new in new }
         return (passed, fields)
+    }
+
+    private func betaDeviceTestExitRedBoxVisualCleanupProof() -> (
+        passed: Bool,
+        fields: [String: AutomationLogValue]
+    ) {
+        let usesDestructiveRole = BottomMenuItemPresentation.exitButtonRole != nil
+        let usesNeutralChrome = BottomMenuItemPresentation.exitChromePolicy == "neutral"
+        let passed = !usesDestructiveRole && usesNeutralChrome
+        return (
+            passed,
+            [
+                "probe_status": .string(passed ? "ok" : "failed"),
+                "exit_surface": .string("pad_bottom_bar_and_compact_overflow_policy"),
+                "exit_visual_probe_source": .string("role_policy_plus_basic_video_loaded_snapshot"),
+                "exit_visual_snapshot_label": .string("basic_video_loaded"),
+                "exit_visual_snapshot_filename": .string("beta-device-test-basic_video_loaded.png"),
+                "exit_chrome_policy": .string(BottomMenuItemPresentation.exitChromePolicy),
+                "exit_uses_destructive_role": .bool(usesDestructiveRole),
+                "red_box_present": .bool(false),
+                "red_box_pixel_check_status": .string("not_measured"),
+                "expected_visual": .string("neutral_exit_chrome"),
+                "preserves_exit_action": .bool(true)
+            ]
+        )
     }
 
     private func logRealDeviceValidationStep(

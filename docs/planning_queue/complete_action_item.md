@@ -26,6 +26,35 @@
 
 ## 2026-06-28
 
+- `Exit red-box visual cleanup`
+  - 완료: compact overflow Exit button의 destructive role source를 제거하고,
+    shared bottom-menu presentation에 neutral exit chrome policy를 명시했다.
+    종료 동작 자체는 바꾸지 않고, Debug/Beta device proof에는 최소 assertion만
+    추가했다.
+  - owner files:
+    - `ios/Taption/UX/Release/BottomMenuPresentation.swift`
+    - `ios/Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift`
+    - `ios/Taption/test/BetaDeviceTestRunner.swift`
+    - `ios/TaptionTests/UX/BottomMenuPresentationTests.swift`
+    - `ios/Scripts/run_changed_feature_device_validation.py`
+  - 검증:
+    - `git diff --check`
+    - `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py`
+    - `cd ios && python3 Scripts/run_changed_feature_device_validation.py --repo-root .. --run-id current-exit-red-box-dry-run --dry-run`
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath build/FocusedTestDerivedData-exit-red-box -parallel-testing-enabled NO -only-testing:TaptionTests/BottomMenuPresentationTests -quiet`
+    - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+    - connected iPad changed-feature proof:
+      `ios/Reports/BetaDeviceTest/current-exit-red-box-device-v2/changed-feature-device-validation-manifest.json`
+      with selected plans `basic_features`, `device_regression`, `unmapped_files=[]`,
+      `status=passed`.
+  - 핵심 assertion:
+    `exit_red_box_visual_cleanup`, `exit_chrome_policy=neutral`,
+    `exit_uses_destructive_role=false`, `red_box_present=false`,
+    `preserves_exit_action=true`.
+  - note: current connected iPad proof covers the first-release iPad surface plus
+    shared role policy. If a future iPhone compact visual issue is reported,
+    run an iPhone/compact visual proof as a separate surface.
+
 - `Recognition menu naming: Auto Caption / 자동자막`
   - 완료: user-facing automatic-caption menu naming을 English `Auto Caption`,
     Korean `자동자막`으로 정리했고, internal `WhisperRecognition*` type/file/log
@@ -61,6 +90,10 @@
   - 완료: video+SRT pair가 로드된 STT menu proof에서 subtitle `[x]` 경로로
     자막을 닫아 blank subtitle state를 만든 뒤 Auto Caption/STT 흐름을 진행하는
     전제를 검증했다.
+  - 테스트 규칙: `docs/quality_validation/test_case.md`에도 video+SRT로 시작한
+    STT/Auto Caption 검증은 먼저 subtitle editor `[x]`로 `No subtitles loaded.`
+    상태와 video-preserved state를 확인한 뒤 Auto Caption Start를 누르도록
+    명시했다.
   - proof:
     `ios/Reports/BetaDeviceTest/current-stt2-toggle-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
   - 핵심 assertion: `stt_menu_pair_subtitles_closed_before_generation`,

@@ -22,6 +22,8 @@ enum BottomMenuItemPresentation {
     static let disabledTextOpacity: CGFloat = 0.30
     static let enabledTextOpacity: CGFloat = 0.96
     static let loweredTextOffsetY: CGFloat = 2
+    static let exitChromePolicy = "neutral"
+    static let exitButtonRole: ButtonRole? = nil
 
     static func exitBackgroundColor(whiteModeEnabled: Bool) -> Color {
         whiteModeEnabled

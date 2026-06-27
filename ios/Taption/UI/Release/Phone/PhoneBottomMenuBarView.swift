@@ -206,7 +206,11 @@ struct PhoneBottomMenuBarView: View {
             Button(uiText(AppUIStrings.settingsMenuTitle, key: MainMenuTranslationKey.settings), action: onSettings)
             Button(uiText(AppUIStrings.helpMenuTitle, key: MainMenuTranslationKey.help), action: onHelp)
             Divider()
-            Button(uiText(AppUIStrings.exitMenuTitle, key: MainMenuTranslationKey.exit), role: .destructive, action: onExit)
+            Button(
+                uiText(AppUIStrings.exitMenuTitle, key: MainMenuTranslationKey.exit),
+                role: BottomMenuItemPresentation.exitButtonRole,
+                action: onExit
+            )
         } label: {
             FooterMenuIconLabel(
                 symbolName: "line.3.horizontal",

@@ -62,6 +62,10 @@ cd ios
 DEVICE_ID=<device-id> Scripts/run_real_device_validation.sh basic
 ```
 
+STT / Auto Caption 검증:
+- video+SRT 세트로 시작한 경우 먼저 자막 에디터 `[x]`를 눌러 `No subtitles loaded.` 상태와
+  영상 유지 상태를 확인한 뒤 Auto Caption Start를 눌러야 한다.
+
 풀 검증:
 ```bash
 cd ios
