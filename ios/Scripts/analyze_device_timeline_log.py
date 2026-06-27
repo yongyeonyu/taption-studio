@@ -316,6 +316,7 @@ def main() -> int:
     focus_acquire_events = 0
     cache_rebuild_events = 0
     playback_cache_rebuild_events = 0
+    cache_rebuild_events_by_surface: Counter[str] = Counter()
     swiftui_publish_events = 0
     playback_samples = 0
     render_packet_samples = 0
@@ -386,6 +387,10 @@ def main() -> int:
         ):
             cache_rebuild_counter_records += 1
             cache_rebuild_events += 1
+            surface = record.get("surface_role")
+            if not isinstance(surface, str) or not surface:
+                surface = "unknown"
+            cache_rebuild_events_by_surface[surface] += 1
             if record.get("is_playing") is True:
                 playback_cache_rebuild_events += 1
         if "swiftui_publish_event_count" in record:
@@ -538,14 +543,18 @@ def main() -> int:
 
     input_sessions: Counter[str] = Counter()
     if input_path and input_path.exists():
-        for record in load_jsonl(input_path):
+        for record in records_after_launch(load_jsonl(input_path), launch_timestamp):
             value = record.get("automation_session_id")
             if isinstance(value, str) and value:
                 input_sessions[value] += 1
-        if isinstance(session_id, str) and input_sessions and set(input_sessions) != {session_id}:
+        input_mismatches = {
+            key: value for key, value in input_sessions.items()
+            if isinstance(session_id, str) and key != session_id
+        }
+        if isinstance(session_id, str) and input_mismatches:
             failures.append(
                 f"input session mismatch expected={session_id} "
-                f"actual={dict(input_sessions)}"
+                f"actual={dict(input_mismatches)}"
             )
 
     summary = {
@@ -582,6 +591,7 @@ def main() -> int:
         "keyboard_hide_event_count": keyboard_hide_events,
         "focus_acquire_event_count": focus_acquire_events,
         "cache_rebuild_event_count": cache_rebuild_events,
+        "cache_rebuild_event_counts_by_surface": dict(cache_rebuild_events_by_surface),
         "cache_rebuild_counter_record_count": cache_rebuild_counter_records,
         "playback_cache_rebuild_event_count": playback_cache_rebuild_events,
         "swiftui_publish_event_count": swiftui_publish_events,

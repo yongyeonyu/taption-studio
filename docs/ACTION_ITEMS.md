@@ -28,10 +28,17 @@
   - current failing facts: CPU p95 `99.1`, cache rebuild `493`, render packet
     sample `0`, frame-drop evidence 없음, codec route evidence 없음,
     `automation_session_id` 없음.
+  - current HEAD refresh: `01.00.18 (74)` launch anchor now has
+    `automation_session_id`; input-session mismatch is fixed in the analyzer.
+    Launch-only cache rebuild owners are `subtitle_frame_track=3` and
+    `waveform_panel=2`; this is still negative proof because playback workload
+    samples were not present.
   - next:
-    1. playback 중 static/frame-X cache rebuild owner 추적 및 제거
-    2. render packet / frame-drop / codec route / session id diagnostics 복구
-    3. 실기기 app-container log로 final analyzer 재실행
+    1. `subtitle_frame_track` / `waveform_panel` launch and playback cache
+       rebuild 원인 제거
+    2. render packet / frame-drop / codec route / SwiftUI publish counter
+       diagnostics 복구
+    3. 실기기 app-container playback workload log로 final analyzer 재실행
   - owner focus:
     - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
     - `ios/Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift`

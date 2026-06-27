@@ -14,8 +14,37 @@
 - current TestFlight build number: `74`
 - latest TestFlight result: build `74`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `11e1256d-8626-4b49-9ba6-8f31fff38e65`
-- latest NLE runtime checkpoint reference: NLE C65 remains the current
-  real-device negative proof and is not closed by this release prep
+- latest NLE runtime checkpoint reference: NLE C66 remains a real-device
+  negative proof, but now identifies cache rebuild owners by timeline surface.
+
+## 2026-06-27 NLE C66 Cache Owner Diagnostics Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C66_CACHE_OWNER_DIAGNOSTICS_CHECKPOINT_20260627.md`
+  - `ios/Reports/Automation/20260627-135834-ipad-nle-cache-owner-diagnostics-latest.jsonl`
+  - `ios/Reports/Automation/20260627-135834-ipad-nle-cache-owner-diagnostics-input.jsonl`
+  - `ios/Reports/Automation/20260627-135834-ipad-nle-cache-owner-diagnostics-nle-analysis.txt`
+- Change:
+  - added `surface_role` and rebuild `reason` to frame-X cache diagnostics.
+  - added `surface_role` to subtitle static surface and render packet diagnostics.
+  - scoped analyzer input-session validation to records after the latest launch
+    so old `input.jsonl` sessions no longer create false mismatches.
+- Evidence:
+  - connected iPad install/launch succeeded for `01.00.18 (74)`.
+  - fresh app-container log anchor includes
+    `automation_session_id=09E356A6-4D7C-4C14-9D81-71D68B39D084`.
+  - `cache_rebuild_event_count=5`, split as:
+    `subtitle_frame_track=3`, `waveform_panel=2`.
+  - stale input-session mismatch is gone; current input session count is `3`.
+- Remaining failures:
+  - playback workload samples are still missing in this launch-only proof.
+  - render packet samples are `1 < 5`.
+  - CPU p95, frame-drop evidence, codec-route evidence, and SwiftUI publish
+    counter evidence still need a current playback workload proof.
+- Validation:
+  - `python3 ios/Scripts/test_analyze_device_timeline_log.py`
+  - `xcodebuild test ... -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests -only-testing:TaptionTests/TimelineViewportLayoutTests`
+  - `git diff --check`
 
 ## 2026-06-27 v01.00.18 NLE Drag-Skimming Policy Release Prep
 

@@ -164,7 +164,8 @@ private final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
         contentWidth: CGFloat,
         totalFrames: Int,
         displayScale: CGFloat = 0,
-        isPlaying: Bool = false
+        isPlaying: Bool = false,
+        surfaceRole: String
     ) -> TimelineFrameXCoordinateCache {
         let previousRebuildCount = store.rebuildCount
         let cache = store.resolve(
@@ -180,7 +181,9 @@ private final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
                     "total_frames": .int(max(1, totalFrames)),
                     "display_scale": .double(Self.round2(Double(displayScale))),
                     "rebuild_count": .int(store.rebuildCount),
-                    "is_playing": .bool(isPlaying)
+                    "is_playing": .bool(isPlaying),
+                    "reason": .string(previousRebuildCount == 0 ? "first_render" : "signature_changed"),
+                    "surface_role": .string(surfaceRole)
                 ]
             )
         }
@@ -617,6 +620,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let onPlayheadLongPress: (() -> Void)?
     let scrubSurface: NLEDragSkimmingSurface
     let activeSubtitleText: String
+    let diagnosticSurfaceRole: String
     let content: (TimelineViewportLayout, CGSize) -> Content
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>?
 
@@ -652,6 +656,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         onPlayheadLongPress: (() -> Void)? = nil,
         scrubSurface: NLEDragSkimmingSurface = .globalCanvasDrag,
         activeSubtitleText: String = "",
+        diagnosticSurfaceRole: String = "timeline_viewport",
         playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>? = nil,
         @ViewBuilder content: @escaping (TimelineViewportLayout, CGSize) -> Content
     ) {
@@ -679,6 +684,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.onPlayheadLongPress = onPlayheadLongPress
         self.scrubSurface = scrubSurface
         self.activeSubtitleText = activeSubtitleText
+        self.diagnosticSurfaceRole = diagnosticSurfaceRole
         self.playTimePublisher = playTimePublisher
         self.content = content
     }
@@ -695,7 +701,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                 contentWidth: zoomState.contentWidth(fitting: max(1, proxy.size.width)),
                 totalFrames: totalFrames,
                 displayScale: displayScale,
-                isPlaying: isInterpolatingPlayback
+                isPlaying: isInterpolatingPlayback,
+                surfaceRole: diagnosticSurfaceRole
             )
             let layout = TimelineViewportLayout.make(
                 viewportWidth: proxy.size.width,

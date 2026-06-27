@@ -3,7 +3,7 @@ import json
 import subprocess
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -905,6 +905,52 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 5)
         self.assertIn("input session mismatch", result.stdout)
+
+    def test_stale_input_sessions_before_launch_are_ignored(self) -> None:
+        now_dt = datetime.now(timezone.utc)
+        stale = (now_dt - timedelta(days=1)).isoformat().replace("+00:00", "Z")
+        now = now_dt.isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-current",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad",
+                        "timestamp": stale,
+                        "automation_session_id": "stale-session",
+                    },
+                    {
+                        "event": "input_trackpad_control_layout",
+                        "timestamp": now,
+                        "automation_session_id": "session-current",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertNotIn("input session mismatch", result.stdout)
+        self.assertIn('"session-current": 1', result.stdout)
 
 
 if __name__ == "__main__":

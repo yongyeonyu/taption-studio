@@ -53,6 +53,7 @@ struct WaveformPanelView: View {
                         onPlayheadScrubActivityChanged: onPlayheadScrubActivityChanged,
                         onPlayheadLongPress: onRequestFrameJump,
                         activeSubtitleText: activeSubtitleText,
+                        diagnosticSurfaceRole: "waveform_panel",
                         playTimePublisher: playTimePublisher
                     ) { layout, size in
                         let rulerHeight = TimelineWaveformPlayheadMetrics.scaledRulerHeight(verticalScale: verticalScale)

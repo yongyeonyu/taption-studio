@@ -149,6 +149,7 @@ struct SubtitleFrameTrackView: View {
             selectionFocusToken: context.isPlaying ? nil : context.selectionFocusToken,
             selectionFollowBehavior: context.selectionFollowBehavior,
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
+            diagnosticSurfaceRole: "subtitle_frame_track",
             playTimePublisher: context.playTimePublisher
         ) { layout, size in
             let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
@@ -1074,7 +1075,8 @@ struct SubtitleFrameTrackView: View {
                 signature: signature,
                 contentWidth: contentWidth,
                 isPlaying: isPlaying,
-                retainedPlaybackWindow: retainedPlaybackWindow
+                retainedPlaybackWindow: retainedPlaybackWindow,
+                surfaceRole: "subtitle_frame_track"
             )
         )
     }
@@ -1114,7 +1116,8 @@ struct SubtitleFrameTrackView: View {
                 observerFPS: observerFPS,
                 displayFPS: displayFPS,
                 isPlaying: isPlaying,
-                retainedPlaybackWindow: retainedPlaybackWindow
+                retainedPlaybackWindow: retainedPlaybackWindow,
+                surfaceRole: "subtitle_frame_track"
             )
         )
     }

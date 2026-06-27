@@ -151,6 +151,7 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
 
         #expect(fields["reason"] == .string("merge_preview"))
+        #expect(fields["surface_role"] == .string("subtitle_frame_track"))
         #expect(fields["static_rebuild_count"] == .int(3))
         #expect(fields["visible_block_count"] == .int(1))
         #expect(fields["content_width"] == .double(123.46))
@@ -184,6 +185,7 @@ struct TimelineRenderSurfaceStaticCacheTests {
         )
 
         #expect(fields["reason"] == .string("playback_tick"))
+        #expect(fields["surface_role"] == .string("subtitle_frame_track"))
         #expect(fields["render_packet_sample_index"] == .int(2))
         #expect(fields["timeline_render_backend"] == .string("swiftui"))
         #expect(fields["render_backend"] == .string("swiftui"))

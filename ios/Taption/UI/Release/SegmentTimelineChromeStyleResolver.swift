@@ -90,10 +90,12 @@ nonisolated enum SegmentTimelineStaticRenderDiagnostics {
         signature: SegmentTimelineStaticRenderSignature,
         contentWidth: CGFloat,
         isPlaying: Bool = false,
-        retainedPlaybackWindow: Bool = false
+        retainedPlaybackWindow: Bool = false,
+        surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         [
             "reason": .string(reason.rawValue),
+            "surface_role": .string(surfaceRole),
             "static_rebuild_count": .int(max(0, rebuildCount)),
             "visible_block_count": .int(signature.blocks.count),
             "content_width": .double(round2(Double(contentWidth))),
@@ -126,10 +128,12 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         observerFPS: Int,
         displayFPS: Int,
         isPlaying: Bool,
-        retainedPlaybackWindow: Bool
+        retainedPlaybackWindow: Bool,
+        surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         [
             "reason": .string(reason),
+            "surface_role": .string(surfaceRole),
             "render_packet_sample_index": .int(max(1, sampleIndex)),
             "timeline_render_backend": .string("swiftui"),
             "render_backend": .string("swiftui"),
