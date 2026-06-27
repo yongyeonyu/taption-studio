@@ -21,24 +21,29 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
 ## Current Proof Snapshot
 
 - Latest connected-iPad progressive proof:
-  `ios/Reports/WhisperProgressiveProof/20260627T-final-whisper-progressive/whisper-progressive-proof-20260627T-final-whisper-progressive.jsonl`
-- Input: HeyDealer first `180s` fixture,
-  `/tmp/taption-heydealer-first180s.mp4`.
-- Result: `status=ok`, subtitle count `65`, snapshot count `1`,
-  elapsed `47.16s`, first stable latency `46.78s`, model prepare `5.09s`.
-- Audio preprocessing: `denoise_plus_clear_voice`, limiter guard enabled,
-  output peak `-1.00 dBFS`.
-- Test lifecycle: app termination recorded at
-  `ios/Reports/WhisperProgressiveProof/20260627T-final-whisper-progressive/device-terminate-status.txt`.
+  `ios/Reports/WhisperProgressiveProof/current-auto-caption-vad-touch-progressive/whisper-progressive-proof-current-auto-caption-vad-touch-progressive.jsonl`
+- Result: `status=ok`, `progress_visible=true`,
+  `first_visible_draft_latency_sec=29.93`, `one_line_violation_count=0`,
+  `snapshot_count=4`, `progressive_update_count=3`, generated subtitle count `26`.
 - Latest connected-iPad STT menu proof:
-  `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/beta-device-test.jsonl`
-- Menu result: `status=ok`, assertion failures `0`, three-model
-  select/download-progress/cancel/delete counts all `3`, Recognition
-  start/stop passed, generated subtitle style passed.
-- UI snapshot:
-  `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/device-test-output/beta-device-test-stt_menu_generated_subtitle_cyan.png`.
-- Menu test lifecycle: app termination recorded at
-  `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/device-terminate-status.txt`.
+  `ios/Reports/BetaDeviceTest/current-stt2-toggle-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
+- Blank-state requirement: when a video+subtitle pair is loaded, STT/Auto Caption
+  proof must first tap subtitle `[x]` and log
+  `stt_menu_pair_subtitles_closed_before_generation` with
+  `close_required=true`, `used_paired_subtitle=true`,
+  `subtitle_count_before_close=4`, `subtitle_count_after_close=0`,
+  `video_still_loaded=true`, and `blank_state_status=blank_state_ready`.
+- Current STT2 state: `Use STT2` is a fixed candidate toggle/logging surface.
+  Runtime remains `single_whisperkit_progressive`; STT2/VAD runtime fields must
+  log `not_run` until a second runtime path is benchmarked and enabled.
+- Latest STT2 toggle proof records `stt_menu_use_stt2_toggle_on`,
+  `stt_menu_use_stt2_toggle_off`, `stt2_candidate_enabled=true/false`,
+  `stt2_runtime_status=not_run`, and `recognition_runtime_mode=single_whisperkit_progressive`.
+- Fixed STT2 candidate metadata: source model `openai/whisper-large-v3-turbo`,
+  official model card `https://huggingface.co/openai/whisper-large-v3-turbo`,
+  source license `mit`, runtime CoreML variant
+  `openai_whisper-large-v3-v20240930_626MB`, release gate
+  `source_license_mit_checked_2026-06-28_release_review_required`.
 
 ## Commercial Release Direction
 
@@ -198,8 +203,8 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   - Do not show full STT1/STT2 comparison lanes on iPad/iPhone release UI.
   - Show compact status indicators:
     - STT1 running / complete / failed
-    - STT2 off / running / complete / failed
-    - VAD analyzing / complete / failed
+    - STT2 off / on / gated / failed
+    - VAD on / failed
   - Indicator can be small icons or pulses in the Recognition popup/status bar.
   - Internal/beta diagnostics may expose STT1/STT2 counts, selected-source ratio, and average score.
 - Progressive mode behavior:

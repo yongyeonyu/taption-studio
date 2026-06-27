@@ -8,6 +8,9 @@
 - 핵심 차별점: 키보드보다 손가락/Apple Pencil로 빠르게 자막 세그먼트를 만들고, 자르고, 합치고, 타이밍을 조절한다. Playhead는 waveform lane과 subtitle split owner 모두 fluorescent-green rectangular handle language를 쓰고, 무음 구간 slice 선택은 플레이헤드 양옆 inline fluorescent-pink arrows로 처리한다. Arrow와 diamond는 선택 시 형광 초록 피드백을 주되, diamond는 붙어 있는 경계에서만 보이는 joint move용으로만 남기고 merge/overwrite proposal은 arrow에서만 연다. 선택된 segment long-press는 fluorescent-red range selection과 `Merge` / `Overwrite` / `Move` / `Delete` popup으로 확장하고, arrow covered-target preview는 계속 50% fluorescent green dimming과 `over write` / `merger` touch-widget 메뉴를 유지한다. Trackpad one-finger pan은 global canvas viewport가 파일 끝에 먼저 닿아도 남은 drag를 edge-pinned subtitle focus로 바꿔 first/last subtitle까지 계속 이동시킨다. touch widget은 dotted main trackpad surface와 plain right special touch area로 나뉘며, right special area는 dimmed play/pause shortcut을 제공하되 main gesture ownership과 분리된다. footer `Settings`는 persisted trackpad direction inversion, White Mode chrome palette, shared editor/timeline text scaling을 제공한다. Undo/Redo는 footer button 대신 two-finger / three-finger gesture로 처리하고, current edit session history는 첫 loaded state까지 유지한다. 비디오 플레이어 time/frame badge는 keyboard 없이 custom numeric pad popup으로 live frame preview를 수행하고, filename/info 영역은 `Video Info` 상세창에서 codec/bitrate/color/HDR까지 desktop-like metadata를 확인한다.
 - UI 언어: 앱 내부 메뉴, 버튼, Help, App Store 메타데이터는 영어를 기본으로 한다.
 - 내부 협업 언어: 대표님 판단용 개발 문서는 한국어를 허용한다.
+- Current release override (2026-06-28): first public release is paid-upfront/no-ads.
+  Older free/ad-supported and Remove Ads roadmap language in this file is
+  historical planning context unless a newer active queue item explicitly revives it.
 
 ## 1. 제품 범위
 - Public v1.0 목표: SRT 자막 파일을 영상과 함께 열고, 타임코드/텍스트/세그먼트를 편집하고, 최종 SRT를 저장/공유한다.
@@ -20,7 +23,8 @@
 - STT/자동자막: v1 편집기 안정화 후 Apple Speech 기반으로 별도 단계에서 붙인다.
 - VAD waveform overlay: 첫 공개 릴리즈 범위 안에서 `waveform speech region highlight after media load`를 넣는다. 데스크탑 benchmark를 먼저 확인하고, 후보 baseline은 `BSD WebRTC-family VAD`, 정확도 benchmark는 `Silero VAD`와 `pyannote.audio VAD`, heuristic fallback은 in-house rule-based path로 둔다.
 - VAD release brief: archived `docs/archive_legacy/VAD_WAVEFORM_RELEASE_BRIEF.md`에는 초기 release wording이 남아 있다. 다만 current source of truth는 현재 코드, focused tests, active queue wording을 우선하고, 이 archived brief는 마지막 순위 historical context로만 본다.
-- 글로벌 수익화: 무료 버전은 광고 수익, 유료 버전은 광고 제거와 고급 기능으로 수익화한다.
+- 글로벌 수익화: current first-public-release decision is paid-upfront/no-ads.
+  Free/ad-supported and Remove Ads paths are historical/internal regression context.
 
 ### 1.1 First Release Cutline
 
@@ -235,6 +239,10 @@
 - VAD: `docs/product_behavior/VAD_LICENSE_REVIEW.md` 기준으로 BSD 계열 standalone WebRTC-family VAD를 우선 후보로 둔다. full WebRTC stack 대신 최소 C subset vendoring과 `LICENSE`/`PATENTS` notice 보존을 기본 전제로 한다.
 
 ## 6. 수익화 전략
+- Current release override (2026-06-28): first public release is paid-upfront/no-ads.
+  The older add-on/ad-supported strategy below is retained as historical planning
+  context and for internal regression boundaries, not as first-release product
+  policy.
 - 기본 방향: `Remove Ads = 모든 유료 기능 해금` 구조를 버리고, `기능별 add-on` 중심으로 전환한다.
 - Free: 기본 자막 편집, plain SRT 저장, `1080p subtitle video export`, 기본 speaker assignment를 제공한다.
 - Add-on: 기능 unlock은 기능별 add-on으로 분리한다. 초기 후보는 `FCPXML Export`, `Luma Tools`, `VLLO Tools`, `STT Pack`, `Export Pack`이다.
@@ -596,8 +604,12 @@
 - Free 상태의 SRT 저장은 `short_interstitial`, 일반 영상 출력과 자막+영상 출력은 `rewarded_30s`, `Remove Ads` active 상태는 광고 없음 정책을 유지한다. 이 기준은 `ExportOutputKind`와 `ExportMonetizationPolicy`의 Core 테스트로 고정한다.
 
 ### Phase 8: 자동자막
-- Whisper 로컬 탑재는 v1 범위에서 제외한다.
-- Apple Speech를 기본 STT로 사용한다.
+- Current release override (2026-06-28): active Auto Caption work uses the
+  WhisperKit/on-device path tracked in `docs/speech_stt/Whisper_STT.md`.
+  The older Apple Speech plan below is historical fallback context.
+- Whisper 로컬 탑재는 과거 v1 범위에서 제외했으나, 현재 active queue는
+  WhisperKit progressive proof를 release blocker로 다룬다.
+- Apple Speech는 기본 STT가 아니라 fallback/research context로 유지한다.
 - Apple Speech 권한 문구의 historical draft는 `docs/archive_legacy/SPEECH_PERMISSION_COPY.md` 기준으로 관리한다. Speech Recognition은 auto-caption/speech-to-text 시작 시점에만 요청하고, Microphone은 voice input/live dictation처럼 새 오디오를 녹음할 때만 요청한다.
 - iOS/iPadOS 26+ backend 우선순위는 `SpeechTranscriber -> DictationTranscriber`다. locale/device support가 비는 경우에만 다음 fallback으로 내려간다.
 - iOS/iPadOS 18~25는 `SFSpeechRecognizer` on-device mode를 fallback으로 둔다. server-backed recognition은 owner 승인과 privacy gate 없이는 기본 경로로 열지 않는다.
@@ -622,7 +634,13 @@
 
 ### Phase 10: App Store 출시
 - 유료 Apple Developer Program 등록 후 App Store Connect 앱을 만든다.
-- current repo decision set은 `Taption`, bundle ID `com.taption.app`, SKU `taption-ios-001`, `Photo & Video`, `4+`, `Free`를 기준으로 유지한다. App Privacy label draft는 아직 `Data Not Collected` 메모를 들고 있지만, real AdMob/UMP shipping candidate 전에는 반드시 다시 검토해야 한다. historical page-copy draft는 `docs/archive_legacy/SUPPORT_MARKETING_URL_DRAFT.md`와 `docs/archive_legacy/PRIVACY_POLICY_DRAFT.md`에 남아 있으며, 남은 owner work는 public host/domain, support contact, Apple account/provider 연결이다.
+- current repo decision set은 `Taption`, bundle ID `com.taption.app`,
+  SKU `taption-ios-001`, `Photo & Video`, `4+`, paid-upfront/no-ads를 기준으로
+  유지한다. App Privacy label draft는 release packaging/privacy audit에서 다시
+  검토해야 한다. historical page-copy draft는
+  `docs/archive_legacy/SUPPORT_MARKETING_URL_DRAFT.md`와
+  `docs/archive_legacy/PRIVACY_POLICY_DRAFT.md`에 남아 있으며, 남은 owner work는
+  public host/domain, support contact, Apple account/provider 연결이다.
 - TestFlight 내부 테스트를 먼저 돌린다.
 - 대표님 iPad에서 실제 import/edit/export를 검증한다.
 - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 제출한다.

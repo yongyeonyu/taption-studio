@@ -353,12 +353,33 @@ struct ContentViewModelTests {
         let state = WhisperRecognitionMenuState()
 
         #expect(state.compactEnsembleStatusText == "STT1 off · STT2 off · VAD on")
+        #expect(!state.usesSTT2Candidate)
         #expect(state.ensembleIndicators.contains {
             $0.lane == .vad && $0.status == .on
         })
     }
 
-    @Test func whisperMenuStartShowsProgressAndVADRunningImmediately() {
+    @Test func whisperMenuTogglesFixedSTT2CandidateWithoutStartingRuntime() {
+        var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            fieldsByEvent[event, default: []].append(fields)
+        })
+
+        model.setWhisperRecognitionSTT2CandidateEnabled(true)
+
+        #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
+        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 on · VAD on")
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_enabled"] == .bool(true))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_model_id"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_runtime_status"] == .string("gated_not_run"))
+
+        model.setWhisperRecognitionSTT2CandidateEnabled(false)
+
+        #expect(!model.whisperRecognitionMenuState.usesSTT2Candidate)
+        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 off · VAD on")
+    }
+
+    @Test func whisperMenuStartShowsProgressAndVADOnImmediately() {
         var startedFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             if event == "whisper_menu_recognition_started" {
@@ -381,11 +402,47 @@ struct ContentViewModelTests {
 
         #expect(model.whisperRecognitionMenuState.phase == .recognizing)
         #expect(model.whisperRecognitionMenuState.progressFraction >= 0.02)
-        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 running · STT2 off · VAD running")
+        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 running · STT2 off · VAD on")
         #expect(startedFields.last?["progress_visible"] == .bool(true))
         #expect(startedFields.last?["duration_sec"] == .double(420))
         #expect(startedFields.last?["duration_policy"] == .string("full_video"))
-        #expect(startedFields.last?["vad_status"] == .string("running"))
+        #expect(startedFields.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
+        #expect(startedFields.last?["stt2_candidate_enabled"] == .bool(false))
+        #expect(startedFields.last?["stt2_runtime_status"] == .string("not_run"))
+        #expect(startedFields.last?["vad_status"] == .string("on"))
+        #expect(startedFields.last?["vad_runtime_status"] == .string("not_run"))
+    }
+
+    @Test func whisperMenuStartLogsFixedSTT2CandidateWhenEnabled() {
+        var startedFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_menu_recognition_started" {
+                startedFields.append(fields)
+            }
+        })
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/recognition-source.mp4")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 90,
+            currentFrame: 0,
+            totalFrames: 2_700,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "recognition-source.mp4"
+        )
+
+        model.setWhisperRecognitionSTT2CandidateEnabled(true)
+        model.startWhisperRecognition()
+        defer { model.stopWhisperRecognition() }
+
+        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 running · STT2 on · VAD on")
+        #expect(startedFields.last?["stt2_candidate_enabled"] == .bool(true))
+        #expect(startedFields.last?["stt2_candidate_source_model_id"] == .string("openai/whisper-large-v3-turbo"))
+        #expect(startedFields.last?["stt2_candidate_source_license"] == .string("mit"))
+        #expect(startedFields.last?["stt2_candidate_model_id"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue))
+        #expect(startedFields.last?["stt2_candidate_runtime_variant"] == .string("openai_whisper-large-v3-v20240930_626MB"))
+        #expect(startedFields.last?["stt2_license_metadata_status"] == .string("source_license_mit_checked_2026-06-28_release_review_required"))
+        #expect(startedFields.last?["stt2_runtime_status"] == .string("not_run"))
     }
 
     @Test func whisperProgressiveDraftSegmentsUseRecognizedTranscriptPolicy() {

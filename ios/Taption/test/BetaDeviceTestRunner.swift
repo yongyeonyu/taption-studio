@@ -1633,7 +1633,7 @@ extension ContentViewModel {
         let subtitleCountBeforeBlankState = subtitles.count
         let blankStateCloseRequired = preparedMedia.usedPairedSubtitle && subtitleCountBeforeBlankState > 0
         if blankStateCloseRequired {
-            closeCurrentSubtitlesForRegeneration(source: "beta_device_stt_menu_pair_blank_state")
+            closeCurrentSubtitlesForRegeneration(source: "subtitle_editor_x_before_auto_caption")
         }
         let blankStatePassed = !blankStateCloseRequired
             || (subtitles.isEmpty && isVideoLoaded && selectedVideoURL == configuration.mediaURL)
@@ -1645,6 +1645,8 @@ extension ContentViewModel {
                 "close_required": .bool(blankStateCloseRequired),
                 "paired_subtitle_exists": .bool(preparedMedia.pairedSubtitleExists),
                 "used_paired_subtitle": .bool(preparedMedia.usedPairedSubtitle),
+                "required_close_control": .string("subtitle_editor_x"),
+                "required_stt_precondition": .string("blank_subtitle_state_before_auto_caption"),
                 "subtitle_count_before_close": .int(subtitleCountBeforeBlankState),
                 "subtitle_count_after_close": .int(subtitles.count),
                 "video_still_loaded": .bool(isVideoLoaded),
@@ -1871,6 +1873,23 @@ extension ContentViewModel {
             progressFraction: 1,
             detailText: "Small Multilingual downloaded"
         )
+        setWhisperRecognitionSTT2CandidateEnabled(true)
+        let stt2ToggleOnPassed = whisperRecognitionMenuState.usesSTT2Candidate
+            && whisperRecognitionMenuState.compactEnsembleStatusText.contains("STT2 on")
+        recordAssertion(
+            "stt_menu_use_stt2_toggle_on",
+            passed: stt2ToggleOnPassed,
+            fields: [
+                "workflow": .string("stt_menu_actions"),
+                "stt2_candidate_enabled": .bool(whisperRecognitionMenuState.usesSTT2Candidate),
+                "compact_ensemble_status": .string(whisperRecognitionMenuState.compactEnsembleStatusText),
+                "stt2_candidate_source_model_id": .string(WhisperRecognitionSTT2Candidate.fixed.sourceModelID),
+                "stt2_candidate_model_id": .string(WhisperRecognitionSTT2Candidate.fixed.runtimeModelID.rawValue),
+                "stt2_candidate_runtime_variant": .string(WhisperRecognitionSTT2Candidate.fixed.runtimeVariant),
+                "stt2_candidate_source_license": .string(WhisperRecognitionSTT2Candidate.fixed.sourceLicense),
+                "stt2_runtime_status": .string("not_run")
+            ]
+        )
 
         let resourceProfile = DeviceResourceManager.currentProfile()
         let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
@@ -1885,6 +1904,10 @@ extension ContentViewModel {
             "status": .string(recognitionStarted ? "success" : "failed")
         ]
         recognitionStartedFields["progress_fraction"] = .double(whisperRecognitionMenuState.progressFraction)
+        recognitionStartedFields["stt2_candidate_enabled"] = .bool(whisperRecognitionMenuState.usesSTT2Candidate)
+        recognitionStartedFields["stt2_runtime_status"] = .string("not_run")
+        recognitionStartedFields["vad_runtime_status"] = .string("not_run")
+        recognitionStartedFields["recognition_runtime_mode"] = .string("single_whisperkit_progressive")
         logAutomation("whisper_recognition_started", fields: recognitionStartedFields)
         proofLogger.log("whisper_recognition_started", fields: recognitionStartedFields)
 
@@ -1908,6 +1931,18 @@ extension ContentViewModel {
                 "recognition_started": .bool(recognitionStarted),
                 "recognition_stopped": .bool(recognitionStopped),
                 "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+            ]
+        )
+        setWhisperRecognitionSTT2CandidateEnabled(false)
+        let stt2ToggleOffPassed = !whisperRecognitionMenuState.usesSTT2Candidate
+            && whisperRecognitionMenuState.compactEnsembleStatusText.contains("STT2 off")
+        recordAssertion(
+            "stt_menu_use_stt2_toggle_off",
+            passed: stt2ToggleOffPassed,
+            fields: [
+                "workflow": .string("stt_menu_actions"),
+                "stt2_candidate_enabled": .bool(whisperRecognitionMenuState.usesSTT2Candidate),
+                "compact_ensemble_status": .string(whisperRecognitionMenuState.compactEnsembleStatusText)
             ]
         )
         try? await Task.sleep(nanoseconds: 100_000_000)

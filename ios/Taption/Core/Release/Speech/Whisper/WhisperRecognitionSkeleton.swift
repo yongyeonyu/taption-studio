@@ -433,6 +433,7 @@ nonisolated struct WhisperRecognitionEnsembleIndicator: Equatable, Codable, Send
 nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
     var selectedModelID: WhisperRecognitionModelID
     var installedModelIDs: Set<WhisperRecognitionModelID>
+    var usesSTT2Candidate: Bool
     var phase: WhisperRecognitionMenuPhase
     var progressFraction: Double
     var detailText: String
@@ -441,6 +442,7 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
     init(
         selectedModelID: WhisperRecognitionModelID = .smallMultilingual,
         installedModelIDs: Set<WhisperRecognitionModelID> = [],
+        usesSTT2Candidate: Bool = false,
         phase: WhisperRecognitionMenuPhase = .idle,
         progressFraction: Double = 0,
         detailText: String = "Whisper ready",
@@ -448,6 +450,7 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
     ) {
         self.selectedModelID = selectedModelID
         self.installedModelIDs = installedModelIDs
+        self.usesSTT2Candidate = usesSTT2Candidate
         self.phase = phase
         self.progressFraction = min(1, max(0, progressFraction))
         self.detailText = detailText
@@ -471,6 +474,28 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
     var compactEnsembleStatusText: String {
         ensembleIndicators.map(\.compactLabel).joined(separator: " · ")
     }
+}
+
+nonisolated struct WhisperRecognitionSTT2Candidate: Equatable, Codable, Sendable {
+    let sourceModelID: String
+    let sourceModelCardURL: String
+    let sourceLicense: String
+    let runtimeModelID: WhisperRecognitionModelID
+    let runtimeVariant: String
+    let modelRepository: String
+    let licenseMetadataStatus: String
+    let releaseGate: String
+
+    static let fixed = WhisperRecognitionSTT2Candidate(
+        sourceModelID: "openai/whisper-large-v3-turbo",
+        sourceModelCardURL: "https://huggingface.co/openai/whisper-large-v3-turbo",
+        sourceLicense: "mit",
+        runtimeModelID: .largeMultilingual,
+        runtimeVariant: "openai_whisper-large-v3-v20240930_626MB",
+        modelRepository: "argmaxinc/whisperkit-coreml",
+        licenseMetadataStatus: "source_license_mit_checked_2026-06-28_release_review_required",
+        releaseGate: "candidate_metadata_only"
+    )
 }
 
 nonisolated enum WhisperRecognitionModelGate: String, Codable, Sendable {

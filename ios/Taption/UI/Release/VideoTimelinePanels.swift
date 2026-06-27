@@ -13,6 +13,7 @@ struct SubtitleSegmentsPanelView: View {
     let onSelectWhisperModel: (WhisperRecognitionModelID) -> Void
     let onDownloadWhisperModel: () -> Void
     let onDeleteWhisperModel: () -> Void
+    let onToggleWhisperSTT2Candidate: (Bool) -> Void
     let onStartWhisperRecognition: () -> Void
     let onStopWhisperRecognition: () -> Void
 
@@ -25,6 +26,7 @@ struct SubtitleSegmentsPanelView: View {
         onSelectWhisperModel: @escaping (WhisperRecognitionModelID) -> Void = { _ in },
         onDownloadWhisperModel: @escaping () -> Void = {},
         onDeleteWhisperModel: @escaping () -> Void = {},
+        onToggleWhisperSTT2Candidate: @escaping (Bool) -> Void = { _ in },
         onStartWhisperRecognition: @escaping () -> Void = {},
         onStopWhisperRecognition: @escaping () -> Void = {}
     ) {
@@ -34,6 +36,7 @@ struct SubtitleSegmentsPanelView: View {
         self.onSelectWhisperModel = onSelectWhisperModel
         self.onDownloadWhisperModel = onDownloadWhisperModel
         self.onDeleteWhisperModel = onDeleteWhisperModel
+        self.onToggleWhisperSTT2Candidate = onToggleWhisperSTT2Candidate
         self.onStartWhisperRecognition = onStartWhisperRecognition
         self.onStopWhisperRecognition = onStopWhisperRecognition
     }
@@ -1146,6 +1149,7 @@ private struct WhisperRecognitionMenuButton: View {
     let onSelectModel: (WhisperRecognitionModelID) -> Void
     let onDownloadModel: () -> Void
     let onDeleteModel: () -> Void
+    let onToggleSTT2Candidate: (Bool) -> Void
     let onStartRecognition: () -> Void
     let onStopRecognition: () -> Void
 
@@ -1206,6 +1210,15 @@ private struct WhisperRecognitionMenuButton: View {
                 .disabled(!selectedModelCanDelete || isModelOperationBusy || state.isRecognitionRunning)
             }
             Section("Auto Caption") {
+                Toggle(
+                    "Use STT2",
+                    isOn: Binding(
+                        get: { state.usesSTT2Candidate },
+                        set: onToggleSTT2Candidate
+                    )
+                )
+                .disabled(state.phase.isBusy)
+
                 Button {
                     onStartRecognition()
                 } label: {

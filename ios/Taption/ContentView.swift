@@ -376,6 +376,9 @@ struct ContentView: View {
             onDeleteWhisperRecognitionModel: {
                 model.deleteSelectedWhisperRecognitionModel()
             },
+            onToggleWhisperRecognitionSTT2Candidate: { enabled in
+                model.setWhisperRecognitionSTT2CandidateEnabled(enabled)
+            },
             onStartWhisperRecognition: {
                 model.startWhisperRecognition()
             },

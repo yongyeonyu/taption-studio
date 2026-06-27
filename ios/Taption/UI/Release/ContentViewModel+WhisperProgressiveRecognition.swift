@@ -290,6 +290,40 @@ extension ContentViewModel {
         )
     }
 
+    func setWhisperRecognitionSTT2CandidateEnabled(_ enabled: Bool) {
+        guard !whisperRecognitionMenuState.phase.isBusy else {
+            logAutomation(
+                "whisper_menu_stt2_candidate_toggle_ignored",
+                fields: [
+                    "enabled": .bool(enabled),
+                    "phase": .string(whisperRecognitionMenuState.phase.rawValue),
+                    "reason": .string("busy")
+                ]
+            )
+            return
+        }
+
+        let candidate = WhisperRecognitionSTT2Candidate.fixed
+        updateWhisperRecognitionMenuState(
+            usesSTT2Candidate: enabled,
+            phase: whisperRecognitionMenuState.phase,
+            progressFraction: whisperRecognitionMenuState.progressFraction,
+            detailText: enabled ? "Use STT2 enabled" : "Use STT2 disabled",
+            ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                stt1: whisperMenuCurrentLaneStatus(.stt1, fallback: .off),
+                stt2: enabled ? .on : .off,
+                vad: whisperMenuCurrentLaneStatus(.vad, fallback: .on)
+            )
+        )
+        var fields = Self.whisperMenuSTT2CandidateFields(
+            enabled: enabled,
+            runtimeStatus: enabled ? "gated_not_run" : "off"
+        )
+        fields["phase"] = .string(whisperRecognitionMenuState.phase.rawValue)
+        fields["candidate_model_id"] = .string(candidate.runtimeModelID.rawValue)
+        logAutomation("whisper_menu_stt2_candidate_toggled", fields: fields)
+    }
+
     func downloadSelectedWhisperRecognitionModel() {
         guard canRunWhisperMenuModelOperation else { return }
         let modelID = whisperRecognitionMenuState.selectedModelID
@@ -398,11 +432,13 @@ extension ContentViewModel {
             videoDuration: videoState.duration,
             proofClipLimit: performanceProfile.firstProofClipLimit
         )
+        let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
+        let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .on : .off
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
             progressFraction: Self.whisperMenuInitialRecognitionProgress,
             detailText: "Auto Caption starting",
-            ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, vad: .running)
+            ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .on)
         )
         var fields: [String: AutomationLogValue] = [
             "model_id": .string(modelID.rawValue),
@@ -415,7 +451,14 @@ extension ContentViewModel {
             "progress_visible": .bool(true),
             "status": .string("started")
         ]
-        fields.merge(Self.whisperMenuEnsembleFields(stt1: .running, vad: .running), uniquingKeysWith: { _, new in new })
+        fields.merge(Self.whisperMenuEnsembleFields(stt1: .running, stt2: stt2Status, vad: .on), uniquingKeysWith: { _, new in new })
+        fields.merge(
+            Self.whisperMenuRecognitionRuntimeFields(
+                stt2CandidateEnabled: stt2CandidateEnabled,
+                resourceProfile: resourceProfile
+            ),
+            uniquingKeysWith: { _, new in new }
+        )
         logAutomation("whisper_menu_recognition_started", fields: fields)
 
         whisperUserRecognitionTask = Task { @MainActor [weak self] in
@@ -429,16 +472,20 @@ extension ContentViewModel {
     }
 
     func stopWhisperRecognition() {
+        let stt2Status: WhisperRecognitionEnsembleLaneStatus = whisperRecognitionMenuState.usesSTT2Candidate ? .on : .off
         guard let task = whisperUserRecognitionTask else {
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
                 detailText: "Auto Caption is not running",
-                ensembleIndicators: WhisperRecognitionMenuState.defaultEnsembleIndicators
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .off, stt2: stt2Status, vad: .on)
             )
             logAutomation(
                 "whisper_menu_recognition_stop_ignored",
-                fields: ["reason": .string("not_running")]
+                fields: [
+                    "reason": .string("not_running"),
+                    "stt2_candidate_enabled": .bool(whisperRecognitionMenuState.usesSTT2Candidate)
+                ]
             )
             return
         }
@@ -448,13 +495,16 @@ extension ContentViewModel {
             phase: .cancelled,
             progressFraction: whisperRecognitionMenuState.progressFraction,
             detailText: "Auto Caption stopped",
-            ensembleIndicators: WhisperRecognitionMenuState.defaultEnsembleIndicators
+            ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .off, stt2: stt2Status, vad: .on)
         )
         statusMessage = "Auto Caption stopped."
         logAutomation(
             "whisper_menu_recognition_stopped",
             fields: [
                 "model_id": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                "stt2_candidate_enabled": .bool(whisperRecognitionMenuState.usesSTT2Candidate),
+                "stt2_runtime_status": .string("not_run"),
+                "vad_runtime_status": .string("not_run"),
                 "status": .string("cancelled")
             ]
         )
@@ -654,6 +704,8 @@ extension ContentViewModel {
         performanceProfile: WhisperRecognitionPerformanceProfile
     ) async {
         defer { whisperUserRecognitionTask = nil }
+        let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
+        let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .on : .off
         do {
             let record = try await ensureWhisperMenuModelDownloaded(modelID)
             guard let modelURL = record.localURL ?? whisperMenuModelURLsByID[modelID] else {
@@ -670,7 +722,7 @@ extension ContentViewModel {
                     Self.whisperMenuInitialRecognitionProgress
                 ),
                 detailText: "Auto Caption running",
-                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, vad: .running)
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .on)
             )
 
             let scratchURL = TaptionTemporaryWorkspace
@@ -710,7 +762,7 @@ extension ContentViewModel {
                 phase: .installed,
                 progressFraction: 1,
                 detailText: "Auto Caption complete",
-                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .complete, vad: .complete)
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .complete, stt2: stt2Status, vad: .on)
             )
             statusMessage = "Auto Caption complete · \(subtitles.count) draft rows"
             var fields: [String: AutomationLogValue] = [
@@ -719,7 +771,14 @@ extension ContentViewModel {
                 "subtitle_count": .int(subtitles.count),
                 "status": .string("ok")
             ]
-            fields.merge(Self.whisperMenuEnsembleFields(stt1: .complete, vad: .complete), uniquingKeysWith: { _, new in new })
+            fields.merge(Self.whisperMenuEnsembleFields(stt1: .complete, stt2: stt2Status, vad: .on), uniquingKeysWith: { _, new in new })
+            fields.merge(
+                Self.whisperMenuRecognitionRuntimeFields(
+                    stt2CandidateEnabled: stt2CandidateEnabled,
+                    resourceProfile: DeviceResourceManager.currentProfile()
+                ),
+                uniquingKeysWith: { _, new in new }
+            )
             if let lastPacket {
                 fields["window_strategy"] = .string(lastPacket.windowStrategyID.rawValue)
                 fields["planned_window_count"] = .int(lastPacket.plannedWindowCount)
@@ -738,21 +797,30 @@ extension ContentViewModel {
                 phase: .cancelled,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
                 detailText: "Auto Caption stopped",
-                ensembleIndicators: WhisperRecognitionMenuState.defaultEnsembleIndicators
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .off, stt2: stt2Status, vad: .on)
+            )
+            var fields: [String: AutomationLogValue] = [
+                "model_id": .string(modelID.rawValue),
+                "status": .string("cancelled")
+            ]
+            fields.merge(Self.whisperMenuEnsembleFields(stt1: .off, stt2: stt2Status, vad: .on), uniquingKeysWith: { _, new in new })
+            fields.merge(
+                Self.whisperMenuRecognitionRuntimeFields(
+                    stt2CandidateEnabled: stt2CandidateEnabled,
+                    resourceProfile: DeviceResourceManager.currentProfile()
+                ),
+                uniquingKeysWith: { _, new in new }
             )
             logAutomation(
                 "whisper_menu_recognition_cancelled",
-                fields: [
-                    "model_id": .string(modelID.rawValue),
-                    "status": .string("cancelled")
-                ]
+                fields: fields
             )
         } catch {
             updateWhisperRecognitionMenuState(
                 phase: .failed,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
                 detailText: "Auto Caption failed",
-                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .failed, vad: .failed)
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .failed, stt2: stt2Status, vad: .on)
             )
             statusMessage = "Auto Caption failed."
             var fields: [String: AutomationLogValue] = [
@@ -760,7 +828,14 @@ extension ContentViewModel {
                 "error": .string(String(describing: error)),
                 "status": .string("failed")
             ]
-            fields.merge(Self.whisperMenuEnsembleFields(stt1: .failed, vad: .failed), uniquingKeysWith: { _, new in new })
+            fields.merge(Self.whisperMenuEnsembleFields(stt1: .failed, stt2: stt2Status, vad: .on), uniquingKeysWith: { _, new in new })
+            fields.merge(
+                Self.whisperMenuRecognitionRuntimeFields(
+                    stt2CandidateEnabled: stt2CandidateEnabled,
+                    resourceProfile: DeviceResourceManager.currentProfile()
+                ),
+                uniquingKeysWith: { _, new in new }
+            )
             logAutomation("whisper_menu_recognition_failed", fields: fields)
         }
     }
@@ -860,6 +935,13 @@ extension ContentViewModel {
         WhisperRecognitionModelCatalog.descriptor(for: modelID) != nil
     }
 
+    private func whisperMenuCurrentLaneStatus(
+        _ lane: WhisperRecognitionEnsembleLane,
+        fallback: WhisperRecognitionEnsembleLaneStatus
+    ) -> WhisperRecognitionEnsembleLaneStatus {
+        whisperRecognitionMenuState.ensembleIndicators.first { $0.lane == lane }?.status ?? fallback
+    }
+
     private func whisperMenuModelIsReadyForRecognition(_ modelID: WhisperRecognitionModelID) -> Bool {
         guard whisperRecognitionMenuState.installedModelIDs.contains(modelID),
               let modelURL = whisperMenuModelURLsByID[modelID] else {
@@ -905,6 +987,7 @@ extension ContentViewModel {
     private func updateWhisperRecognitionMenuState(
         selectedModelID: WhisperRecognitionModelID? = nil,
         installedModelIDs: Set<WhisperRecognitionModelID>? = nil,
+        usesSTT2Candidate: Bool? = nil,
         phase: WhisperRecognitionMenuPhase,
         progressFraction: Double,
         detailText: String,
@@ -913,6 +996,7 @@ extension ContentViewModel {
         whisperRecognitionMenuState = WhisperRecognitionMenuState(
             selectedModelID: selectedModelID ?? whisperRecognitionMenuState.selectedModelID,
             installedModelIDs: installedModelIDs ?? whisperRecognitionMenuState.installedModelIDs,
+            usesSTT2Candidate: usesSTT2Candidate ?? whisperRecognitionMenuState.usesSTT2Candidate,
             phase: phase,
             progressFraction: progressFraction,
             detailText: detailText,
@@ -942,6 +1026,65 @@ extension ContentViewModel {
             "stt2_status": .string(stt2.rawValue),
             "vad_status": .string(vad.rawValue)
         ]
+    }
+
+    private static func whisperMenuRecognitionRuntimeFields(
+        stt2CandidateEnabled: Bool,
+        resourceProfile: DeviceResourceProfile
+    ) -> [String: AutomationLogValue] {
+        var fields = whisperMenuSTT2CandidateFields(
+            enabled: stt2CandidateEnabled,
+            runtimeStatus: "not_run"
+        )
+        fields["recognition_runtime_mode"] = .string("single_whisperkit_progressive")
+        fields["vad_candidate_enabled"] = .bool(true)
+        fields["vad_runtime_status"] = .string("not_run")
+        fields["device_performance_tier"] = .string(resourceProfile.performanceTier.rawValue)
+        fields["physical_memory_bytes"] = .int(Int(min(resourceProfile.physicalMemoryBytes, UInt64(Int.max))))
+        fields["active_processor_count"] = .int(resourceProfile.activeProcessorCount)
+        fields["low_power_mode_enabled"] = .bool(resourceProfile.lowPowerModeEnabled)
+        fields["thermal_state"] = .string(thermalStateName(resourceProfile.thermalState))
+        return fields
+    }
+
+    private static func whisperMenuSTT2CandidateFields(
+        enabled: Bool,
+        runtimeStatus: String
+    ) -> [String: AutomationLogValue] {
+        let candidate = WhisperRecognitionSTT2Candidate.fixed
+        return [
+            "stt2_candidate_enabled": .bool(enabled),
+            "stt2_candidate_source_model_id": .string(candidate.sourceModelID),
+            "stt2_candidate_source_model_card_url": .string(candidate.sourceModelCardURL),
+            "stt2_candidate_source_license": .string(candidate.sourceLicense),
+            "stt2_candidate_model_id": .string(candidate.runtimeModelID.rawValue),
+            "stt2_candidate_runtime_variant": .string(candidate.runtimeVariant),
+            "stt2_candidate_model_repository": .string(candidate.modelRepository),
+            "stt2_license_metadata_status": .string(candidate.licenseMetadataStatus),
+            "stt2_release_gate": .string(candidate.releaseGate),
+            "stt2_runtime_status": .string(runtimeStatus),
+            "stt2_candidate_count": .int(enabled ? 1 : 0),
+            "stt2_coverage_ratio": .double(0),
+            "stt2_selected_source_ratio": .double(0),
+            "stt2_latency_sec": .double(0),
+            "stt2_memory_bytes_peak": .int(0),
+            "stt2_cancellation_status": .string("not_started")
+        ]
+    }
+
+    private static func thermalStateName(_ state: ProcessInfo.ThermalState) -> String {
+        switch state {
+        case .nominal:
+            return "nominal"
+        case .fair:
+            return "fair"
+        case .serious:
+            return "serious"
+        case .critical:
+            return "critical"
+        @unknown default:
+            return "unknown"
+        }
     }
 
     private static func whisperMenuModelBaseURL(fileManager: FileManager) -> URL {

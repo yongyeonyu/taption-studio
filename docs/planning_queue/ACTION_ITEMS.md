@@ -31,40 +31,6 @@
 
 ## P0. Release Ship Blockers
 
-### `Recognition progressive one-line generation`
-
-- Owner requirement: Recognition-generated subtitles must always be created as
-  single-line subtitle rows. Do not auto-create multi-line generated subtitle
-  text or split a generated subtitle into stacked visual lines.
-- Real-time visibility is a release blocker:
-  - pressing Recognition Start must immediately show an active progress bar outside
-    the dismissed popup.
-  - generated draft rows must appear progressively while Recognition is running,
-    not only after completion.
-  - the UI must make it obvious that subtitle generation is still active even
-    during model download/finalization/preprocessing gaps.
-- Performance target:
-  - keep first visible draft latency, per-window snapshot latency, total elapsed
-    time, SwiftUI publish budget, memory, thermal, and playback/edit responsiveness
-    in focused logs.
-  - prefer streaming/progressive updates and small UI publishes over blocking
-    main-thread batch updates.
-- Required proof:
-  - connected iPad automation/log proof with first visible draft latency and
-    `progress_visible=true`.
-  - if the test starts from a video+subtitle pair, close subtitles with the
-    subtitle-editor `[x]` first, verify the editor is blank while the video stays
-    loaded, then start Auto Caption from that blank subtitle state.
-  - `one_line_violation_count=0` or equivalent assertion for generated Recognition
-    subtitles.
-  - snapshot/progress logs showing multiple progressive draft updates before
-    final completion on a non-trivial clip.
-- Likely owner files:
-  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
-  - `ios/Taption/Core/Speech/*`
-  - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
-  - `ios/Taption/UI/Release/EditorCanvasView+Popups.swift`
-
 ### `Recognition VAD-on and fixed STT2 candidate`
 
 - Owner requirement:
@@ -73,9 +39,16 @@
   - VAD must not appear as `off` while automatic Recognition analysis is enabled.
   - STT2 is not a model picker. It is one fixed secondary Whisper model with a
     simple `Use STT2` on/off control.
+- Current implementation status:
+  - VAD defaults to on and remains visible as on during the current single-runtime
+    progressive Recognition path.
+  - `Use STT2` is now a fixed-candidate toggle with metadata/logging only.
+  - Current runtime mode remains `single_whisperkit_progressive`; STT2 and VAD
+    runtime fields must honestly log `not_run` until the second runtime path is
+    benchmarked and enabled.
 - Current first candidate for STT2:
-  - prefer `openai/whisper-large-v3-turbo` as the source-model family because
-    current upstream metadata marks it MIT, it is multilingual, and it is the
+  - `openai/whisper-large-v3-turbo` is the source-model family candidate because
+    the official model card lists `license: mit`, it is multilingual, and it is the
     speed-focused large-v3 derivative.
   - for Taption/WhisperKit integration, first validate the available CoreML
     variant `large-v3-v20240930_626MB` / `openai_whisper-large-v3-v20240930_626MB`
@@ -86,9 +59,11 @@
   - do not pick English-only Distil-Whisper variants for STT2 release behavior
     unless Korean/multilingual proof is explicitly re-established.
 - Commercial/legal gate:
-  - record source model id, converted model id, license, model card URL, upstream
-    checksum/version, notices, and App Review/privacy copy impact before enabling
-    public release behavior.
+  - record source model id, converted model id, current license/source metadata,
+    model card URL, upstream checksum/version, notices, and App Review/privacy copy
+    impact before enabling public release behavior.
+  - Current code records `source_license=mit` and
+    `license_metadata_status=source_license_mit_checked_2026-06-28_release_review_required`.
   - permissive license metadata is not enough by itself; final release still needs
     local-only processing proof, privacy disclosure, and no-surveillance/no-biometric
     misuse wording where applicable.
@@ -190,10 +165,15 @@
     영상과 waveform은 유지한다.
   - 영상 닫기는 waveform과 player 상태를 같이 닫고, 사용자가 파일/앨범에서 다른
     영상을 다시 불러올 수 있게 한다. 자막 row는 별도 `[x]`로 닫기 전까지 보존한다.
+- Current implementation status:
+  - subtitle `[x]` blank-state regeneration path is implemented and has connected
+    iPad STT-menu proof.
+  - keep this item live for video `[x]` real-device proof and for regression guard
+    whenever STT/Auto Caption proof starts from a video+subtitle pair.
 - Required proof:
-  - video+SRT pair를 불러온 뒤 subtitle `[x]`를 눌러 자막 row/source만 비워지고
-    video loaded 상태가 유지되는지 확인한다.
-  - 이후 Auto Caption/STT 테스트는 이 blank subtitle state에서 시작한다.
+  - for every STT/Auto Caption proof that starts from a video+SRT pair, tap
+    subtitle `[x]`, verify subtitle rows/source are empty while video remains
+    loaded, then start Auto Caption from that blank subtitle state.
   - video `[x]`는 video/player/waveform state를 비우고 subtitle state를 보존해야 한다.
   - app-container/iCloud automation log에 `subtitles_closed_for_regeneration`,
     `video_closed` 이벤트와 preserved/cleared state fields를 남긴다.
@@ -206,13 +186,18 @@
 
 ### `release monetization / paid-first policy decision`
 
-- Decide whether the first public release is paid-upfront/no-ads or free/ad-supported.
-- Current docs still contain both older ad-supported roadmap language and newer
-  paid-first Recognition release direction.
-- After owner decision:
-  - align `ProductManager`, `MonetizationManager`, Help, App Store copy, privacy copy, and screenshots.
-  - remove or hide any release-surface conflict between ads, paid app, Remove Ads, and Recognition value claims.
-  - prove free/paid/internal surfaces with focused logs or screenshots.
+- Decision: first public release is paid-upfront/no-ads.
+- Runtime policy is already mostly aligned: public release resolves paid-active,
+  ad surfaces and Remove Ads surfaces are hidden, and Recognition quality remains
+  part of the paid app value.
+- Remaining blocker:
+  - run a release packaging/privacy audit for live AdMob plist keys, SKAdNetwork
+    metadata, linked ad SDKs, public Remove Ads exposure, stale roadmap copy, and
+    App Store/privacy copy conflicts.
+  - keep internal Debug/Beta StoreKit/ad regression surfaces documented as
+    non-public if they remain in the target for tests.
+  - prove public release, beta/internal, and debug surfaces with focused logs or
+    screenshots before App Store closeout.
 
 ### `App Store closeout`
 
@@ -259,73 +244,6 @@
   or user session loaded a video+SRT pair, the automation must tap subtitle
   editor `[x]`, assert `No subtitles loaded.` while the video remains loaded, and
   only then press Auto Caption Start.
-
-### `change-scoped connected iPad auto verification`
-
-- Owner requirement:
-  - When a feature is modified or added, the repo must be able to auto-select the
-    smallest relevant real-device validation plan and run it if a paired iPad is
-    connected and unlocked.
-  - This must verify the touched feature path, not only build/install/launch.
-  - If no usable iPad is connected, locked, or unavailable, record an explicit
-    blocked proof surface instead of substituting simulator proof or saying the
-    feature was device-verified.
-- Implementation direction:
-  - add a script such as `ios/Scripts/run_changed_feature_device_validation.sh`.
-  - input: `--base <sha>` / `--head <sha>` or current `git diff --name-only`.
-  - output: a manifest under `ios/Reports/BetaDeviceTest/<run-id>/` containing
-    changed files, matched owner groups, selected `TEST_PLAN`s, skipped plans,
-    device id, lock-state result, command list, exit codes, and artifact paths.
-  - use existing runners first:
-    - `TEST_PLAN=basic_features ios/Scripts/run_beta_device_test.sh`
-    - `TEST_PLAN=editor_workflow ios/Scripts/run_beta_device_test.sh`
-    - `TEST_PLAN=speech_recognition ios/Scripts/run_beta_device_test.sh`
-    - `TEST_PLAN=stt_menu_actions ios/Scripts/run_beta_device_test.sh`
-    - `TEST_PLAN=nle_playback ANALYZE_NLE_TIMELINE_LOG=1 ios/Scripts/run_beta_device_test.sh`
-    - `TEST_PLAN=device_regression ios/Scripts/run_beta_device_test.sh`
-    - `TEST_PLAN=av1_route` / `av1_cancel_cleanup` only when codec/AV1 routes changed
-    - `Scripts/run_real_device_validation.sh basic|full` when the change spans broad
-      editor behavior or an owner explicitly requests the older basic/full path.
-  - reuse `ios/Scripts/run_nle_validation_matrix.sh` for broad NLE changes, but
-    keep this new script focused on changed-feature routing instead of always
-    running the full matrix.
-- First owner-path mapping:
-  - `ContentViewModel+WhisperProgressiveRecognition.swift`,
-    `ios/Taption/Core/Speech/*`, STT menu UI, or model lifecycle code ->
-    `speech_recognition` and/or `stt_menu_actions`.
-  - `VideoPlayerPanelView.swift`, `PlaybackRefreshClock.swift`,
-    `TimelinePlayheadOverlayComponents.swift`, playhead/frame/time widgets,
-    active subtitle sync, or subtitle-boundary playback hitch work -> `nle_playback`
-    plus `basic_features` when visible playback controls changed.
-  - `TimelineTrackpadView.swift`, `TimelineTrackpadGesturePolicy.swift`,
-    `TimelineTrackpadCompletionPolicy.swift`, `TimelineViewportState.swift`,
-    `NLEDragSkimmingPolicy.swift`, global canvas, touch widget, playhead drag,
-    subtitle boundary handles, or slice handle work -> `basic_features` plus
-    `editor_workflow`; add `nle_playback` when playback can run during the gesture.
-  - subtitle editor focus, silence-row add/delete, overwrite/merge/split/undo/redo,
-    popup dismissal, or keyboard paths -> `editor_workflow` and `device_regression`;
-    run `run_real_device_validation.sh full` when the change touches multiple edit
-    operations.
-  - import/pairing/codec/AV1/transcode route changes -> `basic_features`, relevant
-    codec plan, and media fixture proof.
-  - localization/help/user-facing menu copy changes -> screenshot/visual snapshot
-    evidence plus the smallest plan that opens the changed surface.
-- Required checks:
-  - detect connected devices with `ios/Scripts/list_test_devices.sh` or
-    `xcrun devicectl list devices`.
-  - check lock state before build/install and again before launch.
-  - preserve quiet logs; success output should summarize manifest path and selected
-    plans, while raw command output stays under `Reports/`.
-  - fail closed when a changed owner path has no mapping: print the unmapped file
-    list and require owner selection instead of silently skipping device proof.
-  - never run this in App Store release behavior; keep it Debug/Beta-only.
-- Required proof:
-  - unit test the file-to-plan mapper with representative changed-file sets.
-  - dry-run mode prints selected plans without installing.
-  - connected iPad proof shows at least one mapped feature change selecting and
-    running only the relevant plan(s).
-  - unavailable/locked iPad proof records `device_unavailable` or `device_locked`
-    with the lock/status log path.
 
 ## P0. NLE Migration Remaining Work
 

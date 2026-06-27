@@ -653,6 +653,7 @@ extension EditorCanvasView {
                     onDownloadModel: onDownloadWhisperRecognitionModel,
                     onCancelDownload: onCancelWhisperRecognitionModelDownload,
                     onDeleteModel: onDeleteWhisperRecognitionModel,
+                    onToggleSTT2Candidate: onToggleWhisperRecognitionSTT2Candidate,
                     onStartRecognition: {
                         onStartWhisperRecognition()
                         isWhisperRecognitionPopupPresented = false

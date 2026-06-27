@@ -25,6 +25,52 @@
 
 ## 2026-06-28
 
+- `Auto Caption progressive one-line generation proof`
+  - 완료: connected iPad progressive proof에서 Auto Caption 진행 바가 보이고,
+    생성 자막이 한 줄로 유지되며, 여러 progressive draft snapshot이 최종 완료 전
+    기록되는 것을 확인했다.
+  - proof:
+    `ios/Reports/WhisperProgressiveProof/current-auto-caption-vad-touch-progressive/whisper-progressive-proof-current-auto-caption-vad-touch-progressive.jsonl`
+  - 핵심 필드: `status=ok`, `progress_visible=true`,
+    `first_visible_draft_latency_sec=29.93`, `one_line_violation_count=0`,
+    `snapshot_count=4`, `progressive_update_count=3`.
+
+- `Subtitle [x] blank-state regeneration proof`
+  - 완료: video+SRT pair가 로드된 STT menu proof에서 subtitle `[x]` 경로로
+    자막을 닫아 blank subtitle state를 만든 뒤 Auto Caption/STT 흐름을 진행하는
+    전제를 검증했다.
+  - proof:
+    `ios/Reports/BetaDeviceTest/current-stt2-toggle-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
+  - 핵심 assertion: `stt_menu_pair_subtitles_closed_before_generation`,
+    `close_required=true`, `used_paired_subtitle=true`,
+    `subtitle_count_before_close=4`, `subtitle_count_after_close=0`,
+    `video_still_loaded=true`, `blank_state_status=blank_state_ready`.
+
+- `Use STT2 fixed candidate menu proof`
+  - 완료: `Use STT2` on/off control이 fixed candidate metadata를 노출하고,
+    current runtime이 `single_whisperkit_progressive` / STT2 `not_run`으로
+    솔직하게 기록되는 것을 connected iPad `stt_menu_actions`에서 검증했다.
+  - proof:
+    `ios/Reports/BetaDeviceTest/current-stt2-toggle-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
+  - 핵심 assertion: `stt_menu_use_stt2_toggle_on`,
+    `compact_ensemble_status=STT1 off · STT2 on · VAD on`,
+    `stt2_candidate_source_model_id=openai/whisper-large-v3-turbo`,
+    `stt2_candidate_model_id=large_multilingual`,
+    `stt2_candidate_source_license=mit`, `stt2_runtime_status=not_run`,
+    `stt_menu_use_stt2_toggle_off`.
+
+- `change-scoped connected iPad auto verification runner`
+  - 완료: 변경 파일 기준으로 관련 real-device validation plan을 선택하고,
+    connected iPad에서 해당 plan들을 실행하는 changed-feature runner proof를
+    확보했다.
+  - dry-run proof:
+    `ios/Reports/BetaDeviceTest/current-auto-caption-vad-touch-dry-run/changed-feature-device-validation-manifest.json`
+  - connected iPad proof:
+    `ios/Reports/BetaDeviceTest/current-stt2-blank-state-device/changed-feature-device-validation-manifest.json`
+  - 핵심 필드: selected plans `basic_features`, `editor_workflow`,
+    `speech_recognition`, `stt_menu_actions`, `nle_playback`,
+    `device_regression`; all `status=passed`; `unmapped_files=[]`.
+
 - `v01.00.19 TestFlight release closeout`
   - 완료: 앱 버전을 `01.00.19`, 빌드 번호를 `75`로 올리고
     `docs/release_notes/RELEASE_v01.00.19.md`를 추가했다.

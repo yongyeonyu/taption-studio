@@ -186,6 +186,7 @@ struct STTRecognitionPopupView: View {
     let onDownloadModel: () -> Void
     let onCancelDownload: () -> Void
     let onDeleteModel: () -> Void
+    let onToggleSTT2Candidate: (Bool) -> Void
     let onStartRecognition: () -> Void
     let onStopRecognition: () -> Void
     let onDismiss: () -> Void
@@ -236,6 +237,7 @@ struct STTRecognitionPopupView: View {
                 sectionTitle("Model Files")
                 modelFileControls
                 sectionTitle(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
+                stt2Toggle
                 recognitionControls
                 statusPanel
             }
@@ -352,6 +354,21 @@ struct STTRecognitionPopupView: View {
                 action: onStopRecognition
             )
         }
+    }
+
+    private var stt2Toggle: some View {
+        Toggle(
+            "Use STT2",
+            isOn: Binding(
+                get: { state.usesSTT2Candidate },
+                set: onToggleSTT2Candidate
+            )
+        )
+        .toggleStyle(.switch)
+        .font(.system(size: 12, weight: .bold))
+        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+        .disabled(state.phase.isBusy)
+        .accessibilityIdentifier("toggle.stt_popup.use_stt2")
     }
 
     private var statusPanel: some View {

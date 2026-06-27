@@ -51,6 +51,21 @@ struct WhisperRecognitionSkeletonTests {
         #expect(WhisperRecognitionModelCatalog.descriptor(for: .largeMultilingual)?.runtimeVariant == "openai_whisper-large-v3-v20240930_626MB")
     }
 
+    @Test func menuStateKeepsFixedSTT2CandidateMetadataOffByDefault() {
+        let state = WhisperRecognitionMenuState()
+        let candidate = WhisperRecognitionSTT2Candidate.fixed
+
+        #expect(!state.usesSTT2Candidate)
+        #expect(state.compactEnsembleStatusText == "STT1 off · STT2 off · VAD on")
+        #expect(candidate.sourceModelID == "openai/whisper-large-v3-turbo")
+        #expect(candidate.sourceModelCardURL == "https://huggingface.co/openai/whisper-large-v3-turbo")
+        #expect(candidate.sourceLicense == "mit")
+        #expect(candidate.runtimeModelID == .largeMultilingual)
+        #expect(candidate.runtimeVariant == "openai_whisper-large-v3-v20240930_626MB")
+        #expect(candidate.licenseMetadataStatus == "source_license_mit_checked_2026-06-28_release_review_required")
+        #expect(candidate.releaseGate == "candidate_metadata_only")
+    }
+
     @Test func ensemblePlannerBlocksUnsafeModesAndAllowsHighTierSmallPairWithProof() {
         let highProfile = DeviceResourceManager.currentProfile(
             processInfo: WhisperStubProcessInfo(
