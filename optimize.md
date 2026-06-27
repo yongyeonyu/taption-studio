@@ -64,9 +64,11 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `docs/NLE_C78_DIAGNOSTICS_FINAL_GATE_LOG_CHECKPOINT_20260627.md`
   - `docs/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md`
   - `docs/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md`
   - `docs/evidence/nle_real_device_visual_proof.json`
   - `docs/evidence/software_codec_av1_real_device_route_proof.json`
   - `docs/evidence/software_codec_av1_cancellation_cleanup_proof.json`
+  - `docs/evidence/software_codec_av1_90s_soak_proof.json`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-device-regression.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-analysis.json`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/device-terminate-status.txt`
@@ -88,6 +90,10 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/beta-device-test-analysis.json`
   - `ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/device-test-output/beta-device-test-av1_cancel_cleanup_settled.png`
   - `ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/device-terminate-status.txt`
+  - `ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/beta-device-test-av1-route-90s-soak.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/beta-device-test-analysis.json`
+  - `ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/device-test-output/beta-device-test-av1-hevc-output.mp4`
+  - `ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/device-terminate-status.txt`
   - `ios/Reports/WhisperProgressiveProof/20260627T070000Z-whisper-progressive-rerun/whisper-progressive-proof.jsonl`
 - result:
   - project/sidecar confirmed and provisional cut-boundary metadata now maps
@@ -114,6 +120,10 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
     clears prompt/task/service/progress state, leaves no new temp outputs, avoids
     false `CancellationError` automation records, and terminates the app after
     the test.
+  - connected-iPad AV1 90-second soak proof converts a 90.0065s AV1/Opus
+    fixture to HEVC `hvc1`, preserves `1350` frames, records `7` VLC progress
+    events, keeps thermal start/end `nominal`, and terminates the app after the
+    test.
   - real Whisper progressive proof completed with status `ok`, subtitle count
     `60`, and snapshot count `7`.
 
@@ -198,9 +208,13 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - connected-iPad cancel proof covers transcode-start cancellation, output path
     absence after cancel, zero new temp files, no editor output load,
     current-session automation error count `0`, and post-test app termination.
+  - longer thermal/performance soak:
+    `20260627T122500Z-av1-route-90s-soak-real-device`
+  - connected-iPad 90s soak proof covers AV1/Opus input, HEVC `hvc1` output,
+    `1350` frame parity, `vlc_frame_stream` progress records, current-session
+    automation error count `0`, nominal thermal start/end, and post-test app
+    termination.
 - 남은 일:
-  - longer thermal/performance soak, including later-progress cancellation or
-    memory/thread stability auditing if needed
   - software codec license notice / binary size / App Store review-risk gate
   - future codec을 추가 가능한 route table 구조 유지
 

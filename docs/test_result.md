@@ -17,6 +17,33 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C81 AV1 90s Real-Device Soak Proof Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md`
+  - `docs/evidence/software_codec_av1_90s_soak_proof.json`
+  - `ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/beta-device-test-av1-route-90s-soak.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/beta-device-test-analysis.json`
+  - `ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/device-test-output/beta-device-test-av1-hevc-output.mp4`
+  - `ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/device-terminate-status.txt`
+- Connected-iPad result:
+  - input AV1 `av01` + Opus, `160x90`, `15fps`, `90.006500s`,
+    `1350` frames
+  - output HEVC `hvc1`, `160x90`, `15fps`, `90.000000s`, `1350` frames
+  - route `av1_software_decode` -> `apple_videotoolbox`
+  - completed strategy `vlc_frame_stream`
+  - VLC progress records `7`
+  - assertion failures `0`
+  - analyzer `failures=[]`
+  - current-session app automation error records `0`
+  - transcode elapsed `92.98227266670438s`
+  - thermal start/end `nominal`
+  - post-test terminate status `terminated`
+- Validation:
+  - `git diff --check`
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E TEST_PLAN=av1_route MEDIA_PATH=/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/Generated/nle-c81-soak-av1-90s.mp4 RUN_ID=20260627T122500Z-av1-route-90s-soak-real-device PROOF_LOG_FILENAME=beta-device-test-av1-route-90s-soak.jsonl DURATION_SECONDS=90 PLAYBACK_SECONDS=4 START_DELAY_SECONDS=1 PROOF_TIMEOUT_SECONDS=900 ios/Scripts/run_beta_device_test.sh`
+  - `ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,codec_tag_string,width,height,r_frame_rate,nb_frames -show_entries format=duration,size -of json ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/device-test-output/beta-device-test-av1-hevc-output.mp4`
+
 ## 2026-06-27 NLE C80 AV1 Cancellation Cleanup Proof Checkpoint
 
 - Source of truth:

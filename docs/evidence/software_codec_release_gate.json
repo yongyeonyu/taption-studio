@@ -26,13 +26,15 @@
     "notes": "Dependency facts are recorded, but explicit App Store review-risk approval for bundled software codec runtime dependencies is still required."
   },
   "real_device_proof": {
-    "status": "open",
+    "status": "pass",
     "evidence_refs": [
       "docs/evidence/software_codec_av1_real_device_route_proof.json",
       "docs/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md",
       "docs/evidence/software_codec_av1_cancellation_cleanup_proof.json",
-      "docs/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md"
+      "docs/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md",
+      "docs/evidence/software_codec_av1_90s_soak_proof.json",
+      "docs/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md"
     ],
-    "notes": "Connected-iPad AV1 route and cancellation cleanup proofs now pass for the 30s long fixture, including HEVC output artifact, editor load, fallback retry events, cancel cleanup, nominal thermal start/end, and post-test termination. The release gate remains open until longer thermal/performance soak and owner approval requirements are closed."
+    "notes": "Connected-iPad AV1 route, cancellation cleanup, and 90-second soak proofs pass, including HEVC output artifacts, editor load, fallback retry events, cancel cleanup, nominal thermal start/end, current-session automation error count 0, and post-test termination. Legal/license, binary-size, App Store review-risk, and release-ready intent gates remain open."
   }
 }

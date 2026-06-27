@@ -74,6 +74,14 @@
     `docs/evidence/software_codec_av1_cancellation_cleanup_proof.json`
   - proof:
     `ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/beta-device-test-av1-cancel-cleanup.jsonl`
+- latest AV1 soak proof: C81 connected-iPad `av1_route` converted a
+  90.0065-second AV1/Opus fixture to HEVC `hvc1`, preserved `1350` frames,
+  recorded `7` VLC progress events, kept thermal start/end `nominal`, and
+  terminated the app after the test.
+  - evidence:
+    `docs/evidence/software_codec_av1_90s_soak_proof.json`
+  - proof:
+    `ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/beta-device-test-av1-route-90s-soak.jsonl`
 
 ## P0. NLE Migration Remaining Work
 
@@ -114,16 +122,17 @@
   - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라
     AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다.
   - next:
-    1. longer thermal/performance soak and throttling policy if needed
-    2. license notice / binary size / App Store review-risk approval
-    3. future codec route table extensibility hardening
-    4. `audit_software_codec_release_gate.py --require-release-ready` 통과
+    1. license notice / binary size / App Store review-risk approval
+    2. future codec route table extensibility hardening
+    3. `audit_software_codec_release_gate.py --require-release-ready` 통과
   - done:
     - C79 proves connected-iPad AV1 detection -> H.265 compatibility conversion
       -> HEVC artifact -> native editor/player load for the 30s AV1 fixture.
     - C80 proves connected-iPad AV1 transcode-start cancellation cleanup for the
       30s AV1 fixture, including stale proof-log guard and post-test
       termination.
+    - C81 proves connected-iPad AV1 90-second route soak with nominal thermal
+      start/end, VLC progress, HEVC artifact, and post-test termination.
 
 ## P0. Release Ship Blockers
 

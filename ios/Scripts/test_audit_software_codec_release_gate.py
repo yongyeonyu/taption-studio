@@ -75,8 +75,12 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
 
         self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
-        self.assertIn("real_device_proof_pass", result["missing_gates"])
+        self.assertTrue(result["gates"]["real_device_proof_pass"])
+        self.assertNotIn("real_device_proof_pass", result["missing_gates"])
         self.assertIn("release_ready_intent_true", result["missing_gates"])
+        self.assertIn("license_notice_approved", result["missing_gates"])
+        self.assertIn("binary_size_review_approved", result["missing_gates"])
+        self.assertIn("app_store_review_approved", result["missing_gates"])
         self.assertNotIn("app_help_notice_present", result["missing_gates"])
         self.assertTrue(result["gates"]["app_help_notice_present"])
 
