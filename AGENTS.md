@@ -300,17 +300,17 @@ cd ios && Scripts/write_morning_report.sh
 - `docs/waste_action_item.md`
   - 기각된 실험 및 잘못된 검증법 아카이브
 - `docs/complete_action_item.md`
-  - 완료된 큐 작업 아카이브 (v01.00.17 릴리즈 이후 최신 hotfix 이력만 유지)
+  - 완료된 큐 작업 아카이브 (v01.00.18 릴리즈 이후 최신 hotfix 이력만 유지)
 - `docs/complete_action_item_complete.md`
-  - 완료된 큐 작업 아카이브 (6월 22일 이전 오래된 완료 항목 분리 보존)
+  - 완료된 큐 작업 아카이브 (v01.00.18 릴리즈 이전 오래된 완료 항목 분리 보존)
 - `docs/old/complete_action_item_old.md`
   - 아주 오래된 완료 큐 작업 아카이브 (필요할 때만 마지막 순위 참고)
 - `docs/development_plan.md`
   - 장기 계획 및 개발 방향성 요약
 - `docs/jammini_history.md`
-  - 잼민이(Antigravity) 세션 진행 이력 (최근 세션 #90~97 최신 이력만 유지)
+  - 잼민이(Antigravity) 세션 진행 이력 (최근 세션 #112 이후 최신 이력만 유지)
 - `docs/jammini_history_complete.md`
-  - 잼민이(Antigravity) 세션 진행 이력 아카이브 (#89 이전 세션 분리 보존)
+  - 잼민이(Antigravity) 세션 진행 이력 아카이브 (#111 이전 세션 분리 보존)
 - `docs/old/jammini_history_old.md`
   - 아주 오래된 잼민이 세션 진행 이력 아카이브 (필요할 때만 마지막 순위 참고)
 - `docs/old/`
