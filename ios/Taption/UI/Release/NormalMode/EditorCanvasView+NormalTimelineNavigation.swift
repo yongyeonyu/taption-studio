@@ -75,7 +75,9 @@ extension EditorCanvasView {
             fields: [
                 "target_frame": .int(frame),
                 "finished": .bool(finished),
-                "uses_zoomed_viewport": .bool(!timelineZoomState.isFitToView)
+                "uses_zoomed_viewport": .bool(!timelineZoomState.isFitToView),
+                "nle_drag_surface": .string("global_canvas_mini_overview"),
+                "frame_mapping": .string("overview_fraction")
             ],
             flush: finished
         )

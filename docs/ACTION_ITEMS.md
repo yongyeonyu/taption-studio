@@ -25,33 +25,10 @@
     high-frequency publish `0`
   - proof:
     `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-nle-analysis.txt`
+- latest drag-skimming proof: C74 completes the shared X-to-frame/naming
+  cleanup for global canvas, touch widget, and subtitle movement paths.
 
 ## P0. NLE Migration Remaining Work
-
-- `Final Cut Pro-style drag skimming`
-  - goal: global canvas drag, widget drag, subtitle segment drag를 포인터-프레임
-    즉시 매핑 방식으로 처리하고, drag-time decode/analysis/document commit을
-    없앤다.
-  - current applied seam:
-    - global canvas drag now routes through VAD-bypass scrub policy.
-    - widget playhead drag already bypasses VAD snapping.
-    - subtitle segment movement removes VAD speech ranges from movement snap
-      candidates.
-    - C72 routes touch-widget pan frame calculation through
-      `NLEDragSkimmingPolicy.translatedFrame(...)` and the cached
-      `TimelineViewportLayout` reverse lookup.
-    - C73 keeps drag preview and AVPlayer seek logs separated, and preview
-      evidence now records document/autosave/undo/index/decode/cut-analysis
-      counts as `0`.
-  - next:
-    1. global canvas mini-overview path와 main timeline cache path의 remaining
-       naming/diagnostic 정리
-  - owner focus:
-    - `ios/Taption/UX/Release/NLEDragSkimmingPolicy.swift`
-    - `ios/Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift`
-    - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
-    - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
-    - `ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
 
 - `cut-boundary candidates`
   - goal: stitched video cut boundary에 subtitle boundary resize가 정확히 snap.

@@ -32,6 +32,24 @@ struct NLEDragSkimmingPolicyTests {
         #expect(NLEDragSkimmingPolicy.cutBoundaryCandidateKind(isExactSidecarBoundary: false) == "cut_detected")
     }
 
+    @Test func globalCanvasOverviewFrameUsesSharedOverviewMapping() {
+        #expect(NLEDragSkimmingPolicy.globalCanvasOverviewFrame(
+            atCanvasX: 240,
+            canvasWidth: 480,
+            totalFrames: 240
+        ) == 120)
+        #expect(NLEDragSkimmingPolicy.globalCanvasOverviewFrame(
+            atCanvasX: -50,
+            canvasWidth: 480,
+            totalFrames: 240
+        ) == 0)
+        #expect(NLEDragSkimmingPolicy.globalCanvasOverviewFrame(
+            atCanvasX: 700,
+            canvasWidth: 480,
+            totalFrames: 240
+        ) == 240)
+    }
+
     @Test func translatedTrackpadFrameUsesLayoutReverseLookupWithoutChangingSensitivity() {
         let cache = TimelineFrameXCoordinateCache(
             contentWidth: 4_000,

@@ -37,6 +37,20 @@ enum NLEDragSkimmingPolicy {
         }
     }
 
+    static func globalCanvasOverviewFrame(
+        atCanvasX canvasX: CGFloat,
+        canvasWidth: CGFloat,
+        totalFrames: Int
+    ) -> Int {
+        let resolvedTotalFrames = max(totalFrames, 1)
+        let safeWidth = max(1, canvasWidth)
+        let fraction = max(0, min(1, Double(canvasX / safeWidth)))
+        return FrameClockSync.clampedFrame(
+            Int((Double(resolvedTotalFrames) * fraction).rounded()),
+            totalFrames: resolvedTotalFrames
+        )
+    }
+
     static func widgetPlayheadFrame(
         anchorFrame: Int,
         viewportTranslationX: CGFloat,

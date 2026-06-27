@@ -17,6 +17,21 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C74 Global Canvas Overview Diagnostic Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C74_GLOBAL_CANVAS_OVERVIEW_DIAGNOSTIC_CHECKPOINT_20260627.md`
+- Change:
+  - global canvas mini-overview frame mapping now routes through
+    `NLEDragSkimmingPolicy.globalCanvasOverviewFrame(...)`.
+  - global canvas scrub logs now include `nle_drag_surface` and
+    `frame_mapping` diagnostic fields.
+- Validation:
+  - `git diff --check`
+  - `NLEDragSkimmingPolicyTests`
+  - `SubtitleGlobalCanvasSnapshotTests`
+  - `xcodebuild -project taption.xcodeproj -scheme Taption -configuration Release -destination 'generic/platform=iOS' build -quiet`
+
 ## 2026-06-27 NLE C73 Drag Preview Evidence Counter Checkpoint
 
 - Source of truth:

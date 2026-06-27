@@ -39,6 +39,22 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `playback_cache_rebuild_event_count=0`
   - `swiftui_publish_event_count=0`
 
+## Current Drag Skimming Proof
+
+- source:
+  - `docs/NLE_C72_DRAG_SKIMMING_X_TO_FRAME_CACHE_CHECKPOINT_20260627.md`
+  - `docs/NLE_C73_DRAG_PREVIEW_EVIDENCE_COUNTER_CHECKPOINT_20260627.md`
+  - `docs/NLE_C74_GLOBAL_CANVAS_OVERVIEW_DIAGNOSTIC_CHECKPOINT_20260627.md`
+- result:
+  - global canvas mini overview frame mapping is owned by
+    `NLEDragSkimmingPolicy.globalCanvasOverviewFrame(...)`.
+  - touch-widget pan frame mapping is owned by
+    `NLEDragSkimmingPolicy.translatedFrame(...)` and cached
+    `TimelineViewportLayout` reverse lookup.
+  - drag preview and AVPlayer seek logs are separate.
+  - drag preview evidence records document/autosave/undo/index/decode/cut
+    analysis counts as `0`.
+
 ## Non-Negotiables
 
 - 01.00.15의 자막 세그먼트 fill/border, 빨간 점선, 이동 guide, arrow,
@@ -54,43 +70,7 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
 
 ## Remaining Migration
 
-### 1. Final Cut Pro-Style Drag Skimming
-
-Final Cut Pro식 즉각 스키밍은 "재생"이 아니라 포인터 위치를 캐시된
-frame/preview 후보로 즉시 매핑하는 동작으로 본다.
-
-- 공통 정책:
-  - pointer/touch X -> frame 변환은 frame-to-X / X-to-frame cache를 우선한다.
-  - 드래그 중에는 timeline preview state/layer만 즉시 갱신한다.
-  - AVPlayer seek는 source FPS 이하로 coalescing하고, release 시 exact seek를
-    수행한다.
-  - 드래그 중 video decode, 컷 분석, document commit, autosave, undo 기록을
-    실행하지 않는다.
-- Global canvas drag:
-  - VAD snapping을 타지 않고 포인터-프레임 직접 매핑을 우선한다.
-  - 현재 패치에서 global canvas path는 touch widget playhead scrub과 같은
-    VAD-bypass path로 들어간다.
-- Widget drag:
-  - 기존 trackpad playhead scrub처럼 VAD snapping을 bypass한다.
-  - drag는 preview, release는 commit/seek 경계로 유지한다.
-  - C72에서 touch-widget pan frame 계산은
-    `NLEDragSkimmingPolicy.translatedFrame(...)`을 통해 cached
-    `TimelineViewportLayout` reverse lookup을 사용한다.
-- Drag proof:
-  - C73에서 `timeline_drag_preview_updated`와
-    `timeline_drag_seek_performed` 로그 분리를 유지하고,
-    document/autosave/undo/index/decode/cut-analysis 카운터가 drag preview
-    중 `0`임을 테스트로 고정했다.
-- Subtitle segment move:
-  - VAD speech range는 movement 후보에서 제거한다.
-  - subtitle/cut boundary guide만 사용하고, document commit은 release에서만
-    수행한다.
-- Subtitle boundary resize:
-  - 기존 01.00.15 boundary resize / VAD snap 계약은 유지한다.
-  - cut boundary 후보가 생기면 `cut_exact` / `cut_detected` candidate로
-    같은 snap candidate index에 추가한다.
-
-### 2. Cut Boundary Candidate Pipeline
+### 1. Cut Boundary Candidate Pipeline
 
 - 1순위: source project / render sidecar / stitched cut metadata의 exact
   boundary를 `cut_exact`으로 저장한다.
@@ -113,7 +93,7 @@ frame/preview 후보로 즉시 매핑하는 동작으로 본다.
   - boundary resize 빨간 점선과 move guide가 01.00.15처럼 보이는지 실기기
     screenshot/analysis로 증명
 
-### 3. Diagnostics And Proof
+### 2. Diagnostics And Proof
 
 - `automation_session_id`를 모든 real-device final-gate 로그에 넣는다.
 - render packet sample, frame-drop counter, codec route evidence를 real-device
@@ -121,7 +101,7 @@ frame/preview 후보로 즉시 매핑하는 동작으로 본다.
 - final runtime gate는 C71에서 통과했다. 앞으로 NLE 변경이 이 경로를
   건드리면 같은 app-container playback workload로 회귀 검증한다.
 
-### 4. AV1 / Software Codec Lane
+### 3. AV1 / Software Codec Lane
 
 - 현재 editor path는 AV1 original direct playback이 아니라 AV1 감지 후 HEVC
   compatibility output을 만들어 native AVPlayer path로 로드한다.

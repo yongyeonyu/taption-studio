@@ -83,9 +83,11 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
     }
 
     func frame(atViewportX x: CGFloat, width: CGFloat) -> Int {
-        let safeWidth = max(1, width)
-        let fraction = max(0, min(1, Double(x / safeWidth)))
-        return FrameClockSync.clampedFrame(Int((Double(totalFrames) * fraction).rounded()), totalFrames: totalFrames)
+        NLEDragSkimmingPolicy.globalCanvasOverviewFrame(
+            atCanvasX: x,
+            canvasWidth: width,
+            totalFrames: totalFrames
+        )
     }
 
     private static func visibleViewportFractions(
