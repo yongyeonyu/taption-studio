@@ -683,10 +683,16 @@ struct WhisperRecognitionSkeletonTests {
             RecognitionTimeRange(start: 8, end: 180)
         ])
         #expect(window600.windows.map(\.timeRange) == window180.windows.map(\.timeRange))
-        #expect(adaptive.windows.map(\.timeRange) == window180.windows.map(\.timeRange))
+        #expect(adaptive.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 8),
+            RecognitionTimeRange(start: 8, end: 45),
+            RecognitionTimeRange(start: 45, end: 90),
+            RecognitionTimeRange(start: 90, end: 135),
+            RecognitionTimeRange(start: 135, end: 180)
+        ])
         #expect(adaptive.windows.count < 7)
         #expect(adaptive.firstStableWindowDuration == 8)
-        #expect(adaptive.effectiveWindowDuration == 180)
+        #expect(adaptive.effectiveWindowDuration == 45)
     }
 
     @Test func audioPreprocessingAppliesConservativeClearVoiceToTemporaryAudio() async throws {
@@ -824,14 +830,17 @@ struct WhisperRecognitionSkeletonTests {
             snapshots.append(snapshot)
         }
 
-        #expect(snapshots.count == 2)
+        #expect(snapshots.count == 5)
         #expect(snapshots.map(\.windowRange) == [
             RecognitionTimeRange(start: 0, end: 8),
-            RecognitionTimeRange(start: 8, end: 180)
+            RecognitionTimeRange(start: 8, end: 45),
+            RecognitionTimeRange(start: 45, end: 90),
+            RecognitionTimeRange(start: 90, end: 135),
+            RecognitionTimeRange(start: 135, end: 180)
         ])
         #expect(snapshots.last?.windowStrategyID == .adaptiveWindow)
-        #expect(snapshots.last?.plannedWindowCount == 2)
-        #expect(snapshots.last?.effectiveWindowDuration == 180)
+        #expect(snapshots.last?.plannedWindowCount == 5)
+        #expect(snapshots.last?.effectiveWindowDuration == 45)
         #expect(snapshots.last?.isFinal == true)
         #expect(snapshots.last?.progress.isComplete == true)
         #expect(snapshots.last?.snapshot.generatedThrough == 180)
@@ -1058,8 +1067,15 @@ struct WhisperRecognitionSkeletonTests {
             RecognitionTimeRange(start: 600, end: 1_200)
         ])
         #expect(adaptive.windowStrategyID == .adaptiveWindow)
-        #expect(adaptive.effectiveWindowDuration == 600)
-        #expect(adaptive.windows.map(\.timeRange) == window600.windows.map(\.timeRange))
+        #expect(adaptive.effectiveWindowDuration == 30)
+        #expect(adaptive.windows.prefix(4).map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 15),
+            RecognitionTimeRange(start: 15, end: 30),
+            RecognitionTimeRange(start: 30, end: 60),
+            RecognitionTimeRange(start: 60, end: 90)
+        ])
+        #expect(adaptive.windows.last?.timeRange == RecognitionTimeRange(start: 1_170, end: 1_200))
+        #expect(adaptive.windows.allSatisfy { $0.timeRange.duration <= 30 })
         #expect(WhisperRecognitionWindowStrategyID.normalized("window-180s") == .window180Seconds)
     }
 
@@ -1082,12 +1098,16 @@ struct WhisperRecognitionSkeletonTests {
         )
 
         #expect(plan.windowStrategyID == .adaptiveWindow)
-        #expect(plan.effectiveWindowDuration == 180)
+        #expect(plan.effectiveWindowDuration == 30)
         #expect(plan.firstStableWindowDuration == 15)
-        #expect(plan.windows.map(\.timeRange) == [
+        #expect(plan.windows.prefix(4).map(\.timeRange) == [
             RecognitionTimeRange(start: 0, end: 15),
-            RecognitionTimeRange(start: 15, end: 180)
+            RecognitionTimeRange(start: 15, end: 30),
+            RecognitionTimeRange(start: 30, end: 60),
+            RecognitionTimeRange(start: 60, end: 90)
         ])
+        #expect(plan.windows.last?.timeRange == RecognitionTimeRange(start: 150, end: 180))
+        #expect(plan.windows.allSatisfy { $0.timeRange.duration <= 30 })
     }
 
     @Test func progressiveCoordinatorStabilizesCompletedWindowOnly() {
@@ -1313,25 +1333,63 @@ struct WhisperRecognitionSkeletonTests {
 
         let sanitized = WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: packets)
 
-        #expect(sanitized.count == 3)
+        #expect(sanitized.count >= 4)
         #expect(sanitized[0].id == firstID)
-        #expect(sanitized[1].id != firstID)
-        #expect(sanitized[2].id == secondID)
-        #expect(sanitized[0].text.split(separator: "\n").count == 2)
-        #expect(sanitized[1].text.split(separator: "\n").count == 1)
-        #expect(sanitized[2].text == "next subtitle")
+        #expect(sanitized.dropLast().contains { $0.id != firstID })
+        #expect(sanitized.last?.id == secondID)
+        #expect(sanitized.last?.text == "next subtitle")
         for packet in sanitized {
             let duration = packet.end - packet.start
             let displayGlyphCount = packet.text.filter { !$0.isWhitespace }.count
             #expect(duration >= 0.2)
             #expect(duration <= 5.5)
             #expect(Double(displayGlyphCount) / duration <= 12.0001)
-            for line in packet.text.split(separator: "\n") {
-                #expect(line.count <= 24)
-            }
+            #expect(!packet.text.contains("\n"))
+            #expect(!packet.text.contains("\r"))
+            #expect(packet.text.count <= 24)
         }
-        #expect(sanitized[1].start >= sanitized[0].end)
-        #expect(sanitized[2].start >= sanitized[1].end)
+        for index in sanitized.indices.dropFirst() {
+            #expect(sanitized[index].start >= sanitized[index - 1].end)
+        }
+    }
+
+    @Test func packagingRepairsBurstAndLongRowsBeforeCommit() {
+        let jobID = UUID()
+        let windowID = UUID()
+        var packets: [RecognitionDraftSubtitlePacket] = []
+        for index in 0..<36 {
+            packets.append(RecognitionDraftSubtitlePacket(
+                id: UUID(),
+                jobID: jobID,
+                windowID: windowID,
+                start: 176.793 + Double(index) * 0.1,
+                end: 176.893 + Double(index) * 0.1,
+                text: "테스트 버스트 자막 \(index)",
+                isStable: true,
+                sequence: index + 1
+            ))
+        }
+        packets.append(RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: jobID,
+            windowID: windowID,
+            start: 180.397,
+            end: 303.537,
+            text: "다양한 분들이 이미 이 차에 대해서는 바삭하게 리뷰를 다 하셨기 때문에 저는 일단 장거리 테스트를 진행합니다",
+            isStable: true,
+            sequence: 100
+        ))
+
+        let sanitized = WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: packets)
+
+        #expect(sanitized.count > packets.count)
+        #expect(sanitized.allSatisfy { $0.end > $0.start })
+        #expect(sanitized.allSatisfy { $0.end - $0.start >= 0.2 - 0.001 })
+        #expect(sanitized.allSatisfy { $0.end - $0.start <= 5.5 + 0.001 })
+        #expect(sanitized.allSatisfy { !$0.text.contains("\n") && !$0.text.contains("\r") })
+        for index in sanitized.indices.dropFirst() {
+            #expect(sanitized[index].start >= sanitized[index - 1].end)
+        }
     }
 
     @Test func desktopProfileBridgeRequiresManifestChecksumAndSourceVersion() {

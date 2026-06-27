@@ -1,4 +1,5 @@
 import AVKit
+import Combine
 import SwiftUI
 import UIKit
 
@@ -90,6 +91,7 @@ struct TimelinePlayheadOverlayView: View {
     let waveformWidgetFrame: CGRect
     let subtitleSegmentsWidgetFrame: CGRect
     let videoState: VideoPresentationState
+    let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
     let timelineTotalFrames: Int
     let timelineSubtitles: [SubtitleSegment]
     let currentPlayheadVisualState: PlayheadVisualState
@@ -110,23 +112,27 @@ struct TimelinePlayheadOverlayView: View {
     var waveformVerticalScale: CGFloat = 1
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
 
     var body: some View {
         GeometryReader { proxy in
+            let positionState = playbackPositionState
+            let positionBridge = playbackPlayheadBridge(for: positionState)
+            let isPositionVisible = positionBridge.xPosition >= 0 && positionBridge.xPosition <= proxy.size.width
             ZStack(alignment: .topLeading) {
-                if showsBridgeLine && playheadScrubLayout.isPlayheadVisible {
-                    bridgeView
+                if showsBridgeLine && isPositionVisible {
+                    bridgeView(positionBridge)
                         .zIndex(1)
                 }
-                if playheadScrubLayout.isPlayheadVisible {
+                if isPositionVisible {
                     interactiveSliceOverlay
                         .zIndex(2)
 
                     PlayheadUnifiedOverlayView(
-                        timeText: videoState.timeText,
-                        frameText: videoState.frameText,
+                        timeText: positionState.timeText,
+                        frameText: positionState.frameText,
                         activeSubtitleText: activeSubtitleText,
-                        clampedXPosition: playheadBridge.xPosition,
+                        clampedXPosition: positionBridge.xPosition,
                         viewportWidth: proxy.size.width,
                         rulerHeight: TimelineWaveformPlayheadMetrics.scaledRulerHeight(
                             verticalScale: waveformVerticalScale
@@ -139,13 +145,45 @@ struct TimelinePlayheadOverlayView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onReceive(playTimePublisher) { position in
+            livePlaybackPosition = position
+        }
+        .onChange(of: videoState.currentFrame) { _, newFrame in
+            if livePlaybackPosition?.currentFrame != newFrame {
+                livePlaybackPosition = nil
+            }
+        }
+        .onChange(of: videoState.sourceName) { _, _ in
+            livePlaybackPosition = nil
+        }
     }
 
-    private var bridgeView: some View {
-        TimelinePlayheadBridgeView(
-            xPosition: playheadBridge.xPosition,
+    private var playbackPositionState: VideoPresentationState {
+        guard let livePlaybackPosition else { return videoState }
+        var state = videoState
+        state.currentTime = livePlaybackPosition.currentTime
+        state.currentFrame = max(0, livePlaybackPosition.currentFrame)
+        return state
+    }
+
+    private func playbackPlayheadBridge(for state: VideoPresentationState) -> TimelinePlayheadBridge {
+        let frame = FrameClockSync.clampedFrame(state.currentFrame, totalFrames: timelineTotalFrames)
+        let xPosition = waveformWidgetFrame.minX + playheadScrubLayout.viewportX(
+            frame: frame,
+            totalFrames: timelineTotalFrames
+        )
+        return TimelinePlayheadBridge(
+            xPosition: xPosition,
             topY: playheadBridge.topY,
-            bottomY: playheadBridge.bottomY,
+            bottomY: playheadBridge.bottomY
+        )
+    }
+
+    private func bridgeView(_ bridge: TimelinePlayheadBridge) -> some View {
+        TimelinePlayheadBridgeView(
+            xPosition: bridge.xPosition,
+            topY: bridge.topY,
+            bottomY: bridge.bottomY,
             visualState: currentPlayheadVisualState
         )
     }

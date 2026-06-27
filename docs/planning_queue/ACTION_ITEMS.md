@@ -31,6 +31,104 @@
 
 ## P0. Release Ship Blockers
 
+### `Recognition progressive one-line generation`
+
+- Owner requirement: Recognition-generated subtitles must always be created as
+  single-line subtitle rows. Do not auto-create multi-line generated subtitle
+  text or split a generated subtitle into stacked visual lines.
+- Real-time visibility is a release blocker:
+  - pressing Recognition Start must immediately show an active progress bar outside
+    the dismissed popup.
+  - generated draft rows must appear progressively while Recognition is running,
+    not only after completion.
+  - the UI must make it obvious that subtitle generation is still active even
+    during model download/finalization/preprocessing gaps.
+- Performance target:
+  - keep first visible draft latency, per-window snapshot latency, total elapsed
+    time, SwiftUI publish budget, memory, thermal, and playback/edit responsiveness
+    in focused logs.
+  - prefer streaming/progressive updates and small UI publishes over blocking
+    main-thread batch updates.
+- Required proof:
+  - connected iPad automation/log proof with first visible draft latency and
+    `progress_visible=true`.
+  - `one_line_violation_count=0` or equivalent assertion for generated Recognition
+    subtitles.
+  - snapshot/progress logs showing multiple progressive draft updates before
+    final completion on a non-trivial clip.
+- Likely owner files:
+  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
+  - `ios/Taption/Core/Speech/*`
+  - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView+Popups.swift`
+
+### `Recognition VAD-on and fixed STT2 candidate`
+
+- Owner requirement:
+  - Recognition menu must show VAD as active/on by default because speech-region
+    analysis is automatic in the Recognition path.
+  - VAD must not appear as `off` while automatic Recognition analysis is enabled.
+  - STT2 is not a model picker. It is one fixed secondary Whisper model with a
+    simple `Use STT2` on/off control.
+- Current first candidate for STT2:
+  - prefer `openai/whisper-large-v3-turbo` as the source-model family because
+    current upstream metadata marks it MIT, it is multilingual, and it is the
+    speed-focused large-v3 derivative.
+  - for Taption/WhisperKit integration, first validate the available CoreML
+    variant `large-v3-v20240930_626MB` / `openai_whisper-large-v3-v20240930_626MB`
+    because Argmax recommends it across iOS/macOS for multilingual accuracy.
+  - keep `openai/whisper-large-v3` as a quality-only comparison point, not the
+    default STT2 candidate, unless memory/thermal proof beats the turbo/compressed
+    path on real iPad.
+  - do not pick English-only Distil-Whisper variants for STT2 release behavior
+    unless Korean/multilingual proof is explicitly re-established.
+- Commercial/legal gate:
+  - record source model id, converted model id, license, model card URL, upstream
+    checksum/version, notices, and App Review/privacy copy impact before enabling
+    public release behavior.
+  - permissive license metadata is not enough by itself; final release still needs
+    local-only processing proof, privacy disclosure, and no-surveillance/no-biometric
+    misuse wording where applicable.
+- Runtime contract:
+  - STT1 remains the primary visible Recognition path.
+  - STT2 runs only when `Use STT2` is on and device resource policy allows it.
+  - If playback/editing stutters, memory pressure rises, battery is low, or thermal
+    state worsens, STT2 must pause/skip/fail soft before STT1 or editor UI is
+    degraded.
+  - STT2 may improve only unedited generated rows; user-edited rows are protected.
+- Required proof:
+  - VAD indicator shows on/analyzing/complete instead of off during Recognition.
+  - STT2 toggle off path has identical behavior to current single-model Recognition.
+  - STT2 toggle on path logs model id, license/source metadata, coverage ratio,
+    candidate count, selected-source ratio, latency, memory, thermal, battery, and
+    cancellation behavior.
+  - connected iPad proof verifies Korean and English clips, progressive visibility,
+    one-line generated rows, playback/edit responsiveness, and clean model delete.
+- Likely owner files:
+  - `ios/Taption/Core/Release/Speech/*`
+  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
+  - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
+  - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
+  - `docs/speech_stt/Whisper_STT.md`
+
+### `Recognition menu naming: Auto Caption / 자동자막`
+
+- Owner requirement:
+  - Replace user-facing Korean `자막인식` naming with `자동자막`.
+  - Replace user-facing English `Recognition` menu/action naming with `Auto Caption`.
+  - Keep internal type/file names stable unless the implementation owner explicitly
+    chooses a narrow rename; this item is first about visible product copy.
+- Scope:
+  - menu label, popup title, start button/progress status, Help text, accessibility
+    labels, screenshots/test expectations, and release/App Store copy.
+  - keep lower-level engineering docs free to mention `Recognition` when referring
+    to existing owner files or code paths.
+- Required proof:
+  - Korean locale shows `자동자막` in the automatic-caption menu flow.
+  - English locale shows `Auto Caption` in the same flow.
+  - no remaining user-facing `자막인식` or ambiguous English `Recognition` label on
+    the release surface.
+
 ### `release monetization / paid-first policy decision`
 
 - Decide whether the first public release is paid-upfront/no-ads or free/ad-supported.
@@ -83,6 +181,73 @@
   silence row `Add`, subtitle-editor silence row `Del`, precise playhead scrub,
   undo, and redo.
 
+### `change-scoped connected iPad auto verification`
+
+- Owner requirement:
+  - When a feature is modified or added, the repo must be able to auto-select the
+    smallest relevant real-device validation plan and run it if a paired iPad is
+    connected and unlocked.
+  - This must verify the touched feature path, not only build/install/launch.
+  - If no usable iPad is connected, locked, or unavailable, record an explicit
+    blocked proof surface instead of substituting simulator proof or saying the
+    feature was device-verified.
+- Implementation direction:
+  - add a script such as `ios/Scripts/run_changed_feature_device_validation.sh`.
+  - input: `--base <sha>` / `--head <sha>` or current `git diff --name-only`.
+  - output: a manifest under `ios/Reports/BetaDeviceTest/<run-id>/` containing
+    changed files, matched owner groups, selected `TEST_PLAN`s, skipped plans,
+    device id, lock-state result, command list, exit codes, and artifact paths.
+  - use existing runners first:
+    - `TEST_PLAN=basic_features ios/Scripts/run_beta_device_test.sh`
+    - `TEST_PLAN=editor_workflow ios/Scripts/run_beta_device_test.sh`
+    - `TEST_PLAN=speech_recognition ios/Scripts/run_beta_device_test.sh`
+    - `TEST_PLAN=stt_menu_actions ios/Scripts/run_beta_device_test.sh`
+    - `TEST_PLAN=nle_playback ANALYZE_NLE_TIMELINE_LOG=1 ios/Scripts/run_beta_device_test.sh`
+    - `TEST_PLAN=device_regression ios/Scripts/run_beta_device_test.sh`
+    - `TEST_PLAN=av1_route` / `av1_cancel_cleanup` only when codec/AV1 routes changed
+    - `Scripts/run_real_device_validation.sh basic|full` when the change spans broad
+      editor behavior or an owner explicitly requests the older basic/full path.
+  - reuse `ios/Scripts/run_nle_validation_matrix.sh` for broad NLE changes, but
+    keep this new script focused on changed-feature routing instead of always
+    running the full matrix.
+- First owner-path mapping:
+  - `ContentViewModel+WhisperProgressiveRecognition.swift`,
+    `ios/Taption/Core/Speech/*`, STT menu UI, or model lifecycle code ->
+    `speech_recognition` and/or `stt_menu_actions`.
+  - `VideoPlayerPanelView.swift`, `PlaybackRefreshClock.swift`,
+    `TimelinePlayheadOverlayComponents.swift`, playhead/frame/time widgets,
+    active subtitle sync, or subtitle-boundary playback hitch work -> `nle_playback`
+    plus `basic_features` when visible playback controls changed.
+  - `TimelineTrackpadView.swift`, `TimelineTrackpadGesturePolicy.swift`,
+    `TimelineTrackpadCompletionPolicy.swift`, `TimelineViewportState.swift`,
+    `NLEDragSkimmingPolicy.swift`, global canvas, touch widget, playhead drag,
+    subtitle boundary handles, or slice handle work -> `basic_features` plus
+    `editor_workflow`; add `nle_playback` when playback can run during the gesture.
+  - subtitle editor focus, silence-row add/delete, overwrite/merge/split/undo/redo,
+    popup dismissal, or keyboard paths -> `editor_workflow` and `device_regression`;
+    run `run_real_device_validation.sh full` when the change touches multiple edit
+    operations.
+  - import/pairing/codec/AV1/transcode route changes -> `basic_features`, relevant
+    codec plan, and media fixture proof.
+  - localization/help/user-facing menu copy changes -> screenshot/visual snapshot
+    evidence plus the smallest plan that opens the changed surface.
+- Required checks:
+  - detect connected devices with `ios/Scripts/list_test_devices.sh` or
+    `xcrun devicectl list devices`.
+  - check lock state before build/install and again before launch.
+  - preserve quiet logs; success output should summarize manifest path and selected
+    plans, while raw command output stays under `Reports/`.
+  - fail closed when a changed owner path has no mapping: print the unmapped file
+    list and require owner selection instead of silently skipping device proof.
+  - never run this in App Store release behavior; keep it Debug/Beta-only.
+- Required proof:
+  - unit test the file-to-plan mapper with representative changed-file sets.
+  - dry-run mode prints selected plans without installing.
+  - connected iPad proof shows at least one mapped feature change selecting and
+    running only the relevant plan(s).
+  - unavailable/locked iPad proof records `device_unavailable` or `device_locked`
+    with the lock/status log path.
+
 ## P0. NLE Migration Remaining Work
 
 ### `cut-boundary candidates`
@@ -102,6 +267,107 @@
   - `ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift`
   - `ios/Taption/Core/Files/*`
   - `/Users/u_mo_c/Downloads/ai_subtitle_studio/core/roughcut/*`
+
+### `subtitle-boundary playback hitch / NLE structure`
+
+- Symptom: playback still briefly hesitates at subtitle boundaries even when
+  magnetic snap is on or off, so do not treat this as only a snap-toggle bug.
+- Goal: derive an NLE-structured improvement plan that keeps playback smooth
+  across subtitle boundary crossings while preserving edit accuracy.
+- Required diagnosis:
+  - separate AVPlayer/decode cadence, playback clock publication, active subtitle
+    lookup, render-packet/cache rebuild, SwiftUI publish pressure, and boundary
+    snap/resize state.
+  - capture before/after logs that mark boundary crossing timestamps, frame/time
+    widget updates, dropped-frame/stall samples, cache rebuild count, render packet
+    sample count, and subtitle active-index changes.
+  - prove the symptom with magnetic snap both on and off before selecting the fix.
+- NLE direction:
+  - playback must read a stable timeline projection/snapshot instead of recomputing
+    edit-boundary state on the hot frame path.
+  - boundary edits may update model state, but playback/render should consume a
+    cheap immutable packet or indexed projection for the current frame.
+  - defer nonessential boundary analysis, snapping candidate refresh, and cache
+    rebuild work while playback is active.
+- Required proof:
+  - connected iPad playback proof over clips with dense subtitle boundaries.
+  - 120Hz visual cadence / observer-source decoupling remains intact.
+  - frame/time widgets, active subtitle, and rendered subtitle remain in sync across
+    boundary crossings.
+- Likely owner files:
+  - `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
+  - `ios/Taption/UI/Release/TimelinePlayheadOverlayComponents.swift`
+  - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
+  - `ios/Taption/UX/Release/PlaybackRefreshClock.swift`
+  - `ios/Taption/UX/Release/PlayheadVisualState.swift`
+  - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
+  - `ios/Taption/UI/Release/SubtitleSegmentRenderWindow.swift`
+  - `docs/nle_engine/optimize.md`
+
+### `touch latency / Procreate-class input pipeline`
+
+- Symptom: touch response feels much slower during editor interaction. Treat this
+  as an input-latency bug, not only as a visual animation issue.
+- NLE answer:
+  - a more aggressive NLE owner split can make this faster if touch movement is
+    currently blocked by document commits, boundary/snap recomputation, SwiftUI
+    publishes, render-cache rebuilds, playback-clock work, or heavy diagnostics.
+  - do not assume NLE alone fixed it; prove touch-down-to-preview, move-to-preview,
+    and commit latency before/after on a connected iPad.
+- Procreate / Apple-style input techniques to adapt:
+  - use a raw high-fidelity touch path for the touch widget and timeline handles
+    where SwiftUI gesture delivery is not fast enough.
+  - consume UIKit coalesced touches so high-rate touch samples are not thrown away.
+  - use predicted touches only for a visual preview layer, then correct to actual
+    samples on the next committed frame so edits remain frame-accurate.
+  - keep a Procreate-like stabilization layer: speed-aware smoothing, short-window
+    moving average, and motion-filtering-style wobble rejection for drag/trackpad
+    preview; keep it adjustable/disableable for precision operations.
+  - lock gesture intent early after the minimum evidence window, then avoid
+    re-arbitrating scroll/scrub/boundary-resize/slice intent on every move.
+- NLE structure:
+  - input preview owner: updates a lightweight overlay or render packet every frame.
+  - command owner: commits the final model mutation at gesture end or at a bounded
+    low-frequency checkpoint.
+  - snap owner: reads a precomputed candidate snapshot and never performs heavy
+    search on the touch hot path.
+  - render owner: consumes immutable timeline/input packets instead of rebuilding
+    SwiftUI view state on every sample.
+- Minimal logs:
+  - `touch_down_to_first_preview_ms`
+  - `touch_move_to_visual_ms`
+  - `touch_sample_rate_hz`
+  - `coalesced_touch_count`
+  - `predicted_touch_count`
+  - `gesture_intent_lock_ms`
+  - `swiftui_publish_count_per_drag`
+  - `model_commit_count_per_drag`
+  - `snap_candidate_lookup_ms`
+  - `render_packet_rebuild_count`
+- Required proof:
+  - connected iPad drag/scrub proof on touch widget, playhead, subtitle boundary
+    handles, red slice handle, and global canvas movement.
+  - visual preview appears within one frame budget on supported iPads whenever
+    possible, with no frame/time/subtitle sync regression.
+  - smoothing must reduce jitter without creating an artificial laggy feel or
+    changing final frame-accurate edit results.
+  - validation must include magnetic snap on/off and playback running/not running.
+- External reference concepts:
+  - Apple UIKit coalesced touches / predicted touches / Apple Pencil handling.
+  - Apple ProMotion 120Hz display guidance.
+  - Procreate Brush Studio StreamLine, Stabilization, and Motion Filtering concepts.
+- Likely owner files:
+  - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
+  - `ios/Taption/UX/Release/TimelineTrackpadGesturePolicy.swift`
+  - `ios/Taption/UX/Release/TimelineTrackpadCompletionPolicy.swift`
+  - `ios/Taption/UX/Release/TimelineViewportState.swift`
+  - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
+  - `ios/Taption/UX/Release/NLEDragSkimmingPolicy.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView+Actions.swift`
+  - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
+  - `ios/Taption/UX/Common/PlayheadVisualState.swift`
+  - `docs/nle_engine/optimize.md`
 
 ### `runtime optimization / validation guard`
 
@@ -153,10 +419,13 @@
 
 - Prove on-device Recognition quality with Korean, English, noisy/low-volume,
   mixed silence/dialogue, medium, and long clips.
+- Generated Recognition subtitles must remain one-line rows and visibly appear
+  progressively during Recognition, not only after completion.
 - Required evidence:
   - real iPad/iPhone logs, not simulator performance
   - subtitle count and duration distribution
   - first stable draft latency and total elapsed time
+  - first visible draft latency and progressive snapshot count
   - memory, battery, thermal, cancellation latency
   - playback/scrubbing/edit responsiveness while Recognition runs
   - user-edited draft overwrite protection
@@ -195,6 +464,10 @@
 ### `high-tier STT1/STT2/VAD ensemble`
 
 - Keep single-model Recognition as default.
+- VAD is automatic for Recognition and should be shown as active/on when the
+  Recognition path is analyzing speech regions.
+- STT2 is one fixed secondary Whisper model with a simple use/don't-use toggle,
+  not a user-facing model picker.
 - For eligible high-tier devices, benchmark optional `STT1 + STT2 + VAD` quality mode.
 - Do not expose as public release UI until real-device memory/thermal/performance proof passes.
 

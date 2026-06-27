@@ -1774,6 +1774,33 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func playbackTickPublishesLivePositionForFrameTimeWidgetsWithoutFullVideoStatePublish() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.silentVideoState = model.videoState
+        model.isPlaying = true
+        var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
+        let cancellable = model.playTimePublisher
+            .sink { publishedPositions.append($0) }
+
+        model.syncPlaybackState(currentTime: 1)
+
+        withExtendedLifetime(cancellable) {
+            #expect(publishedPositions.last?.currentFrame == 30)
+            #expect(abs((publishedPositions.last?.currentTime ?? 0) - 1.0) < 0.0001)
+            #expect(model.silentVideoState.currentFrame == 30)
+            #expect(model.videoState.currentFrame == 0)
+        }
+    }
+
     @Test func playbackTickClearsActivePlayheadSnapOnce() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(

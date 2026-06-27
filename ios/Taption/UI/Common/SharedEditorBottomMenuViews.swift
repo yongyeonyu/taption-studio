@@ -219,6 +219,10 @@ struct STTRecognitionPopupView: View {
         selectedDescriptor?.isRuntimeDownloadSupported == true
     }
 
+    private var selectedModelCanDelete: Bool {
+        selectedDescriptor != nil
+    }
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.58)
@@ -295,12 +299,13 @@ struct STTRecognitionPopupView: View {
     private var modelFileControls: some View {
         VStack(spacing: 8) {
             if isDownloadingSelectedModel {
+                let visibleProgress = min(max(state.progressFraction, 0.02), 1)
                 VStack(alignment: .leading, spacing: 5) {
-                    ProgressView(value: state.progressFraction)
+                    ProgressView(value: visibleProgress)
                         .progressViewStyle(.linear)
                         .tint(Color.cyan)
                         .accessibilityIdentifier("progress.stt_popup_model_download")
-                    Text("Download \(Int((state.progressFraction * 100).rounded()))%")
+                    Text("Download \(Int((visibleProgress * 100).rounded()))%")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 }
@@ -324,7 +329,7 @@ struct STTRecognitionPopupView: View {
                 STTPopupCommandButton(
                     title: "Delete",
                     systemImage: "trash",
-                    isEnabled: !isModelOperationBusy && !state.isRecognitionRunning,
+                    isEnabled: selectedModelCanDelete && !isModelOperationBusy && !state.isRecognitionRunning,
                     isDestructive: true,
                     action: onDeleteModel
                 )
@@ -362,6 +367,10 @@ struct STTRecognitionPopupView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             if state.isRecognitionRunning {
+                ProgressView(value: min(max(state.progressFraction, 0.02), 1))
+                    .progressViewStyle(.linear)
+                    .tint(Color.cyan)
+                    .accessibilityIdentifier("progress.stt_popup_recognition")
                 Text("\(Int((state.progressFraction * 100).rounded()))%")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Color.cyan)
@@ -728,7 +737,7 @@ struct BottomMenuTextLabel: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
             if let progressFraction {
-                ProgressView(value: progressFraction)
+                ProgressView(value: min(max(progressFraction, 0.02), 1))
                     .progressViewStyle(.linear)
                     .frame(width: max(42, minWidth - 2))
                     .tint(progressTint)

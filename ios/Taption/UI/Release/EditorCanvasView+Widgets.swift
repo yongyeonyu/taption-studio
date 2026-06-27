@@ -249,6 +249,7 @@ extension EditorCanvasView {
                     waveformWidgetFrame: waveformWidgetFrame,
                     subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
                     videoState: videoState,
+                    playTimePublisher: playTimePublisher,
                     timelineTotalFrames: timelineTotalFrames,
                     timelineSubtitles: timelineSubtitles,
                     currentPlayheadVisualState: currentPlayheadVisualState,
@@ -392,6 +393,7 @@ extension EditorCanvasView {
                 videoState: videoState,
                 isVideoLoaded: isVideoLoaded,
                 isPlaying: isPlaying,
+                playTimePublisher: playTimePublisher,
                 activeSubtitleText: activeSubtitleText,
                 subtitleStyleSettings: effectiveSubtitleStyleSettings,
                 activeSubtitleSegment: activeSubtitleID.flatMap { id in

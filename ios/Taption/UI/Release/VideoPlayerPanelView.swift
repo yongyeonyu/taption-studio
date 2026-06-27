@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import Combine
 import MediaPlayer
 import UIKit
 import os
@@ -11,6 +12,7 @@ struct VideoPlayerPanelView: View {
     let videoState: VideoPresentationState
     let isVideoLoaded: Bool
     let isPlaying: Bool
+    let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
     let activeSubtitleText: String
     let subtitleStyleSettings: SubtitleStyleSettings
     var activeSubtitleSegment: SubtitleSegment? = nil
@@ -32,6 +34,7 @@ struct VideoPlayerPanelView: View {
     @State private var volume: Float = 1.0
     @State private var isVolumeInteracting = false
     @State private var isKeyboardPreservingTouchActive = false
+    @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
     private let volumeSliderInteractionWidth: CGFloat = 132
 
     var body: some View {
@@ -225,10 +228,11 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay(alignment: .bottomLeading) {
                     if isVideoLoaded {
+                        let positionState = playbackPositionState
                         Button(action: onRequestFrameJump) {
                             PlaybackPositionBadgeView(
-                                timeText: videoState.timeText,
-                                frameText: videoState.frameText,
+                                timeText: positionState.timeText,
+                                frameText: positionState.frameText,
                                 compact: compact
                             )
                         }
@@ -276,6 +280,25 @@ struct VideoPlayerPanelView: View {
                 }
             }
         }
+        .onReceive(playTimePublisher) { position in
+            livePlaybackPosition = position
+        }
+        .onChange(of: videoState.currentFrame) { _, _ in
+            if !isPlaying {
+                livePlaybackPosition = nil
+            }
+        }
+        .onChange(of: videoState.sourceName) { _, _ in
+            livePlaybackPosition = nil
+        }
+    }
+
+    private var playbackPositionState: VideoPresentationState {
+        guard let livePlaybackPosition else { return videoState }
+        var state = videoState
+        state.currentTime = livePlaybackPosition.currentTime
+        state.currentFrame = max(0, livePlaybackPosition.currentFrame)
+        return state
     }
 
     private var compactOverlay: Bool {

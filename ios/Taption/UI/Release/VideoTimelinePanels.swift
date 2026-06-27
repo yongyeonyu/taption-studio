@@ -1159,6 +1159,10 @@ private struct WhisperRecognitionMenuButton: View {
         whisperModelIsDownloadEnabled(state.selectedModelID)
     }
 
+    private var selectedModelCanDelete: Bool {
+        WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID) != nil
+    }
+
     private var canStartRecognition: Bool {
         selectedModelIsEnabled && state.isSelectedModelInstalled && !state.phase.isBusy
     }
@@ -1199,7 +1203,7 @@ private struct WhisperRecognitionMenuButton: View {
                 } label: {
                     Label("Delete Model", systemImage: "trash")
                 }
-                .disabled(!selectedModelIsEnabled || isModelOperationBusy || state.isRecognitionRunning)
+                .disabled(!selectedModelCanDelete || isModelOperationBusy || state.isRecognitionRunning)
             }
             Section("Recognition") {
                 Button {
@@ -1256,7 +1260,7 @@ private struct WhisperRecognitionMenuButton: View {
 
     private func modelTitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
         guard whisperModelIsDownloadEnabled(descriptor.id) else {
-            return "\(descriptor.displayName) · gated"
+            return "\(descriptor.displayName) · unavailable"
         }
         if state.installedModelIDs.contains(descriptor.id) {
             return "\(descriptor.displayName) · downloaded"
@@ -1267,7 +1271,7 @@ private struct WhisperRecognitionMenuButton: View {
     private var selectedModelStatusText: String {
         let name = selectedDescriptor?.displayName ?? state.selectedModelID.rawValue
         if !selectedModelIsEnabled {
-            return "\(name) · gated"
+            return "\(name) · unavailable"
         }
         if state.isSelectedModelInstalled {
             return "\(name) · downloaded"

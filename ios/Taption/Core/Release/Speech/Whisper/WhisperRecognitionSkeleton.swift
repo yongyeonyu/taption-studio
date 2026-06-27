@@ -2241,19 +2241,24 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
         case .window600Seconds:
             return min(duration, 600)
         case .adaptiveWindow:
-            if duration <= performanceProfile.firstProofClipLimit,
-               performanceProfile.deviceTier == .high {
-                return duration
-            }
-            if duration <= performanceProfile.firstProofClipLimit {
-                return min(duration, max(180, requestedWindowDuration))
-            }
-            switch performanceProfile.deviceTier {
-            case .high:
-                return min(duration, 600)
-            case .medium, .low:
-                return min(duration, 180)
-            }
+            return min(
+                duration,
+                min(
+                    max(1, requestedWindowDuration),
+                    adaptiveLiveDraftWindowDuration(for: performanceProfile.deviceTier)
+                )
+            )
+        }
+    }
+
+    private static func adaptiveLiveDraftWindowDuration(for tier: DevicePerformanceTier) -> TimeInterval {
+        switch tier {
+        case .high:
+            return 30
+        case .medium:
+            return 45
+        case .low:
+            return 60
         }
     }
 
@@ -2533,7 +2538,7 @@ nonisolated struct WhisperSubtitlePackagingProfile: Equatable, Codable, Sendable
         hardMaxDurationSec: 5.5,
         minDurationSec: 0.2,
         maxCPS: 12,
-        maxDisplayLines: 2,
+        maxDisplayLines: 1,
         orphanLineMaxChars: 4,
         wordGapBreakSec: 0.65
     )

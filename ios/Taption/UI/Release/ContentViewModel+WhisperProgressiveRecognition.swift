@@ -2,12 +2,26 @@ import Foundation
 
 extension ContentViewModel {
     nonisolated static let whisperProgressiveRecognitionSourceLabel = "WhisperKit Progressive Draft"
+    nonisolated private static let whisperMenuInitialDownloadProgress = 0.02
+    nonisolated private static let whisperMenuInitialRecognitionProgress = 0.02
 
     nonisolated static func whisperMenuRecognitionDuration(
         videoDuration: TimeInterval,
         proofClipLimit: TimeInterval
     ) -> TimeInterval {
         max(1, videoDuration > 0 ? videoDuration : proofClipLimit)
+    }
+
+    nonisolated private static func nextWhisperMenuDownloadDisplayProgress(current: Double) -> Double {
+        let clampedCurrent = min(max(current, whisperMenuInitialDownloadProgress), 0.985)
+        if clampedCurrent < 0.84 {
+            return min(0.84, clampedCurrent + 0.045)
+        }
+        return min(0.985, clampedCurrent + max(0.002, (0.985 - clampedCurrent) * 0.12))
+    }
+
+    nonisolated private static func whisperMenuDownloadDisplayStage(_ progress: Double) -> String {
+        progress >= 0.9 ? "Finalizing" : "Downloading"
     }
 
     func applyWhisperProgressiveSnapshot(
@@ -67,6 +81,9 @@ extension ContentViewModel {
             "stable_row_count": .int(stableDraftRowCount),
             "recognizing_row_count": .int(recognizingDraftRowCount),
             "visible_generated_row_count": .int(generatedSegments.count),
+            "one_line_violation_count": .int(Self.oneLineViolationCount(in: generatedSegments)),
+            "short_duration_row_count": .int(Self.shortDurationRowCount(in: generatedSegments)),
+            "long_duration_row_count": .int(Self.longDurationRowCount(in: generatedSegments)),
             "protected_row_count": .int(protectedSegments.count),
             "subtitle_count": .int(merged.count),
             "selected_before": .string(selectedBefore?.uuidString ?? ""),
@@ -119,7 +136,8 @@ extension ContentViewModel {
         from snapshot: WhisperRecognitionDraftTimelineSnapshot,
         sourceLabel: String
     ) -> [SubtitleSegment] {
-        snapshot.rows
+        let jobID = UUID()
+        let visiblePackets = snapshot.rows
             .filter { row in
                 switch row.state {
                 case .stableDraft, .userEdited, .finalized, .recognizing:
@@ -130,15 +148,47 @@ extension ContentViewModel {
             }
             .enumerated()
             .map { offset, row in
-                SubtitleSegment(
+                RecognitionDraftSubtitlePacket(
+                    id: row.id,
+                    jobID: jobID,
+                    windowID: row.sourceWindowID,
+                    start: row.start,
+                    end: row.end,
+                    text: row.text,
+                    speakerID: row.speakerID,
+                    isStable: row.state != .recognizing,
+                    sequence: offset + 1
+                )
+            }
+
+        return WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: visiblePackets)
+            .enumerated()
+            .map { offset, row in
+                let start = max(0, row.start)
+                return SubtitleSegment(
                     id: row.id,
                     index: offset + 1,
-                    start: max(0, row.start),
-                    end: max(row.start + 0.1, row.end),
+                    start: start,
+                    end: max(start + WhisperSubtitlePackagingProfile.koreanInitial.minDurationSec, row.end),
                     text: row.text,
+                    speaker: row.speakerID,
                     source: sourceLabel
                 )
             }
+    }
+
+    private static func oneLineViolationCount(in segments: [SubtitleSegment]) -> Int {
+        segments.filter { $0.text.contains("\n") || $0.text.contains("\r") }.count
+    }
+
+    private static func shortDurationRowCount(in segments: [SubtitleSegment]) -> Int {
+        let minimumDuration = WhisperSubtitlePackagingProfile.koreanInitial.minDurationSec
+        return segments.filter { $0.end - $0.start < minimumDuration - 0.001 }.count
+    }
+
+    private static func longDurationRowCount(in segments: [SubtitleSegment]) -> Int {
+        let maximumDuration = WhisperSubtitlePackagingProfile.koreanInitial.hardMaxDurationSec
+        return segments.filter { $0.end - $0.start > maximumDuration + 0.001 }.count
     }
 
     private static func visibleWhisperDraftRowCount(
@@ -243,14 +293,14 @@ extension ContentViewModel {
     func downloadSelectedWhisperRecognitionModel() {
         guard canRunWhisperMenuModelOperation else { return }
         let modelID = whisperRecognitionMenuState.selectedModelID
-        guard whisperMenuModelIsEnabled(modelID) else {
+        guard whisperMenuModelCanDownload(modelID) else {
             rejectWhisperMenuAction("download_model", modelID: modelID, reason: "model_gate")
             return
         }
 
         updateWhisperRecognitionMenuState(
             phase: .downloading,
-            progressFraction: 0,
+            progressFraction: Self.whisperMenuInitialDownloadProgress,
             detailText: "Downloading \(whisperMenuModelDisplayName(modelID))"
         )
         logAutomation(
@@ -306,7 +356,7 @@ extension ContentViewModel {
         if whisperRecognitionMenuState.isRecognitionRunning {
             stopWhisperRecognition()
         }
-        guard whisperMenuModelIsEnabled(modelID) else {
+        guard whisperMenuModelCanDelete(modelID) else {
             rejectWhisperMenuAction("delete_model", modelID: modelID, reason: "model_gate")
             return
         }
@@ -320,6 +370,7 @@ extension ContentViewModel {
             "whisper_menu_model_delete_started",
             fields: [
                 "model_id": .string(modelID.rawValue),
+                "runtime_download_supported": .bool(whisperMenuModelCanDownload(modelID)),
                 "status": .string("started")
             ]
         )
@@ -332,7 +383,7 @@ extension ContentViewModel {
     func startWhisperRecognition() {
         guard canRunWhisperMenuModelOperation else { return }
         let modelID = whisperRecognitionMenuState.selectedModelID
-        guard whisperMenuModelIsEnabled(modelID) else {
+        guard whisperMenuModelCanDownload(modelID) else {
             rejectWhisperMenuAction("start_recognition", modelID: modelID, reason: "model_gate")
             return
         }
@@ -349,7 +400,7 @@ extension ContentViewModel {
         )
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
-            progressFraction: 0,
+            progressFraction: Self.whisperMenuInitialRecognitionProgress,
             detailText: "Recognition starting",
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running)
         )
@@ -362,6 +413,8 @@ extension ContentViewModel {
                 "clip_limit_sec": .double(performanceProfile.firstProofClipLimit),
                 "duration_policy": .string("full_video"),
                 "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+                "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
+                "progress_visible": .bool(true),
                 "status": .string("started")
             ]
         )
@@ -494,17 +547,21 @@ extension ContentViewModel {
                 else {
                     return
                 }
-                progress = min(0.86, max(progress + 0.045, self.whisperRecognitionMenuState.progressFraction + 0.025))
+                progress = Self.nextWhisperMenuDownloadDisplayProgress(
+                    current: max(progress, self.whisperRecognitionMenuState.progressFraction)
+                )
+                let displayStage = Self.whisperMenuDownloadDisplayStage(progress)
                 self.updateWhisperRecognitionMenuState(
                     phase: .downloading,
                     progressFraction: progress,
-                    detailText: "Downloading \(self.whisperMenuModelDisplayName(modelID))"
+                    detailText: "\(displayStage) \(self.whisperMenuModelDisplayName(modelID))"
                 )
                 self.logAutomation(
                     "whisper_menu_model_download_progress",
                     fields: [
                         "model_id": .string(modelID.rawValue),
                         "progress_fraction": .double(progress),
+                        "display_stage": .string(displayStage.lowercased()),
                         "status": .string("running")
                     ]
                 )
@@ -569,6 +626,8 @@ extension ContentViewModel {
                     "model_id": .string(modelID.rawValue),
                     "deleted_path_tail": .string(deletedPathTails.joined(separator: ",")),
                     "deleted_artifact_count": .int(deletedPathTails.count),
+                    "delete_candidate_count": .int(deleteURLs.count),
+                    "runtime_download_supported": .bool(whisperMenuModelCanDownload(modelID)),
                     "status": .string("ok")
                 ]
             )
@@ -602,7 +661,18 @@ extension ContentViewModel {
                 throw WhisperKitRecognitionRuntimeError.unsupportedModel
             }
             whisperMenuModelURLsByID[modelID] = modelURL
-            markWhisperMenuModelInstalled(modelID, detailText: "Recognition running")
+            var installed = whisperRecognitionMenuState.installedModelIDs
+            installed.insert(modelID)
+            updateWhisperRecognitionMenuState(
+                installedModelIDs: installed,
+                phase: .recognizing,
+                progressFraction: max(
+                    whisperRecognitionMenuState.progressFraction,
+                    Self.whisperMenuInitialRecognitionProgress
+                ),
+                detailText: "Recognition running",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running)
+            )
 
             let scratchURL = TaptionTemporaryWorkspace
                 .voiceDirectory(fileManager: .default)
@@ -711,9 +781,14 @@ extension ContentViewModel {
         }
         updateWhisperRecognitionMenuState(
             phase: .downloading,
-            progressFraction: 0,
+            progressFraction: Self.whisperMenuInitialDownloadProgress,
             detailText: "Downloading \(whisperMenuModelDisplayName(modelID))"
         )
+        startWhisperModelDownloadProgressTicker(modelID: modelID)
+        defer {
+            whisperModelDownloadProgressTask?.cancel()
+            whisperModelDownloadProgressTask = nil
+        }
         return try await downloadWhisperMenuModel(modelID)
     }
 
@@ -778,8 +853,12 @@ extension ContentViewModel {
         )
     }
 
-    private func whisperMenuModelIsEnabled(_ modelID: WhisperRecognitionModelID) -> Bool {
+    private func whisperMenuModelCanDownload(_ modelID: WhisperRecognitionModelID) -> Bool {
         WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
+    }
+
+    private func whisperMenuModelCanDelete(_ modelID: WhisperRecognitionModelID) -> Bool {
+        WhisperRecognitionModelCatalog.descriptor(for: modelID) != nil
     }
 
     private func whisperMenuModelIsReadyForRecognition(_ modelID: WhisperRecognitionModelID) -> Bool {

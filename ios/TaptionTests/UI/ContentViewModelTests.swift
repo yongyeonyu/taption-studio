@@ -351,6 +351,43 @@ struct ContentViewModelTests {
         #expect(model.whisperRecognitionMenuState.installedModelIDs.isEmpty)
     }
 
+    @Test func whisperMenuDeleteAllowsUnsupportedMediumRuntimeArtifacts() async throws {
+        let fileManager = FileManager.default
+        let applicationSupportURL = try #require(
+            fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        )
+        let menuBaseURL = applicationSupportURL
+            .appendingPathComponent("WhisperModels", isDirectory: true)
+            .appendingPathComponent("Menu", isDirectory: true)
+        let mediumURL = menuBaseURL.appendingPathComponent("openai_whisper-medium", isDirectory: true)
+
+        try? fileManager.removeItem(at: menuBaseURL)
+        try fileManager.createDirectory(at: mediumURL, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: menuBaseURL) }
+
+        var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            fieldsByEvent[event, default: []].append(fields)
+        })
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .mediumMultilingual,
+            installedModelIDs: [.mediumMultilingual],
+            phase: .failed,
+            progressFraction: 0,
+            detailText: "Medium Multilingual is not available for runtime download in this build"
+        )
+
+        model.deleteSelectedWhisperRecognitionModel()
+        try await Task.sleep(nanoseconds: 50_000_000)
+
+        #expect(!fileManager.fileExists(atPath: mediumURL.path))
+        #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.mediumMultilingual))
+        #expect(model.whisperRecognitionMenuState.phase == .idle)
+        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual deleted")
+        #expect(fieldsByEvent["whisper_menu_model_delete_started"]?.last?["runtime_download_supported"] == .bool(false))
+        #expect(fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["deleted_artifact_count"] == .int(1))
+    }
+
     @Test func whisperMenuDownloadRejectsUnsupportedMediumVariantBeforeRuntimeDownload() {
         var rejectedFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
