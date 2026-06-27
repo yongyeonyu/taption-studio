@@ -115,6 +115,19 @@ final class TaptionUITests: XCTestCase {
         return formatter.date(from: timestamp)
     }
 
+    private func diagnosticsDouble(_ value: Any?) -> Double? {
+        if let value = value as? Double {
+            return value
+        }
+        if let value = value as? Int {
+            return Double(value)
+        }
+        if let value = value as? NSNumber {
+            return value.doubleValue
+        }
+        return nil
+    }
+
     private func currentDiagnosticsEntriesSnapshot(fileName: String) throws -> [[String: Any]] {
         let url = try diagnosticsLogURL(fileName: fileName)
         let contents = try String(contentsOf: url, encoding: .utf8)
@@ -168,6 +181,148 @@ final class TaptionUITests: XCTestCase {
     private func playbackToggleEntries() -> [[String: Any]] {
         ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
             .filter { ($0["event"] as? String) == "video_playback_toggled" }
+    }
+
+    private func lHandleDragEntries() -> [[String: Any]] {
+        ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
+            .filter { ($0["event"] as? String) == "editor_layout_l_handle_drag" }
+    }
+
+    private func waitForLHandleDragEntry(
+        after initialCount: Int,
+        mode: String,
+        phase: String,
+        hitTarget: String,
+        timeout: TimeInterval = 3,
+        debugContext: String = "",
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> [String: Any] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var latestEntries = lHandleDragEntries()
+
+        while Date() < deadline {
+            latestEntries = lHandleDragEntries()
+            let recentEntries = latestEntries.dropFirst(min(initialCount, latestEntries.count))
+            if let matchingEntry = recentEntries.last(where: {
+                ($0["mode"] as? String) == mode
+                    && ($0["phase"] as? String) == phase
+                    && ($0["touch_source"] as? String) == "l_handle"
+                    && ($0["hit_target"] as? String) == hitTarget
+            }) {
+                return matchingEntry
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        XCTFail(
+            "Missing L-handle drag \(phase) log for mode=\(mode) hitTarget=\(hitTarget) after \(initialCount); \(debugContext); recent=\(latestEntries.suffix(6))",
+            file: file,
+            line: line
+        )
+        return [:]
+    }
+
+    private func performLHandleCoordinateDragProof(
+        app: XCUIApplication,
+        handle: XCUIElement,
+        mode: String,
+        hitTarget: String,
+        localProbePoints: [(String, CGPoint)],
+        dragOffset: CGVector,
+        touchFrameOverride: CGRect? = nil,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        XCTAssertTrue(handle.exists, "Missing L-handle for \(mode)", file: file, line: line)
+
+        for (probeKind, localPoint) in localProbePoints {
+            let beforeCount = lHandleDragEntries().count
+            let frame = touchFrameOverride ?? handle.frame
+            XCTAssertGreaterThan(frame.width, 0, "Invalid L-handle width for \(mode)", file: file, line: line)
+            XCTAssertGreaterThan(frame.height, 0, "Invalid L-handle height for \(mode)", file: file, line: line)
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(
+                CGVector(
+                    dx: frame.minX + localPoint.x,
+                    dy: frame.minY + localPoint.y
+                )
+            )
+            let end = start.withOffset(dragOffset)
+            start.press(forDuration: 0.05, thenDragTo: end)
+            let debugContext = "probe=\(probeKind) appFrame=\(app.frame) handleFrame=\(handle.frame) touchFrame=\(frame) localPoint=\(localPoint) dragOffset=\(dragOffset)"
+
+            let began = waitForLHandleDragEntry(
+                after: beforeCount,
+                mode: mode,
+                phase: "began",
+                hitTarget: hitTarget,
+                debugContext: debugContext,
+                file: file,
+                line: line
+            )
+            let ended = waitForLHandleDragEntry(
+                after: beforeCount,
+                mode: mode,
+                phase: "ended",
+                hitTarget: hitTarget,
+                debugContext: debugContext,
+                file: file,
+                line: line
+            )
+            XCTAssertEqual(began["hit_test_priority"] as? String, "frontmost_l_handle", file: file, line: line)
+            XCTAssertEqual(ended["hit_test_priority"] as? String, "frontmost_l_handle", file: file, line: line)
+            XCTAssertEqual(diagnosticsDouble(began["topmost_z_index"]) ?? -1, 10_000, accuracy: 0.001, file: file, line: line)
+            XCTAssertEqual(diagnosticsDouble(ended["topmost_z_index"]) ?? -1, 10_000, accuracy: 0.001, file: file, line: line)
+            XCTAssertGreaterThan(
+                abs(diagnosticsDouble(ended["translation_x"]) ?? 0)
+                    + abs(diagnosticsDouble(ended["translation_y"]) ?? 0),
+                0.001,
+                "L-handle \(mode) \(probeKind) drag should produce owner translation",
+                file: file,
+                line: line
+            )
+
+            let attachment = XCTAttachment(
+                string: "mode=\(mode) probe=\(probeKind) start=\(localPoint) handleFrame=\(frame) began=\(began) ended=\(ended)"
+            )
+            attachment.name = "l-handle-\(mode)-\(probeKind)-owner-log"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+
+        XCTAssertTrue(app.exists, "App should remain alive after L-handle drags", file: file, line: line)
+    }
+
+    private func assertLHandleNearbyNoSteal(
+        app: XCUIApplication,
+        handle: XCUIElement,
+        touchFrameOverride: CGRect? = nil,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let beforeCount = lHandleDragEntries().count
+        let frame = touchFrameOverride ?? handle.frame
+        let outsideMargin: CGFloat = 28
+        let appOrigin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+        let leading = appOrigin.withOffset(
+            CGVector(dx: max(1, frame.minX - outsideMargin), dy: max(1, frame.midY))
+        )
+        let trailing = appOrigin.withOffset(
+            CGVector(dx: min(app.frame.maxX - 1, frame.maxX + outsideMargin), dy: max(1, frame.midY))
+        )
+
+        leading.press(forDuration: 0.05, thenDragTo: leading.withOffset(CGVector(dx: -24, dy: 0)))
+        trailing.press(forDuration: 0.05, thenDragTo: trailing.withOffset(CGVector(dx: 24, dy: 0)))
+        RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+
+        let afterCount = lHandleDragEntries().count
+        XCTAssertEqual(
+            afterCount,
+            beforeCount,
+            "Outside L-handle probes should not be stolen by the frontmost handle; before=\(beforeCount) after=\(afterCount)",
+            file: file,
+            line: line
+        )
     }
 
     private func waitForPlaybackToggle(
@@ -1642,27 +1797,56 @@ final class TaptionUITests: XCTestCase {
         let initialVideoMinX = videoPlayerFrame.frame.minX
         let initialVideoMinY = videoPlayerFrame.frame.minY
         let visibleVideoBottom = min(videoPanel.frame.maxY, keyboard.frame.minY)
+        let expectedHandleCornerY = visibleVideoBottom - 32
         XCTAssertLessThanOrEqual(
-            resizeHandle.frame.maxX,
-            initialVideoMinX + 2,
-            "Landscape edit resize handle should sit outside the video rail's lower-left corner: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) | \(keyboardNavigationDebugSummary(app))"
+            resizeHandle.frame.minX,
+            initialVideoMinX,
+            "Landscape edit resize handle touch frame should begin at or left of the video rail's lower-left corner: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) | \(keyboardNavigationDebugSummary(app))"
         )
         XCTAssertGreaterThanOrEqual(
             resizeHandle.frame.maxX,
-            initialVideoMinX - 16,
-            "Landscape edit resize handle should remain attached just outside the video rail's left edge: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
+            initialVideoMinX,
+            "Landscape edit resize handle touch frame should contain the video rail's left edge: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
         )
         XCTAssertLessThanOrEqual(
             resizeHandle.frame.minY,
-            visibleVideoBottom + 6,
-            "Landscape edit resize handle should attach just below the video rail bottom edge: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) keyboardFrame=\(keyboard.frame) | \(keyboardNavigationDebugSummary(app))"
+            expectedHandleCornerY,
+            "Landscape edit resize handle touch frame should begin above the keyboard-safe lower-left corner: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) keyboardFrame=\(keyboard.frame) | \(keyboardNavigationDebugSummary(app))"
         )
         XCTAssertGreaterThanOrEqual(
-            resizeHandle.frame.minY,
-            visibleVideoBottom - 6,
-            "Landscape edit resize handle should stay outside the video rail bottom edge instead of floating inside the player: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) keyboardFrame=\(keyboard.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
+            resizeHandle.frame.maxY,
+            expectedHandleCornerY,
+            "Landscape edit resize handle touch frame should contain the keyboard-safe lower-left corner instead of floating away: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) keyboardFrame=\(keyboard.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
         )
     }
+
+    @MainActor
+    func testLHandleNormalActualDragAndNoStealProof() throws {
+        let normalApp = launchAppWithLocalFixture(
+            maxPreloadSegments: "80",
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_VIDEO_PATH": longReproVideoPath,
+                "AISS_PRELOAD_SRT_PATH": longReproSrtPath
+            ]
+        )
+        let normalHandle = normalApp.descendants(matching: .any)["handle.editor_layout.corner"].firstMatch
+        XCTAssertTrue(normalHandle.waitForExistence(timeout: 8), "Missing normal L-handle")
+        try performLHandleCoordinateDragProof(
+            app: normalApp,
+            handle: normalHandle,
+            mode: "normal",
+            hitTarget: "corner",
+            localProbePoints: [
+                ("vertical_stroke", CGPoint(x: 9, y: 14)),
+                ("horizontal_stroke", CGPoint(x: 22, y: 22)),
+                ("corner", CGPoint(x: 9, y: 22))
+            ],
+            dragOffset: CGVector(dx: 42, dy: 28)
+        )
+        try assertLHandleNearbyNoSteal(app: normalApp, handle: normalHandle)
+    }
+
 
     @MainActor
     func testLandscapeTimelineSpecialNextRecentersActiveInputInTimelineFrame() throws {

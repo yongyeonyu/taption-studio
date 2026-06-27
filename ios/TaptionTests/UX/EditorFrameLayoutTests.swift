@@ -105,26 +105,52 @@ struct EditorFrameLayoutTests {
             topReservedHeight: 100,
             keyboardHeight: 300
         ))
-        let videoFrame = try #require(layout.slot(for: .videoPlayer)?.frame)
+        let videoSlot = try #require(layout.slot(for: .videoPlayer))
+        let videoFrame = videoSlot.frame
+        let visibleCornerTarget = EditorLayoutLHandleTouchTarget.landscapeEditingVisibleCorner(
+            videoFrame: videoFrame,
+            keyboardTopY: layout.keyboardTopY
+        )
         let touchFrame = EditorLayoutLHandleTouchTarget.landscapeEditingFrame(
-            anchoredAt: CGPoint(x: videoFrame.minX, y: videoFrame.maxY),
+            anchoredAt: visibleCornerTarget,
             containerSize: layout.containerSize
         )
-        let visibleFrame = EditorLayoutLHandleTouchTarget.visibleFrame(
+        let visibleCorner = EditorLayoutLHandleTouchTarget.visibleCorner(
             inTouchTargetFrame: touchFrame,
             visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
         )
-        let visibleCorner = CGPoint(
-            x: visibleFrame.minX + EditorLayoutLHandleTouchTarget.visibleCornerPoint.x,
-            y: visibleFrame.minY + EditorLayoutLHandleTouchTarget.visibleCornerPoint.y
+        let verticalStrokePoint = EditorLayoutLHandleTouchTarget.verticalStrokeProbePoint(
+            inTouchTargetFrame: touchFrame,
+            visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
         )
-        let verticalStrokePoint = CGPoint(x: visibleCorner.x, y: visibleCorner.y - 16)
-        let horizontalStrokePoint = CGPoint(x: visibleCorner.x + 16, y: visibleCorner.y)
+        let horizontalStrokePoint = EditorLayoutLHandleTouchTarget.horizontalStrokeProbePoint(
+            inTouchTargetFrame: touchFrame,
+            visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
+        )
+        let outsideLeadingPoint = EditorLayoutLHandleTouchTarget.outsideLeadingNoStealProbePoint(
+            inTouchTargetFrame: touchFrame
+        )
+        let outsideTrailingPoint = EditorLayoutLHandleTouchTarget.outsideTrailingNoStealProbePoint(
+            inTouchTargetFrame: touchFrame
+        )
+        let targetVideoStartXUnclamped = EditorLayoutLHandleTouchTarget.landscapeEditingTargetVideoStartX(
+            startVideoStartX: videoSlot.percentRect.minX,
+            translationX: 48,
+            frameWidth: layout.frameWidth
+        )
+        let targetVideoStartX = EditorFrameLayout.clampedLandscapeEditingVideoStartX(
+            targetVideoStartXUnclamped
+        )
 
-        #expect(visibleCorner == CGPoint(x: videoFrame.minX, y: videoFrame.maxY))
+        #expect(visibleCorner == visibleCornerTarget)
+        #expect(visibleCorner.y < videoFrame.maxY)
         #expect(touchFrame.contains(visibleCorner))
         #expect(touchFrame.contains(verticalStrokePoint))
         #expect(touchFrame.contains(horizontalStrokePoint))
+        #expect(!touchFrame.contains(outsideLeadingPoint))
+        #expect(!touchFrame.contains(outsideTrailingPoint))
+        #expect(targetVideoStartX > videoSlot.percentRect.minX)
+        #expect(targetVideoStartX == targetVideoStartXUnclamped)
         #expect(touchFrame.minX < videoFrame.minX)
         #expect(touchFrame.minY < videoFrame.maxY)
         #expect(touchFrame.maxX > videoFrame.minX)

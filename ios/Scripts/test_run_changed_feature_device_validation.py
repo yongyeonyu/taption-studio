@@ -57,6 +57,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 str(manifest),
                 "--changed-file",
                 "ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift",
+                "--changed-file",
+                "ios/Taption/UX/Common/EditorWidgetLayout.swift",
+                "--changed-file",
+                "ios/Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))

@@ -220,7 +220,10 @@ extension EditorCanvasView {
     private func landscapeEditingVideoResizeHandle(layout: EditorFrameLayout) -> some View {
         if let videoSlot = layout.slot(for: .videoPlayer) {
             let handleFrame = EditorLayoutLHandleTouchTarget.landscapeEditingFrame(
-                anchoredAt: CGPoint(x: videoSlot.frame.minX, y: videoSlot.frame.maxY),
+                anchoredAt: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleCorner(
+                    videoFrame: videoSlot.frame,
+                    keyboardTopY: layout.keyboardTopY
+                ),
                 containerSize: layout.containerSize
             )
             LandscapeEditingVideoCornerHandleView(
@@ -360,8 +363,6 @@ private struct LandscapeEditingVideoCornerHandleView: View {
     @State private var dragStartVideoStartX: CGFloat?
     @State private var dragStartLocationX: CGFloat?
 
-    private let dragSensitivity: CGFloat = 1.55
-
     var body: some View {
         ZStack(alignment: .topLeading) {
             LShapeHandle(isActive: isDragActive)
@@ -375,6 +376,13 @@ private struct LandscapeEditingVideoCornerHandleView: View {
         )
         .background(Color.black.opacity(0.001))
         .contentShape(Rectangle())
+        .overlay {
+            Rectangle()
+                .fill(Color.black.opacity(0.001))
+                .contentShape(Rectangle())
+                .highPriorityGesture(cornerDragGesture, including: .all)
+        }
+        .zIndex(EditorLayoutLHandleTouchTarget.topmostZIndex)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
         .accessibilityHint("Drag horizontally to resize the video player")
@@ -399,8 +407,11 @@ private struct LandscapeEditingVideoCornerHandleView: View {
                 }
 
                 let translationX = value.location.x - (dragStartLocationX ?? value.startLocation.x)
-                let percentDelta = ((translationX * dragSensitivity) / max(1, frameWidth)) * 100
-                let targetVideoStartX = (dragStartVideoStartX ?? videoStartX) + percentDelta
+                let targetVideoStartX = EditorLayoutLHandleTouchTarget.landscapeEditingTargetVideoStartX(
+                    startVideoStartX: dragStartVideoStartX ?? videoStartX,
+                    translationX: translationX,
+                    frameWidth: frameWidth
+                )
                 if isStarting {
                     logDrag(phase: "began", translationX: translationX, targetVideoStartX: targetVideoStartX)
                 }
@@ -408,8 +419,11 @@ private struct LandscapeEditingVideoCornerHandleView: View {
             }
             .onEnded { value in
                 let translationX = value.location.x - (dragStartLocationX ?? value.startLocation.x)
-                let percentDelta = ((translationX * dragSensitivity) / max(1, frameWidth)) * 100
-                let targetVideoStartX = (dragStartVideoStartX ?? videoStartX) + percentDelta
+                let targetVideoStartX = EditorLayoutLHandleTouchTarget.landscapeEditingTargetVideoStartX(
+                    startVideoStartX: dragStartVideoStartX ?? videoStartX,
+                    translationX: translationX,
+                    frameWidth: frameWidth
+                )
                 logDrag(phase: "ended", translationX: translationX, targetVideoStartX: targetVideoStartX)
                 var transaction = Transaction(animation: nil)
                 transaction.disablesAnimations = true
@@ -437,8 +451,13 @@ private struct LandscapeEditingVideoCornerHandleView: View {
                 "translation_y": .double(0),
                 "video_start_x": .double(Double(videoStartX)),
                 "target_video_start_x": .double(Double(targetVideoStartX)),
+                "target_video_start_x_clamped": .double(
+                    Double(EditorFrameLayout.clampedLandscapeEditingVideoStartX(targetVideoStartX))
+                ),
                 "touch_target_width": .double(Double(EditorLayoutLHandleTouchTarget.landscapeEditingSize.width)),
-                "touch_target_height": .double(Double(EditorLayoutLHandleTouchTarget.landscapeEditingSize.height))
+                "touch_target_height": .double(Double(EditorLayoutLHandleTouchTarget.landscapeEditingSize.height)),
+                "topmost_z_index": .double(EditorLayoutLHandleTouchTarget.topmostZIndex),
+                "hit_test_priority": .string("frontmost_l_handle")
             ]
         )
     }

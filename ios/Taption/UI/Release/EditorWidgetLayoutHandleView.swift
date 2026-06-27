@@ -2,6 +2,9 @@ import SwiftUI
 
 nonisolated enum EditorLayoutLHandleTouchTarget {
     static let topmostZIndex: Double = 10_000
+    static let landscapeEditingDragSensitivity: CGFloat = 1.55
+    static let nearbyNoStealMargin: CGFloat = 28
+    static let landscapeEditingKeyboardAvoidanceInset: CGFloat = 32
     static let visibleSize = CGSize(
         width: EditorLayoutSplitHandleMetrics.handleSize,
         height: EditorLayoutSplitHandleMetrics.handleSize
@@ -35,6 +38,16 @@ nonisolated enum EditorLayoutLHandleTouchTarget {
         return CGRect(origin: origin, size: landscapeEditingSize)
     }
 
+    static func landscapeEditingVisibleCorner(
+        videoFrame: CGRect,
+        keyboardTopY: CGFloat
+    ) -> CGPoint {
+        CGPoint(
+            x: videoFrame.minX,
+            y: min(videoFrame.maxY, keyboardTopY) - landscapeEditingKeyboardAvoidanceInset
+        )
+    }
+
     static func visibleFrame(inTouchTargetFrame frame: CGRect, visibleOffset: CGSize = .zero) -> CGRect {
         CGRect(
             x: frame.minX + visibleOffset.width,
@@ -42,6 +55,41 @@ nonisolated enum EditorLayoutLHandleTouchTarget {
             width: visibleSize.width,
             height: visibleSize.height
         )
+    }
+
+    static func visibleCorner(inTouchTargetFrame frame: CGRect, visibleOffset: CGSize = .zero) -> CGPoint {
+        let visibleFrame = visibleFrame(inTouchTargetFrame: frame, visibleOffset: visibleOffset)
+        return CGPoint(
+            x: visibleFrame.minX + visibleCornerPoint.x,
+            y: visibleFrame.minY + visibleCornerPoint.y
+        )
+    }
+
+    static func verticalStrokeProbePoint(inTouchTargetFrame frame: CGRect, visibleOffset: CGSize = .zero) -> CGPoint {
+        let corner = visibleCorner(inTouchTargetFrame: frame, visibleOffset: visibleOffset)
+        return CGPoint(x: corner.x, y: corner.y - 16)
+    }
+
+    static func horizontalStrokeProbePoint(inTouchTargetFrame frame: CGRect, visibleOffset: CGSize = .zero) -> CGPoint {
+        let corner = visibleCorner(inTouchTargetFrame: frame, visibleOffset: visibleOffset)
+        return CGPoint(x: corner.x + 16, y: corner.y)
+    }
+
+    static func outsideLeadingNoStealProbePoint(inTouchTargetFrame frame: CGRect) -> CGPoint {
+        CGPoint(x: frame.minX - nearbyNoStealMargin, y: frame.midY)
+    }
+
+    static func outsideTrailingNoStealProbePoint(inTouchTargetFrame frame: CGRect) -> CGPoint {
+        CGPoint(x: frame.maxX + nearbyNoStealMargin, y: frame.midY)
+    }
+
+    static func landscapeEditingTargetVideoStartX(
+        startVideoStartX: CGFloat,
+        translationX: CGFloat,
+        frameWidth: CGFloat
+    ) -> CGFloat {
+        let percentDelta = ((translationX * landscapeEditingDragSensitivity) / max(1, frameWidth)) * 100
+        return startVideoStartX + percentDelta
     }
 }
 
@@ -126,16 +174,10 @@ struct EditorLayoutSplitHandleLayer: View {
 
                 let initialWidth = dragStartSubtitleWidth ?? layout.subtitleWidth
                 let initialHeight = dragStartTopHeight ?? layout.topHeight
-
-                let targetWidth = initialWidth + value.translation.width
-                let targetHeight = initialHeight + value.translation.height
-
-                let clampedWidth = min(max(targetWidth, layout.minSubtitleWidth), layout.maxSubtitleWidth)
-                let clampedHeight = min(max(targetHeight, layout.minTopHeight), layout.maxTopHeight)
-
-                let preference = EditorWidgetLayoutPreference(
-                    subtitleWidthFraction: Double(clampedWidth / max(1, layout.topContentWidth)),
-                    topHeightFraction: Double(clampedHeight / max(1, layout.canvasSize.height))
+                let preference = layout.preferenceForCornerHandleDrag(
+                    startSubtitleWidth: initialWidth,
+                    startTopHeight: initialHeight,
+                    translation: value.translation
                 )
                 onPreferenceChanged(preference)
             }

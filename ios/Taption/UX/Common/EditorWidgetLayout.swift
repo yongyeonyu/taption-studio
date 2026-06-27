@@ -144,6 +144,21 @@ nonisolated struct EditorPadLandscapeLayout: Equatable {
         )
     }
 
+    func preferenceForCornerHandleDrag(
+        startSubtitleWidth: CGFloat,
+        startTopHeight: CGFloat,
+        translation: CGSize
+    ) -> EditorWidgetLayoutPreference {
+        let targetWidth = startSubtitleWidth + translation.width
+        let targetHeight = startTopHeight + translation.height
+        let clampedWidth = min(max(targetWidth, minSubtitleWidth), maxSubtitleWidth)
+        let clampedHeight = min(max(targetHeight, minTopHeight), maxTopHeight)
+        return EditorWidgetLayoutPreference(
+            subtitleWidthFraction: Double(clampedWidth / max(1, topContentWidth)),
+            topHeightFraction: Double(clampedHeight / max(1, canvasSize.height))
+        )
+    }
+
     func preference(forVerticalHandleCenterY handleCenterY: CGFloat) -> EditorWidgetLayoutPreference {
         let clampedY = min(max(handleCenterY, minTopHeight), maxTopHeight)
         return EditorWidgetLayoutPreference(

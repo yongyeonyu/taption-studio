@@ -568,10 +568,24 @@ struct EditorWidgetLayoutTests {
         let size = CGSize(width: 1200, height: 800)
         let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
         let touchFrame = EditorLayoutLHandleTouchTarget.normalFrame(at: layout.cornerHandleFrame.origin)
-        let visibleFrame = EditorLayoutLHandleTouchTarget.visibleFrame(inTouchTargetFrame: touchFrame)
-        let verticalStrokePoint = CGPoint(x: visibleFrame.minX + 6, y: visibleFrame.minY + 8)
-        let horizontalStrokePoint = CGPoint(x: visibleFrame.minX + 22, y: visibleFrame.minY + 24)
-        let cornerPoint = CGPoint(x: visibleFrame.minX + 6, y: visibleFrame.minY + 24)
+        let verticalStrokePoint = EditorLayoutLHandleTouchTarget.verticalStrokeProbePoint(
+            inTouchTargetFrame: touchFrame
+        )
+        let horizontalStrokePoint = EditorLayoutLHandleTouchTarget.horizontalStrokeProbePoint(
+            inTouchTargetFrame: touchFrame
+        )
+        let cornerPoint = EditorLayoutLHandleTouchTarget.visibleCorner(inTouchTargetFrame: touchFrame)
+        let outsideLeadingPoint = EditorLayoutLHandleTouchTarget.outsideLeadingNoStealProbePoint(
+            inTouchTargetFrame: touchFrame
+        )
+        let outsideTrailingPoint = EditorLayoutLHandleTouchTarget.outsideTrailingNoStealProbePoint(
+            inTouchTargetFrame: touchFrame
+        )
+        let dragPreference = layout.preferenceForCornerHandleDrag(
+            startSubtitleWidth: layout.subtitleWidth,
+            startTopHeight: layout.topHeight,
+            translation: CGSize(width: 48, height: 32)
+        )
 
         #expect(layout.containsCornerHandleInteraction(at: CGPoint(x: layout.cornerHandleFrame.minX + 15, y: layout.cornerHandleFrame.minY + 15)))
         #expect(layout.containsCornerHandleInteraction(at: CGPoint(x: layout.cornerHandleFrame.maxX - 1, y: layout.cornerHandleFrame.maxY - 1)))
@@ -579,6 +593,10 @@ struct EditorWidgetLayoutTests {
         #expect(touchFrame.contains(verticalStrokePoint))
         #expect(touchFrame.contains(horizontalStrokePoint))
         #expect(touchFrame.contains(cornerPoint))
+        #expect(!touchFrame.contains(outsideLeadingPoint))
+        #expect(!touchFrame.contains(outsideTrailingPoint))
+        #expect(dragPreference.subtitleWidthFraction > layout.preference.subtitleWidthFraction)
+        #expect(dragPreference.topHeightFraction > layout.preference.topHeightFraction)
         #expect(touchFrame.width == EditorLayoutLHandleTouchTarget.normalSize.width)
         #expect(touchFrame.height == EditorLayoutLHandleTouchTarget.normalSize.height)
         #expect(EditorLayoutLHandleTouchTarget.topmostZIndex >= 10_000)
@@ -591,6 +609,27 @@ struct EditorWidgetLayoutTests {
 
         #expect(preference.subtitleWidthFraction == 0.3)
         #expect(preference.topHeightFraction == 0.43)
+    }
+
+    @Test func padLandscapeCornerHandleDragClampsWidthAndHeightTogether() throws {
+        let size = CGSize(width: 1200, height: 800)
+        let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
+
+        let minPreference = layout.preferenceForCornerHandleDrag(
+            startSubtitleWidth: layout.subtitleWidth,
+            startTopHeight: layout.topHeight,
+            translation: CGSize(width: -10_000, height: -10_000)
+        )
+        let maxPreference = layout.preferenceForCornerHandleDrag(
+            startSubtitleWidth: layout.subtitleWidth,
+            startTopHeight: layout.topHeight,
+            translation: CGSize(width: 10_000, height: 10_000)
+        )
+
+        #expect(abs(minPreference.subtitleWidthFraction - Double(layout.minSubtitleWidth / layout.topContentWidth)) < 0.001)
+        #expect(abs(minPreference.topHeightFraction - Double(layout.minTopHeight / layout.canvasSize.height)) < 0.001)
+        #expect(abs(maxPreference.subtitleWidthFraction - Double(layout.maxSubtitleWidth / layout.topContentWidth)) < 0.001)
+        #expect(abs(maxPreference.topHeightFraction - Double(layout.maxTopHeight / layout.canvasSize.height)) < 0.001)
     }
 
     @Test func padLandscapeEditingBottomLeftDragOnlyChangesHorizontalPreference() throws {

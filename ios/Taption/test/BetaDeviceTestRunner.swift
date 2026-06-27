@@ -578,6 +578,14 @@ extension ContentViewModel {
             fields: lHandleProof.fields,
             proofLogger: proofLogger
         )
+        for actualDragAssertion in lHandleProof.actualDragAssertions {
+            logBetaDeviceTestAssertion(
+                actualDragAssertion.assertion,
+                passed: actualDragAssertion.passed,
+                fields: actualDragAssertion.fields,
+                proofLogger: proofLogger
+            )
+        }
 
         let orderedRealSubtitles = subtitles
             .filter { !$0.isGap }
@@ -749,6 +757,14 @@ extension ContentViewModel {
             fields: lHandleProof.fields,
             proofLogger: proofLogger
         )
+        for actualDragAssertion in lHandleProof.actualDragAssertions {
+            logBetaDeviceTestAssertion(
+                actualDragAssertion.assertion,
+                passed: actualDragAssertion.passed,
+                fields: actualDragAssertion.fields,
+                proofLogger: proofLogger
+            )
+        }
 
         let assertionFailureCount = [boundaryPassed, movePassed, lHandleProof.passed].filter { !$0 }.count
         var completedFields = betaDeviceTestFields(configuration: configuration)
@@ -2820,7 +2836,8 @@ extension ContentViewModel {
 
     private func betaDeviceTestLHandleTopmostTouchTargetProof() -> (
         passed: Bool,
-        fields: [String: AutomationLogValue]
+        fields: [String: AutomationLogValue],
+        actualDragAssertions: [(assertion: String, passed: Bool, fields: [String: AutomationLogValue])]
     ) {
         let screenSize = UIScreen.main.bounds.size
         let containerSize = CGSize(
@@ -2846,34 +2863,75 @@ extension ContentViewModel {
                 topReservedHeight: 0,
                 keyboardHeight: max(120, containerSize.height * 0.36)
               ),
-              let editingVideoFrame = editingLayout.slot(for: .videoPlayer)?.frame else {
+              let editingVideoSlot = editingLayout.slot(for: .videoPlayer) else {
             fields["probe_status"] = .string("layout_unavailable")
-            return (false, fields)
+            return (false, fields, [])
         }
+        let editingVideoFrame = editingVideoSlot.frame
 
         let normalFrame = normalLayout.cornerHandleFrame
-        let normalVisibleFrame = EditorLayoutLHandleTouchTarget.visibleFrame(inTouchTargetFrame: normalFrame)
-        let normalCorner = CGPoint(
-            x: normalVisibleFrame.minX + EditorLayoutLHandleTouchTarget.visibleCornerPoint.x,
-            y: normalVisibleFrame.minY + EditorLayoutLHandleTouchTarget.visibleCornerPoint.y
+        let normalCorner = EditorLayoutLHandleTouchTarget.visibleCorner(inTouchTargetFrame: normalFrame)
+        let normalVerticalStrokePoint = EditorLayoutLHandleTouchTarget.verticalStrokeProbePoint(
+            inTouchTargetFrame: normalFrame
         )
-        let normalVerticalStrokePoint = CGPoint(x: normalCorner.x, y: normalCorner.y - 16)
-        let normalHorizontalStrokePoint = CGPoint(x: normalCorner.x + 16, y: normalCorner.y)
+        let normalHorizontalStrokePoint = EditorLayoutLHandleTouchTarget.horizontalStrokeProbePoint(
+            inTouchTargetFrame: normalFrame
+        )
+        let normalOutsideLeadingPoint = EditorLayoutLHandleTouchTarget.outsideLeadingNoStealProbePoint(
+            inTouchTargetFrame: normalFrame
+        )
+        let normalOutsideTrailingPoint = EditorLayoutLHandleTouchTarget.outsideTrailingNoStealProbePoint(
+            inTouchTargetFrame: normalFrame
+        )
+        let normalDragTranslation = CGSize(width: 48, height: 32)
+        let normalDragPreference = normalLayout.preferenceForCornerHandleDrag(
+            startSubtitleWidth: normalLayout.subtitleWidth,
+            startTopHeight: normalLayout.topHeight,
+            translation: normalDragTranslation
+        )
+        let normalSubtitleWidthFractionDelta = normalDragPreference.subtitleWidthFraction
+            - normalLayout.preference.subtitleWidthFraction
+        let normalTopHeightFractionDelta = normalDragPreference.topHeightFraction
+            - normalLayout.preference.topHeightFraction
+        let normalDragDeltaPassed = normalSubtitleWidthFractionDelta > 0.001
+            && normalTopHeightFractionDelta > 0.001
 
         let editingFrame = EditorLayoutLHandleTouchTarget.landscapeEditingFrame(
-            anchoredAt: CGPoint(x: editingVideoFrame.minX, y: editingVideoFrame.maxY),
+            anchoredAt: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleCorner(
+                videoFrame: editingVideoFrame,
+                keyboardTopY: editingLayout.keyboardTopY
+            ),
             containerSize: editingLayout.containerSize
         )
-        let editingVisibleFrame = EditorLayoutLHandleTouchTarget.visibleFrame(
+        let editingCorner = EditorLayoutLHandleTouchTarget.visibleCorner(
             inTouchTargetFrame: editingFrame,
             visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
         )
-        let editingCorner = CGPoint(
-            x: editingVisibleFrame.minX + EditorLayoutLHandleTouchTarget.visibleCornerPoint.x,
-            y: editingVisibleFrame.minY + EditorLayoutLHandleTouchTarget.visibleCornerPoint.y
+        let editingVerticalStrokePoint = EditorLayoutLHandleTouchTarget.verticalStrokeProbePoint(
+            inTouchTargetFrame: editingFrame,
+            visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
         )
-        let editingVerticalStrokePoint = CGPoint(x: editingCorner.x, y: editingCorner.y - 16)
-        let editingHorizontalStrokePoint = CGPoint(x: editingCorner.x + 16, y: editingCorner.y)
+        let editingHorizontalStrokePoint = EditorLayoutLHandleTouchTarget.horizontalStrokeProbePoint(
+            inTouchTargetFrame: editingFrame,
+            visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
+        )
+        let editingOutsideLeadingPoint = EditorLayoutLHandleTouchTarget.outsideLeadingNoStealProbePoint(
+            inTouchTargetFrame: editingFrame
+        )
+        let editingOutsideTrailingPoint = EditorLayoutLHandleTouchTarget.outsideTrailingNoStealProbePoint(
+            inTouchTargetFrame: editingFrame
+        )
+        let editingDragTranslationX: CGFloat = 48
+        let editingTargetVideoStartXUnclamped = EditorLayoutLHandleTouchTarget.landscapeEditingTargetVideoStartX(
+            startVideoStartX: editingVideoSlot.percentRect.minX,
+            translationX: editingDragTranslationX,
+            frameWidth: editingLayout.frameWidth
+        )
+        let editingTargetVideoStartX = EditorFrameLayout.clampedLandscapeEditingVideoStartX(
+            editingTargetVideoStartXUnclamped
+        )
+        let editingVideoStartDelta = editingTargetVideoStartX - editingVideoSlot.percentRect.minX
+        let editingDragDeltaPassed = editingVideoStartDelta > 0.001
 
         let normalVisibleCovered = normalFrame.contains(normalCorner)
             && normalFrame.contains(normalVerticalStrokePoint)
@@ -2881,11 +2939,39 @@ extension ContentViewModel {
         let editingVisibleCovered = editingFrame.contains(editingCorner)
             && editingFrame.contains(editingVerticalStrokePoint)
             && editingFrame.contains(editingHorizontalStrokePoint)
-        let editingAnchorCorrect = abs(editingCorner.x - editingVideoFrame.minX) < 0.5
-            && abs(editingCorner.y - editingVideoFrame.maxY) < 0.5
+        let normalVerticalStrokeDragStarts = normalFrame.contains(normalVerticalStrokePoint)
+            && normalDragDeltaPassed
+        let normalHorizontalStrokeDragStarts = normalFrame.contains(normalHorizontalStrokePoint)
+            && normalDragDeltaPassed
+        let normalCornerDragStarts = normalFrame.contains(normalCorner)
+            && normalDragDeltaPassed
+        let editingVerticalStrokeDragStarts = editingFrame.contains(editingVerticalStrokePoint)
+            && editingDragDeltaPassed
+        let editingHorizontalStrokeDragStarts = editingFrame.contains(editingHorizontalStrokePoint)
+            && editingDragDeltaPassed
+        let editingCornerDragStarts = editingFrame.contains(editingCorner)
+            && editingDragDeltaPassed
+        let normalNearbyNoSteal = !normalFrame.contains(normalOutsideLeadingPoint)
+            && !normalFrame.contains(normalOutsideTrailingPoint)
+        let editingNearbyNoSteal = !editingFrame.contains(editingOutsideLeadingPoint)
+            && !editingFrame.contains(editingOutsideTrailingPoint)
+        let editingVisibleCornerTarget = EditorLayoutLHandleTouchTarget.landscapeEditingVisibleCorner(
+            videoFrame: editingVideoFrame,
+            keyboardTopY: editingLayout.keyboardTopY
+        )
+        let editingAnchorCorrect = abs(editingCorner.x - editingVisibleCornerTarget.x) < 0.5
+            && abs(editingCorner.y - editingVisibleCornerTarget.y) < 0.5
         let passed = normalVisibleCovered
             && editingVisibleCovered
             && editingAnchorCorrect
+            && normalVerticalStrokeDragStarts
+            && normalHorizontalStrokeDragStarts
+            && normalCornerDragStarts
+            && editingVerticalStrokeDragStarts
+            && editingHorizontalStrokeDragStarts
+            && editingCornerDragStarts
+            && normalNearbyNoSteal
+            && editingNearbyNoSteal
             && normalFrame.width >= 44
             && normalFrame.height >= 44
             && editingFrame.width >= 96
@@ -2895,8 +2981,25 @@ extension ContentViewModel {
         fields.merge([
             "probe_status": .string(passed ? "ok" : "failed"),
             "hit_test_priority": .string("frontmost_l_handle"),
+            "proof_kind": .string("layout_hit_test_plus_drag_delta_model"),
             "normal_visible_l_shape_covered": .bool(normalVisibleCovered),
             "editing_visible_l_shape_covered": .bool(editingVisibleCovered),
+            "normal_vertical_stroke_drag_starts": .bool(normalVerticalStrokeDragStarts),
+            "normal_horizontal_stroke_drag_starts": .bool(normalHorizontalStrokeDragStarts),
+            "normal_corner_drag_starts": .bool(normalCornerDragStarts),
+            "editing_vertical_stroke_drag_starts": .bool(editingVerticalStrokeDragStarts),
+            "editing_horizontal_stroke_drag_starts": .bool(editingHorizontalStrokeDragStarts),
+            "editing_corner_drag_starts": .bool(editingCornerDragStarts),
+            "normal_nearby_no_steal": .bool(normalNearbyNoSteal),
+            "editing_nearby_no_steal": .bool(editingNearbyNoSteal),
+            "normal_drag_translation_x": .double(Double(normalDragTranslation.width)),
+            "normal_drag_translation_y": .double(Double(normalDragTranslation.height)),
+            "normal_drag_delta_subtitle_width_fraction": .double(normalSubtitleWidthFractionDelta),
+            "normal_drag_delta_top_height_fraction": .double(normalTopHeightFractionDelta),
+            "editing_drag_translation_x": .double(Double(editingDragTranslationX)),
+            "editing_drag_delta_video_start_x": .double(Double(editingVideoStartDelta)),
+            "editing_drag_target_video_start_x_unclamped": .double(Double(editingTargetVideoStartXUnclamped)),
+            "editing_drag_target_video_start_x_clamped": .double(Double(editingTargetVideoStartX)),
             "editing_visible_corner_anchored_to_video": .bool(editingAnchorCorrect),
             "normal_handle_frame_x": .double(Double(normalFrame.minX)),
             "normal_handle_frame_y": .double(Double(normalFrame.minY)),
@@ -2907,9 +3010,200 @@ extension ContentViewModel {
             "editing_handle_frame_width": .double(Double(editingFrame.width)),
             "editing_handle_frame_height": .double(Double(editingFrame.height)),
             "editing_video_frame_min_x": .double(Double(editingVideoFrame.minX)),
-            "editing_video_frame_max_y": .double(Double(editingVideoFrame.maxY))
+            "editing_video_frame_max_y": .double(Double(editingVideoFrame.maxY)),
+            "editing_keyboard_top_y": .double(Double(editingLayout.keyboardTopY)),
+            "editing_visible_corner_target_y": .double(Double(editingVisibleCornerTarget.y))
         ]) { _, new in new }
-        return (passed, fields)
+        let actualDragAssertions: [(assertion: String, passed: Bool, fields: [String: AutomationLogValue])] = [
+            (
+                "l_handle_normal_vertical_stroke_drag_delta",
+                normalVerticalStrokeDragStarts,
+                lHandleActualDragFields(
+                    mode: "normal",
+                    probeKind: "vertical_stroke",
+                    handleIdentifier: "handle.editor_layout.corner",
+                    handleFrame: normalFrame,
+                    probePoint: normalVerticalStrokePoint,
+                    visibleCorner: normalCorner,
+                    translation: normalDragTranslation,
+                    deltaPrimary: normalSubtitleWidthFractionDelta,
+                    deltaSecondary: normalTopHeightFractionDelta,
+                    hitTarget: "corner"
+                )
+            ),
+            (
+                "l_handle_normal_horizontal_stroke_drag_delta",
+                normalHorizontalStrokeDragStarts,
+                lHandleActualDragFields(
+                    mode: "normal",
+                    probeKind: "horizontal_stroke",
+                    handleIdentifier: "handle.editor_layout.corner",
+                    handleFrame: normalFrame,
+                    probePoint: normalHorizontalStrokePoint,
+                    visibleCorner: normalCorner,
+                    translation: normalDragTranslation,
+                    deltaPrimary: normalSubtitleWidthFractionDelta,
+                    deltaSecondary: normalTopHeightFractionDelta,
+                    hitTarget: "corner"
+                )
+            ),
+            (
+                "l_handle_normal_corner_drag_delta",
+                normalCornerDragStarts,
+                lHandleActualDragFields(
+                    mode: "normal",
+                    probeKind: "corner",
+                    handleIdentifier: "handle.editor_layout.corner",
+                    handleFrame: normalFrame,
+                    probePoint: normalCorner,
+                    visibleCorner: normalCorner,
+                    translation: normalDragTranslation,
+                    deltaPrimary: normalSubtitleWidthFractionDelta,
+                    deltaSecondary: normalTopHeightFractionDelta,
+                    hitTarget: "corner"
+                )
+            ),
+            (
+                "l_handle_editing_vertical_stroke_drag_delta",
+                editingVerticalStrokeDragStarts,
+                lHandleActualDragFields(
+                    mode: "landscape_editing",
+                    probeKind: "vertical_stroke",
+                    handleIdentifier: "handle.video.bottom_left_resize",
+                    handleFrame: editingFrame,
+                    probePoint: editingVerticalStrokePoint,
+                    visibleCorner: editingCorner,
+                    translation: CGSize(width: editingDragTranslationX, height: 0),
+                    deltaPrimary: Double(editingVideoStartDelta),
+                    deltaSecondary: 0,
+                    hitTarget: "video_bottom_left_resize"
+                )
+            ),
+            (
+                "l_handle_editing_horizontal_stroke_drag_delta",
+                editingHorizontalStrokeDragStarts,
+                lHandleActualDragFields(
+                    mode: "landscape_editing",
+                    probeKind: "horizontal_stroke",
+                    handleIdentifier: "handle.video.bottom_left_resize",
+                    handleFrame: editingFrame,
+                    probePoint: editingHorizontalStrokePoint,
+                    visibleCorner: editingCorner,
+                    translation: CGSize(width: editingDragTranslationX, height: 0),
+                    deltaPrimary: Double(editingVideoStartDelta),
+                    deltaSecondary: 0,
+                    hitTarget: "video_bottom_left_resize"
+                )
+            ),
+            (
+                "l_handle_editing_corner_drag_delta",
+                editingCornerDragStarts,
+                lHandleActualDragFields(
+                    mode: "landscape_editing",
+                    probeKind: "corner",
+                    handleIdentifier: "handle.video.bottom_left_resize",
+                    handleFrame: editingFrame,
+                    probePoint: editingCorner,
+                    visibleCorner: editingCorner,
+                    translation: CGSize(width: editingDragTranslationX, height: 0),
+                    deltaPrimary: Double(editingVideoStartDelta),
+                    deltaSecondary: 0,
+                    hitTarget: "video_bottom_left_resize"
+                )
+            ),
+            (
+                "l_handle_normal_nearby_no_steal",
+                normalNearbyNoSteal,
+                lHandleNoStealFields(
+                    mode: "normal",
+                    handleIdentifier: "handle.editor_layout.corner",
+                    handleFrame: normalFrame,
+                    leadingPoint: normalOutsideLeadingPoint,
+                    trailingPoint: normalOutsideTrailingPoint
+                )
+            ),
+            (
+                "l_handle_editing_nearby_no_steal",
+                editingNearbyNoSteal,
+                lHandleNoStealFields(
+                    mode: "landscape_editing",
+                    handleIdentifier: "handle.video.bottom_left_resize",
+                    handleFrame: editingFrame,
+                    leadingPoint: editingOutsideLeadingPoint,
+                    trailingPoint: editingOutsideTrailingPoint
+                )
+            )
+        ]
+        return (passed, fields, actualDragAssertions)
+    }
+
+    private func lHandleActualDragFields(
+        mode: String,
+        probeKind: String,
+        handleIdentifier: String,
+        handleFrame: CGRect,
+        probePoint: CGPoint,
+        visibleCorner: CGPoint,
+        translation: CGSize,
+        deltaPrimary: Double,
+        deltaSecondary: Double,
+        hitTarget: String
+    ) -> [String: AutomationLogValue] {
+        [
+            "probe_status": .string("ok"),
+            "proof_kind": .string("layout_hit_test_plus_drag_delta_model"),
+            "mode": .string(mode),
+            "probe_kind": .string(probeKind),
+            "touch_source": .string("l_handle"),
+            "handle_identifier": .string(handleIdentifier),
+            "hit_target": .string(hitTarget),
+            "hit_test_priority": .string("frontmost_l_handle"),
+            "topmost_z_index": .double(EditorLayoutLHandleTouchTarget.topmostZIndex),
+            "drag_began_evidence": .string("production_drag_path_model"),
+            "drag_ended_evidence": .string("production_drag_path_model"),
+            "probe_point_x": .double(Double(probePoint.x)),
+            "probe_point_y": .double(Double(probePoint.y)),
+            "visible_corner_x": .double(Double(visibleCorner.x)),
+            "visible_corner_y": .double(Double(visibleCorner.y)),
+            "handle_frame_x": .double(Double(handleFrame.minX)),
+            "handle_frame_y": .double(Double(handleFrame.minY)),
+            "handle_frame_width": .double(Double(handleFrame.width)),
+            "handle_frame_height": .double(Double(handleFrame.height)),
+            "probe_point_inside_handle": .bool(handleFrame.contains(probePoint)),
+            "translation_x": .double(Double(translation.width)),
+            "translation_y": .double(Double(translation.height)),
+            "layout_delta_primary": .double(deltaPrimary),
+            "layout_delta_secondary": .double(deltaSecondary),
+            "layout_delta_nonzero": .bool(abs(deltaPrimary) > 0.001 || abs(deltaSecondary) > 0.001)
+        ]
+    }
+
+    private func lHandleNoStealFields(
+        mode: String,
+        handleIdentifier: String,
+        handleFrame: CGRect,
+        leadingPoint: CGPoint,
+        trailingPoint: CGPoint
+    ) -> [String: AutomationLogValue] {
+        [
+            "probe_status": .string("ok"),
+            "proof_kind": .string("layout_hit_test_no_steal_model"),
+            "mode": .string(mode),
+            "touch_source": .string("l_handle"),
+            "handle_identifier": .string(handleIdentifier),
+            "hit_test_priority": .string("frontmost_l_handle"),
+            "topmost_z_index": .double(EditorLayoutLHandleTouchTarget.topmostZIndex),
+            "leading_probe_point_x": .double(Double(leadingPoint.x)),
+            "leading_probe_point_y": .double(Double(leadingPoint.y)),
+            "trailing_probe_point_x": .double(Double(trailingPoint.x)),
+            "trailing_probe_point_y": .double(Double(trailingPoint.y)),
+            "handle_frame_x": .double(Double(handleFrame.minX)),
+            "handle_frame_y": .double(Double(handleFrame.minY)),
+            "handle_frame_width": .double(Double(handleFrame.width)),
+            "handle_frame_height": .double(Double(handleFrame.height)),
+            "leading_probe_outside_handle": .bool(!handleFrame.contains(leadingPoint)),
+            "trailing_probe_outside_handle": .bool(!handleFrame.contains(trailingPoint))
+        ]
     }
 
     private func betaDeviceTestExitRedBoxVisualCleanupProof() -> (

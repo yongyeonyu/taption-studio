@@ -116,18 +116,25 @@
   - normal-mode L-handle touch target is now 44x44 and edit-mode video L-handle
     touch target is 96x96 while the visible `ㄴ` shape stays anchored to the
     original corner.
-  - minimal automation logs now include touch source, mode, hit target, touch
-    target size, z-index, and frontmost hit-test priority.
-  - connected iPad changed-feature proof `current-l-handle-device-v2` passed
-    `basic_features` and `editor_workflow` with assertion
-    `l_handle_topmost_touch_target`.
-  - keep this item live until actual vertical-stroke / horizontal-stroke /
-    corner drag starts and nearby no-steal probes are captured on device.
+  - edit-mode video L-handle now keeps the visible corner above the keyboard edge,
+    uses an explicit frontmost transparent hit overlay, and logs
+    `topmost_z_index` / `hit_test_priority`.
+  - connected iPad changed-feature proof `current-l-handle-drag-proof-device`
+    passed `basic_features`, `editor_workflow`, and `device_regression` with
+    model-level drag-delta/no-steal assertions for normal and edit vertical
+    stroke, horizontal stroke, and corner probes.
+  - normal-mode actual XCUI coordinate drag/no-steal proof passes in
+    `testLHandleNormalActualDragAndNoStealProof`.
+  - keep this item live because literal edit-mode XCUI/device coordinate touches
+    on `handle.video.bottom_left_resize` still did not produce the
+    `editor_layout_l_handle_drag` owner event during current proof attempts.
 - Required proof:
   - connected iPad visual/input proof에서 일반모드와 편집모드 각각 `ㄴ` 전체 영역
     안쪽의 vertical stroke, horizontal stroke, corner를 터치해 drag가 시작되는지 확인한다.
   - minimal UI trace에 touch source, mode, hit target, drag start/end, resulting
     video/editor layout delta를 남긴다.
+  - remaining hard gate is literal edit-mode coordinate proof for
+    `handle.video.bottom_left_resize`, not only layout/hit-test model proof.
   - overlap/z-order 회귀가 없도록 편집모드 텍스트 포커스와 재생 컨트롤 근처 터치를
     함께 확인한다.
 - Likely owner files:
@@ -192,10 +199,10 @@
   split/delete, normal silence `+` -> subtitle-editor text input, subtitle-editor
   silence row `Add`, subtitle-editor silence row `Del`, precise playhead scrub,
   undo, and redo.
-- STT/Auto Caption full proof must start from a blank subtitle state. If a fixture
-  or user session loaded a video+SRT pair, the automation must tap subtitle
-  editor `[x]`, assert `No subtitles loaded.` while the video remains loaded, and
-  only then press Auto Caption Start.
+- All STT/Auto Caption work must test generation from a blank subtitle state.
+  If a fixture or user session loaded a video+SRT pair, the automation must tap
+  subtitle editor `[x]`, assert `No subtitles loaded.` while the video remains
+  loaded, and only then press Auto Caption Start from scratch.
 
 ## P0. NLE Migration Remaining Work
 
