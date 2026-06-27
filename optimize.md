@@ -65,6 +65,7 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `docs/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md`
   - `docs/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md`
   - `docs/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
   - `docs/evidence/nle_real_device_visual_proof.json`
   - `docs/evidence/software_codec_av1_real_device_route_proof.json`
   - `docs/evidence/software_codec_av1_cancellation_cleanup_proof.json`
@@ -124,6 +125,8 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
     fixture to HEVC `hvc1`, preserves `1350` frames, records `7` VLC progress
     events, keeps thermal start/end `nominal`, and terminates the app after the
     test.
+  - first-release codec routing now goes through an explicit route definition
+    table; the current registered route is `av1_to_hevc` for MP4/MOV outputs.
   - real Whisper progressive proof completed with status `ok`, subtitle count
     `60`, and snapshot count `7`.
 
@@ -214,9 +217,13 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
     `1350` frame parity, `vlc_frame_stream` progress records, current-session
     automation error count `0`, nominal thermal start/end, and post-test app
     termination.
+  - future codec route table hardening:
+    `docs/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
+  - `MediaCodecRoutePlanner.firstReleaseRouteDefinitions` registers the current
+    `av1_to_hevc` route for MP4/MOV outputs and keeps unsupported codecs on an
+    explicit no-registered-route path.
 - 남은 일:
   - software codec license notice / binary size / App Store review-risk gate
-  - future codec을 추가 가능한 route table 구조 유지
 
 ## Verification
 

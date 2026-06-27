@@ -82,6 +82,11 @@
     `docs/evidence/software_codec_av1_90s_soak_proof.json`
   - proof:
     `ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/beta-device-test-av1-route-90s-soak.jsonl`
+- latest codec route table proof: C82 registers the first-release
+  `av1_to_hevc` route through `MediaCodecRoutePlanner.firstReleaseRouteDefinitions`
+  and proves MP4/MOV support with focused route-owner tests.
+  - proof:
+    `docs/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
 
 ## P0. NLE Migration Remaining Work
 
@@ -123,8 +128,7 @@
     AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다.
   - next:
     1. license notice / binary size / App Store review-risk approval
-    2. future codec route table extensibility hardening
-    3. `audit_software_codec_release_gate.py --require-release-ready` 통과
+    2. `audit_software_codec_release_gate.py --require-release-ready` 통과
   - done:
     - C79 proves connected-iPad AV1 detection -> H.265 compatibility conversion
       -> HEVC artifact -> native editor/player load for the 30s AV1 fixture.
@@ -133,6 +137,8 @@
       termination.
     - C81 proves connected-iPad AV1 90-second route soak with nominal thermal
       start/end, VLC progress, HEVC artifact, and post-test termination.
+    - C82 hardens future codec route extensibility with
+      `MediaCodecRoutePlanner.firstReleaseRouteDefinitions` and focused tests.
 
 ## P0. Release Ship Blockers
 

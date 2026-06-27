@@ -2,6 +2,15 @@ import Foundation
 
 nonisolated enum MediaCodecRoutePlanner {
     static let firstReleaseOutputCodec: MediaCodecVideoCodec = .hevc
+    static let firstReleaseRouteDefinitions: [MediaCodecRouteDefinition] = [
+        MediaCodecRouteDefinition(
+            id: "av1_to_hevc",
+            sourceCodec: .av1,
+            outputCodec: firstReleaseOutputCodec,
+            supportedOutputContainers: [.mp4, .mov],
+            releaseLane: "software_codec_first_lane"
+        )
+    ]
 
     static func selectRoute(
         sourceCodec: MediaCodecVideoCodec,
@@ -9,22 +18,35 @@ nonisolated enum MediaCodecRoutePlanner {
         requestedMode: MediaCodecRouteMode = .automatic,
         hardwareSupport: MediaCodecHardwareSupportProfile = .softwareOnly
     ) -> MediaCodecRouteSelection {
-        let route = MediaCodecRoute(
+        let requestedRoute = MediaCodecRoute(
             sourceCodec: sourceCodec,
             outputCodec: firstReleaseOutputCodec,
             outputContainer: outputContainer
         )
 
-        guard sourceCodec == .av1 else {
+        guard let routeDefinition = routeDefinition(
+            sourceCodec: sourceCodec,
+            outputCodec: firstReleaseOutputCodec
+        ) else {
             return unsupportedSelection(
-                route: route,
+                route: requestedRoute,
                 requestedMode: requestedMode,
                 hardwareSupport: hardwareSupport,
-                reason: "Only the AV1 to H.265 route is enabled in the first codec lane."
+                reason: "No first-release codec route is registered for \(requestedRoute.displayName)."
             )
         }
 
-        return selectAV1ToHEVC(
+        guard let route = routeDefinition.route(outputContainer: outputContainer) else {
+            return unsupportedSelection(
+                route: requestedRoute,
+                requestedMode: requestedMode,
+                hardwareSupport: hardwareSupport,
+                reason: "Route \(routeDefinition.id) is registered, but \(outputContainer.rawValue) output is not enabled."
+            )
+        }
+
+        return selectRegisteredRoute(
+            routeDefinition: routeDefinition,
             route: route,
             requestedMode: requestedMode,
             hardwareSupport: hardwareSupport
@@ -43,6 +65,38 @@ nonisolated enum MediaCodecRoutePlanner {
             requestedMode: requestedMode,
             hardwareSupport: hardwareSupport
         )
+    }
+
+    private static func routeDefinition(
+        sourceCodec: MediaCodecVideoCodec,
+        outputCodec: MediaCodecVideoCodec
+    ) -> MediaCodecRouteDefinition? {
+        firstReleaseRouteDefinitions.first {
+            $0.sourceCodec == sourceCodec && $0.outputCodec == outputCodec
+        }
+    }
+
+    private static func selectRegisteredRoute(
+        routeDefinition: MediaCodecRouteDefinition,
+        route: MediaCodecRoute,
+        requestedMode: MediaCodecRouteMode,
+        hardwareSupport: MediaCodecHardwareSupportProfile
+    ) -> MediaCodecRouteSelection {
+        switch (routeDefinition.sourceCodec, routeDefinition.outputCodec) {
+        case (.av1, .hevc):
+            return selectAV1ToHEVC(
+                route: route,
+                requestedMode: requestedMode,
+                hardwareSupport: hardwareSupport
+            )
+        default:
+            return unsupportedSelection(
+                route: route,
+                requestedMode: requestedMode,
+                hardwareSupport: hardwareSupport,
+                reason: "Route \(routeDefinition.id) is registered without a planner implementation."
+            )
+        }
     }
 
     private static func selectAV1ToHEVC(

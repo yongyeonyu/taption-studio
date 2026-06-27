@@ -77,6 +77,23 @@ nonisolated struct MediaCodecRoute: Equatable, Sendable {
     }
 }
 
+nonisolated struct MediaCodecRouteDefinition: Equatable, Sendable {
+    let id: String
+    let sourceCodec: MediaCodecVideoCodec
+    let outputCodec: MediaCodecVideoCodec
+    let supportedOutputContainers: [MediaCodecContainer]
+    let releaseLane: String
+
+    func route(outputContainer: MediaCodecContainer) -> MediaCodecRoute? {
+        guard supportedOutputContainers.contains(outputContainer) else { return nil }
+        return MediaCodecRoute(
+            sourceCodec: sourceCodec,
+            outputCodec: outputCodec,
+            outputContainer: outputContainer
+        )
+    }
+}
+
 nonisolated struct MediaCodecHardwareSupportProfile: Equatable, Sendable {
     let supportsAV1HardwareDecode: Bool
     let supportsHEVCHardwareEncode: Bool

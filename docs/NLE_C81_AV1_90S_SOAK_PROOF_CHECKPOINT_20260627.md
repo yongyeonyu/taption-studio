@@ -49,4 +49,3 @@ Date: 2026-06-27
 - Owner/legal license approval.
 - Release-candidate binary-size approval.
 - App Store review-risk approval.
-- Future codec route-table extensibility hardening.

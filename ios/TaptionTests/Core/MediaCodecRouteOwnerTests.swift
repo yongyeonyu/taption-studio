@@ -72,6 +72,18 @@ struct MediaCodecRouteOwnerTests {
         #expect(selection.support == .unsupported)
         #expect(selection.executionKind == .unsupported)
         #expect(selection.outputCodec == .hevc)
+        #expect(selection.reason.contains("No first-release codec route is registered"))
+    }
+
+    @Test func firstReleaseRouteTableRegistersAV1ToHEVCForBothContainers() {
+        let definitions = MediaCodecRoutePlanner.firstReleaseRouteDefinitions
+
+        #expect(definitions.map(\.id) == ["av1_to_hevc"])
+        #expect(definitions.map(\.sourceCodec) == [.av1])
+        #expect(definitions.map(\.outputCodec) == [.hevc])
+        #expect(definitions.first?.releaseLane == "software_codec_first_lane")
+        #expect(definitions.first?.route(outputContainer: .mp4)?.outputContainer == .mp4)
+        #expect(definitions.first?.route(outputContainer: .mov)?.outputContainer == .mov)
     }
 
     @Test func diagnosticFieldsExposeRouteEvidence() {

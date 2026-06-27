@@ -17,6 +17,18 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C82 Codec Route Table Hardening Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
+- Change:
+  - `MediaCodecRouteDefinition` now models registered codec routes.
+  - `MediaCodecRoutePlanner.firstReleaseRouteDefinitions` registers the current
+    `av1_to_hevc` route for MP4/MOV outputs.
+  - unsupported codecs now fail through the no-registered-route path.
+- Validation:
+  - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/MediaCodecRouteOwnerTests -quiet`
+
 ## 2026-06-27 NLE C81 AV1 90s Real-Device Soak Proof Checkpoint
 
 - Source of truth:
