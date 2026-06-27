@@ -14,6 +14,19 @@ Last updated: `2026-06-27`
 - Audio/video stays on device for v1. Network is used only for fixed model/profile resources unless a future opt-in cloud correction feature is approved.
 - ChatGPT/Gemini/Claude subtitle review is post-v1 and opt-in: first prove a manual SRT round trip, then consider structured APIs or ChatGPT Apps/MCP connectors.
 
+## Current Proof Snapshot
+
+- Latest connected-iPad progressive proof:
+  `ios/Reports/WhisperProgressiveProof/20260627T-final-whisper-progressive/whisper-progressive-proof-20260627T-final-whisper-progressive.jsonl`
+- Input: HeyDealer first `180s` fixture,
+  `/tmp/taption-heydealer-first180s.mp4`.
+- Result: `status=ok`, subtitle count `65`, snapshot count `1`,
+  elapsed `47.16s`, first stable latency `46.78s`, model prepare `5.09s`.
+- Audio preprocessing: `denoise_plus_clear_voice`, limiter guard enabled,
+  output peak `-1.00 dBFS`.
+- Test lifecycle: app termination recorded at
+  `ios/Reports/WhisperProgressiveProof/20260627T-final-whisper-progressive/device-terminate-status.txt`.
+
 ## Commercial Release Direction
 
 - Product model:

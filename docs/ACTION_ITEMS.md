@@ -133,6 +133,14 @@
     `docs/evidence/whisper_post_v1_correction_proof.json`
   - proof:
     `docs/WHISPER_C09_POST_V1_CORRECTION_CHECKPOINT_20260627.md`
+- latest Whisper progressive real-device proof: connected-iPad HeyDealer first
+  `180s` run completed with `status=ok`, subtitle count `65`, snapshot count
+  `1`, elapsed `47.16s`, first stable latency `46.78s`, and post-test app
+  termination `status=terminated`.
+  - proof:
+    `ios/Reports/WhisperProgressiveProof/20260627T-final-whisper-progressive/whisper-progressive-proof-20260627T-final-whisper-progressive.jsonl`
+  - termination:
+    `ios/Reports/WhisperProgressiveProof/20260627T-final-whisper-progressive/device-terminate-status.txt`
 
 ## P0. NLE Migration Remaining Work
 

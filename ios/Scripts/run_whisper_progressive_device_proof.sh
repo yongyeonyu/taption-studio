@@ -24,16 +24,54 @@ BUILD_SETTINGS_LOG_PATH="$REPORT_DIR/device-build-settings.log"
 INSTALL_LOG_PATH="$REPORT_DIR/device-install.log"
 LAUNCH_LOG_PATH="$REPORT_DIR/device-launch.log"
 LAUNCH_JSON_PATH="$REPORT_DIR/device-launch.json"
+TERMINATE_LOG_PATH="$REPORT_DIR/device-terminate.log"
+TERMINATE_JSON_PATH="$REPORT_DIR/device-terminate.json"
+TERMINATE_STATUS_PATH="$REPORT_DIR/device-terminate-status.txt"
 COPY_MEDIA_LOG_PATH="$REPORT_DIR/device-copy-media.log"
 COPY_MEDIA_JSON_PATH="$REPORT_DIR/device-copy-media.json"
 PROOF_TIMEOUT_SECONDS="${PROOF_TIMEOUT_SECONDS:-420}"
 PROOF_POLL_SECONDS="${PROOF_POLL_SECONDS:-5}"
 PROOF_LOG_COPY_TIMEOUT_SECONDS="${PROOF_LOG_COPY_TIMEOUT_SECONDS:-12}"
+TERMINATE_AFTER_TEST="${TERMINATE_AFTER_TEST:-1}"
 
 mkdir -p "$REPORT_DIR" "$LOG_DIR"
 
 # shellcheck disable=SC1091
 source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
+
+LAUNCHED_PID=""
+TERMINATE_COMPLETED=0
+
+terminate_launched_app() {
+  local reason="${1:-exit}"
+  if [[ "$TERMINATE_AFTER_TEST" != "1" || -z "$LAUNCHED_PID" || "$TERMINATE_COMPLETED" == "1" ]]; then
+    return 0
+  fi
+  TERMINATE_COMPLETED=1
+  {
+    echo "reason=$reason"
+    echo "pid=$LAUNCHED_PID"
+    echo "bundle_id=$BUNDLE_ID"
+  } >"$TERMINATE_STATUS_PATH"
+  if xcrun devicectl device process terminate \
+      --device "$DEVICE_ID" \
+      --pid "$LAUNCHED_PID" \
+      --timeout 12 \
+      --json-output "$TERMINATE_JSON_PATH" \
+      --log-output "$TERMINATE_LOG_PATH" \
+      >/dev/null 2>&1; then
+    echo "status=terminated" >>"$TERMINATE_STATUS_PATH"
+  else
+    echo "status=terminate_failed" >>"$TERMINATE_STATUS_PATH"
+    echo "terminate failed for pid=$LAUNCHED_PID; see $TERMINATE_LOG_PATH" >>"$TERMINATE_LOG_PATH"
+  fi
+}
+
+cleanup_launched_app() {
+  local exit_status=$?
+  terminate_launched_app "script_exit"
+  return "$exit_status"
+}
 
 if [[ -z "${DEVICE_ID:-}" ]]; then
   echo "DEVICE_ID is not set. Connected devices:" >&2
@@ -134,6 +172,26 @@ xcrun devicectl device process launch \
   --log-output "$LAUNCH_LOG_PATH" \
   "$BUNDLE_ID" >/dev/null
 
+LAUNCHED_PID="$(python3 - "$LAUNCH_JSON_PATH" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+try:
+    payload = json.loads(path.read_text())
+except Exception:
+    print("")
+    raise SystemExit(0)
+process = payload.get("result", {}).get("process", {})
+pid = process.get("processIdentifier", "")
+print(pid if isinstance(pid, int) else "")
+PY
+)"
+if [[ -n "$LAUNCHED_PID" ]]; then
+  trap cleanup_launched_app EXIT
+fi
+
 REMOTE_LOG_PATH="Documents/WhisperProof/$PROOF_LOG_FILENAME"
 COLLECT_DIR="$REPORT_DIR/collected"
 mkdir -p "$COLLECT_DIR"
@@ -176,6 +234,8 @@ echo "report=$REPORT_DIR"
 echo "status=$status"
 echo "snapshot_count=$snapshot_count"
 echo "proof_log=$REPORT_DIR/$PROOF_LOG_FILENAME"
+terminate_launched_app "after_test"
+echo "terminate_status=$TERMINATE_STATUS_PATH"
 
 if [[ "$status" != "completed" ]]; then
   exit 1
