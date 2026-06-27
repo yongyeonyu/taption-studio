@@ -22,6 +22,7 @@ enum MonetizationEntitlementStatus: String, Codable, CaseIterable, Sendable {
 
 enum MonetizationStateSource: String, Codable, CaseIterable, Sendable {
     case defaultFree = "default_free"
+    case paidUpfrontApp = "paid_upfront_app"
     case storeKit = "storekit"
     case restoredPurchase = "restored_purchase"
     case testOverride = "test_override"
@@ -43,6 +44,10 @@ struct MonetizationState: Equatable, Codable, Sendable {
     nonisolated static let removeAdsActive = MonetizationState(
         removeAdsStatus: .active,
         source: .storeKit
+    )
+    nonisolated static let paidUpfrontActive = MonetizationState(
+        removeAdsStatus: .active,
+        source: .paidUpfrontApp
     )
 
     nonisolated var plan: MonetizationPlan {
@@ -92,6 +97,57 @@ struct MonetizationState: Equatable, Codable, Sendable {
 #else
         return nil
 #endif
+    }
+}
+
+enum FirstPublicReleasePolicy {
+    nonisolated static let isPaidUpfrontApp = true
+    nonisolated static let includesOnDeviceRecognition = true
+    nonisolated static let releaseAllowsAdSurfaces = false
+    nonisolated static let releaseAllowsRemoveAdsProductSurface = false
+    nonisolated static let releaseAllowsAdConsentSurfaces = false
+
+    nonisolated static func resolvedMonetizationState(
+        from state: MonetizationState,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        isRunningTests: Bool? = nil
+    ) -> MonetizationState {
+        let runningTests = isRunningTests ?? self.isRunningTests(environment: environment)
+        guard isPaidUpfrontApp, !runningTests else {
+            return state
+        }
+        return .paidUpfrontActive
+    }
+
+    nonisolated static func allowsAdSurfaces(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        isRunningTests: Bool? = nil
+    ) -> Bool {
+        (isRunningTests ?? self.isRunningTests(environment: environment)) || releaseAllowsAdSurfaces
+    }
+
+    nonisolated static func allowsRemoveAdsProductSurface(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        isRunningTests: Bool? = nil
+    ) -> Bool {
+        (isRunningTests ?? self.isRunningTests(environment: environment)) || releaseAllowsRemoveAdsProductSurface
+    }
+
+    nonisolated static func allowsAdConsentSurfaces(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        isRunningTests: Bool? = nil
+    ) -> Bool {
+        (isRunningTests ?? self.isRunningTests(environment: environment)) || releaseAllowsAdConsentSurfaces
+    }
+
+    nonisolated static func isRunningTests(environment: [String: String]) -> Bool {
+        let processEnvironment = ProcessInfo.processInfo.environment
+        return environment["XCTestConfigurationFilePath"] != nil
+            || environment["AISS_PRELOAD_LOCAL_FIXTURE"] == "1"
+            || environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] != nil
+            || processEnvironment["XCTestConfigurationFilePath"] != nil
+            || processEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] == "1"
+            || processEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] != nil
     }
 }
 

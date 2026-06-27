@@ -104,14 +104,14 @@
     `docs/evidence/nle_validation_matrix_real_device_proof.json`
   - proof:
     `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
-- latest Whisper implementation proof: C07 maps local Recognition speaker ids
-  into existing `SpeakerPresentation` slots so generated subtitles can reuse
-  the current prefix/avatar/color presentation path without adding a new
-  diarization model.
+- latest Whisper implementation proof: C08 closes repo-side release readiness
+  with paid-upfront/no-ad runtime policy, App Store/Help/privacy copy updates,
+  compatible-device Recognition policy, and hardened subtitle-side model
+  delete/start menu behavior.
   - evidence:
-    `docs/evidence/whisper_speaker_mapping_proof.json`
+    `docs/evidence/whisper_release_readiness_proof.json`
   - proof:
-    `docs/WHISPER_C07_SPEAKER_MAPPING_CHECKPOINT_20260627.md`
+    `docs/WHISPER_C08_RELEASE_READINESS_CHECKPOINT_20260627.md`
 
 ## P0. NLE Migration Remaining Work
 

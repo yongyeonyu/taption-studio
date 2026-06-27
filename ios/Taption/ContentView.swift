@@ -175,7 +175,9 @@ struct ContentView: View {
     }
 
     private func handleOnAppear() {
-        adConsentManager.refreshConsentStatusIfNeeded()
+        if FirstPublicReleasePolicy.allowsAdConsentSurfaces(environment: model.appEnvironment.environment) {
+            adConsentManager.refreshConsentStatusIfNeeded()
+        }
         model.onAppear()
         applyAppUILanguage(currentAppLanguage)
         presentForcedHelpIfNeeded()
@@ -451,7 +453,8 @@ struct ContentView: View {
                 model.dismissRequestedPremiumFeaturePrompt()
             },
             editorInterfaceSettings: model.editorInterfaceSettings,
-            isAdPrivacyOptionsRequired: adConsentManager.isPrivacyOptionsRequired,
+            isAdPrivacyOptionsRequired: FirstPublicReleasePolicy.allowsAdConsentSurfaces(environment: model.appEnvironment.environment)
+                && adConsentManager.isPrivacyOptionsRequired,
             isVideoLoaded: model.isVideoLoaded,
             isSubtitleVideoExportInProgress: model.isSubtitleVideoExportInProgress,
             subtitleVideoExportOperation: model.subtitleVideoExportOperation,
@@ -578,7 +581,9 @@ struct ContentView: View {
                 try model.exportDiagnosticsLogPackageToICloud().destinationURL
             },
             onOpenAdPrivacyOptions: {
-                adConsentManager.presentPrivacyOptionsForm()
+                if FirstPublicReleasePolicy.allowsAdConsentSurfaces(environment: model.appEnvironment.environment) {
+                    adConsentManager.presentPrivacyOptionsForm()
+                }
             },
             onHelp: { presentHelp() },
             onExit: { model.handleExitRequest() },

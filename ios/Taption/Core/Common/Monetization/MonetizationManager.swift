@@ -42,7 +42,11 @@ final class MonetizationManager {
     }
 
     func resolvedState(from baseState: MonetizationState) -> MonetizationState {
-        guard appEnvironment.isInternalBuild else { return baseState }
+        let policyState = FirstPublicReleasePolicy.resolvedMonetizationState(
+            from: baseState,
+            environment: appEnvironment.environment
+        )
+        guard appEnvironment.isInternalBuild else { return policyState }
         if NSClassFromString("XCTestCase") != nil || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
             return baseState
         }

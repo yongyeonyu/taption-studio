@@ -502,9 +502,9 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-privacy-policy-slide-4":
             return "Files and content: subtitle text, playback state, waveform data, and edit history stay on your device."
         case "help-privacy-policy-slide-5":
-            return "Purchases: Taption uses Apple StoreKit for Remove Ads, and purchase records are not uploaded to developer servers."
+            return "Purchases: Taption's first public release is a paid upfront app and does not include an in-app Remove Ads purchase."
         case "help-privacy-policy-slide-6":
-            return "Advertising: the free version shows contextual ads with Google Mobile Ads SDK and UMP SDK without personalized tracking."
+            return "Advertising: the first public release does not show banner, interstitial, rewarded, export-gate, ATT, or ad-consent surfaces."
         case "help-privacy-policy-slide-7":
             return "Permissions: Photo Library, Speech Recognition, and Microphone access are requested only when the related features are used."
         case "help-privacy-policy-slide-8":

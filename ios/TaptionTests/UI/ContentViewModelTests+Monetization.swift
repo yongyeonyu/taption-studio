@@ -6,6 +6,31 @@ import Testing
 @testable import Taption
 
 extension ContentViewModelTests {
+    @Test func firstPublicReleasePaidStateSuppressesAdSurfacesAndUnlocksRecognition() {
+        let runtimeState = FirstPublicReleasePolicy.resolvedMonetizationState(
+            from: .free,
+            environment: [:],
+            isRunningTests: false
+        )
+        let model = ContentViewModel(
+            previewMode: false,
+            monetizationState: runtimeState,
+            srtSaveAdGateOverride: true
+        )
+
+        #expect(model.monetizationState == .paidUpfrontActive)
+        #expect(model.purchaseStateLabel == AppUIStrings.purchaseStateRemoveAdsTitle)
+        #expect(model.srtExportAdDecision.shouldShowAd == false)
+        #expect(model.srtExportAdDecision.format == .none)
+        #expect(model.homeBannerAdPresentation.isVisible == false)
+        #expect(PremiumFeatureAccessPolicy.isUnlocked(.speechRecognition, state: model.monetizationState))
+
+        model.requestSRTExport()
+
+        #expect(model.pendingSRTExportAdRequest?.shouldShowAd == false)
+        #expect(model.srtExportAdGatePresentation == nil)
+    }
+
     @Test func appLaunchAlwaysStartsWithAdminModeDisabledWithoutDroppingInternalChannel() {
         defer {
             AppEnvironment.adminModeOverride = nil

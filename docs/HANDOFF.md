@@ -28,6 +28,13 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-27:
 
+- Whisper C08 release readiness가 완료되었습니다.
+  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_release_readiness_qa_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_release_readiness_qa_20260627.md)
+  - 덱스 판정: 수정채택. paid-upfront/no-ad release runtime policy,
+    StoreKit/AdMob/consent surface suppression, App Store/Help/privacy copy,
+    compatible-device Recognition resource policy, subtitle-side model delete
+    hardening은 C08에 반영했습니다. 실제 App Store Connect 가격 선택은
+    repo 밖 account-side release step으로 남깁니다.
 - Whisper C07 speaker mapping bridge가 완료되었습니다.
   - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c07_speaker_recognition_20260627.md)
   - 덱스 판정: 수정채택. Local speaker id를 기존 `SpeakerPresentation`

@@ -94,11 +94,7 @@ Last updated: `2026-06-27`
 
 ## Implementation Sequence
 
-1. Release readiness:
-   - Paid upfront App Store configuration.
-   - No ad surfaces in the first public release.
-   - Help copy, App Review notes, privacy copy, model delete UI, compatible-device matrix, and real-device logs.
-2. Post-v1 correction:
+1. Post-v1 correction:
    - Desktop 오답노트/correction memory, Apple on-device AI, ChatGPT/Gemini/Claude, Gemma, website checks, and manual SRT AI round-trip.
    - ChatGPT Pro should be supported first through user-driven export/import, not by assuming Taption can run a mobile ChatGPT CLI.
    - Direct API mode requires separate opt-in, cost/privacy copy, and provider-key handling because ChatGPT subscription billing is separate from OpenAI API usage.
@@ -445,7 +441,7 @@ Last updated: `2026-06-27`
 - External AI correction/cloud/API stays hidden until separately approved.
 - First release is paid upfront, so ad SDK, ATT, ad consent, banner, interstitial, and rewarded ad gates are out of scope for the initial public build.
 - First release must include core subtitle editing plus automatic Recognition before paid launch.
-- Public exposure waits for storage, model deletion, battery/thermal, compatible-device, Help, App Privacy, and App Review proof.
+- Release readiness proof now covers paid-upfront/no-ad code policy, model deletion UI, compatible-device matrix, Help privacy copy, App Store metadata/review notes, and same-clip simulator proof. External App Store Connect price selection remains an account-side release step, not a repo code change.
 
 ## Sources Checked
 

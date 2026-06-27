@@ -289,11 +289,11 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "4. Purchases: Taption uses Apple StoreKit for Remove Ads. Purchase records are managed by Apple and are not uploaded to developer-operated servers."
+                    description: "4. Purchases: Taption's first public release is a paid upfront app. The initial public build does not include an in-app Remove Ads purchase."
                 ),
                 (
                     imageName: nil,
-                    description: "5. Advertising: The free version may show contextual ads through the Google Mobile Ads SDK and UMP SDK. Personalized tracking is not enabled by Taption."
+                    description: "5. Advertising: The first public release does not show banner, interstitial, rewarded, export-gate, ATT, or ad-consent surfaces."
                 ),
                 (
                     imageName: nil,

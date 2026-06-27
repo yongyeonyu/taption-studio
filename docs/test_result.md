@@ -6306,6 +6306,34 @@
 - Checkpoint doc:
   `docs/WHISPER_C07_SPEAKER_MAPPING_CHECKPOINT_20260627.md`.
 
+## 2026-06-27 Whisper C08 Release Readiness
+
+- Added `FirstPublicReleasePolicy` for the first public release:
+  paid upfront app, included on-device Recognition, no release-runtime ad
+  surfaces, no first-release `Remove Ads` IAP surface, and no ad-consent/ATT
+  surface.
+- Release runtime resolves default free base state to
+  `paid_upfront_app/remove_ads`; XCTest keeps legacy free/ad/IAP regression
+  boundaries available.
+- Suppressed launch interstitial forcing, ad preload, StoreKit product
+  load/purchase/restore, and ad privacy options outside XCTest.
+- Updated App Store metadata/review notes, Help privacy copy, monetization
+  policy docs, and compatible-device Recognition resource policy.
+- Hardened the subtitle-side Whisper menu:
+  Start Recognition requires a downloaded selected model, selected model status
+  is visible in the menu, and delete no longer falls back to deleting the whole
+  `WhisperModels/Menu` directory.
+- Same-clip simulation path:
+  `/tmp/taption-heydealer-first180s.mp4`.
+- Focused test proof passed:
+  - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/MonetizationStateTests/firstPublicReleasePolicyUsesPaidUpfrontNoAdRuntimeState -only-testing:TaptionTests/ContentViewModelTests/firstPublicReleasePaidStateSuppressesAdSurfacesAndUnlocksRecognition -only-testing:TaptionTests/ContentViewModelTests/requestSRTExportShowsFreeAdGateBeforeExportSheet -quiet`
+  - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/whisperMenuSelectsModelsAndRejectsUnavailableActions -only-testing:TaptionTests/ContentViewModelTests/whisperMenuDeleteRemovesSelectedModelDirectoryOnly -only-testing:TaptionTests/ContentViewModelTests/whisperMenuStateExposesCompactEnsembleIndicatorsForSubtitleSideMenu -quiet`
+  - `TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -quiet`
+- Structured evidence:
+  `docs/evidence/whisper_release_readiness_proof.json`.
+- Checkpoint doc:
+  `docs/WHISPER_C08_RELEASE_READINESS_CHECKPOINT_20260627.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`

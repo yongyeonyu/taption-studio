@@ -120,6 +120,10 @@ extension ContentViewModel {
         }
     
         func loadPremiumProductIfNeeded() {
+            guard FirstPublicReleasePolicy.allowsRemoveAdsProductSurface(environment: appEnvironment.environment) else {
+                premiumProductPresentation = .unavailable
+                return
+            }
             guard !previewMode, !didLoadPremiumProduct else { return }
             didLoadPremiumProduct = true
             let loadTask = removeAdsProductLoader()
@@ -149,6 +153,9 @@ extension ContentViewModel {
         }
     
         func startRemoveAdsTransactionUpdatesIfNeeded() {
+            guard FirstPublicReleasePolicy.allowsRemoveAdsProductSurface(environment: appEnvironment.environment) else {
+                return
+            }
             guard !previewMode, !didStartRemoveAdsTransactionUpdates else { return }
             didStartRemoveAdsTransactionUpdates = true
             logAutomation(
@@ -173,6 +180,9 @@ extension ContentViewModel {
         }
     
         func restoreRemoveAdsEntitlementIfNeeded() {
+            guard FirstPublicReleasePolicy.allowsRemoveAdsProductSurface(environment: appEnvironment.environment) else {
+                return
+            }
             guard !previewMode, !didRequestRemoveAdsEntitlementRestore else { return }
             didRequestRemoveAdsEntitlementRestore = true
             logAutomation(
@@ -199,6 +209,9 @@ extension ContentViewModel {
     nonisolated static func shouldAutoRestoreRemoveAdsEntitlementOnLaunch(
         environment: [String: String]
     ) -> Bool {
+        guard FirstPublicReleasePolicy.allowsRemoveAdsProductSurface(environment: environment) else {
+            return false
+        }
     #if DEBUG
             if let rawValue = environment["AISS_DEBUG_AUTO_RESTORE_PREMIUM_ON_LAUNCH"]?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -220,6 +233,10 @@ extension ContentViewModel {
         }
 
         func purchaseRemoveAdsEntitlement() {
+            guard FirstPublicReleasePolicy.allowsRemoveAdsProductSurface(environment: appEnvironment.environment) else {
+                statusMessage = AppUIStrings.purchaseStateRemoveAdsTitle
+                return
+            }
             guard !isPremiumPurchaseInProgress else { return }
             loadPremiumProductIfNeeded()
             isPremiumPurchaseInProgress = true
@@ -235,6 +252,10 @@ extension ContentViewModel {
         }
     
         func restoreRemoveAdsEntitlement() {
+            guard FirstPublicReleasePolicy.allowsRemoveAdsProductSurface(environment: appEnvironment.environment) else {
+                statusMessage = AppUIStrings.purchaseStateRemoveAdsTitle
+                return
+            }
             guard !isPremiumRestoreInProgress else { return }
             isPremiumRestoreInProgress = true
             statusMessage = "Restoring purchase..."
@@ -253,6 +274,10 @@ extension ContentViewModel {
         }
     
         func requestPremiumFeaturePrompt(_ feature: PremiumFeature) {
+            guard FirstPublicReleasePolicy.allowsRemoveAdsProductSurface(environment: appEnvironment.environment) else {
+                requestedPremiumFeaturePrompt = nil
+                return
+            }
             requestedPremiumFeaturePrompt = feature
             loadPremiumProductIfNeeded()
         }

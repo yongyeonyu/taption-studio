@@ -8,6 +8,10 @@ extension ContentViewModel {
         }
 
         var launchEnvironment = environment
+        if !FirstPublicReleasePolicy.allowsAdSurfaces(environment: environment) {
+            launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+            return launchEnvironment
+        }
         if Self.isBetaDeviceTestRequested(environment: environment) {
             launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
             return launchEnvironment
@@ -33,7 +37,8 @@ extension ContentViewModel {
     }
 
     func preloadAdIfNeeded(_ request: AdMobAdapterRequest) {
-        guard request.shouldShowAd,
+        guard FirstPublicReleasePolicy.allowsAdSurfaces(environment: appEnvironment.environment),
+              request.shouldShowAd,
               request.adUnit?.provider == .admob,
               ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else {
             return
@@ -305,6 +310,9 @@ extension ContentViewModel {
         appEnvironment: AppEnvironment,
         environment: [String: String]
     ) -> MonetizationState {
+        guard FirstPublicReleasePolicy.allowsAdSurfaces(environment: environment) else {
+            return state
+        }
         guard shouldForceLaunchInterstitialAdMode(environment: environment, appEnvironment: appEnvironment) else {
             return state
         }
@@ -316,6 +324,9 @@ extension ContentViewModel {
         environment: [String: String],
         override: Bool? = nil
     ) -> Bool {
+        guard FirstPublicReleasePolicy.allowsAdSurfaces(environment: environment) else {
+            return false
+        }
         if isBetaDeviceTestRequested(environment: environment) {
             return false
         }

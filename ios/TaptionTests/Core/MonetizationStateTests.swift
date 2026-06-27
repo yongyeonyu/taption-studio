@@ -4,6 +4,30 @@ import Foundation
 
 @MainActor
 struct MonetizationStateTests {
+    @Test func firstPublicReleasePolicyUsesPaidUpfrontNoAdRuntimeState() {
+        let runtimeState = FirstPublicReleasePolicy.resolvedMonetizationState(
+            from: .free,
+            environment: [:],
+            isRunningTests: false
+        )
+
+        #expect(FirstPublicReleasePolicy.isPaidUpfrontApp)
+        #expect(FirstPublicReleasePolicy.includesOnDeviceRecognition)
+        #expect(!FirstPublicReleasePolicy.allowsAdSurfaces(environment: [:], isRunningTests: false))
+        #expect(!FirstPublicReleasePolicy.allowsRemoveAdsProductSurface(environment: [:], isRunningTests: false))
+        #expect(!FirstPublicReleasePolicy.allowsAdConsentSurfaces(environment: [:], isRunningTests: false))
+        #expect(runtimeState == .paidUpfrontActive)
+        #expect(runtimeState.purchaseStateForLogging == "remove_ads")
+        #expect(runtimeState.source == .paidUpfrontApp)
+
+        for placement in MonetizationAdPlacement.allCases {
+            let decision = MonetizationPolicy.decision(for: placement, state: runtimeState)
+            #expect(decision.shouldShowAd == false)
+            #expect(decision.format == .none)
+            #expect(decision.reason == "remove_ads_active")
+        }
+    }
+
     @Test func defaultStateIsFreeAndSRTSaveUsesShortAd() {
         let state = MonetizationState.free
         let decision = MonetizationPolicy.decision(for: .srtExport, state: state)
