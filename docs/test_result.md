@@ -17,6 +17,34 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C79 AV1 Real-Device Route Proof Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md`
+  - `docs/evidence/software_codec_av1_real_device_route_proof.json`
+  - `ios/Reports/BetaDeviceTest/20260627T102500Z-av1-route-real-device-postcommit/beta-device-test-av1-route.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T102500Z-av1-route-real-device-postcommit/beta-device-test-analysis.json`
+  - `ios/Reports/BetaDeviceTest/20260627T102500Z-av1-route-real-device-postcommit/device-test-output/beta-device-test-av1-hevc-output.mp4`
+  - `ios/Reports/BetaDeviceTest/20260627T102500Z-av1-route-real-device-postcommit/device-terminate-status.txt`
+- Change:
+  - internal beta-device test plan `av1_route` now proves the AV1 compatibility
+    route on a connected iPad.
+- Connected-iPad result:
+  - input AV1 `av01`, `160x90`, `15fps`, `30.000000s`, `450` frames
+  - output HEVC `hvc1`, `160x90`, `15fps`, `30.000000s`, `450` frames
+  - route `av1_software_decode` -> `apple_videotoolbox`
+  - completed strategy `vlc_frame_stream`
+  - assertion failures `0`
+  - visual snapshot failures `0`
+  - transcode elapsed `32.9839910416631s`
+  - thermal start/end `nominal`
+  - post-test terminate status `terminated`
+- Validation:
+  - `git diff --check`
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/DebugVerifyDerivedData-AV1Route build -quiet`
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E TEST_PLAN=av1_route MEDIA_PATH=/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/Generated/nle-c29-long-av1-30s.mp4 RUN_ID=20260627T102500Z-av1-route-real-device-postcommit PROOF_LOG_FILENAME=beta-device-test-av1-route.jsonl DURATION_SECONDS=30 PLAYBACK_SECONDS=4 START_DELAY_SECONDS=1 PROOF_TIMEOUT_SECONDS=420 ios/Scripts/run_beta_device_test.sh`
+  - `ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,codec_tag_string,width,height,r_frame_rate,nb_frames -show_entries format=duration,size -of json ios/Reports/BetaDeviceTest/20260627T102500Z-av1-route-real-device-postcommit/device-test-output/beta-device-test-av1-hevc-output.mp4`
+
 ## 2026-06-27 NLE C78 Diagnostics Final-Gate Log Checkpoint
 
 - Source of truth:

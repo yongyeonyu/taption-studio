@@ -28,8 +28,9 @@
   "real_device_proof": {
     "status": "open",
     "evidence_refs": [
-      "docs/NLE_C50_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md"
+      "docs/evidence/software_codec_av1_real_device_route_proof.json",
+      "docs/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md"
     ],
-    "notes": "Current real-device proof gate is unavailable; connected-device AV1 route, thermal/performance, cancellation/retry, and artifact evidence are still required."
+    "notes": "Connected-iPad AV1 route proof now passes for the 30s long fixture, including HEVC output artifact, editor load, fallback retry events, nominal thermal start/end, and post-test termination. The release gate remains open until cancellation cleanup, longer thermal/performance soak, and owner approval requirements are closed."
   }
 }

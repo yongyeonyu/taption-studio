@@ -58,6 +58,14 @@
     `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/beta-device-test-diagnostics-final-gate.jsonl`
   - analysis:
     `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/nle-device-timeline-analysis.txt`
+- latest AV1 route proof: C79 connected-iPad `av1_route` converted the 30s AV1
+  fixture to HEVC `hvc1`, loaded the output into the editor/player, observed
+  fallback retry events, kept thermal start/end `nominal`, and terminated the
+  app after the test.
+  - evidence:
+    `docs/evidence/software_codec_av1_real_device_route_proof.json`
+  - proof:
+    `ios/Reports/BetaDeviceTest/20260627T102500Z-av1-route-real-device-postcommit/beta-device-test-av1-route.jsonl`
 
 ## P0. NLE Migration Remaining Work
 
@@ -98,10 +106,14 @@
   - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라
     AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다.
   - next:
-    1. representative long-media AV1 real-device route proof
-    2. thermal/performance/cancellation/retry proof
+    1. AV1 cancellation cleanup proof
+    2. longer thermal/performance soak and throttling policy if needed
     3. license notice / binary size / App Store review-risk approval
-    4. `audit_software_codec_release_gate.py --require-release-ready` 통과
+    4. future codec route table extensibility hardening
+    5. `audit_software_codec_release_gate.py --require-release-ready` 통과
+  - done:
+    - C79 proves connected-iPad AV1 detection -> H.265 compatibility conversion
+      -> HEVC artifact -> native editor/player load for the 30s AV1 fixture.
 
 ## P0. Release Ship Blockers
 
