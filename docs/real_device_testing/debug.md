@@ -181,3 +181,85 @@
 | Priority | Status | Item | Note |
 | --- | --- | --- | --- |
 | P1 | still-open-policy | H.264 to HEVC codec route warning | Still a route-policy decision, not a basic/full behavior proof blocker in this run. |
+
+## 2026-06-28 Silence Segment UI Trace/Full Validation
+
+- Device: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` (`iPad Pro (12.9-inch) (6th generation)`)
+- Version: `01.00.19 (75)`
+- Patch scope:
+  - full validation now covers normal timeline silence `+` -> subtitle creation
+    -> subtitle-editor text input of `test입니다`.
+  - full validation now covers subtitle-editor silence row `Add`.
+  - full validation now covers subtitle-editor silence row `Del`.
+  - UI automation logs now include minimal action/surface/segment/count/frame
+    fields for silence add/split/delete and subtitle text edits.
+- Jammini handoff:
+  - `docs/agent_communication/sentinel/handoffs/review_silence_real_device_validation_20260628.md`
+  - Dex decision: 수정채택. The requested method map and logging fields were
+    adopted; the delete assertion was narrowed from "all gaps are gone" to
+    "the target silence gap is gone" because the trailing video gap is expected.
+
+### Clean Basic
+
+- Run folder:
+  `ios/Reports/BetaDeviceTest/20260627T171924Z-silence-ui-basic/`
+- Result: `completed_status=ok`
+- Summary:
+  - `assertion_count`: `15`
+  - `assertion_failure_count`: `0`
+  - `workflow_failure_count`: `0`
+  - `visual_snapshot_count`: `6`
+  - `missing_snapshot_files`: none
+  - `display_fps_max`: `120.0`
+  - `observer_fps_max`: `30.0`
+  - `frame_drop_count`: `0`
+  - `cpu_p95_percent`: `45.8`
+- Evidence:
+  - proof log: `ios/Reports/BetaDeviceTest/20260627T171924Z-silence-ui-basic/real-device-basic-validation.jsonl`
+  - automation latest: `ios/Reports/BetaDeviceTest/20260627T171924Z-silence-ui-basic/automation-latest.jsonl`
+  - automation input: `ios/Reports/BetaDeviceTest/20260627T171924Z-silence-ui-basic/automation-input.jsonl`
+  - visual snapshots: `ios/Reports/BetaDeviceTest/20260627T171924Z-silence-ui-basic/device-test-output/`
+  - termination: `ios/Reports/BetaDeviceTest/20260627T171924Z-silence-ui-basic/device-terminate-status.txt` shows `status=terminated`
+
+### Clean Full
+
+- Run folder:
+  `ios/Reports/BetaDeviceTest/20260627T172324Z-silence-ui-full-rerun/`
+- Result: `completed_status=ok`
+- Summary:
+  - `assertion_count`: `25`
+  - `assertion_failure_count`: `0`
+  - `workflow_failure_count`: `0`
+  - `visual_snapshot_count`: `7`
+  - `missing_snapshot_files`: none
+  - `display_fps_max`: `120.0`
+  - `observer_fps_max`: `30.0`
+  - `frame_drop_count`: `0`
+  - `cpu_p95_percent`: `35.2`
+- Evidence:
+  - proof log: `ios/Reports/BetaDeviceTest/20260627T172324Z-silence-ui-full-rerun/real-device-full-validation.jsonl`
+  - automation latest: `ios/Reports/BetaDeviceTest/20260627T172324Z-silence-ui-full-rerun/automation-latest.jsonl`
+  - automation input: `ios/Reports/BetaDeviceTest/20260627T172324Z-silence-ui-full-rerun/automation-input.jsonl`
+  - analysis: `ios/Reports/BetaDeviceTest/20260627T172324Z-silence-ui-full-rerun/beta-device-test-analysis.json`
+  - timeline analysis: `ios/Reports/BetaDeviceTest/20260627T172324Z-silence-ui-full-rerun/nle-device-timeline-analysis.txt`
+  - visual snapshots: `ios/Reports/BetaDeviceTest/20260627T172324Z-silence-ui-full-rerun/device-test-output/`
+  - termination: `ios/Reports/BetaDeviceTest/20260627T172324Z-silence-ui-full-rerun/device-terminate-status.txt` shows `status=terminated`
+
+### Added Assertions
+
+| Assertion | Result | Proof Fields |
+| --- | --- | --- |
+| `real_device_normal_silence_plus_add_then_editor_text_input` | passed | `surface=normal_timeline_silence_plus_to_subtitle_editor`, `text_matches_expected=true`, `text_length=7`, `start_frame=30`, `end_frame=60` |
+| `real_device_editor_silence_row_add` | passed | `surface=subtitle_editor_silence_row`, `count_before_add=2`, `count_after_add=3`, `start_frame=30`, `end_frame=90` |
+| `real_device_editor_silence_row_delete` | passed | `target_remaining_gap_count=0`, `total_remaining_gap_count=1`, `left_end_frame=60`, `right_start_frame=60`, `selected_subtitle_cleared=true` |
+
+### UI Trace Fields
+
+- `silence_segment_added_as_subtitle` logs `action=add`, `surface=silence_segment`,
+  `source_segment_id`, `created_segment_id`, `count_before`, `count_after`,
+  `start_frame`, `end_frame`, `start_sec`, `end_sec`, and `text_length`.
+- `subtitle_text_edited` logs `action=edit_text`, `surface=subtitle_editor_text`,
+  `segment_id`, `text_length`, and `was_gap_conversion`.
+- `silence_segment_merged` logs `action=delete`, `surface=silence_segment_row`,
+  `segment_id`, `count_before`, `count_after`, `start_frame`, `end_frame`,
+  `midpoint_frame`, and `mode`.

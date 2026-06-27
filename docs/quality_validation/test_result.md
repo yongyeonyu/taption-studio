@@ -20,7 +20,41 @@
 - latest release package proof is `01.00.19 (75)` archive/export/upload. This
   is delivery proof, not a substitute for current connected-iPad behavior proof.
 - latest connected-iPad behavior proof is the P0 real-device `basic` then `full`
-  clean validation from `2026-06-28`; see `docs/real_device_testing/debug.md`.
+  silence-segment UI validation from `2026-06-28`; see
+  `docs/real_device_testing/debug.md`.
+
+## 2026-06-28 Silence Segment UI Trace/Full Validation
+
+- Source of truth:
+  - `docs/real_device_testing/debug.md`
+  - `ios/Reports/BetaDeviceTest/20260627T171924Z-silence-ui-basic/`
+  - `ios/Reports/BetaDeviceTest/20260627T172324Z-silence-ui-full-rerun/`
+- Change:
+  - added full real-device assertions for normal timeline silence `+` -> subtitle
+    creation -> subtitle-editor text input of `test입니다`.
+  - added full real-device assertions for subtitle-editor silence row `Add`.
+  - added full real-device assertions for subtitle-editor silence row `Del`.
+  - added minimal UI trace fields to silence add/split/delete and subtitle text
+    edit logs: `surface`, `action`, source/created segment IDs, count deltas,
+    frame bounds, text length, and gap-delete midpoint.
+- Validation:
+  - `git diff --check`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelEditTests -quiet`
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `python3 -m unittest ios/Scripts/test_audit_nle_validation_matrix.py`
+  - `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260627T171924Z-silence-ui-basic Scripts/run_real_device_validation.sh basic`
+  - `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260627T172324Z-silence-ui-full-rerun Scripts/run_real_device_validation.sh full`
+- Result:
+  - basic: `assertion_count=15`, `assertion_failure_count=0`,
+    `completed_status=ok`, visual snapshots `6`, app `status=terminated`.
+  - full: `assertion_count=25`, `assertion_failure_count=0`,
+    `completed_status=ok`, visual snapshots `7`, app `status=terminated`.
+  - new full assertions passed:
+    `real_device_normal_silence_plus_add_then_editor_text_input`,
+    `real_device_editor_silence_row_add`, and
+    `real_device_editor_silence_row_delete`.
+  - full timeline analysis: `display_fps_max=120.0`, `observer_fps_max=30.0`,
+    `frame_drop_count=0`, `cpu_p95_percent=35.2`.
 
 ## 2026-06-28 P0 Real-Device Basic/Full Validation Fix
 

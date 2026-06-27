@@ -51,15 +51,16 @@
 ### `real-device automatic validation proof`
 
 - Latest clean proof:
-  - `2026-06-28` P0 fix reran connected iPad `basic` then `full` on
-    `01.00.19 (75)` after correcting playback progress sampling and video info
-    popup dismissal/edit-focus probe semantics.
+  - `2026-06-28` silence-segment UI validation reran connected iPad `basic`
+    then `full` on `01.00.19 (75)` after adding full assertions and minimal
+    UI trace fields for normal silence `+`, subtitle-editor silence row `Add`,
+    subtitle-editor silence row `Del`, and subtitle-editor text input.
   - Basic clean run:
-    `ios/Reports/BetaDeviceTest/20260627T170600Z-p0-basic-clean2/`
+    `ios/Reports/BetaDeviceTest/20260627T171924Z-silence-ui-basic/`
     (`assertion_count=15`, `assertion_failure_count=0`, `completed_status=ok`).
   - Full clean run:
-    `ios/Reports/BetaDeviceTest/20260627T170742Z-p0-full-clean/`
-    (`assertion_count=22`, `assertion_failure_count=0`, `completed_status=ok`).
+    `ios/Reports/BetaDeviceTest/20260627T172324Z-silence-ui-full-rerun/`
+    (`assertion_count=25`, `assertion_failure_count=0`, `completed_status=ok`).
   - P0 proof details are recorded in `docs/real_device_testing/debug.md`.
 - Rerun command pattern for future Debug/Beta real-device validation:
   - `cd ios && DEVICE_ID=<iPad-id> Scripts/run_real_device_validation.sh basic`
@@ -78,7 +79,9 @@
   popup, subtitle-editor edit focus, special buttons, repeat playback, and
   layout visual probes.
 - Full mode must also verify subtitle boundary resize, overwrite, diamond merge,
-  split/delete, precise playhead scrub, undo, and redo.
+  split/delete, normal silence `+` -> subtitle-editor text input, subtitle-editor
+  silence row `Add`, subtitle-editor silence row `Del`, precise playhead scrub,
+  undo, and redo.
 
 ## P0. NLE Migration Remaining Work
 
