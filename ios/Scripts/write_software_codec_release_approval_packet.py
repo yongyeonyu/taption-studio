@@ -211,6 +211,21 @@ def approval_items(
     return items
 
 
+def owner_actions_for_items(items: list[dict[str, Any]]) -> list[str]:
+    actions_by_field = {
+        "license_notice": "Review license_notice evidence and set docs/evidence/software_codec_release_gate.json license_notice.status=approved only after approval.",
+        "binary_size_review": "Review current release-candidate archive/IPA size and set binary_size_review.status=approved only after approval.",
+        "app_store_review": "Review App Store bundled software-codec dependency risk and set app_store_review.status=approved only after approval.",
+        "real_device_proof": "Collect connected-device AV1 route/performance proof and set real_device_proof.status=pass only after analyzer/device proof passes.",
+        "release_ready_intent": "Set release_ready_intent=true only after every approval item is closed.",
+    }
+    return [
+        actions_by_field[item["field"]]
+        for item in items
+        if item.get("decision_needed") and item.get("field") in actions_by_field
+    ]
+
+
 def write_packet(repo_root: Path, output: Path) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     release_evidence_path = repo_root / DEFAULT_RELEASE_EVIDENCE
@@ -281,13 +296,7 @@ def write_packet(repo_root: Path, output: Path) -> dict[str, Any]:
             },
             "real_device_manifest": device_manifest,
         },
-        "owner_actions": [
-            "Review license_notice evidence and set docs/evidence/software_codec_release_gate.json license_notice.status=approved only after approval.",
-            "Review current release-candidate archive/IPA size and set binary_size_review.status=approved only after approval.",
-            "Review App Store bundled software-codec dependency risk and set app_store_review.status=approved only after approval.",
-            "Collect connected-device AV1 route/performance proof and set real_device_proof.status=pass only after analyzer/device proof passes.",
-            "Set release_ready_intent=true only after every approval item is closed.",
-        ],
+        "owner_actions": owner_actions_for_items(items),
     }
     if not output.is_absolute():
         output = repo_root / output

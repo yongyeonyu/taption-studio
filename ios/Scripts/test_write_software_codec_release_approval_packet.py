@@ -162,9 +162,42 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
             ],
             False,
         )
+        self.assertTrue(
+            any("Collect connected-device AV1" in action for action in payload["owner_actions"])
+        )
         self.assertIsNotNone(payload["evidence_files"]["release_gate"]["sha256"])
         self.assertIsNotNone(payload["evidence_files"]["software_codec_observations"]["sha256"])
         self.assertIsNotNone(payload["evidence_files"]["binary_size_observations"]["sha256"])
+
+    def test_passed_real_device_gate_is_not_requested_again(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            release_gate = self.write_fixture_repo(root)
+            proof_path = root / "docs/evidence/device-proof.json"
+            proof_path.write_text("{}", encoding="utf-8")
+            real_device_proof = release_gate["real_device_proof"]
+            self.assertIsInstance(real_device_proof, dict)
+            real_device_proof["status"] = "pass"
+            real_device_proof["evidence_refs"] = ["docs/evidence/device-proof.json"]
+            (root / "docs/evidence/software_codec_release_gate.json").write_text(
+                json.dumps(release_gate, indent=2),
+                encoding="utf-8",
+            )
+            output = root / "docs/evidence/software_codec_release_approval_packet.json"
+
+            completed = self.run_script(root, output)
+
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        payload = json.loads(completed.stdout)
+        self.assertNotIn("real_device_proof", payload["decision_needed_fields"])
+        self.assertFalse(
+            any("Collect connected-device AV1" in action for action in payload["owner_actions"])
+        )
+        real_device_item = next(
+            item for item in payload["approval_items"] if item["field"] == "real_device_proof"
+        )
+        self.assertFalse(real_device_item["decision_needed"])
+        self.assertTrue(real_device_item["gate_passed"])
 
     def test_packet_generation_does_not_mutate_release_gate(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

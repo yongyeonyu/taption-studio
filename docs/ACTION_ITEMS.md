@@ -87,6 +87,11 @@
   and proves MP4/MOV support with focused route-owner tests.
   - proof:
     `docs/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
+- latest software-codec approval packet proof: C83 refreshes the local approval
+  packet so owner actions only list the remaining approvals; real-device AV1
+  proof is passed and no longer requested again.
+  - proof:
+    `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
 
 ## P0. NLE Migration Remaining Work
 
@@ -139,6 +144,8 @@
       start/end, VLC progress, HEVC artifact, and post-test termination.
     - C82 hardens future codec route extensibility with
       `MediaCodecRoutePlanner.firstReleaseRouteDefinitions` and focused tests.
+    - C83 refreshes the software-codec approval packet generator so passed
+      real-device proof is not repeated as a required owner action.
 
 ## P0. Release Ship Blockers
 

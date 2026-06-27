@@ -66,6 +66,7 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `docs/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md`
   - `docs/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md`
   - `docs/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
+  - `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
   - `docs/evidence/nle_real_device_visual_proof.json`
   - `docs/evidence/software_codec_av1_real_device_route_proof.json`
   - `docs/evidence/software_codec_av1_cancellation_cleanup_proof.json`
@@ -127,6 +128,9 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
     test.
   - first-release codec routing now goes through an explicit route definition
     table; the current registered route is `av1_to_hevc` for MP4/MOV outputs.
+  - software-codec approval packet generation now omits already-passed
+    real-device proof from owner action requests while keeping legal, binary,
+    App Store, and release-ready approvals open.
   - real Whisper progressive proof completed with status `ok`, subtitle count
     `60`, and snapshot count `7`.
 
@@ -222,6 +226,12 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `MediaCodecRoutePlanner.firstReleaseRouteDefinitions` registers the current
     `av1_to_hevc` route for MP4/MOV outputs and keeps unsupported codecs on an
     explicit no-registered-route path.
+  - approval packet refresh:
+    `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
+  - `docs/evidence/software_codec_release_approval_packet.json` is regenerated
+    locally as an ignored review packet. It now lists decision-needed fields as
+    `license_notice`, `binary_size_review`, `app_store_review`, and
+    `release_ready_intent`; real-device proof is passed and not requested again.
 - 남은 일:
   - software codec license notice / binary size / App Store review-risk gate
 

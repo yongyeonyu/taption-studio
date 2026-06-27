@@ -17,6 +17,22 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C83 Software Codec Approval Packet Refresh Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
+- Change:
+  - `write_software_codec_release_approval_packet.py` now derives
+    `owner_actions` from approval items that still need decisions.
+  - passed real-device AV1 proof remains in the packet as passed, but is no
+    longer requested again as an owner action.
+  - local ignored packet regenerated at
+    `docs/evidence/software_codec_release_approval_packet.json`.
+- Validation:
+  - `python3 ios/Scripts/test_write_software_codec_release_approval_packet.py`
+  - `python3 ios/Scripts/write_software_codec_release_approval_packet.py --repo-root .`
+  - `python3 ios/Scripts/audit_software_codec_release_gate.py --repo-root .`
+
 ## 2026-06-27 NLE C82 Codec Route Table Hardening Checkpoint
 
 - Source of truth:
