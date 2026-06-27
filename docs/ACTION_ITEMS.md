@@ -39,14 +39,17 @@
   `cut_detected_candidate_count=14`, and `drag_time_analysis_count=0`.
   - proof:
     `ios/Reports/BetaDeviceTest/20260627T074500Z-basic-cut-prescan-final/beta-device-test-basic-cut-prescan.jsonl`
-- latest real-device visual ROI proof: C77 connected-iPad `device_regression`
-  completed with assertion failures `0`, workflow failures `0`, visual
-  snapshots `9`, and post-test app termination `status=terminated`; all
-  required visual proof scenarios passed the evidence audit.
+- latest real-device visual ROI proof: C78 refresh connected-iPad
+  `device_regression` completed after diagnostics logging changes with assertion
+  failures `0`, workflow failures `0`, visual snapshots `9`, and post-test app
+  termination `status=terminated`; all required visual proof scenarios passed
+  the evidence audit.
   - evidence:
     `docs/evidence/nle_real_device_visual_proof.json`
   - proof:
-    `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-visual-roi.jsonl`
+    `ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh/beta-device-test-visual-roi-refresh.jsonl`
+  - termination:
+    `ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh/device-terminate-status.txt`
 - latest diagnostics final-gate proof: C78 connected-iPad `nle_playback`
   copied automation `latest`/`input` logs into the beta report, included
   matching `automation_session_id` in beta proof records, and passed the strict
@@ -78,9 +81,9 @@
       cuts into the same immutable candidate store.
     - C76 logs start / completed / stale / cancelled scan lifecycle events and
       proves `drag_time_analysis_count=0` on connected iPad.
-    - C77 proves connected-iPad visual ROI parity for resize, move, handles,
-      playhead tail, segment chrome, keyboard/focus edit mode, and post-test
-      termination.
+    - C77/C78 refresh proves connected-iPad visual ROI parity for resize, move,
+      handles, playhead tail, segment chrome, keyboard/focus edit mode, and
+      post-test termination.
   - owner focus:
     - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
     - `ios/Taption/UX/Release/SubtitleBoundaryAdjustment+Common.swift`

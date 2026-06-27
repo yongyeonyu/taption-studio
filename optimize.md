@@ -73,6 +73,9 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/beta-device-test-diagnostics-final-gate.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/nle-device-timeline-analysis.txt`
   - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/device-terminate-status.txt`
+  - `ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh/beta-device-test-visual-roi-refresh.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh/beta-device-test-analysis.json`
+  - `ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh/device-terminate-status.txt`
   - `ios/Reports/WhisperProgressiveProof/20260627T070000Z-whisper-progressive-rerun/whisper-progressive-proof.jsonl`
 - result:
   - project/sidecar confirmed and provisional cut-boundary metadata now maps
@@ -87,6 +90,8 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - connected-iPad visual ROI proof passed all required scenarios:
     `segment_fill_border`, `playhead_tail`, `resize_dashed_preview`,
     `move_guide`, `arrow_diamond_handles`, and `keyboard_focus_edit_mode`.
+    The evidence manifest was refreshed after C78 diagnostics logging changes
+    against `20260627T093500Z-visual-roi-refresh`.
   - diagnostics final-gate proof now copies app automation logs into the beta
     report, includes matching `automation_session_id` in beta proof records, and
     passes NLE analyzer with `failures=[]`.
@@ -123,6 +128,7 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - connected-iPad proof에서 drag 중 decode/analysis 0회 확인.
   - connected-iPad visual ROI proof로 boundary resize, move, handles,
     playhead tail, segment chrome, keyboard/focus edit mode parity 확인.
+    C78 diagnostics logging 이후 같은 실기기 visual proof를 재촬영했다.
 - next:
   - snap jump가 보이면 drag-session candidate snapshot lock 적용.
   - playback 중 hitch가 보이면 playback-aware scan defer scheduler 적용.

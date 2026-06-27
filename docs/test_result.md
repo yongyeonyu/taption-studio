@@ -48,14 +48,14 @@
   - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/DebugVerifyDerivedData-C78 build -quiet`
   - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E TEST_PLAN=nle_playback RUN_ID=20260627T092000Z-diagnostics-final-gate PROOF_LOG_FILENAME=beta-device-test-diagnostics-final-gate.jsonl PLAYBACK_SECONDS=8 PROOF_TIMEOUT_SECONDS=180 ANALYZE_NLE_TIMELINE_LOG=1 NLE_ANALYZER_ARGS="--require-fresh --expected-version 01.00.18 --expected-build 74 --min-playback-samples 1 --min-render-packet-samples 1 --min-display-fps 119 --require-observer-source-bound --require-display-observer-decoupled --require-codec-route --require-frame-drop-evidence --max-frame-drop-count 0 --require-cache-rebuild-counter-evidence --max-cache-rebuild-events 1 --max-playback-cache-rebuild-events 0 --require-swiftui-publish-counter-evidence --max-swiftui-publish-events 0" ios/Scripts/run_beta_device_test.sh`
 
-## 2026-06-27 NLE C77 Real-Device Visual ROI Proof Checkpoint
+## 2026-06-27 NLE C77/C78 Real-Device Visual ROI Proof Checkpoint
 
 - Source of truth:
   - `docs/NLE_C77_REAL_DEVICE_VISUAL_ROI_PROOF_CHECKPOINT_20260627.md`
   - `docs/evidence/nle_real_device_visual_proof.json`
-  - `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-visual-roi.jsonl`
-  - `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-analysis.json`
-  - `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/device-terminate-status.txt`
+  - `ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh/beta-device-test-visual-roi-refresh.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh/beta-device-test-analysis.json`
+  - `ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh/device-terminate-status.txt`
 - Connected-iPad result:
   - assertion failures `0`
   - workflow failures `0`
@@ -63,6 +63,8 @@
   - missing snapshot files `[]`
   - post-test terminate status `terminated`
   - visual proof audit status `proved`
+  - refreshed after C78 diagnostics logging changes with
+    `evidence_git_sha=9c2ff7dccf06a30454a2dbac173d23e5278030e7`
 - Required visual scenarios:
   - `segment_fill_border`
   - `playhead_tail`
@@ -71,8 +73,8 @@
   - `arrow_diamond_handles`
   - `keyboard_focus_edit_mode`
 - Validation:
-  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E TEST_PLAN=device_regression RUN_ID=20260627T084900Z-visual-roi-terminate PROOF_LOG_FILENAME=beta-device-test-visual-roi.jsonl PLAYBACK_SECONDS=6 PROOF_TIMEOUT_SECONDS=180 ios/Scripts/run_beta_device_test.sh`
-  - `python3 ios/Scripts/build_nle_real_device_visual_evidence.py --repo-root . --report-dir ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate --device-id 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E TEST_PLAN=device_regression RUN_ID=20260627T093500Z-visual-roi-refresh PROOF_LOG_FILENAME=beta-device-test-visual-roi-refresh.jsonl PLAYBACK_SECONDS=6 PROOF_TIMEOUT_SECONDS=180 ios/Scripts/run_beta_device_test.sh`
+  - `python3 ios/Scripts/build_nle_real_device_visual_evidence.py --repo-root . --report-dir ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh --device-id 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
   - `python3 ios/Scripts/audit_nle_real_device_visual_proof.py --repo-root . --require-pass`
 
 ## 2026-06-27 NLE C76 Low-Resolution Cut Pre-Scan Checkpoint
