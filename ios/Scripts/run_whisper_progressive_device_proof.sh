@@ -27,6 +27,7 @@ COPY_MEDIA_LOG_PATH="$REPORT_DIR/device-copy-media.log"
 COPY_MEDIA_JSON_PATH="$REPORT_DIR/device-copy-media.json"
 PROOF_TIMEOUT_SECONDS="${PROOF_TIMEOUT_SECONDS:-420}"
 PROOF_POLL_SECONDS="${PROOF_POLL_SECONDS:-5}"
+PROOF_LOG_COPY_TIMEOUT_SECONDS="${PROOF_LOG_COPY_TIMEOUT_SECONDS:-12}"
 
 mkdir -p "$REPORT_DIR" "$LOG_DIR"
 
@@ -135,21 +136,22 @@ xcrun devicectl device process launch \
 REMOTE_LOG_PATH="Documents/WhisperProof/$PROOF_LOG_FILENAME"
 COLLECT_DIR="$REPORT_DIR/collected"
 mkdir -p "$COLLECT_DIR"
+COLLECTED_LOG_PATH="$COLLECT_DIR/$PROOF_LOG_FILENAME"
 
 status="timeout"
 elapsed=0
 while [[ "$elapsed" -le "$PROOF_TIMEOUT_SECONDS" ]]; do
   rm -rf "$COLLECT_DIR"/*
   if xcrun devicectl device copy from \
+    --timeout "$PROOF_LOG_COPY_TIMEOUT_SECONDS" \
     --device "$DEVICE_ID" \
     --domain-type appDataContainer \
     --domain-identifier "$BUNDLE_ID" \
     --source "$REMOTE_LOG_PATH" \
-    --destination "$COLLECT_DIR" \
+    --destination "$COLLECTED_LOG_PATH" \
     >"$REPORT_DIR/device-copy-proof-log.out" 2>"$REPORT_DIR/device-copy-proof-log.err"; then
-    copied_log="$(find "$COLLECT_DIR" -type f -name "$PROOF_LOG_FILENAME" -print -quit)"
-    if [[ -n "$copied_log" ]]; then
-      cp "$copied_log" "$REPORT_DIR/$PROOF_LOG_FILENAME"
+    if [[ -f "$COLLECTED_LOG_PATH" ]]; then
+      cp "$COLLECTED_LOG_PATH" "$REPORT_DIR/$PROOF_LOG_FILENAME"
       if grep -q "whisper_progressive_proof_completed" "$REPORT_DIR/$PROOF_LOG_FILENAME"; then
         status="completed"
         break
