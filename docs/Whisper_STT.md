@@ -439,6 +439,7 @@ Last updated: `2026-06-27`
   - real iPad/iPhone logs, not simulator performance
   - app-container or iCloud logs
   - screenshot/video of progressive recognition review
+  - Progressive iPad proof helper: `DEVICE_ID=<iPad-id> ios/Scripts/run_whisper_progressive_device_proof.sh`
   - screenshot/video of compact STT1/STT2/VAD status indicators
   - local project artifact proof for STT1/STT2/VAD/final files
   - backend spike reports for candidates that build

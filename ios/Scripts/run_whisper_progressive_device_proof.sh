@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PROJECT_PATH="$ROOT_DIR/taption.xcodeproj"
+SCHEME="${SCHEME:-Taption}"
+CONFIGURATION="${CONFIGURATION:-Debug}"
+BUNDLE_ID="${BUNDLE_ID:-com.taption.app}"
+MEDIA_PATH="${MEDIA_PATH:-/tmp/taption-heydealer-first180s.mp4}"
+MEDIA_FILENAME="${MEDIA_FILENAME:-$(basename "$MEDIA_PATH")}"
+PROOF_LOG_FILENAME="${PROOF_LOG_FILENAME:-whisper-progressive-proof.jsonl}"
+DURATION_SECONDS="${DURATION_SECONDS:-180}"
+WINDOW_SECONDS="${WINDOW_SECONDS:-30}"
+SIMULATE_EDIT="${SIMULATE_EDIT:-1}"
+RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
+REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/WhisperProgressiveProof/$RUN_ID}"
+LOG_DIR="$ROOT_DIR/Reports/Logs"
+DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/build/WhisperProgressiveProofDerivedData}"
+SOURCE_PACKAGES_PATH="$DERIVED_DATA_PATH/SourcePackages"
+PACKAGE_RESOLVE_LOG_PATH="$REPORT_DIR/device-package-resolve.log"
+BUILD_LOG_PATH="$REPORT_DIR/device-build.log"
+BUILD_SETTINGS_LOG_PATH="$REPORT_DIR/device-build-settings.log"
+INSTALL_LOG_PATH="$REPORT_DIR/device-install.log"
+LAUNCH_LOG_PATH="$REPORT_DIR/device-launch.log"
+LAUNCH_JSON_PATH="$REPORT_DIR/device-launch.json"
+COPY_MEDIA_LOG_PATH="$REPORT_DIR/device-copy-media.log"
+COPY_MEDIA_JSON_PATH="$REPORT_DIR/device-copy-media.json"
+PROOF_TIMEOUT_SECONDS="${PROOF_TIMEOUT_SECONDS:-420}"
+PROOF_POLL_SECONDS="${PROOF_POLL_SECONDS:-5}"
+
+mkdir -p "$REPORT_DIR" "$LOG_DIR"
+
+# shellcheck disable=SC1091
+source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
+
+if [[ -z "${DEVICE_ID:-}" ]]; then
+  echo "DEVICE_ID is not set. Connected devices:" >&2
+  xcrun devicectl list devices >&2 || true
+  echo "Run again with DEVICE_ID=<device-id> Scripts/run_whisper_progressive_device_proof.sh" >&2
+  exit 2
+fi
+
+if [[ ! -f "$MEDIA_PATH" ]]; then
+  echo "MEDIA_PATH does not exist: $MEDIA_PATH" >&2
+  exit 2
+fi
+
+if [[ "$MEDIA_FILENAME" == *\"* || "$MEDIA_FILENAME" == *\\* || "$PROOF_LOG_FILENAME" == *\"* || "$PROOF_LOG_FILENAME" == *\\* ]]; then
+  echo "MEDIA_FILENAME and PROOF_LOG_FILENAME must not contain quotes or backslashes." >&2
+  exit 2
+fi
+
+write_lock_state() {
+  xcrun devicectl device info lockState --device "$DEVICE_ID" >"$REPORT_DIR/device-lock-state.log" 2>&1 || true
+}
+
+device_is_locked() {
+  write_lock_state
+  grep -q "passcodeRequired: true" "$REPORT_DIR/device-lock-state.log"
+}
+
+if device_is_locked; then
+  echo "device locked; unlock the device and rerun. lock log: $REPORT_DIR/device-lock-state.log" >&2
+  exit 3
+fi
+
+if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
+  if [[ -f "$SOURCE_PACKAGES_PATH/workspace-state.json" ]] && ! awk -v expected="\"path\" : \"$SOURCE_PACKAGES_PATH/artifacts/" '
+    /"path" : "\// && index($0, expected) == 0 { invalid = 1 }
+    END { exit invalid ? 1 : 0 }
+  ' "$SOURCE_PACKAGES_PATH/workspace-state.json"; then
+    echo "Resetting stale SourcePackages state under $SOURCE_PACKAGES_PATH" >&2
+    rm -rf "$SOURCE_PACKAGES_PATH"
+  fi
+
+  run_xcodebuild_quiet "$PACKAGE_RESOLVE_LOG_PATH" \
+    -resolvePackageDependencies \
+    -project "$PROJECT_PATH" \
+    -scheme "$SCHEME" \
+    -derivedDataPath "$DERIVED_DATA_PATH"
+
+  run_xcodebuild_quiet "$BUILD_LOG_PATH" \
+    -project "$PROJECT_PATH" \
+    -scheme "$SCHEME" \
+    -configuration "$CONFIGURATION" \
+    -destination "platform=iOS,id=$DEVICE_ID" \
+    -derivedDataPath "$DERIVED_DATA_PATH" \
+    build
+
+  BUILT_PRODUCTS_DIR="$(read_xcode_build_setting BUILT_PRODUCTS_DIR "$BUILD_SETTINGS_LOG_PATH" \
+    -project "$PROJECT_PATH" \
+    -scheme "$SCHEME" \
+    -configuration "$CONFIGURATION" \
+    -destination "platform=iOS,id=$DEVICE_ID" \
+    -derivedDataPath "$DERIVED_DATA_PATH")"
+  FULL_PRODUCT_NAME="$(read_xcode_build_setting FULL_PRODUCT_NAME "$BUILD_SETTINGS_LOG_PATH" \
+    -project "$PROJECT_PATH" \
+    -scheme "$SCHEME" \
+    -configuration "$CONFIGURATION" \
+    -destination "platform=iOS,id=$DEVICE_ID" \
+    -derivedDataPath "$DERIVED_DATA_PATH")"
+  APP_PATH="$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME"
+
+  xcrun devicectl device install app --device "$DEVICE_ID" "$APP_PATH" >"$INSTALL_LOG_PATH" 2>&1
+fi
+
+STAGING_DIR="$REPORT_DIR/staging"
+mkdir -p "$STAGING_DIR/WhisperProof"
+cp "$MEDIA_PATH" "$STAGING_DIR/WhisperProof/$MEDIA_FILENAME"
+
+xcrun devicectl device copy to \
+  --device "$DEVICE_ID" \
+  --domain-type appDataContainer \
+  --domain-identifier "$BUNDLE_ID" \
+  --source "$STAGING_DIR/WhisperProof" \
+  --destination "Documents" \
+  --json-output "$COPY_MEDIA_JSON_PATH" \
+  --log-output "$COPY_MEDIA_LOG_PATH" >/dev/null
+
+if device_is_locked; then
+  echo "device locked after media copy; unlock the device and rerun with SKIP_BUILD=1. lock log: $REPORT_DIR/device-lock-state.log" >&2
+  exit 3
+fi
+
+ENV_JSON=$(printf '{"AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF":"1","TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MEDIA_FILENAME":"%s","TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LOG_FILENAME":"%s","TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_DURATION":"%s","TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_WINDOW":"%s","TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_SIMULATE_EDIT":"%s"}' "$MEDIA_FILENAME" "$PROOF_LOG_FILENAME" "$DURATION_SECONDS" "$WINDOW_SECONDS" "$SIMULATE_EDIT")
+
+xcrun devicectl device process launch \
+  --device "$DEVICE_ID" \
+  --terminate-existing \
+  --environment-variables "$ENV_JSON" \
+  --json-output "$LAUNCH_JSON_PATH" \
+  --log-output "$LAUNCH_LOG_PATH" \
+  "$BUNDLE_ID" >/dev/null
+
+REMOTE_LOG_PATH="Documents/WhisperProof/$PROOF_LOG_FILENAME"
+COLLECT_DIR="$REPORT_DIR/collected"
+mkdir -p "$COLLECT_DIR"
+
+status="timeout"
+elapsed=0
+while [[ "$elapsed" -le "$PROOF_TIMEOUT_SECONDS" ]]; do
+  rm -rf "$COLLECT_DIR"/*
+  if xcrun devicectl device copy from \
+    --device "$DEVICE_ID" \
+    --domain-type appDataContainer \
+    --domain-identifier "$BUNDLE_ID" \
+    --source "$REMOTE_LOG_PATH" \
+    --destination "$COLLECT_DIR" \
+    >"$REPORT_DIR/device-copy-proof-log.out" 2>"$REPORT_DIR/device-copy-proof-log.err"; then
+    copied_log="$(find "$COLLECT_DIR" -type f -name "$PROOF_LOG_FILENAME" -print -quit)"
+    if [[ -n "$copied_log" ]]; then
+      cp "$copied_log" "$REPORT_DIR/$PROOF_LOG_FILENAME"
+      if grep -q "whisper_progressive_proof_completed" "$REPORT_DIR/$PROOF_LOG_FILENAME"; then
+        status="completed"
+        break
+      fi
+      if grep -q "whisper_progressive_proof_failed" "$REPORT_DIR/$PROOF_LOG_FILENAME"; then
+        status="failed"
+        break
+      fi
+    fi
+  fi
+  sleep "$PROOF_POLL_SECONDS"
+  elapsed=$((elapsed + PROOF_POLL_SECONDS))
+done
+
+snapshot_count=0
+if [[ -f "$REPORT_DIR/$PROOF_LOG_FILENAME" ]]; then
+  snapshot_count="$(grep -c "whisper_progressive_review_snapshot" "$REPORT_DIR/$PROOF_LOG_FILENAME" || true)"
+fi
+
+echo "report=$REPORT_DIR"
+echo "status=$status"
+echo "snapshot_count=$snapshot_count"
+echo "proof_log=$REPORT_DIR/$PROOF_LOG_FILENAME"
+
+if [[ "$status" != "completed" ]]; then
+  exit 1
+fi
