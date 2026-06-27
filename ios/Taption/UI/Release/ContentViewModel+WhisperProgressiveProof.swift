@@ -120,13 +120,11 @@ extension ContentViewModel {
                 snapshotCount += 1
                 applyWhisperProgressiveSnapshot(packet)
                 if shouldSimulateEdit, !didSimulateEdit, let first = subtitles.first {
-                    updateSubtitleText(for: first.id, to: "\(first.text) owner edit")
+                    let fields = await performWhisperProgressiveInteractiveProofSample(
+                        segment: first,
+                        packet: packet
+                    )
                     didSimulateEdit = true
-                    let fields: [String: AutomationLogValue] = [
-                        "segment_id": .string(first.id.uuidString),
-                        "window_sequence": .int(packet.sequence),
-                        "status": .string("ok")
-                    ]
                     logAutomation("whisper_progressive_proof_user_edit_simulated", fields: fields)
                     proofLogger.log("whisper_progressive_proof_user_edit_simulated", fields: fields)
                 }
@@ -210,6 +208,52 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+    }
+
+    private func performWhisperProgressiveInteractiveProofSample(
+        segment: SubtitleSegment,
+        packet: WhisperRecognitionProgressiveSnapshotPacket
+    ) async -> [String: AutomationLogValue] {
+        let editStarted = ProcessInfo.processInfo.systemUptime
+        updateSubtitleText(for: segment.id, to: "\(segment.text) owner edit")
+        let editElapsed = ProcessInfo.processInfo.systemUptime - editStarted
+
+        let targetFrame = FrameClockSync.frame(
+            for: min(max(segment.end, segment.start) + 0.25, videoState.duration),
+            fps: videoState.normalizedFPS,
+            mode: .nearest
+        )
+        let seekStarted = ProcessInfo.processInfo.systemUptime
+        seek(toFrame: targetFrame, exact: true, clearsSelection: false)
+        let seekElapsed = ProcessInfo.processInfo.systemUptime - seekStarted
+
+        let playbackStarted = ProcessInfo.processInfo.systemUptime
+        let playbackWasReady = player != nil
+        if playbackWasReady {
+            togglePlayback(preservingSelectionForEditing: true)
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        let playbackActiveAfterStart = isPlaying
+        let frameAfterPlaybackStart = videoState.currentFrame
+        if isPlaying {
+            togglePlayback(preservingSelectionForEditing: true)
+        }
+        let playbackElapsed = ProcessInfo.processInfo.systemUptime - playbackStarted
+
+        return [
+            "segment_id": .string(segment.id.uuidString),
+            "window_sequence": .int(packet.sequence),
+            "recognition_stream_active": .bool(!packet.isFinal),
+            "edit_elapsed_ms": .double(editElapsed * 1_000),
+            "seek_elapsed_ms": .double(seekElapsed * 1_000),
+            "playback_toggle_elapsed_ms": .double(playbackElapsed * 1_000),
+            "playback_ready": .bool(playbackWasReady),
+            "playback_active_after_start": .bool(playbackActiveAfterStart),
+            "target_frame": .int(targetFrame),
+            "frame_after_playback_start": .int(frameAfterPlaybackStart),
+            "protected_row_count": .int(whisperProgressiveProtectedRanges.count),
+            "status": .string("ok")
+        ]
     }
 
     private static func whisperProgressiveProofSnapshotFields(
