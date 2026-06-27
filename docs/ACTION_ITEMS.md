@@ -66,6 +66,14 @@
     `docs/evidence/software_codec_av1_real_device_route_proof.json`
   - proof:
     `ios/Reports/BetaDeviceTest/20260627T102500Z-av1-route-real-device-postcommit/beta-device-test-av1-route.jsonl`
+- latest AV1 cancellation proof: C80 connected-iPad `av1_cancel_cleanup`
+  cancelled after transcode start, cleared prompt/task/service/progress state,
+  left zero new temp outputs, avoided current-session cancellation error logs,
+  and terminated the app after the test.
+  - evidence:
+    `docs/evidence/software_codec_av1_cancellation_cleanup_proof.json`
+  - proof:
+    `ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/beta-device-test-av1-cancel-cleanup.jsonl`
 
 ## P0. NLE Migration Remaining Work
 
@@ -106,14 +114,16 @@
   - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라
     AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다.
   - next:
-    1. AV1 cancellation cleanup proof
-    2. longer thermal/performance soak and throttling policy if needed
-    3. license notice / binary size / App Store review-risk approval
-    4. future codec route table extensibility hardening
-    5. `audit_software_codec_release_gate.py --require-release-ready` 통과
+    1. longer thermal/performance soak and throttling policy if needed
+    2. license notice / binary size / App Store review-risk approval
+    3. future codec route table extensibility hardening
+    4. `audit_software_codec_release_gate.py --require-release-ready` 통과
   - done:
     - C79 proves connected-iPad AV1 detection -> H.265 compatibility conversion
       -> HEVC artifact -> native editor/player load for the 30s AV1 fixture.
+    - C80 proves connected-iPad AV1 transcode-start cancellation cleanup for the
+      30s AV1 fixture, including stale proof-log guard and post-test
+      termination.
 
 ## P0. Release Ship Blockers
 

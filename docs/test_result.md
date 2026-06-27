@@ -17,6 +17,34 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C80 AV1 Cancellation Cleanup Proof Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md`
+  - `docs/evidence/software_codec_av1_cancellation_cleanup_proof.json`
+  - `ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/beta-device-test-av1-cancel-cleanup.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/beta-device-test-analysis.json`
+  - `ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/device-test-output/beta-device-test-av1_cancel_cleanup_settled.png`
+  - `ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/device-terminate-status.txt`
+- Change:
+  - internal beta-device test plan `av1_cancel_cleanup` now proves AV1
+    cancellation cleanup on a connected iPad.
+  - beta-device host script clears stale proof logs before launch.
+- Connected-iPad result:
+  - assertion failures `0`
+  - analyzer `failures=[]`
+  - visual snapshot failures `0`, missing files `0`
+  - current-session app automation error records `0`
+  - cancel progress `0.03`
+  - output exists after cancel `false`
+  - new temp file count after cancel `0`
+  - selected output loaded `false`
+  - thermal start/end `nominal`
+  - post-test terminate status `terminated`
+- Validation:
+  - `git diff --check`
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E TEST_PLAN=av1_cancel_cleanup MEDIA_PATH=/Users/u_mo_c/Documents/taption/ios/Reports/Fixtures/Generated/nle-c29-long-av1-30s.mp4 RUN_ID=20260627T121000Z-av1-cancel-cleanup-real-device-postcommit PROOF_LOG_FILENAME=beta-device-test-av1-cancel-cleanup.jsonl DURATION_SECONDS=30 PLAYBACK_SECONDS=4 START_DELAY_SECONDS=1 PROOF_TIMEOUT_SECONDS=180 ios/Scripts/run_beta_device_test.sh`
+
 ## 2026-06-27 NLE C79 AV1 Real-Device Route Proof Checkpoint
 
 - Source of truth:

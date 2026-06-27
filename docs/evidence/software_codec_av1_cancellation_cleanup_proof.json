@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "status": "pass",
+  "proof_kind": "software_codec_av1_cancellation_cleanup",
+  "git_sha": "f16ade430175d8dc0fad3757f2dcf052f317927a",
+  "run_id": "20260627T121000Z-av1-cancel-cleanup-real-device-postcommit",
+  "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+  "automation_session_id": "31938614-8BA2-446F-8726-1CDA258E5C11",
+  "input": {
+    "path": "ios/Reports/Fixtures/Generated/nle-c29-long-av1-30s.mp4",
+    "sha256": "f28148b2cdf0794c4ebc86c1fe8adb1896201624a4cb4e0610eeb5789bb96a7c",
+    "codec_name": "av1",
+    "codec_tag_string": "av01",
+    "duration_sec": 30,
+    "frame_count": 450,
+    "size_bytes": 678453
+  },
+  "result": {
+    "assertion_count": 7,
+    "assertion_failure_count": 0,
+    "completed_status": "ok",
+    "workflow_failure_count": 0,
+    "visual_snapshot_count": 1,
+    "missing_snapshot_files": [],
+    "progress_at_cancel": 0.03,
+    "output_filename": "transcoded_ECE1B345-C4EA-4636-8349-1FE05119DE5A.mp4",
+    "output_exists_after_cancel": false,
+    "new_temp_file_count_after_cancel": 0,
+    "selected_output_loaded": false,
+    "thermal_state_start": "nominal",
+    "thermal_state_end": "nominal",
+    "app_automation_session_record_count": 36,
+    "app_automation_error_record_count": 0,
+    "post_test_termination_status": "terminated"
+  },
+  "refs": {
+    "proof_log": "ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/beta-device-test-av1-cancel-cleanup.jsonl",
+    "proof_log_sha256": "130695a90373f32f02440b42a35337212b69fbc8e463ef74d8158ec4db948f65",
+    "analysis": "ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/beta-device-test-analysis.json",
+    "analysis_sha256": "293f0d793a4db5f404bfb1d9ffdf3d5899017054d1485d962caecc3e4fe3fe55",
+    "automation_latest": "ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/automation-latest.jsonl",
+    "automation_latest_sha256": "ff67f1606427b1ab6557e74fa2989a0d516a39694c94c6fdfa166968f6c11c00",
+    "visual_snapshot": "ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/device-test-output/beta-device-test-av1_cancel_cleanup_settled.png",
+    "visual_snapshot_sha256": "d02f6333b9dd080478a57f1eca6ff7a34a3498cc0a1e7f5da519a2f96b30d6c6",
+    "termination_status": "ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/device-terminate-status.txt",
+    "termination_status_sha256": "a1b3bd302701d774c483594a12ac38318c0bbbeb1e818a99782eea9c30309763"
+  },
+  "implementation": {
+    "beta_test_plan": "av1_cancel_cleanup",
+    "stale_proof_log_guard": true,
+    "cancel_completion_error_suppressed": true,
+    "test_directory_generated_output_cleanup": true
+  },
+  "proof_boundary": [
+    "proves connected-iPad AV1 prompt, transcode start, explicit cancellation, state cleanup, output path removal, temp workspace no-new-file cleanup, and no output load for the 30 second AV1 fixture",
+    "proves the host beta-device script clears stale proof logs before launch so a prior completed log cannot close the current run",
+    "proves the current automation session has no cancellation error records",
+    "does not prove mid-progress 20 percent or later cancellation",
+    "does not prove long-duration thermal or memory stability",
+    "does not approve software-codec release readiness"
+  ]
+}
