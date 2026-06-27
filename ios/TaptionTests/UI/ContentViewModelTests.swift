@@ -47,6 +47,100 @@ struct ContentViewModelTests {
         #expect(model.srtExportAdDecision.format == .shortInterstitial)
     }
 
+    @Test func closeCurrentSubtitlesCreatesBlankSubtitleStateAndKeepsLoadedVideo() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        let videoURL = URL(fileURLWithPath: "/tmp/paired-video.mp4")
+        let subtitleURL = URL(fileURLWithPath: "/tmp/paired-video.srt")
+        model.selectedVideoURL = videoURL
+        model.selectedSrtURL = subtitleURL
+        model.videoState = VideoPresentationState(
+            currentTime: 12,
+            duration: 60,
+            currentFrame: 360,
+            totalFrames: 1800,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "paired-video.mp4"
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 1, end: 3, text: "Loaded subtitle")
+        ]
+        model.loadedAISSProjectURL = URL(fileURLWithPath: "/tmp/paired-video.aissproj")
+        model.projectEditableFinalTrackURL = URL(fileURLWithPath: "/tmp/final.srt")
+        model.selectedSubtitleID = model.subtitles[0].id
+
+        model.closeCurrentSubtitlesForRegeneration()
+
+        #expect(model.subtitles.isEmpty)
+        #expect(model.selectedSrtURL == nil)
+        #expect(model.loadedAISSProjectURL == nil)
+        #expect(model.projectEditableFinalTrackURL == nil)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.selectedVideoURL == videoURL)
+        #expect(model.isVideoLoaded == true)
+        #expect(model.videoState.sourceName == "paired-video.mp4")
+        #expect(model.statusMessage == AppUIStrings.subtitlesClosedMessage)
+        #expect(recorder.events.contains { event, fields in
+            event == "subtitles_closed_for_regeneration"
+                && fields["subtitle_count"] == .int(1)
+                && fields["had_video"] == .bool(true)
+                && fields["status"] == .string("blank_subtitle_state")
+        })
+    }
+
+    @Test func closeCurrentVideoClearsVideoAndWaveformWhileKeepingSubtitles() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        let subtitle = SubtitleSegment(index: 1, start: 1, end: 3, text: "Keep me")
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/source.mov")
+        model.selectedSrtURL = URL(fileURLWithPath: "/tmp/source.srt")
+        model.videoState = VideoPresentationState(
+            currentTime: 10,
+            duration: 20,
+            currentFrame: 300,
+            totalFrames: 600,
+            fps: 30,
+            resolution: CGSize(width: 1280, height: 720),
+            sourceName: "source.mov"
+        )
+        model.subtitles = [subtitle]
+        model.waveformPeaks = [0.25, 0.5, 0.25]
+        model.waveformCache = WaveformLowResolutionCache.build(
+            peaks: model.waveformPeaks,
+            duration: 20,
+            fps: 30,
+            sourceID: "source.mov"
+        )
+        model.waveformLoadState = .loaded(requestID: UUID(), peakCount: 3, cacheLevelCount: 1)
+        model.waveformSpeechRanges = [WaveformSpeechRange(start: 1, end: 2)]
+
+        model.closeCurrentVideo()
+
+        #expect(model.selectedVideoURL == nil)
+        #expect(model.selectedPhotoLibraryVideoIdentifier == nil)
+        #expect(model.loadedMediaRuntimeOverrides?.waveformSourceID == nil)
+        #expect(model.player == nil)
+        #expect(model.videoState == .empty)
+        #expect(model.waveformPeaks.isEmpty)
+        #expect(model.waveformCache.isEmpty)
+        #expect(model.waveformLoadState == .idle)
+        #expect(model.waveformSpeechRanges.isEmpty)
+        #expect(model.subtitles == [subtitle])
+        #expect(model.selectedSrtURL?.lastPathComponent == "source.srt")
+        #expect(model.statusMessage == AppUIStrings.videoClosedMessage)
+        #expect(recorder.events.contains { event, fields in
+            event == "video_closed"
+                && fields["had_file_video"] == .bool(true)
+                && fields["subtitle_count_preserved"] == .int(1)
+                && fields["status"] == .string("video_and_waveform_cleared")
+        })
+    }
+
     @Test func burnedSubtitleVideoExportSourcePrefersRuntimeOverride() {
         let model = ContentViewModel(previewMode: false)
         let originalURL = URL(fileURLWithPath: "/tmp/original.mp4")

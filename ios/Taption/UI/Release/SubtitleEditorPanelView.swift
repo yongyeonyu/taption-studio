@@ -23,6 +23,7 @@ struct SubtitleEditorPanelView: View {
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
+    let onCloseSubtitles: () -> Void
     let activeEditingSubtitleEditorID: UUID?
     let focusedSubtitleEditorID: UUID?
     let suppressRowTextFocus: Bool
@@ -68,38 +69,7 @@ struct SubtitleEditorPanelView: View {
 
                                             LazyVStack(alignment: .leading, spacing: 0) {
                                                 ForEach(subtitles) { segment in
-                                                    let isActive = segment.id == activeSubtitleID || segment.id == selectedSubtitleID
-                                                    let isSelected = segment.id == selectedSubtitleID
-                                                    let isOverlapping = overlappingSubtitleIDs.contains(segment.id)
-                                                    SubtitleEditorRowView(
-                                                        segment: segment,
-                                                        isActive: isActive,
-                                                        isSelected: isSelected,
-                                                        isTimingOverlapping: isOverlapping,
-                                                        hasUnsavedTimingChange: unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
-                                                        hasUnsavedTextChange: unsavedSubtitleChanges.hasTextChange(for: segment.id),
-                                                        subtitleStyleSettings: subtitleStyleSettings,
-                                                        isPremiumActive: isPremiumActive,
-                                                        showsSpeakerIcon: showsSpeakerIcon,
-                                                        onSelectRow: onSelectSubtitle,
-                                                        onAssignNextSpeaker: onAssignNextSpeaker,
-                                                        onEditText: onEditText,
-                                                        onEditTiming: onEditTiming,
-                                                        onRequestTimeTagEdit: onRequestTimeTagEdit,
-                                                        onDeleteRow: onDeleteRow,
-                                                        onDeleteSilenceSegment: onDeleteSilenceSegment,
-                                                        onSplitSilenceSegment: onSplitSilenceSegment,
-                                                        onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
-                                                        activeEditingSubtitleEditorID: activeEditingSubtitleEditorID,
-                                                        forceTextFocus: segment.id == focusedSubtitleEditorID,
-                                                        suppressTextFocus: suppressRowTextFocus,
-                                                        keyboardNavigationController: keyboardNavigationController,
-                                                        onDismissEditingTouch: onDismissEditingTouch,
-                                                        onBeginTextEditing: onBeginTextEditing,
-                                                        onTextFocusChanged: onTextFocusChanged,
-                                                        onKeyboardEscapePressed: onKeyboardEscapePressed
-                                                    )
-                                                    .id(segment.id)
+                                                    rowView(for: segment)
                                                 }
                                             }
                                         }
@@ -232,8 +202,71 @@ struct SubtitleEditorPanelView: View {
                 }
             }
         }
+        .overlay(alignment: .topLeading) {
+            closeSubtitlesButton
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.subtitle_editor")
+    }
+
+    @ViewBuilder
+    private func rowView(for segment: SubtitleSegment) -> some View {
+        let isActive = segment.id == activeSubtitleID || segment.id == selectedSubtitleID
+        let isSelected = segment.id == selectedSubtitleID
+        let isOverlapping = overlappingSubtitleIDs.contains(segment.id)
+        SubtitleEditorRowView(
+            segment: segment,
+            isActive: isActive,
+            isSelected: isSelected,
+            isTimingOverlapping: isOverlapping,
+            hasUnsavedTimingChange: unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
+            hasUnsavedTextChange: unsavedSubtitleChanges.hasTextChange(for: segment.id),
+            subtitleStyleSettings: subtitleStyleSettings,
+            isPremiumActive: isPremiumActive,
+            showsSpeakerIcon: showsSpeakerIcon,
+            onSelectRow: onSelectSubtitle,
+            onAssignNextSpeaker: onAssignNextSpeaker,
+            onEditText: onEditText,
+            onEditTiming: onEditTiming,
+            onRequestTimeTagEdit: onRequestTimeTagEdit,
+            onDeleteRow: onDeleteRow,
+            onDeleteSilenceSegment: onDeleteSilenceSegment,
+            onSplitSilenceSegment: onSplitSilenceSegment,
+            onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
+            activeEditingSubtitleEditorID: activeEditingSubtitleEditorID,
+            forceTextFocus: segment.id == focusedSubtitleEditorID,
+            suppressTextFocus: suppressRowTextFocus,
+            keyboardNavigationController: keyboardNavigationController,
+            onDismissEditingTouch: onDismissEditingTouch,
+            onBeginTextEditing: onBeginTextEditing,
+            onTextFocusChanged: onTextFocusChanged,
+            onKeyboardEscapePressed: onKeyboardEscapePressed
+        )
+        .id(segment.id)
+    }
+
+    @ViewBuilder
+    private var closeSubtitlesButton: some View {
+        if !subtitles.isEmpty {
+            Button(action: onCloseSubtitles) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .frame(width: 34, height: 34)
+                    .background(editorInterfaceSettings.palette.panelBackground.opacity(0.86))
+                    .clipShape(Circle())
+                    .overlay(
+                        Circle()
+                            .stroke(editorInterfaceSettings.palette.border.opacity(0.75), lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
+            .contentShape(Circle())
+            .padding(6)
+            .zIndex(60)
+            .accessibilityLabel(AppUIStrings.closeSubtitlesButtonTitle)
+            .accessibilityIdentifier("button.subtitle_editor.close_subtitles")
+        }
     }
 
     private func scrollToVisibleTarget(

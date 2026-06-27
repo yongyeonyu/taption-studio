@@ -566,9 +566,19 @@ struct EditorWidgetLayoutTests {
     @Test func padLandscapeCornerHandleHitRegions() throws {
         let size = CGSize(width: 1200, height: 800)
         let layout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: size))
+        let touchFrame = EditorLayoutLHandleTouchTarget.normalFrame(at: layout.cornerHandleFrame.origin)
+        let visibleFrame = EditorLayoutLHandleTouchTarget.visibleFrame(inTouchTargetFrame: touchFrame)
+        let verticalStrokePoint = CGPoint(x: visibleFrame.minX + 6, y: visibleFrame.minY + 8)
+        let horizontalStrokePoint = CGPoint(x: visibleFrame.minX + 22, y: visibleFrame.minY + 24)
+        let cornerPoint = CGPoint(x: visibleFrame.minX + 6, y: visibleFrame.minY + 24)
 
         #expect(layout.containsCornerHandleInteraction(at: CGPoint(x: layout.cornerHandleFrame.minX + 15, y: layout.cornerHandleFrame.minY + 15)))
         #expect(layout.containsCornerHandleInteraction(at: CGPoint(x: layout.cornerHandleFrame.minX - 5, y: layout.cornerHandleFrame.minY)) == false)
+        #expect(touchFrame.contains(verticalStrokePoint))
+        #expect(touchFrame.contains(horizontalStrokePoint))
+        #expect(touchFrame.contains(cornerPoint))
+        #expect(touchFrame.width >= 44)
+        #expect(touchFrame.height >= 44)
     }
 
     @Test func padLandscapeHorizontalDragGeneratesClampedPreferenceWithinBounds() throws {

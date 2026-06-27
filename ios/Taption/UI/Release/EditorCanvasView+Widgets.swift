@@ -348,6 +348,10 @@ extension EditorCanvasView {
                 onDeleteSilenceSegment: onDeleteSilenceSegment,
                 onSplitSilenceSegment: onSplitSilenceSegment,
                 onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
+                onCloseSubtitles: {
+                    dismissActiveSubtitleEditor()
+                    onCloseSubtitlesForRegeneration()
+                },
                 activeEditingSubtitleEditorID: editingTimelineSubtitleID,
                 focusedSubtitleEditorID: suppressSubtitleEditorRowTextFocus
                     ? nil
@@ -416,7 +420,11 @@ extension EditorCanvasView {
                 },
                 onSeekZero: onSeekZero,
                 onRequestFrameJump: requestVideoFrameJump,
-                onRequestVideoInfo: requestVideoInfo
+                onRequestVideoInfo: requestVideoInfo,
+                onCloseVideo: {
+                    _ = endSubtitleEditorTextEditingForVideoWidgetTouch()
+                    onCloseVideo()
+                }
             )
             // .clipped() removed: blocks UIKit gesture delivery to volume slider
             .overlay {

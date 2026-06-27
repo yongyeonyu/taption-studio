@@ -1,0 +1,466 @@
+#!/usr/bin/env python3
+"""Route changed files to the smallest relevant Taption real-device checks."""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+import fnmatch
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+from typing import Any
+
+
+BETA_PLAN_ORDER = [
+    "basic_features",
+    "editor_workflow",
+    "speech_recognition",
+    "stt_menu_actions",
+    "nle_playback",
+    "device_regression",
+    "av1_route",
+    "av1_cancel_cleanup",
+]
+
+
+@dataclass(frozen=True)
+class OwnerRule:
+    group: str
+    patterns: tuple[str, ...]
+    plans: tuple[str, ...]
+    notes: tuple[str, ...] = ()
+
+
+OWNER_RULES = [
+    OwnerRule(
+        group="recognition_stt",
+        patterns=(
+            "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift",
+            "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveProof.swift",
+            "ios/Taption/UI/Release/ContentViewModel+WhisperDeviceProof.swift",
+            "ios/Taption/Core/Speech/*",
+            "ios/Taption/Core/Release/Speech/*",
+            "ios/Taption/Core/Release/Speech/**",
+            "ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+            "docs/speech_stt/Whisper_STT.md",
+        ),
+        plans=("speech_recognition", "stt_menu_actions"),
+        notes=("Recognition changes require STT runtime/menu proof, not just build/install.",),
+    ),
+    OwnerRule(
+        group="playback_nle",
+        patterns=(
+            "ios/Taption/UI/Release/VideoPlayerPanelView.swift",
+            "ios/Taption/UX/Release/PlaybackRefreshClock.swift",
+            "ios/Taption/UI/Release/TimelinePlayheadOverlayComponents.swift",
+            "ios/Taption/UI/Release/TimelinePlayheadView.swift",
+            "ios/Taption/UI/Release/VideoTimelinePanels.swift",
+            "ios/Taption/UI/Release/SubtitleSegmentRenderWindow.swift",
+            "ios/Taption/UI/Release/ContentViewModel+Playback.swift",
+            "ios/Taption/UX/Release/PlayheadVisualState.swift",
+            "ios/TaptionTests/UX/PlayheadVisualStateTests.swift",
+        ),
+        plans=("nle_playback", "basic_features"),
+        notes=("Playback-visible changes require frame/time/playhead proof.",),
+    ),
+    OwnerRule(
+        group="touch_input",
+        patterns=(
+            "ios/Taption/UI/Release/TimelineTrackpadView.swift",
+            "ios/Taption/UX/Release/TimelineTrackpadGesturePolicy.swift",
+            "ios/Taption/UX/Release/TimelineTrackpadCompletionPolicy.swift",
+            "ios/Taption/UX/Release/TimelineViewportState.swift",
+            "ios/Taption/UX/Release/NLEDragSkimmingPolicy.swift",
+            "ios/Taption/UI/Release/SubtitleGlobalCanvasView.swift",
+            "ios/Taption/UI/Release/TimelineViewportCanvas.swift",
+            "ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift",
+            "ios/Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift",
+            "ios/Taption/UI/Release/EditorCanvasView.swift",
+            "ios/Taption/UI/Release/EditorCanvasView+Widgets.swift",
+            "ios/Taption/UX/Release/EditorWidgetLayout.swift",
+            "ios/TaptionTests/UX/EditorWidgetLayoutTests.swift",
+            "ios/TaptionTests/UX/EditorFrameLayoutTests.swift",
+        ),
+        plans=("basic_features", "editor_workflow"),
+        notes=("Touch changes need drag/hit-test proof on the connected iPad.",),
+    ),
+    OwnerRule(
+        group="editor_workflow",
+        patterns=(
+            "ios/Taption/UI/Release/SubtitleEditor*.swift",
+            "ios/Taption/UI/Release/TouchWidgetPopupViews.swift",
+            "ios/Taption/UI/Release/ContentViewModel+Edit*.swift",
+            "ios/Taption/UI/Release/ContentViewModel+Import.swift",
+            "ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift",
+            "ios/Taption/UI/Release/ContentViewModel+Keyboard*.swift",
+            "ios/Taption/UX/Release/SubtitleBoundary*.swift",
+            "ios/Taption/ContentView.swift",
+            "ios/TaptionTests/UI/ContentViewModelTests.swift",
+            "ios/TaptionTests/UI/ContentViewModelTests+Edit.swift",
+            "ios/TaptionTests/UI/ContentViewModelTests+Import.swift",
+        ),
+        plans=("editor_workflow", "device_regression"),
+        notes=("Editor workflow changes need edit-operation proof.",),
+    ),
+    OwnerRule(
+        group="import_codec_av1",
+        patterns=(
+            "ios/Taption/Core/Codecs/*",
+            "ios/Taption/Core/Codecs/**",
+            "ios/Taption/Core/Files/PairedFileResolver.swift",
+            "ios/Taption/UI/Release/ContentViewModel+Import.swift",
+            "docs/validation_evidence/software_codec_av1_*.json",
+        ),
+        plans=("basic_features", "av1_route", "av1_cancel_cleanup"),
+        notes=("Codec/import changes need media route proof.",),
+    ),
+    OwnerRule(
+        group="localization_help_copy",
+        patterns=(
+            "ios/Taption/Core/Common/Utilities/AppUILocalization.swift",
+            "ios/Taption/Core/Common/Utilities/AppUIStrings.swift",
+            "ios/Taption/Core/Common/Help/HelpContent.swift",
+        ),
+        plans=("device_regression",),
+        notes=("User-facing copy changes need a visual/open-surface proof.",),
+    ),
+    OwnerRule(
+        group="visible_chrome",
+        patterns=(
+            "ios/Taption/UX/Release/BottomMenuPresentation.swift",
+            "ios/Taption/UI/Common/SharedEditorHomeViews.swift",
+            "ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+            "ios/Taption/UI/Release/Pad/PadBottomMenuBarView.swift",
+            "ios/Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift",
+        ),
+        plans=("basic_features", "device_regression"),
+        notes=("Visible chrome/style changes need visual proof plus a basic open-surface check.",),
+    ),
+    OwnerRule(
+        group="validation_infra",
+        patterns=(
+            "ios/Scripts/run_changed_feature_device_validation.py",
+            "ios/Scripts/run_changed_feature_device_validation.sh",
+            "ios/Scripts/test_run_changed_feature_device_validation.py",
+            "ios/Scripts/run_beta_device_test.sh",
+            "ios/Taption/test/BetaDeviceTestRunner.swift",
+            "docs/real_device_testing/*",
+        ),
+        plans=(),
+        notes=("Validation infrastructure changes are proved by unit/dry-run checks first.",),
+    ),
+    OwnerRule(
+        group="planning_docs",
+        patterns=(
+            "docs/planning_queue/ACTION_ITEMS.md",
+            "docs/agent_communication/sentinel/handoff.md",
+            "docs/agent_communication/sentinel/handoffs/*",
+            "docs/nle_engine/*",
+            "docs/nle_engine/**",
+        ),
+        plans=(),
+        notes=("Planning-only changes do not imply behavior proof by themselves.",),
+    ),
+]
+
+
+def repo_relative(path: str) -> str:
+    return path.strip().replace("\\", "/").removeprefix("./")
+
+
+def match_rule(path: str, rule: OwnerRule) -> bool:
+    normalized = repo_relative(path)
+    return any(fnmatch.fnmatch(normalized, pattern) for pattern in rule.patterns)
+
+
+def route_changed_files(changed_files: list[str]) -> dict[str, Any]:
+    normalized_files = sorted({repo_relative(path) for path in changed_files if path.strip()})
+    matched_groups: list[dict[str, Any]] = []
+    selected: list[str] = []
+    mapped_files: set[str] = set()
+
+    for rule in OWNER_RULES:
+        files = [path for path in normalized_files if match_rule(path, rule)]
+        if not files:
+            continue
+        mapped_files.update(files)
+        for plan in rule.plans:
+            if plan not in selected:
+                selected.append(plan)
+        matched_groups.append(
+            {
+                "group": rule.group,
+                "files": files,
+                "plans": list(rule.plans),
+                "notes": list(rule.notes),
+            }
+        )
+
+    ordered_selected = [plan for plan in BETA_PLAN_ORDER if plan in selected]
+    return {
+        "changed_files": normalized_files,
+        "matched_groups": matched_groups,
+        "selected_plans": ordered_selected,
+        "unmapped_files": [path for path in normalized_files if path not in mapped_files],
+    }
+
+
+def run_capture(command: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(command, cwd=cwd, check=False, text=True, capture_output=True)
+
+
+def git_changed_files(repo_root: Path, base: str | None, head: str | None) -> list[str]:
+    commands: list[list[str]]
+    if base and head:
+        commands = [["git", "diff", "--name-only", f"{base}..{head}"]]
+    elif base:
+        commands = [["git", "diff", "--name-only", base]]
+    else:
+        commands = [
+            ["git", "diff", "--name-only"],
+            ["git", "diff", "--name-only", "--cached"],
+        ]
+    files: list[str] = []
+    for command in commands:
+        result = run_capture(command, repo_root)
+        if result.returncode != 0:
+            raise RuntimeError(result.stderr.strip() or f"failed: {' '.join(command)}")
+        files.extend(line.strip() for line in result.stdout.splitlines() if line.strip())
+    return sorted(set(files))
+
+
+def current_git_sha(repo_root: Path) -> str:
+    result = run_capture(["git", "rev-parse", "HEAD"], repo_root)
+    return result.stdout.strip() if result.returncode == 0 else ""
+
+
+def parse_available_devices(text: str) -> list[dict[str, str]]:
+    devices: list[dict[str, str]] = []
+    for line in text.splitlines():
+        if "available (paired)" not in line:
+            continue
+        match = re.search(r"([0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})", line)
+        if not match:
+            continue
+        devices.append(
+            {
+                "id": match.group(1),
+                "line": line.strip(),
+                "is_ipad": "iPad" in line,
+            }
+        )
+    return devices
+
+
+def resolve_device_id(repo_root: Path, requested: str | None) -> tuple[str | None, dict[str, Any]]:
+    if requested:
+        return requested, {"status": "provided", "device_id": requested}
+    result = run_capture(["xcrun", "devicectl", "list", "devices"], repo_root)
+    devices = parse_available_devices(result.stdout)
+    selected = next((device for device in devices if device["is_ipad"]), devices[0] if devices else None)
+    return (
+        selected["id"] if selected else None,
+        {
+            "status": "available" if selected else "device_unavailable",
+            "exit_code": result.returncode,
+            "selected_device": selected,
+            "available_device_count": len(devices),
+        },
+    )
+
+
+def write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def check_lock_state(repo_root: Path, report_root: Path, device_id: str) -> dict[str, Any]:
+    log_path = report_root / "device-lock-state.log"
+    result = subprocess.run(
+        ["xcrun", "devicectl", "device", "info", "lockState", "--device", device_id],
+        cwd=repo_root,
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    write_text(log_path, result.stdout + result.stderr)
+    text = (result.stdout + result.stderr).lower()
+    locked = "passcoderequired: true" in text or "locked: true" in text
+    return {
+        "status": "device_locked" if locked else "available",
+        "exit_code": result.returncode,
+        "log_path": str(log_path),
+        "locked": locked,
+    }
+
+
+def command_for_plan(
+    repo_root: Path,
+    report_root: Path,
+    run_id: str,
+    plan: str,
+    device_id: str,
+    media_path: str,
+    skip_build: bool,
+) -> tuple[list[str], dict[str, str], Path]:
+    ios_root = repo_root / "ios"
+    plan_run_id = f"{run_id}-{plan}"
+    proof_log = f"beta-device-test-{plan}.jsonl"
+    env = {
+        "DEVICE_ID": device_id,
+        "RUN_ID": plan_run_id,
+        "TEST_PLAN": plan,
+        "MEDIA_PATH": media_path,
+        "PROOF_LOG_FILENAME": proof_log,
+        "REPORT_DIR": str(ios_root / "Reports/BetaDeviceTest" / plan_run_id),
+        "SKIP_BUILD": "1" if skip_build else "0",
+    }
+    if plan == "nle_playback":
+        env["ANALYZE_NLE_TIMELINE_LOG"] = "1"
+    log_path = report_root / f"{plan}.log"
+    return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path
+
+
+def run_plan(
+    repo_root: Path,
+    command: list[str],
+    env_values: dict[str, str],
+    log_path: Path,
+    dry_run: bool,
+) -> dict[str, Any]:
+    command_text = " ".join([f"{key}={value}" for key, value in env_values.items()] + command)
+    record = {
+        "name": f"device:{env_values['TEST_PLAN']}",
+        "command": command_text,
+        "required": True,
+        "status": "dry_run" if dry_run else "pending",
+        "exit_code": None,
+        "log_path": str(log_path),
+        "artifact_report_dir": env_values["REPORT_DIR"],
+    }
+    if dry_run:
+        return record
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    env = {**dict(**__import__("os").environ), **env_values}
+    with log_path.open("w", encoding="utf-8") as handle:
+        result = subprocess.run(command, cwd=repo_root / "ios", env=env, stdout=handle, stderr=subprocess.STDOUT)
+    record["exit_code"] = result.returncode
+    record["status"] = "passed" if result.returncode == 0 else "failed"
+    return record
+
+
+def write_manifest(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[2])
+    parser.add_argument("--base")
+    parser.add_argument("--head")
+    parser.add_argument("--changed-file", action="append", default=[])
+    parser.add_argument("--run-id")
+    parser.add_argument("--report-root", type=Path)
+    parser.add_argument("--manifest-path", type=Path)
+    parser.add_argument("--device-id")
+    parser.add_argument("--media-path", default="/tmp/taption-heydealer-first180s.mp4")
+    parser.add_argument("--dry-run", action="store_true")
+    return parser
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+    repo_root = args.repo_root.resolve()
+    run_id = args.run_id or f"changed-feature-device-validation-{__import__('datetime').datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')}"
+    report_root = args.report_root or repo_root / "ios/Reports/BetaDeviceTest" / run_id
+    manifest_path = args.manifest_path or report_root / "changed-feature-device-validation-manifest.json"
+
+    try:
+        changed_files = args.changed_file or git_changed_files(repo_root, args.base, args.head)
+    except RuntimeError as error:
+        payload = {
+            "schema_version": 1,
+            "run_id": run_id,
+            "status": "failed",
+            "error": str(error),
+        }
+        write_manifest(manifest_path, payload)
+        print(json.dumps(payload, indent=2, sort_keys=True))
+        return 2
+
+    route = route_changed_files(changed_files)
+    commands: list[dict[str, Any]] = []
+    device_id: str | None = None
+    device_check: dict[str, Any] = {"status": "not_required"}
+    lock_state: dict[str, Any] = {"status": "not_checked"}
+    status = "no_changes" if not route["changed_files"] else "planned" if args.dry_run else "passed"
+
+    if route["unmapped_files"]:
+        status = "unmapped_files"
+    elif route["selected_plans"]:
+        if args.dry_run:
+            device_id = args.device_id
+            device_check = {"status": "skipped_dry_run", "device_id": device_id}
+            for plan in route["selected_plans"]:
+                command, env, log_path = command_for_plan(
+                    repo_root, report_root, run_id, plan, device_id or "<device-id>", args.media_path, skip_build=True
+                )
+                commands.append(run_plan(repo_root, command, env, log_path, dry_run=True))
+        else:
+            device_id, device_check = resolve_device_id(repo_root, args.device_id)
+            if not device_id:
+                status = "device_unavailable"
+            else:
+                lock_state = check_lock_state(repo_root, report_root, device_id)
+                if lock_state["locked"]:
+                    status = "device_locked"
+                else:
+                    skip_build = False
+                    for plan in route["selected_plans"]:
+                        command, env, log_path = command_for_plan(
+                            repo_root, report_root, run_id, plan, device_id, args.media_path, skip_build=skip_build
+                        )
+                        record = run_plan(repo_root, command, env, log_path, dry_run=False)
+                        commands.append(record)
+                        if record["status"] == "passed":
+                            skip_build = True
+                        else:
+                            status = "failed"
+                            break
+
+    payload = {
+        "schema_version": 1,
+        "run_id": run_id,
+        "git_sha": current_git_sha(repo_root),
+        "dry_run": args.dry_run,
+        "base": args.base,
+        "head": args.head,
+        "status": status,
+        "changed_files": route["changed_files"],
+        "matched_groups": route["matched_groups"],
+        "selected_plans": route["selected_plans"],
+        "skipped_plans": [plan for plan in BETA_PLAN_ORDER if plan not in route["selected_plans"]],
+        "unmapped_files": route["unmapped_files"],
+        "device_id": device_id,
+        "device_check": device_check,
+        "lock_state": lock_state,
+        "commands": commands,
+        "proof_boundary": [
+            "This runner selects changed-feature device checks only.",
+            "Build/install/launch is not behavior proof unless the selected plan completes.",
+            "App Store release, account, payment, and legal approval remain outside this runner.",
+        ],
+    }
+    write_manifest(manifest_path, payload)
+    print(json.dumps(payload, indent=2, sort_keys=True))
+    if status in {"unmapped_files", "device_unavailable", "device_locked", "failed"}:
+        return 5
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

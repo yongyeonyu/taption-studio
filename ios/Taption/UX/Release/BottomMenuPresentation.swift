@@ -24,13 +24,15 @@ enum BottomMenuItemPresentation {
     static let loweredTextOffsetY: CGFloat = 2
 
     static func exitBackgroundColor(whiteModeEnabled: Bool) -> Color {
-        Color(red: 1.0, green: 0.30, blue: 0.34)
-            .opacity(whiteModeEnabled ? 0.16 : 0.22)
+        whiteModeEnabled
+            ? Color(red: 0.110, green: 0.145, blue: 0.214).opacity(0.06)
+            : Color.white.opacity(0.05)
     }
 
     static func exitBorderColor(whiteModeEnabled: Bool) -> Color {
-        Color(red: 1.0, green: 0.30, blue: 0.34)
-            .opacity(whiteModeEnabled ? 0.36 : 0.44)
+        whiteModeEnabled
+            ? Color(red: 0.110, green: 0.145, blue: 0.214).opacity(0.12)
+            : Color.white.opacity(0.10)
     }
 
     static func selectedColor(whiteModeEnabled: Bool) -> Color {

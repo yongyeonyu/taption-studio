@@ -233,8 +233,8 @@ struct CompactPhoneHomeView: View {
                         compactHomeActionButton(
                             title: uiText(AppUIStrings.exitMenuTitle),
                             systemImage: "xmark.circle.fill",
-                            accent: Color(red: 1.0, green: 0.30, blue: 0.34),
-                            background: Color(red: 1.0, green: 0.30, blue: 0.34).opacity(0.16),
+                            accent: Color.white.opacity(0.72),
+                            background: Color.white.opacity(0.05),
                             action: onExit
                         )
                     }

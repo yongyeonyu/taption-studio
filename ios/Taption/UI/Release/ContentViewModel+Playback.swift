@@ -180,6 +180,99 @@ extension ContentViewModel {
         logAutomation("editor_session_exited", fields: ["status": .string("ok")])
     }
 
+    func closeCurrentSubtitlesForRegeneration(source: String = "subtitle_editor_close_button") {
+        let subtitleCount = subtitles.count
+        let hadSubtitleFile = selectedSrtURL != nil
+        let hadProject = loadedAISSProjectURL != nil || projectEditableFinalTrackURL != nil
+        let hadVideo = isVideoLoaded
+
+        if whisperUserRecognitionTask != nil {
+            stopWhisperRecognition()
+        }
+        voiceInputSpeechSessionState = nil
+        voiceScriptState = VoiceScriptAuthoringState()
+        clearSelectedSrtURL()
+        subtitles = []
+        projectReferenceTracks = []
+        loadedAISSProjectURL = nil
+        projectEditableFinalTrackURL = nil
+        selectedSubtitleID = nil
+        lastPlaybackActiveSubtitleID = nil
+        pendingPlaybackSelectionOverride = nil
+        timelineDragSession = nil
+        whisperProgressiveProtectedRanges = [:]
+        selectedSubtitleLoopSegmentID = nil
+        selectedSubtitleLoopTimeRange = nil
+        isSelectedSubtitleLoopPlaybackActive = false
+        resetSubtitleEditHistory()
+        resetSubtitleSaveBaseline()
+        statusMessage = AppUIStrings.subtitlesClosedMessage
+        logAutomation(
+            "subtitles_closed_for_regeneration",
+            fields: [
+                "source": .string(source),
+                "subtitle_count": .int(subtitleCount),
+                "had_subtitle_file": .bool(hadSubtitleFile),
+                "had_project": .bool(hadProject),
+                "had_video": .bool(hadVideo),
+                "status": .string("blank_subtitle_state")
+            ]
+        )
+    }
+
+    func closeCurrentVideo(source: String = "video_player_close_button") {
+        let hadFileVideo = selectedVideoURL != nil
+        let hadPhotoVideo = selectedPhotoLibraryVideoIdentifier != nil
+        let hadPlayer = player != nil
+        let subtitleCount = subtitles.count
+        let waveformPeakCount = waveformPeaks.count
+        let speechRangeCount = waveformSpeechRanges.count
+
+        if whisperUserRecognitionTask != nil {
+            stopWhisperRecognition()
+        }
+        mediaOpenPreparationTask?.cancel()
+        mediaOpenPreparationTask = nil
+        metadataLoadTask?.cancel()
+        metadataLoadTask = nil
+        cancelBackgroundCutBoundaryDetection(reason: "close_current_video")
+        cancelWaveformLoad(resetState: true)
+        playbackController.clear()
+        selectedVideoURL?.stopAccessingSecurityScopedResource()
+        selectedVideoURL = nil
+        selectedPhotoLibraryVideoIdentifier = nil
+        loadedMediaRuntimeOverrides = nil
+        player = nil
+        waveformPeaks = []
+        waveformSpeechRanges = []
+        waveformCache = .empty
+        timelineCutBoundaryCandidates = .empty
+        videoState = .empty
+        metadataRequestID = UUID()
+        waveformRequestID = UUID()
+        activeTimelineScrubPreviewFrame = nil
+        pendingPlaybackSelectionOverride = nil
+        lastPlaybackActiveSubtitleID = nil
+        selectedSubtitleLoopSegmentID = nil
+        selectedSubtitleLoopTimeRange = nil
+        isSelectedSubtitleLoopPlaybackActive = false
+        setPlaybackActive(false)
+        statusMessage = AppUIStrings.videoClosedMessage
+        logAutomation(
+            "video_closed",
+            fields: [
+                "source": .string(source),
+                "had_file_video": .bool(hadFileVideo),
+                "had_photo_video": .bool(hadPhotoVideo),
+                "had_player": .bool(hadPlayer),
+                "subtitle_count_preserved": .int(subtitleCount),
+                "waveform_peak_count": .int(waveformPeakCount),
+                "speech_range_count": .int(speechRangeCount),
+                "status": .string("video_and_waveform_cleared")
+            ]
+        )
+    }
+
     func requestForcedSeekToFirstSubtitleIfNeeded(attempt: Int = 0) {
         let env = ProcessInfo.processInfo.environment
         guard env["AISS_FORCE_SEEK_TO_FIRST_SUBTITLE"] == "1",

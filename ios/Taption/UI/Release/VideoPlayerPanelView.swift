@@ -26,6 +26,7 @@ struct VideoPlayerPanelView: View {
     let onSeekZero: () -> Void
     let onRequestFrameJump: () -> Void
     let onRequestVideoInfo: () -> Void
+    let onCloseVideo: () -> Void
     @State private var transientCenterOverlaySymbolName: String?
     @State private var transientCenterOverlayVisible = false
     @State private var transientCenterOverlayScale: CGFloat = 0.82
@@ -203,16 +204,38 @@ struct VideoPlayerPanelView: View {
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
-                    VideoSourceStatusView(
-                        videoState: videoState,
-                        isVideoLoaded: isVideoLoaded,
-                        compact: compact,
-                        onRequestVideoInfo: onRequestVideoInfo
-                    )
-                    .frame(
-                        width: min(max(proxy.size.width * 0.42, compact ? 120 : 148), compact ? 170 : 250),
-                        alignment: .trailing
-                    )
+                    VStack(alignment: .trailing, spacing: 6) {
+                        if isVideoLoaded {
+                            Button(action: onCloseVideo) {
+                                Image(systemName: "xmark")
+                                    .font(.system(size: 13, weight: .bold))
+                                    .foregroundStyle(chromeStyle.secondaryText)
+                                    .frame(width: 34, height: 34)
+                                    .background(chromeStyle.panelBackground.opacity(0.86))
+                                    .clipShape(Circle())
+                                    .overlay(
+                                        Circle()
+                                            .stroke(chromeStyle.border.opacity(0.75), lineWidth: 1)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                            .contentShape(Circle())
+                            .zIndex(60)
+                            .accessibilityLabel(AppUIStrings.closeVideoButtonTitle)
+                            .accessibilityIdentifier("button.video.close")
+                        }
+
+                        VideoSourceStatusView(
+                            videoState: videoState,
+                            isVideoLoaded: isVideoLoaded,
+                            compact: compact,
+                            onRequestVideoInfo: onRequestVideoInfo
+                        )
+                        .frame(
+                            width: min(max(proxy.size.width * 0.42, compact ? 120 : 148), compact ? 170 : 250),
+                            alignment: .trailing
+                        )
+                    }
                     .padding(.trailing, compact ? 8 : 10)
                     .padding(.bottom, compact ? 8 : 10)
                 }

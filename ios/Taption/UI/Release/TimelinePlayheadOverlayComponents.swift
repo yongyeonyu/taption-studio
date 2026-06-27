@@ -33,6 +33,56 @@ struct TimelinePlayheadBridgeView: View {
     }
 }
 
+struct PlayheadOverlayDetachmentDiagnostic: Equatable {
+    let baseX: CGFloat
+    let liveX: CGFloat
+    let viewportWidth: CGFloat
+    let currentFrame: Int
+    let totalFrames: Int
+    let sliceOffsetY: CGFloat
+
+    var deltaX: CGFloat {
+        abs(baseX - liveX)
+    }
+
+    var isAnomalous: Bool {
+        guard baseX.isFinite,
+              liveX.isFinite,
+              viewportWidth.isFinite,
+              viewportWidth > 0 else {
+            return true
+        }
+        return deltaX > max(24, viewportWidth * 0.08)
+    }
+
+    var signature: String {
+        let deltaBucket = Int((deltaX / 48).rounded(.down))
+        let frameBucket = currentFrame / 300
+        return [
+            Int(baseX.rounded()),
+            deltaBucket,
+            Int(viewportWidth.rounded()),
+            frameBucket,
+            totalFrames,
+            Int(sliceOffsetY.rounded())
+        ]
+        .map(String.init)
+        .joined(separator: ":")
+    }
+
+    var automationFields: [String: AutomationLogValue] {
+        [
+            "base_x": .double(Double(baseX)),
+            "live_x": .double(Double(liveX)),
+            "delta_x": .double(Double(deltaX)),
+            "viewport_width": .double(Double(viewportWidth)),
+            "current_frame": .int(currentFrame),
+            "total_frames": .int(totalFrames),
+            "slice_visual_offset_y": .double(Double(sliceOffsetY))
+        ]
+    }
+}
+
 struct PlayheadSliceTarget: Equatable, Sendable {
     let segmentID: UUID
     let splitFrame: Int
@@ -113,11 +163,20 @@ struct TimelinePlayheadOverlayView: View {
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
+    @State private var lastDetachmentDiagnosticSignature: String?
 
     var body: some View {
         GeometryReader { proxy in
             let positionState = playbackPositionState
             let positionBridge = playbackPlayheadBridge(for: positionState)
+            let detachmentDiagnostic = PlayheadOverlayDetachmentDiagnostic(
+                baseX: playheadBridge.xPosition,
+                liveX: positionBridge.xPosition,
+                viewportWidth: proxy.size.width,
+                currentFrame: positionState.currentFrame,
+                totalFrames: timelineTotalFrames,
+                sliceOffsetY: trackpadSliceVisualOffsetY
+            )
             let isPositionVisible = positionBridge.xPosition >= 0 && positionBridge.xPosition <= proxy.size.width
             ZStack(alignment: .topLeading) {
                 if showsBridgeLine && isPositionVisible {
@@ -125,7 +184,13 @@ struct TimelinePlayheadOverlayView: View {
                         .zIndex(1)
                 }
                 if isPositionVisible {
-                    interactiveSliceOverlay
+                    interactiveSliceOverlay(
+                        positionBridge: positionBridge,
+                        positionFrame: FrameClockSync.clampedFrame(
+                            positionState.currentFrame,
+                            totalFrames: timelineTotalFrames
+                        )
+                    )
                         .zIndex(2)
 
                     PlayheadUnifiedOverlayView(
@@ -142,6 +207,12 @@ struct TimelinePlayheadOverlayView: View {
                     .offset(x: 0, y: waveformWidgetFrame.minY)
                     .zIndex(10)
                 }
+            }
+            .onAppear {
+                logDetachmentDiagnosticIfNeeded(detachmentDiagnostic)
+            }
+            .onChange(of: detachmentDiagnostic.signature) { _, _ in
+                logDetachmentDiagnosticIfNeeded(detachmentDiagnostic)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -189,14 +260,17 @@ struct TimelinePlayheadOverlayView: View {
     }
 
     @ViewBuilder
-    private var interactiveSliceOverlay: some View {
+    private func interactiveSliceOverlay(
+        positionBridge: TimelinePlayheadBridge,
+        positionFrame: Int
+    ) -> some View {
         if let targets = playheadSliceTargets(
-            playheadFrame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames),
+            playheadFrame: positionFrame,
             fps: videoState.normalizedFPS
         ) {
             let layout = interactiveSliceLayout()
             PlayheadInteractiveSliceOverlay(
-                xPosition: playheadBridge.xPosition,
+                xPosition: positionBridge.xPosition,
                 ovalHandleVisualState: currentPlayheadVisualState,
                 ovalHandleCenterY: layout.ovalHandleCenterY,
                 ovalHandleTouchHeight: layout.ovalHandleTouchHeight,
@@ -226,6 +300,18 @@ struct TimelinePlayheadOverlayView: View {
                 onSliceDragOffsetChanged: onSliceDragOffsetChanged
             )
         }
+    }
+
+    private func logDetachmentDiagnosticIfNeeded(_ diagnostic: PlayheadOverlayDetachmentDiagnostic) {
+        guard diagnostic.isAnomalous,
+              lastDetachmentDiagnosticSignature != diagnostic.signature else {
+            return
+        }
+        lastDetachmentDiagnosticSignature = diagnostic.signature
+        AutomationLogger.shared.log(
+            "playhead_overlay_detachment_detected",
+            fields: diagnostic.automationFields
+        )
     }
 
     private func interactiveSliceLayout() -> PlayheadInteractiveSliceLayout {

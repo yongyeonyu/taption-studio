@@ -423,6 +423,9 @@ struct ContentView: View {
             onAddSubtitleFromSilenceSegment: { silence in
                 model.addSubtitleFromSilenceSegment(silence)
             },
+            onCloseSubtitlesForRegeneration: {
+                model.closeCurrentSubtitlesForRegeneration()
+            },
             editorCanvasActions: EditorCanvasActions.make(router: model),
             canUndoSubtitleEdit: model.canUndoSubtitleEdit,
             onUndoSubtitleEdit: {
@@ -493,6 +496,7 @@ struct ContentView: View {
             onCancelPreviewedFrameJump: { frame in model.rollbackPreviewedFrameJump(to: frame) },
             onSeekToFrame: { frame in model.jumpToFrame(frame) },
             onOpenVideoInfo: { model.openVideoInfo() },
+            onCloseVideo: { model.closeCurrentVideo() },
             onPausePlaybackForTimelineInteraction: { model.pausePlaybackForTimelineInteraction() },
             onScrubWaveformToFrame: { frame, finished, timelineIsExpanded in
                 model.scrubWaveform(toFrame: frame, finished: finished, timelineIsExpanded: timelineIsExpanded)

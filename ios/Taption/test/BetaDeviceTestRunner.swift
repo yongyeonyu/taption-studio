@@ -1624,8 +1624,33 @@ extension ContentViewModel {
             ]
         )
 
-        prepareBetaDeviceTestMedia(mediaURL: configuration.mediaURL, duration: configuration.duration)
+        let preparedMedia = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: configuration.duration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
         try? await Task.sleep(nanoseconds: 300_000_000)
+        let subtitleCountBeforeBlankState = subtitles.count
+        let blankStateCloseRequired = preparedMedia.usedPairedSubtitle && subtitleCountBeforeBlankState > 0
+        if blankStateCloseRequired {
+            closeCurrentSubtitlesForRegeneration(source: "beta_device_stt_menu_pair_blank_state")
+        }
+        let blankStatePassed = !blankStateCloseRequired
+            || (subtitles.isEmpty && isVideoLoaded && selectedVideoURL == configuration.mediaURL)
+        recordAssertion(
+            "stt_menu_pair_subtitles_closed_before_generation",
+            passed: blankStatePassed,
+            fields: [
+                "workflow": .string("stt_menu_actions"),
+                "close_required": .bool(blankStateCloseRequired),
+                "paired_subtitle_exists": .bool(preparedMedia.pairedSubtitleExists),
+                "used_paired_subtitle": .bool(preparedMedia.usedPairedSubtitle),
+                "subtitle_count_before_close": .int(subtitleCountBeforeBlankState),
+                "subtitle_count_after_close": .int(subtitles.count),
+                "video_still_loaded": .bool(isVideoLoaded),
+                "blank_state_status": .string(blankStatePassed ? "blank_state_ready" : "blank_state_failed")
+            ]
+        )
 
         var selectedModelCount = 0
         for descriptor in descriptors {
@@ -1658,6 +1683,8 @@ extension ContentViewModel {
 
         var downloadCancelCount = 0
         var progressVisibleCount = 0
+        var downloadUnavailableCount = 0
+        let supportedDownloadModelCount = descriptors.filter(\.isRuntimeDownloadSupported).count
         for descriptor in descriptors {
             let modelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
                 for: descriptor.id,
@@ -1676,6 +1703,40 @@ extension ContentViewModel {
             let progressVisible = whisperRecognitionMenuState.phase == .downloading
                 && whisperRecognitionMenuState.progressFraction >= 0
                 && whisperRecognitionMenuState.progressFraction <= 1
+            if !descriptor.isRuntimeDownloadSupported {
+                let unavailablePassed = !downloadStarted
+                    && whisperRecognitionMenuState.phase == .failed
+                    && whisperModelDownloadTask == nil
+                if unavailablePassed {
+                    downloadUnavailableCount += 1
+                }
+                logBetaDeviceTestWhisperModelAction(
+                    actionType: "download_unavailable",
+                    modelID: descriptor.id,
+                    status: unavailablePassed ? "ok" : "failed",
+                    fields: [
+                        "workflow": .string("stt_menu_actions"),
+                        "progress_fraction": .double(whisperRecognitionMenuState.progressFraction),
+                        "progress_visible": .bool(false),
+                        "runtime_download_supported": .bool(false),
+                        "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+                    ],
+                    proofLogger: proofLogger
+                )
+                recordAssertion(
+                    "stt_menu_model_download_unavailable_\(descriptor.id.rawValue)",
+                    passed: unavailablePassed,
+                    fields: [
+                        "workflow": .string("stt_menu_actions"),
+                        "model_id": .string(descriptor.id.rawValue),
+                        "download_started": .bool(downloadStarted),
+                        "runtime_download_supported": .bool(false),
+                        "phase": .string(whisperRecognitionMenuState.phase.rawValue),
+                        "remaining_file_count": .int(beforeStats.fileCount)
+                    ]
+                )
+                continue
+            }
             if progressVisible {
                 progressVisibleCount += 1
             }
@@ -1908,6 +1969,8 @@ extension ContentViewModel {
         completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
         completedFields["model_count"] = .int(descriptors.count)
         completedFields["selected_model_count"] = .int(selectedModelCount)
+        completedFields["supported_download_model_count"] = .int(supportedDownloadModelCount)
+        completedFields["download_unavailable_count"] = .int(downloadUnavailableCount)
         completedFields["download_cancel_count"] = .int(downloadCancelCount)
         completedFields["download_progress_visible_count"] = .int(progressVisibleCount)
         completedFields["delete_count"] = .int(deleteCount)

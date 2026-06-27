@@ -1,5 +1,50 @@
 import SwiftUI
 
+nonisolated enum EditorLayoutLHandleTouchTarget {
+    static let topmostZIndex: Double = 10_000
+    static let visibleSize = CGSize(
+        width: EditorLayoutSplitHandleMetrics.handleSize,
+        height: EditorLayoutSplitHandleMetrics.handleSize
+    )
+    static let visibleCornerPoint = CGPoint(x: 6, y: 24)
+    static let normalSize = CGSize(width: 44, height: 44)
+    static let landscapeEditingSize = CGSize(width: 96, height: 96)
+    static let landscapeEditingCornerPoint = CGPoint(x: 24, y: 24)
+
+    static var landscapeEditingVisibleOffset: CGSize {
+        CGSize(
+            width: landscapeEditingCornerPoint.x - visibleCornerPoint.x,
+            height: landscapeEditingCornerPoint.y - visibleCornerPoint.y
+        )
+    }
+
+    static func normalFrame(at origin: CGPoint) -> CGRect {
+        CGRect(origin: origin, size: normalSize)
+    }
+
+    static func landscapeEditingFrame(
+        anchoredAt visibleCorner: CGPoint,
+        containerSize: CGSize
+    ) -> CGRect {
+        let maxX = max(0, containerSize.width - landscapeEditingSize.width)
+        let maxY = max(0, containerSize.height - landscapeEditingSize.height)
+        let origin = CGPoint(
+            x: min(max(0, visibleCorner.x - landscapeEditingCornerPoint.x), maxX),
+            y: min(max(0, visibleCorner.y - landscapeEditingCornerPoint.y), maxY)
+        )
+        return CGRect(origin: origin, size: landscapeEditingSize)
+    }
+
+    static func visibleFrame(inTouchTargetFrame frame: CGRect, visibleOffset: CGSize = .zero) -> CGRect {
+        CGRect(
+            x: frame.minX + visibleOffset.width,
+            y: frame.minY + visibleOffset.height,
+            width: visibleSize.width,
+            height: visibleSize.height
+        )
+    }
+}
+
 struct EditorLayoutSplitHandleLayer: View {
     let layout: EditorPadLandscapeLayout
     let topReservedHeight: CGFloat
@@ -17,7 +62,7 @@ struct EditorLayoutSplitHandleLayer: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .zIndex(160)
+        .zIndex(EditorLayoutLHandleTouchTarget.topmostZIndex)
     }
 
     private var cornerHandleView: some View {
@@ -26,10 +71,17 @@ struct EditorLayoutSplitHandleLayer: View {
 
         return LShapeHandle(isActive: isDragActive)
             .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
+            .frame(
+                width: EditorLayoutLHandleTouchTarget.normalSize.width,
+                height: EditorLayoutLHandleTouchTarget.normalSize.height,
+                alignment: .topLeading
+            )
+            .contentShape(Rectangle())
             .offset(
                 x: videoPlayerMinX,
                 y: videoPlayerMaxY - 30
             )
+            .zIndex(EditorLayoutLHandleTouchTarget.topmostZIndex)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
             .accessibilityHint("Drag the bottom-left corner to resize subtitle and video panels simultaneously")
@@ -42,12 +94,13 @@ struct EditorLayoutSplitHandleLayer: View {
                         }
                     }
             )
-            .gesture(cornerDragGesture)
+            .highPriorityGesture(cornerDragGesture, including: .all)
     }
 
     private var cornerDragGesture: some Gesture {
         DragGesture(minimumDistance: 8)
             .onChanged { value in
+                let isStarting = dragStartSubtitleWidth == nil && dragStartTopHeight == nil
                 if !isDragActive {
                     var transaction = Transaction(animation: nil)
                     transaction.disablesAnimations = true
@@ -60,6 +113,15 @@ struct EditorLayoutSplitHandleLayer: View {
                 }
                 if dragStartTopHeight == nil {
                     dragStartTopHeight = layout.topHeight
+                }
+                if isStarting {
+                    logEditorLayoutLHandleDrag(
+                        phase: "began",
+                        mode: "normal",
+                        hitTarget: "corner",
+                        translation: value.translation,
+                        layout: layout
+                    )
                 }
 
                 let initialWidth = dragStartSubtitleWidth ?? layout.subtitleWidth
@@ -77,7 +139,14 @@ struct EditorLayoutSplitHandleLayer: View {
                 )
                 onPreferenceChanged(preference)
             }
-            .onEnded { _ in
+            .onEnded { value in
+                logEditorLayoutLHandleDrag(
+                    phase: "ended",
+                    mode: "normal",
+                    hitTarget: "corner",
+                    translation: value.translation,
+                    layout: layout
+                )
                 var transaction = Transaction(animation: nil)
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
@@ -100,21 +169,23 @@ struct EditorLayoutEditingBottomLeftHandleView: View {
         LShapeHandle(isActive: isDragActive)
             .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
             .frame(
-                width: EditorLayoutSplitHandleMetrics.handleSize + 8,
-                height: EditorLayoutSplitHandleMetrics.handleSize + 8,
+                width: EditorLayoutLHandleTouchTarget.normalSize.width,
+                height: EditorLayoutLHandleTouchTarget.normalSize.height,
                 alignment: .topLeading
             )
             .contentShape(Rectangle())
+            .zIndex(EditorLayoutLHandleTouchTarget.topmostZIndex)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
             .accessibilityHint("Drag horizontally to resize the timeline and video panels")
             .accessibilityIdentifier("handle.editor_layout.editing_bottom_left")
-            .gesture(cornerDragGesture)
+            .highPriorityGesture(cornerDragGesture, including: .all)
     }
 
     private var cornerDragGesture: some Gesture {
         DragGesture(minimumDistance: 8)
             .onChanged { value in
+                let isStarting = dragStartSubtitleWidth == nil
                 if !isDragActive {
                     var transaction = Transaction(animation: nil)
                     transaction.disablesAnimations = true
@@ -122,9 +193,25 @@ struct EditorLayoutEditingBottomLeftHandleView: View {
                         isDragActive = true
                     }
                 }
+                if isStarting {
+                    logEditorLayoutLHandleDrag(
+                        phase: "began",
+                        mode: "editing",
+                        hitTarget: "bottom_left",
+                        translation: CGSize(width: value.translation.width, height: 0),
+                        layout: layout
+                    )
+                }
                 handleDragChanged(translationX: value.translation.width)
             }
-            .onEnded { _ in
+            .onEnded { value in
+                logEditorLayoutLHandleDrag(
+                    phase: "ended",
+                    mode: "editing",
+                    hitTarget: "bottom_left",
+                    translation: CGSize(width: value.translation.width, height: 0),
+                    layout: layout
+                )
                 var transaction = Transaction(animation: nil)
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
@@ -144,6 +231,31 @@ struct EditorLayoutEditingBottomLeftHandleView: View {
         )
         onPreferenceChanged(preference)
     }
+}
+
+private func logEditorLayoutLHandleDrag(
+    phase: String,
+    mode: String,
+    hitTarget: String,
+    translation: CGSize,
+    layout: EditorPadLandscapeLayout
+) {
+    AutomationLogger.shared.log(
+        "editor_layout_l_handle_drag",
+        fields: [
+            "phase": .string(phase),
+            "mode": .string(mode),
+            "touch_source": .string("l_handle"),
+            "hit_target": .string(hitTarget),
+            "translation_x": .double(Double(translation.width)),
+            "translation_y": .double(Double(translation.height)),
+            "subtitle_width": .double(Double(layout.subtitleWidth)),
+            "top_height": .double(Double(layout.topHeight)),
+            "video_width": .double(Double(layout.videoWidth)),
+            "touch_target_width": .double(Double(EditorLayoutLHandleTouchTarget.normalSize.width)),
+            "touch_target_height": .double(Double(EditorLayoutLHandleTouchTarget.normalSize.height))
+        ]
+    )
 }
 
 struct LShapeHandle: View {

@@ -523,4 +523,32 @@ struct PlayheadVisualStateTests {
         #expect(placement.popupWidth == 84)
         #expect(placement.originX == 6)
     }
+
+    @Test func playheadDetachmentDiagnosticIgnoresSmallLiveFrameDelta() {
+        let diagnostic = PlayheadOverlayDetachmentDiagnostic(
+            baseX: 240,
+            liveX: 255,
+            viewportWidth: 800,
+            currentFrame: 30,
+            totalFrames: 1_800,
+            sliceOffsetY: 0
+        )
+
+        #expect(diagnostic.isAnomalous == false)
+    }
+
+    @Test func playheadDetachmentDiagnosticFlagsSeparatedOverlayCoordinates() {
+        let diagnostic = PlayheadOverlayDetachmentDiagnostic(
+            baseX: 120,
+            liveX: 260,
+            viewportWidth: 800,
+            currentFrame: 360,
+            totalFrames: 1_800,
+            sliceOffsetY: -12
+        )
+
+        #expect(diagnostic.isAnomalous == true)
+        #expect(diagnostic.automationFields["current_frame"] == .int(360))
+        #expect(diagnostic.automationFields["slice_visual_offset_y"] == .double(-12))
+    }
 }

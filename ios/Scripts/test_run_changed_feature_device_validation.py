@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).with_name("run_changed_feature_device_validation.py")
+SHELL_SCRIPT = Path(__file__).with_name("run_changed_feature_device_validation.sh")
+
+
+class ChangedFeatureDeviceValidationTests(unittest.TestCase):
+    def run_script(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *args],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+    def test_shell_wrapper_has_valid_bash_syntax(self) -> None:
+        result = subprocess.run(
+            ["bash", "-n", str(SHELL_SCRIPT)],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_recognition_change_selects_speech_and_menu_plans(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["status"], "planned")
+        self.assertEqual(payload["selected_plans"], ["speech_recognition", "stt_menu_actions"])
+        self.assertEqual(payload["unmapped_files"], [])
+
+    def test_l_handle_change_selects_basic_and_editor_workflow(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["selected_plans"], ["basic_features", "editor_workflow"])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("touch_input", groups)
+
+    def test_playback_change_selects_nle_and_basic_in_stable_order(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UI/Release/VideoPlayerPanelView.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["selected_plans"], ["basic_features", "nle_playback"])
+
+    def test_unmapped_change_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/Unknown/NewSurface.swift",
+            )
+            self.assertEqual(result.returncode, 5)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["status"], "unmapped_files")
+        self.assertEqual(payload["unmapped_files"], ["ios/Taption/Unknown/NewSurface.swift"])
+
+    def test_bottom_menu_presentation_change_selects_visual_chrome_plans(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UX/Release/BottomMenuPresentation.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["selected_plans"], ["basic_features", "device_regression"])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("visible_chrome", groups)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

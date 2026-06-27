@@ -99,6 +99,37 @@ struct EditorFrameLayoutTests {
         #expect(mappedPreference.topHeightFraction == preference.topHeightFraction)
     }
 
+    @Test func landscapeEditingVideoHandleTouchTargetCoversVisibleLShape() throws {
+        let layout = try #require(EditorFrameLayout.landscapeEditing(
+            containerSize: CGSize(width: 1000, height: 800),
+            topReservedHeight: 100,
+            keyboardHeight: 300
+        ))
+        let videoFrame = try #require(layout.slot(for: .videoPlayer)?.frame)
+        let touchFrame = EditorLayoutLHandleTouchTarget.landscapeEditingFrame(
+            anchoredAt: CGPoint(x: videoFrame.minX, y: videoFrame.maxY),
+            containerSize: layout.containerSize
+        )
+        let visibleFrame = EditorLayoutLHandleTouchTarget.visibleFrame(
+            inTouchTargetFrame: touchFrame,
+            visibleOffset: EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset
+        )
+        let visibleCorner = CGPoint(
+            x: visibleFrame.minX + EditorLayoutLHandleTouchTarget.visibleCornerPoint.x,
+            y: visibleFrame.minY + EditorLayoutLHandleTouchTarget.visibleCornerPoint.y
+        )
+        let verticalStrokePoint = CGPoint(x: visibleCorner.x, y: visibleCorner.y - 16)
+        let horizontalStrokePoint = CGPoint(x: visibleCorner.x + 16, y: visibleCorner.y)
+
+        #expect(visibleCorner == CGPoint(x: videoFrame.minX, y: videoFrame.maxY))
+        #expect(touchFrame.contains(visibleCorner))
+        #expect(touchFrame.contains(verticalStrokePoint))
+        #expect(touchFrame.contains(horizontalStrokePoint))
+        #expect(touchFrame.minX < videoFrame.minX)
+        #expect(touchFrame.minY < videoFrame.maxY)
+        #expect(touchFrame.maxX > videoFrame.minX)
+    }
+
     @Test func landscapeEditingFramesOnlyAllowPlaybackToOverlapCenter() throws {
         let layout = try #require(EditorFrameLayout.landscapeEditing(
             containerSize: CGSize(width: 1366, height: 1024),

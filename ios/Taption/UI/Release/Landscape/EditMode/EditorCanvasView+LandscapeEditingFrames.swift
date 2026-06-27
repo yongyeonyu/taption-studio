@@ -218,11 +218,9 @@ extension EditorCanvasView {
     @ViewBuilder
     private func landscapeEditingVideoResizeHandle(layout: EditorFrameLayout) -> some View {
         if let videoSlot = layout.slot(for: .videoPlayer) {
-            let handleSize = LandscapeEditingVideoCornerHandleView.touchTargetSize
-            let handleX = max(0, videoSlot.frame.minX - handleSize)
-            let handleY = min(
-                layout.containerSize.height - handleSize,
-                videoSlot.frame.maxY
+            let handleFrame = EditorLayoutLHandleTouchTarget.landscapeEditingFrame(
+                anchoredAt: CGPoint(x: videoSlot.frame.minX, y: videoSlot.frame.maxY),
+                containerSize: layout.containerSize
             )
             LandscapeEditingVideoCornerHandleView(
                 videoStartX: videoSlot.percentRect.minX,
@@ -230,10 +228,10 @@ extension EditorCanvasView {
                 onDragChanged: setLandscapeEditingVideoStartX
             )
             .allowsHitTesting(true)
-            .zIndex(10_000)
+            .zIndex(EditorLayoutLHandleTouchTarget.topmostZIndex)
             .position(
-                x: handleX + (handleSize / 2),
-                y: handleY + (handleSize / 2)
+                x: handleFrame.midX,
+                y: handleFrame.midY
             )
         }
     }
@@ -353,14 +351,6 @@ extension EditorCanvasView {
 }
 
 private struct LandscapeEditingVideoCornerHandleView: View {
-    static let touchTargetSize: CGFloat = 96
-    private static let visibleCornerXInset: CGFloat = 6
-    private static let visibleCornerYInset: CGFloat = 24
-    private static let visibleHandleOffset = CGSize(
-        width: EditorLayoutSplitHandleMetrics.handleSize - visibleCornerXInset,
-        height: -visibleCornerYInset
-    )
-
     let videoStartX: CGFloat
     let frameWidth: CGFloat
     let onDragChanged: (CGFloat) -> Void
@@ -372,14 +362,16 @@ private struct LandscapeEditingVideoCornerHandleView: View {
     private let dragSensitivity: CGFloat = 1.55
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .topLeading) {
             LShapeHandle(isActive: isDragActive)
                 .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
-                // Keep the larger touch target where it is, but pin the visible elbow
-                // of the handle to the video frame's lower-left corner.
-                .offset(Self.visibleHandleOffset)
+                .offset(EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset)
         }
-        .frame(width: Self.touchTargetSize, height: Self.touchTargetSize, alignment: .topTrailing)
+        .frame(
+            width: EditorLayoutLHandleTouchTarget.landscapeEditingSize.width,
+            height: EditorLayoutLHandleTouchTarget.landscapeEditingSize.height,
+            alignment: .topLeading
+        )
         .background(Color.black.opacity(0.001))
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
@@ -392,6 +384,7 @@ private struct LandscapeEditingVideoCornerHandleView: View {
     private var cornerDragGesture: some Gesture {
         DragGesture(minimumDistance: 1, coordinateSpace: .global)
             .onChanged { value in
+                let isStarting = dragStartVideoStartX == nil
                 if !isDragActive {
                     var transaction = Transaction(animation: nil)
                     transaction.disablesAnimations = true
@@ -407,9 +400,16 @@ private struct LandscapeEditingVideoCornerHandleView: View {
                 let translationX = value.location.x - (dragStartLocationX ?? value.startLocation.x)
                 let percentDelta = ((translationX * dragSensitivity) / max(1, frameWidth)) * 100
                 let targetVideoStartX = (dragStartVideoStartX ?? videoStartX) + percentDelta
+                if isStarting {
+                    logDrag(phase: "began", translationX: translationX, targetVideoStartX: targetVideoStartX)
+                }
                 onDragChanged(targetVideoStartX)
             }
-            .onEnded { _ in
+            .onEnded { value in
+                let translationX = value.location.x - (dragStartLocationX ?? value.startLocation.x)
+                let percentDelta = ((translationX * dragSensitivity) / max(1, frameWidth)) * 100
+                let targetVideoStartX = (dragStartVideoStartX ?? videoStartX) + percentDelta
+                logDrag(phase: "ended", translationX: translationX, targetVideoStartX: targetVideoStartX)
                 var transaction = Transaction(animation: nil)
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
@@ -418,5 +418,27 @@ private struct LandscapeEditingVideoCornerHandleView: View {
                 dragStartVideoStartX = nil
                 dragStartLocationX = nil
             }
+    }
+
+    private func logDrag(
+        phase: String,
+        translationX: CGFloat,
+        targetVideoStartX: CGFloat
+    ) {
+        AutomationLogger.shared.log(
+            "editor_layout_l_handle_drag",
+            fields: [
+                "phase": .string(phase),
+                "mode": .string("landscape_editing"),
+                "touch_source": .string("l_handle"),
+                "hit_target": .string("video_bottom_left_resize"),
+                "translation_x": .double(Double(translationX)),
+                "translation_y": .double(0),
+                "video_start_x": .double(Double(videoStartX)),
+                "target_video_start_x": .double(Double(targetVideoStartX)),
+                "touch_target_width": .double(Double(EditorLayoutLHandleTouchTarget.landscapeEditingSize.width)),
+                "touch_target_height": .double(Double(EditorLayoutLHandleTouchTarget.landscapeEditingSize.height))
+            ]
+        )
     }
 }

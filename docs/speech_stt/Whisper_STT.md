@@ -205,6 +205,10 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
 - Progressive mode behavior:
   - Release app Recognition runs against the full imported media duration.
   - Progressive proof/test mode defaults to a `60s` cap unless the environment overrides it.
+  - If a test or user session begins from a video+subtitle pair, close the loaded
+    subtitles with the subtitle editor `[x]` first, assert the editor is blank
+    while the video remains loaded, then start Auto Caption/Recognition from that
+    blank subtitle state.
   - Recognizing draft rows may appear in the editor immediately, then later snapshots replace them with stable/user-edited/finalized rows as each range completes.
   - STT1 may publish stable drafts first.
   - STT2 can later improve rows that the user has not edited.
@@ -448,6 +452,8 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
 - Proof:
   - real iPad/iPhone logs, not simulator performance
   - app-container or iCloud logs
+  - paired video+SRT tests must log the subtitle `[x]` blank-state step before
+    starting Recognition/STT generation
   - screenshot/video of progressive recognition review
   - Progressive iPad proof helper: `DEVICE_ID=<iPad-id> ios/Scripts/run_whisper_progressive_device_proof.sh`
   - screenshot/video of compact STT1/STT2/VAD status indicators

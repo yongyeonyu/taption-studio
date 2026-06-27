@@ -51,6 +51,7 @@ struct EditorCanvasView: View {
     let onSplitSilenceSegmentAtFrame: (SubtitleSegment, Int) -> Void
     let onSplitSubtitleSegment: (UUID, Int, String, String) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
+    let onCloseSubtitlesForRegeneration: () -> Void
     let editorCanvasActions: EditorCanvasActions
     let canUndoSubtitleEdit: Bool
     let onUndoSubtitleEdit: () -> Bool
@@ -101,6 +102,7 @@ struct EditorCanvasView: View {
     let onCancelPreviewedFrameJump: (Int) -> Void
     let onSeekToFrame: (Int) -> Void
     let onOpenVideoInfo: () -> Void
+    let onCloseVideo: () -> Void
     let onPausePlaybackForTimelineInteraction: () -> Void
     let onScrubWaveformToFrame: (Int, Bool, Bool) -> Void
     let onScrubTimelineNavigationToFrame: (Int, Bool, Bool, Bool, Bool) -> Void

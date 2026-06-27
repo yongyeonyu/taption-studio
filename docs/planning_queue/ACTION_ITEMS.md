@@ -52,6 +52,9 @@
 - Required proof:
   - connected iPad automation/log proof with first visible draft latency and
     `progress_visible=true`.
+  - if the test starts from a video+subtitle pair, close subtitles with the
+    subtitle-editor `[x]` first, verify the editor is blank while the video stays
+    loaded, then start Auto Caption from that blank subtitle state.
   - `one_line_violation_count=0` or equivalent assertion for generated Recognition
     subtitles.
   - snapshot/progress logs showing multiple progressive draft updates before
@@ -177,6 +180,30 @@
   - `ios/Taption/UX/Release/EditorWidgetLayout.swift`
   - `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
 
+### `Subtitle/video close controls for regeneration workflow`
+
+- Owner requirement:
+  - 자막 에디터 왼쪽 상단에 `[x]`를 추가해 현재 불러온 자막만 닫을 수 있어야 한다.
+  - 비디오 플레이어 오른쪽 하단에 `[x]`를 추가해 현재 불러온 영상과 waveform을
+    닫을 수 있어야 한다.
+  - 자막 닫기는 STT/Auto Caption 재생성을 위한 blank subtitle state를 만들어야 하며,
+    영상과 waveform은 유지한다.
+  - 영상 닫기는 waveform과 player 상태를 같이 닫고, 사용자가 파일/앨범에서 다른
+    영상을 다시 불러올 수 있게 한다. 자막 row는 별도 `[x]`로 닫기 전까지 보존한다.
+- Required proof:
+  - video+SRT pair를 불러온 뒤 subtitle `[x]`를 눌러 자막 row/source만 비워지고
+    video loaded 상태가 유지되는지 확인한다.
+  - 이후 Auto Caption/STT 테스트는 이 blank subtitle state에서 시작한다.
+  - video `[x]`는 video/player/waveform state를 비우고 subtitle state를 보존해야 한다.
+  - app-container/iCloud automation log에 `subtitles_closed_for_regeneration`,
+    `video_closed` 이벤트와 preserved/cleared state fields를 남긴다.
+- Likely owner files:
+  - `ios/Taption/UI/Release/SubtitleEditorPanelView.swift`
+  - `ios/Taption/UI/Release/VideoPlayerPanelView.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
+  - `ios/TaptionTests/UI/ContentViewModelTests.swift`
+
 ### `release monetization / paid-first policy decision`
 
 - Decide whether the first public release is paid-upfront/no-ads or free/ad-supported.
@@ -228,6 +255,10 @@
   split/delete, normal silence `+` -> subtitle-editor text input, subtitle-editor
   silence row `Add`, subtitle-editor silence row `Del`, precise playhead scrub,
   undo, and redo.
+- STT/Auto Caption full proof must start from a blank subtitle state. If a fixture
+  or user session loaded a video+SRT pair, the automation must tap subtitle
+  editor `[x]`, assert `No subtitles loaded.` while the video remains loaded, and
+  only then press Auto Caption Start.
 
 ### `change-scoped connected iPad auto verification`
 
