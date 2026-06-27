@@ -103,6 +103,8 @@ extension ContentViewModel {
             let startedUptime = ProcessInfo.processInfo.systemUptime
             let runtime = WhisperKitRecognitionRuntime()
             let install = try await runtime.downloadSmallModel(downloadBase: modelBaseURL)
+            let modelPreparedUptime = ProcessInfo.processInfo.systemUptime
+            let modelPrepareElapsed = modelPreparedUptime - startedUptime
             guard let modelURL = install.localURL else {
                 throw WhisperKitRecognitionRuntimeError.unsupportedModel
             }
@@ -120,15 +122,18 @@ extension ContentViewModel {
             var snapshotCount = 0
             var previousSnapshotUptime: TimeInterval?
             var firstStableLatency: TimeInterval?
+            var recognitionFirstStableLatency: TimeInterval?
             for try await packet in stream {
                 snapshotCount += 1
                 applyWhisperProgressiveSnapshot(packet)
                 let snapshotUptime = ProcessInfo.processInfo.systemUptime
                 let proofElapsed = snapshotUptime - startedUptime
+                let recognitionElapsed = snapshotUptime - modelPreparedUptime
                 let publishInterval = snapshotUptime - (previousSnapshotUptime ?? startedUptime)
                 previousSnapshotUptime = snapshotUptime
                 if firstStableLatency == nil, !subtitles.isEmpty {
                     firstStableLatency = proofElapsed
+                    recognitionFirstStableLatency = recognitionElapsed
                 }
                 if shouldSimulateEdit, !didSimulateEdit, let first = subtitles.first {
                     let fields = await performWhisperProgressiveInteractiveProofSample(
@@ -144,8 +149,10 @@ extension ContentViewModel {
                     subtitleCount: subtitles.count,
                     protectedCount: whisperProgressiveProtectedRanges.count,
                     proofElapsed: proofElapsed,
+                    recognitionElapsed: recognitionElapsed,
                     stablePublishInterval: publishInterval,
-                    firstStableLatency: firstStableLatency
+                    firstStableLatency: firstStableLatency,
+                    recognitionFirstStableLatency: recognitionFirstStableLatency
                 )
                 proofLogger.log("whisper_progressive_review_snapshot", fields: fields)
             }
@@ -154,7 +161,9 @@ extension ContentViewModel {
                 "snapshot_count": .int(snapshotCount),
                 "subtitle_count": .int(subtitles.count),
                 "protected_row_count": .int(whisperProgressiveProtectedRanges.count),
+                "model_prepare_elapsed_sec": .double(modelPrepareElapsed),
                 "first_stable_latency_sec": .double(firstStableLatency ?? 0),
+                "recognition_first_stable_latency_sec": .double(recognitionFirstStableLatency ?? 0),
                 "elapsed_sec": .double(elapsed),
                 "status": .string("ok")
             ]
@@ -276,8 +285,10 @@ extension ContentViewModel {
         subtitleCount: Int,
         protectedCount: Int,
         proofElapsed: TimeInterval,
+        recognitionElapsed: TimeInterval,
         stablePublishInterval: TimeInterval,
-        firstStableLatency: TimeInterval?
+        firstStableLatency: TimeInterval?,
+        recognitionFirstStableLatency: TimeInterval?
     ) -> [String: AutomationLogValue] {
         var fields: [String: AutomationLogValue] = [
             "window_sequence": .int(packet.sequence),
@@ -289,11 +300,15 @@ extension ContentViewModel {
             "subtitle_count": .int(subtitleCount),
             "protected_row_count": .int(protectedCount),
             "proof_elapsed_sec": .double(proofElapsed),
+            "recognition_elapsed_sec": .double(recognitionElapsed),
             "stable_publish_interval_sec": .double(stablePublishInterval),
             "status": .string("ok")
         ]
         if let firstStableLatency {
             fields["first_stable_latency_sec"] = .double(firstStableLatency)
+        }
+        if let recognitionFirstStableLatency {
+            fields["recognition_first_stable_latency_sec"] = .double(recognitionFirstStableLatency)
         }
         return fields
     }
