@@ -88,10 +88,12 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
         analysis = evidence_dir / "connected-device-visual-analysis.json"
         runtime_log = logs / "connected-device-runtime.log"
         manifest = logs / "connected-device-proof-manifest.json"
+        termination = logs / "connected-device-terminate-status.txt"
         screenshot.write_bytes(b"fixture screenshot")
         analysis.write_text('{"status":"pass"}\n', encoding="utf-8")
         runtime_log.write_text("runtime proof log\n", encoding="utf-8")
         manifest.write_text('{"status":"pass"}\n', encoding="utf-8")
+        termination.write_text("status=terminated\n", encoding="utf-8")
         scenario = {
             "status": "pass",
             "capture_source": "connected_device",
@@ -113,6 +115,8 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
                     "git_sha": git_sha,
                     "real_device_log_ref": str(runtime_log),
                     "real_device_manifest_ref": str(manifest),
+                    "termination_status_ref": str(termination),
+                    "termination_status_sha256": hashlib.sha256(termination.read_bytes()).hexdigest(),
                     "scenarios": {
                         "segment_fill_border": scenario,
                         "playhead_tail": scenario,
@@ -128,6 +132,7 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
 
     def write_fixture_repo(self, root: Path) -> None:
         docs = root / "docs"
+        docs_nle = docs / "NLE"
         scripts = root / "ios/Scripts"
         logs = root / "ios/Reports/Logs"
         code = root / "ios/Taption/Core/Codecs"
@@ -135,31 +140,31 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
         ux_release = root / "ios/Taption/UX/Release"
         playback_sync = root / "ios/Taption/UX/Common/PlaybackSync"
         ux_tests = root / "ios/TaptionTests/UX"
-        for path in [docs, scripts, logs, code, ui, ux_release, playback_sync, ux_tests]:
+        for path in [docs, docs_nle, scripts, logs, code, ui, ux_release, playback_sync, ux_tests]:
             path.mkdir(parents=True, exist_ok=True)
 
-        (docs / "NLE_C43_FULL_NON_DEVICE_GOAL_REHEARSAL_RUNNER_CHECKPOINT_20260626.md").write_text(
+        (docs_nle / "NLE_C43_FULL_NON_DEVICE_GOAL_REHEARSAL_RUNNER_CHECKPOINT_20260626.md").write_text(
             "# C43\n",
             encoding="utf-8",
         )
-        (docs / "NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md").write_text(
+        (docs_nle / "NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md").write_text(
             "# C47\n",
             encoding="utf-8",
         )
-        (docs / "NLE_C21_DEVICE_PROOF_UNAVAILABLE_CHECKPOINT_20260626.md").write_text(
+        (docs_nle / "NLE_C21_DEVICE_PROOF_UNAVAILABLE_CHECKPOINT_20260626.md").write_text(
             "# C21\n",
             encoding="utf-8",
         )
-        (docs / "NLE_GOAL_PROTOCOL.md").write_text(
+        (docs_nle / "NLE_GOAL_PROTOCOL.md").write_text(
             "active subtitle lookup\ncompatibility output\n",
             encoding="utf-8",
         )
-        (docs / "NLE_EXECUTION_PROTOCOL.md").write_text(
+        (docs_nle / "NLE_EXECUTION_PROTOCOL.md").write_text(
             "C14\nC20\n수정채택\n",
             encoding="utf-8",
         )
         (root / "implementation_plan.md").write_text("", encoding="utf-8")
-        (root / "optimize.md").write_text("", encoding="utf-8")
+        (root / "docs/NLE/optimize.md").write_text("", encoding="utf-8")
         (docs / "ACTION_ITEMS.md").write_text("", encoding="utf-8")
         (docs / "test_result.md").write_text("", encoding="utf-8")
         (code / "MediaCodecRouteOwner.swift").write_text("enum MediaCodecRouteOwner {}\n", encoding="utf-8")
@@ -295,9 +300,9 @@ struct PlaybackSubtitleSyncTests {
                         {
                             "source": source,
                             "classification": "수정채택",
-                            "checkpoint": "docs/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md",
+                            "checkpoint": "docs/NLE/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md",
                             "evidence_refs": [
-                                "docs/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
+                                "docs/NLE/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
                             ],
                         }
                         for source in required_agent_sources
@@ -328,10 +333,10 @@ struct PlaybackSubtitleSyncTests {
                             "owner": owner,
                             "status": "explicit",
                             "module_refs": [
-                                "docs/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
+                                "docs/NLE/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
                             ],
                             "test_refs": [
-                                "docs/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
+                                "docs/NLE/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md"
                             ],
                         }
                         for owner in required_owner_names

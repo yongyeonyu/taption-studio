@@ -13,7 +13,7 @@ landed. C41 adds an audit for that false-proof risk.
 ## Changes
 
 - Added `ios/Scripts/audit_nle_current_snapshot.py`.
-  - Finds the latest `docs/NLE_C*.md` checkpoint number.
+  - Finds the latest `docs/NLE/NLE_C*.md` checkpoint number.
   - Reads the `docs/test_result.md` Current Verification Snapshot block.
   - Fails unless the snapshot mentions the latest checkpoint token.
 - Added `ios/Scripts/test_audit_nle_current_snapshot.py`.

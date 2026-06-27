@@ -12,12 +12,12 @@ TestFlight build number: `74`
 
 v01.00.18 is the NLE migration planning cleanup and drag-skimming policy
 checkpoint. It keeps the `v01.00.15` visible editing contract as the UI/UX
-baseline while moving active NLE planning into `optimize.md` and adding a small
+baseline while moving active NLE planning into `docs/NLE/optimize.md` and adding a small
 policy seam for Final Cut Pro-style drag preview behavior.
 
 ## Highlights
 
-- Consolidates `implementation_plan.md` into `optimize.md` so the active NLE
+- Consolidates `implementation_plan.md` into `docs/NLE/optimize.md` so the active NLE
   migration plan has one source of truth.
 - Trims `docs/ACTION_ITEMS.md` down to live queue items only.
 - Adds `NLEDragSkimmingPolicy` for drag-time preview ownership:

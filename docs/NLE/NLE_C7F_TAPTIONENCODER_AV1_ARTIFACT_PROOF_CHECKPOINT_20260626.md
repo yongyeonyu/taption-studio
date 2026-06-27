@@ -8,10 +8,10 @@
 - branch: `main`
 - base_commit: `c38e73de`
 - changed_files:
-  - `docs/NLE_C7F_TAPTIONENCODER_AV1_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
-  - `docs/NLE_EXECUTION_PROTOCOL.md`
+  - `docs/NLE/NLE_C7F_TAPTIONENCODER_AV1_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_EXECUTION_PROTOCOL.md`
   - `implementation_plan.md`
-  - `optimize.md`
+  - `docs/NLE/optimize.md`
   - `docs/ACTION_ITEMS.md`
   - `docs/test_result.md`
 - jammini_handoffs: none

@@ -7,20 +7,22 @@
 
 - date: `2026-06-27`
 - branch: `main`
-- scope: v01.00.18 NLE drag-skimming policy release preparation
+- scope: v01.00.18 NLE checkpoint documentation relocation and action queue consolidation
 - release baseline: `v01.00.15` UI/UX contract remains the visible editor
   behavior baseline
 - current app version: `01.00.18`
 - current TestFlight build number: `74`
 - latest TestFlight result: build `74`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `11e1256d-8626-4b49-9ba6-8f31fff38e65`
-- latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
+- latest NLE checkpoint reference: NLE C88 software-codec release gate approval
+  is the current checkpoint ledger head.
+- latest NLE runtime proof remains C71/post-evidence connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
 ## 2026-06-27 NLE C88 Software Codec Release Gate Approval
 
 - Source of truth:
-  - `docs/NLE_C88_SOFTWARE_CODEC_RELEASE_GATE_APPROVAL_20260627.md`
+  - `docs/NLE/NLE_C88_SOFTWARE_CODEC_RELEASE_GATE_APPROVAL_20260627.md`
   - `docs/evidence/software_codec_release_gate.json`
 - Change:
   - owner approval applied for license notice, binary-size review, App Store
@@ -43,7 +45,7 @@
 ## 2026-06-27 NLE C87 Software Codec Owner Decision Packet
 
 - Source of truth:
-  - `docs/NLE_C87_SOFTWARE_CODEC_OWNER_DECISION_PACKET_20260627.md`
+  - `docs/NLE/NLE_C87_SOFTWARE_CODEC_OWNER_DECISION_PACKET_20260627.md`
 - Change:
   - tracked the remaining software-codec owner decisions in a human-readable
     packet.
@@ -61,7 +63,7 @@
 ## 2026-06-27 NLE C86 Release Binary Size Refresh Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C86_RELEASE_BINARY_SIZE_REFRESH_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C86_RELEASE_BINARY_SIZE_REFRESH_CHECKPOINT_20260627.md`
   - `docs/evidence/release_binary_size_observations.json`
 - Change:
   - refreshed software-codec release binary-size evidence against the current
@@ -102,7 +104,7 @@
 ## 2026-06-27 NLE C85 Validation Matrix Real-Device Proof Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
   - `docs/evidence/nle_validation_matrix_real_device_proof.json`
 - Connected-iPad result:
   - matrix status `passed`
@@ -123,7 +125,7 @@
 ## 2026-06-27 NLE C84 Validation Matrix Runner Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
 - Change:
   - added `ios/Scripts/audit_nle_validation_matrix.py`;
   - added `ios/Scripts/run_nle_validation_matrix.sh`;
@@ -143,7 +145,7 @@
 ## 2026-06-27 NLE C83 Software Codec Approval Packet Refresh Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
 - Change:
   - `write_software_codec_release_approval_packet.py` now derives
     `owner_actions` from approval items that still need decisions.
@@ -159,7 +161,7 @@
 ## 2026-06-27 NLE C82 Codec Route Table Hardening Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
 - Change:
   - `MediaCodecRouteDefinition` now models registered codec routes.
   - `MediaCodecRoutePlanner.firstReleaseRouteDefinitions` registers the current
@@ -171,7 +173,7 @@
 ## 2026-06-27 NLE C81 AV1 90s Real-Device Soak Proof Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md`
   - `docs/evidence/software_codec_av1_90s_soak_proof.json`
   - `ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/beta-device-test-av1-route-90s-soak.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T122500Z-av1-route-90s-soak-real-device/beta-device-test-analysis.json`
@@ -198,7 +200,7 @@
 ## 2026-06-27 NLE C80 AV1 Cancellation Cleanup Proof Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md`
   - `docs/evidence/software_codec_av1_cancellation_cleanup_proof.json`
   - `ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/beta-device-test-av1-cancel-cleanup.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T121000Z-av1-cancel-cleanup-real-device-postcommit/beta-device-test-analysis.json`
@@ -226,7 +228,7 @@
 ## 2026-06-27 NLE C79 AV1 Real-Device Route Proof Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md`
   - `docs/evidence/software_codec_av1_real_device_route_proof.json`
   - `ios/Reports/BetaDeviceTest/20260627T102500Z-av1-route-real-device-postcommit/beta-device-test-av1-route.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T102500Z-av1-route-real-device-postcommit/beta-device-test-analysis.json`
@@ -254,7 +256,7 @@
 ## 2026-06-27 NLE C78 Diagnostics Final-Gate Log Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C78_DIAGNOSTICS_FINAL_GATE_LOG_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C78_DIAGNOSTICS_FINAL_GATE_LOG_CHECKPOINT_20260627.md`
   - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/beta-device-test-diagnostics-final-gate.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/automation-latest.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/automation-input.jsonl`
@@ -285,7 +287,7 @@
 ## 2026-06-27 NLE C77/C78 Real-Device Visual ROI Proof Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C77_REAL_DEVICE_VISUAL_ROI_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C77_REAL_DEVICE_VISUAL_ROI_PROOF_CHECKPOINT_20260627.md`
   - `docs/evidence/nle_real_device_visual_proof.json`
   - `ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh/beta-device-test-visual-roi-refresh.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T093500Z-visual-roi-refresh/beta-device-test-analysis.json`
@@ -314,7 +316,7 @@
 ## 2026-06-27 NLE C76 Low-Resolution Cut Pre-Scan Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C76_LOW_RES_CUT_PRESCAN_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C76_LOW_RES_CUT_PRESCAN_CHECKPOINT_20260627.md`
   - `ios/Reports/BetaDeviceTest/20260627T074500Z-basic-cut-prescan-final/beta-device-test-basic-cut-prescan.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T074500Z-basic-cut-prescan-final/beta-device-test-analysis.json`
   - `ios/Reports/BetaDeviceTest/20260627T074500Z-basic-cut-prescan-final/device-terminate-status.txt`
@@ -343,7 +345,7 @@
 ## 2026-06-27 NLE C75 Cut Boundary And Beta Regression Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C75_CUT_BOUNDARY_BETA_REGRESSION_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C75_CUT_BOUNDARY_BETA_REGRESSION_CHECKPOINT_20260627.md`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-device-regression.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-analysis.json`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/device-terminate-status.txt`
@@ -376,7 +378,7 @@
 ## 2026-06-27 NLE C74 Global Canvas Overview Diagnostic Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C74_GLOBAL_CANVAS_OVERVIEW_DIAGNOSTIC_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C74_GLOBAL_CANVAS_OVERVIEW_DIAGNOSTIC_CHECKPOINT_20260627.md`
 - Change:
   - global canvas mini-overview frame mapping now routes through
     `NLEDragSkimmingPolicy.globalCanvasOverviewFrame(...)`.
@@ -391,7 +393,7 @@
 ## 2026-06-27 NLE C73 Drag Preview Evidence Counter Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C73_DRAG_PREVIEW_EVIDENCE_COUNTER_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C73_DRAG_PREVIEW_EVIDENCE_COUNTER_CHECKPOINT_20260627.md`
 - Change:
   - `timeline_drag_preview_updated` now records `index_rebuild_count=0`
     alongside existing document/autosave/undo/video-decode/cut-analysis zero
@@ -405,7 +407,7 @@
 ## 2026-06-27 NLE C72 Drag Skimming X-To-Frame Cache Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C72_DRAG_SKIMMING_X_TO_FRAME_CACHE_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C72_DRAG_SKIMMING_X_TO_FRAME_CACHE_CHECKPOINT_20260627.md`
   - `ios/Reports/BetaDeviceTest/20260627T055629Z/beta-device-test.jsonl`
   - `ios/Reports/Automation/20260627-145754-ipad-beta-device-test-c72-drag-cache-regression-latest.jsonl`
   - `ios/Reports/Automation/20260627-145754-ipad-beta-device-test-c72-drag-cache-regression-input.jsonl`
@@ -441,7 +443,7 @@
 ## 2026-06-27 NLE C71 Runtime Hot Path Final Gate Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C71_RUNTIME_HOT_PATH_FINAL_GATE_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C71_RUNTIME_HOT_PATH_FINAL_GATE_CHECKPOINT_20260627.md`
   - `ios/Reports/BetaDeviceTest/20260627T054537Z/beta-device-test.jsonl`
   - `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-latest.jsonl`
   - `ios/Reports/Automation/20260627-144701-ipad-beta-device-test-c71-input.jsonl`
@@ -511,7 +513,7 @@
 ## 2026-06-27 NLE C67 Cache Warmup Reduction Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C67_CACHE_WARMUP_REDUCTION_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C67_CACHE_WARMUP_REDUCTION_CHECKPOINT_20260627.md`
   - `ios/Reports/Automation/20260627-140426-ipad-nle-cache-warmup-reduced-latest.jsonl`
   - `ios/Reports/Automation/20260627-140426-ipad-nle-cache-warmup-reduced-input.jsonl`
   - `ios/Reports/Automation/20260627-140426-ipad-nle-cache-warmup-reduced-nle-analysis.txt`
@@ -540,7 +542,7 @@
 ## 2026-06-27 NLE C66 Cache Owner Diagnostics Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C66_CACHE_OWNER_DIAGNOSTICS_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C66_CACHE_OWNER_DIAGNOSTICS_CHECKPOINT_20260627.md`
   - `ios/Reports/Automation/20260627-135834-ipad-nle-cache-owner-diagnostics-latest.jsonl`
   - `ios/Reports/Automation/20260627-135834-ipad-nle-cache-owner-diagnostics-input.jsonl`
   - `ios/Reports/Automation/20260627-135834-ipad-nle-cache-owner-diagnostics-nle-analysis.txt`
@@ -569,11 +571,11 @@
 ## 2026-06-27 v01.00.18 NLE Drag-Skimming Policy Release Prep
 
 - Source of truth:
-  - `optimize.md`
+  - `docs/NLE/optimize.md`
   - `docs/ACTION_ITEMS.md`
   - `docs/releases/RELEASE_v01.00.18.md`
 - Change:
-  - consolidated `implementation_plan.md` into `optimize.md`.
+  - consolidated `implementation_plan.md` into `docs/NLE/optimize.md`.
   - trimmed `docs/ACTION_ITEMS.md` to current live queue only.
   - added `NLEDragSkimmingPolicy` for global-canvas, widget-playhead, subtitle
     segment movement, and boundary-resize drag contracts.
@@ -602,7 +604,7 @@
 ### 2026-06-27 NLE C65 App-Container Real-Device Log Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C65_APP_CONTAINER_REAL_DEVICE_LOG_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C65_APP_CONTAINER_REAL_DEVICE_LOG_CHECKPOINT_20260627.md`
 - Change:
   - collected current connected-iPad app-container automation logs directly,
     without relying on iCloud export.
@@ -665,7 +667,7 @@
 ## 2026-06-26 NLE C64 Current-Head Real-Device Proof Refresh Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C64_CURRENT_HEAD_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C64_CURRENT_HEAD_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`
 - Change:
   - refreshed the final real-device proof gate against current `HEAD`.
   - removed stale real-device-manifest metadata from the completion audit.
@@ -716,7 +718,7 @@
 ## 2026-06-26 NLE C63 Device Launch Precondition Gate Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C63_DEVICE_LAUNCH_PRECONDITION_GATE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C63_DEVICE_LAUNCH_PRECONDITION_GATE_CHECKPOINT_20260626.md`
 - Change:
   - added `ios/Scripts/audit_nle_device_launch_precondition.py`.
   - added `ios/Scripts/test_audit_nle_device_launch_precondition.py`.
@@ -762,7 +764,7 @@
 ## 2026-06-26 NLE C62 Real-Device Visual Proof Gate Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C62_REAL_DEVICE_VISUAL_PROOF_GATE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C62_REAL_DEVICE_VISUAL_PROOF_GATE_CHECKPOINT_20260626.md`
 - Change:
   - added `ios/Scripts/audit_nle_real_device_visual_proof.py`.
   - added `ios/Scripts/test_audit_nle_real_device_visual_proof.py`.
@@ -805,7 +807,7 @@
 ## 2026-06-26 NLE C61 Real-Device Final Gate Hardening Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C61_REAL_DEVICE_FINAL_GATE_HARDENING_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C61_REAL_DEVICE_FINAL_GATE_HARDENING_CHECKPOINT_20260626.md`
 - Change:
   - `analyze_device_timeline_log.py` now supports
     `--require-static-dynamic-render-evidence`.
@@ -837,7 +839,7 @@
 ## 2026-06-26 NLE C60 Software Codec Release Approval Packet Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C60_SOFTWARE_CODEC_RELEASE_APPROVAL_PACKET_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C60_SOFTWARE_CODEC_RELEASE_APPROVAL_PACKET_CHECKPOINT_20260626.md`
 - Change:
   - added `ios/Scripts/write_software_codec_release_approval_packet.py`.
   - added `ios/Scripts/test_write_software_codec_release_approval_packet.py`.
@@ -867,7 +869,7 @@
 ## 2026-06-26 NLE C59 Non-Device Proof File Hash Guard Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C59_NON_DEVICE_PROOF_FILE_HASH_GUARD_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C59_NON_DEVICE_PROOF_FILE_HASH_GUARD_CHECKPOINT_20260626.md`
 - Change:
   - full non-device rehearsal manifests now record SHA-256 and size metadata
     for child proof files.
@@ -889,7 +891,7 @@
 ## 2026-06-26 NLE C58 Non-Device Proof Scope Freshness Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C58_NON_DEVICE_PROOF_SCOPE_FRESHNESS_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C58_NON_DEVICE_PROOF_SCOPE_FRESHNESS_CHECKPOINT_20260626.md`
 - Change:
   - updated completion audit so full non-device proof can remain scope-compatible
     after docs/checkpoint-only commits.
@@ -917,7 +919,7 @@
 ## 2026-06-26 NLE C57 Real-Device Proof Refresh Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C57_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C57_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`
 - Change:
   - reran the final real-device proof gate at current `HEAD`.
   - classified Sartre's C57 review as `수정채택`.
@@ -944,7 +946,7 @@
 ## 2026-06-26 NLE C56 Full Non-Device Rehearsal Refresh Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C56_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C56_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md`
 - Change:
   - reran the audit-selected full non-device rehearsal at current `HEAD`.
   - classified Jason's C56 review as `수정채택`.
@@ -967,7 +969,7 @@
 ## 2026-06-26 NLE C55 Real-Device Expected Version Gate Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C55_REAL_DEVICE_EXPECTED_VERSION_GATE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C55_REAL_DEVICE_EXPECTED_VERSION_GATE_CHECKPOINT_20260626.md`
 - Change:
   - updated `ios/Scripts/run_nle_real_device_proof_gate.py` so `--final-gate`
     auto-pins expected app version/build to current project settings.
@@ -993,7 +995,7 @@
 ## 2026-06-26 NLE C54 Release Gate Bridge And Binary Size Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C54_RELEASE_GATE_BRIDGE_BINARY_SIZE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C54_RELEASE_GATE_BRIDGE_BINARY_SIZE_CHECKPOINT_20260626.md`
 - Change:
   - added `ios/Scripts/write_release_binary_size_observations.py`.
   - added `docs/evidence/release_binary_size_observations.json`.
@@ -1026,7 +1028,7 @@
 ## 2026-06-26 NLE C53 Software Codec Release Observations Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C53_SOFTWARE_CODEC_RELEASE_OBSERVATIONS_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C53_SOFTWARE_CODEC_RELEASE_OBSERVATIONS_CHECKPOINT_20260626.md`
 - Change:
   - added `ios/Scripts/write_software_codec_release_observations.py`.
   - added `docs/evidence/software_codec_release_observations.json`.
@@ -1060,7 +1062,7 @@
 ## 2026-06-26 NLE C52 AV1 Frame Contract Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C52_AV1_FRAME_CONTRACT_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C52_AV1_FRAME_CONTRACT_CHECKPOINT_20260626.md`
 - Change:
   - `AV1HEVCTranscodingService` now rejects HEVC outputs that fail to preserve
     the source AV1 duration/frame contract and falls back to the next strategy.
@@ -1081,7 +1083,7 @@
 ## 2026-06-26 NLE C51 Full Non-Device Rehearsal Refresh Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C51_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C51_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md`
 - Change:
   - reran the audit-selected full non-device rehearsal at current `HEAD`.
   - classified new subagent output `Anscombe` as `수정채택` in
@@ -1106,7 +1108,7 @@
 ## 2026-06-26 NLE C50 Real-Device Proof Refresh Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C50_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C50_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`
 - Change:
   - refreshed the real-device proof gate at current `HEAD`.
   - `ios/Scripts/audit_nle_goal_completion.py` now selects the newest
@@ -1137,7 +1139,7 @@
 ## 2026-06-26 NLE C49 Owner Seams Evidence Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C49_OWNER_SEAMS_EVIDENCE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C49_OWNER_SEAMS_EVIDENCE_CHECKPOINT_20260626.md`
   - `docs/evidence/nle_owner_seams.json`
 - Change:
   - `ios/Scripts/audit_nle_goal_completion.py` now reads structured owner seam
@@ -1166,7 +1168,7 @@
 ## 2026-06-26 NLE C48 Full Non-Device Rehearsal Refresh Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C48_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C48_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md`
 - Change:
   - refreshed the full non-device rehearsal manifest at current `HEAD`.
   - `ios/Scripts/audit_nle_goal_completion.py` now selects the newest full
@@ -1197,7 +1199,7 @@
 ## 2026-06-26 NLE C47 Agent Output Classification Sweep Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C47_AGENT_OUTPUT_CLASSIFICATION_SWEEP_CHECKPOINT_20260626.md`
   - `docs/evidence/nle_agent_output_classification.json`
 - Change:
   - `ios/Scripts/audit_nle_goal_completion.py` now reads structured agent
@@ -1227,7 +1229,7 @@
 ## 2026-06-26 NLE C46 Active Subtitle Lookup Proof Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C46_ACTIVE_SUBTITLE_LOOKUP_PROOF_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C46_ACTIVE_SUBTITLE_LOOKUP_PROOF_CHECKPOINT_20260626.md`
 - Change:
   - `ios/Scripts/audit_nle_goal_completion.py` now reads current code/test
     evidence for `active-subtitle-indexed-lookup`.
@@ -1258,7 +1260,7 @@
 ## 2026-06-26 NLE C21 Device Proof Unavailable Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C21_DEVICE_PROOF_UNAVAILABLE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C21_DEVICE_PROOF_UNAVAILABLE_CHECKPOINT_20260626.md`
 - Check:
   - `cd ios && Scripts/list_test_devices.sh`
   - iPad Pro `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`: `unavailable`
@@ -1272,7 +1274,7 @@
 ## 2026-06-26 NLE C20 Frame-X Cache Rebuild Diagnostics Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C20_FRAME_X_CACHE_REBUILD_DIAGNOSTICS_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C20_FRAME_X_CACHE_REBUILD_DIAGNOSTICS_CHECKPOINT_20260626.md`
 - Change:
   - added `timeline_frame_x_cache_rebuild` automation logging.
   - added `playback_cache_rebuild_event_count` to
@@ -1293,7 +1295,7 @@
 ## 2026-06-26 NLE C19 Frame-X Cache Live Hookup Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C19_FRAME_X_CACHE_LIVE_HOOKUP_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C19_FRAME_X_CACHE_LIVE_HOOKUP_CHECKPOINT_20260626.md`
 - Change:
   - added `TimelineFrameXCoordinateCacheOwner`.
   - `TimelineViewportCanvas` now retains the cache owner with `@StateObject`.
@@ -1310,7 +1312,7 @@
 ## 2026-06-26 NLE C18 Layout Frame-X Cache Parity Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C18_LAYOUT_FRAME_X_CACHE_PARITY_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C18_LAYOUT_FRAME_X_CACHE_PARITY_CHECKPOINT_20260626.md`
 - Change:
   - added optional `frameXCache` parameters to `TimelineViewportLayout.make`.
   - added parity tests for matching-cache and mismatched-cache layout paths.
@@ -1323,7 +1325,7 @@
 ## 2026-06-26 NLE C17 Frame-X Cache Store Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C17_FRAME_X_CACHE_STORE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C17_FRAME_X_CACHE_STORE_CHECKPOINT_20260626.md`
 - Change:
   - added `TimelineFrameXCoordinateCacheStore`.
   - added focused tests for matching-signature reuse, signature-change rebuild,
@@ -1338,7 +1340,7 @@
 ## 2026-06-26 NLE C16 Frame-X Fractional Parity Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C16_FRAME_X_FRACTIONAL_PARITY_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C16_FRAME_X_FRACTIONAL_PARITY_CHECKPOINT_20260626.md`
 - Change:
   - refined `TimelineFrameXCoordinateCache` to keep content-space coordinates
     raw and apply pixel alignment only in screen-space lookup.
@@ -1355,7 +1357,7 @@
 ## 2026-06-26 NLE C15 Frame-X Coordinate Cache Seam Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C15_FRAME_X_COORDINATE_CACHE_SEAM_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C15_FRAME_X_COORDINATE_CACHE_SEAM_CHECKPOINT_20260626.md`
 - Change:
   - added `TimelineFrameXCoordinateCache`.
   - added focused `TimelineViewportLayoutTests` for precomputed coordinate
@@ -1370,7 +1372,7 @@
 ## 2026-06-26 NLE C14 Publish / Rebuild Budget Guard Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C14_PUBLISH_REBUILD_BUDGET_GUARD_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C14_PUBLISH_REBUILD_BUDGET_GUARD_CHECKPOINT_20260626.md`
 - Change:
   - extended `ios/Scripts/test_analyze_device_timeline_log.py` with cache rebuild
     and SwiftUI publish budget fixtures.
@@ -1392,7 +1394,7 @@
 ## 2026-06-26 NLE C13 AV1 Current Path Guard Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C13_AV1_CURRENT_PATH_GUARD_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C13_AV1_CURRENT_PATH_GUARD_CHECKPOINT_20260626.md`
 - Change:
   - added `ios/Scripts/audit_av1_current_path.py`.
   - added `ios/Scripts/test_audit_av1_current_path.py`.
@@ -1414,7 +1416,7 @@
 ## 2026-06-26 NLE C12 Display / Observer Decoupling Guard Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C12_DISPLAY_OBSERVER_DECOUPLING_GUARD_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C12_DISPLAY_OBSERVER_DECOUPLING_GUARD_CHECKPOINT_20260626.md`
 - Change:
   - added `--require-display-observer-decoupled` to
     `ios/Scripts/analyze_device_timeline_log.py`.
@@ -1433,7 +1435,7 @@
 ## 2026-06-26 NLE C11 Software Codec Release Gate Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C11_SOFTWARE_CODEC_RELEASE_GATE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C11_SOFTWARE_CODEC_RELEASE_GATE_CHECKPOINT_20260626.md`
 - Change:
   - added `ios/Scripts/audit_software_codec_release_gate.py`.
   - added focused tests in
@@ -1456,7 +1458,7 @@
 ## 2026-06-26 NLE C10 Device Timeline Analyzer Guard Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C10_DEVICE_TIMELINE_ANALYZER_GUARD_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C10_DEVICE_TIMELINE_ANALYZER_GUARD_CHECKPOINT_20260626.md`
 - Change:
   - restored `ios/Scripts/analyze_device_timeline_log.py`.
   - added focused analyzer tests in
@@ -1479,7 +1481,7 @@
 ## 2026-06-26 NLE C7f TaptionEncoder AV1 Fixture Artifact Proof Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C7F_TAPTIONENCODER_AV1_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C7F_TAPTIONENCODER_AV1_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
 - Change:
   - reused TaptionEncoder's AV1 MP4 fixture as a cross-repo input for Taption's
     existing `AV1HEVCTranscodingServiceArtifactTests`.
@@ -1500,7 +1502,7 @@
 ## 2026-06-26 NLE C29 Long AV1 Non-Device Rehearsal
 
 - Source of truth:
-  - `docs/NLE_C29_LONG_AV1_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C29_LONG_AV1_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md`
 - Change:
   - added an XCTest wrapper around the AV1 -> HEVC artifact proof so focused
     `xcodebuild -only-testing` runs are executable proof instead of selector
@@ -1535,7 +1537,7 @@
 ## 2026-06-26 NLE C30 AV1 Rehearsal Runner
 
 - Source of truth:
-  - `docs/NLE_C30_AV1_REHEARSAL_RUNNER_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C30_AV1_REHEARSAL_RUNNER_CHECKPOINT_20260626.md`
 - Change:
   - added `ios/Scripts/run_av1_hevc_rehearsal.sh` to turn the C29 long-AV1
     rehearsal into a repeatable proof command.
@@ -1560,14 +1562,14 @@
 ## 2026-06-26 NLE C31 Strict AV1 Rehearsal Guard
 
 - Source of truth:
-  - `docs/NLE_C31_STRICT_AV1_REHEARSAL_GUARD_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C31_STRICT_AV1_REHEARSAL_GUARD_CHECKPOINT_20260626.md`
 - Change:
   - `ios/Scripts/run_av1_hevc_rehearsal.sh` now sets
     `TAPTION_AV1_REHEARSAL_STRICT=1`.
   - `AV1HEVCTranscodingServiceArtifactXCTests` now fails in strict mode when
     fixture/output artifact environment is missing, instead of falling back to
     repo-local fixtures.
-  - `docs/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md` no longer describes
+  - `docs/NLE/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md` no longer describes
     representative long-media status as only the C7e one-second fixture; it now
     records the C29/C30 30-second synthetic rehearsal and keeps real-media/device
     proof open.
@@ -1596,7 +1598,7 @@
 ## 2026-06-26 NLE C32 Timeline Playback Rehearsal Runner
 
 - Source of truth:
-  - `docs/NLE_C32_TIMELINE_PLAYBACK_REHEARSAL_RUNNER_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C32_TIMELINE_PLAYBACK_REHEARSAL_RUNNER_CHECKPOINT_20260626.md`
 - Change:
   - added `ios/Scripts/run_nle_timeline_playback_rehearsal.sh`.
   - the runner executes the C22 timeline/playback owner suite on both 11-inch
@@ -1624,7 +1626,7 @@
 ## 2026-06-26 NLE C33 Render Packet Analyzer Guard
 
 - Source of truth:
-  - `docs/NLE_C33_RENDER_PACKET_ANALYZER_GUARD_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C33_RENDER_PACKET_ANALYZER_GUARD_CHECKPOINT_20260626.md`
 - Change:
   - added `--min-render-packet-samples` to
     `ios/Scripts/analyze_device_timeline_log.py`.
@@ -1650,7 +1652,7 @@
 ## 2026-06-26 NLE C35 Goal Protocol Preflight
 
 - Source of truth:
-  - `docs/NLE_C35_GOAL_PROTOCOL_PREFLIGHT_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C35_GOAL_PROTOCOL_PREFLIGHT_CHECKPOINT_20260626.md`
 - Change:
   - Added `ios/Scripts/run_nle_goal_protocol_preflight.sh` as a repeatable
     top-level NLE target preflight.
@@ -1680,7 +1682,7 @@
 ## 2026-06-26 NLE C36 Full Non-Device Rehearsal
 
 - Source of truth:
-  - `docs/NLE_C36_FULL_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C36_FULL_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md`
 - Change:
   - Restored stale trackpad drag UI smoke to current accessibility and input
     owner contracts.
@@ -1716,7 +1718,7 @@
 ## 2026-06-26 NLE C37 Device Log Identity And Route Guard
 
 - Source of truth:
-  - `docs/NLE_C37_DEVICE_LOG_IDENTITY_ROUTE_GUARD_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C37_DEVICE_LOG_IDENTITY_ROUTE_GUARD_CHECKPOINT_20260626.md`
 - Change:
   - `ios/Scripts/analyze_device_timeline_log.py` now accepts
     `--expected-version` and `--expected-build`.
@@ -1737,7 +1739,7 @@
 ## 2026-06-26 NLE C38 AV1 Rehearsal Manifest
 
 - Source of truth:
-  - `docs/NLE_C38_AV1_REHEARSAL_MANIFEST_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C38_AV1_REHEARSAL_MANIFEST_CHECKPOINT_20260626.md`
 - Change:
   - `ios/Scripts/run_av1_hevc_rehearsal.sh` now writes a manifest that binds
     AV1 rehearsal proof to git SHA, simulator target, strict env, source/output
@@ -1759,7 +1761,7 @@
 ## 2026-06-26 NLE C39 Xcodebuild Manifest
 
 - Source of truth:
-  - `docs/NLE_C39_XCODEBUILD_MANIFEST_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C39_XCODEBUILD_MANIFEST_CHECKPOINT_20260626.md`
 - Change:
   - `ios/Scripts/lib/xcode_logging.sh` now writes `<log-path>.json` sidecars for
     `run_xcodebuild_quiet`.
@@ -1780,7 +1782,7 @@
 ## 2026-06-26 NLE C40 Timeline Rehearsal Suite Manifest
 
 - Source of truth:
-  - `docs/NLE_C40_TIMELINE_REHEARSAL_SUITE_MANIFEST_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C40_TIMELINE_REHEARSAL_SUITE_MANIFEST_CHECKPOINT_20260626.md`
 - Change:
   - `ios/Scripts/run_nle_timeline_playback_rehearsal.sh` now writes a suite
     manifest with `suite_kind=focused_owner_suite`,
@@ -1801,7 +1803,7 @@
 ## 2026-06-26 NLE C45 Real-Device Proof Gate Runner
 
 - Source of truth:
-  - `docs/NLE_C45_REAL_DEVICE_PROOF_GATE_RUNNER_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C45_REAL_DEVICE_PROOF_GATE_RUNNER_CHECKPOINT_20260626.md`
 - Change:
   - Added `ios/Scripts/run_nle_real_device_proof_gate.py`.
   - Added `ios/Scripts/test_run_nle_real_device_proof_gate.py`.
@@ -1837,7 +1839,7 @@
 ## 2026-06-26 NLE C44 Goal Completion Audit
 
 - Source of truth:
-  - `docs/NLE_C44_GOAL_COMPLETION_AUDIT_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C44_GOAL_COMPLETION_AUDIT_CHECKPOINT_20260626.md`
 - Change:
   - Added `ios/Scripts/audit_nle_goal_completion.py`.
   - Added `ios/Scripts/test_audit_nle_goal_completion.py`.
@@ -1871,7 +1873,7 @@
 ## 2026-06-26 NLE C43 Full Non-Device Goal Rehearsal Runner
 
 - Source of truth:
-  - `docs/NLE_C43_FULL_NON_DEVICE_GOAL_REHEARSAL_RUNNER_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C43_FULL_NON_DEVICE_GOAL_REHEARSAL_RUNNER_CHECKPOINT_20260626.md`
 - Change:
   - Added `ios/Scripts/run_nle_goal_protocol_non_device_rehearsal.sh`.
   - The runner executes goal preflight, timeline/playback rehearsal, AV1
@@ -1892,7 +1894,7 @@
 ## 2026-06-26 NLE C42 Software Codec Release Evidence Schema
 
 - Source of truth:
-  - `docs/NLE_C42_SOFTWARE_CODEC_RELEASE_EVIDENCE_SCHEMA_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C42_SOFTWARE_CODEC_RELEASE_EVIDENCE_SCHEMA_CHECKPOINT_20260626.md`
 - Change:
   - Added `docs/evidence/software_codec_release_gate.json`.
   - Updated `ios/Scripts/audit_software_codec_release_gate.py` so release
@@ -1921,7 +1923,7 @@
 ## 2026-06-26 NLE C41 Current Snapshot Audit
 
 - Source of truth:
-  - `docs/NLE_C41_CURRENT_SNAPSHOT_AUDIT_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C41_CURRENT_SNAPSHOT_AUDIT_CHECKPOINT_20260626.md`
 - Change:
   - Added `ios/Scripts/audit_nle_current_snapshot.py`.
   - Added `ios/Scripts/test_audit_nle_current_snapshot.py`.
@@ -1941,7 +1943,7 @@
 ## 2026-06-26 NLE C34 Route Diagnostic Artifact Proof
 
 - Source of truth:
-  - `docs/NLE_C34_ROUTE_DIAGNOSTIC_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C34_ROUTE_DIAGNOSTIC_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
 - Change:
   - AV1 -> HEVC artifact proof now asserts `MediaCodecRouteOwner` diagnostic
     fields for the software AV1 route in the same focused test.
@@ -1971,7 +1973,7 @@
 ## 2026-06-26 NLE C9 Completion Audit Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md`
 - Change:
   - added a final-run completion audit ledger.
   - corrected active AV1 wording: the current editor path converts AV1 to HEVC
@@ -1998,7 +2000,7 @@
 ## 2026-06-26 NLE C7e AV1 To HEVC Artifact Proof Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C7E_AV1_TO_HEVC_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C7E_AV1_TO_HEVC_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
 - Change:
   - added optional `AV1HEVCTranscodingServiceArtifactTests`.
   - generated a tiny AV1 simulator fixture and ran the real Taption
@@ -2023,7 +2025,7 @@
 ## 2026-06-26 NLE C7d HEVC Hardware Encode Probe Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C7D_HEVC_HARDWARE_ENCODE_PROBE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C7D_HEVC_HARDWARE_ENCODE_PROBE_CHECKPOINT_20260626.md`
 - Change:
   - HEVC hardware encode support now uses a tiny hardware-required
     `VTCompressionSession` probe.
@@ -2044,7 +2046,7 @@
 ## 2026-06-26 NLE C7c Codec Capability Probe Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C7C_CODEC_CAPABILITY_PROBE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C7C_CODEC_CAPABILITY_PROBE_CHECKPOINT_20260626.md`
 - Change:
   - added `MediaCodecCapabilityProbe.currentHardwareSupport`.
   - route selections now retain the capability snapshot used for the decision.
@@ -2068,7 +2070,7 @@
 ## 2026-06-26 NLE C8 Integrated Simulation Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C8_INTEGRATED_SIMULATION_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C8_INTEGRATED_SIMULATION_CHECKPOINT_20260626.md`
 - Change:
   - no app source change in this checkpoint.
   - recorded integrated focused simulator proof across the current NLE owner
@@ -2091,7 +2093,7 @@
 ## 2026-06-26 NLE C7b Codec Route Diagnostic Logs Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C7B_CODEC_ROUTE_DIAGNOSTIC_LOGS_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C7B_CODEC_ROUTE_DIAGNOSTIC_LOGS_CHECKPOINT_20260626.md`
 - Change:
   - added `ContentViewModel+CodecRouteDiagnostics` helper for `codec_route_*`
     automation fields.
@@ -2114,7 +2116,7 @@
 ## 2026-06-26 NLE C7a Media Codec Route Owner Scaffold Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C7A_MEDIA_CODEC_ROUTE_OWNER_SCAFFOLD_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C7A_MEDIA_CODEC_ROUTE_OWNER_SCAFFOLD_CHECKPOINT_20260626.md`
 - Change:
   - added `MediaCodecRouteOwner` scaffold for the first codec lane,
     AV1 input to H.265 / HEVC output.
@@ -2139,7 +2141,7 @@
 ## 2026-06-26 NLE C4n Waveform Column Render Cache Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4N_WAVEFORM_COLUMN_RENDER_CACHE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4N_WAVEFORM_COLUMN_RENDER_CACHE_CHECKPOINT_20260626.md`
 - Change:
   - waveform column derivation now goes through `WaveformColumnRenderCache`.
   - `DetailedWaveformView` resolves geometry before Canvas drawing and passes
@@ -2153,7 +2155,7 @@
 ## 2026-06-26 NLE C4m Ruler Render Data Cache Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4M_RULER_RENDER_DATA_CACHE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4M_RULER_RENDER_DATA_CACHE_CHECKPOINT_20260626.md`
 - Change:
   - timeline ruler visible frame range, tick positions, second marks, and
     resolved labels now come from `TimelineRulerRenderDataCache`.
@@ -2168,7 +2170,7 @@
 ## 2026-06-26 NLE C4l Waveform Speech Overlay Cache Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4L_WAVEFORM_SPEECH_OVERLAY_CACHE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4L_WAVEFORM_SPEECH_OVERLAY_CACHE_CHECKPOINT_20260626.md`
 - Change:
   - waveform speech overlay snap/sort/merge moved behind
     `WaveformSpeechOverlayMergeCache`.
@@ -2183,7 +2185,7 @@
 ## 2026-06-26 NLE C4k Playback Render Clock Publish Policy Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4K_PLAYBACK_RENDER_CLOCK_PUBLISH_POLICY_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4K_PLAYBACK_RENDER_CLOCK_PUBLISH_POLICY_CHECKPOINT_20260626.md`
 - Change:
   - playback render clock keeps the device-max display-link path but derives a
     minimum publish interval from viewport width, zoom scale, total frames,
@@ -2203,7 +2205,7 @@
 ## 2026-06-26 NLE C4j Waveform/Ruler Canvas Surface Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4J_WAVEFORM_RULER_CANVAS_SURFACE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4J_WAVEFORM_RULER_CANVAS_SURFACE_CHECKPOINT_20260626.md`
 - Change:
   - waveform and timeline ruler Canvas rendering now defaults to synchronous
     drawing through `TimelineRenderPerformanceTuning`.
@@ -2221,7 +2223,7 @@
 ## 2026-06-26 NLE C4i Dynamic Fill Overlay Alignment Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4I_DYNAMIC_FILL_OVERLAY_ALIGNMENT_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4I_DYNAMIC_FILL_OVERLAY_ALIGNMENT_CHECKPOINT_20260626.md`
 - Change:
   - dynamic selected/active/editing fill overlays now use the same
     display-scale pixel-aligned rect policy as static segment fill.
@@ -2236,7 +2238,7 @@
 ## 2026-06-26 NLE C4h Static Segment Fill Pixel Alignment Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4H_STATIC_SEGMENT_FILL_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4H_STATIC_SEGMENT_FILL_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md`
 - Change:
   - static subtitle segment fill no longer uses asynchronous Canvas drawing.
   - fill rect min/max edges are aligned to the display pixel grid before drawing.
@@ -2252,7 +2254,7 @@
 ## 2026-06-26 NLE C4g Playhead Tail Rect Overlay Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4G_PLAYHEAD_TAIL_RECT_OVERLAY_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4G_PLAYHEAD_TAIL_RECT_OVERLAY_CHECKPOINT_20260626.md`
 - Change:
   - subtitle-track playhead tail no longer uses asynchronous Canvas drawing.
   - existing pixel-aligned tail primitives render as SwiftUI rectangle overlays.
@@ -2266,7 +2268,7 @@
 ## 2026-06-26 NLE C4f Playback Viewport Binding Churn Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4F_PLAYBACK_VIEWPORT_BINDING_CHURN_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4F_PLAYBACK_VIEWPORT_BINDING_CHURN_CHECKPOINT_20260626.md`
 - Change:
   - high-frequency `playTimePublisher` ticks no longer write the parent
     timeline viewport binding.
@@ -2284,7 +2286,7 @@
 ## 2026-06-26 NLE C4e Playhead Invalidation And Pixel Alignment Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4E_PLAYHEAD_INVALIDATION_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4E_PLAYHEAD_INVALIDATION_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md`
 - Change:
   - playback ticks no longer republish `isPlayheadSnapped = false` when the
     value is already false.
@@ -2302,7 +2304,7 @@
 ## 2026-06-26 NLE C4d Static/Dynamic Selection Surface Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4D_STATIC_DYNAMIC_SELECTION_SURFACE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4D_STATIC_DYNAMIC_SELECTION_SURFACE_CHECKPOINT_20260626.md`
 - Change:
   - playback active/selected/editing subtitle state no longer participates in
     the static subtitle surface signature.
@@ -2322,7 +2324,7 @@
 ## 2026-06-26 NLE C6b Playback Text Focus UI Smoke Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C6B_PLAYBACK_TEXT_FOCUS_UI_SMOKE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C6B_PLAYBACK_TEXT_FOCUS_UI_SMOKE_CHECKPOINT_20260626.md`
 - Change:
   - added a focused simulator UI smoke for timeline inline edit playback.
   - playback crosses early subtitle boundaries while active timeline text input
@@ -2341,7 +2343,7 @@
 ## 2026-06-26 NLE C6a Playback Text Focus Owner Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C6A_PLAYBACK_TEXT_FOCUS_OWNER_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C6A_PLAYBACK_TEXT_FOCUS_OWNER_CHECKPOINT_20260626.md`
 - Change:
   - added `EditorMode.updatingPlaybackVisualSelection`.
   - playback boundary selection changes now update visual selected/current
@@ -2367,7 +2369,7 @@
 ## 2026-06-26 NLE C5e Boundary ViewModel Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C5E_BOUNDARY_VIEWMODEL_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C5E_BOUNDARY_VIEWMODEL_CHECKPOINT_20260626.md`
 - Change:
   - removed the legacy `ContentViewModel.updateSubtitleBoundaryDrag` helper.
   - boundary drag begin keeps document rows stable; finish remains the commit
@@ -2393,7 +2395,7 @@
 ## 2026-06-26 NLE C5d Segment Move ViewModel Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C5D_SEGMENT_MOVE_VIEWMODEL_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C5D_SEGMENT_MOVE_VIEWMODEL_CHECKPOINT_20260626.md`
 - Change:
   - removed the legacy `ContentViewModel.updateSubtitleSegmentMove` helper.
   - segment move begin keeps document rows stable; finish remains the commit
@@ -2415,7 +2417,7 @@
 ## 2026-06-26 NLE C5c Selection Move ViewModel Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C5C_SELECTION_MOVE_VIEWMODEL_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C5C_SELECTION_MOVE_VIEWMODEL_CHECKPOINT_20260626.md`
 - Change:
   - removed the legacy `ContentViewModel.updateSubtitleSelectionMove` helper.
   - selection move begin now keeps document rows stable; finish remains the
@@ -2437,7 +2439,7 @@
 ## 2026-06-26 NLE C5b Selection Move Route Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C5B_SELECTION_MOVE_ROUTE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C5B_SELECTION_MOVE_ROUTE_CHECKPOINT_20260626.md`
 - Change:
   - removed the selection-move live update callback from timeline UI callbacks,
     editor action routing, and gesture-manager callback wiring.
@@ -2459,7 +2461,7 @@
 ## 2026-06-26 NLE C5a Selection Move Transaction Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C5A_SELECTION_MOVE_TRANSACTION_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C5A_SELECTION_MOVE_TRANSACTION_CHECKPOINT_20260626.md`
 - Change:
   - selection move drag updates no longer call the ViewModel document-update
     callback on every move.
@@ -2481,7 +2483,7 @@
 ## 2026-06-26 NLE C4 Static Render Surface Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4_STATIC_RENDER_SURFACE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4_STATIC_RENDER_SURFACE_CHECKPOINT_20260626.md`
 - Change:
   - subtitle fill `Canvas` now has an equatable static render signature and a
     rebuild-reason policy.
@@ -2501,7 +2503,7 @@
 ## 2026-06-26 NLE C4b Playhead Tail Overlay Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4B_PLAYHEAD_TAIL_OVERLAY_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4B_PLAYHEAD_TAIL_OVERLAY_CHECKPOINT_20260626.md`
 - Change:
   - playhead tail rendering moved out of each `SegmentTimelineBlockView`.
   - one subtitle-track overlay now owns the dynamic tail primitives.
@@ -2518,7 +2520,7 @@
 ## 2026-06-26 NLE C4c Static Render Diagnostics Checkpoint
 
 - Source of truth:
-  - `docs/NLE_C4C_STATIC_RENDER_DIAGNOSTICS_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C4C_STATIC_RENDER_DIAGNOSTICS_CHECKPOINT_20260626.md`
 - Change:
   - added low-frequency `subtitle_static_render_surface_rebuilt` diagnostics.
   - event fires only when static render signature changes with a semantic
@@ -3249,7 +3251,7 @@
 ## 2026-06-25 Build 68 P2/P3 Rejected Candidate Evidence
 
 - Scope:
-  - Continued `implementation_plan.md` -> `optimize.md` execution after build
+  - Continued `implementation_plan.md` -> `docs/NLE/optimize.md` execution after build
     68. Both candidates below were reverted because they did not satisfy the
     metric/no-regression gate. No code from these candidates remains in the
     worktree.
@@ -4379,7 +4381,7 @@
   This does not replace the full default-switch rebaseline because `swiftui` and
   `layer` were not rerun in the same sequence and real iPad proof is still
   unavailable.
-- remaining `optimize.md` regression checklist items passed:
+- remaining `docs/NLE/optimize.md` regression checklist items passed:
   `cd ios && Scripts/validate_version.sh`
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/mediaOpenCommitsWaveformBeforeSlowVADCompletesAndKeepsProgressVisible -only-testing:TaptionTests/TaptionTemporaryWorkspaceTests -quiet`
 - final regression checklist coverage:
@@ -4494,7 +4496,7 @@
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/launchInterstitialMonetizationStateForcesFreeInReleaseAndInternalChannels -only-testing:TaptionTests/ContentViewModelTests/launchInterstitialMonetizationStateRespectsDisableOverride -only-testing:TaptionTests/ContentViewModelTests/onAppearLaunchInterstitialForcesLaunchAdPathForReleasePaidState -only-testing:TaptionTests/ContentViewModelTests/launchInterstitialFinishesBeforeAutosaveRecoveryPromptAppears -only-testing:TaptionTests/ContentViewModelTests/launchInterstitialWatchdogReleasesBlockingWhenAdNeverReturns -only-testing:TaptionTests/ContentViewModelTests/dismissingLaunchInterstitialOverlayImmediatelyReleasesBlocking -only-testing:TaptionTests/ContentViewModelTests/concurrentFullScreenAdRequestIsSuppressedWhileLaunchAdIsActive -only-testing:TaptionTests/ContentViewModelTests/requestingAutosaveRecoveryRestoreWaitsForAdBeforeApplyingBackup -only-testing:TaptionTests/ContentViewModelTests/onAppearRestoresFromPersistedPaidStateThenLaunchInterstitialPlays -only-testing:TaptionTests/ContentViewModelTests/onAppearLaunchInterstitialRetriesWithInternalSampleInterstitialOnUnavailable -quiet`
 - focused 11-inch normal/edit drag UI smoke passed:
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionUITests/TaptionUITests/testTrackpadDragKeepsMovedFrameAfterRelease -only-testing:TaptionUITests/PlayheadSnapInteractionUITests/testDragEndArrowToCenteredPlayheadKeepsSnapTouchingTail -only-testing:TaptionUITests/PlayheadSnapInteractionUITests/testDragEndDiamondToCenteredPlayheadKeepsSnapTouchingTail -only-testing:TaptionUITests/TaptionUITests/testLandscapeTimelineEditInteractionSmokeKeepsKeyboardForCursorDiamondAndRapidNext -quiet`
-- `optimize.md` updated:
+- `docs/NLE/optimize.md` updated:
   Phase 8 project load/save/autosave, ad/save popup, VAD cache/project restore,
   normal/edit mode sync, normal/edit drag workflows, boundary/diamond behavior,
   merge/overwrite/split behavior, launch ad behavior, and matching regression
@@ -6077,7 +6079,7 @@
   selection. Their outputs are pending and are not counted as classified by
   this checkpoint.
 - Checkpoint doc:
-  `docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md`.
+  `docs/NLE/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md`.
 
 ## 2026-06-26 NLE C24 Next-Gate Agent Classification
 
@@ -6096,7 +6098,7 @@
   proof is still required for 120Hz/CPU/blur/jitter/keyboard/AV1 long-media
   claims.
 - Checkpoint doc:
-  `docs/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md`.
+  `docs/NLE/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md`.
 
 ## 2026-06-26 NLE C25 Simulator UI/UX Drift Guard
 
@@ -6128,7 +6130,7 @@
 - This is simulator proof only and does not close real iPad 120Hz, CPU,
   blur/jitter, or hardware keyboard/focus proof.
 - Checkpoint doc:
-  `docs/NLE_C25_SIMULATOR_UI_UX_DRIFT_GUARD_CHECKPOINT_20260626.md`.
+  `docs/NLE/NLE_C25_SIMULATOR_UI_UX_DRIFT_GUARD_CHECKPOINT_20260626.md`.
 
 ## 2026-06-26 NLE C26 AV1 / Software-Codec Non-Device Preflight
 
@@ -6152,7 +6154,7 @@
   representative long-media AV1, thermal/performance/cancellation/retry, or
   real-device `codec_route_*` proof.
 - Checkpoint doc:
-  `docs/NLE_C26_AV1_SOFTWARE_CODEC_PREFLIGHT_CHECKPOINT_20260626.md`.
+  `docs/NLE/NLE_C26_AV1_SOFTWARE_CODEC_PREFLIGHT_CHECKPOINT_20260626.md`.
 
 ## 2026-06-26 NLE C27 Analyzer Rehearsal And Device Proof Refresh
 
@@ -6166,7 +6168,7 @@
 - This means the analyzer is ready for the next current iPad log, but no
   real-device NLE completion claim can be made yet.
 - Checkpoint doc:
-  `docs/NLE_C27_ANALYZER_REHEARSAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`.
+  `docs/NLE/NLE_C27_ANALYZER_REHEARSAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md`.
 
 ## 2026-06-26 NLE C28 Software-Codec Help Notice
 
@@ -6187,7 +6189,7 @@
 - This is not legal approval and does not close
   `audit_software_codec_release_gate.py --require-release-ready`.
 - Checkpoint doc:
-  `docs/NLE_C28_SOFTWARE_CODEC_HELP_NOTICE_CHECKPOINT_20260626.md`.
+  `docs/NLE/NLE_C28_SOFTWARE_CODEC_HELP_NOTICE_CHECKPOINT_20260626.md`.
 
 ## 2026-06-27 Whisper C01 Packaging And Menu
 

@@ -75,7 +75,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_edit_mode_handles_stutter_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_edit_mode_handles_stutter_20260625.md)
 
 ## 🔍 103. current dirty tree closeout risk audit (2026-06-25)
-- **내용**: 현재 적용된 dirty tree를 대상으로 `implementation_plan.md`/`optimize.md` 의 순차 실행 closeout을 위한 가이드라인 totalFrames, edit-mode playback focus follow, Phase8 스크립트 비교 무결성 관점의 False-Confidence Risk를 `서린` 관점으로 감사하고 요약했습니다.
+- **내용**: 현재 적용된 dirty tree를 대상으로 `implementation_plan.md`/`docs/NLE/optimize.md` 의 순차 실행 closeout을 위한 가이드라인 totalFrames, edit-mode playback focus follow, Phase8 스크립트 비교 무결성 관점의 False-Confidence Risk를 `서린` 관점으로 감사하고 요약했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) **totalFrames**: singleEdgeMove 내부 totalFrames 불일치 시 스냅 위치 어긋남 은폐 리스크가 있습니다. (2) **focus follow**: 재생 시작 시 bottom 강제 정렬에 따라, 키보드 간섭으로 위젯이 화면에서 여전히 안 보이는 Height Overflow와 재생 시 자막 셀 전환에 따른 뷰포트 Jitter 현상이 UI 테스트에서 탐지되지 않고 패스될 리스크를 짚었습니다. (3) **Phase8 비교 무결성**: compare 스크립트가 허용하는 low-cardinality tolerances(realloc, trace count 등) 및 +/-1초 타임 윈도우 오차로 인해, 실제 성능 Regressions가 유입되었음에도 False-Pass를 반환할 수 있는 위험을 보고했습니다.
   - **덱스 판정**: 검토 대기.
@@ -89,7 +89,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_ipad_log_move_guide_focus_patch_audit_20260625.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_ipad_log_move_guide_focus_patch_audit_20260625.md)
 
 ## 🔍 101. TimelineMetalSurfaceView P2/P4 next-candidate audit (2026-06-25)
-- **내용**: `implementation_plan.md`/`optimize.md` 상에서 기각(rejected)된 4대 후보군(scheduleDraw immediate, static-only skip, displayScale caching, playhead shader)을 반복하지 않는 다음 타겟으로 2개의 신규 P2/P4 성능 개선 후보를 `한결` 관점으로 코드 검색 및 기획했습니다.
+- **내용**: `implementation_plan.md`/`docs/NLE/optimize.md` 상에서 기각(rejected)된 4대 후보군(scheduleDraw immediate, static-only skip, displayScale caching, playhead shader)을 반복하지 않는 다음 타겟으로 2개의 신규 P2/P4 성능 개선 후보를 `한결` 관점으로 코드 검색 및 기획했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) **Static Vertex Append Loop Pointer 최적화 (P4)**: `replaceStaticVertices` 내에서 수행되는 Swift Array의 `append` bounds checking을 `withUnsafeMutableBufferPointer` C-style raw pointer offset 쓰기로 우회하여 CPU bound 오버헤드를 극소화하는 방안, (2) **Viewport-Independent Background Grid Vertex Cache 분리 (P2/P4)**: 스크롤 틱마다 무효화되는 static geometry 버퍼 재생성(rebuild) 과정에서 뷰포트 스크롤과 무관한 격자선/VAD floor 레이어를 분리하고 multiple vertex buffers로 바인딩하여 렌더링하도록 렌더 패스를 격리하는 방안을 제안했습니다.
   - **덱스 판정**: 검토 대기.
@@ -132,7 +132,7 @@
   - **덱스 판정**: 검토 대기.
   - 물리 산출물: [.agents/sentinel/handoffs/review_trace_foundation_hooks_20260624.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_trace_foundation_hooks_20260624.md)
 
-## 🔍 95. implementation_plan.md 및 optimize.md 내 trace/log 계획 및 동시 적용 기획 (2026-06-24)
+## 🔍 95. implementation_plan.md 및 docs/NLE/optimize.md 내 trace/log 계획 및 동시 적용 기획 (2026-06-24)
 - **내용**: 두 성능 설계 문서에 추가할 Metal 최적화, UI tracking, keyboard hide root-cause에 대한 구체적인 로깅 설계 및 동시 실행 매트릭스를 `서린` 관점으로 기획하고 분석했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) **Metal 최적화**: 렌더 스킵과 파이프라인 재구성 횟수를 추적하는 `timeline_metal_drawable_skip`, `timeline_metal_pipeline_rebuilt` 이벤트, (2) **UI tracking**: 레이아웃 변화와 boundary drag 생명주기를 트랙하는 `input_trackpad_control_layout`, `input_subtitle_boundary_handle` 이벤트, (3) **Keyboard hide**: registration과 explicit hide lifecycle을 추적하는 `input_text_navigation_lifecycle`, `input_editor_trace` 이벤트를 설계하여 각 owner를 규명하고, UI/UX 간섭 검증 게이트 누락 위험을 분석했습니다.
@@ -140,7 +140,7 @@
   - **덱스 판정**: 검토 대기.
   - 물리 산출물: [.agents/sentinel/handoffs/review_trace_log_planning_20260624.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_trace_log_planning_20260624.md)
 
-## 🔍 94. implementation_plan.md 및 optimize.md 내 UI/UX 간섭 방지 및 순수 성능 개선 항목 분리 기획 (2026-06-24)
+## 🔍 94. implementation_plan.md 및 docs/NLE/optimize.md 내 UI/UX 간섭 방지 및 순수 성능 개선 항목 분리 기획 (2026-06-24)
 - **내용**: 성능 최적화 과정에서 불필요한 UI/UX 변경 및 기능 간섭을 방지하기 위해, 두 성능 설계 문서 내에서 UI/UX 종속 항목과 순수 렌더링 성능 최적화 대상을 `한결` 관점으로 분리하고 분석했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 자막 경계/다이아몬드/이동 제스처 터치 반응성 및 렌더링 정합성, 키보드 hide 보존 등의 항목은 단순 성능 최적화 시 UI/UX 및 라이프사이클을 훼손할 우려가 높으므로 "동작 변경 금지(Non-Regression) 검증 대상"으로 완전 격리해야 함을 진단했습니다. (2) 순수 성능 개선 대상으로 삼아야 할 P0/P1 계획 항목으로 (P0) 렌더 패킷 및 캐시 무효화 주기 최적화(static geometry rebuild count 조율), (P1) Metal 렌더러 드로어블 스킵 및 프레임 레이트 조율(drawable skip count 및 CPU p95% 최적화)을 도출했습니다.
@@ -254,8 +254,8 @@
   - **덱스 판정**: 검토 대기.
   - 물리 산출물: [.agents/sentinel/handoffs/review_playhead_handle_first_touch_inverse_movement_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_playhead_handle_first_touch_inverse_movement_20260623.md)
 
-## 🔍 80. optimize.md 성능 최적화 문서 축약(Trim) 계획 및 검증 경계 리뷰 (2026-06-23)
-- **내용**: `optimize.md`를 완료 이력 제거 및 남은 Metal/default-switch/실기기 재검증 요건 위주로 축약할 때 발생 가능한 false-confidence 리스크와 반드시 유지해야 하는 검증 경계를 `서린` 관점으로 검토했습니다.
+## 🔍 80. docs/NLE/optimize.md 성능 최적화 문서 축약(Trim) 계획 및 검증 경계 리뷰 (2026-06-23)
+- **내용**: `docs/NLE/optimize.md`를 완료 이력 제거 및 남은 Metal/default-switch/실기기 재검증 요건 위주로 축약할 때 발생 가능한 false-confidence 리스크와 반드시 유지해야 하는 검증 경계를 `서린` 관점으로 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 이미 구현/패치된 내역과 기각된 기법들(shader pre-warm, direct draw work, vertex normalization 등)의 기록을 전부 삭제할 경우, 타 작업자나 에이전트가 동일한 한계가 있는 접근법을 무모하게 재시도하여 회귀를 유발하거나 오판(False Confidence)하는 위험이 있음을 확인했습니다. (2) 각 단계의 성능 원점 기준(`.xcresult` 매칭 기록)이 유실되면 후속 성능 튜닝 시의 참조점을 잃게 됨을 식별했습니다.
   - **최적화 대책**: (1) Metal default switch를 결정하는 10대 절대적 기준인 `Default Switch Gates`와 뷰/입력 비정상 동작 시의 `Rollback & Fallback Protocol`은 문서 내에 그대로 유지해야 하며, (2) 시뮬레이터 0-drop이 실기기 120Hz/Pencil 감도 보증을 대체하지 않는다는 검증 경계(Proof Boundary)를 남기고, (3) 완료 상세 이력은 `docs/waste_action_item.md`나 `docs/complete_action_item.md` 등으로 아카이브하여 안전하게 이관 보존할 것을 제안(Adopt)했습니다.
@@ -263,7 +263,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_optimize_md_trim_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_optimize_md_trim_20260623.md)
 
 ## 🔍 79. Metal 백그라운드/포그라운드 전환(Background/Foreground Cycling) 안정성 검증 설계 리뷰 (2026-06-23)
-- **내용**: `optimize.md` 상의 Default Switch Gates 중 background/foreground cycling Metal stability proof를 시뮬레이터 UITest로 구현할 때의 Over-assertion 방지, False Confidence 방지 대책 및 실기기 검증 경계를 `서린` 관점으로 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` 상의 Default Switch Gates 중 background/foreground cycling Metal stability proof를 시뮬레이터 UITest로 구현할 때의 Over-assertion 방지, False Confidence 방지 대책 및 실기기 검증 경계를 `서린` 관점으로 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 백그라운드 전환 시 디코더 정지 지연 및 스레드 스케줄링 변수로 플레이헤드 프레임이 미세하게(±1~3프레임) 어긋날 수 있어, 정밀 타임스탬프를 절대값으로 매칭(Over-assertion)하면 Flaky Test가 유발됨을 지적했습니다. (2) 시뮬레이터에서는 macOS GPU 자원 할당 정책 상 iOS 실기기의 GPU 자원 회수(Resource Eviction) 및 suspend 실행 제한을 완전히 에뮬레이션하지 못하므로, 시뮬레이터 UITest 패스 결과를 크래시 안전성 보증(False Confidence)으로 착각하지 않아야 합니다. (3) 뷰 복귀 시 SwiftUI 2-pass layout으로 인한 `TimelineInputOverlayView` 재마운트 시 인스턴스 주소는 바뀔 수 있으므로, 기능적 동작 생존 여부만을 입증해야 합니다.
   - **최적화 대책**: (1) `press(.home)` 후 복귀 시 재생 정지 및 대략적인 프레임 범위 수렴만을 검증하고, (2) 복귀 후 타임라인 영역 가상 드래그(±50px)를 통해 `timeline_input_overlay_sample` 로그가 정상 검출(`capture_decision == "capture"`)되는지 확인하여 입력 라우터 생존성을 검증하며, (3) 백그라운드 상태의 GPU 메모리 누수 및 Core Animation 프레젠테이션 레이스는 실기기 Instruments(Leaks & GPU trace) 검증 UUID 링크를 필수 게이트로 상향할 것을 제안(Adopt)했습니다.
@@ -271,7 +271,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_metal_background_foreground_stability_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_background_foreground_stability_20260623.md)
 
 ## 🔍 78. 다수 자막 노출 시 핀치 줌인/줌아웃(Zoom In/Out) 시뮬레이터 테스트 리스크 리뷰 (2026-06-23)
-- **내용**: `optimize.md` 상의 줌 시나리오 중 다수 자막 세그먼트가 화면에 표시된 상태의 zoom in/out 시뮬레이터 UITest smoke 추가 계획에 대해 false-confidence 리스크를 진단하고 검증/Assertion 설계 기준을 `서린` 관점으로 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` 상의 줌 시나리오 중 다수 자막 세그먼트가 화면에 표시된 상태의 zoom in/out 시뮬레이터 UITest smoke 추가 계획에 대해 false-confidence 리스크를 진단하고 검증/Assertion 설계 기준을 `서린` 관점으로 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 다수 자막 노출 시의 줌인/줌아웃은 단순 캔버스 조작과 달리 자막 가로 크기 변화에 맞춰 내부 텍스트 노출 여부(`shouldRenderTimelineText`)가 매 프레임 재평가되어 SwiftUI 자막 텍스트 뷰 노드의 실시간 Mount/Unmount와 무효화(Layout Churn) 부하가 매우 크며, 모든 버텍스 좌표의 가로 오프셋이 비선형적으로 재계산되므로 GPU 버텍스 버퍼 교체 및 렌더 렉 감지에 효과적임을 확인했습니다. (2) 그러나 특정 줌 상태 자막 너비를 절대값 상수로 비교(Over-assertion)하면 기기 비율별 픽셀 오차로 인해 Flaky Test가 유발되며, 단순히 앱 생존 여부만 판단하는 것(Under-assertion)은 줌인 시 텍스트 영역 렌더링 정지 오류(Freeze Viewport)나 줌아웃 시 과도하게 잔존하는 접근성 포커스 노드 누수를 탐지하지 못함을 식별했습니다.
   - **최적화 대책**: (1) 최대/최소 줌 시 자막 텍스트 뷰의 마운트 개수 변화율 비율 검증(`Content Render Visibility Bounds Assert`)과 줌 스케일링 계수의 비선형 Bounds 범위 안전 검증 및 VAD 프리미티브 렌더 상태 조회를 결합하고, (2) 이 시뮬레이터 합격 결과가 실기기 검증 게이트를 대체하지 않음을 명시하며, (3) Instruments Allocations Leaks UUID 기록을 기재할 것을 제안(Adopt)했습니다.
@@ -279,7 +279,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_metal_zoom_many_segments_proof_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_zoom_many_segments_proof_20260623.md)
 
 ## 🔍 77. Metal 웨이브폼 스크럽(Waveform Scrub) 20회 반복 조작 시뮬레이터 Smoke 테스트 리스크 리뷰 (2026-06-23)
-- **내용**: `optimize.md` 상의 반복 드래그 검증 중 시뮬레이터에서 수행하는 오디오 웨이브폼 스크럽(Waveform Scrub) 20회 반복 조작 UITest smoke 추가 계획에 대해 false-confidence 리스크를 진단하고 검증/Assertion 설계 기준을 `서린` 관점으로 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` 상의 반복 드래그 검증 중 시뮬레이터에서 수행하는 오디오 웨이브폼 스크럽(Waveform Scrub) 20회 반복 조작 UITest smoke 추가 계획에 대해 false-confidence 리스크를 진단하고 검증/Assertion 설계 기준을 `서린` 관점으로 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 웨이브폼 스크럽은 단순 글로벌 캔버스 스크럽과 달리 플레이헤드 이동에 맞춰 `DetailedWaveformColumnMemo` 캐시 대량 룩업 및 가시 영역 밖의 파형 컬럼 피크 데이터 렌더 버퍼 매핑/텍스처 업로드 비용이 극대화되고, VAD 스피치 영역 오버레이 반투명 블렌딩 연산이 겹쳐 Metal 드로우 콜 부하가 가장 큰 비주얼 렌더 패스임을 파악했습니다. (2) 그러나 힛트율의 100% exact 일치나 스크럽 최종 프레임의 오차 없는 고정을 강하게 Assert(Over-assertion)하면 Flaky Test가 쉽게 유발되며, 반대로 단순히 크래시 무/리프레시 유만 검증하는 것(Under-assertion)은 파형이 공백으로 렌더링되거나 캐시 룩업 실패로 CPU를 과다 점유하는 병목을 탐지하지 못함을 식별했습니다.
   - **최적화 대책**: (1) 스크럽 후 플레이헤드 프레임 이동량 변위 검증(`Playback/Scrub Frame Shift Assert`)과 캐시 힛트율을 범위로 체크하는 유연한 Assert(`Hit Rate Bounds Assert >= 90%`) 및 VAD 렌더 프리미티브 드로우 콜 정합성 감시를 결합하고, (2) 이 시뮬레이터 합격 결과가 실기기 검증 게이트를 대체하지 않음을 명시하며, (3) Instruments Allocations 및 GPU Leaks UUID 기록을 기재할 것을 제안(Adopt)했습니다.
@@ -287,7 +287,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_metal_waveform_scrub_20_repetition_proof_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_waveform_scrub_20_repetition_proof_20260623.md)
 
 ## 🔍 76. Metal 자막 세그먼트 이동(Segment Move) 20회 반복 조작 시뮬레이터 Smoke 테스트 리스크 리뷰 (2026-06-23)
-- **내용**: `optimize.md` 상의 반복 드래그 검증 중 시뮬레이터에서 수행하는 자막 세그먼트 이동(Segment Move) 20회 반복 조작 UITest smoke 추가 계획에 대해 false-confidence 리스크를 진단하고 검증/Assertion 설계 기준을 `서린` 관점으로 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` 상의 반복 드래그 검증 중 시뮬레이터에서 수행하는 자막 세그먼트 이동(Segment Move) 20회 반복 조작 UITest smoke 추가 계획에 대해 false-confidence 리스크를 진단하고 검증/Assertion 설계 기준을 `서린` 관점으로 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 자막 세그먼트 이동 조작은 단순 캔버스 스크럽이나 경계 조절과 달리 타임라인의 자막 순서 재정렬(Reorder) 혹은 덮어쓰기(Overwrite)를 동반하여, 드래그 시 삽입 포인터 가이드(`InsertionCursorView`)가 실시간 신설/파괴되는 레이아웃 인스턴스화 오버헤드가 극도로 크며, 20회 조작 동안 20번의 Undo 히스토리가 연속적으로 스택에 축적되어 메모리 참조 누수(Memory Leak)를 검증하는 데 효과적임을 확인했습니다. (2) 그러나 인위적인 가상 드래그 직선 궤적으로 인해 실기기 Apple Pencil의 120Hz 고주파 micro-jitter 입력 신호 병목을 탐지할 수 없고, macOS 하드웨어 에뮬레이션 왜곡에 의해 디스플레이 스로틀링이나 실기기 발열에 따른 프레임 드롭(hitch)을 가려버리는 False Confidence(거짓 확신)를 유발함을 식별했습니다.
   - **최적화 대책**: (1) 자막 이동 후 최종 인덱스 배열의 전후 순서 정합성(`Sequence ID Assert`)과 드래그 중인 가이드 라인의 렌더링 검증 및 20회의 Undo Stack 크기 일치 검증을 Assertion에 결합하고, (2) 이 시뮬레이터 반복 성공 결과가 실기기 검증 게이트를 대체할 수 없음을 명시하며, (3) Instruments Leaks UUID 및 Apple Pencil 수동 검증 합격 증명서 기록을 기재할 것을 제안(Adopt)했습니다.
@@ -295,7 +295,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_metal_segment_move_20_repetition_proof_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_segment_move_20_repetition_proof_20260623.md)
 
 ## 🔍 75. Metal 다이아몬드 핸들 20회 반복 조작 시뮬레이터 Smoke 테스트 및 검증 설계 리뷰 (2026-06-23)
-- **내용**: `optimize.md` 상의 반복 드래그 검증 중 시뮬레이터에서 수행 가능한 다이아몬드 핸들 20회 반복 조작 UITest smoke 추가 계획에 대해 false-confidence 리스크를 진단하고 검증/Assertion 설계 기준을 `서린` 관점으로 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` 상의 반복 드래그 검증 중 시뮬레이터에서 수행 가능한 다이아몬드 핸들 20회 반복 조작 UITest smoke 추가 계획에 대해 false-confidence 리스크를 진단하고 검증/Assertion 설계 기준을 `서린` 관점으로 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 다이아몬드 조작(`.pairedBoundary`)은 단일 화살표 조작과 달리 양측 자막의 `endFrame` 및 `startFrame`을 동시에 동기 Mutation 시키므로 두 자막 영역의 동시 무효화 및 redraw 부하(약 2배)가 가중되어, 렌더 패킷 재생성 자원 누수 감지에 더욱 유효한 검증임을 파악했습니다. (2) 그러나 Exact pixel 단위 오프셋 일치 등 너무 과도한 Assertion(Over-assertion)을 적용하면 기기 스케일이나 반올림 오차에 의해 Flaky Test가 유발될 위험이 있고, 반대로 단순히 크래시 유무만 판정하는 약한 Assertion(Under-assertion)은 내부 데이터가 갱신되지 않는 Silent Failure 및 힛테스트 변색(제스처 이탈)을 감지하지 못함을 식별했습니다.
   - **최적화 대책**: (1) 20회 다이아몬드 조작 완료 후 양측 경계 프레임 변위 변경량의 범위 검증(`Delta Range Assert`)과 제스처 타겟 고정 유지 감시(`Active Drag Phase Assert`)를 Assertion 설계에 가미하고, (2) 이 시뮬레이터 성공 결과가 실기기 검증 게이트를 대체할 수 없음을 명시하며, (3) Instruments Allocations Leaks UUID 및 Apple Pencil Robustness Verification 필드를 `docs/test_result.md`에 유지할 것을 제안(Adopt)했습니다.
@@ -303,7 +303,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_metal_diamond_20_repetition_proof_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_diamond_20_repetition_proof_20260623.md)
 
 ## 🔍 74. Metal Boundary Handle 20회 반복 조작 시뮬레이터 Smoke 테스트 리스크 리뷰 (2026-06-23)
-- **내용**: `optimize.md` 상의 반복 드래그 검증 중 시뮬레이터에서 수행하는 boundary-handle 20회 반복 조작 UITest smoke 추가 계획에 대해 false-confidence 리스크를 진단하고 문서화 검증 기준을 `서린` 관점으로 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` 상의 반복 드래그 검증 중 시뮬레이터에서 수행하는 boundary-handle 20회 반복 조작 UITest smoke 추가 계획에 대해 false-confidence 리스크를 진단하고 문서화 검증 기준을 `서린` 관점으로 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) boundary-handle의 20회 반복 조작은 단순 캔버스 스크럽과 달리 실시간 모델 갱신 및 ZStack 뷰 리마운트에 따른 버텍스 메모리 누수나 키보드 잠금/해제 카운터 엇박자 타이밍 버그를 가려내는 데 효과적인 검증 가치가 있음을 확인했습니다. (2) 그러나 시뮬레이터 가상 드래그의 인위적인 직선 궤적으로 인해 실기기 Apple Pencil에서 유입되는 120Hz 고주파 micro-jitter 입력 신호 병목을 탐지할 수 없고, macOS 하드웨어 가속에 기인하여 뷰 파괴/재설치(dismantle) 타이밍 지연으로 인한 실기기 키보드 락 유실(레이스 컨디션)을 가려버리는 False Confidence(거짓 확신)를 유발함을 식별했습니다.
   - **최적화 대책**: (1) 시뮬레이터 반복 테스트 성공이 실기기 검증 게이트를 대체하지 않음을 문서에 명시하고, (2) 20회 드래그 직후 Instruments Allocations/Leaks를 프로파일링하여 메모리 누수 없음(Zero-leak)을 보여주는 캡처 증거(UUID) 링크를 `docs/test_result.md`에 첨부하도록 의무화하며, (3) 펜슬의 첫 contact 후 발생하는 micro-slip 현상에도 boundary behavior가 오동작 없이 정상 판정됨을 보증하는 Apple Pencil 검증 항목을 기재할 것을 제안(Adopt)했습니다.
@@ -311,7 +311,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_metal_boundary_handle_20_repetition_proof_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_boundary_handle_20_repetition_proof_20260623.md)
 
 ## 🔍 73. 13인치 Boundary Handle 드래그 시 키보드 조기 닫힘(keyboard_hide) 회귀 분석 (2026-06-23)
-- **내용**: `optimize.md` 상의 13인치 boundary handle 조작 중 `keyboard_hide` 카운트가 `0 -> 2`로 증가하는 회귀 버그에 대해, `TimelineInputOverlayView`, `SubtitleFrameTrackView`, `EditorCanvasView` 간의 아키텍처 및 상태 오너십(State Ownership) 관점으로 원인을 진단하고 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` 상의 13인치 boundary handle 조작 중 `keyboard_hide` 카운트가 `0 -> 2`로 증가하는 회귀 버그에 대해, `TimelineInputOverlayView`, `SubtitleFrameTrackView`, `EditorCanvasView` 간의 아키텍처 및 상태 오너십(State Ownership) 관점으로 원인을 진단하고 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 드래그 진행 중 자막 경계의 변경이 데이터 모델에 반영되면서 상위 뷰가 갱신될 때, `SubtitleFrameTrackView`가 다시 렌더링되면서 로컬 임시 상태인 `@State private var inputOverlayBoundaryPreservesKeyboard`가 초기값(`false`)으로 리셋되는 데이터 상태 손실(State Loss) 결함을 규명했습니다. (2) 레이아웃 무효화 범위가 넓은 13인치 기기에서 뷰 갱신 주기에 따라 `TimelineInputOverlayView`가 파괴되고 새로 마운트될 때, `dismantleUIView` 혹은 일시적 분리(`window == nil`)에 의해 `cancelActiveTouch`가 강제 트리거되어 `.cancelled` 이벤트를 송출함으로써 키보드가 짝 맞추기 전에 언락되는 현상을 확인했습니다.
   - **최적화 대책**: (1) 임시 키보드 보존 플래그 상태들을 뷰 계층이 아닌 외부의 영속적인 `ContentViewModel` 혹은 컨텍스트 레이어로 격리 승격(State Promotion)시키거나, (2) `TimelineInputOverlayView`의 dismantle/cancel 터치 리셋 시점에 즉각 종료 콜백을 던지지 않고 약 100ms 내외의 디바운스 가드(Late Resign Shield Delay)를 삽입할 것을 제안(Adopt with modifications)했습니다.
@@ -319,7 +319,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_boundary_handle_keyboard_hide_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_boundary_handle_keyboard_hide_20260623.md)
 
 ## 🔍 72. Metal Default 후보 20회 반복 스크럽 UITest 및 검증 문서화 기준 리뷰 (2026-06-23)
-- **내용**: `optimize.md` 상의 반복 드래그 검증 중 시뮬레이터에서 1차 수행 가능한 global-canvas 20회 반복 스크럽 UITest 추가 계획에 대해 false-confidence 리스크를 진단하고 문서화 검증 기준을 `서린` 관점으로 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` 상의 반복 드래그 검증 중 시뮬레이터에서 1차 수행 가능한 global-canvas 20회 반복 스크럽 UITest 추가 계획에 대해 false-confidence 리스크를 진단하고 문서화 검증 기준을 `서린` 관점으로 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 시뮬레이터의 20회 반복 스크럽은 Metal 버퍼 메모리 누수 및 GPU 커맨드 포화로 인한 크래시, 시간에 따른 성능 누적 저하 등의 자원 고갈(Resource Starvation)을 조기 감지하는 목적에서 높은 실용성이 있음을 확인했습니다. (2) 그러나 인위적인 직선형 가상 궤적 드래그로 인해 Apple Pencil 사용 시 수집되는 120Hz 고주파 micro-jitter 입력 이벤트 병목을 탐지할 수 없고, macOS 하드웨어 에뮬레이션 성능에 기인하여 디스플레이 스로틀링이나 발열로 인한 프레임 드롭(hitch) 발생을 감추는 등 심각한 False Confidence(거짓 확신)를 낳는 것을 확인했습니다.
   - **최적화 대책**: (1) 시뮬레이터의 20회 반복 성공이 실기기 검증 게이트를 대체하거나 충족하지 않음을 문서에 못 박고, (2) Instruments Allocations/Leaks 프로파일링을 통해 MTKView의 GPU 버퍼 및 힙 메모리 잔여가 없음을 보여주는 캡처 증거(UUID) 링크를 `docs/test_result.md`에 의무 명기하며, (3) Apple Pencil 연속 드래그 적합성 증명(`Pencil Jitter Robustness Verification`) 라인을 기재할 것을 제안(Adopt)했습니다.
@@ -327,7 +327,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_metal_default_repeated_drag_proof_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_default_repeated_drag_proof_20260623.md)
 
 ## 🔍 71. Metal Default 후보 touch/drag proof 및 실기기 검증 기준 리뷰 (2026-06-23)
-- **내용**: `optimize.md` 상의 Metal default 활성화 조건 중 touch/drag proof에 대해 현재 시뮬레이터 UITest smoke가 충분히 주는 신뢰 범위와, 실기기/Apple Pencil 환경에서의 false-confidence 리스크를 진단하고 검증 기준을 `서린` 관점으로 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` 상의 Metal default 활성화 조건 중 touch/drag proof에 대해 현재 시뮬레이터 UITest smoke가 충분히 주는 신뢰 범위와, 실기기/Apple Pencil 환경에서의 false-confidence 리스크를 진단하고 검증 기준을 `서린` 관점으로 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 시뮬레이터 UITest 스모크는 제스처 캡처/라우팅 정확도와 상태 머신의 정합성, 드래그 드롭 후 모델 Mutation 반영 여부 등의 논리적 결합도를 신뢰도 있게 입증하고 있음을 확인했습니다. (2) 그러나 120Hz ProMotion 주사율 하의 터치 및 Apple Pencil 고해상도 입력 신호에서 오는 micro-jitter, 펜슬 접촉 첫 16.7ms 내 초동 레이턴시, 실제 손가락 조작 반경 감도(proximity margin) 등은 시뮬레이터 가상 드래그 테스트만으로 보증할 수 없으며, 이를 시뮬레이터 통과만으로 합격 처리하면 실제 사용 시 뚝뚝 끊기는 반응성을 은폐하는 False Confidence(거짓 확신)를 유발함을 식별했습니다.
   - **최적화 대책**: (1) `docs/test_result.md`에 시뮬레이터 결과와 실기기/Apple Pencil 검증 결과를 라인 단위로 엄격히 독립 분리하여 기록하고, (2) 시뮬레이터 UITest에 드래그 좌표 값을 인위적으로 ±5px 내외로 변조(變造)하여 감도의 Robustness를 교차 검증하는 proximity jitter 증명을 기재하며, (3) Instruments trace 델타 수치 및 실기기 screen recording proof(UUID) 링크 첨부를 필수 게이트로 상향할 것을 제안(Adopt)했습니다.
@@ -367,7 +367,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_playback_resource_sampler_cpu_delta_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_playback_resource_sampler_cpu_delta_20260623.md)
 
 ## 🔍 66. 재생 중 Frame 900 자막 진입점 Hitch 해결 차기 패치 분석 (2026-06-23)
-- **내용**: `optimize.md` 상의 60초 재생 성능 테스트 중 frame 900(새 자막 진입점)에서 유독 튀는 frame-drop outlier의 병목 원인을 규명하고, UI/UX 및 기능 동작을 전혀 건드리지 않고 성능을 획득할 수 있는 좁고 안전한 최적화 차기 패치 후보를 `한결` 관점으로 진단하고 분석했습니다.
+- **내용**: `docs/NLE/optimize.md` 상의 60초 재생 성능 테스트 중 frame 900(새 자막 진입점)에서 유독 튀는 frame-drop outlier의 병목 원인을 규명하고, UI/UX 및 기능 동작을 전혀 건드리지 않고 성능을 획득할 수 있는 좁고 안전한 최적화 차기 패치 후보를 `한결` 관점으로 진단하고 분석했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 자막 진입 시 `activeSubtitleText` 변경이 일어날 때 `TimelinePlayheadView`의 프리뷰 상자(`PlayheadSubtitleWidget`)에서 글자 크기에 따른 너비를 측정하여 parent 뷰에 전달하기 위해 `GeometryReader`와 `PlayheadWidgetWidthPreferenceKey` Preference를 전파하는 레이아웃 루프가 작동하는 것을 확인했습니다. (2) 이 루프는 parent의 `@State measuredSubtitleWidth`를 갱신시켜 한 프레임 내에 SwiftUI의 2-pass layout/redraw를 강제하여 병목을 극대화합니다.
   - **최적화 대책**: 재생 중(`isPlaying == true`)일 때는 실시간 dynamic 너비 측정을 건너뛰고 static 가상 너비(예: 글자 수 비례 추정치)를 뷰포트 내에 고정하거나, 마지막 idle 상태의 측정 너비를 재사용하는 우회 정책을 제안했습니다. 이로써 텍스트 변경 프레임에서의 preference-based layout 루프를 완전히 가둡니다.
@@ -453,14 +453,14 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_post_fastpath_backend_rebaseline_interpret_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_post_fastpath_backend_rebaseline_interpret_20260623.md)
 
 ## 🔍 55. Metal Playback Diagnostics Overhead Gate 리뷰 (2026-06-23)
-- **내용**: `optimize.md` default-switch blocker 해결을 위해 시뮬레이터 frame-drop 및 CPU 성능을 저해하는 요인을 추적하고, `TimelineRenderDiagnosticsView`의 잦은 `updateUIView` 무효화 루틴과 `TimelineRenderDiagnosticsSignature`의 매 프레임 시그니처 연산 부하 등 아키텍처/QA 관점의 오버헤드와 롤백 가드를 잼민이 `한결` 관점으로 진단하고 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` default-switch blocker 해결을 위해 시뮬레이터 frame-drop 및 CPU 성능을 저해하는 요인을 추적하고, `TimelineRenderDiagnosticsView`의 잦은 `updateUIView` 무효화 루틴과 `TimelineRenderDiagnosticsSignature`의 매 프레임 시그니처 연산 부하 등 아키텍처/QA 관점의 오버헤드와 롤백 가드를 잼민이 `한결` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 레이아웃상 `isHidden = true`로 가려진 DiagnosticsView가 `currentFrame`이 매번 변경될 때마다 SwiftUI 런타임의 뷰 무효화를 발생시켜 불필요하게 CPU를 점유하는 오버헤드를 규명했습니다. (2) 프로덕션/릴리즈 빌드 단계에서 이DiagnosticsView를 렌더 트리에서 완전히 배제(unmount)하기 위한 기능 플래그 `enableTimelineDiagnosticsLogging = false` Seam을 제안했습니다. (3) 뷰포트 배율이나 위치가 변하지 않고 단순 재생 틱만 흐를 때는 시그니처 갱신을 생략(currentFrame을 시그니처에서 제거)하는 최적화와 검증용 focused unit test 2종(`testDiagnosticsViewUnmountsOnReleaseMode`, `testDiagnosticsSignatureExcludesPlayheadFrameTicks`)을 도출했습니다.
   - **덱스 판정**: 수정 채택. `TimelineRenderDiagnosticsView`는 `AISS_TIMELINE_DIAGNOSTICS_LOGGING=1`일 때만 마운트되도록 기본 unmount 경로를 추가했고, diagnostics가 필요한 UI tests는 해당 flag를 명시적으로 켜게 했습니다. 함께 `TimelineMetalSurfaceView`는 screen-only drawable fast path(`framebufferOnly == true`, `presentsWithTransaction == false`)를 쓰도록 보강했습니다. currentFrame 시그니처 제거는 diagnostics가 기본 unmount된 뒤에도 계측 모드 샘플 의미를 바꿀 수 있어 이번 패치에서는 보류했습니다.
   - 물리 산출물: [.agents/sentinel/handoffs/review_metal_playback_diagnostics_overhead_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_playback_diagnostics_overhead_20260623.md)
 
 ## 🔍 54. Render-Only Preview Commit Split Gate 리뷰 (2026-06-23)
-- **내용**: `optimize.md` Metal Full Migration Completion Protocol 5번 Keep Preview And Commit Fully Split 규칙 하에서, 임시 프리뷰(`subtitleDragPreviewSubtitles`)와 원본 모델(`subtitles`)을 완전히 분리할 때 발생할 수 있는 거짓 확신(False Confidence) 위험 요소(Undo/Redo 시 Stale 캐시 잔존, 드래그 도중 Autosave 시의 정합성 괴리)를 분석하고, owner 파일 및 필요한 focused test 후보를 잼민이 `서린` 관점으로 진단하고 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` Metal Full Migration Completion Protocol 5번 Keep Preview And Commit Fully Split 규칙 하에서, 임시 프리뷰(`subtitleDragPreviewSubtitles`)와 원본 모델(`subtitles`)을 완전히 분리할 때 발생할 수 있는 거짓 확신(False Confidence) 위험 요소(Undo/Redo 시 Stale 캐시 잔존, 드래그 도중 Autosave 시의 정합성 괴리)를 분석하고, owner 파일 및 필요한 focused test 후보를 잼민이 `서린` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) `undoSubtitleEdit()` / `redoSubtitleEdit()` 시 원본 모델만 롤백되고 임시 드래그 오버라이드 캐시가 `nil`로 리셋되지 않아 화면상에 롤백 전의 임시 형상이 잔존하는 심각한 Visual Stale 위험을 식별했습니다. (2) `performAutosaveBackup`은 `subtitles` 원본만 직렬화하여 영구 오염 위험은 없으나 드래그 중간 상태에서 저장 시 파일 백업본과 뷰포트 레이아웃 간 1프레임 미세 지오메트리 차이가 발생할 여지를 파악했습니다. (3) 이 위험을 가드하기 위한 3종의 focused unit test(`testUndoRedoClearsSubtitleDragPreviewSubtitles`, `testAutosaveDuringDragPreservesModelIntegrity`, `testDeleteOrMergeResetsDragPreviewState`)와 소스 이음새(undo/redo 진입 시 `clearSubtitleDragRenderOnlyPreview` 강제 선행 호출)를 도출했습니다.
   - **덱스 판정**: 수정 채택. `undoSubtitleEdit()` / `redoSubtitleEdit()`와 delete row / delete selection / silence delete source mutation 직전에 `clearSubtitleDragRenderOnlyPreview()`를 추가했습니다. `ContentViewModelSubtitleDragPreviewTests`에는 delete, undo/redo, save/autosave document source integrity 케이스를 추가했고, merge/overwrite는 기존 clear-path 테스트와 함께 유지했습니다.
@@ -474,7 +474,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_metal_default_candidate_boundary_handle_smoke_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_default_candidate_boundary_handle_smoke_20260623.md)
 
 ## 🔍 52. Metal Default Candidate Smoke Assert Fields 리뷰 (2026-06-23)
-- **내용**: `optimize.md` Phase 6 Default Candidate Trial을 진행할 때 환경변수 조합(`AISS_TIMELINE_RENDER_BACKEND=metal`, `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1`, on-demand handles/chrome, `AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW=1`)에 따른 Unit/UI 테스트의 silent fallback(자동 레거시 롤백)과 false confidence(가짜 성공)를 선제 방어하기 위해 검증 단계에서 Assert해야 할 핵심 로그 및 상태 필드 매트릭스를 잼민이 `서린` 관점으로 진단하고 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` Phase 6 Default Candidate Trial을 진행할 때 환경변수 조합(`AISS_TIMELINE_RENDER_BACKEND=metal`, `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1`, on-demand handles/chrome, `AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW=1`)에 따른 Unit/UI 테스트의 silent fallback(자동 레거시 롤백)과 false confidence(가짜 성공)를 선제 방어하기 위해 검증 단계에서 Assert해야 할 핵심 로그 및 상태 필드 매트릭스를 잼민이 `서린` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) Unit Test 단에서는 `packet.backend == .metal`, `swiftUIOverlayNodeEstimate < 10`(노드수 축소 실증), `usesDashedStroke`(경계 점선 필드), 자막 모델 프레임 불변성(`startFrame` 보존) 등을 명시적으로 Assert해야 함을 수립했습니다. (2) UI Test 단에서는 드래그/스크러빙 조작 완료 직후 AutomationLogger 버퍼를 파싱하여 `render_backend` == `"metal"`, `display_hz` >= `120`, `preview_target_kind` 및 `behavior` 등의 필드를 Assert 강결합하여 가드할 것을 설계했습니다.
   - **덱스 판정**: 일부 채택. `TimelineRenderDiagnosticsView`에 후보 조합 flag 로그(`uikit_input_overlay_enabled`, `on_demand_handles_enabled`, `on_demand_chrome_overlays_enabled`, `render_only_drag_preview_enabled`, `playback_render_fps_cap`)를 추가했고, Metal global-canvas UI smoke가 해당 field와 overlay-ended actual commit sample을 강결합 Assert하도록 반영했습니다. 현재 11/13인치 시뮬레이터 sample은 `display_hz == 60`으로 보고되므로 `display_hz >= 120` Assertion is 보류하고, `playback_render_fps_cap == 120` 및 실기기 ProMotion proof를 별도 default-switch gate로 유지합니다.
@@ -491,7 +491,7 @@
 - **내용**: `AISS_TIMELINE_UIKIT_INPUT_OVERLAY=1` + `AISS_TIMELINE_RENDER_BACKEND=metal` 환경에서 실행할 global canvas scrub smoke UITest를 설계하고, 기존의 복잡한 키보드 감사용 테스트와 중복되지 않도록 최소 검증 포인트와 발생 가능한 거짓 확신(False Confidence) 위험 요소를 잼민이 `서린` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 활성 백엔드 실증(`render_backend == metal`), 패스스루 후 가로 스크롤 오프셋 변위 검증, 드래그 중 missed_frames 무손상 검증이라는 3대 최소 검증 포인트를 도출했습니다. (2) 기능 플래그 오작동 시 레거시 SwiftUI로 조용히 하향 후퇴(Silent Fallback)하여 성공 오판을 유발하는 False Confidence 위험 및 Assert 강결합 방어책을 수립했습니다. (3) XCUIElement Drag API의 저해상도 마우스 에뮬레이션과 120Hz 실기기 햅틱/Pencil 주사율의 차이, macOS Metal 에뮬레이션과 iPad Silicon TDR 하드웨어 크래시 검증 한계 등을 명시했습니다.
-  - **덱스 판정**: 일부 채택. `render_backend == metal` 및 overlay sample `capture_decision == capture` assert는 채택했습니다. 다만 이번 `optimize.md` gate는 global canvas를 overlay-owned input route로 승격하는 단계이므로, pass-through만 검증하라는 제안은 보류했습니다. 120Hz 실기기 성능 증거는 여전히 별도 default-switch gate로 남깁니다.
+  - **덱스 판정**: 일부 채택. `render_backend == metal` 및 overlay sample `capture_decision == capture` assert는 채택했습니다. 다만 이번 `docs/NLE/optimize.md` gate는 global canvas를 overlay-owned input route로 승격하는 단계이므로, pass-through만 검증하라는 제안은 보류했습니다. 120Hz 실기기 성능 증거는 여전히 별도 default-switch gate로 남깁니다.
   - 물리 산출물: [.agents/sentinel/handoffs/review_overlay_metal_global_canvas_smoke_uitest_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_overlay_metal_global_canvas_smoke_uitest_20260623.md)
 
 ## 🔍 49. TimelineInputOverlay Boundary Route Policy 리뷰 (2026-06-23)
@@ -521,7 +521,7 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_timeline_input_overlay_passthrough_policy_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_timeline_input_overlay_passthrough_policy_20260623.md)
 
 ## 🔍 38. Optimize Phase 7/8 증거 게이트 및 False Confidence 리뷰 (2026-06-23)
-- **내용**: `optimize.md` 실행 중 남은 Phase 7/8 항목을 코드 단위로 닫을 수 있는 항목과 11/13인치 시뮬레이터 또는 실기기 로그가 없으면 완료 처리하면 안 되는 항목으로 분리하기 위해 잼민이 `서린` 관점으로 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` 실행 중 남은 Phase 7/8 항목을 코드 단위로 닫을 수 있는 항목과 11/13인치 시뮬레이터 또는 실기기 로그가 없으면 완료 처리하면 안 되는 항목으로 분리하기 위해 잼민이 `서린` 관점으로 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) `Commit model changes only on drag end`는 `AISS_SUBTITLE_DRAG_RENDER_ONLY_PREVIEW` 기본값을 render-only로 전환하고 테스트로 고정하면 코드 단위 완료 후보라고 판단했습니다. (2) normal/edit selection sync, backend 비교, regression checklist는 실제 focus cycle, 60초 playback/frame-drop metric, popup/ad/save/VAD/project workflow 증거가 없으면 완료로 마킹하지 말아야 한다고 분리했습니다. (3) 드래그 중 autosave나 gesture cancel이 끼어드는 경우 render-only preview가 유실될 수 있는 false confidence 위험을 추가 확인했습니다.
   - **덱스 판정**: 채택. `TimelineRenderPerformanceTuning.defaultUsesRenderOnlySubtitleDragPreview`를 `true`로 전환하고, `ContentViewModelSubtitleDragPreviewTests`로 boundary/segment/selection preview가 `subtitles`를 바꾸지 않고 finish에서만 commit되는지 증명했습니다. 단, Phase 8 backend 비교와 11/13 시뮬레이터/실기기 워크플로우 항목은 실제 증거 전까지 미완료로 유지합니다.
@@ -540,20 +540,20 @@
   - 물리 산출물: [.agents/sentinel/handoffs/review_chrome_overlay_pruning_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_chrome_overlay_pruning_20260623.md)
 
 ## 🔍 43. 2D Metal 렌더러 전체 마이그레이션 단계별 계획 아키텍처 리뷰 (2026-06-23)
-- **내용**: `optimize.md` 및 기존 렌더러/터치 오버레이 명세에 따라 Metal 전체 마이그레이션을 완성하기 위한 단계별 계획의 architecture risk(상태 레이아웃 지터, 백그라운드 TDR 크래시, 터치 포커스 락 등), 롤백 복구 수단, default backend 스위칭 합격 기준을 잼민이 `한결` 관점으로 진단하고 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` 및 기존 렌더러/터치 오버레이 명세에 따라 Metal 전체 마이그레이션을 완성하기 위한 단계별 계획의 architecture risk(상태 레이아웃 지터, 백그라운드 TDR 크래시, 터치 포커스 락 등), 롤백 복구 수단, default backend 스위칭 합격 기준을 잼민이 `한결` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) SwiftUI 프레임워크와 Metal/UIKit Overlay 간의 1프레임 단위 비동기 줌/스크롤 지터링 및 백그라운드 렌더 중단 누락에 의한 TDR GPU 크래시, 터치 가로채기로 인한 에디터 포커스 데드락 등의 3대 위험 요인을 식별했습니다. (2) 이를 제어하기 위해 `AISS_TIMELINE_RENDER_BACKEND` 환경변수 런타임 폴백 복구 및 UIKit Overlay 격리 플래그, 드래그 프리뷰 분리 토글을 롤백 안전 세마포어로 수립했습니다. (3) 기본 백엔드를 `.metal`로 전환하기 위한 4대 합격 기준(ProMotion 120Hz 실기기 missed_frames 70% 감소, CPU 15% 개선, 1픽셀 오차 미만의 visual parity 및 Pencil/Gesture 반응도, Background/Foreground TDR 생명주기 통과)을 구조화했습니다.
   - 물리 산출물: [.agents/sentinel/handoffs/review_metal_full_migration_plan_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_metal_full_migration_plan_20260623.md)
 
 ## 🔍 42. Regression Checklist 최종 3개 잔여 명세(VAD/임시 폴더) 검증 분석 (2026-06-23)
-- **내용**: `optimize.md` Regression Checklist에 명시된 남은 3개 비시각적/구조적 항목(VAD 완료 전 Waveform 노출, VAD progress 가시성, 임시/프로젝트 폴더의 Files 앱 연동)에 대하여 발생 가능한 False Confidence(거짓 확신) 위험 및 Cheapest-first(가장 저렴한) 증명 게이트를 잼민이 `서린` 관점으로 진단하고 검토했습니다.
+- **내용**: `docs/NLE/optimize.md` Regression Checklist에 명시된 남은 3개 비시각적/구조적 항목(VAD 완료 전 Waveform 노출, VAD progress 가시성, 임시/프로젝트 폴더의 Files 앱 연동)에 대하여 발생 가능한 False Confidence(거짓 확신) 위험 및 Cheapest-first(가장 저렴한) 증명 게이트를 잼민이 `서린` 관점으로 진단하고 검토했습니다.
   - **조치 결과**:
   - **검토 결과**: (1) VAD 전 Waveform 노출 요건은 소형 미디어 로드 시 연산 직렬화(await chain) 결함을 오진할 위험이 크므로, Mock Loader의 비동기 지연(`Task.sleep`) 전이 상태 XCTest 게이트를 수립했습니다. (2) VAD progress 가시성은 값의 갱신 외에도 실제 SwiftUI 스택 레이아웃 클리핑 우려가 있으므로 시뮬레이터 snapshot 획득 검증을 게이트로 수립했습니다. (3) 임시/프로젝트 폴더 가시성은 Sandbox 권한 오진 예방을 위해 Plist 정적 유효성 스크립트(`validate_version.sh` 내 PlistBuddy 연동)와 실기기 Files app 수동 연동 실증을 각각 1, 2단계 최종 게이트로 제안했습니다.
   - **덱스 판정**: 수정 채택. slow VAD mock 전이 상태 XCTest와 Files-visible plist/path 검증은 즉시 반영했고, 실기기 Files app 수동 탐색과 VAD progress snapshot은 다음 기기/시각 증거 확장 게이트로 남겼습니다.
   - 물리 산출물: [.agents/sentinel/handoffs/review_optimize_remaining_regression_3items_20260623.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_optimize_remaining_regression_3items_20260623.md)
 
-## 🔍 41. optimize.md 미체크 체크박스 종결 가드(Closeout Guard) 분석 (2026-06-23)
-- **내용**: `optimize.md`에서 아직 체크되지 않은 항목들을 전수 조사하여, 기존 XCTest 유닛 테스트 결과만으로 정직하게 체크할 수 있는(XCTest-Closeable) 항목과, 시뮬레이터/기기 시각적/정량적 실증 자료가 축적되기 전까지 체크를 엄격히 제한해야 하는(Closeout-Blocked) 항목을 잼민이 `서린` 관점으로 진단하고 검토했습니다.
+## 🔍 41. docs/NLE/optimize.md 미체크 체크박스 종결 가드(Closeout Guard) 분석 (2026-06-23)
+- **내용**: `docs/NLE/optimize.md`에서 아직 체크되지 않은 항목들을 전수 조사하여, 기존 XCTest 유닛 테스트 결과만으로 정직하게 체크할 수 있는(XCTest-Closeable) 항목과, 시뮬레이터/기기 시각적/정량적 실증 자료가 축적되기 전까지 체크를 엄격히 제한해야 하는(Closeout-Blocked) 항목을 잼민이 `서린` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:
   - **검토 결과**: (1) 렌더 패킷 내 프리미티브 추가(Phase 2), 드래그 프리뷰 디커플링(Phase 7), 프로젝트 입출력/자동저장/광고 게이팅 등(Phase 8 및 Regression)은 기존 유닛 테스트 통과로 완료 처리 가능함을 규명했습니다. (2) UI 스크롤/제스처 캡처 및 Metal rendering smoothness, 120Hz ProMotion 실기기 drop 0, multi-track boundary logic 등은 UI test 및 simulator/connected-device manual verification 증거(xcresult, log, recording) 확보 전에는 Closeout-Blocked 상태임을 식별했습니다.
   - **최적화 대책**: closeout 시점에 테스트 스위트 전체 합격 여부를 정량적으로 확인하고, 미해결(Blocked)된 3개 항목은 체크 마킹을 제한한 상태에서 warning을 남기고 release 승인 전 수동 proof를 필수 요구하도록 잼민이-덱스 게이트를 보완할 것을 제안했습니다.

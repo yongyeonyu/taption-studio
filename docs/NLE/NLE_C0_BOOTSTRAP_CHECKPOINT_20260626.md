@@ -23,7 +23,7 @@ owner_exception: none
 ## Bootstrap Proof
 
 - `git status --short --branch` before protocol docs commit showed docs-only
-  dirty state plus untracked `docs/NLE_EXECUTION_PROTOCOL.md`.
+  dirty state plus untracked `docs/NLE/NLE_EXECUTION_PROTOCOL.md`.
 - `git diff --check` passed for the protocol docs batch.
 - checkpoint commit created:
   - `f89ef01d docs: define NLE execution goal protocol`

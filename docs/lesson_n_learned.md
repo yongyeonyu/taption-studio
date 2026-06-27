@@ -15,10 +15,10 @@
 
 ### 2026-06-25
 - Complete NLE transition requires a goal protocol, not only a plan.
-  - 이유: `implementation_plan.md`, `optimize.md`, Jammini handoff, walkthrough,
+  - 이유: `implementation_plan.md`, `docs/NLE/optimize.md`, Jammini handoff, walkthrough,
     build success, install success가 반복적으로 실제 behavior/performance proof와
     섞이면서 false-done이 생겼다.
-  - 원칙: 완전한 NLE 전환은 `docs/NLE_GOAL_PROTOCOL.md`의 `GOAL_PACKET`,
+  - 원칙: 완전한 NLE 전환은 `docs/NLE/NLE_GOAL_PROTOCOL.md`의 `GOAL_PACKET`,
     phase gates, 병렬 agent protocol, `NLE_CHECKPOINT`, proof guard
     preservation을 따른다. Dex가 Jammini/subagent 결과를 직접 검토해
     채택/수정채택/보류/폐기하기 전에는 증거로 취급하지 않는다.
@@ -26,7 +26,7 @@
   - 이유: 큰 구조 전환을 한 번에 밀어붙이면 중간 산출물, 시뮬레이션 증거,
     clean worktree 상태가 사라져서 실패 지점을 추적하기 어렵다. 장시간 작업은
     macOS sleep/display sleep으로 끊길 수도 있다.
-  - 원칙: `docs/NLE_EXECUTION_PROTOCOL.md`에 따라 `caffeinate` guard를 켜고,
+  - 원칙: `docs/NLE/NLE_EXECUTION_PROTOCOL.md`에 따라 `caffeinate` guard를 켜고,
     owner lane별 clean checkpoint commit/push와 simulator/device gate를 남긴다.
     checkpoint 없는 대규모 변경은 완료가 아니라 위험 snapshot이다.
 - Codec support belongs in a route owner, not scattered media-open branches.
@@ -179,7 +179,7 @@
   - 원칙: Metal 성능/시각 회귀를 닫을 때는 backend 값뿐 아니라 UIKit input overlay, Metal boundary chrome, SwiftUI overlay node estimate, handle reset count를 함께 확인한다. 기본 Metal 전환 이후에는 body renderer와 input/chrome path를 분리해 말하지 않는다.
 - trace foundation은 계획서의 event contract 이름과 실제 emitted event 이름을 먼저 맞춘다.
   - 이유: `timeline_metal_pipeline_trace`처럼 임의 이름으로 추가하면 빌드는 통과해도 parser, UI test, 다음 agent 실행 계획이 `timeline_metal_pipeline_rebuilt`를 찾지 못해 같은 계측을 다시 구현하게 된다.
-  - 원칙: 새 trace를 추가할 때는 `implementation_plan.md`와 `optimize.md`의 required event name/field를 먼저 대조하고, high-frequency owner(Metal draw loop, packet rebuild, keyboard lifecycle)는 diagnostics flag와 sampling/coalescing을 유지한다.
+  - 원칙: 새 trace를 추가할 때는 `implementation_plan.md`와 `docs/NLE/optimize.md`의 required event name/field를 먼저 대조하고, high-frequency owner(Metal draw loop, packet rebuild, keyboard lifecycle)는 diagnostics flag와 sampling/coalescing을 유지한다.
 - 자막 drag preview cache는 preview mode 진입/해제를 key에 포함해야 한다.
   - 이유: frame range preview가 비워진 직후 nil-preview base collection을 재사용하면 이전 빨간 이동 경계/점선이 다음 frame까지 남아 사용자에게 "안 없어지는" 것처럼 보인다.
   - 원칙: preview frame range 전체 값을 cache key에 넣어 매 drag tick마다 rebuild하지 말고, `has preview` 상태만 key에 포함해 preview enter/exit에서만 base collection을 재생성한다.

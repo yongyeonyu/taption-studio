@@ -8,13 +8,13 @@
 - branch: `main`
 - base_commit: `f8b45f20`
 - changed_files:
-  - `docs/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md`
-  - `docs/NLE_EXECUTION_PROTOCOL.md`
-  - `docs/NLE_GOAL_PROTOCOL.md`
+  - `docs/NLE/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_EXECUTION_PROTOCOL.md`
+  - `docs/NLE/NLE_GOAL_PROTOCOL.md`
   - `docs/COMPATIBLE_DEVICES.md`
   - `docs/ACTION_ITEMS.md`
   - `implementation_plan.md`
-  - `optimize.md`
+  - `docs/NLE/optimize.md`
   - `docs/test_result.md`
   - `docs/README.md`
   - `ios/Taption/Core/Release/Media/VideoCompatibilityPlaybackPipeline.swift`

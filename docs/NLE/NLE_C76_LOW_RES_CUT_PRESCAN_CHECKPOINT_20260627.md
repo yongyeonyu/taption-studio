@@ -2,7 +2,7 @@
 
 ## Scope
 
-- Implement the next `optimize.md` cut-boundary item:
+- Implement the queued cut-boundary item now tracked in `docs/ACTION_ITEMS.md`:
   sidecar 없는 일반 영상 import/open 직후 background low-resolution pre-scan으로
   `cut_detected` 후보를 만든다.
 - Keep drag-time path decode/analysis count at `0`.

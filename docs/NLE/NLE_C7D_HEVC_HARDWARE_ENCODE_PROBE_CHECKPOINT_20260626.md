@@ -10,10 +10,10 @@
 - changed_files:
   - `ios/Taption/Core/Codecs/MediaCodecCapabilityProbe.swift`
   - `ios/TaptionTests/Core/MediaCodecRouteOwnerTests.swift`
-  - `docs/NLE_C7D_HEVC_HARDWARE_ENCODE_PROBE_CHECKPOINT_20260626.md`
-  - `docs/NLE_EXECUTION_PROTOCOL.md`
+  - `docs/NLE/NLE_C7D_HEVC_HARDWARE_ENCODE_PROBE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_EXECUTION_PROTOCOL.md`
   - `implementation_plan.md`
-  - `optimize.md`
+  - `docs/NLE/optimize.md`
   - `docs/test_result.md`
 - jammini_handoffs: none
 - codex_subagents: none

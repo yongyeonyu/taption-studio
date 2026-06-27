@@ -1,7 +1,9 @@
 # Taption NLE Migration Plan
 
-이 파일은 `implementation_plan.md`와 기존 `optimize.md`를 통합한 active
-NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
+이 파일은 기존 루트 `optimize.md`와 `implementation_plan.md`를 통합한 active
+NLE 마이그레이션 계획/증거 컨텍스트다. NLE 최적화 및 구현 중 남은 live
+action item은 `docs/ACTION_ITEMS.md`의 `P0. NLE Migration Remaining Work`로
+통합한다.
 
 ## Goal
 
@@ -20,7 +22,7 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
 통과했다. 증거 source는 C71 checkpoint다.
 
 - source:
-  - `docs/NLE_C71_RUNTIME_HOT_PATH_FINAL_GATE_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C71_RUNTIME_HOT_PATH_FINAL_GATE_CHECKPOINT_20260627.md`
   - post-evidence refresh:
     `ios/Reports/BetaDeviceTest/20260627T-postevidence-nle-playback/beta-device-test.jsonl`
   - post-evidence analyzer:
@@ -50,9 +52,9 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
 ## Current Drag Skimming Proof
 
 - source:
-  - `docs/NLE_C72_DRAG_SKIMMING_X_TO_FRAME_CACHE_CHECKPOINT_20260627.md`
-  - `docs/NLE_C73_DRAG_PREVIEW_EVIDENCE_COUNTER_CHECKPOINT_20260627.md`
-  - `docs/NLE_C74_GLOBAL_CANVAS_OVERVIEW_DIAGNOSTIC_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C72_DRAG_SKIMMING_X_TO_FRAME_CACHE_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C73_DRAG_PREVIEW_EVIDENCE_COUNTER_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C74_GLOBAL_CANVAS_OVERVIEW_DIAGNOSTIC_CHECKPOINT_20260627.md`
 - result:
   - global canvas mini overview frame mapping is owned by
     `NLEDragSkimmingPolicy.globalCanvasOverviewFrame(...)`.
@@ -66,17 +68,17 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
 ## Current Cut Boundary And Device Regression Proof
 
 - source:
-  - `docs/NLE_C75_CUT_BOUNDARY_BETA_REGRESSION_CHECKPOINT_20260627.md`
-  - `docs/NLE_C76_LOW_RES_CUT_PRESCAN_CHECKPOINT_20260627.md`
-  - `docs/NLE_C77_REAL_DEVICE_VISUAL_ROI_PROOF_CHECKPOINT_20260627.md`
-  - `docs/NLE_C78_DIAGNOSTICS_FINAL_GATE_LOG_CHECKPOINT_20260627.md`
-  - `docs/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md`
-  - `docs/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md`
-  - `docs/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md`
-  - `docs/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
-  - `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
-  - `docs/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
-  - `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C75_CUT_BOUNDARY_BETA_REGRESSION_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C76_LOW_RES_CUT_PRESCAN_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C77_REAL_DEVICE_VISUAL_ROI_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C78_DIAGNOSTICS_FINAL_GATE_LOG_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C79_AV1_REAL_DEVICE_ROUTE_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C80_AV1_CANCELLATION_CLEANUP_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C81_AV1_90S_SOAK_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
+  - `docs/NLE/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
   - post-commit visual refresh:
     `ios/Reports/BetaDeviceTest/20260627T-postcommit-visual-roi/beta-device-test-visual-roi-postcommit.jsonl`
   - `docs/evidence/nle_real_device_visual_proof.json`
@@ -166,117 +168,35 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   real-device thermal/performance proof가 닫히기 전까지 release-ready가
   아니다.
 
-## Remaining Migration
+## Migration Context
 
-### 1. Cut Boundary Candidate Pipeline
+남은 NLE 최적화/구현 action item의 live source는
+`docs/ACTION_ITEMS.md`의 `P0. NLE Migration Remaining Work`다. 이 섹션은
+실행 큐가 아니라 완료 증거와 설계 컨텍스트만 유지한다.
 
-- completed:
-  - source project / render sidecar / stitched cut metadata의 exact boundary를
-    `cut_exact` 후보로 가져오는 project metadata bridge.
-  - provisional project cut metadata를 `cut_detected` 후보로 가져오는 import
-    bridge.
-  - clip-derived exact boundaries와 project metadata boundaries를 frame-sorted
-    candidate store로 merge.
+- cut-boundary candidate pipeline:
+  - project/sidecar confirmed and provisional cut metadata는 import 단계에서
+    frame-sorted immutable candidate store로 들어간다.
   - sidecar 없는 일반 영상은 import/open 직후 background low-resolution
     pre-scan으로 `cut_detected` 후보만 만든다.
-  - background scan start / completed / stale / cancelled 로그.
-  - connected-iPad proof에서 drag 중 decode/analysis 0회 확인.
-  - connected-iPad visual ROI proof로 boundary resize, move, handles,
-    playhead tail, segment chrome, keyboard/focus edit mode parity 확인.
-    C78 diagnostics logging 이후 같은 실기기 visual proof를 재촬영했다.
-- next:
-  - snap jump가 보이면 drag-session candidate snapshot lock 적용.
-  - playback 중 hitch가 보이면 playback-aware scan defer scheduler 적용.
-- 탐지 feature:
-  - HSV/luma histogram delta
-  - edge delta
-  - abrupt color/brightness distance
-  - optical-flow는 iOS drag-time path에서 금지하고 desktop/offline 후보
-    비교용으로만 둔다.
-- 저장:
-  - frame-sorted immutable candidate array
-  - kind: `cut_exact`, `cut_detected`
-  - priority: `cut_exact > subtitle/playhead > cut_detected > vad`
-  - drag 중에는 binary search로 nearest candidate만 조회한다.
-- proof:
-  - import/pre-scan이 background에서 끝났는지 로그로 증명 완료: C76
-  - drag 중 decode/analysis가 0회인지 로그로 증명 완료: C76
-  - boundary resize 빨간 점선과 move guide가 01.00.15처럼 보이는지 실기기
-    screenshot/analysis로 증명 완료: C77
-
-### 2. Diagnostics And Proof
-
-- completed:
+  - iOS drag-time path에서는 PySceneDetect/OpenCV-style analysis를 금지하고,
+    drag 중에는 binary search로 nearest candidate만 조회한다.
+  - 증거: C75/C76/C77/C78.
+- diagnostics and proof:
   - beta device proof log records include `automation_session_id`.
   - beta real-device reports copy `automation-latest.jsonl` and
     `automation-input.jsonl` beside the proof log.
-  - `run_beta_device_test.sh` can run `analyze_device_timeline_log.py` against
-    the copied automation logs with `ANALYZE_NLE_TIMELINE_LOG=1`.
   - render packet sample, frame-drop counter, codec route, cache rebuild, and
     SwiftUI publish evidence are analyzer-readable in the same report.
-  - C78 connected-iPad final-gate analyzer passed with `failures=[]`.
-- next:
-  - no diagnostics action remains unless future NLE changes touch the final-gate
-    log path.
-
-### 3. AV1 / Software Codec Lane
-
-- 현재 editor path는 AV1 original direct playback이 아니라 AV1 감지 후 HEVC
-  compatibility output을 만들어 native AVPlayer path로 로드한다.
-- completed:
-  - representative 30s AV1 real-device route proof:
-    `20260627T102500Z-av1-route-real-device-postcommit`
-  - connected-iPad route proof covers AV1 prompt, fallback retry events,
-    `vlc_frame_stream` completion, HEVC `hvc1` artifact, editor/player load,
-    nominal thermal start/end, and post-test app termination.
-  - cancellation cleanup proof:
-    `20260627T121000Z-av1-cancel-cleanup-real-device-postcommit`
-  - connected-iPad cancel proof covers transcode-start cancellation, output path
-    absence after cancel, zero new temp files, no editor output load,
-    current-session automation error count `0`, and post-test app termination.
-  - longer thermal/performance soak:
-    `20260627T122500Z-av1-route-90s-soak-real-device`
-  - connected-iPad 90s soak proof covers AV1/Opus input, HEVC `hvc1` output,
-    `1350` frame parity, `vlc_frame_stream` progress records, current-session
-    automation error count `0`, nominal thermal start/end, and post-test app
-    termination.
-  - future codec route table hardening:
-    `docs/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
-  - `MediaCodecRoutePlanner.firstReleaseRouteDefinitions` registers the current
-    `av1_to_hevc` route for MP4/MOV outputs and keeps unsupported codecs on an
-    explicit no-registered-route path.
-  - approval packet refresh:
-    `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
-  - `docs/evidence/software_codec_release_approval_packet.json` can be
-    regenerated locally as an ignored review packet; after C88 it reports no
-    decision-needed fields.
-  - validation matrix runner:
-    `docs/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
-  - `audit_nle_validation_matrix.py --require-covered` checks NLE owner seams,
-    basic feature beta-device assertions, subtitle edit workflow, UI visual
-    proof, performance trace, Whisper STT, AV1 route, and full runner coverage
-    as one machine-readable matrix.
-  - connected-iPad validation matrix proof:
-    `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
-  - C85 matrix status `passed`, required failures `0`, all `6 / 6` device plans
-    passed, and each plan terminated the app after test.
-  - release binary-size observation refresh:
-    `docs/NLE_C86_RELEASE_BINARY_SIZE_REFRESH_CHECKPOINT_20260627.md`
-  - `docs/evidence/release_binary_size_observations.json` now points at the
-    current `01.00.18 (74)` archive/export: IPA `24.7MB`, archive `83.0MB`,
-    app bundle `42.7MB`, and `selected_artifact_matches_current_project_version=true`.
-  - owner decision packet:
-    `docs/NLE_C87_SOFTWARE_CODEC_OWNER_DECISION_PACKET_20260627.md`
-  - C87 records the exact owner approvals needed without granting release
-    readiness.
-  - owner approval:
-    `docs/NLE_C88_SOFTWARE_CODEC_RELEASE_GATE_APPROVAL_20260627.md`
-  - C88 applies owner approval for license notice, binary-size review,
-    App Store review-risk, and release-ready intent. The gate now audits as
-    `pass` with `release_ready=true`.
-- 남은 일:
-  - no software codec / AV1 release gate action remains unless the release
-    candidate artifact or dependency set changes.
+  - 증거: C78.
+- AV1 / software codec lane:
+  - 현재 editor path는 AV1 original direct playback이 아니라 AV1 감지 후 HEVC
+    compatibility output을 만들어 native AVPlayer path로 로드한다.
+  - 30s route, cancellation cleanup, 90s soak, route table, validation matrix,
+    binary-size observation, owner decision, release gate approval까지 C79-C88로
+    닫혔다.
+  - software codec / AV1 release gate는 release candidate artifact나 dependency
+    set이 바뀌기 전까지 추가 action item이 없다.
 
 ## Verification
 

@@ -9,10 +9,10 @@
 - base_commit: `d36b2a14`
 - changed_files:
   - `ios/TaptionTests/Core/AV1HEVCTranscodingServiceArtifactTests.swift`
-  - `docs/NLE_C7E_AV1_TO_HEVC_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
-  - `docs/NLE_EXECUTION_PROTOCOL.md`
+  - `docs/NLE/NLE_C7E_AV1_TO_HEVC_ARTIFACT_PROOF_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_EXECUTION_PROTOCOL.md`
   - `implementation_plan.md`
-  - `optimize.md`
+  - `docs/NLE/optimize.md`
   - `docs/test_result.md`
 - jammini_handoffs: none
 - codex_subagents: none

@@ -15,9 +15,9 @@ can be checked together from the current repository state.
 
 - Added `ios/Scripts/run_nle_goal_protocol_preflight.sh`.
 - The preflight verifies:
-  - `docs/NLE_GOAL_PROTOCOL.md` includes `GOAL_PACKET`, `NLE_TARGET_RUN`, agent
+  - `docs/NLE/NLE_GOAL_PROTOCOL.md` includes `GOAL_PACKET`, `NLE_TARGET_RUN`, agent
     creation, `v01.00.15`, `120Hz`, and `MediaCodecRouteOwner` markers.
-  - `docs/NLE_EXECUTION_PROTOCOL.md` includes sleep guard, C0 agent set,
+  - `docs/NLE/NLE_EXECUTION_PROTOCOL.md` includes sleep guard, C0 agent set,
     timeline rehearsal, AV1 rehearsal, AVPlayer observer cadence, and
     software-codec release-gate markers.
   - `.codex_work/caffeinate.pid` points to a live `caffeinate` process, unless

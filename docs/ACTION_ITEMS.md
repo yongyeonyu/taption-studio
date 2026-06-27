@@ -6,8 +6,8 @@
 - UI / UX는 owner가 명시한 수정사항 외에는 변경하지 않는다.
 - broad simulator / 전체 기능 테스트는 owner가 직접 요청할 때만 수행한다.
 - 평소 검증은 수정한 부분과 직접 영향 가능성이 있는 owner 범위로 제한한다.
-- 완전 NLE 전환 실행은 `docs/NLE_GOAL_PROTOCOL.md`와
-  `docs/NLE_EXECUTION_PROTOCOL.md`를 따른다.
+- 완전 NLE 전환 실행은 `docs/NLE/NLE_GOAL_PROTOCOL.md`와
+  `docs/NLE/NLE_EXECUTION_PROTOCOL.md`를 따른다.
 
 ## Current Truth
 
@@ -86,24 +86,24 @@
   `av1_to_hevc` route through `MediaCodecRoutePlanner.firstReleaseRouteDefinitions`
   and proves MP4/MOV support with focused route-owner tests.
   - proof:
-    `docs/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
+    `docs/NLE/NLE_C82_CODEC_ROUTE_TABLE_HARDENING_CHECKPOINT_20260627.md`
 - latest software-codec approval packet proof: C83 refreshes the local approval
   packet so owner actions only list the remaining approvals; real-device AV1
   proof is passed and no longer requested again.
   - proof:
-    `docs/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
+    `docs/NLE/NLE_C83_SOFTWARE_CODEC_APPROVAL_PACKET_REFRESH_CHECKPOINT_20260627.md`
 - latest NLE validation matrix proof: C84 adds a machine-readable coverage
   audit plus host-level matrix runner for NLE structure, basic features, UI
   proof, performance trace, Whisper, and AV1 validation coverage.
   - proof:
-    `docs/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
+    `docs/NLE/NLE_C84_VALIDATION_MATRIX_RUNNER_CHECKPOINT_20260627.md`
 - latest NLE validation matrix real-device proof: C85 connected-iPad matrix
   passed all required feature/UI/performance/Whisper/AV1 device plans with
   post-test termination for each plan.
   - evidence:
     `docs/evidence/nle_validation_matrix_real_device_proof.json`
   - proof:
-    `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
+    `docs/NLE/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
 - latest release binary-size observation: C86 refreshes the software-codec
   binary-size evidence against the current `01.00.18 (74)` archive/export.
   The artifact now matches the current project version, but owner binary-size
@@ -111,12 +111,12 @@
   - evidence:
     `docs/evidence/release_binary_size_observations.json`
   - proof:
-    `docs/NLE_C86_RELEASE_BINARY_SIZE_REFRESH_CHECKPOINT_20260627.md`
+    `docs/NLE/NLE_C86_RELEASE_BINARY_SIZE_REFRESH_CHECKPOINT_20260627.md`
 - latest software-codec owner decision packet: C87 records the remaining
   owner decisions for license notice, binary-size review, App Store review-risk,
   and release-ready intent without granting approval.
   - proof:
-    `docs/NLE_C87_SOFTWARE_CODEC_OWNER_DECISION_PACKET_20260627.md`
+    `docs/NLE/NLE_C87_SOFTWARE_CODEC_OWNER_DECISION_PACKET_20260627.md`
 - latest software-codec release gate approval: C88 applies owner approval for
   license notice, binary-size review, App Store review-risk, and release-ready
   intent. The structured release gate now audits as `pass` with
@@ -124,7 +124,7 @@
   - evidence:
     `docs/evidence/software_codec_release_gate.json`
   - proof:
-    `docs/NLE_C88_SOFTWARE_CODEC_RELEASE_GATE_APPROVAL_20260627.md`
+    `docs/NLE/NLE_C88_SOFTWARE_CODEC_RELEASE_GATE_APPROVAL_20260627.md`
 - latest Whisper implementation proof: C09 closes post-v1 correction contract
   with beta-only manual SRT AI review bundles, checksum/timecode/count guarded
   text-only import validation, and hidden/deferred external AI provider
@@ -156,6 +156,12 @@
 
 ## P0. NLE Migration Remaining Work
 
+- source policy:
+  - active NLE plan/proof context: `docs/NLE/optimize.md`
+  - NLE 최적화 및 구현 중 남은 live action item은 이 섹션으로 통합한다.
+  - `docs/NLE/optimize.md`에는 완료 증거와 설계 컨텍스트만 유지하고,
+    새 실행 항목은 여기에서 추적한다.
+
 - `cut-boundary candidates`
   - goal: stitched video cut boundary에 subtitle boundary resize가 정확히 snap.
   - policy:
@@ -186,6 +192,26 @@
     - `ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift`
     - `ios/Taption/Core/Files/*`
     - `/Users/u_mo_c/Downloads/ai_subtitle_studio/core/roughcut/*`
+
+- `runtime optimization / validation guard`
+  - goal: NLE owner 변경이 120Hz visual cadence, AVPlayer observer-source
+    decoupling, render-packet evidence, cache rebuild budget, SwiftUI publish
+    budget을 깨지 않게 유지.
+  - next:
+    1. playback / playhead / global canvas / subtitle segment regression이
+       보고되면 최신 beta-device `automation-latest` / `automation-input`
+       로그와 strict NLE analyzer 결과를 먼저 수집한다.
+    2. NLE owner를 건드리는 변경은 validation matrix coverage
+       basic features / editor workflow / UI visual proof / performance trace /
+       Whisper STT / AV1 route를 유지한다.
+  - done:
+    - C71 proves post-evidence app-container playback with display `120Hz`,
+      observer/source `30fps`, frame drops `0`, cache rebuild `1`, playback
+      cache rebuild `0`, SwiftUI high-frequency publish `0`.
+    - C78 copies beta automation logs into the device report and passes the
+      strict NLE analyzer with `failures=[]`.
+    - C84/C85 make NLE validation matrix coverage machine-readable and prove
+      the required connected-iPad plans with post-test termination.
 
 - `AV1 / software codec release gate`
   - goal: AV1 -> HEVC compatibility route를 실기기에서 검증하고 future codec

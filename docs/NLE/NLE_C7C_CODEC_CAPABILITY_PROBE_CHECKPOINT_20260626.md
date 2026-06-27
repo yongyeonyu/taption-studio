@@ -14,10 +14,10 @@
   - `ios/Taption/Core/Codecs/MediaCodecRouteOwner.swift`
   - `ios/Taption/UI/Release/ContentViewModel+CodecRouteDiagnostics.swift`
   - `ios/TaptionTests/Core/MediaCodecRouteOwnerTests.swift`
-  - `docs/NLE_C7C_CODEC_CAPABILITY_PROBE_CHECKPOINT_20260626.md`
-  - `docs/NLE_EXECUTION_PROTOCOL.md`
+  - `docs/NLE/NLE_C7C_CODEC_CAPABILITY_PROBE_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_EXECUTION_PROTOCOL.md`
   - `implementation_plan.md`
-  - `optimize.md`
+  - `docs/NLE/optimize.md`
   - `docs/test_result.md`
 - jammini_handoffs: none
 - codex_subagents: none

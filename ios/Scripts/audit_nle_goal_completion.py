@@ -40,6 +40,7 @@ NON_DEVICE_PROOF_RELEVANT_PREFIXES = (
     "ios/Scripts/test_write_software_codec_release_approval_packet.py",
     "ios/Scripts/validate_version.sh",
     "ios/Scripts/write_software_codec_release_approval_packet.py",
+    "docs/NLE/",
 )
 
 
@@ -127,7 +128,7 @@ def is_non_device_proof_relevant_path(path: str) -> bool:
 
 def latest_checkpoint_number(repo_root: Path) -> int | None:
     numbers: list[int] = []
-    for path in (repo_root / "docs").glob("NLE_C*.md"):
+    for path in (repo_root / "docs/NLE").glob("NLE_C*.md"):
         match = CHECKPOINT_RE.search(path.name)
         if match:
             numbers.append(int(match.group("number")))
@@ -140,10 +141,10 @@ def file_exists(repo_root: Path, relative_path: str) -> bool:
 
 def docs_contain(repo_root: Path, needle: str) -> bool:
     for path in [
-        repo_root / "docs/NLE_GOAL_PROTOCOL.md",
-        repo_root / "docs/NLE_EXECUTION_PROTOCOL.md",
+        repo_root / "docs/NLE/NLE_GOAL_PROTOCOL.md",
+        repo_root / "docs/NLE/NLE_EXECUTION_PROTOCOL.md",
         repo_root / "implementation_plan.md",
-        repo_root / "optimize.md",
+        repo_root / "docs/NLE/optimize.md",
         repo_root / "docs/ACTION_ITEMS.md",
         repo_root / "docs/test_result.md",
     ]:
@@ -784,7 +785,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     has_av1_manifest = bool(manifest.get("includes_av1_rehearsal") is True)
     has_device_unavailable_checkpoint = file_exists(
         repo_root,
-        "docs/NLE_C21_DEVICE_PROOF_UNAVAILABLE_CHECKPOINT_20260626.md",
+        "docs/NLE/NLE_C21_DEVICE_PROOF_UNAVAILABLE_CHECKPOINT_20260626.md",
     )
     manifest_missing = []
     if not manifest.get("exists"):
@@ -878,8 +879,8 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "High-frequency playback does not invalidate the full SwiftUI editor tree.",
             "partial" if docs_contain(repo_root, "C14") and docs_contain(repo_root, "C20") else "unproved",
             [
-                "docs/NLE_C14_PUBLISH_REBUILD_BUDGET_GUARD_CHECKPOINT_20260626.md",
-                "docs/NLE_C20_FRAME_X_CACHE_REBUILD_DIAGNOSTICS_CHECKPOINT_20260626.md",
+                "docs/NLE/NLE_C14_PUBLISH_REBUILD_BUDGET_GUARD_CHECKPOINT_20260626.md",
+                "docs/NLE/NLE_C20_FRAME_X_CACHE_REBUILD_DIAGNOSTICS_CHECKPOINT_20260626.md",
             ],
             device_precondition_missing + [
                 "Needs current real-device playback log proving publish/cache rebuild budgets.",
@@ -943,7 +944,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "proved" if docs_contain(repo_root, "compatibility output") else "partial",
             [
                 "ios/Scripts/audit_av1_current_path.py",
-                "docs/NLE_C13_AV1_CURRENT_PATH_GUARD_CHECKPOINT_20260626.md",
+                "docs/NLE/NLE_C13_AV1_CURRENT_PATH_GUARD_CHECKPOINT_20260626.md",
             ],
         ),
         criterion(
@@ -965,7 +966,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "iPad Pro keeps max visual cadence without AVPlayer observer overdrive.",
             "unproved",
             [
-                "docs/NLE_C12_DISPLAY_OBSERVER_DECOUPLING_GUARD_CHECKPOINT_20260626.md",
+                "docs/NLE/NLE_C12_DISPLAY_OBSERVER_DECOUPLING_GUARD_CHECKPOINT_20260626.md",
                 str(real_device_manifest.get("path")),
             ],
             real_device_missing + [
@@ -1000,7 +1001,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
             gated_visual_status,
             [
                 str(visual_proof.get("path")),
-                "docs/NLE_GOAL_PROTOCOL.md manual visual proof requirements",
+                "docs/NLE/NLE_GOAL_PROTOCOL.md manual visual proof requirements",
             ],
             device_precondition_missing + visual_proof.get("missing", []),
         ),
@@ -1022,11 +1023,11 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "Dex has reviewed and classified every Jammini/subagent artifact.",
             agent_output_classification["status"],
             [
-                "docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md",
-                "docs/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md",
-                "docs/NLE_C42_SOFTWARE_CODEC_RELEASE_EVIDENCE_SCHEMA_CHECKPOINT_20260626.md",
-                "docs/NLE_C44_GOAL_COMPLETION_AUDIT_CHECKPOINT_20260626.md",
-                "docs/NLE_C46_ACTIVE_SUBTITLE_LOOKUP_PROOF_CHECKPOINT_20260626.md",
+                "docs/NLE/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md",
+                "docs/NLE/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md",
+                "docs/NLE/NLE_C42_SOFTWARE_CODEC_RELEASE_EVIDENCE_SCHEMA_CHECKPOINT_20260626.md",
+                "docs/NLE/NLE_C44_GOAL_COMPLETION_AUDIT_CHECKPOINT_20260626.md",
+                "docs/NLE/NLE_C46_ACTIVE_SUBTITLE_LOOKUP_PROOF_CHECKPOINT_20260626.md",
                 agent_output_classification["path"],
             ],
             agent_output_classification["missing"],

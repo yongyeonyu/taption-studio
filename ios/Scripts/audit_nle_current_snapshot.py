@@ -23,7 +23,7 @@ def read_text(path: Path) -> str:
 
 def latest_checkpoint_number(repo_root: Path) -> int | None:
     numbers: list[int] = []
-    for path in (repo_root / "docs").glob("NLE_C*.md"):
+    for path in (repo_root / "docs/NLE").glob("NLE_C*.md"):
         match = CHECKPOINT_RE.search(path.name)
         if match:
             numbers.append(int(match.group("number")))

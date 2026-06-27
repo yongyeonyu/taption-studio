@@ -5,254 +5,254 @@
     {
       "source": "Architecture Explorer",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Validation Explorer",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Playback Explorer",
       "classification": "채택",
-      "checkpoint": "docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Render/Interaction Explorer",
       "classification": "채택",
-      "checkpoint": "docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Codec Explorer",
       "classification": "채택",
-      "checkpoint": "docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
     },
     {
       "source": "QA Evidence Explorer",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Device Log Analyst",
       "classification": "채택",
-      "checkpoint": "docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C0_BOOTSTRAP_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Euclid",
       "classification": "채택",
-      "checkpoint": "docs/NLE_C4D_STATIC_DYNAMIC_SELECTION_SURFACE_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C4D_STATIC_DYNAMIC_SELECTION_SURFACE_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C4D_STATIC_DYNAMIC_SELECTION_SURFACE_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C4D_STATIC_DYNAMIC_SELECTION_SURFACE_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Raman",
       "classification": "채택",
-      "checkpoint": "docs/NLE_C4E_PLAYHEAD_INVALIDATION_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C4E_PLAYHEAD_INVALIDATION_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C4E_PLAYHEAD_INVALIDATION_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C4E_PLAYHEAD_INVALIDATION_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Turing",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C4H_STATIC_SEGMENT_FILL_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C4H_STATIC_SEGMENT_FILL_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C4H_STATIC_SEGMENT_FILL_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C4H_STATIC_SEGMENT_FILL_PIXEL_ALIGNMENT_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Laplace",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C4J_WAVEFORM_RULER_CANVAS_SURFACE_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C4J_WAVEFORM_RULER_CANVAS_SURFACE_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C4J_WAVEFORM_RULER_CANVAS_SURFACE_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C4J_WAVEFORM_RULER_CANVAS_SURFACE_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Tesla",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C4K_PLAYBACK_RENDER_CLOCK_PUBLISH_POLICY_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C4K_PLAYBACK_RENDER_CLOCK_PUBLISH_POLICY_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C4K_PLAYBACK_RENDER_CLOCK_PUBLISH_POLICY_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C4K_PLAYBACK_RENDER_CLOCK_PUBLISH_POLICY_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Bacon",
       "classification": "채택",
-      "checkpoint": "docs/NLE_C6A_PLAYBACK_TEXT_FOCUS_OWNER_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C6A_PLAYBACK_TEXT_FOCUS_OWNER_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C6A_PLAYBACK_TEXT_FOCUS_OWNER_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C6A_PLAYBACK_TEXT_FOCUS_OWNER_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Kuhn",
       "classification": "채택",
-      "checkpoint": "docs/NLE_C6B_PLAYBACK_TEXT_FOCUS_UI_SMOKE_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C6B_PLAYBACK_TEXT_FOCUS_UI_SMOKE_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C6B_PLAYBACK_TEXT_FOCUS_UI_SMOKE_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C6B_PLAYBACK_TEXT_FOCUS_UI_SMOKE_CHECKPOINT_20260626.md"]
     },
     {
       "source": "C7 Explorer",
       "classification": "채택",
-      "checkpoint": "docs/NLE_C7A_MEDIA_CODEC_ROUTE_OWNER_SCAFFOLD_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C7A_MEDIA_CODEC_ROUTE_OWNER_SCAFFOLD_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C7A_MEDIA_CODEC_ROUTE_OWNER_SCAFFOLD_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C7A_MEDIA_CODEC_ROUTE_OWNER_SCAFFOLD_CHECKPOINT_20260626.md"]
     },
     {
       "source": "C7b Owner Lookup",
       "classification": "보류",
-      "checkpoint": "docs/NLE_C7B_CODEC_ROUTE_DIAGNOSTIC_LOGS_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C7B_CODEC_ROUTE_DIAGNOSTIC_LOGS_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C7B_CODEC_ROUTE_DIAGNOSTIC_LOGS_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C7B_CODEC_ROUTE_DIAGNOSTIC_LOGS_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Godel",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Poincare",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Pasteur",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Nash",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Sentinel/Jammini AV1 Direct Playback Notes",
       "classification": "보류",
-      "checkpoint": "docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C23_AGENT_ARTIFACT_CLASSIFICATION_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Hubble",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Halley",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C24_NEXT_GATE_AGENT_CLASSIFICATION_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Socrates",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C36_FULL_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C36_FULL_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C36_FULL_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C36_FULL_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Fermat",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C36_FULL_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C36_FULL_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C36_FULL_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C36_FULL_NON_DEVICE_REHEARSAL_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Singer",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C42_SOFTWARE_CODEC_RELEASE_EVIDENCE_SCHEMA_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C42_SOFTWARE_CODEC_RELEASE_EVIDENCE_SCHEMA_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C42_SOFTWARE_CODEC_RELEASE_EVIDENCE_SCHEMA_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C42_SOFTWARE_CODEC_RELEASE_EVIDENCE_SCHEMA_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Erdos",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C44_GOAL_COMPLETION_AUDIT_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C44_GOAL_COMPLETION_AUDIT_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C44_GOAL_COMPLETION_AUDIT_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C44_GOAL_COMPLETION_AUDIT_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Aquinas",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C46_ACTIVE_SUBTITLE_LOOKUP_PROOF_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C46_ACTIVE_SUBTITLE_LOOKUP_PROOF_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C46_ACTIVE_SUBTITLE_LOOKUP_PROOF_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C46_ACTIVE_SUBTITLE_LOOKUP_PROOF_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Anscombe",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C51_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C51_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C51_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C51_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Plato",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C53_SOFTWARE_CODEC_RELEASE_OBSERVATIONS_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C53_SOFTWARE_CODEC_RELEASE_OBSERVATIONS_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C53_SOFTWARE_CODEC_RELEASE_OBSERVATIONS_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C53_SOFTWARE_CODEC_RELEASE_OBSERVATIONS_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Curie",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C54_RELEASE_GATE_BRIDGE_BINARY_SIZE_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C54_RELEASE_GATE_BRIDGE_BINARY_SIZE_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C54_RELEASE_GATE_BRIDGE_BINARY_SIZE_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C54_RELEASE_GATE_BRIDGE_BINARY_SIZE_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Popper",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C55_REAL_DEVICE_EXPECTED_VERSION_GATE_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C55_REAL_DEVICE_EXPECTED_VERSION_GATE_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C55_REAL_DEVICE_EXPECTED_VERSION_GATE_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C55_REAL_DEVICE_EXPECTED_VERSION_GATE_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Jason",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C56_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C56_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C56_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C56_FULL_NON_DEVICE_REHEARSAL_REFRESH_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Sartre",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C57_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C57_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C57_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C57_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Peirce",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C58_NON_DEVICE_PROOF_SCOPE_FRESHNESS_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C58_NON_DEVICE_PROOF_SCOPE_FRESHNESS_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C58_NON_DEVICE_PROOF_SCOPE_FRESHNESS_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C58_NON_DEVICE_PROOF_SCOPE_FRESHNESS_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Helmholtz",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C59_NON_DEVICE_PROOF_FILE_HASH_GUARD_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C59_NON_DEVICE_PROOF_FILE_HASH_GUARD_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C59_NON_DEVICE_PROOF_FILE_HASH_GUARD_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C59_NON_DEVICE_PROOF_FILE_HASH_GUARD_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Beauvoir",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C60_SOFTWARE_CODEC_RELEASE_APPROVAL_PACKET_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C60_SOFTWARE_CODEC_RELEASE_APPROVAL_PACKET_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C60_SOFTWARE_CODEC_RELEASE_APPROVAL_PACKET_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C60_SOFTWARE_CODEC_RELEASE_APPROVAL_PACKET_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Noether",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C61_REAL_DEVICE_FINAL_GATE_HARDENING_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C61_REAL_DEVICE_FINAL_GATE_HARDENING_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C61_REAL_DEVICE_FINAL_GATE_HARDENING_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C61_REAL_DEVICE_FINAL_GATE_HARDENING_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Chandrasekhar",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C62_REAL_DEVICE_VISUAL_PROOF_GATE_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C62_REAL_DEVICE_VISUAL_PROOF_GATE_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C62_REAL_DEVICE_VISUAL_PROOF_GATE_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C62_REAL_DEVICE_VISUAL_PROOF_GATE_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Cicero",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C63_DEVICE_LAUNCH_PRECONDITION_GATE_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C63_DEVICE_LAUNCH_PRECONDITION_GATE_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C63_DEVICE_LAUNCH_PRECONDITION_GATE_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C63_DEVICE_LAUNCH_PRECONDITION_GATE_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Huygens",
       "classification": "채택",
-      "checkpoint": "docs/NLE_C64_CURRENT_HEAD_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md",
-      "evidence_refs": ["docs/NLE_C64_CURRENT_HEAD_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md"]
+      "checkpoint": "docs/NLE/NLE_C64_CURRENT_HEAD_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md",
+      "evidence_refs": ["docs/NLE/NLE_C64_CURRENT_HEAD_REAL_DEVICE_PROOF_REFRESH_CHECKPOINT_20260626.md"]
     },
     {
       "source": "Locke",
       "classification": "수정채택",
-      "checkpoint": "docs/NLE_C65_APP_CONTAINER_REAL_DEVICE_LOG_CHECKPOINT_20260627.md",
-      "evidence_refs": ["docs/NLE_C65_APP_CONTAINER_REAL_DEVICE_LOG_CHECKPOINT_20260627.md"]
+      "checkpoint": "docs/NLE/NLE_C65_APP_CONTAINER_REAL_DEVICE_LOG_CHECKPOINT_20260627.md",
+      "evidence_refs": ["docs/NLE/NLE_C65_APP_CONTAINER_REAL_DEVICE_LOG_CHECKPOINT_20260627.md"]
     }
   ],
   "open_outputs": []

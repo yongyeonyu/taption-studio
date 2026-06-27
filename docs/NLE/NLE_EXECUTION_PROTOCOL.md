@@ -1,6 +1,6 @@
 # Complete NLE Execution And Verification Protocol
 
-이 문서는 `docs/NLE_GOAL_PROTOCOL.md`의 완전한 NLE 전환 목표를 실제로
+이 문서는 `docs/NLE/NLE_GOAL_PROTOCOL.md`의 완전한 NLE 전환 목표를 실제로
 실행하기 위한 장시간 운영 프로토콜이다. 목표는 큰 전환을 한 번의 연속 실행으로
 밀고 가되, 중간중간 clean worktree checkpoint, simulator/device proof,
 Jammini/Codex subagent 병렬 검토, sleep 방지, codec-lane 확장을 모두 증거로
@@ -81,7 +81,7 @@ next_checkpoint:
 ```
 
 This checkpoint format extends the `NLE_CHECKPOINT` in
-`docs/NLE_GOAL_PROTOCOL.md`. Use `NLE_EXECUTION_CHECKPOINT` when the checkpoint
+`docs/NLE/NLE_GOAL_PROTOCOL.md`. Use `NLE_EXECUTION_CHECKPOINT` when the checkpoint
 also includes clean-worktree status, simulation, commit, push, or sleep-guard
 state.
 
@@ -351,7 +351,7 @@ release-ready approval. Those remain explicit owner gates.
   `is_full_regression=false`, with explicit owner/UI selector lists.
 - C41 checkpoint: `audit_nle_current_snapshot.py` fails when
   `docs/test_result.md` Current Verification Snapshot does not mention the
-  latest `docs/NLE_C*.md` checkpoint.
+  latest `docs/NLE/NLE_C*.md` checkpoint.
 - C42 checkpoint: software-codec release approval is now sourced from
   `docs/evidence/software_codec_release_gate.json`, not prose/string markers in
   docs. The current expected state is still `open`.

@@ -11,9 +11,9 @@
   - `ios/Scripts/analyze_device_timeline_log.py`
   - `ios/Scripts/test_analyze_device_timeline_log.py`
   - `ios/Scripts/collect_device_automation_log.sh`
-  - `docs/NLE_C10_DEVICE_TIMELINE_ANALYZER_GUARD_CHECKPOINT_20260626.md`
-  - `docs/NLE_EXECUTION_PROTOCOL.md`
-  - `docs/NLE_GOAL_PROTOCOL.md`
+  - `docs/NLE/NLE_C10_DEVICE_TIMELINE_ANALYZER_GUARD_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_EXECUTION_PROTOCOL.md`
+  - `docs/NLE/NLE_GOAL_PROTOCOL.md`
   - `docs/ACTION_ITEMS.md`
   - `docs/test_result.md`
 - jammini_handoffs: none
@@ -39,7 +39,7 @@
 
 ## Restored Guard
 
-`docs/NLE_GOAL_PROTOCOL.md` requires device timeline log analyzers with minimum
+`docs/NLE/NLE_GOAL_PROTOCOL.md` requires device timeline log analyzers with minimum
 playback-sample checks before completion can be claimed. This checkpoint restores
 that guard as a current script instead of relying on historical test-result
 mentions.

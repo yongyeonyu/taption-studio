@@ -8,7 +8,7 @@
 - branch: `main`
 - base_commit: `8ac4af8c`
 - changed_files:
-  - `docs/NLE_C8_INTEGRATED_SIMULATION_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_C8_INTEGRATED_SIMULATION_CHECKPOINT_20260626.md`
   - `docs/test_result.md`
 - jammini_handoffs: none
 - codex_subagents: none

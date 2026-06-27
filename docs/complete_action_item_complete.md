@@ -60,7 +60,7 @@
 
 - [x] QUEUE-2026-06-23-60: `01.00.15 (57)` Metal timeline preview-stroke visibility TestFlight closeout
   - 현재 이슈: build `56` 이후 boundary drag / merge preview feedback and silence-gap adjacent handles needed to be packaged with a fresh TestFlight build number to avoid duplicate upload drift.
-  - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `57` while keeping marketing version `01.00.15`. Boundary-drag and merge-preview stroke primitives were added for layer/Metal packets, silence-gap pinned controls expand to adjacent real subtitle segments, and Phase 7 drag-preview ownership audit notes were synchronized in `optimize.md`.
+  - 이번 배치: `CURRENT_PROJECT_VERSION`, `CFBundleVersion`, and `AppVersion.initialBuildNumber` advanced to `57` while keeping marketing version `01.00.15`. Boundary-drag and merge-preview stroke primitives were added for layer/Metal packets, silence-gap pinned controls expand to adjacent real subtitle segments, and Phase 7 drag-preview ownership audit notes were synchronized in `docs/NLE/optimize.md`.
   - 검증: `git diff --check`, `Scripts/validate_version.sh`, focused render-packet / gesture-manager / version tests, generic iOS build, TestFlight archive/export/upload 통과. App Store Connect 결과는 build `57`, `VALID` / `INTERNAL_ONLY`, delivery UUID `0000a1d8-c6fc-4eb9-8753-6321db1d59b0`.
   - Jammini status: commit/push/TestFlight closeout은 덱스 직접 owner 영역이며, Metal migration handoff의 staged renderer-transfer direction을 유지했다.
 

@@ -51,10 +51,10 @@ owners:
   - DiagnosticsOwner
   - MediaCodecRouteOwner
 primary_docs:
-  - docs/NLE_GOAL_PROTOCOL.md
-  - docs/NLE_EXECUTION_PROTOCOL.md
+  - docs/NLE/NLE_GOAL_PROTOCOL.md
+  - docs/NLE/NLE_EXECUTION_PROTOCOL.md
   - implementation_plan.md
-  - optimize.md
+  - docs/NLE/optimize.md
   - docs/ACTION_ITEMS.md
 completion_rule: evidence-gated, not claim-gated
 ```
@@ -63,7 +63,7 @@ Dex must then separate the work into phase, owner, evidence, and parallel
 agent assignments before implementation starts.
 
 For a long-running one-shot migration run, Dex must additionally follow
-`docs/NLE_EXECUTION_PROTOCOL.md`: start a sleep-prevention guard, split work
+`docs/NLE/NLE_EXECUTION_PROTOCOL.md`: start a sleep-prevention guard, split work
 into clean checkpoint commits, run simulation/device gates between checkpoints,
 and keep Jammini/Codex subagent lanes disjoint.
 
@@ -78,10 +78,10 @@ NLE_TARGET_RUN
 target_id: complete-nle-transition
 objective: finish Taption's NLE architecture transition end-to-end
 baseline_ui_ux: v01.00.15
-execution_doc: docs/NLE_EXECUTION_PROTOCOL.md
+execution_doc: docs/NLE/NLE_EXECUTION_PROTOCOL.md
 planning_docs:
   - implementation_plan.md
-  - optimize.md
+  - docs/NLE/optimize.md
   - docs/ACTION_ITEMS.md
 agent_mode: required
 checkpoint_mode: clean-worktree commit/push after each validated lane
@@ -139,7 +139,7 @@ Activation steps:
 
 Completion steps:
 
-1. Every required checkpoint from `docs/NLE_EXECUTION_PROTOCOL.md` is either
+1. Every required checkpoint from `docs/NLE/NLE_EXECUTION_PROTOCOL.md` is either
    complete with proof. A split follow-up counts only if the owner explicitly
    narrows the active goal; otherwise the run is partial, not complete.
 2. Every spawned agent output is classified as `채택`, `수정채택`, `보류`, or
@@ -325,8 +325,9 @@ Use workers only when write scopes are disjoint. Each worker must be told:
 
 ## Evidence Ledger
 
-Every NLE batch must leave an evidence ledger in either `implementation_plan.md`
-or a dedicated handoff/checkpoint file:
+Every NLE batch must leave an evidence ledger in a dedicated handoff/checkpoint
+file. Live remaining NLE action items stay in `docs/ACTION_ITEMS.md`; plan and
+proof context stays in `docs/NLE/optimize.md`.
 
 ```text
 NLE_CHECKPOINT

@@ -12,10 +12,10 @@
   - `ios/Taption/Core/Codecs/CodecRoutePlanner.swift`
   - `ios/Taption/Core/Codecs/MediaCodecRouteOwner.swift`
   - `ios/TaptionTests/Core/MediaCodecRouteOwnerTests.swift`
-  - `docs/NLE_C7A_MEDIA_CODEC_ROUTE_OWNER_SCAFFOLD_CHECKPOINT_20260626.md`
-  - `docs/NLE_EXECUTION_PROTOCOL.md`
+  - `docs/NLE/NLE_C7A_MEDIA_CODEC_ROUTE_OWNER_SCAFFOLD_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_EXECUTION_PROTOCOL.md`
   - `implementation_plan.md`
-  - `optimize.md`
+  - `docs/NLE/optimize.md`
   - `docs/test_result.md`
 - jammini_handoffs: none for this checkpoint
 - codex_subagents:

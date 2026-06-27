@@ -59,12 +59,12 @@ class AV1CurrentPathAuditTests(unittest.TestCase):
             "ios/Taption/Core/Release/Media/AV1ReaderWriterHEVCTranscoder.swift": "AVVideoCodecType.hevc\n",
             "ios/Taption/Core/Release/Media/VideoPlaybackCodecRegistration.swift": "AV1 no longer enters a direct playback path\n",
             "docs/ACTION_ITEMS.md": "현재 AV1 release path는 direct original-AV1 editor playback이 아니라\n",
-            "docs/NLE_EXECUTION_PROTOCOL.md": "Do not describe that path as direct original-AV1\n",
-            "docs/NLE_GOAL_PROTOCOL.md": "\n",
+            "docs/NLE/NLE_EXECUTION_PROTOCOL.md": "Do not describe that path as direct original-AV1\n",
+            "docs/NLE/NLE_GOAL_PROTOCOL.md": "\n",
             "docs/COMPATIBLE_DEVICES.md": "\n",
             "docs/lesson_n_learned.md": "현재 release path는 AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다\n",
             "implementation_plan.md": "\n",
-            "optimize.md": "\n",
+            "docs/NLE/optimize.md": "\n",
         }
         for relative_path, text in required_files.items():
             path = root / relative_path

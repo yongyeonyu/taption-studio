@@ -43,7 +43,7 @@ DOC_REQUIRED_SUBSTRINGS = {
         "현재 AV1 release path는 direct original-AV1 editor playback이 아니라",
     ),
     "nle_protocol_direct_path_warning": (
-        "docs/NLE_EXECUTION_PROTOCOL.md",
+        "docs/NLE/NLE_EXECUTION_PROTOCOL.md",
         "Do not describe that path as direct original-AV1",
     ),
     "lesson_current_path": (
@@ -88,12 +88,12 @@ def audit(repo_root: Path) -> dict[str, Any]:
 
     active_doc_paths = [
         "docs/ACTION_ITEMS.md",
-        "docs/NLE_EXECUTION_PROTOCOL.md",
-        "docs/NLE_GOAL_PROTOCOL.md",
+        "docs/NLE/NLE_EXECUTION_PROTOCOL.md",
+        "docs/NLE/NLE_GOAL_PROTOCOL.md",
         "docs/COMPATIBLE_DEVICES.md",
         "docs/lesson_n_learned.md",
         "implementation_plan.md",
-        "optimize.md",
+        "docs/NLE/optimize.md",
     ]
     banned_hits: list[dict[str, str]] = []
     for relative_path in active_doc_paths:

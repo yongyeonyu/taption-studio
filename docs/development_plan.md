@@ -3,8 +3,8 @@
 이 문서는 장기 방향만 남기는 축약 문서다. 현재 실행 기준은 아래 세 문서를 본다.
 
 - 현재 상태 / 새 채팅 부트스트랩: `AGENTS.md`
-- 완전 NLE 전환 goal protocol: `docs/NLE_GOAL_PROTOCOL.md`
-- 완전 NLE 전환 execution protocol: `docs/NLE_EXECUTION_PROTOCOL.md`
+- 완전 NLE 전환 goal protocol: `docs/NLE/NLE_GOAL_PROTOCOL.md`
+- 완전 NLE 전환 execution protocol: `docs/NLE/NLE_EXECUTION_PROTOCOL.md`
 - 현재 queue: `ACTION_ITEMS.md`
 - 장기 출시 로드맵: `docs/MOBILE_RELEASE_ROADMAP.md`
 
@@ -14,9 +14,9 @@
 - 앱 사용자 표시 문구는 영어로 유지한다
 - Taption의 장기 구조는 Final Cut Pro, LumaFusion, CapCut, VLLO 같은
   NLE-class 동영상 편집 앱의 내부 구조로 완전히 전환한다
-- 완전한 NLE 전환은 `docs/NLE_GOAL_PROTOCOL.md`의 phase gate, 병렬
+- 완전한 NLE 전환은 `docs/NLE/NLE_GOAL_PROTOCOL.md`의 phase gate, 병렬
   에이전트 프로토콜, evidence ledger, false-done 방지 규칙으로만 완료 판정한다
-- 실제 장시간 실행은 `docs/NLE_EXECUTION_PROTOCOL.md`의 sleep guard,
+- 실제 장시간 실행은 `docs/NLE/NLE_EXECUTION_PROTOCOL.md`의 sleep guard,
   clean worktree checkpoint, simulation gate, commit/push checkpoint 규칙을 따른다
 - `v01.00.15`의 자막 타임라인 조작감은 UX source of truth로 보존한다
 - 성능 개선은 Metal/SwiftUI 중 하나를 고르는 문제가 아니라, playback clock,

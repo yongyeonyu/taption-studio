@@ -13,10 +13,10 @@
   - `ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift`
   - `ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift`
   - `ios/TaptionTests/Core/MediaCodecRouteOwnerTests.swift`
-  - `docs/NLE_C7B_CODEC_ROUTE_DIAGNOSTIC_LOGS_CHECKPOINT_20260626.md`
-  - `docs/NLE_EXECUTION_PROTOCOL.md`
+  - `docs/NLE/NLE_C7B_CODEC_ROUTE_DIAGNOSTIC_LOGS_CHECKPOINT_20260626.md`
+  - `docs/NLE/NLE_EXECUTION_PROTOCOL.md`
   - `implementation_plan.md`
-  - `optimize.md`
+  - `docs/NLE/optimize.md`
   - `docs/test_result.md`
 - jammini_handoffs: none for this checkpoint
 - codex_subagents:

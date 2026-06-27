@@ -1,6 +1,6 @@
 # Implementation Plan
 
-Active implementation planning has been consolidated into `optimize.md`.
+Active implementation planning has been consolidated into `docs/NLE/optimize.md`.
 
 Do not add new NLE migration steps here. Keep this file as a compatibility
 shim for older repo scripts and documents that still link to
@@ -8,7 +8,7 @@ shim for older repo scripts and documents that still link to
 
 Current active plan:
 
-- `optimize.md`
+- `docs/NLE/optimize.md`
 - `docs/ACTION_ITEMS.md`
-- `docs/NLE_GOAL_PROTOCOL.md`
-- `docs/NLE_EXECUTION_PROTOCOL.md`
+- `docs/NLE/NLE_GOAL_PROTOCOL.md`
+- `docs/NLE/NLE_EXECUTION_PROTOCOL.md`

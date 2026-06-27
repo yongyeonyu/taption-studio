@@ -23,7 +23,7 @@ thermal/performance, cancellation/retry, or release-risk gates.
   - Sets `TAPTION_AV1_REHEARSAL_STRICT=1` before running the focused XCTest.
   - Adds `TAPTION_AV1_REHEARSAL_RUN_ID` so repeated runs do not overwrite old
     checkpoint logs by default.
-- `docs/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md`
+- `docs/NLE/NLE_C9_COMPLETION_AUDIT_CHECKPOINT_20260626.md`
   - Updated stale C7e-only wording: C29/C30 added a 30-second synthetic
     simulator rehearsal, but representative real-media and device proof remain
     open.

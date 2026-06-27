@@ -125,7 +125,7 @@ Do not delegate without explicit approval:
 ## Complete NLE Parallel Protocol
 
 When the owner goal is the complete NLE transition, use
-`docs/NLE_GOAL_PROTOCOL.md` as the goal-level source of truth.
+`docs/NLE/NLE_GOAL_PROTOCOL.md` as the goal-level source of truth.
 
 - Parallelize by NLE owner lane:
   `media_session`, `playback_clock`, `render_surface`,
