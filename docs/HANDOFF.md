@@ -28,6 +28,11 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-27:
 
+- NLE C87 software-codec owner decision packet이 추가되었습니다.
+  - 덱스 판정: approval-prep only. 남은 gate는 license notice,
+    binary-size review, App Store review-risk, release-ready intent이며,
+    `docs/NLE_C87_SOFTWARE_CODEC_OWNER_DECISION_PACKET_20260627.md`에
+    evidence와 승인 필드를 정리했습니다. 이 문서는 승인 자체가 아닙니다.
 - NLE C86 release binary-size refresh가 완료되었습니다.
   - 덱스 판정: 승인 전 evidence refresh. `01.00.18 (74)` archive/export를
     기준으로 `docs/evidence/release_binary_size_observations.json`를

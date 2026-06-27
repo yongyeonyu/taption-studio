@@ -112,6 +112,11 @@
     `docs/evidence/release_binary_size_observations.json`
   - proof:
     `docs/NLE_C86_RELEASE_BINARY_SIZE_REFRESH_CHECKPOINT_20260627.md`
+- latest software-codec owner decision packet: C87 records the remaining
+  owner decisions for license notice, binary-size review, App Store review-risk,
+  and release-ready intent without granting approval.
+  - proof:
+    `docs/NLE_C87_SOFTWARE_CODEC_OWNER_DECISION_PACKET_20260627.md`
 - latest Whisper implementation proof: C09 closes post-v1 correction contract
   with beta-only manual SRT AI review bundles, checksum/timecode/count guarded
   text-only import validation, and hidden/deferred external AI provider

@@ -256,6 +256,10 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `docs/evidence/release_binary_size_observations.json` now points at the
     current `01.00.18 (74)` archive/export: IPA `24.7MB`, archive `83.0MB`,
     app bundle `42.7MB`, and `selected_artifact_matches_current_project_version=true`.
+  - owner decision packet:
+    `docs/NLE_C87_SOFTWARE_CODEC_OWNER_DECISION_PACKET_20260627.md`
+  - C87 records the exact owner approvals needed without granting release
+    readiness.
 - 남은 일:
   - software codec license notice / binary-size approval / App Store
     review-risk approval / release-ready intent gate
