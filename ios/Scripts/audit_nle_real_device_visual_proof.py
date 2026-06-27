@@ -32,6 +32,7 @@ VISUAL_PROOF_RELEVANT_PREFIXES = (
     "ios/Scripts/analyze_device_timeline_log.py",
     "ios/Scripts/audit_nle_goal_completion.py",
     "ios/Scripts/audit_nle_real_device_visual_proof.py",
+    "ios/Scripts/build_nle_real_device_visual_evidence.py",
     "ios/Scripts/run_nle_real_device_proof_gate.py",
     "ios/Scripts/test_audit_nle_real_device_visual_proof.py",
     "docs/NLE_GOAL_PROTOCOL.md",
@@ -67,6 +68,27 @@ def current_git_sha(repo_root: Path) -> str | None:
     if completed.returncode != 0:
         return None
     return completed.stdout.strip()
+
+
+def git_command(repo_root: Path, args: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["git", "-C", str(repo_root), *args],
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+
+
+def is_git_ancestor(repo_root: Path, ancestor: str, descendant: str) -> bool:
+    completed = git_command(repo_root, ["merge-base", "--is-ancestor", ancestor, descendant])
+    return completed.returncode == 0
+
+
+def changed_files_between(repo_root: Path, base_sha: str, head_sha: str) -> list[str] | None:
+    completed = git_command(repo_root, ["diff", "--name-only", f"{base_sha}..{head_sha}"])
+    if completed.returncode != 0:
+        return None
+    return [line.strip() for line in completed.stdout.splitlines() if line.strip()]
 
 
 def working_tree_changed_files(repo_root: Path) -> list[str] | None:
@@ -170,6 +192,7 @@ def audit(repo_root: Path, evidence_path: Path = DEFAULT_EVIDENCE) -> dict[str, 
         evidence_path = repo_root / evidence_path
     payload = load_json(evidence_path)
     head = current_git_sha(repo_root)
+    evidence_git_sha = payload.get("git_sha")
     scenarios = scenario_entries(payload)
     dirty_files = working_tree_changed_files(repo_root)
     dirty_relevant_files = (
@@ -177,6 +200,7 @@ def audit(repo_root: Path, evidence_path: Path = DEFAULT_EVIDENCE) -> dict[str, 
         if dirty_files is not None
         else None
     )
+    committed_relevant_files_after_evidence: list[str] | None = None
     missing: list[str] = []
     scenario_results: dict[str, dict[str, Any]] = {}
 
@@ -192,10 +216,36 @@ def audit(repo_root: Path, evidence_path: Path = DEFAULT_EVIDENCE) -> dict[str, 
         missing.append(f"capture_source must be connected_device: {payload.get('capture_source')}")
     if not isinstance(payload.get("device_id"), str) or not payload.get("device_id", "").strip():
         missing.append("device_id is required")
-    if payload.get("git_sha") != head:
-        missing.append(
-            f"git_sha must match current HEAD expected={head} actual={payload.get('git_sha')}"
-        )
+    if evidence_git_sha != head:
+        if (
+            isinstance(evidence_git_sha, str)
+            and evidence_git_sha.strip()
+            and isinstance(head, str)
+            and head.strip()
+            and is_git_ancestor(repo_root, evidence_git_sha.strip(), head)
+        ):
+            committed_files_after_evidence = changed_files_between(
+                repo_root,
+                evidence_git_sha.strip(),
+                head,
+            )
+            if committed_files_after_evidence is None:
+                missing.append("committed changes after evidence git_sha could not be read")
+            else:
+                committed_relevant_files_after_evidence = [
+                    path
+                    for path in committed_files_after_evidence
+                    if is_visual_proof_relevant_path(path)
+                ]
+                if committed_relevant_files_after_evidence:
+                    missing.append(
+                        "visual proof-relevant committed files exist after evidence git_sha: "
+                        f"{committed_relevant_files_after_evidence}"
+                    )
+        else:
+            missing.append(
+                f"git_sha must match current HEAD expected={head} actual={payload.get('git_sha')}"
+            )
     if dirty_files is None:
         missing.append("working tree dirty state could not be read")
     elif dirty_relevant_files:
@@ -204,6 +254,23 @@ def audit(repo_root: Path, evidence_path: Path = DEFAULT_EVIDENCE) -> dict[str, 
         missing.append("real_device_log_ref is missing or invalid")
     if not evidence_ref_exists(repo_root, payload.get("real_device_manifest_ref")):
         missing.append("real_device_manifest_ref is missing or invalid")
+    termination_path, termination_error = local_evidence_ref_path(
+        repo_root,
+        payload.get("termination_status_ref"),
+    )
+    if termination_error is not None:
+        missing.append(f"termination_status_ref is missing or invalid: {termination_error}")
+    else:
+        if "status=terminated" not in read_text(termination_path):
+            missing.append("termination_status_ref must include status=terminated")
+    missing.extend(
+        verify_hashed_local_ref(
+            repo_root,
+            payload.get("termination_status_ref"),
+            payload.get("termination_status_sha256"),
+            "termination_status_ref",
+        )
+    )
 
     for scenario_id in REQUIRED_SCENARIOS:
         entry = scenarios.get(scenario_id)
@@ -254,9 +321,10 @@ def audit(repo_root: Path, evidence_path: Path = DEFAULT_EVIDENCE) -> dict[str, 
         "exists": evidence_path.exists(),
         "status": status,
         "current_git_sha": head,
-        "evidence_git_sha": payload.get("git_sha"),
+        "evidence_git_sha": evidence_git_sha,
         "dirty_changes": dirty_files,
         "dirty_visual_proof_relevant_changes": dirty_relevant_files,
+        "committed_visual_proof_relevant_changes_after_evidence": committed_relevant_files_after_evidence,
         "required_scenarios": REQUIRED_SCENARIOS,
         "scenario_results": scenario_results,
         "missing": missing,

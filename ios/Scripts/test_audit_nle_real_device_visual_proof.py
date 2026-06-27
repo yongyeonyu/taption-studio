@@ -58,6 +58,11 @@ class NLERealDeviceVisualProofAuditTests(unittest.TestCase):
         evidence_path.parent.mkdir(parents=True, exist_ok=True)
         log_ref = self.write_ref(root, "ios/Reports/Logs/visual-device-latest.jsonl")
         manifest_ref = self.write_ref(root, "ios/Reports/Logs/visual-real-device-proof-manifest.json")
+        termination_ref = self.write_ref(
+            root,
+            "ios/Reports/Logs/visual-device-terminate-status.txt",
+            "reason=after_test\npid=123\nbundle_id=com.taption.app\nstatus=terminated\n",
+        )
         scenarios = {}
         for scenario_id in REQUIRED_SCENARIOS:
             screenshot_ref = self.write_ref(
@@ -91,6 +96,8 @@ class NLERealDeviceVisualProofAuditTests(unittest.TestCase):
                     "device_id": "fixture-ipad",
                     "real_device_log_ref": log_ref,
                     "real_device_manifest_ref": manifest_ref,
+                    "termination_status_ref": termination_ref,
+                    "termination_status_sha256": self.sha256_ref(root, termination_ref),
                     "scenarios": scenarios,
                 },
                 indent=2,
@@ -124,6 +131,55 @@ class NLERealDeviceVisualProofAuditTests(unittest.TestCase):
         self.assertEqual(payload["status"], "proved")
         self.assertEqual(payload["missing"], [])
         self.assertEqual(payload["required_scenarios"], REQUIRED_SCENARIOS)
+
+    def test_complete_visual_manifest_can_be_committed_as_evidence_only_followup(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            git_sha = self.initialize_repo(root)
+            self.write_complete_evidence(root, git_sha)
+            subprocess.run(["git", "add", "docs/evidence/nle_real_device_visual_proof.json"], cwd=root, check=True)
+            subprocess.run(
+                ["git", "commit", "-m", "visual evidence"],
+                cwd=root,
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+            result = self.run_script(root, "--require-pass")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "proved")
+        self.assertEqual(payload["missing"], [])
+
+    def test_runtime_change_after_evidence_sha_blocks_followup_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            git_sha = self.initialize_repo(root)
+            self.write_complete_evidence(root, git_sha)
+            runtime_path = root / "ios/Taption/UI/Release/TimelineViewportCanvas.swift"
+            runtime_path.parent.mkdir(parents=True, exist_ok=True)
+            runtime_path.write_text("runtime change after evidence\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=root, check=True)
+            subprocess.run(
+                ["git", "commit", "-m", "runtime after evidence"],
+                cwd=root,
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+
+            result = self.run_script(root, "--require-pass")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "partial")
+        self.assertIn(
+            "ios/Taption/UI/Release/TimelineViewportCanvas.swift",
+            payload["committed_visual_proof_relevant_changes_after_evidence"],
+        )
+        self.assertTrue(any("after evidence git_sha" in item for item in payload["missing"]))
 
     def test_stale_sha_and_missing_scenario_keep_gate_partial(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -195,6 +251,23 @@ class NLERealDeviceVisualProofAuditTests(unittest.TestCase):
         self.assertTrue(
             any("segment_fill_border" in item and "simulator evidence" in item for item in payload["missing"])
         )
+
+    def test_missing_termination_status_blocks_visual_proof(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            git_sha = self.initialize_repo(root)
+            evidence_path = self.write_complete_evidence(root, git_sha)
+            payload = json.loads(evidence_path.read_text(encoding="utf-8"))
+            payload["termination_status_ref"] = "missing-termination.txt"
+            payload["termination_status_sha256"] = ""
+            evidence_path.write_text(json.dumps(payload), encoding="utf-8")
+
+            result = self.run_script(root, "--require-pass")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "partial")
+        self.assertTrue(any("termination_status_ref" in item for item in payload["missing"]))
 
     def test_dirty_visual_proof_relevant_runtime_change_blocks_current_sha(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
