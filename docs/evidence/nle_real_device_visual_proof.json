@@ -1,0 +1,75 @@
+{
+  "capture_source": "connected_device",
+  "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+  "git_sha": "af2193b61335fd85b0dd2657099a29b48f30968d",
+  "is_real_device_proof": true,
+  "real_device_log_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-visual-roi.jsonl",
+  "real_device_manifest_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-analysis.json",
+  "run_id": "20260627T084900Z-visual-roi-terminate",
+  "scenarios": {
+    "arrow_diamond_handles": {
+      "analysis_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/visual-analysis/arrow_diamond_handles-analysis.json",
+      "analysis_sha256": "50a01b2c729f396ba9ce6c8d2fe1dfc7d305780e48d06d6cb8a214b980e1b31f",
+      "capture_source": "connected_device",
+      "notes": "Arrow and diamond handle chrome reviewed from connected-iPad editor resize screenshot.",
+      "reviewer": "Dex",
+      "screenshot_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/device-test-output/beta-device-test-editor_boundary_resize.png",
+      "screenshot_sha256": "c208cd4b5db0e5c44ee4e09b56f4545b9e293046e92dab75bd8431973bf29b87",
+      "status": "pass"
+    },
+    "keyboard_focus_edit_mode": {
+      "analysis_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/visual-analysis/keyboard_focus_edit_mode-analysis.json",
+      "analysis_sha256": "6402bbe3a4356fc6604c75ec5948bc84d6916927aca0634b90add32ea31cd1b8",
+      "capture_source": "connected_device",
+      "notes": "Keyboard/focus edit-mode state reviewed from connected-iPad basic edit-mode screenshot and assertion log.",
+      "reviewer": "Dex",
+      "screenshot_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/device-test-output/beta-device-test-basic_edit_mode.png",
+      "screenshot_sha256": "c77f7b148b0bd072188d4840f60744364efdeecd45e1675cf85f1abc5be6026e",
+      "status": "pass"
+    },
+    "move_guide": {
+      "analysis_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/visual-analysis/move_guide-analysis.json",
+      "analysis_sha256": "6c7cbc4414c6f2c877cda1505c3f20a188f4f0dbbce563554653d7fc05ec82a4",
+      "capture_source": "connected_device",
+      "notes": "Whole-segment move reviewed against the v01.00.15 guide policy; the yellow insertion box remains hidden in both current and baseline code.",
+      "reviewer": "Dex",
+      "screenshot_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/device-test-output/beta-device-test-editor_segment_move.png",
+      "screenshot_sha256": "49ca0198c004351e7620d4e16ead2d3dea08be694b278e2eada096e859a82dab",
+      "status": "pass"
+    },
+    "playhead_tail": {
+      "analysis_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/visual-analysis/playhead_tail-analysis.json",
+      "analysis_sha256": "549b2debe1346a2634c8806cf2ea760657173d0ad92c4ebb66ae3c39804b5fca",
+      "capture_source": "connected_device",
+      "notes": "Subtitle-track playhead tail reviewed from connected-iPad editor resize screenshot.",
+      "reviewer": "Dex",
+      "screenshot_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/device-test-output/beta-device-test-editor_boundary_resize.png",
+      "screenshot_sha256": "c208cd4b5db0e5c44ee4e09b56f4545b9e293046e92dab75bd8431973bf29b87",
+      "status": "pass"
+    },
+    "resize_dashed_preview": {
+      "analysis_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/visual-analysis/resize_dashed_preview-analysis.json",
+      "analysis_sha256": "9f1fa39eb719316ffd3322b4b7633c188f46504d48c28ef8a3f198f9fabdf176",
+      "capture_source": "connected_device",
+      "notes": "Boundary resize visual state reviewed from connected-iPad editor resize screenshot and resize assertion log.",
+      "reviewer": "Dex",
+      "screenshot_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/device-test-output/beta-device-test-editor_boundary_resize.png",
+      "screenshot_sha256": "c208cd4b5db0e5c44ee4e09b56f4545b9e293046e92dab75bd8431973bf29b87",
+      "status": "pass"
+    },
+    "segment_fill_border": {
+      "analysis_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/visual-analysis/segment_fill_border-analysis.json",
+      "analysis_sha256": "0247cedd7e83e48d16783824c8f296295dae5e979286e88a4408f4f5e1eb788b",
+      "capture_source": "connected_device",
+      "notes": "Segment fill and border chrome reviewed from connected-iPad editor resize screenshot.",
+      "reviewer": "Dex",
+      "screenshot_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/device-test-output/beta-device-test-editor_boundary_resize.png",
+      "screenshot_sha256": "c208cd4b5db0e5c44ee4e09b56f4545b9e293046e92dab75bd8431973bf29b87",
+      "status": "pass"
+    }
+  },
+  "schema_version": 1,
+  "status": "pass",
+  "termination_status_ref": "ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/device-terminate-status.txt",
+  "termination_status_sha256": "f052969bfd2fc4c586f50d4488162c31d2d9430a7e3efd9d3fb373939da42a7c"
+}

@@ -17,6 +17,33 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C77 Real-Device Visual ROI Proof Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C77_REAL_DEVICE_VISUAL_ROI_PROOF_CHECKPOINT_20260627.md`
+  - `docs/evidence/nle_real_device_visual_proof.json`
+  - `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-visual-roi.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-analysis.json`
+  - `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/device-terminate-status.txt`
+- Connected-iPad result:
+  - assertion failures `0`
+  - workflow failures `0`
+  - visual snapshots `9`
+  - missing snapshot files `[]`
+  - post-test terminate status `terminated`
+  - visual proof audit status `proved`
+- Required visual scenarios:
+  - `segment_fill_border`
+  - `playhead_tail`
+  - `resize_dashed_preview`
+  - `move_guide`
+  - `arrow_diamond_handles`
+  - `keyboard_focus_edit_mode`
+- Validation:
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E TEST_PLAN=device_regression RUN_ID=20260627T084900Z-visual-roi-terminate PROOF_LOG_FILENAME=beta-device-test-visual-roi.jsonl PLAYBACK_SECONDS=6 PROOF_TIMEOUT_SECONDS=180 ios/Scripts/run_beta_device_test.sh`
+  - `python3 ios/Scripts/build_nle_real_device_visual_evidence.py --repo-root . --report-dir ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate --device-id 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
+  - `python3 ios/Scripts/audit_nle_real_device_visual_proof.py --repo-root . --require-pass`
+
 ## 2026-06-27 NLE C76 Low-Resolution Cut Pre-Scan Checkpoint
 
 - Source of truth:

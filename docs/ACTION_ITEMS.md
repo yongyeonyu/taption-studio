@@ -39,6 +39,14 @@
   `cut_detected_candidate_count=14`, and `drag_time_analysis_count=0`.
   - proof:
     `ios/Reports/BetaDeviceTest/20260627T074500Z-basic-cut-prescan-final/beta-device-test-basic-cut-prescan.jsonl`
+- latest real-device visual ROI proof: C77 connected-iPad `device_regression`
+  completed with assertion failures `0`, workflow failures `0`, visual
+  snapshots `9`, and post-test app termination `status=terminated`; all
+  required visual proof scenarios passed the evidence audit.
+  - evidence:
+    `docs/evidence/nle_real_device_visual_proof.json`
+  - proof:
+    `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-visual-roi.jsonl`
 
 ## P0. NLE Migration Remaining Work
 
@@ -49,10 +57,9 @@
     - low-resolution background pre-scan -> `cut_detected`
     - drag 중 PySceneDetect/OpenCV-style analysis 금지, 후보 binary search만 허용
   - next:
-    1. connected-iPad visual ROI proof로 resize snap guide parity 확인
-    2. visual/performance proof에서 snap jump가 보이면 drag-session candidate
+    1. visual/performance proof에서 snap jump가 보이면 drag-session candidate
        snapshot lock 적용
-    3. playback 중 scan CPU/GPU 경합이 보이면 playback-aware defer scheduler
+    2. playback 중 scan CPU/GPU 경합이 보이면 playback-aware defer scheduler
        적용
   - done:
     - C75 maps desktop/project confirmed and provisional cut-boundary metadata
@@ -63,6 +70,9 @@
       cuts into the same immutable candidate store.
     - C76 logs start / completed / stale / cancelled scan lifecycle events and
       proves `drag_time_analysis_count=0` on connected iPad.
+    - C77 proves connected-iPad visual ROI parity for resize, move, handles,
+      playhead tail, segment chrome, keyboard/focus edit mode, and post-test
+      termination.
   - owner focus:
     - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
     - `ios/Taption/UX/Release/SubtitleBoundaryAdjustment+Common.swift`
@@ -70,15 +80,6 @@
     - `ios/Taption/Core/Release/Media/VideoCutBoundaryBackgroundDetector.swift`
     - `ios/Taption/Core/Files/*`
     - `/Users/u_mo_c/Downloads/ai_subtitle_studio/core/roughcut/*`
-
-- `real-device visual proof`
-  - goal: segment fill/border, playhead tail, resize dashes, move guide,
-    arrow/diamond handles, keyboard/focus edit mode가 01.00.15와 동일함을 증명.
-  - next:
-    1. connected iPad screenshot/video capture
-    2. ROI analyzer 결과를 `docs/evidence/nle_real_device_visual_proof.json`에
-       연결
-    3. `audit_nle_real_device_visual_proof.py --require-pass` 통과
 
 - `AV1 / software codec release gate`
   - goal: AV1 -> HEVC compatibility route를 실기기에서 검증하고 future codec

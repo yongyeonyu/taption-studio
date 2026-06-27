@@ -60,10 +60,15 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
 - source:
   - `docs/NLE_C75_CUT_BOUNDARY_BETA_REGRESSION_CHECKPOINT_20260627.md`
   - `docs/NLE_C76_LOW_RES_CUT_PRESCAN_CHECKPOINT_20260627.md`
+  - `docs/NLE_C77_REAL_DEVICE_VISUAL_ROI_PROOF_CHECKPOINT_20260627.md`
+  - `docs/evidence/nle_real_device_visual_proof.json`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-device-regression.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-analysis.json`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/device-terminate-status.txt`
   - `ios/Reports/BetaDeviceTest/20260627T074500Z-basic-cut-prescan-final/beta-device-test-basic-cut-prescan.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-visual-roi.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-analysis.json`
+  - `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/device-terminate-status.txt`
   - `ios/Reports/WhisperProgressiveProof/20260627T070000Z-whisper-progressive-rerun/whisper-progressive-proof.jsonl`
 - result:
   - project/sidecar confirmed and provisional cut-boundary metadata now maps
@@ -75,6 +80,9 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - connected-iPad `device_regression` completed with assertion failures `0`,
     workflow failures `0`, visual snapshots `9`, and post-test app termination
     `status=terminated`.
+  - connected-iPad visual ROI proof passed all required scenarios:
+    `segment_fill_border`, `playhead_tail`, `resize_dashed_preview`,
+    `move_guide`, `arrow_diamond_handles`, and `keyboard_focus_edit_mode`.
   - real Whisper progressive proof completed with status `ok`, subtitle count
     `60`, and snapshot count `7`.
 
@@ -106,8 +114,9 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
     pre-scan으로 `cut_detected` 후보만 만든다.
   - background scan start / completed / stale / cancelled 로그.
   - connected-iPad proof에서 drag 중 decode/analysis 0회 확인.
+  - connected-iPad visual ROI proof로 boundary resize, move, handles,
+    playhead tail, segment chrome, keyboard/focus edit mode parity 확인.
 - next:
-  - connected-iPad visual ROI proof로 boundary resize snap guide parity 확인.
   - snap jump가 보이면 drag-session candidate snapshot lock 적용.
   - playback 중 hitch가 보이면 playback-aware scan defer scheduler 적용.
 - 탐지 feature:
@@ -125,7 +134,7 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - import/pre-scan이 background에서 끝났는지 로그로 증명 완료: C76
   - drag 중 decode/analysis가 0회인지 로그로 증명 완료: C76
   - boundary resize 빨간 점선과 move guide가 01.00.15처럼 보이는지 실기기
-    screenshot/analysis로 증명
+    screenshot/analysis로 증명 완료: C77
 
 ### 2. Diagnostics And Proof
 
