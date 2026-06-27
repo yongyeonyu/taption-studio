@@ -61,6 +61,7 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `docs/NLE_C75_CUT_BOUNDARY_BETA_REGRESSION_CHECKPOINT_20260627.md`
   - `docs/NLE_C76_LOW_RES_CUT_PRESCAN_CHECKPOINT_20260627.md`
   - `docs/NLE_C77_REAL_DEVICE_VISUAL_ROI_PROOF_CHECKPOINT_20260627.md`
+  - `docs/NLE_C78_DIAGNOSTICS_FINAL_GATE_LOG_CHECKPOINT_20260627.md`
   - `docs/evidence/nle_real_device_visual_proof.json`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-device-regression.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T072500Z-device-regression-terminate/beta-device-test-analysis.json`
@@ -69,6 +70,9 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-visual-roi.jsonl`
   - `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-analysis.json`
   - `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/device-terminate-status.txt`
+  - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/beta-device-test-diagnostics-final-gate.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/nle-device-timeline-analysis.txt`
+  - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/device-terminate-status.txt`
   - `ios/Reports/WhisperProgressiveProof/20260627T070000Z-whisper-progressive-rerun/whisper-progressive-proof.jsonl`
 - result:
   - project/sidecar confirmed and provisional cut-boundary metadata now maps
@@ -83,6 +87,9 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
   - connected-iPad visual ROI proof passed all required scenarios:
     `segment_fill_border`, `playhead_tail`, `resize_dashed_preview`,
     `move_guide`, `arrow_diamond_handles`, and `keyboard_focus_edit_mode`.
+  - diagnostics final-gate proof now copies app automation logs into the beta
+    report, includes matching `automation_session_id` in beta proof records, and
+    passes NLE analyzer with `failures=[]`.
   - real Whisper progressive proof completed with status `ok`, subtitle count
     `60`, and snapshot count `7`.
 
@@ -138,11 +145,18 @@ NLE 마이그레이션 계획이다. 여기에는 지금 남은 일만 둔다.
 
 ### 2. Diagnostics And Proof
 
-- `automation_session_id`를 모든 real-device final-gate 로그에 넣는다.
-- render packet sample, frame-drop counter, codec route evidence를 real-device
-  analyzer가 읽을 수 있게 복구한다.
-- final runtime gate는 C71에서 통과했다. 앞으로 NLE 변경이 이 경로를
-  건드리면 같은 app-container playback workload로 회귀 검증한다.
+- completed:
+  - beta device proof log records include `automation_session_id`.
+  - beta real-device reports copy `automation-latest.jsonl` and
+    `automation-input.jsonl` beside the proof log.
+  - `run_beta_device_test.sh` can run `analyze_device_timeline_log.py` against
+    the copied automation logs with `ANALYZE_NLE_TIMELINE_LOG=1`.
+  - render packet sample, frame-drop counter, codec route, cache rebuild, and
+    SwiftUI publish evidence are analyzer-readable in the same report.
+  - C78 connected-iPad final-gate analyzer passed with `failures=[]`.
+- next:
+  - no diagnostics action remains unless future NLE changes touch the final-gate
+    log path.
 
 ### 3. AV1 / Software Codec Lane
 

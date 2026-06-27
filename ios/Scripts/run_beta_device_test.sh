@@ -29,11 +29,17 @@ TERMINATE_JSON_PATH="$REPORT_DIR/device-terminate.json"
 TERMINATE_STATUS_PATH="$REPORT_DIR/device-terminate-status.txt"
 COPY_MEDIA_LOG_PATH="$REPORT_DIR/device-copy-media.log"
 COPY_MEDIA_JSON_PATH="$REPORT_DIR/device-copy-media.json"
+REMOTE_AUTOMATION_DIR="${REMOTE_AUTOMATION_DIR:-tmp/TaptionTemporaryWorkspace/Diagnostics/Automation}"
+REMOTE_AUTOMATION_LOG_PATH="${REMOTE_AUTOMATION_LOG_PATH:-$REMOTE_AUTOMATION_DIR/latest.jsonl}"
+REMOTE_INPUT_LOG_PATH="${REMOTE_INPUT_LOG_PATH:-$REMOTE_AUTOMATION_DIR/input.jsonl}"
+AUTOMATION_LOG_COPY_PATH="$REPORT_DIR/automation-latest.jsonl"
+INPUT_LOG_COPY_PATH="$REPORT_DIR/automation-input.jsonl"
 PROOF_TIMEOUT_SECONDS="${PROOF_TIMEOUT_SECONDS:-150}"
 PROOF_POLL_SECONDS="${PROOF_POLL_SECONDS:-3}"
 PROOF_LOG_COPY_TIMEOUT_SECONDS="${PROOF_LOG_COPY_TIMEOUT_SECONDS:-12}"
 VISUAL_SNAPSHOTS="${VISUAL_SNAPSHOTS:-1}"
 ANALYZE_BETA_DEVICE_TEST="${ANALYZE_BETA_DEVICE_TEST:-1}"
+ANALYZE_NLE_TIMELINE_LOG="${ANALYZE_NLE_TIMELINE_LOG:-0}"
 TERMINATE_AFTER_TEST="${TERMINATE_AFTER_TEST:-1}"
 
 mkdir -p "$REPORT_DIR" "$LOG_DIR"
@@ -250,6 +256,70 @@ xcrun devicectl device copy from \
   --destination "$OUTPUT_COPY_DIR" \
   >"$REPORT_DIR/device-copy-test-output.out" 2>"$REPORT_DIR/device-copy-test-output.err" || true
 echo "output_dir=$OUTPUT_COPY_DIR"
+
+copy_optional_app_file() {
+  local label="$1"
+  local source_path="$2"
+  local destination_path="$3"
+  local stdout_path="$4"
+  local stderr_path="$5"
+  local json_path="$6"
+
+  rm -f "$destination_path"
+  if xcrun devicectl device copy from \
+      --timeout "$PROOF_LOG_COPY_TIMEOUT_SECONDS" \
+      --device "$DEVICE_ID" \
+      --domain-type appDataContainer \
+      --domain-identifier "$BUNDLE_ID" \
+      --source "$source_path" \
+      --destination "$destination_path" \
+      --json-output "$json_path" \
+      >"$stdout_path" 2>"$stderr_path"; then
+    echo "$label=$destination_path"
+    return 0
+  fi
+  echo "$label=missing"
+  return 1
+}
+
+automation_latest_copied=0
+automation_input_copied=0
+if copy_optional_app_file \
+    "automation_latest_log" \
+    "$REMOTE_AUTOMATION_LOG_PATH" \
+    "$AUTOMATION_LOG_COPY_PATH" \
+    "$REPORT_DIR/device-copy-automation-log.out" \
+    "$REPORT_DIR/device-copy-automation-log.err" \
+    "$REPORT_DIR/device-copy-automation-log.json"; then
+  automation_latest_copied=1
+fi
+if copy_optional_app_file \
+    "automation_input_log" \
+    "$REMOTE_INPUT_LOG_PATH" \
+    "$INPUT_LOG_COPY_PATH" \
+    "$REPORT_DIR/device-copy-input-log.out" \
+    "$REPORT_DIR/device-copy-input-log.err" \
+    "$REPORT_DIR/device-copy-input-log.json"; then
+  automation_input_copied=1
+fi
+
+if [[ "$ANALYZE_NLE_TIMELINE_LOG" == "1" ]]; then
+  if [[ "$automation_latest_copied" != "1" ]]; then
+    echo "ANALYZE_NLE_TIMELINE_LOG=1 but automation latest log was not copied" >&2
+    exit 5
+  fi
+  nle_analyzer_args=(--latest "$AUTOMATION_LOG_COPY_PATH")
+  if [[ "$automation_input_copied" == "1" ]]; then
+    nle_analyzer_args+=(--input "$INPUT_LOG_COPY_PATH")
+  fi
+  if [[ -n "${NLE_ANALYZER_ARGS:-}" ]]; then
+    # shellcheck disable=SC2206
+    extra_nle_analyzer_args=($NLE_ANALYZER_ARGS)
+    nle_analyzer_args+=("${extra_nle_analyzer_args[@]}")
+  fi
+  python3 "$ROOT_DIR/Scripts/analyze_device_timeline_log.py" "${nle_analyzer_args[@]}" \
+    | tee "$REPORT_DIR/nle-device-timeline-analysis.txt"
+fi
 
 if [[ "$ANALYZE_BETA_DEVICE_TEST" == "1" && -f "$REPORT_DIR/$PROOF_LOG_FILENAME" ]]; then
   python3 "$ROOT_DIR/Scripts/analyze_beta_device_test.py" \

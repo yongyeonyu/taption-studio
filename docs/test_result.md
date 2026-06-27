@@ -17,6 +17,37 @@
 - latest NLE runtime checkpoint reference: NLE C71 is a connected-iPad
   app-container playback workload proof with strict analyzer `failures=[]`.
 
+## 2026-06-27 NLE C78 Diagnostics Final-Gate Log Checkpoint
+
+- Source of truth:
+  - `docs/NLE_C78_DIAGNOSTICS_FINAL_GATE_LOG_CHECKPOINT_20260627.md`
+  - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/beta-device-test-diagnostics-final-gate.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/automation-latest.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/automation-input.jsonl`
+  - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/nle-device-timeline-analysis.txt`
+  - `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/device-terminate-status.txt`
+- Change:
+  - beta proof log records now include `automation_session_id`.
+  - `run_beta_device_test.sh` copies app automation latest/input logs into the
+    same beta report directory.
+  - `run_beta_device_test.sh` can run `analyze_device_timeline_log.py` with
+    `ANALYZE_NLE_TIMELINE_LOG=1`.
+- Connected-iPad result:
+  - `automation_session_id=D582B9D8-2CD3-4810-9A83-6F5F50B0EC15`
+  - analyzer `failures=[]`
+  - display max `120.0`, source max `30.0`, observer max `30.0`
+  - playback samples `4`
+  - render packet samples `9`
+  - frame drop count `0`
+  - codec route records `4`
+  - SwiftUI publish event count `0`
+  - post-test terminate status `terminated`
+- Validation:
+  - `bash -n ios/Scripts/run_beta_device_test.sh`
+  - `git diff --check`
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath build/DebugVerifyDerivedData-C78 build -quiet`
+  - `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E TEST_PLAN=nle_playback RUN_ID=20260627T092000Z-diagnostics-final-gate PROOF_LOG_FILENAME=beta-device-test-diagnostics-final-gate.jsonl PLAYBACK_SECONDS=8 PROOF_TIMEOUT_SECONDS=180 ANALYZE_NLE_TIMELINE_LOG=1 NLE_ANALYZER_ARGS="--require-fresh --expected-version 01.00.18 --expected-build 74 --min-playback-samples 1 --min-render-packet-samples 1 --min-display-fps 119 --require-observer-source-bound --require-display-observer-decoupled --require-codec-route --require-frame-drop-evidence --max-frame-drop-count 0 --require-cache-rebuild-counter-evidence --max-cache-rebuild-events 1 --max-playback-cache-rebuild-events 0 --require-swiftui-publish-counter-evidence --max-swiftui-publish-events 0" ios/Scripts/run_beta_device_test.sh`
+
 ## 2026-06-27 NLE C77 Real-Device Visual ROI Proof Checkpoint
 
 - Source of truth:

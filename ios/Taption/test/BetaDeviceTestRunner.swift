@@ -177,6 +177,10 @@ private final class BetaDeviceTestFileEventLogger: @unchecked Sendable {
         defer { lock.unlock() }
 
         do {
+            var resolvedFields = fields
+            if resolvedFields["automation_session_id"] == nil {
+                resolvedFields["automation_session_id"] = .string(AutomationLogger.automationSessionID)
+            }
             try FileManager.default.createDirectory(
                 at: outputURL.deletingLastPathComponent(),
                 withIntermediateDirectories: true
@@ -184,7 +188,7 @@ private final class BetaDeviceTestFileEventLogger: @unchecked Sendable {
             let record = AutomationLogRecord(
                 event: event,
                 timestamp: AutomationLogger.timestampString(from: clock()),
-                fields: fields
+                fields: resolvedFields
             )
             var data = try encoder.encode(record)
             data.append(0x0A)

@@ -47,6 +47,14 @@
     `docs/evidence/nle_real_device_visual_proof.json`
   - proof:
     `ios/Reports/BetaDeviceTest/20260627T084900Z-visual-roi-terminate/beta-device-test-visual-roi.jsonl`
+- latest diagnostics final-gate proof: C78 connected-iPad `nle_playback`
+  copied automation `latest`/`input` logs into the beta report, included
+  matching `automation_session_id` in beta proof records, and passed the strict
+  NLE analyzer with `failures=[]`.
+  - proof:
+    `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/beta-device-test-diagnostics-final-gate.jsonl`
+  - analysis:
+    `ios/Reports/BetaDeviceTest/20260627T092000Z-diagnostics-final-gate/nle-device-timeline-analysis.txt`
 
 ## P0. NLE Migration Remaining Work
 
