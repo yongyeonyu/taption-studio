@@ -28,6 +28,13 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-27:
 
+- Whisper C06 model expansion gate가 완료되었습니다.
+  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md)
+  - 덱스 판정: 수정채택. Medium manifest/checksum/download proof fields,
+    `downloadsExecutableCode == false`, retry/duration/local path proof, Large
+    Small-proof gate는 C06에 반영했고, dynamic manifest CDN, offline recovery,
+    실제 Medium/Large acceleration proof, CPU fallback hard-failure assertion은
+    후속으로 보류했습니다.
 - Whisper C05 high-tier ensemble mode foundation이 완료되었습니다.
   - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md)
   - 덱스 판정: 수정채택. internal/beta, high-tier device, low power,

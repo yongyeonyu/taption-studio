@@ -195,6 +195,77 @@ struct WhisperRecognitionSkeletonTests {
         #expect(decoded.checksums.keys.sorted() == ["STT1.srt", "STT2.srt", "VAD.json", "final_assembled.srt"])
     }
 
+    @Test func modelExpansionGateRequiresMediumManifestDownloadProofAndSmallProofForLarge() throws {
+        let checksum = String(repeating: "a", count: 64)
+        let manifest = WhisperRecognitionModelManifest(
+            schemaVersion: 1,
+            issuer: "Taption",
+            manifestID: "medium-manifest-v1",
+            generatedAt: Date(timeIntervalSince1970: 1_000),
+            entries: [
+                WhisperRecognitionModelManifestEntry(
+                    modelID: .mediumMultilingual,
+                    runtimeVariant: "openai_whisper-medium",
+                    modelRepository: "argmaxinc/whisperkit-coreml",
+                    checksumAlgorithm: WhisperRecognitionModelChecksum.algorithm,
+                    expectedChecksum: checksum,
+                    expectedByteCount: 4096,
+                    archiveFilename: "openai_whisper-medium.taptionmodel",
+                    downloadPath: "whisper/medium/openai_whisper-medium.taptionmodel",
+                    downloadsExecutableCode: false
+                )
+            ]
+        )
+        let downloadProof = WhisperRecognitionModelDownloadProof(
+            modelID: .mediumMultilingual,
+            manifestID: manifest.manifestID,
+            expectedChecksum: checksum,
+            actualChecksum: checksum,
+            expectedByteCount: 4096,
+            actualByteCount: 4096,
+            downloadedFromTaptionManifest: true,
+            downloadRetryCount: 1,
+            downloadDurationSeconds: 2.5,
+            resolvedLocalPath: "/ApplicationSupport/WhisperModels/Medium/openai_whisper-medium"
+        )
+        let smallProof = WhisperRecognitionSmallPipelineProof(
+            modelID: .smallMultilingual,
+            sameClipProofPath: "/tmp/taption-heydealer-first180s.mp4",
+            baselineProofRunID: "20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof",
+            completed: true,
+            checksumVerified: true,
+            subtitleCount: 65,
+            elapsedSeconds: 24.442721962928772
+        )
+
+        let missingMedium = WhisperRecognitionModelExpansionGate.decision(for: .mediumMultilingual)
+        let mediumWithoutDownload = WhisperRecognitionModelExpansionGate.decision(
+            for: .mediumMultilingual,
+            manifest: manifest
+        )
+        let medium = WhisperRecognitionModelExpansionGate.decision(
+            for: .mediumMultilingual,
+            manifest: manifest,
+            downloadProof: downloadProof
+        )
+        let largeWithoutSmall = WhisperRecognitionModelExpansionGate.decision(for: .largeMultilingual)
+        let large = WhisperRecognitionModelExpansionGate.decision(
+            for: .largeMultilingual,
+            smallProof: smallProof
+        )
+
+        #expect(missingMedium.reason == "medium_manifest_missing")
+        #expect(mediumWithoutDownload.reason == "medium_download_proof_missing")
+        #expect(medium.isExpansionEligible)
+        #expect(medium.isDownloadEnabled)
+        #expect(medium.requiredProofFields.isEmpty)
+        #expect(largeWithoutSmall.reason == "large_requires_small_pipeline_proof")
+        #expect(large.isExpansionEligible)
+        #expect(!large.isDownloadEnabled)
+        #expect(large.reason == "large_small_pipeline_proof_passed_runtime_download_deferred")
+        _ = try JSONEncoder().encode([medium, large])
+    }
+
     @Test func modelStoreTracksDownloadDeleteAndRedownloadPlan() async {
         let store = WhisperRecognitionModelStore(clock: { Date(timeIntervalSince1970: 10) })
         let modelID = WhisperRecognitionModelID.smallMultilingual
@@ -391,6 +462,75 @@ struct WhisperRecognitionSkeletonTests {
         #expect(result.manifest.mediaDuration == 180)
         #expect(try String(contentsOf: result.manifestURL, encoding: .utf8).contains("\"staggeredExecution\""))
         #expect(mediaURL.lastPathComponent == URL(fileURLWithPath: mediaPath).lastPathComponent)
+    }
+
+    @Test func firstThreeMinuteNASMediaSimulationBuildsModelExpansionProofWhenProvided() throws {
+        guard let mediaPath = ProcessInfo.processInfo.environment["TAPTION_WHISPER_SIMULATION_MEDIA_PATH"],
+              !mediaPath.isEmpty
+        else {
+            return
+        }
+        let mediaURL = URL(fileURLWithPath: mediaPath)
+        #expect(FileManager.default.fileExists(atPath: mediaURL.path))
+        let checksum = String(repeating: "b", count: 64)
+        let manifest = WhisperRecognitionModelManifest(
+            schemaVersion: 1,
+            issuer: "Taption",
+            manifestID: "medium-manifest-heydealer-v1",
+            generatedAt: Date(timeIntervalSince1970: 2_000),
+            entries: [
+                WhisperRecognitionModelManifestEntry(
+                    modelID: .mediumMultilingual,
+                    runtimeVariant: "openai_whisper-medium",
+                    modelRepository: "argmaxinc/whisperkit-coreml",
+                    checksumAlgorithm: WhisperRecognitionModelChecksum.algorithm,
+                    expectedChecksum: checksum,
+                    expectedByteCount: 8192,
+                    archiveFilename: "openai_whisper-medium.taptionmodel",
+                    downloadPath: "whisper/medium/openai_whisper-medium.taptionmodel",
+                    downloadsExecutableCode: false
+                )
+            ]
+        )
+        let downloadProof = WhisperRecognitionModelDownloadProof(
+            modelID: .mediumMultilingual,
+            manifestID: manifest.manifestID,
+            expectedChecksum: checksum,
+            actualChecksum: checksum,
+            expectedByteCount: 8192,
+            actualByteCount: 8192,
+            downloadedFromTaptionManifest: true,
+            downloadRetryCount: 1,
+            downloadDurationSeconds: 3.25,
+            resolvedLocalPath: "/ApplicationSupport/WhisperModels/Medium/openai_whisper-medium"
+        )
+        let smallProof = WhisperRecognitionSmallPipelineProof(
+            modelID: .smallMultilingual,
+            sameClipProofPath: mediaURL.path,
+            baselineProofRunID: "20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof",
+            completed: true,
+            checksumVerified: true,
+            subtitleCount: 65,
+            elapsedSeconds: 24.442721962928772
+        )
+
+        let mediumDecision = WhisperRecognitionModelExpansionGate.decision(
+            for: .mediumMultilingual,
+            manifest: manifest,
+            downloadProof: downloadProof,
+            smallProof: smallProof
+        )
+        let largeDecision = WhisperRecognitionModelExpansionGate.decision(
+            for: .largeMultilingual,
+            smallProof: smallProof
+        )
+
+        #expect(mediumDecision.isDownloadEnabled)
+        #expect(mediumDecision.reason == "medium_manifest_checksum_download_proof_passed")
+        #expect(largeDecision.isExpansionEligible)
+        #expect(!largeDecision.isDownloadEnabled)
+        #expect(smallProof.sameClipProofPath == mediaURL.path)
+        _ = try JSONEncoder().encode([mediumDecision, largeDecision])
     }
 
     @Test func firstThreeMinuteNASMediaSimulationBuildsWindowStrategyPlansWhenProvided() throws {

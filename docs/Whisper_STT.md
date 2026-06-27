@@ -94,16 +94,13 @@ Last updated: `2026-06-27`
 
 ## Implementation Sequence
 
-1. Model expansion:
-   - Add Large only after Small pipeline proof.
-   - Add Medium only after Taption-controlled manifest/checksum/download proof.
-2. Speaker recognition:
+1. Speaker recognition:
    - Local speaker ids only; connect to existing icon/avatar/emoji, dash/prefix, and color.
-3. Release readiness:
+2. Release readiness:
    - Paid upfront App Store configuration.
    - No ad surfaces in the first public release.
    - Help copy, App Review notes, privacy copy, model delete UI, compatible-device matrix, and real-device logs.
-4. Post-v1 correction:
+3. Post-v1 correction:
    - Desktop 오답노트/correction memory, Apple on-device AI, ChatGPT/Gemini/Claude, Gemma, website checks, and manual SRT AI round-trip.
    - ChatGPT Pro should be supported first through user-driven export/import, not by assuming Taption can run a mobile ChatGPT CLI.
    - Direct API mode requires separate opt-in, cost/privacy copy, and provider-key handling because ChatGPT subscription billing is separate from OpenAI API usage.

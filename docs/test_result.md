@@ -6160,6 +6160,8 @@
 - Focused test proof passed:
   - `TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -only-testing:TaptionTests/ContentViewModelTests/whisperMenuSelectsModelsAndRejectsUnavailableActions -quiet`
   - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `python3 -m json.tool docs/evidence/whisper_model_expansion_proof.json`
+  - `git diff --check`
   - `git diff --check`
 - Structured evidence:
   `docs/evidence/whisper_audio_preprocessing_cleanup_proof.json`.
@@ -6257,6 +6259,29 @@
   `docs/evidence/whisper_ensemble_mode_proof.json`.
 - Checkpoint doc:
   `docs/WHISPER_C05_ENSEMBLE_MODE_CHECKPOINT_20260627.md`.
+
+## 2026-06-27 Whisper C06 Model Expansion
+
+- Added model expansion gates without enabling unproved Medium/Large runtime
+  recognition.
+- Small remains the first proof model and download-enabled path.
+- Medium requires Taption-controlled manifest, `sha256-directory-v1` checksum,
+  `downloadsExecutableCode == false`, expected byte count, and matching
+  download proof before it can become download-enabled.
+- Large requires accepted Small pipeline proof before it becomes
+  expansion-eligible; actual Large download/runtime remains deferred pending
+  Large-specific runtime and memory/thermal proof.
+- The subtitle-side Whisper menu continues to show Medium/Large choices but
+  blocks actions without proof and reports the required proof in English.
+- Same-clip simulation path:
+  `/tmp/taption-heydealer-first180s.mp4`.
+- Focused test proof passed:
+  - `TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -only-testing:TaptionTests/ContentViewModelTests/whisperMenuSelectsModelsAndRejectsUnavailableActions -quiet`
+  - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- Structured evidence:
+  `docs/evidence/whisper_model_expansion_proof.json`.
+- Checkpoint doc:
+  `docs/WHISPER_C06_MODEL_EXPANSION_CHECKPOINT_20260627.md`.
 
 ## Historical Pointers
 

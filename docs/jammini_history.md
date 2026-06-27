@@ -8,6 +8,15 @@
 
 ---
 
+## 🔍 117. Whisper C06 model expansion QA slice 검토 (2026-06-27)
+- **내용**: Medium/Large 모델 확장 전 manifest/checksum/download proof, local cache 오진, partial download corruption, ANE/CPU fallback false-confidence 위험을 `서린` 관점으로 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) 개발 머신/시뮬레이터의 사전 다운로드 캐시가 manifest/checksum 실패를 우회할 수 있습니다. (2) Medium/Large는 실기기에서 ANE 할당 실패 후 CPU fallback으로 조용히 느려질 수 있으므로 acceleration 로그 proof가 필요합니다. (3) partial download는 directory exists 체크만으로 통과시키면 런타임 크래시로 이어질 수 있어 checksum과 byte count proof가 필요합니다.
+  - **덱스 판정**: 수정채택. Medium manifest/checksum/download proof fields, `downloadsExecutableCode == false`, retry/duration/local path proof, Large Small-proof gate는 C06에 반영했고, dynamic manifest CDN, offline recovery, 실제 Medium/Large acceleration proof, CPU fallback hard-failure assertion은 후속으로 보류.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c06_model_expansion_20260627.md)
+
+---
+
 ## 🔍 116. Whisper C05 high-tier ensemble QA slice 검토 (2026-06-27)
 - **내용**: `STT1 + STT2 + VAD` 고사양 앙상블 모드의 메모리/Jetsam, 배터리/발열 스로틀링, VAD/STT 싱크 지터 false-confidence 위험과 최소 proof fields를 `서린` 관점으로 검토했습니다.
 - **조치 결과**:

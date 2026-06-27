@@ -600,7 +600,7 @@ extension ContentViewModel {
         case "missing_video":
             detail = "Open a video before Recognition"
         case "model_gate":
-            detail = "\(whisperMenuModelDisplayName(modelID)) is not enabled yet"
+            detail = whisperMenuModelGateDetail(modelID)
         default:
             detail = "Recognition action unavailable"
         }
@@ -622,11 +622,24 @@ extension ContentViewModel {
     }
 
     private func whisperMenuModelIsEnabled(_ modelID: WhisperRecognitionModelID) -> Bool {
-        WhisperRecognitionModelCatalog.descriptor(for: modelID)?.isEnabledForFirstProof == true
+        WhisperRecognitionModelExpansionGate.decision(for: modelID).isDownloadEnabled
     }
 
     private func whisperMenuModelDisplayName(_ modelID: WhisperRecognitionModelID) -> String {
         WhisperRecognitionModelCatalog.descriptor(for: modelID)?.displayName ?? modelID.rawValue
+    }
+
+    private func whisperMenuModelGateDetail(_ modelID: WhisperRecognitionModelID) -> String {
+        let displayName = whisperMenuModelDisplayName(modelID)
+        let decision = WhisperRecognitionModelExpansionGate.decision(for: modelID)
+        switch decision.reason {
+        case "medium_manifest_missing", "medium_manifest_entry_invalid", "medium_download_proof_missing":
+            return "\(displayName) is not enabled yet · manifest/checksum proof required"
+        case "large_requires_small_pipeline_proof":
+            return "\(displayName) is not enabled yet · Small pipeline proof required"
+        default:
+            return "\(displayName) is not enabled yet"
+        }
     }
 
     private func updateWhisperRecognitionMenuState(

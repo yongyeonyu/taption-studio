@@ -536,6 +536,214 @@ nonisolated enum WhisperRecognitionModelCatalog {
     }
 }
 
+nonisolated struct WhisperRecognitionSmallPipelineProof: Equatable, Codable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let sameClipProofPath: String
+    let baselineProofRunID: String
+    let completed: Bool
+    let checksumVerified: Bool
+    let subtitleCount: Int
+    let elapsedSeconds: TimeInterval
+
+    var isAccepted: Bool {
+        modelID == .smallMultilingual
+            && completed
+            && checksumVerified
+            && !sameClipProofPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !baselineProofRunID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && subtitleCount > 0
+            && elapsedSeconds > 0
+    }
+}
+
+nonisolated struct WhisperRecognitionModelManifestEntry: Equatable, Codable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let runtimeVariant: String
+    let modelRepository: String
+    let checksumAlgorithm: String
+    let expectedChecksum: String
+    let expectedByteCount: Int
+    let archiveFilename: String
+    let downloadPath: String
+    let downloadsExecutableCode: Bool
+
+    var isStructurallyValid: Bool {
+        runtimeVariant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            && modelRepository.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            && checksumAlgorithm == WhisperRecognitionModelChecksum.algorithm
+            && Self.isSHA256(expectedChecksum)
+            && expectedByteCount > 0
+            && archiveFilename.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            && downloadPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            && !downloadsExecutableCode
+    }
+
+    static func isSHA256(_ value: String) -> Bool {
+        value.count == 64 && value.allSatisfy { character in
+            character.isNumber || ("a"..."f").contains(character.lowercased())
+        }
+    }
+}
+
+nonisolated struct WhisperRecognitionModelManifest: Equatable, Codable, Sendable {
+    let schemaVersion: Int
+    let issuer: String
+    let manifestID: String
+    let generatedAt: Date
+    let entries: [WhisperRecognitionModelManifestEntry]
+
+    var isTaptionControlled: Bool {
+        schemaVersion >= 1
+            && issuer == "Taption"
+            && !manifestID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func entry(for modelID: WhisperRecognitionModelID) -> WhisperRecognitionModelManifestEntry? {
+        entries.first { $0.modelID == modelID }
+    }
+}
+
+nonisolated struct WhisperRecognitionModelDownloadProof: Equatable, Codable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let manifestID: String
+    let expectedChecksum: String
+    let actualChecksum: String
+    let expectedByteCount: Int
+    let actualByteCount: Int
+    let downloadedFromTaptionManifest: Bool
+    let downloadRetryCount: Int
+    let downloadDurationSeconds: TimeInterval
+    let resolvedLocalPath: String
+
+    var isAccepted: Bool {
+        downloadedFromTaptionManifest
+            && !manifestID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && expectedChecksum == actualChecksum
+            && WhisperRecognitionModelManifestEntry.isSHA256(actualChecksum)
+            && expectedByteCount > 0
+            && expectedByteCount == actualByteCount
+            && downloadRetryCount >= 0
+            && downloadDurationSeconds >= 0
+            && !resolvedLocalPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+nonisolated struct WhisperRecognitionModelExpansionDecision: Equatable, Codable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let isExpansionEligible: Bool
+    let isDownloadEnabled: Bool
+    let reason: String
+    let requiredProofFields: [String]
+}
+
+nonisolated enum WhisperRecognitionModelExpansionGate {
+    static let mediumRequiredProofFields = [
+        "manifest.schemaVersion",
+        "manifest.issuer",
+        "manifest.manifestID",
+        "entry.modelID",
+        "entry.downloadsExecutableCode",
+        "entry.checksumAlgorithm",
+        "entry.expectedChecksum",
+        "entry.expectedByteCount",
+        "downloadProof.actualChecksum",
+        "downloadProof.actualByteCount",
+        "downloadProof.downloadedFromTaptionManifest",
+        "downloadProof.downloadRetryCount",
+        "downloadProof.downloadDurationSeconds",
+        "downloadProof.resolvedLocalPath"
+    ]
+
+    static let largeRequiredProofFields = [
+        "smallProof.sameClipProofPath",
+        "smallProof.baselineProofRunID",
+        "smallProof.completed",
+        "smallProof.checksumVerified",
+        "smallProof.subtitleCount",
+        "smallProof.elapsedSeconds"
+    ]
+
+    static func decision(
+        for modelID: WhisperRecognitionModelID,
+        manifest: WhisperRecognitionModelManifest? = nil,
+        downloadProof: WhisperRecognitionModelDownloadProof? = nil,
+        smallProof: WhisperRecognitionSmallPipelineProof? = nil
+    ) -> WhisperRecognitionModelExpansionDecision {
+        switch modelID {
+        case .smallMultilingual:
+            return WhisperRecognitionModelExpansionDecision(
+                modelID: modelID,
+                isExpansionEligible: true,
+                isDownloadEnabled: true,
+                reason: "small_first_proof_model",
+                requiredProofFields: []
+            )
+        case .mediumMultilingual:
+            return mediumDecision(modelID: modelID, manifest: manifest, downloadProof: downloadProof)
+        case .largeMultilingual:
+            return largeDecision(modelID: modelID, smallProof: smallProof)
+        }
+    }
+
+    private static func mediumDecision(
+        modelID: WhisperRecognitionModelID,
+        manifest: WhisperRecognitionModelManifest?,
+        downloadProof: WhisperRecognitionModelDownloadProof?
+    ) -> WhisperRecognitionModelExpansionDecision {
+        guard let manifest, manifest.isTaptionControlled else {
+            return blocked(modelID: modelID, reason: "medium_manifest_missing", fields: mediumRequiredProofFields)
+        }
+        guard let entry = manifest.entry(for: modelID), entry.isStructurallyValid else {
+            return blocked(modelID: modelID, reason: "medium_manifest_entry_invalid", fields: mediumRequiredProofFields)
+        }
+        guard let downloadProof,
+              downloadProof.modelID == modelID,
+              downloadProof.manifestID == manifest.manifestID,
+              downloadProof.expectedChecksum == entry.expectedChecksum,
+              downloadProof.expectedByteCount == entry.expectedByteCount,
+              downloadProof.isAccepted else {
+            return blocked(modelID: modelID, reason: "medium_download_proof_missing", fields: mediumRequiredProofFields)
+        }
+        return WhisperRecognitionModelExpansionDecision(
+            modelID: modelID,
+            isExpansionEligible: true,
+            isDownloadEnabled: true,
+            reason: "medium_manifest_checksum_download_proof_passed",
+            requiredProofFields: []
+        )
+    }
+
+    private static func largeDecision(
+        modelID: WhisperRecognitionModelID,
+        smallProof: WhisperRecognitionSmallPipelineProof?
+    ) -> WhisperRecognitionModelExpansionDecision {
+        guard smallProof?.isAccepted == true else {
+            return blocked(modelID: modelID, reason: "large_requires_small_pipeline_proof", fields: largeRequiredProofFields)
+        }
+        return WhisperRecognitionModelExpansionDecision(
+            modelID: modelID,
+            isExpansionEligible: true,
+            isDownloadEnabled: false,
+            reason: "large_small_pipeline_proof_passed_runtime_download_deferred",
+            requiredProofFields: ["large.runtimeDownloadProof", "large.memoryThermalBenchmark"]
+        )
+    }
+
+    private static func blocked(
+        modelID: WhisperRecognitionModelID,
+        reason: String,
+        fields: [String]
+    ) -> WhisperRecognitionModelExpansionDecision {
+        WhisperRecognitionModelExpansionDecision(
+            modelID: modelID,
+            isExpansionEligible: false,
+            isDownloadEnabled: false,
+            reason: reason,
+            requiredProofFields: fields
+        )
+    }
+}
+
 nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
     let deviceTier: DevicePerformanceTier
     let transcriptionWorkerCount: Int
