@@ -413,6 +413,7 @@ nonisolated enum WhisperRecognitionEnsembleLane: String, Codable, CaseIterable, 
 
 nonisolated enum WhisperRecognitionEnsembleLaneStatus: String, Codable, Sendable {
     case off
+    case on
     case queued
     case running
     case complete
@@ -464,7 +465,7 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
     static let defaultEnsembleIndicators: [WhisperRecognitionEnsembleIndicator] = [
         WhisperRecognitionEnsembleIndicator(lane: .stt1, status: .off),
         WhisperRecognitionEnsembleIndicator(lane: .stt2, status: .off),
-        WhisperRecognitionEnsembleIndicator(lane: .vad, status: .off)
+        WhisperRecognitionEnsembleIndicator(lane: .vad, status: .on)
     ]
 
     var compactEnsembleStatusText: String {

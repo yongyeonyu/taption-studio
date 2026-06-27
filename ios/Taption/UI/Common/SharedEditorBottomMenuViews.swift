@@ -161,7 +161,7 @@ struct STTRecognitionMenuButton: View {
         }
         .buttonStyle(BottomMenuTextButtonStyle(isEnabled: true, isSelected: selectedMenuID == .stt))
         .environment(\.bottomMenuOverrideColor, state.isRecognitionRunning ? Color.cyan : nil)
-        .accessibilityLabel("Subtitle Recognition STT")
+        .accessibilityLabel("Auto Caption")
         .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier("button.stt_recognition")
     }
@@ -235,7 +235,7 @@ struct STTRecognitionPopupView: View {
                 modelRows
                 sectionTitle("Model Files")
                 modelFileControls
-                sectionTitle("Recognition")
+                sectionTitle(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
                 recognitionControls
                 statusPanel
             }

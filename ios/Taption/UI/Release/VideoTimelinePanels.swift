@@ -1205,18 +1205,18 @@ private struct WhisperRecognitionMenuButton: View {
                 }
                 .disabled(!selectedModelCanDelete || isModelOperationBusy || state.isRecognitionRunning)
             }
-            Section("Recognition") {
+            Section("Auto Caption") {
                 Button {
                     onStartRecognition()
                 } label: {
-                    Label("Start Recognition", systemImage: "waveform.badge.mic")
+                    Label("Start Auto Caption", systemImage: "waveform.badge.mic")
                 }
                 .disabled(!canStartRecognition)
 
                 Button {
                     onStopRecognition()
                 } label: {
-                    Label("Stop Recognition", systemImage: "stop.circle")
+                    Label("Stop Auto Caption", systemImage: "stop.circle")
                 }
                 .disabled(!state.isRecognitionRunning)
             }
@@ -1244,7 +1244,7 @@ private struct WhisperRecognitionMenuButton: View {
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
-        .accessibilityLabel("Whisper Recognition")
+        .accessibilityLabel("Auto Caption")
         .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier("button.subtitle_track.whisper_menu")
     }

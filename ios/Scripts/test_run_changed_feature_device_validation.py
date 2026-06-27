@@ -109,6 +109,36 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         groups = [group["group"] for group in payload["matched_groups"]]
         self.assertIn("visible_chrome", groups)
 
+    def test_auto_caption_touch_copy_batch_maps_without_unmapped_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UI/Release/ContentViewModel+ImportCorrection.swift",
+                "--changed-file",
+                "ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift",
+                "--changed-file",
+                "ios/Taption/Resources/ko.lproj/Localizable.strings",
+                "--changed-file",
+                "ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift",
+                "--changed-file",
+                "ios/TaptionTests/UX/TimelineTrackpadGesturePolicyTests.swift",
+                "--changed-file",
+                "ios/TaptionUITests/TaptionUITests.swift",
+                "--changed-file",
+                "docs/project_reference/COMPATIBLE_DEVICES.md",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(
+            payload["selected_plans"],
+            ["basic_features", "editor_workflow", "speech_recognition", "stt_menu_actions", "device_regression"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

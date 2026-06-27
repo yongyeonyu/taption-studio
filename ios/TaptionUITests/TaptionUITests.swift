@@ -3748,8 +3748,8 @@ final class TaptionUITests: XCTestCase {
         whisperMenu.tap()
 
         XCTAssertTrue(app.buttons["Download Model"].waitForExistence(timeout: 3), "Missing Download Model menu item")
-        XCTAssertTrue(app.buttons["Start Recognition"].exists, "Missing Start Recognition menu item")
-        XCTAssertTrue(app.buttons["Stop Recognition"].exists, "Missing Stop Recognition menu item")
+        XCTAssertTrue(app.buttons["Start Auto Caption"].exists, "Missing Start Auto Caption menu item")
+        XCTAssertTrue(app.buttons["Stop Auto Caption"].exists, "Missing Stop Auto Caption menu item")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Small Multilingual")).firstMatch.exists)
 
         let screenshot = XCUIScreen.main.screenshot()

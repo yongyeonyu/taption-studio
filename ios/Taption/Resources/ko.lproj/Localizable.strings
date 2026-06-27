@@ -87,7 +87,7 @@
 "luma.export.confirm.title" = "LumaFusion 프로젝트 출력";
 "menu.add_subtitle" = "자막";
 "menu.caption" = "자막";
-"menu.stt" = "자막인식";
+"menu.stt" = "자동자막";
 "menu.delete_row" = "삭제";
 "menu.exit" = "종료";
 "menu.file" = "파일";

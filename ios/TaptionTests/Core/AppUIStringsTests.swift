@@ -275,9 +275,9 @@ struct AppUIStringsTests {
             AppUIStrings.recentProjectTemporarySaveDetail("2026-05-31 12:34:56")
                 == "Recent temporary save: 2026-05-31 12:34:56"
         )
-        #expect(AppUIStrings.sttMenuTitle == "STT")
-        #expect(AppUILocalization(language: .korean).text(key: "menu.stt", source: AppUIStrings.sttMenuTitle) == "자막인식")
-        #expect(AppUILocalization.english.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle) == "STT")
+        #expect(AppUIStrings.sttMenuTitle == "Auto Caption")
+        #expect(AppUILocalization(language: .korean).text(key: "menu.stt", source: AppUIStrings.sttMenuTitle) == "자동자막")
+        #expect(AppUILocalization.english.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle) == "Auto Caption")
     }
 
     @Test func settingsStringsStayEnglishAndActionable() {

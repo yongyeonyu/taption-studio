@@ -28,8 +28,8 @@ enum AppStoreMetadataLimits {
 enum AppStoreProductPageCopy {
     static let appName = AppStoreSubmissionMetadata.displayName
     static let subtitle = "Create and Edit Captions"
-    static let promotionalText = "Edit SRT subtitles and create on-device Recognition drafts with a touch-first iPad timeline, video preview, waveform, split, merge, and snap tools."
-    static let keywords = "subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,recognition"
+    static let promotionalText = "Edit SRT subtitles and create on-device Auto Caption drafts with a touch-first iPad timeline, video preview, waveform, split, merge, and snap tools."
+    static let keywords = "subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,auto caption"
 
     static let description = """
 taption is a touch-first subtitle editor for creators who need to repair SRT timing quickly on iPad.
@@ -38,7 +38,7 @@ The first public release is optimized for iPad landscape and includes a portrait
 
 Open a subtitle file, a video file, or a matching SRT and video pair. taption keeps the subtitle editor, video preview, waveform, ruler, playhead, and segment timeline synced by frame so timing edits feel like a lightweight video editing tool.
 
-Create automatic subtitle drafts with on-device Recognition. Media stays on the device, model resources are static app-container files, and model files can be removed from the Recognition menu when storage needs to be reclaimed.
+Create automatic subtitle drafts with on-device Auto Caption. Media stays on the device, model resources are static app-container files, and model files can be removed from the Auto Caption menu when storage needs to be reclaimed.
 
 Built for touch and Apple Pencil:
 - Pan and pinch the timeline from a dedicated trackpad area.
@@ -62,9 +62,9 @@ taption keeps user-selected subtitle and video files on device unless the user s
         "Current user-visible export saves edited SRT through the iOS document exporter.",
         "First public release configuration is paid upfront with no in-app Remove Ads product.",
         "First public release policy suppresses banner, interstitial, rewarded, export-gate, ATT, and ad-consent surfaces.",
-        "On-device Recognition is included in the paid app; model resources are static, checksum-oriented local resources and are removable from the Recognition menu.",
-        "Recognition and editing must not interrupt playback, dragging, playhead split, text editing, or active rendering.",
-        "The app does not upload user media, subtitle text, waveform data, Recognition drafts, or local diagnostics in the current build."
+        "On-device Auto Caption is included in the paid app; model resources are static, checksum-oriented local resources and are removable from the Auto Caption menu.",
+        "Auto Caption and editing must not interrupt playback, dragging, playhead split, text editing, or active rendering.",
+        "The app does not upload user media, subtitle text, waveform data, Auto Caption drafts, or local diagnostics in the current build."
     ]
 
     static let screenshotCaptions = [

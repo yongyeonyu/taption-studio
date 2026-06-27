@@ -1917,7 +1917,7 @@ extension ContentViewModel {
                 installedModelIDs: [recognitionModelID],
                 phase: .cancelled,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
-                detailText: "Recognition stopped"
+                detailText: "Auto Caption stopped"
             )
         }
 

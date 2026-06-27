@@ -3,6 +3,32 @@ import Testing
 @testable import Taption
 
 struct TimelineTrackpadGesturePolicyTests {
+    @Test func touchLatencyDiagnosticFieldsExposeTimingAndPredictionCounters() {
+        let fields = TimelineTrackpadLatencyDiagnostic.fields(
+            sequenceID: 7,
+            beganUptime: 10,
+            now: 10.125,
+            phase: "latency",
+            touchCount: 1,
+            changedTouchCount: 1,
+            coalescedTouchCount: 2,
+            predictedTouchCount: 3,
+            mode: "pan",
+            inputKind: "touch",
+            screenMode: "editor",
+            location: CGPoint(x: 40, y: 12),
+            allowsTwoFingerSlice: true,
+            preservesKeyboard: false,
+            latencyKind: "first_preview_pan_changed"
+        )
+
+        #expect(fields["touch_sequence_id"] == .int(7))
+        #expect(fields["touch_down_elapsed_ms"] == .double(125))
+        #expect(fields["coalesced_touch_count"] == .int(2))
+        #expect(fields["predicted_touch_count"] == .int(3))
+        #expect(fields["latency_kind"] == .string("first_preview_pan_changed"))
+    }
+
     @Test func singleFingerHoldArmsPlayheadDragAfterDelay() {
         let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
             startPoint: CGPoint(x: 120, y: 40),

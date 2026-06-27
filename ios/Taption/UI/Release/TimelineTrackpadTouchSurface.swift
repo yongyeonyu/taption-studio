@@ -78,6 +78,57 @@ enum TimelineTrackpadPanDirection {
     }
 }
 
+nonisolated enum TimelineTrackpadLatencyDiagnostic {
+    static func elapsedMilliseconds(
+        beganUptime: CFTimeInterval?,
+        now: CFTimeInterval
+    ) -> Double {
+        guard let beganUptime else { return -1 }
+        return max(0, (now - beganUptime) * 1_000)
+    }
+
+    static func fields(
+        sequenceID: Int,
+        beganUptime: CFTimeInterval?,
+        now: CFTimeInterval,
+        phase: String,
+        touchCount: Int,
+        changedTouchCount: Int,
+        coalescedTouchCount: Int,
+        predictedTouchCount: Int,
+        mode: String,
+        inputKind: String,
+        screenMode: String,
+        location: CGPoint,
+        allowsTwoFingerSlice: Bool,
+        preservesKeyboard: Bool,
+        latencyKind: String? = nil
+    ) -> [String: AutomationLogValue] {
+        var fields: [String: AutomationLogValue] = [
+            "touch_sequence_id": .int(sequenceID),
+            "phase": .string(phase),
+            "screen": .string("editor"),
+            "screen_mode": .string(screenMode),
+            "input_kind": .string(inputKind),
+            "touch_count": .int(touchCount),
+            "changed_touch_count": .int(changedTouchCount),
+            "coalesced_touch_count": .int(coalescedTouchCount),
+            "predicted_touch_count": .int(predictedTouchCount),
+            "mode": .string(mode),
+            "touch_down_elapsed_ms": .double(elapsedMilliseconds(beganUptime: beganUptime, now: now)),
+            "x": .double(Double(location.x)),
+            "y": .double(Double(location.y)),
+            "allows_two_finger_slice": .bool(allowsTwoFingerSlice),
+            "is_text_editing": .bool(preservesKeyboard),
+            "preserves_keyboard": .bool(preservesKeyboard)
+        ]
+        if let latencyKind {
+            fields["latency_kind"] = .string(latencyKind)
+        }
+        return fields
+    }
+}
+
 struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     @Binding var touchPoints: [TimelineTrackpadTouchPoint]
     let accessibilityLabel: String
@@ -213,6 +264,10 @@ final class TimelineTrackpadUIView: UIView {
     private var lastPublishedTouchPoints: [TimelineTrackpadTouchPoint] = []
     private var pendingTouchPoints: [TimelineTrackpadTouchPoint] = []
     private var hasPendingTouchPointPublish = false
+    private var touchLatencySequenceID = 0
+    private var touchSequenceBeganUptime: CFTimeInterval?
+    private var didLogFirstModeLockLatency = false
+    private var didLogFirstPreviewLatency = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -241,7 +296,10 @@ final class TimelineTrackpadUIView: UIView {
             activeTouches[touch] = point
             startTouchPoints[touch] = point
         }
-        logTouchInput(phase: "began", changedTouchCount: touches.count)
+        if activeTouches.count == touches.count {
+            beginTouchLatencySequence()
+        }
+        logTouchInput(phase: "began", touches: touches, event: event)
         beginKeyboardPreservingTouchIfNeeded()
         refreshTouchPoints(immediate: true)
         guard suppressedTouchSequence == .none else {
@@ -271,11 +329,11 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        finishEndedTouches(touches, phase: "ended")
+        finishEndedTouches(touches, phase: "ended", event: event)
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        finishEndedTouches(touches, phase: "cancelled")
+        finishEndedTouches(touches, phase: "cancelled", event: event)
     }
 
     private func beginModeIfNeeded() {
@@ -363,6 +421,7 @@ final class TimelineTrackpadUIView: UIView {
         lastPinchMagnification = currentPinchMagnification()
         logTouchMode("pinch")
         onPinchBegan()
+        logFirstPreviewLatencyIfNeeded(kind: "pinch_initial")
         onPinchChanged(lastPinchMagnification)
     }
 
@@ -383,6 +442,7 @@ final class TimelineTrackpadUIView: UIView {
         lastPanLocation = currentSingleTouchPoint() ?? lastPanLocation
         logTouchMode("pan")
         onPanBegan(lastPanLocation)
+        logFirstPreviewLatencyIfNeeded(kind: "pan_initial")
         onPanChanged(lastPanTranslationX, lastPanLocation)
     }
 
@@ -397,6 +457,7 @@ final class TimelineTrackpadUIView: UIView {
         onPlayheadDragBegan(point)
         if emitCurrentLocation {
             didEmitPlayheadDragChange = true
+            logFirstPreviewLatencyIfNeeded(kind: "playhead_drag_initial")
             onPlayheadDragChanged(point)
         }
     }
@@ -407,11 +468,13 @@ final class TimelineTrackpadUIView: UIView {
             let translation = resolvedPanTranslationX()
             lastPanTranslationX = translation
             lastPanLocation = currentSingleTouchPoint() ?? lastPanLocation
+            logFirstPreviewLatencyIfNeeded(kind: "pan_changed")
             onPanChanged(translation, lastPanLocation)
         case .singleFingerPlayheadDrag:
             guard let point = currentSingleTouchPoint() else { return }
             lastPlayheadDragLocation = point
             didEmitPlayheadDragChange = true
+            logFirstPreviewLatencyIfNeeded(kind: "playhead_drag_changed")
             onPlayheadDragChanged(point)
         case .singleFingerPending:
             guard let startPoint = currentSingleTouchStartPoint(),
@@ -422,6 +485,7 @@ final class TimelineTrackpadUIView: UIView {
                 beginPlayheadDragFromSingleFingerPending(at: startPoint, emitCurrentLocation: false)
                 lastPlayheadDragLocation = point
                 didEmitPlayheadDragChange = true
+                logFirstPreviewLatencyIfNeeded(kind: "forced_playhead_drag_changed")
                 onPlayheadDragChanged(point)
                 return
             }
@@ -449,6 +513,7 @@ final class TimelineTrackpadUIView: UIView {
         case .pinch:
             let magnification = currentPinchMagnification()
             lastPinchMagnification = magnification
+            logFirstPreviewLatencyIfNeeded(kind: "pinch_changed")
             onPinchChanged(magnification)
         case .twoFingerSlice:
             twoFingerLatestCentroid = currentTouchCentroid()
@@ -477,16 +542,16 @@ final class TimelineTrackpadUIView: UIView {
         }
     }
 
-    private func finishEndedTouches(_ touches: Set<UITouch>, phase: String) {
+    private func finishEndedTouches(_ touches: Set<UITouch>, phase: String, event: UIEvent?) {
         let now = CACurrentMediaTime()
         markMultiTouchInteractionTimestampIfNeeded(now: now)
         if handleSystemDoubleTap(touches, currentTime: now) {
-            logTouchInput(phase: phase, changedTouchCount: touches.count, flush: true)
+            logTouchInput(phase: phase, touches: touches, event: event, flush: true)
             return
         }
         if suppressedTouchSequence != .none {
             finishSuppressedTap(touches)
-            logTouchInput(phase: phase, changedTouchCount: touches.count, flush: true)
+            logTouchInput(phase: phase, touches: touches, event: event, flush: true)
             return
         }
         updateSingleTapCandidateIfNeeded()
@@ -496,13 +561,14 @@ final class TimelineTrackpadUIView: UIView {
             startTouchPoints.removeValue(forKey: touch)
         }
         refreshTouchPoints(immediate: true)
-        logTouchInput(phase: phase, changedTouchCount: touches.count, flush: activeTouches.isEmpty)
+        logTouchInput(phase: phase, touches: touches, event: event, flush: activeTouches.isEmpty)
         if activeTouches.isEmpty {
             endKeyboardPreservingTouchIfNeeded()
             mode = .none
             lastPanTranslationX = 0
             lastPinchMagnification = 1
             setPlayheadMovementModeActive(false)
+            finishTouchLatencySequence()
             return
         }
         mode = .none
@@ -658,6 +724,7 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     private func emitTwoFingerSliceVisualOffset() {
+        logFirstPreviewLatencyIfNeeded(kind: "two_finger_slice_visual_offset")
         onTwoFingerSliceVisualOffsetChanged(
             TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
                 startCentroid: twoFingerStartCentroid,
@@ -776,46 +843,124 @@ final class TimelineTrackpadUIView: UIView {
         onTouchPointsChanged(pendingTouchPoints)
     }
 
-    private func logTouchInput(phase: String, changedTouchCount: Int, flush: Bool = false) {
+    private func beginTouchLatencySequence() {
+        touchLatencySequenceID += 1
+        touchSequenceBeganUptime = CACurrentMediaTime()
+        didLogFirstModeLockLatency = false
+        didLogFirstPreviewLatency = false
+    }
+
+    private func finishTouchLatencySequence() {
+        touchSequenceBeganUptime = nil
+        didLogFirstModeLockLatency = false
+        didLogFirstPreviewLatency = false
+    }
+
+    private func logTouchInput(
+        phase: String,
+        touches: Set<UITouch>,
+        event: UIEvent?,
+        flush: Bool = false
+    ) {
         let location = diagnosticTouchLocation()
+        let fields = TimelineTrackpadLatencyDiagnostic.fields(
+            sequenceID: touchLatencySequenceID,
+            beganUptime: touchSequenceBeganUptime,
+            now: CACurrentMediaTime(),
+            phase: phase,
+            touchCount: activeTouches.count,
+            changedTouchCount: touches.count,
+            coalescedTouchCount: coalescedTouchCount(for: touches, event: event),
+            predictedTouchCount: predictedTouchCount(for: touches, event: event),
+            mode: String(describing: mode),
+            inputKind: activeTouches.count >= 2 ? "multi_touch" : "touch",
+            screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
+            location: location,
+            allowsTwoFingerSlice: allowsTwoFingerSlice,
+            preservesKeyboard: preservesKeyboardOnTouch
+        )
         InteractionDiagnosticsLogger.shared.log(
             "input_touch_trackpad",
-            fields: [
-                "phase": .string(phase),
-                "screen": .string("editor"),
-                "screen_mode": .string(preservesKeyboardOnTouch ? "editor_text_editing" : "editor"),
-                "input_kind": .string(activeTouches.count >= 2 ? "multi_touch" : "touch"),
-                "touch_count": .int(activeTouches.count),
-                "changed_touch_count": .int(changedTouchCount),
-                "mode": .string(String(describing: mode)),
-                "x": .double(Double(location.x)),
-                "y": .double(Double(location.y)),
-                "allows_two_finger_slice": .bool(allowsTwoFingerSlice),
-                "is_text_editing": .bool(preservesKeyboardOnTouch),
-                "preserves_keyboard": .bool(preservesKeyboardOnTouch)
-            ],
+            fields: fields,
             flush: flush
         )
     }
 
     private func logTouchMode(_ modeName: String, flush: Bool = false) {
         let location = diagnosticTouchLocation()
+        let fields = TimelineTrackpadLatencyDiagnostic.fields(
+            sequenceID: touchLatencySequenceID,
+            beganUptime: touchSequenceBeganUptime,
+            now: CACurrentMediaTime(),
+            phase: "mode",
+            touchCount: activeTouches.count,
+            changedTouchCount: 0,
+            coalescedTouchCount: 0,
+            predictedTouchCount: 0,
+            mode: modeName,
+            inputKind: activeTouches.count >= 2 ? "multi_touch" : "touch",
+            screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
+            location: location,
+            allowsTwoFingerSlice: allowsTwoFingerSlice,
+            preservesKeyboard: preservesKeyboardOnTouch
+        )
         InteractionDiagnosticsLogger.shared.log(
             "input_touch_trackpad_mode",
-            fields: [
-                "screen": .string("editor"),
-                "screen_mode": .string(preservesKeyboardOnTouch ? "editor_text_editing" : "editor"),
-                "input_kind": .string(activeTouches.count >= 2 ? "multi_touch" : "touch"),
-                "touch_count": .int(activeTouches.count),
-                "mode": .string(modeName),
-                "x": .double(Double(location.x)),
-                "y": .double(Double(location.y)),
-                "allows_two_finger_slice": .bool(allowsTwoFingerSlice),
-                "is_text_editing": .bool(preservesKeyboardOnTouch),
-                "preserves_keyboard": .bool(preservesKeyboardOnTouch)
-            ],
+            fields: fields,
             flush: flush
         )
+        logFirstModeLockLatencyIfNeeded(modeName: modeName)
+    }
+
+    private func logFirstModeLockLatencyIfNeeded(modeName: String) {
+        guard !didLogFirstModeLockLatency,
+              !modeName.contains("pending")
+        else { return }
+        didLogFirstModeLockLatency = true
+        logTouchLatency(kind: "first_mode_lock", modeName: modeName)
+    }
+
+    private func logFirstPreviewLatencyIfNeeded(kind: String) {
+        guard !didLogFirstPreviewLatency else { return }
+        didLogFirstPreviewLatency = true
+        logTouchLatency(kind: "first_preview_\(kind)", modeName: String(describing: mode))
+    }
+
+    private func logTouchLatency(kind: String, modeName: String) {
+        let location = diagnosticTouchLocation()
+        InteractionDiagnosticsLogger.shared.log(
+            "input_touch_trackpad_latency",
+            fields: TimelineTrackpadLatencyDiagnostic.fields(
+                sequenceID: touchLatencySequenceID,
+                beganUptime: touchSequenceBeganUptime,
+                now: CACurrentMediaTime(),
+                phase: "latency",
+                touchCount: activeTouches.count,
+                changedTouchCount: 0,
+                coalescedTouchCount: 0,
+                predictedTouchCount: 0,
+                mode: modeName,
+                inputKind: activeTouches.count >= 2 ? "multi_touch" : "touch",
+                screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
+                location: location,
+                allowsTwoFingerSlice: allowsTwoFingerSlice,
+                preservesKeyboard: preservesKeyboardOnTouch,
+                latencyKind: kind
+            ),
+            flush: false
+        )
+    }
+
+    private func coalescedTouchCount(for touches: Set<UITouch>, event: UIEvent?) -> Int {
+        touches.reduce(0) { count, touch in
+            count + max(0, (event?.coalescedTouches(for: touch)?.count ?? 1) - 1)
+        }
+    }
+
+    private func predictedTouchCount(for touches: Set<UITouch>, event: UIEvent?) -> Int {
+        touches.reduce(0) { count, touch in
+            count + (event?.predictedTouches(for: touch)?.count ?? 0)
+        }
     }
 
     private func diagnosticTouchLocation() -> CGPoint {

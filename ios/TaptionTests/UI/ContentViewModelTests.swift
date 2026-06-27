@@ -195,11 +195,23 @@ struct ContentViewModelTests {
         #expect(model.subtitles[1].id == recognizingID)
         #expect(model.subtitles[1].text == "recognizing row")
         #expect(model.subtitles.allSatisfy { $0.source == ContentViewModel.whisperProgressiveRecognitionSourceLabel })
-        #expect(model.statusMessage.contains("Recognition"))
+        #expect(model.statusMessage.contains("Auto Caption"))
         #expect(events.contains("whisper_progressive_review_snapshot"))
         #expect(reviewFields.last?["stable_row_count"] == .int(1))
         #expect(reviewFields.last?["recognizing_row_count"] == .int(1))
         #expect(reviewFields.last?["visible_generated_row_count"] == .int(2))
+    }
+
+    @Test func whisperProgressiveProofMetricPolicyCountsVisibleDraftProofFields() {
+        let clean = SubtitleSegment(index: 1, start: 0, end: 1, text: "single line")
+        let multiline = SubtitleSegment(index: 2, start: 1, end: 2, text: "two\nlines")
+
+        #expect(WhisperProgressiveProofMetricPolicy.oneLineViolationCount(in: [clean, multiline]) == 1)
+        #expect(WhisperProgressiveProofMetricPolicy.progressIsVisible(fraction: 0.02))
+        #expect(WhisperProgressiveProofMetricPolicy.progressIsVisible(fraction: 1))
+        #expect(!WhisperProgressiveProofMetricPolicy.progressIsVisible(fraction: 1.2))
+        #expect(WhisperProgressiveProofMetricPolicy.progressiveUpdateCount(visibleDraftSnapshotCount: 0) == 0)
+        #expect(WhisperProgressiveProofMetricPolicy.progressiveUpdateCount(visibleDraftSnapshotCount: 3) == 2)
     }
 
     @Test func whisperProgressiveUserEditSuppressesLaterOverlappingNewIDRows() {
@@ -327,7 +339,7 @@ struct ContentViewModelTests {
 
         #expect(model.whisperRecognitionMenuState.selectedModelID == .smallMultilingual)
         #expect(model.whisperRecognitionMenuState.phase == .failed)
-        #expect(model.whisperRecognitionMenuState.detailText == "Open a video before Recognition")
+        #expect(model.whisperRecognitionMenuState.detailText == "Open a video before Auto Caption")
         #expect(events.contains("whisper_menu_action_rejected"))
     }
 
@@ -335,6 +347,45 @@ struct ContentViewModelTests {
         #expect(ContentViewModel.whisperMenuRecognitionDuration(videoDuration: 420, proofClipLimit: 60) == 420.0)
         #expect(ContentViewModel.whisperMenuRecognitionDuration(videoDuration: 60, proofClipLimit: 60) == 60.0)
         #expect(ContentViewModel.whisperMenuRecognitionDuration(videoDuration: 0, proofClipLimit: 60) == 60.0)
+    }
+
+    @Test func whisperMenuDefaultShowsAutomaticVADOnInsteadOfOff() {
+        let state = WhisperRecognitionMenuState()
+
+        #expect(state.compactEnsembleStatusText == "STT1 off · STT2 off · VAD on")
+        #expect(state.ensembleIndicators.contains {
+            $0.lane == .vad && $0.status == .on
+        })
+    }
+
+    @Test func whisperMenuStartShowsProgressAndVADRunningImmediately() {
+        var startedFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_menu_recognition_started" {
+                startedFields.append(fields)
+            }
+        })
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/recognition-source.mp4")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 420,
+            currentFrame: 0,
+            totalFrames: 12_600,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "recognition-source.mp4"
+        )
+
+        model.startWhisperRecognition()
+        defer { model.stopWhisperRecognition() }
+
+        #expect(model.whisperRecognitionMenuState.phase == .recognizing)
+        #expect(model.whisperRecognitionMenuState.progressFraction >= 0.02)
+        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 running · STT2 off · VAD running")
+        #expect(startedFields.last?["progress_visible"] == .bool(true))
+        #expect(startedFields.last?["duration_sec"] == .double(420))
+        #expect(startedFields.last?["duration_policy"] == .string("full_video"))
+        #expect(startedFields.last?["vad_status"] == .string("running"))
     }
 
     @Test func whisperProgressiveDraftSegmentsUseRecognizedTranscriptPolicy() {
@@ -360,7 +411,7 @@ struct ContentViewModelTests {
         let state = WhisperRecognitionMenuState(
             phase: .recognizing,
             progressFraction: 0.42,
-            detailText: "Recognition 42% · 12 draft rows",
+            detailText: "Auto Caption 42% · 12 draft rows",
             ensembleIndicators: [
                 WhisperRecognitionEnsembleIndicator(lane: .stt1, status: .running),
                 WhisperRecognitionEnsembleIndicator(lane: .stt2, status: .queued),

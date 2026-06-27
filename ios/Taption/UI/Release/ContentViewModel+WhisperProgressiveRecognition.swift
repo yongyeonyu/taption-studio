@@ -267,7 +267,7 @@ extension ContentViewModel {
         subtitleCount: Int
     ) -> String {
         let percent = Int((progress.fraction * 100).rounded())
-        return "Recognition \(percent)% · \(subtitleCount) draft rows"
+        return "Auto Caption \(percent)% · \(subtitleCount) draft rows"
     }
 }
 
@@ -401,23 +401,22 @@ extension ContentViewModel {
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
             progressFraction: Self.whisperMenuInitialRecognitionProgress,
-            detailText: "Recognition starting",
-            ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running)
+            detailText: "Auto Caption starting",
+            ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, vad: .running)
         )
-        logAutomation(
-            "whisper_menu_recognition_started",
-            fields: [
-                "model_id": .string(modelID.rawValue),
-                "media_filename": .string(mediaURL.lastPathComponent),
-                "duration_sec": .double(duration),
-                "clip_limit_sec": .double(performanceProfile.firstProofClipLimit),
-                "duration_policy": .string("full_video"),
-                "worker_count": .int(performanceProfile.transcriptionWorkerCount),
-                "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
-                "progress_visible": .bool(true),
-                "status": .string("started")
-            ]
-        )
+        var fields: [String: AutomationLogValue] = [
+            "model_id": .string(modelID.rawValue),
+            "media_filename": .string(mediaURL.lastPathComponent),
+            "duration_sec": .double(duration),
+            "clip_limit_sec": .double(performanceProfile.firstProofClipLimit),
+            "duration_policy": .string("full_video"),
+            "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+            "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
+            "progress_visible": .bool(true),
+            "status": .string("started")
+        ]
+        fields.merge(Self.whisperMenuEnsembleFields(stt1: .running, vad: .running), uniquingKeysWith: { _, new in new })
+        logAutomation("whisper_menu_recognition_started", fields: fields)
 
         whisperUserRecognitionTask = Task { @MainActor [weak self] in
             await self?.performWhisperMenuRecognition(
@@ -434,7 +433,7 @@ extension ContentViewModel {
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
-                detailText: "Recognition is not running",
+                detailText: "Auto Caption is not running",
                 ensembleIndicators: WhisperRecognitionMenuState.defaultEnsembleIndicators
             )
             logAutomation(
@@ -448,10 +447,10 @@ extension ContentViewModel {
         updateWhisperRecognitionMenuState(
             phase: .cancelled,
             progressFraction: whisperRecognitionMenuState.progressFraction,
-            detailText: "Recognition stopped",
+            detailText: "Auto Caption stopped",
             ensembleIndicators: WhisperRecognitionMenuState.defaultEnsembleIndicators
         )
-        statusMessage = "Recognition stopped."
+        statusMessage = "Auto Caption stopped."
         logAutomation(
             "whisper_menu_recognition_stopped",
             fields: [
@@ -670,8 +669,8 @@ extension ContentViewModel {
                     whisperRecognitionMenuState.progressFraction,
                     Self.whisperMenuInitialRecognitionProgress
                 ),
-                detailText: "Recognition running",
-                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running)
+                detailText: "Auto Caption running",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, vad: .running)
             )
 
             let scratchURL = TaptionTemporaryWorkspace
@@ -710,16 +709,17 @@ extension ContentViewModel {
             updateWhisperRecognitionMenuState(
                 phase: .installed,
                 progressFraction: 1,
-                detailText: "Recognition complete",
-                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .complete)
+                detailText: "Auto Caption complete",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .complete, vad: .complete)
             )
-            statusMessage = "Recognition complete · \(subtitles.count) draft rows"
+            statusMessage = "Auto Caption complete · \(subtitles.count) draft rows"
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
                 "snapshot_count": .int(snapshotCount),
                 "subtitle_count": .int(subtitles.count),
                 "status": .string("ok")
             ]
+            fields.merge(Self.whisperMenuEnsembleFields(stt1: .complete, vad: .complete), uniquingKeysWith: { _, new in new })
             if let lastPacket {
                 fields["window_strategy"] = .string(lastPacket.windowStrategyID.rawValue)
                 fields["planned_window_count"] = .int(lastPacket.plannedWindowCount)
@@ -737,7 +737,7 @@ extension ContentViewModel {
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
-                detailText: "Recognition stopped",
+                detailText: "Auto Caption stopped",
                 ensembleIndicators: WhisperRecognitionMenuState.defaultEnsembleIndicators
             )
             logAutomation(
@@ -751,18 +751,17 @@ extension ContentViewModel {
             updateWhisperRecognitionMenuState(
                 phase: .failed,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
-                detailText: "Recognition failed",
-                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .failed)
+                detailText: "Auto Caption failed",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .failed, vad: .failed)
             )
-            statusMessage = "Recognition failed."
-            logAutomation(
-                "whisper_menu_recognition_failed",
-                fields: [
-                    "model_id": .string(modelID.rawValue),
-                    "error": .string(String(describing: error)),
-                    "status": .string("failed")
-                ]
-            )
+            statusMessage = "Auto Caption failed."
+            var fields: [String: AutomationLogValue] = [
+                "model_id": .string(modelID.rawValue),
+                "error": .string(String(describing: error)),
+                "status": .string("failed")
+            ]
+            fields.merge(Self.whisperMenuEnsembleFields(stt1: .failed, vad: .failed), uniquingKeysWith: { _, new in new })
+            logAutomation("whisper_menu_recognition_failed", fields: fields)
         }
     }
 
@@ -825,13 +824,13 @@ extension ContentViewModel {
         let detail: String
         switch reason {
         case "missing_video":
-            detail = "Open a video before Recognition"
+            detail = "Open a video before Auto Caption"
         case "model_missing":
-            detail = "Download \(whisperMenuModelDisplayName(modelID)) before Recognition"
+            detail = "Download \(whisperMenuModelDisplayName(modelID)) before Auto Caption"
         case "model_gate":
             detail = whisperMenuModelGateDetail(modelID)
         default:
-            detail = "Recognition action unavailable"
+            detail = "Auto Caption action unavailable"
         }
         updateWhisperRecognitionMenuState(
             phase: .failed,
@@ -924,12 +923,24 @@ extension ContentViewModel {
     private static func whisperMenuEnsembleIndicators(
         stt1: WhisperRecognitionEnsembleLaneStatus,
         stt2: WhisperRecognitionEnsembleLaneStatus = .off,
-        vad: WhisperRecognitionEnsembleLaneStatus = .off
+        vad: WhisperRecognitionEnsembleLaneStatus = .on
     ) -> [WhisperRecognitionEnsembleIndicator] {
         [
             WhisperRecognitionEnsembleIndicator(lane: .stt1, status: stt1),
             WhisperRecognitionEnsembleIndicator(lane: .stt2, status: stt2),
             WhisperRecognitionEnsembleIndicator(lane: .vad, status: vad)
+        ]
+    }
+
+    private static func whisperMenuEnsembleFields(
+        stt1: WhisperRecognitionEnsembleLaneStatus,
+        stt2: WhisperRecognitionEnsembleLaneStatus = .off,
+        vad: WhisperRecognitionEnsembleLaneStatus = .on
+    ) -> [String: AutomationLogValue] {
+        [
+            "stt1_status": .string(stt1.rawValue),
+            "stt2_status": .string(stt2.rawValue),
+            "vad_status": .string(vad.rawValue)
         ]
     }
 

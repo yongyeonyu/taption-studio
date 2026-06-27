@@ -3,6 +3,20 @@ import CoreGraphics
 import Foundation
 import UIKit
 
+nonisolated enum WhisperProgressiveProofMetricPolicy {
+    static func oneLineViolationCount(in segments: [SubtitleSegment]) -> Int {
+        segments.filter { $0.text.contains("\n") || $0.text.contains("\r") }.count
+    }
+
+    static func progressIsVisible(fraction: Double) -> Bool {
+        fraction.isFinite && fraction >= 0 && fraction <= 1
+    }
+
+    static func progressiveUpdateCount(visibleDraftSnapshotCount: Int) -> Int {
+        max(0, visibleDraftSnapshotCount - 1)
+    }
+}
+
 extension ContentViewModel {
     private static var didStartWhisperProgressiveProof = false
 
@@ -139,9 +153,13 @@ extension ContentViewModel {
             )
             var didSimulateEdit = false
             var snapshotCount = 0
+            var visibleDraftSnapshotCount = 0
+            var maxOneLineViolationCount = 0
             var previousSnapshotUptime: TimeInterval?
             var firstStableLatency: TimeInterval?
             var recognitionFirstStableLatency: TimeInterval?
+            var firstVisibleDraftLatency: TimeInterval?
+            var recognitionFirstVisibleDraftLatency: TimeInterval?
             var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
             var lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
             for try await packet in stream {
@@ -154,9 +172,21 @@ extension ContentViewModel {
                 let recognitionElapsed = snapshotUptime - modelPreparedUptime
                 let publishInterval = snapshotUptime - (previousSnapshotUptime ?? startedUptime)
                 previousSnapshotUptime = snapshotUptime
-                if firstStableLatency == nil, !subtitles.isEmpty {
-                    firstStableLatency = proofElapsed
-                    recognitionFirstStableLatency = recognitionElapsed
+                let oneLineViolationCount = WhisperProgressiveProofMetricPolicy.oneLineViolationCount(in: subtitles)
+                let progressVisible = WhisperProgressiveProofMetricPolicy.progressIsVisible(
+                    fraction: packet.progress.fraction
+                )
+                maxOneLineViolationCount = max(maxOneLineViolationCount, oneLineViolationCount)
+                if !subtitles.isEmpty {
+                    visibleDraftSnapshotCount += 1
+                    if firstStableLatency == nil {
+                        firstStableLatency = proofElapsed
+                        recognitionFirstStableLatency = recognitionElapsed
+                    }
+                    if firstVisibleDraftLatency == nil {
+                        firstVisibleDraftLatency = proofElapsed
+                        recognitionFirstVisibleDraftLatency = recognitionElapsed
+                    }
                 }
                 if shouldSimulateEdit, !didSimulateEdit, let first = subtitles.first {
                     let fields = await performWhisperProgressiveInteractiveProofSample(
@@ -174,19 +204,33 @@ extension ContentViewModel {
                     proofElapsed: proofElapsed,
                     recognitionElapsed: recognitionElapsed,
                     stablePublishInterval: publishInterval,
+                    visibleDraftSnapshotCount: visibleDraftSnapshotCount,
+                    oneLineViolationCount: oneLineViolationCount,
+                    progressVisible: progressVisible,
                     firstStableLatency: firstStableLatency,
-                    recognitionFirstStableLatency: recognitionFirstStableLatency
+                    recognitionFirstStableLatency: recognitionFirstStableLatency,
+                    firstVisibleDraftLatency: firstVisibleDraftLatency,
+                    recognitionFirstVisibleDraftLatency: recognitionFirstVisibleDraftLatency
                 )
                 proofLogger.log("whisper_progressive_review_snapshot", fields: fields)
             }
+            let progressiveUpdateCount = WhisperProgressiveProofMetricPolicy.progressiveUpdateCount(
+                visibleDraftSnapshotCount: visibleDraftSnapshotCount
+            )
             let elapsed = Date().timeIntervalSince(startedAt)
             var fields: [String: AutomationLogValue] = [
                 "snapshot_count": .int(snapshotCount),
+                "visible_draft_snapshot_count": .int(visibleDraftSnapshotCount),
+                "progressive_update_count": .int(progressiveUpdateCount),
                 "subtitle_count": .int(subtitles.count),
                 "protected_row_count": .int(whisperProgressiveProtectedRanges.count),
+                "one_line_violation_count": .int(maxOneLineViolationCount),
+                "progress_visible": .bool(snapshotCount > 0),
                 "model_prepare_elapsed_sec": .double(modelPrepareElapsed),
                 "first_stable_latency_sec": .double(firstStableLatency ?? 0),
                 "recognition_first_stable_latency_sec": .double(recognitionFirstStableLatency ?? 0),
+                "first_visible_draft_latency_sec": .double(firstVisibleDraftLatency ?? 0),
+                "recognition_first_visible_draft_latency_sec": .double(recognitionFirstVisibleDraftLatency ?? 0),
                 "elapsed_sec": .double(elapsed),
                 "status": .string("ok")
             ]
@@ -201,7 +245,7 @@ extension ContentViewModel {
                     uniquingKeysWith: { _, new in new }
                 )
             }
-            statusMessage = "Recognition complete · \(subtitles.count) draft rows"
+            statusMessage = "Auto Caption complete · \(subtitles.count) draft rows"
             logAutomation("whisper_progressive_proof_completed", fields: fields)
             proofLogger.log("whisper_progressive_proof_completed", fields: fields)
         } catch {
@@ -209,7 +253,7 @@ extension ContentViewModel {
                 "error": .string(String(describing: error)),
                 "status": .string("failed")
             ]
-            statusMessage = "Recognition proof failed."
+            statusMessage = "Auto Caption proof failed."
             logAutomation("whisper_progressive_proof_failed", fields: fields)
             proofLogger.log("whisper_progressive_proof_failed", fields: fields)
         }
@@ -321,8 +365,13 @@ extension ContentViewModel {
         proofElapsed: TimeInterval,
         recognitionElapsed: TimeInterval,
         stablePublishInterval: TimeInterval,
+        visibleDraftSnapshotCount: Int,
+        oneLineViolationCount: Int,
+        progressVisible: Bool,
         firstStableLatency: TimeInterval?,
-        recognitionFirstStableLatency: TimeInterval?
+        recognitionFirstStableLatency: TimeInterval?,
+        firstVisibleDraftLatency: TimeInterval?,
+        recognitionFirstVisibleDraftLatency: TimeInterval?
     ) -> [String: AutomationLogValue] {
         var fields: [String: AutomationLogValue] = [
             "window_sequence": .int(packet.sequence),
@@ -336,6 +385,9 @@ extension ContentViewModel {
             "effective_window_sec": .double(packet.effectiveWindowDuration),
             "subtitle_count": .int(subtitleCount),
             "protected_row_count": .int(protectedCount),
+            "visible_draft_snapshot_count": .int(visibleDraftSnapshotCount),
+            "one_line_violation_count": .int(oneLineViolationCount),
+            "progress_visible": .bool(progressVisible),
             "proof_elapsed_sec": .double(proofElapsed),
             "recognition_elapsed_sec": .double(recognitionElapsed),
             "stable_publish_interval_sec": .double(stablePublishInterval),
@@ -346,6 +398,12 @@ extension ContentViewModel {
         }
         if let recognitionFirstStableLatency {
             fields["recognition_first_stable_latency_sec"] = .double(recognitionFirstStableLatency)
+        }
+        if let firstVisibleDraftLatency {
+            fields["first_visible_draft_latency_sec"] = .double(firstVisibleDraftLatency)
+        }
+        if let recognitionFirstVisibleDraftLatency {
+            fields["recognition_first_visible_draft_latency_sec"] = .double(recognitionFirstVisibleDraftLatency)
         }
         if let metrics = packet.audioPreprocessingMetrics {
             fields.merge(Self.whisperAudioPreprocessingFields(metrics), uniquingKeysWith: { _, new in new })
