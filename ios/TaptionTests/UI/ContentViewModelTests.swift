@@ -63,10 +63,14 @@ struct ContentViewModelTests {
         #expect(model.burnedSubtitleVideoExportSource == .fileURL(preparedExportURL))
     }
 
-    @Test func whisperProgressiveSnapshotPublishesStableRowsIntoEditorWithoutRecognizingRows() {
+    @Test func whisperProgressiveSnapshotPublishesRecognizingRowsIntoEditorImmediately() {
         var events: [String] = []
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             events.append(event)
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
         })
         let stableID = UUID()
         let recognizingID = UUID()
@@ -91,12 +95,17 @@ struct ContentViewModelTests {
 
         model.applyWhisperProgressiveSnapshot(packet)
 
-        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.count == 2)
         #expect(model.subtitles[0].id == stableID)
         #expect(model.subtitles[0].text == "stable row")
-        #expect(model.subtitles[0].source == ContentViewModel.whisperProgressiveRecognitionSourceLabel)
+        #expect(model.subtitles[1].id == recognizingID)
+        #expect(model.subtitles[1].text == "recognizing row")
+        #expect(model.subtitles.allSatisfy { $0.source == ContentViewModel.whisperProgressiveRecognitionSourceLabel })
         #expect(model.statusMessage.contains("Recognition"))
         #expect(events.contains("whisper_progressive_review_snapshot"))
+        #expect(reviewFields.last?["stable_row_count"] == .int(1))
+        #expect(reviewFields.last?["recognizing_row_count"] == .int(1))
+        #expect(reviewFields.last?["visible_generated_row_count"] == .int(2))
     }
 
     @Test func whisperProgressiveUserEditSuppressesLaterOverlappingNewIDRows() {
@@ -228,6 +237,12 @@ struct ContentViewModelTests {
         #expect(events.contains("whisper_menu_action_rejected"))
     }
 
+    @Test func whisperMenuRecognitionDurationUsesFullVideoOutsideProofMode() {
+        #expect(ContentViewModel.whisperMenuRecognitionDuration(videoDuration: 420, proofClipLimit: 60) == 420.0)
+        #expect(ContentViewModel.whisperMenuRecognitionDuration(videoDuration: 60, proofClipLimit: 60) == 60.0)
+        #expect(ContentViewModel.whisperMenuRecognitionDuration(videoDuration: 0, proofClipLimit: 60) == 60.0)
+    }
+
     @Test func whisperProgressiveDraftSegmentsUseRecognizedTranscriptPolicy() {
         let whisperSegment = SubtitleSegment(
             index: 1,
@@ -272,7 +287,7 @@ struct ContentViewModelTests {
         let menuBaseURL = applicationSupportURL
             .appendingPathComponent("WhisperModels", isDirectory: true)
             .appendingPathComponent("Menu", isDirectory: true)
-        let partialLargeURL = menuBaseURL.appendingPathComponent("openai_whisper-large", isDirectory: true)
+        let partialLargeURL = menuBaseURL.appendingPathComponent("openai_whisper-large-v3-v20240930_626MB", isDirectory: true)
 
         try? fileManager.removeItem(at: partialLargeURL)
         try fileManager.createDirectory(at: partialLargeURL, withIntermediateDirectories: true)
@@ -334,6 +349,25 @@ struct ContentViewModelTests {
         #expect(fileManager.fileExists(atPath: mediumURL.path))
         #expect(fileManager.fileExists(atPath: menuBaseURL.path))
         #expect(model.whisperRecognitionMenuState.installedModelIDs.isEmpty)
+    }
+
+    @Test func whisperMenuDownloadRejectsUnsupportedMediumVariantBeforeRuntimeDownload() {
+        var rejectedFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_menu_action_rejected" {
+                rejectedFields.append(fields)
+            }
+        })
+        model.selectWhisperRecognitionModel(.mediumMultilingual)
+
+        model.downloadSelectedWhisperRecognitionModel()
+
+        #expect(model.whisperRecognitionMenuState.phase == .failed)
+        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual is not available for runtime download in this build")
+        #expect(model.whisperModelDownloadTask == nil)
+        #expect(rejectedFields.last?["action"] == .string("download_model"))
+        #expect(rejectedFields.last?["model_id"] == .string(WhisperRecognitionModelID.mediumMultilingual.rawValue))
+        #expect(rejectedFields.last?["reason"] == .string("model_gate"))
     }
 
     private func makeWhisperProgressiveSnapshotPacket(

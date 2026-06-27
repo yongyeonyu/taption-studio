@@ -45,6 +45,10 @@ struct WhisperRecognitionSkeletonTests {
 
         #expect(enabled.map(\.id) == [.smallMultilingual])
         #expect(WhisperRecognitionModelCatalog.firstProofModel.requiresChecksum)
+        #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .smallMultilingual))
+        #expect(!WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .mediumMultilingual))
+        #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .largeMultilingual))
+        #expect(WhisperRecognitionModelCatalog.descriptor(for: .largeMultilingual)?.runtimeVariant == "openai_whisper-large-v3-v20240930_626MB")
     }
 
     @Test func ensemblePlannerBlocksUnsafeModesAndAllowsHighTierSmallPairWithProof() {
@@ -394,7 +398,7 @@ struct WhisperRecognitionSkeletonTests {
         #expect(!plan.audioPlan.modifiesSourceMedia)
         #expect(!plan.audioPlan.modifiesPlaybackAudio)
         #expect(plan.audioExtractionRequired)
-        #expect(plan.firstProofMaximumDuration == 180)
+        #expect(plan.firstProofMaximumDuration == 60)
         #expect(plan.emitsImmutablePackets)
         #expect(plan.commitEntryPoint == "applySpeechAutoCaptionSegments")
     }
@@ -675,13 +679,13 @@ struct WhisperRecognitionSkeletonTests {
             RecognitionTimeRange(start: 0, end: 180)
         ])
         #expect(window180.windows.map(\.timeRange) == [
-            RecognitionTimeRange(start: 0, end: 15),
-            RecognitionTimeRange(start: 15, end: 180)
+            RecognitionTimeRange(start: 0, end: 8),
+            RecognitionTimeRange(start: 8, end: 180)
         ])
         #expect(window600.windows.map(\.timeRange) == window180.windows.map(\.timeRange))
         #expect(adaptive.windows.map(\.timeRange) == window180.windows.map(\.timeRange))
         #expect(adaptive.windows.count < 7)
-        #expect(adaptive.firstStableWindowDuration == 15)
+        #expect(adaptive.firstStableWindowDuration == 8)
         #expect(adaptive.effectiveWindowDuration == 180)
     }
 
@@ -822,8 +826,8 @@ struct WhisperRecognitionSkeletonTests {
 
         #expect(snapshots.count == 2)
         #expect(snapshots.map(\.windowRange) == [
-            RecognitionTimeRange(start: 0, end: 15),
-            RecognitionTimeRange(start: 15, end: 180)
+            RecognitionTimeRange(start: 0, end: 8),
+            RecognitionTimeRange(start: 8, end: 180)
         ])
         #expect(snapshots.last?.windowStrategyID == .adaptiveWindow)
         #expect(snapshots.last?.plannedWindowCount == 2)
@@ -1059,7 +1063,7 @@ struct WhisperRecognitionSkeletonTests {
         #expect(WhisperRecognitionWindowStrategyID.normalized("window-180s") == .window180Seconds)
     }
 
-    @Test func adaptiveWindowUsesWholeFileForShortHighTierMedia() {
+    @Test func adaptiveWindowPublishesFastFirstWindowForShortHighTierMedia() {
         let profile = WhisperRecognitionPerformanceProfile(
             deviceTier: .high,
             transcriptionWorkerCount: 4,
@@ -1079,9 +1083,10 @@ struct WhisperRecognitionSkeletonTests {
 
         #expect(plan.windowStrategyID == .adaptiveWindow)
         #expect(plan.effectiveWindowDuration == 180)
-        #expect(plan.firstStableWindowDuration == nil)
+        #expect(plan.firstStableWindowDuration == 15)
         #expect(plan.windows.map(\.timeRange) == [
-            RecognitionTimeRange(start: 0, end: 180)
+            RecognitionTimeRange(start: 0, end: 15),
+            RecognitionTimeRange(start: 15, end: 180)
         ])
     }
 
@@ -1246,9 +1251,9 @@ struct WhisperRecognitionSkeletonTests {
         #expect(high.stagePublishMinimumInterval == 0.25)
         #expect(constrained.transcriptionWorkerCount == 1)
         #expect(constrained.stagePublishMinimumInterval == 0.5)
-        #expect(high.firstProofClipLimit == 180)
-        #expect(high.firstStableWindowDuration == 15)
-        #expect(constrained.firstStableWindowDuration == 20)
+        #expect(high.firstProofClipLimit == 60)
+        #expect(high.firstStableWindowDuration == 6)
+        #expect(constrained.firstStableWindowDuration == 10)
         #expect(high.keepsPlaybackLaneIndependent)
         #expect(high.batchesDraftSubtitlePublishes)
     }

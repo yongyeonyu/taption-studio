@@ -19,6 +19,9 @@ actor WhisperKitRecognitionRuntime {
         guard let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID) else {
             throw WhisperKitRecognitionRuntimeError.unsupportedModel
         }
+        guard descriptor.isRuntimeDownloadSupported else {
+            throw WhisperKitRecognitionRuntimeError.unsupportedRuntimeVariant(descriptor.runtimeVariant)
+        }
         await store.markDownloading(descriptor.id)
         let modelFolder = try await WhisperKit.download(
             variant: descriptor.runtimeVariant,
@@ -252,4 +255,5 @@ nonisolated struct WhisperRecognitionTranscriptionOutput: Equatable, Sendable {
 
 nonisolated enum WhisperKitRecognitionRuntimeError: Error, Equatable, Sendable {
     case unsupportedModel
+    case unsupportedRuntimeVariant(String)
 }

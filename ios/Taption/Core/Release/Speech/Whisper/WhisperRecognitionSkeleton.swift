@@ -487,6 +487,7 @@ nonisolated struct WhisperRecognitionModelDescriptor: Equatable, Codable, Sendab
     let isMultilingual: Bool
     let gate: WhisperRecognitionModelGate
     let requiresChecksum: Bool
+    let isRuntimeDownloadSupported: Bool
 
     var isEnabledForFirstProof: Bool {
         gate == .firstProof
@@ -503,7 +504,8 @@ nonisolated enum WhisperRecognitionModelCatalog {
             modelRepository: "argmaxinc/whisperkit-coreml",
             isMultilingual: true,
             gate: .firstProof,
-            requiresChecksum: true
+            requiresChecksum: true,
+            isRuntimeDownloadSupported: true
         ),
         WhisperRecognitionModelDescriptor(
             id: .mediumMultilingual,
@@ -513,17 +515,19 @@ nonisolated enum WhisperRecognitionModelCatalog {
             modelRepository: "argmaxinc/whisperkit-coreml",
             isMultilingual: true,
             gate: .blockedUntilManifestProof,
-            requiresChecksum: true
+            requiresChecksum: true,
+            isRuntimeDownloadSupported: false
         ),
         WhisperRecognitionModelDescriptor(
             id: .largeMultilingual,
             displayName: "Large Multilingual",
             family: "Whisper",
-            runtimeVariant: "openai_whisper-large",
+            runtimeVariant: "openai_whisper-large-v3-v20240930_626MB",
             modelRepository: "argmaxinc/whisperkit-coreml",
             isMultilingual: true,
             gate: .blockedUntilSmallProof,
-            requiresChecksum: true
+            requiresChecksum: true,
+            isRuntimeDownloadSupported: true
         )
     ]
 
@@ -533,6 +537,10 @@ nonisolated enum WhisperRecognitionModelCatalog {
 
     static func descriptor(for id: WhisperRecognitionModelID) -> WhisperRecognitionModelDescriptor? {
         descriptors.first { $0.id == id }
+    }
+
+    static func runtimeDownloadIsSupported(for id: WhisperRecognitionModelID) -> Bool {
+        descriptor(for: id)?.isRuntimeDownloadSupported == true
     }
 }
 
@@ -761,22 +769,22 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
         case .high:
             workerCount = min(4, max(2, profile.activeProcessorCount - 2))
             publishInterval = 0.25
-            firstWindowDuration = 15
+            firstWindowDuration = 6
         case .medium:
             workerCount = min(2, max(1, profile.activeProcessorCount - 2))
             publishInterval = 0.35
-            firstWindowDuration = 15
+            firstWindowDuration = 8
         case .low:
             workerCount = 1
             publishInterval = 0.5
-            firstWindowDuration = 20
+            firstWindowDuration = 10
         }
 
         return WhisperRecognitionPerformanceProfile(
             deviceTier: profile.performanceTier,
             transcriptionWorkerCount: workerCount,
             stagePublishMinimumInterval: publishInterval,
-            firstProofClipLimit: 180,
+            firstProofClipLimit: 60,
             firstStableWindowDuration: firstWindowDuration,
             keepsPlaybackLaneIndependent: true,
             batchesDraftSubtitlePublishes: true
@@ -787,8 +795,8 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
         deviceTier: .medium,
         transcriptionWorkerCount: 2,
         stagePublishMinimumInterval: 0.35,
-        firstProofClipLimit: 180,
-        firstStableWindowDuration: 15,
+        firstProofClipLimit: 60,
+        firstStableWindowDuration: 8,
         keepsPlaybackLaneIndependent: true,
         batchesDraftSubtitlePublishes: true
     )
@@ -2256,11 +2264,6 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
         performanceProfile: WhisperRecognitionPerformanceProfile
     ) -> TimeInterval? {
         guard duration > 0, strategy != .wholeFile else { return nil }
-        if strategy == .adaptiveWindow,
-           duration <= performanceProfile.firstProofClipLimit,
-           performanceProfile.deviceTier == .high {
-            return nil
-        }
         let firstStable = max(1, performanceProfile.firstStableWindowDuration)
         guard firstStable < effectiveWindowDuration else { return nil }
         return min(duration, firstStable)

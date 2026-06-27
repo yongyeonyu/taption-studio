@@ -215,6 +215,10 @@ struct STTRecognitionPopupView: View {
         state.phase == .downloading
     }
 
+    private var selectedModelCanDownload: Bool {
+        selectedDescriptor?.isRuntimeDownloadSupported == true
+    }
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.58)
@@ -279,7 +283,7 @@ struct STTRecognitionPopupView: View {
                     subtitle: descriptor.gate.rawValue,
                     systemImage: descriptor.id == state.selectedModelID ? "checkmark.circle.fill" : "circle",
                     isSelected: descriptor.id == state.selectedModelID,
-                    trailingText: state.installedModelIDs.contains(descriptor.id) ? "Downloaded" : nil,
+                    trailingText: modelRowTrailingText(for: descriptor),
                     action: {
                         onSelectModel(descriptor.id)
                     }
@@ -305,7 +309,10 @@ struct STTRecognitionPopupView: View {
                 STTPopupCommandButton(
                     title: "Download",
                     systemImage: "arrow.down.circle",
-                    isEnabled: !isModelOperationBusy && !state.isRecognitionRunning && !state.isSelectedModelInstalled,
+                    isEnabled: selectedModelCanDownload
+                        && !isModelOperationBusy
+                        && !state.isRecognitionRunning
+                        && !state.isSelectedModelInstalled,
                     action: onDownloadModel
                 )
                 STTPopupCommandButton(
@@ -384,7 +391,20 @@ struct STTRecognitionPopupView: View {
         if isDownloadingSelectedModel {
             return "\(name) · downloading"
         }
+        if !selectedModelCanDownload {
+            return "\(name) · unavailable"
+        }
         return "\(name) · not downloaded"
+    }
+
+    private func modelRowTrailingText(for descriptor: WhisperRecognitionModelDescriptor) -> String? {
+        if state.installedModelIDs.contains(descriptor.id) {
+            return "Downloaded"
+        }
+        if !descriptor.isRuntimeDownloadSupported {
+            return "Unavailable"
+        }
+        return nil
     }
 
     private var popupWidth: CGFloat {

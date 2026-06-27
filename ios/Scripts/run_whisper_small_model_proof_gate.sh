@@ -8,9 +8,9 @@ REPO_ROOT="$(cd "$IOS_ROOT/.." && pwd)"
 
 BUNDLE_ID="${BUNDLE_ID:-com.taption.app}"
 DEVICE_ID="${DEVICE_ID:-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E}"
-PROXY_PATH="${PROXY_PATH:-/tmp/taption-heydealer-first180s.mp4}"
-PROXY_FILENAME="${PROXY_FILENAME:-taption-heydealer-first180s.mp4}"
-PROOF_TIMEOUT_SECONDS="${PROOF_TIMEOUT_SECONDS:-1800}"
+PROXY_PATH="${PROXY_PATH:-/tmp/taption-heydealer-first60s.mp4}"
+PROXY_FILENAME="${PROXY_FILENAME:-taption-heydealer-first60s.mp4}"
+PROOF_TIMEOUT_SECONDS="${PROOF_TIMEOUT_SECONDS:-900}"
 POLL_SECONDS="${POLL_SECONDS:-20}"
 RUN_ID="${RUN_ID:-$(date -u '+%Y%m%dT%H%M%SZ')}"
 REPORT_DIR="${REPORT_DIR:-$IOS_ROOT/Reports/WhisperProof/$RUN_ID}"
@@ -46,7 +46,7 @@ ensure_proxy() {
   fi
 
   ffmpeg -y -v error \
-    -t 180 \
+    -t 60 \
     -i "$source_video" \
     -map 0:v:0 \
     -map 0:a:0 \

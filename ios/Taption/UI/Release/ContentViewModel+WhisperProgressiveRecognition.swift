@@ -3,6 +3,13 @@ import Foundation
 extension ContentViewModel {
     nonisolated static let whisperProgressiveRecognitionSourceLabel = "WhisperKit Progressive Draft"
 
+    nonisolated static func whisperMenuRecognitionDuration(
+        videoDuration: TimeInterval,
+        proofClipLimit: TimeInterval
+    ) -> TimeInterval {
+        max(1, videoDuration > 0 ? videoDuration : proofClipLimit)
+    }
+
     func applyWhisperProgressiveSnapshot(
         _ packet: WhisperRecognitionProgressiveSnapshotPacket,
         sourceLabel: String = ContentViewModel.whisperProgressiveRecognitionSourceLabel
@@ -21,6 +28,14 @@ extension ContentViewModel {
             guard whisperProgressiveProtectedRanges[segment.id] == nil else { return false }
             return !protectedRanges.contains { Self.rangesOverlap(segment, $0) }
         }
+        let stableDraftRowCount = Self.visibleWhisperDraftRowCount(
+            in: packet.snapshot,
+            matching: [.stableDraft, .userEdited, .finalized]
+        )
+        let recognizingDraftRowCount = Self.visibleWhisperDraftRowCount(
+            in: packet.snapshot,
+            matching: [.recognizing]
+        )
         let merged = SubtitleTimelineRows.renumber(
             (generatedSegments + protectedSegments).sorted { lhs, rhs in
                 if lhs.start != rhs.start { return lhs.start < rhs.start }
@@ -49,7 +64,9 @@ extension ContentViewModel {
             "window_strategy": .string(packet.windowStrategyID.rawValue),
             "planned_window_count": .int(packet.plannedWindowCount),
             "effective_window_sec": .double(packet.effectiveWindowDuration),
-            "stable_row_count": .int(generatedSegments.count),
+            "stable_row_count": .int(stableDraftRowCount),
+            "recognizing_row_count": .int(recognizingDraftRowCount),
+            "visible_generated_row_count": .int(generatedSegments.count),
             "protected_row_count": .int(protectedSegments.count),
             "subtitle_count": .int(merged.count),
             "selected_before": .string(selectedBefore?.uuidString ?? ""),
@@ -105,9 +122,9 @@ extension ContentViewModel {
         snapshot.rows
             .filter { row in
                 switch row.state {
-                case .stableDraft, .userEdited, .finalized:
+                case .stableDraft, .userEdited, .finalized, .recognizing:
                     return !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                case .pending, .recognizing, .failedRange:
+                case .pending, .failedRange:
                     return false
                 }
             }
@@ -122,6 +139,16 @@ extension ContentViewModel {
                     source: sourceLabel
                 )
             }
+    }
+
+    private static func visibleWhisperDraftRowCount(
+        in snapshot: WhisperRecognitionDraftTimelineSnapshot,
+        matching states: Set<WhisperRecognitionDraftState>
+    ) -> Int {
+        snapshot.rows.filter { row in
+            states.contains(row.state)
+                && !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }.count
     }
 
     private static func rangesOverlap(
@@ -230,6 +257,9 @@ extension ContentViewModel {
             "whisper_menu_model_download_started",
             fields: [
                 "model_id": .string(modelID.rawValue),
+                "runtime_variant": .string(
+                    WhisperRecognitionModelCatalog.descriptor(for: modelID)?.runtimeVariant ?? ""
+                ),
                 "status": .string("started")
             ]
         )
@@ -313,9 +343,9 @@ extension ContentViewModel {
 
         let resourceProfile = DeviceResourceManager.currentProfile()
         let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
-        let duration = min(
-            max(1, videoState.duration > 0 ? videoState.duration : performanceProfile.firstProofClipLimit),
-            performanceProfile.firstProofClipLimit
+        let duration = Self.whisperMenuRecognitionDuration(
+            videoDuration: videoState.duration,
+            proofClipLimit: performanceProfile.firstProofClipLimit
         )
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
@@ -330,6 +360,7 @@ extension ContentViewModel {
                 "media_filename": .string(mediaURL.lastPathComponent),
                 "duration_sec": .double(duration),
                 "clip_limit_sec": .double(performanceProfile.firstProofClipLimit),
+                "duration_policy": .string("full_video"),
                 "worker_count": .int(performanceProfile.transcriptionWorkerCount),
                 "status": .string("started")
             ]
@@ -435,12 +466,15 @@ extension ContentViewModel {
             updateWhisperRecognitionMenuState(
                 phase: .failed,
                 progressFraction: 0,
-                detailText: "Model download failed"
+                detailText: whisperMenuDownloadFailureDetail(modelID: modelID, error: error)
             )
             logAutomation(
                 "whisper_menu_model_download_failed",
                 fields: [
                     "model_id": .string(modelID.rawValue),
+                    "runtime_variant": .string(
+                        WhisperRecognitionModelCatalog.descriptor(for: modelID)?.runtimeVariant ?? ""
+                    ),
                     "error": .string(String(describing: error)),
                     "status": .string("failed")
                 ]
@@ -736,13 +770,16 @@ extension ContentViewModel {
                 "action": .string(action),
                 "model_id": .string(modelID.rawValue),
                 "reason": .string(reason),
+                "runtime_download_supported": .bool(
+                    WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
+                ),
                 "status": .string("rejected")
             ]
         )
     }
 
     private func whisperMenuModelIsEnabled(_ modelID: WhisperRecognitionModelID) -> Bool {
-        WhisperRecognitionModelCatalog.descriptor(for: modelID) != nil
+        WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
     }
 
     private func whisperMenuModelIsReadyForRecognition(_ modelID: WhisperRecognitionModelID) -> Bool {
@@ -757,8 +794,25 @@ extension ContentViewModel {
         WhisperRecognitionModelCatalog.descriptor(for: modelID)?.displayName ?? modelID.rawValue
     }
 
+    private func whisperMenuDownloadFailureDetail(
+        modelID: WhisperRecognitionModelID,
+        error: Error
+    ) -> String {
+        let displayName = whisperMenuModelDisplayName(modelID)
+        if let runtimeError = error as? WhisperKitRecognitionRuntimeError {
+            switch runtimeError {
+            case .unsupportedModel, .unsupportedRuntimeVariant:
+                return "\(displayName) download failed · unsupported model variant"
+            }
+        }
+        return "\(displayName) download failed"
+    }
+
     private func whisperMenuModelGateDetail(_ modelID: WhisperRecognitionModelID) -> String {
         let displayName = whisperMenuModelDisplayName(modelID)
+        guard WhisperRecognitionModelCatalog.descriptor(for: modelID)?.isRuntimeDownloadSupported == true else {
+            return "\(displayName) is not available for runtime download in this build"
+        }
         let decision = WhisperRecognitionModelExpansionGate.decision(for: modelID)
         switch decision.reason {
         case "medium_manifest_missing", "medium_manifest_entry_invalid", "medium_download_proof_missing":

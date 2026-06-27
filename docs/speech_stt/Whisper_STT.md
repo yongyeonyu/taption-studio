@@ -1,6 +1,6 @@
 # Whisper STT Reference
 
-Last updated: `2026-06-27`
+Last updated: `2026-06-28`
 
 This file keeps Whisper/STT design, proof, and research context. Live execution
 items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
@@ -203,6 +203,9 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   - Indicator can be small icons or pulses in the Recognition popup/status bar.
   - Internal/beta diagnostics may expose STT1/STT2 counts, selected-source ratio, and average score.
 - Progressive mode behavior:
+  - Release app Recognition runs against the full imported media duration.
+  - Progressive proof/test mode defaults to a `60s` cap unless the environment overrides it.
+  - Recognizing draft rows may appear in the editor immediately, then later snapshots replace them with stable/user-edited/finalized rows as each range completes.
   - STT1 may publish stable drafts first.
   - STT2 can later improve rows that the user has not edited.
   - If the user edits a row, STT2 may not overwrite it; it can only log a suppressed candidate.
@@ -469,6 +472,9 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
 ## Privacy And Rollout
 
 - Audio/video stays on device for v1 Recognition.
+- Runtime menu downloads currently support `Small Multilingual` and `Large Multilingual`
+  through WhisperKit-supported variants; `Medium Multilingual` stays unavailable until
+  a Taption-controlled manifest/checksum path is proven.
 - Static model/profile downloads are checksum verified, app-container stored, and removable.
 - STT1/STT2/VAD candidate artifacts are local project data and can be deleted without changing final subtitles.
 - No executable code or behavior-changing scripts are downloaded.

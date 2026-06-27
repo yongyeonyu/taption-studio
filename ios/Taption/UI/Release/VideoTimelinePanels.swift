@@ -1276,7 +1276,7 @@ private struct WhisperRecognitionMenuButton: View {
     }
 
     private func whisperModelIsDownloadEnabled(_ modelID: WhisperRecognitionModelID) -> Bool {
-        WhisperRecognitionModelExpansionGate.decision(for: modelID).isDownloadEnabled
+        WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
     }
 }
 

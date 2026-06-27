@@ -46,7 +46,7 @@ extension ContentViewModel {
         let duration = Self.environmentDouble(
             "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_DURATION",
             in: environment,
-            defaultValue: 180
+            defaultValue: 60
         )
         let windowDuration = Self.environmentDouble(
             "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_WINDOW",
