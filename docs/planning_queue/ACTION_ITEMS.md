@@ -55,9 +55,13 @@
     `stt-blank-state-speech-hard-gate` / `stt-blank-state-menu-hard-gate` now
     requires paired SRT staging and analyzer-required `[x]` close assertions
     before Auto Caption/Recognition generation.
-  - keep this item live for separate Korean/English connected-iPad clip proof and
-    for any final VAD lifecycle wording/proof beyond the current visible `VAD on`
-    state.
+  - connected iPad progressive proof
+    `stt-progressive-locale-ko-20260628` now records Korean clip identity fields:
+    `locale=ko-KR`, `language_code=ko`, `clip_id=heydealer-ko-first180s`,
+    `media_sha256`, `media_byte_count`, and `proof_run_id`.
+  - keep this item live for separate English connected-iPad clip proof, faster
+    first visible draft latency, and any final VAD lifecycle wording/proof beyond
+    the current visible `VAD on` state.
 - Current first candidate for STT2:
   - `openai/whisper-large-v3-turbo` is the source-model family candidate because
     the official model card lists `license: mit`, it is multilingual, and it is the
@@ -94,9 +98,14 @@
     cancellation behavior.
   - connected iPad proof verifies Korean and English clips, progressive visibility,
     one-line generated rows, playback/edit responsiveness, and clean model delete.
+  - current Korean proof passes one-line/progress/identity checks, but
+    `first_visible_draft_latency_sec=30.06`; the final path still needs much
+    faster visible draft publication and an accepted English fixture.
 - Likely owner files:
   - `ios/Taption/Core/Release/Speech/*`
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveProof.swift`
+  - `ios/Scripts/run_whisper_progressive_device_proof.sh`
   - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
   - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
   - `docs/speech_stt/Whisper_STT.md`
@@ -394,6 +403,12 @@
   mixed silence/dialogue, medium, and long clips.
 - Generated Recognition subtitles must remain one-line rows and visibly appear
   progressively during Recognition, not only after completion.
+- Current Korean iPad proof shows progressive updates and one-line rows, but the
+  first visible draft is still about 30 seconds after proof start. Treat fast
+  visible publication as open work, not as complete.
+- English connected-iPad proof is blocked until an accepted Taption-owned English
+  STT fixture is added; dependency audio and Taption Encoder codec samples are
+  not accepted release proof fixtures.
 - Required evidence:
   - real iPad/iPhone logs, not simulator performance
   - subtitle count and duration distribution

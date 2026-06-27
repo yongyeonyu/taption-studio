@@ -42,6 +42,7 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveProof.swift",
             "ios/Taption/UI/Release/ContentViewModel+WhisperDeviceProof.swift",
             "ios/Taption/UI/Release/ContentViewModel+ImportCorrection.swift",
+            "ios/Scripts/run_whisper_progressive_device_proof.sh",
             "ios/Taption/Core/Speech/*",
             "ios/Taption/Core/Release/Speech/*",
             "ios/Taption/Core/Release/Speech/**",

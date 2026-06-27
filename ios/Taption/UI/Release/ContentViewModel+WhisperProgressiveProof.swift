@@ -17,6 +17,95 @@ nonisolated enum WhisperProgressiveProofMetricPolicy {
     }
 }
 
+nonisolated enum WhisperProgressiveProofAuditPolicy {
+    static func normalizedLocaleIdentifier(_ identifier: String?, defaultValue: String = "ko-KR") -> String {
+        let trimmed = identifier?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? defaultValue : trimmed
+    }
+
+    static func languageCode(localeIdentifier: String, override: String? = nil) -> String {
+        let trimmedOverride = override?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !trimmedOverride.isEmpty {
+            return trimmedOverride.lowercased()
+        }
+        let trimmedLocale = localeIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        let head = trimmedLocale.split(whereSeparator: { $0 == "-" || $0 == "_" }).first
+        return head.map { String($0).lowercased() } ?? "unknown"
+    }
+
+    static func identityFields(
+        environment: [String: String],
+        mediaURL: URL,
+        localeIdentifier: String
+    ) -> [String: AutomationLogValue] {
+        var fields: [String: AutomationLogValue] = [
+            "locale": .string(localeIdentifier),
+            "language_code": .string(languageCode(
+                localeIdentifier: localeIdentifier,
+                override: environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LANGUAGE_CODE"]
+                    ?? environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LANGUAGE"]
+            )),
+            "media_filename": .string(mediaURL.lastPathComponent)
+        ]
+
+        appendStringField(
+            "media_sha256",
+            environmentKey: "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MEDIA_SHA256",
+            environment: environment,
+            fields: &fields
+        )
+        appendStringField(
+            "clip_id",
+            environmentKey: "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_CLIP_ID",
+            environment: environment,
+            fields: &fields
+        )
+        appendStringField(
+            "proof_run_id",
+            environmentKey: "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_RUN_ID",
+            environment: environment,
+            fields: &fields
+        )
+        appendIntField(
+            "media_byte_count",
+            environmentKeys: [
+                "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MEDIA_BYTE_COUNT",
+                "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MEDIA_BYTES"
+            ],
+            environment: environment,
+            fields: &fields
+        )
+        return fields
+    }
+
+    private static func appendStringField(
+        _ field: String,
+        environmentKey: String,
+        environment: [String: String],
+        fields: inout [String: AutomationLogValue]
+    ) {
+        let value = environment[environmentKey]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !value.isEmpty {
+            fields[field] = .string(value)
+        }
+    }
+
+    private static func appendIntField(
+        _ field: String,
+        environmentKeys: [String],
+        environment: [String: String],
+        fields: inout [String: AutomationLogValue]
+    ) {
+        for key in environmentKeys {
+            let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if let count = Int(value) {
+                fields[field] = .int(count)
+                return
+            }
+        }
+    }
+}
+
 extension ContentViewModel {
     private static var didStartWhisperProgressiveProof = false
 
@@ -72,11 +161,18 @@ extension ContentViewModel {
             in: environment,
             defaultValue: true
         )
-        let locale = environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LOCALE"] ?? "ko-KR"
+        let locale = WhisperProgressiveProofAuditPolicy.normalizedLocaleIdentifier(
+            environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LOCALE"]
+        )
+        let auditFields = WhisperProgressiveProofAuditPolicy.identityFields(
+            environment: environment,
+            mediaURL: mediaURL,
+            localeIdentifier: locale
+        )
         whisperProgressiveProtectedRanges.removeAll()
         prepareWhisperProgressiveProofMediaPreview(mediaURL: mediaURL, duration: duration)
 
-        let startedFields: [String: AutomationLogValue] = [
+        var startedFields: [String: AutomationLogValue] = [
             "media_filename": .string(mediaURL.lastPathComponent),
             "proof_log_filename": .string(proofLogURL.lastPathComponent),
             "duration_sec": .double(duration),
@@ -89,6 +185,7 @@ extension ContentViewModel {
             "idle_timer_disabled_for_proof": .bool(true),
             "status": .string("started")
         ]
+        startedFields.merge(auditFields, uniquingKeysWith: { _, new in new })
         logAutomation("whisper_progressive_proof_requested", fields: startedFields)
         proofLogger.log("whisper_progressive_proof_requested", fields: startedFields)
 
@@ -111,6 +208,7 @@ extension ContentViewModel {
                 windowDuration: windowDuration,
                 windowStrategy: windowStrategy,
                 localeIdentifier: locale,
+                auditFields: auditFields,
                 performanceProfile: profile,
                 shouldSimulateEdit: shouldSimulateEdit,
                 proofLogger: proofLogger
@@ -126,6 +224,7 @@ extension ContentViewModel {
         windowDuration: TimeInterval,
         windowStrategy: WhisperRecognitionWindowStrategyID,
         localeIdentifier: String,
+        auditFields: [String: AutomationLogValue],
         performanceProfile: WhisperRecognitionPerformanceProfile,
         shouldSimulateEdit: Bool,
         proofLogger: WhisperDeviceProofFileEventLogger
@@ -245,14 +344,16 @@ extension ContentViewModel {
                     uniquingKeysWith: { _, new in new }
                 )
             }
+            fields.merge(auditFields, uniquingKeysWith: { _, new in new })
             statusMessage = "Auto Caption complete · \(subtitles.count) draft rows"
             logAutomation("whisper_progressive_proof_completed", fields: fields)
             proofLogger.log("whisper_progressive_proof_completed", fields: fields)
         } catch {
-            let fields: [String: AutomationLogValue] = [
+            var fields: [String: AutomationLogValue] = [
                 "error": .string(String(describing: error)),
                 "status": .string("failed")
             ]
+            fields.merge(auditFields, uniquingKeysWith: { _, new in new })
             statusMessage = "Auto Caption proof failed."
             logAutomation("whisper_progressive_proof_failed", fields: fields)
             proofLogger.log("whisper_progressive_proof_failed", fields: fields)

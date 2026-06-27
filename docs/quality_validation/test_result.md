@@ -63,6 +63,47 @@
     `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`, and
     `swiftui_publish_event_count=0`.
 
+## 2026-06-28 STT Progressive Locale/Clip Identity Proof
+
+- Source of truth:
+  - `ios/Scripts/run_whisper_progressive_device_proof.sh`
+  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveProof.swift`
+  - `ios/Reports/WhisperProgressiveProof/stt-progressive-locale-ko-20260628/`
+- Change:
+  - Progressive proof launch now passes locale, language code, clip id, media
+    SHA-256, media byte count, and run id into the app environment.
+  - App proof JSONL now writes those identity fields on
+    `whisper_progressive_proof_requested`, `whisper_progressive_proof_completed`,
+    and failure records so Korean/English proof runs cannot be conflated.
+  - Changed-feature device routing now treats the progressive proof script as a
+    Recognition/STT owner and selects `speech_recognition` plus
+    `stt_menu_actions`.
+- Validation:
+  - `cd ios && bash -n Scripts/run_whisper_progressive_device_proof.sh`
+  - `git diff --check`
+  - `cd ios && python3 -m unittest Scripts/test_run_changed_feature_device_validation.py`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/ContentViewModelTests/whisperProgressiveProofAuditPolicyBuildsLocaleLanguageAndMediaIdentityFields -quiet`
+  - `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=stt-progressive-locale-ko-20260628 PROOF_LOCALE=ko-KR PROOF_LANGUAGE_CODE=ko PROOF_CLIP_ID=heydealer-ko-first180s MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 DURATION_SECONDS=60 WINDOW_SECONDS=180 PROOF_TIMEOUT_SECONDS=420 Scripts/run_whisper_progressive_device_proof.sh`
+- Result:
+  - iPad proof `status=completed`, copied proof JSONL
+    `whisper-progressive-proof-stt-progressive-locale-ko-20260628.jsonl`.
+  - `locale=ko-KR`, `language_code=ko`, `clip_id=heydealer-ko-first180s`,
+    `media_sha256=ef8202ea00826271998bf947a66401616dc83ae8118a7ddfb341e782f935e0ab`,
+    `media_byte_count=31094703`, `proof_run_id=stt-progressive-locale-ko-20260628`.
+  - `snapshot_count=3`, `visible_draft_snapshot_count=3`,
+    `progressive_update_count=2`, `subtitle_count=24`,
+    `one_line_violation_count=0`, `progress_visible=true`,
+    `model_prepare_elapsed_sec=4.997`, `first_visible_draft_latency_sec=30.060`,
+    `recognition_first_visible_draft_latency_sec=25.063`, `elapsed_sec=35.493`.
+  - Device app terminated cleanly after proof.
+- Remaining risk:
+  - This is a Korean locale-aware progressive proof, not the full Recognition
+    quality release gate.
+  - English connected-iPad proof is still blocked by missing accepted
+    Taption-owned English STT fixture.
+  - First visible draft latency is still around 30 seconds, so the final
+    "appears very quickly" requirement remains open.
+
 ## 2026-06-28 STT Blank-State Hard Gate
 
 - Source of truth:

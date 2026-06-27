@@ -244,6 +244,32 @@ struct ContentViewModelTests {
         #expect(WhisperProgressiveProofMetricPolicy.progressiveUpdateCount(visibleDraftSnapshotCount: 3) == 2)
     }
 
+    @Test func whisperProgressiveProofAuditPolicyBuildsLocaleLanguageAndMediaIdentityFields() {
+        let mediaURL = URL(fileURLWithPath: "/tmp/taption-english-proof.mp4")
+        let fields = WhisperProgressiveProofAuditPolicy.identityFields(
+            environment: [
+                "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LANGUAGE_CODE": "en",
+                "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MEDIA_SHA256": "abcdef",
+                "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MEDIA_BYTE_COUNT": "123456",
+                "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_CLIP_ID": "english-smoke",
+                "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_RUN_ID": "run-en"
+            ],
+            mediaURL: mediaURL,
+            localeIdentifier: "en-US"
+        )
+
+        #expect(WhisperProgressiveProofAuditPolicy.normalizedLocaleIdentifier(" ") == "ko-KR")
+        #expect(WhisperProgressiveProofAuditPolicy.languageCode(localeIdentifier: "ko-KR") == "ko")
+        #expect(WhisperProgressiveProofAuditPolicy.languageCode(localeIdentifier: "en-US") == "en")
+        #expect(fields["locale"] == .string("en-US"))
+        #expect(fields["language_code"] == .string("en"))
+        #expect(fields["media_filename"] == .string("taption-english-proof.mp4"))
+        #expect(fields["media_sha256"] == .string("abcdef"))
+        #expect(fields["media_byte_count"] == .int(123456))
+        #expect(fields["clip_id"] == .string("english-smoke"))
+        #expect(fields["proof_run_id"] == .string("run-en"))
+    }
+
     @Test func whisperProgressiveUserEditSuppressesLaterOverlappingNewIDRows() {
         let model = ContentViewModel(previewMode: false)
         let originalID = UUID()

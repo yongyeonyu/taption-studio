@@ -21,10 +21,17 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
 ## Current Proof Snapshot
 
 - Latest connected-iPad progressive proof:
-  `ios/Reports/WhisperProgressiveProof/current-auto-caption-vad-touch-progressive/whisper-progressive-proof-current-auto-caption-vad-touch-progressive.jsonl`
-- Result: `status=ok`, `progress_visible=true`,
-  `first_visible_draft_latency_sec=29.93`, `one_line_violation_count=0`,
-  `snapshot_count=4`, `progressive_update_count=3`, generated subtitle count `26`.
+  `ios/Reports/WhisperProgressiveProof/stt-progressive-locale-ko-20260628/whisper-progressive-proof-stt-progressive-locale-ko-20260628.jsonl`
+- Result: Korean HeyDealer fixture, `locale=ko-KR`, `language_code=ko`,
+  `clip_id=heydealer-ko-first180s`, `media_sha256=ef8202ea00826271998bf947a66401616dc83ae8118a7ddfb341e782f935e0ab`,
+  `status=ok`, `progress_visible=true`, `first_visible_draft_latency_sec=30.06`,
+  `recognition_first_visible_draft_latency_sec=25.06`,
+  `one_line_violation_count=0`, `snapshot_count=3`,
+  `progressive_update_count=2`, generated subtitle count `24`.
+- This proves the locale/media identity plumbing and Korean progressive path only.
+  It is not fast enough for the final "appears very quickly" bar, and English
+  connected-iPad proof remains blocked until an accepted Taption-owned English
+  STT fixture exists.
 - Latest connected-iPad STT menu proof:
   `ios/Reports/BetaDeviceTest/current-stt2-proof-fields-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
 - Latest blank-state hard-gate proof:
@@ -439,7 +446,9 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
 
 - Clips:
   - short Korean dialogue
-  - short English dialogue
+  - short English dialogue (accepted Taption-owned fixture still missing as of
+    `2026-06-28`; dependency audio and Taption Encoder codec samples are not
+    release-grade STT proof fixtures)
   - noisy/low-volume Korean
   - mixed silence/dialogue
   - 3-10 minute medium clip

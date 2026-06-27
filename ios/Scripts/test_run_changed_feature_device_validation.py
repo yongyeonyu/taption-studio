@@ -41,6 +41,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 str(manifest),
                 "--changed-file",
                 "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift",
+                "--changed-file",
+                "ios/Scripts/run_whisper_progressive_device_proof.sh",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))
