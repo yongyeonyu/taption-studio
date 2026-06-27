@@ -46,6 +46,14 @@
   - Current runtime mode remains `single_whisperkit_progressive`; STT2 and VAD
     runtime fields must honestly log `not_run` until the second runtime path is
     benchmarked and enabled.
+  - connected iPad proof `current-stt2-proof-fields-device` now records the rich
+    STT2/VAD not-run diagnostics in the copied `stt_menu_actions` proof JSONL,
+    including source/model/repository/license metadata, candidate count,
+    coverage ratio, selected-source ratio, latency, memory, thermal, low-power,
+    battery, VAD runtime, and cancellation fields.
+  - keep this item live for separate Korean/English connected-iPad clip proof and
+    for any final VAD lifecycle wording/proof beyond the current visible `VAD on`
+    state.
 - Current first candidate for STT2:
   - `openai/whisper-large-v3-turbo` is the source-model family candidate because
     the official model card lists `license: mit`, it is multilingual, and it is the

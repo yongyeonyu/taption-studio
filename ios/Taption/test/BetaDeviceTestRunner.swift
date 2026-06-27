@@ -1909,19 +1909,16 @@ extension ContentViewModel {
         setWhisperRecognitionSTT2CandidateEnabled(true)
         let stt2ToggleOnPassed = whisperRecognitionMenuState.usesSTT2Candidate
             && whisperRecognitionMenuState.compactEnsembleStatusText.contains("STT2 on")
+        var stt2ToggleFields = betaDeviceTestWhisperSTT2CandidateProofFields(
+            enabled: whisperRecognitionMenuState.usesSTT2Candidate,
+            runtimeStatus: "not_run"
+        )
+        stt2ToggleFields["workflow"] = .string("stt_menu_actions")
+        stt2ToggleFields["compact_ensemble_status"] = .string(whisperRecognitionMenuState.compactEnsembleStatusText)
         recordAssertion(
             "stt_menu_use_stt2_toggle_on",
             passed: stt2ToggleOnPassed,
-            fields: [
-                "workflow": .string("stt_menu_actions"),
-                "stt2_candidate_enabled": .bool(whisperRecognitionMenuState.usesSTT2Candidate),
-                "compact_ensemble_status": .string(whisperRecognitionMenuState.compactEnsembleStatusText),
-                "stt2_candidate_source_model_id": .string(WhisperRecognitionSTT2Candidate.fixed.sourceModelID),
-                "stt2_candidate_model_id": .string(WhisperRecognitionSTT2Candidate.fixed.runtimeModelID.rawValue),
-                "stt2_candidate_runtime_variant": .string(WhisperRecognitionSTT2Candidate.fixed.runtimeVariant),
-                "stt2_candidate_source_license": .string(WhisperRecognitionSTT2Candidate.fixed.sourceLicense),
-                "stt2_runtime_status": .string("not_run")
-            ]
+            fields: stt2ToggleFields
         )
 
         let resourceProfile = DeviceResourceManager.currentProfile()
@@ -1937,9 +1934,13 @@ extension ContentViewModel {
             "status": .string(recognitionStarted ? "success" : "failed")
         ]
         recognitionStartedFields["progress_fraction"] = .double(whisperRecognitionMenuState.progressFraction)
-        recognitionStartedFields["stt2_candidate_enabled"] = .bool(whisperRecognitionMenuState.usesSTT2Candidate)
-        recognitionStartedFields["stt2_runtime_status"] = .string("not_run")
-        recognitionStartedFields["vad_runtime_status"] = .string("not_run")
+        recognitionStartedFields.merge(
+            betaDeviceTestWhisperSTT2CandidateProofFields(
+                enabled: whisperRecognitionMenuState.usesSTT2Candidate,
+                runtimeStatus: "not_run"
+            ),
+            uniquingKeysWith: { _, new in new }
+        )
         recognitionStartedFields["recognition_runtime_mode"] = .string("single_whisperkit_progressive")
         logAutomation("whisper_recognition_started", fields: recognitionStartedFields)
         proofLogger.log("whisper_recognition_started", fields: recognitionStartedFields)
@@ -3408,6 +3409,67 @@ extension ContentViewModel {
             return "serious"
         case .critical:
             return "critical"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
+    private func betaDeviceTestWhisperSTT2CandidateProofFields(
+        enabled: Bool,
+        runtimeStatus: String
+    ) -> [String: AutomationLogValue] {
+        let candidate = WhisperRecognitionSTT2Candidate.fixed
+        let resourceProfile = DeviceResourceManager.currentProfile()
+        let device = UIDevice.current
+        let wasBatteryMonitoringEnabled = device.isBatteryMonitoringEnabled
+        device.isBatteryMonitoringEnabled = true
+        let batteryLevel = Double(device.batteryLevel)
+        let batteryLevelIsAvailable = batteryLevel >= 0
+        let batteryState = Self.betaDeviceTestBatteryStateName(device.batteryState)
+        if !wasBatteryMonitoringEnabled {
+            device.isBatteryMonitoringEnabled = false
+        }
+        return [
+            "stt2_candidate_enabled": .bool(enabled),
+            "stt2_candidate_source_model_id": .string(candidate.sourceModelID),
+            "stt2_candidate_source_model_card_url": .string(candidate.sourceModelCardURL),
+            "stt2_candidate_source_license": .string(candidate.sourceLicense),
+            "stt2_candidate_model_id": .string(candidate.runtimeModelID.rawValue),
+            "stt2_candidate_runtime_variant": .string(candidate.runtimeVariant),
+            "stt2_candidate_model_repository": .string(candidate.modelRepository),
+            "stt2_license_metadata_status": .string(candidate.licenseMetadataStatus),
+            "stt2_release_gate": .string(candidate.releaseGate),
+            "stt2_runtime_status": .string(runtimeStatus),
+            "stt2_candidate_count": .int(enabled ? 1 : 0),
+            "stt2_coverage_ratio": .double(0),
+            "stt2_selected_source_ratio": .double(0),
+            "stt2_latency_sec": .double(0),
+            "stt2_memory_bytes_peak": .int(0),
+            "stt2_cancellation_status": .string("not_started"),
+            "vad_candidate_enabled": .bool(true),
+            "vad_runtime_status": .string("not_run"),
+            "vad_coverage_ratio": .double(0),
+            "device_performance_tier": .string(resourceProfile.performanceTier.rawValue),
+            "physical_memory_bytes": .int(Int(min(resourceProfile.physicalMemoryBytes, UInt64(Int.max)))),
+            "active_processor_count": .int(resourceProfile.activeProcessorCount),
+            "low_power_mode_enabled": .bool(resourceProfile.lowPowerModeEnabled),
+            "thermal_state": .string(betaDeviceTestThermalState()),
+            "battery_level": .double(batteryLevelIsAvailable ? batteryLevel : -1),
+            "battery_level_status": .string(batteryLevelIsAvailable ? "sampled" : "unavailable"),
+            "battery_state": .string(batteryState)
+        ]
+    }
+
+    private static func betaDeviceTestBatteryStateName(_ state: UIDevice.BatteryState) -> String {
+        switch state {
+        case .unknown:
+            return "unknown"
+        case .unplugged:
+            return "unplugged"
+        case .charging:
+            return "charging"
+        case .full:
+            return "full"
         @unknown default:
             return "unknown"
         }

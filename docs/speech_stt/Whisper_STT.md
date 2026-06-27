@@ -26,7 +26,7 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   `first_visible_draft_latency_sec=29.93`, `one_line_violation_count=0`,
   `snapshot_count=4`, `progressive_update_count=3`, generated subtitle count `26`.
 - Latest connected-iPad STT menu proof:
-  `ios/Reports/BetaDeviceTest/current-stt2-toggle-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
+  `ios/Reports/BetaDeviceTest/current-stt2-proof-fields-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
 - Blank-state requirement: when a video+subtitle pair is loaded, STT/Auto Caption
   proof must first tap subtitle `[x]` and log
   `stt_menu_pair_subtitles_closed_before_generation` with
@@ -38,7 +38,11 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   log `not_run` until a second runtime path is benchmarked and enabled.
 - Latest STT2 toggle proof records `stt_menu_use_stt2_toggle_on`,
   `stt_menu_use_stt2_toggle_off`, `stt2_candidate_enabled=true/false`,
-  `stt2_runtime_status=not_run`, and `recognition_runtime_mode=single_whisperkit_progressive`.
+  source/model/repository/license metadata, `stt2_runtime_status=not_run`,
+  `stt2_candidate_count=1`, zeroed not-run coverage/source/latency/memory
+  fields, `stt2_cancellation_status=not_started`, `vad_runtime_status=not_run`,
+  `recognition_runtime_mode=single_whisperkit_progressive`, device memory,
+  thermal, low-power, and battery fields.
 - Fixed STT2 candidate metadata: source model `openai/whisper-large-v3-turbo`,
   official model card `https://huggingface.co/openai/whisper-large-v3-turbo`,
   source license `mit`, runtime CoreML variant

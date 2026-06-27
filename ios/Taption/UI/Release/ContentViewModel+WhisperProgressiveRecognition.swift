@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 extension ContentViewModel {
     nonisolated static let whisperProgressiveRecognitionSourceLabel = "WhisperKit Progressive Draft"
@@ -318,6 +319,10 @@ extension ContentViewModel {
         var fields = Self.whisperMenuSTT2CandidateFields(
             enabled: enabled,
             runtimeStatus: enabled ? "gated_not_run" : "off"
+        )
+        fields.merge(
+            Self.whisperMenuRuntimeContextFields(resourceProfile: DeviceResourceManager.currentProfile()),
+            uniquingKeysWith: { _, new in new }
         )
         fields["phase"] = .string(whisperRecognitionMenuState.phase.rawValue)
         fields["candidate_model_id"] = .string(candidate.runtimeModelID.rawValue)
@@ -1036,6 +1041,14 @@ extension ContentViewModel {
             enabled: stt2CandidateEnabled,
             runtimeStatus: "not_run"
         )
+        fields.merge(whisperMenuRuntimeContextFields(resourceProfile: resourceProfile), uniquingKeysWith: { _, new in new })
+        return fields
+    }
+
+    private static func whisperMenuRuntimeContextFields(
+        resourceProfile: DeviceResourceProfile
+    ) -> [String: AutomationLogValue] {
+        var fields: [String: AutomationLogValue] = [:]
         fields["recognition_runtime_mode"] = .string("single_whisperkit_progressive")
         fields["vad_candidate_enabled"] = .bool(true)
         fields["vad_runtime_status"] = .string("not_run")
@@ -1044,6 +1057,7 @@ extension ContentViewModel {
         fields["active_processor_count"] = .int(resourceProfile.activeProcessorCount)
         fields["low_power_mode_enabled"] = .bool(resourceProfile.lowPowerModeEnabled)
         fields["thermal_state"] = .string(thermalStateName(resourceProfile.thermalState))
+        fields.merge(whisperMenuBatteryFields(), uniquingKeysWith: { _, new in new })
         return fields
     }
 
@@ -1082,6 +1096,38 @@ extension ContentViewModel {
             return "serious"
         case .critical:
             return "critical"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
+    private static func whisperMenuBatteryFields() -> [String: AutomationLogValue] {
+        let device = UIDevice.current
+        let wasBatteryMonitoringEnabled = device.isBatteryMonitoringEnabled
+        device.isBatteryMonitoringEnabled = true
+        let batteryLevel = Double(device.batteryLevel)
+        let batteryLevelIsAvailable = batteryLevel >= 0
+        let batteryState = whisperMenuBatteryStateName(device.batteryState)
+        if !wasBatteryMonitoringEnabled {
+            device.isBatteryMonitoringEnabled = false
+        }
+        return [
+            "battery_level": .double(batteryLevelIsAvailable ? batteryLevel : -1),
+            "battery_level_status": .string(batteryLevelIsAvailable ? "sampled" : "unavailable"),
+            "battery_state": .string(batteryState)
+        ]
+    }
+
+    private static func whisperMenuBatteryStateName(_ state: UIDevice.BatteryState) -> String {
+        switch state {
+        case .unknown:
+            return "unknown"
+        case .unplugged:
+            return "unplugged"
+        case .charging:
+            return "charging"
+        case .full:
+            return "full"
         @unknown default:
             return "unknown"
         }

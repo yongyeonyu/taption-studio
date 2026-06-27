@@ -371,7 +371,23 @@ struct ContentViewModelTests {
         #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 on · VAD on")
         #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_enabled"] == .bool(true))
         #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_model_id"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_source_model_card_url"] == .string("https://huggingface.co/openai/whisper-large-v3-turbo"))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_model_repository"] == .string("argmaxinc/whisperkit-coreml"))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_release_gate"] == .string("candidate_metadata_only"))
         #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_runtime_status"] == .string("gated_not_run"))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_count"] == .int(1))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_coverage_ratio"] == .double(0))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_selected_source_ratio"] == .double(0))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_latency_sec"] == .double(0))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_memory_bytes_peak"] == .int(0))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_cancellation_status"] == .string("not_started"))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["vad_candidate_enabled"] == .bool(true))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["vad_runtime_status"] == .string("not_run"))
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["thermal_state"] != nil)
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["battery_level"] != nil)
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["battery_level_status"] != nil)
+        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["battery_state"] != nil)
 
         model.setWhisperRecognitionSTT2CandidateEnabled(false)
 
@@ -411,6 +427,9 @@ struct ContentViewModelTests {
         #expect(startedFields.last?["stt2_runtime_status"] == .string("not_run"))
         #expect(startedFields.last?["vad_status"] == .string("on"))
         #expect(startedFields.last?["vad_runtime_status"] == .string("not_run"))
+        #expect(startedFields.last?["battery_level"] != nil)
+        #expect(startedFields.last?["battery_level_status"] != nil)
+        #expect(startedFields.last?["battery_state"] != nil)
     }
 
     @Test func whisperMenuStartLogsFixedSTT2CandidateWhenEnabled() {
@@ -443,6 +462,16 @@ struct ContentViewModelTests {
         #expect(startedFields.last?["stt2_candidate_runtime_variant"] == .string("openai_whisper-large-v3-v20240930_626MB"))
         #expect(startedFields.last?["stt2_license_metadata_status"] == .string("source_license_mit_checked_2026-06-28_release_review_required"))
         #expect(startedFields.last?["stt2_runtime_status"] == .string("not_run"))
+        #expect(startedFields.last?["stt2_candidate_count"] == .int(1))
+        #expect(startedFields.last?["stt2_coverage_ratio"] == .double(0))
+        #expect(startedFields.last?["stt2_selected_source_ratio"] == .double(0))
+        #expect(startedFields.last?["stt2_latency_sec"] == .double(0))
+        #expect(startedFields.last?["stt2_memory_bytes_peak"] == .int(0))
+        #expect(startedFields.last?["stt2_cancellation_status"] == .string("not_started"))
+        #expect(startedFields.last?["thermal_state"] != nil)
+        #expect(startedFields.last?["battery_level"] != nil)
+        #expect(startedFields.last?["battery_level_status"] != nil)
+        #expect(startedFields.last?["battery_state"] != nil)
     }
 
     @Test func whisperProgressiveDraftSegmentsUseRecognizedTranscriptPolicy() {
