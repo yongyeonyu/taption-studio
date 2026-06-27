@@ -221,9 +221,10 @@ struct WhisperRecognitionSkeletonTests {
             snapshots.append(snapshot)
         }
 
-        #expect(snapshots.count == 6)
+        #expect(snapshots.count == 7)
         #expect(snapshots.map(\.windowRange) == [
-            RecognitionTimeRange(start: 0, end: 30),
+            RecognitionTimeRange(start: 0, end: 15),
+            RecognitionTimeRange(start: 15, end: 30),
             RecognitionTimeRange(start: 30, end: 60),
             RecognitionTimeRange(start: 60, end: 90),
             RecognitionTimeRange(start: 90, end: 120),
@@ -374,6 +375,7 @@ struct WhisperRecognitionSkeletonTests {
             transcriptionWorkerCount: 4,
             stagePublishMinimumInterval: 0.25,
             firstProofClipLimit: 180,
+            firstStableWindowDuration: 15,
             keepsPlaybackLaneIndependent: true,
             batchesDraftSubtitlePublishes: true
         )
@@ -387,7 +389,8 @@ struct WhisperRecognitionSkeletonTests {
 
         #expect(plan.jobID == jobID)
         #expect(plan.windows.map(\.timeRange) == [
-            RecognitionTimeRange(start: 0, end: 30),
+            RecognitionTimeRange(start: 0, end: 15),
+            RecognitionTimeRange(start: 15, end: 30),
             RecognitionTimeRange(start: 30, end: 60),
             RecognitionTimeRange(start: 60, end: 75)
         ])
@@ -558,6 +561,8 @@ struct WhisperRecognitionSkeletonTests {
         #expect(constrained.transcriptionWorkerCount == 1)
         #expect(constrained.stagePublishMinimumInterval == 0.5)
         #expect(high.firstProofClipLimit == 180)
+        #expect(high.firstStableWindowDuration == 15)
+        #expect(constrained.firstStableWindowDuration == 20)
         #expect(high.keepsPlaybackLaneIndependent)
         #expect(high.batchesDraftSubtitlePublishes)
     }

@@ -63,6 +63,7 @@ extension ContentViewModel {
             "proof_log_filename": .string(proofLogURL.lastPathComponent),
             "duration_sec": .double(duration),
             "window_sec": .double(windowDuration),
+            "first_stable_window_sec": .double(profile.firstStableWindowDuration),
             "worker_count": .int(profile.transcriptionWorkerCount),
             "simulate_user_edit": .bool(shouldSimulateEdit),
             "playback_preview_ready": .bool(player != nil),

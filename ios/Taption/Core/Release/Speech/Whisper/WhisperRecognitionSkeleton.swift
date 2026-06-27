@@ -226,22 +226,27 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
     let transcriptionWorkerCount: Int
     let stagePublishMinimumInterval: TimeInterval
     let firstProofClipLimit: TimeInterval
+    let firstStableWindowDuration: TimeInterval
     let keepsPlaybackLaneIndependent: Bool
     let batchesDraftSubtitlePublishes: Bool
 
     static func firstProof(for profile: DeviceResourceProfile) -> WhisperRecognitionPerformanceProfile {
         let workerCount: Int
         let publishInterval: TimeInterval
+        let firstWindowDuration: TimeInterval
         switch profile.performanceTier {
         case .high:
             workerCount = min(4, max(2, profile.activeProcessorCount - 2))
             publishInterval = 0.25
+            firstWindowDuration = 15
         case .medium:
             workerCount = min(2, max(1, profile.activeProcessorCount - 2))
             publishInterval = 0.35
+            firstWindowDuration = 15
         case .low:
             workerCount = 1
             publishInterval = 0.5
+            firstWindowDuration = 20
         }
 
         return WhisperRecognitionPerformanceProfile(
@@ -249,6 +254,7 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
             transcriptionWorkerCount: workerCount,
             stagePublishMinimumInterval: publishInterval,
             firstProofClipLimit: 180,
+            firstStableWindowDuration: firstWindowDuration,
             keepsPlaybackLaneIndependent: true,
             batchesDraftSubtitlePublishes: true
         )
@@ -259,6 +265,7 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
         transcriptionWorkerCount: 2,
         stagePublishMinimumInterval: 0.35,
         firstProofClipLimit: 180,
+        firstStableWindowDuration: 15,
         keepsPlaybackLaneIndependent: true,
         batchesDraftSubtitlePublishes: true
     )
@@ -832,11 +839,23 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
     ) -> WhisperRecognitionProgressivePlan {
         let clampedDuration = max(0, duration)
         let clampedWindowDuration = max(1, windowDuration)
+        let firstWindowDuration = min(
+            clampedWindowDuration,
+            max(1, performanceProfile.firstStableWindowDuration)
+        )
         var windows: [WhisperRecognitionProgressiveWindow] = []
         var start: TimeInterval = 0
         var sequence = 1
         while start < clampedDuration {
-            let end = min(clampedDuration, start + clampedWindowDuration)
+            let end: TimeInterval
+            if sequence == 1 {
+                end = min(clampedDuration, start + firstWindowDuration)
+            } else if start < clampedWindowDuration,
+                      firstWindowDuration < clampedWindowDuration {
+                end = min(clampedDuration, clampedWindowDuration)
+            } else {
+                end = min(clampedDuration, start + clampedWindowDuration)
+            }
             windows.append(WhisperRecognitionProgressiveWindow(
                 id: UUID(),
                 timeRange: RecognitionTimeRange(start: start, end: end),
