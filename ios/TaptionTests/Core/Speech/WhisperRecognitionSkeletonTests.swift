@@ -151,6 +151,7 @@ struct WhisperRecognitionSkeletonTests {
         ).intValue
 
         #expect(result.requestedDuration == 180)
+        #expect(result.sourceStartTime == 0)
         #expect(result.outputFileType == "caf")
         #expect(result.outputSampleRate == 16_000)
         #expect(result.channelCount == 1)
@@ -182,6 +183,62 @@ struct WhisperRecognitionSkeletonTests {
         #expect(secondInstall.modelID == .smallMultilingual)
         #expect(secondInstall.checksum?.count == 64)
         #expect(FileManager.default.fileExists(atPath: secondURL.path))
+    }
+
+    @Test func progressiveRuntimeRehearsalPublishesStableWindowsWhenEnabled() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard environment["TAPTION_WHISPER_PROGRESSIVE_RUNTIME_REHEARSAL"] == "1",
+              let mediaPath = environment["TAPTION_WHISPER_SIMULATION_MEDIA_PATH"],
+              !mediaPath.isEmpty
+        else {
+            return
+        }
+        let mediaURL = URL(fileURLWithPath: mediaPath)
+        #expect(FileManager.default.fileExists(atPath: mediaURL.path))
+        let downloadBase = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TaptionWhisperProgressiveRuntime-\(UUID().uuidString)", isDirectory: true)
+        let scratchDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TaptionWhisperProgressiveScratch-\(UUID().uuidString)", isDirectory: true)
+        defer {
+            try? FileManager.default.removeItem(at: downloadBase)
+            try? FileManager.default.removeItem(at: scratchDirectory)
+        }
+        let runtime = WhisperKitRecognitionRuntime()
+        let install = try await runtime.downloadSmallModel(downloadBase: downloadBase)
+        let modelURL = try #require(install.localURL)
+        var snapshots: [WhisperRecognitionProgressiveSnapshotPacket] = []
+
+        let stream = await runtime.transcribeSmallModelMediaProgressively(
+            mediaURL: mediaURL,
+            modelFolder: modelURL,
+            scratchDirectory: scratchDirectory,
+            duration: 180,
+            windowDuration: 30,
+            localeIdentifier: "ko-KR",
+            performanceProfile: .balancedFirstProof
+        )
+        for try await snapshot in stream {
+            snapshots.append(snapshot)
+        }
+
+        #expect(snapshots.count == 6)
+        #expect(snapshots.map(\.windowRange) == [
+            RecognitionTimeRange(start: 0, end: 30),
+            RecognitionTimeRange(start: 30, end: 60),
+            RecognitionTimeRange(start: 60, end: 90),
+            RecognitionTimeRange(start: 90, end: 120),
+            RecognitionTimeRange(start: 120, end: 150),
+            RecognitionTimeRange(start: 150, end: 180)
+        ])
+        #expect(snapshots.last?.isFinal == true)
+        #expect(snapshots.last?.progress.isComplete == true)
+        #expect(snapshots.last?.snapshot.generatedThrough == 180)
+        #expect(snapshots.contains { !$0.snapshot.rows.isEmpty })
+        #expect(snapshots.allSatisfy { snapshot in
+            snapshot.snapshot.rows
+                .filter { $0.end <= snapshot.windowRange.end }
+                .allSatisfy { $0.state == .stableDraft || $0.state == .userEdited }
+        })
     }
 
     @Test func draftTimelineProtectsUserEditedRowsFromLaterRecognition() {
@@ -218,6 +275,217 @@ struct WhisperRecognitionSkeletonTests {
         #expect(snapshot.rows[0].text == "edited")
         #expect(snapshot.rows[0].state == .userEdited)
         #expect(snapshot.dirtyRanges.isEmpty)
+    }
+
+    @Test func draftTimelineSuppressesNewIDPacketsThatOverlapUserEditedRows() {
+        let jobID = UUID()
+        let windowID = UUID()
+        var controller = WhisperRecognitionDraftTimelineController()
+        let protectedID = UUID()
+        _ = controller.applyDraftPacket(RecognitionDraftSubtitlePacket(
+            id: protectedID,
+            jobID: jobID,
+            windowID: windowID,
+            start: 10,
+            end: 14,
+            text: "machine draft",
+            isStable: true,
+            sequence: 1
+        ))
+        controller.markUserEdited(rowID: protectedID, text: "owner edit")
+
+        let snapshot = controller.applyDraftPacket(RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: jobID,
+            windowID: windowID,
+            start: 11,
+            end: 13,
+            text: "new id overwrite",
+            isStable: true,
+            sequence: 2
+        ))
+
+        #expect(snapshot.rows.count == 1)
+        #expect(snapshot.rows[0].id == protectedID)
+        #expect(snapshot.rows[0].text == "owner edit")
+        #expect(snapshot.rows[0].state == .userEdited)
+        #expect(snapshot.dirtyRanges.isEmpty)
+    }
+
+    @Test func finalizedSegmentsExcludeUnstableRecognizingRows() {
+        let jobID = UUID()
+        let windowID = UUID()
+        var controller = WhisperRecognitionDraftTimelineController()
+        _ = controller.applyDraftPacket(RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: jobID,
+            windowID: windowID,
+            start: 0,
+            end: 2,
+            text: "unstable",
+            isStable: false,
+            sequence: 1
+        ))
+        _ = controller.applyDraftPacket(RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: jobID,
+            windowID: windowID,
+            start: 2,
+            end: 4,
+            text: "stable",
+            isStable: true,
+            sequence: 2
+        ))
+
+        let segments = controller.finalizedSegments(sourceLabel: "WhisperKit")
+
+        #expect(segments.count == 1)
+        #expect(segments[0].text == "stable")
+    }
+
+    @Test func stableRangeEvictsStaleRecognizingRowsThroughGeneratedMarker() {
+        let jobID = UUID()
+        let windowID = UUID()
+        var controller = WhisperRecognitionDraftTimelineController()
+        _ = controller.applyDraftPacket(RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: jobID,
+            windowID: windowID,
+            start: 0,
+            end: 4,
+            text: "stale",
+            isStable: false,
+            sequence: 1
+        ))
+        _ = controller.applyStableRange(RecognitionStableRangePacket(
+            jobID: jobID,
+            timeRange: RecognitionTimeRange(start: 5, end: 10),
+            generatedThrough: 10,
+            sequence: 2
+        ))
+
+        #expect(controller.rows.isEmpty)
+    }
+
+    @Test func progressivePlanSplitsWindowsAndKeepsEditorInteractive() {
+        let jobID = UUID()
+        let profile = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 180,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            jobID: jobID,
+            duration: 75,
+            windowDuration: 30,
+            performanceProfile: profile
+        )
+
+        #expect(plan.jobID == jobID)
+        #expect(plan.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 30),
+            RecognitionTimeRange(start: 30, end: 60),
+            RecognitionTimeRange(start: 60, end: 75)
+        ])
+        #expect(plan.publishMinimumInterval == 0.25)
+        #expect(plan.allowsInteractivePlaybackDuringRecognition)
+        #expect(plan.protectsUserEditedRows)
+    }
+
+    @Test func progressiveCoordinatorStabilizesCompletedWindowOnly() {
+        let jobID = UUID()
+        let firstWindow = WhisperRecognitionProgressiveWindow(
+            id: UUID(),
+            timeRange: RecognitionTimeRange(start: 0, end: 30),
+            sequence: 1
+        )
+        let secondWindow = WhisperRecognitionProgressiveWindow(
+            id: UUID(),
+            timeRange: RecognitionTimeRange(start: 30, end: 60),
+            sequence: 2
+        )
+        var coordinator = WhisperRecognitionProgressiveDraftCoordinator()
+
+        let firstWindowPacket = coordinator.startWindow(firstWindow, jobID: jobID)
+        let firstRow = RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: jobID,
+            windowID: firstWindow.id,
+            start: 1,
+            end: 3,
+            text: "first window draft",
+            isStable: false,
+            sequence: 1
+        )
+        _ = coordinator.applyDraftPacket(firstRow)
+        _ = coordinator.startWindow(secondWindow, jobID: jobID)
+        let secondRow = RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: jobID,
+            windowID: secondWindow.id,
+            start: 31,
+            end: 33,
+            text: "second window draft",
+            isStable: false,
+            sequence: 2
+        )
+        _ = coordinator.applyDraftPacket(secondRow)
+
+        let snapshot = coordinator.completeWindow(firstWindow, jobID: jobID)
+
+        #expect(firstWindowPacket.stage == .recognizing)
+        #expect(coordinator.completedWindowIDs == Set([firstWindow.id]))
+        #expect(snapshot.generatedThrough == 30)
+        #expect(snapshot.rows.count == 2)
+        #expect(snapshot.rows[0].state == .stableDraft)
+        #expect(snapshot.rows[1].state == .recognizing)
+        #expect(snapshot.dirtyRanges == [
+            WhisperRecognitionDirtyRange(start: 0, end: 30)
+        ])
+    }
+
+    @Test func progressiveCoordinatorPreservesEditedRowsWhenWindowCompletesAndLateDraftArrives() {
+        let jobID = UUID()
+        let window = WhisperRecognitionProgressiveWindow(
+            id: UUID(),
+            timeRange: RecognitionTimeRange(start: 0, end: 30),
+            sequence: 1
+        )
+        let rowID = UUID()
+        var coordinator = WhisperRecognitionProgressiveDraftCoordinator()
+        _ = coordinator.startWindow(window, jobID: jobID)
+        _ = coordinator.applyDraftPacket(RecognitionDraftSubtitlePacket(
+            id: rowID,
+            jobID: jobID,
+            windowID: window.id,
+            start: 4,
+            end: 6,
+            text: "machine draft",
+            isStable: false,
+            sequence: 1
+        ))
+        coordinator.markUserEdited(rowID: rowID, text: "owner edit")
+        let stableSnapshot = coordinator.completeWindow(window, jobID: jobID)
+        let lateSnapshot = coordinator.applyDraftPacket(RecognitionDraftSubtitlePacket(
+            id: rowID,
+            jobID: jobID,
+            windowID: window.id,
+            start: 4,
+            end: 6,
+            text: "late overwrite",
+            isStable: true,
+            sequence: 2
+        ))
+
+        #expect(stableSnapshot.rows[0].text == "owner edit")
+        #expect(stableSnapshot.rows[0].state == .userEdited)
+        #expect(lateSnapshot.rows[0].text == "owner edit")
+        #expect(lateSnapshot.rows[0].state == .userEdited)
+        #expect(lateSnapshot.dirtyRanges.isEmpty)
     }
 
     @Test func estimateStoreKeepsMostRecentHundredReports() {

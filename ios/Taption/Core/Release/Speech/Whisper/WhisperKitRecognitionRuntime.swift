@@ -80,6 +80,93 @@ actor WhisperKitRecognitionRuntime {
         )
     }
 
+    func transcribeSmallModelMediaProgressively(
+        mediaURL: URL,
+        modelFolder: URL,
+        scratchDirectory: URL,
+        duration: TimeInterval,
+        windowDuration: TimeInterval,
+        localeIdentifier: String,
+        sourceLabel _: String = "WhisperKit Small Progressive",
+        performanceProfile: WhisperRecognitionPerformanceProfile = .balancedFirstProof
+    ) -> AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                do {
+                    let whisperKit = try await self.makeWhisperKit(modelFolder: modelFolder)
+                    let jobID = UUID()
+                    let plan = WhisperRecognitionProgressivePlanner.plan(
+                        jobID: jobID,
+                        duration: duration,
+                        windowDuration: windowDuration,
+                        performanceProfile: performanceProfile
+                    )
+                    var coordinator = WhisperRecognitionProgressiveDraftCoordinator()
+                    var progressController = WhisperRecognitionProgressController()
+                    let extractor = WhisperRecognitionMediaAudioExtractor()
+                    let languageCode = localeIdentifier.split(separator: "-").first.map(String.init)
+                    let options = DecodingOptions(
+                        task: .transcribe,
+                        language: languageCode,
+                        usePrefillPrompt: true,
+                        skipSpecialTokens: true,
+                        withoutTimestamps: false,
+                        wordTimestamps: true,
+                        concurrentWorkerCount: performanceProfile.transcriptionWorkerCount
+                    )
+
+                    for window in plan.windows {
+                        _ = coordinator.startWindow(window, jobID: jobID)
+                        let audioResult = try await extractor.extractAudio(
+                            request: WhisperRecognitionAudioExtractionRequest(
+                                sourceMediaURL: mediaURL,
+                                outputDirectory: scratchDirectory,
+                                maximumDuration: window.timeRange.duration,
+                                startTime: window.timeRange.start
+                            )
+                        )
+                        let results = await whisperKit.transcribeWithResults(
+                            audioPaths: [audioResult.audioURL.path],
+                            decodeOptions: options
+                        )
+                        let transcriptionResults = try results.flatMap { try $0.get() }
+                        let packets = makeDraftPackets(
+                            from: transcriptionResults,
+                            sourceLabel: "",
+                            jobID: jobID,
+                            windowID: window.id,
+                            timeOffset: window.timeRange.start,
+                            isStable: false
+                        )
+                        for packet in WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: packets) {
+                            _ = coordinator.applyDraftPacket(packet)
+                        }
+                        let snapshot = coordinator.completeWindow(window, jobID: jobID)
+                        let isFinal = window.sequence == plan.windows.count
+                        let progress = progressController.update(
+                            stage: isFinal ? .packaging : .recognizing,
+                            completedDuration: window.timeRange.end,
+                            totalDuration: duration,
+                            assemblySucceeded: isFinal
+                        )
+                        continuation.yield(WhisperRecognitionProgressiveSnapshotPacket(
+                            jobID: jobID,
+                            windowID: window.id,
+                            windowRange: window.timeRange,
+                            snapshot: snapshot,
+                            progress: progress,
+                            sequence: window.sequence,
+                            isFinal: isFinal
+                        ))
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+    }
+
     private func makeWhisperKit(modelFolder: URL) async throws -> WhisperKit {
         let config = WhisperKitConfig(
             modelFolder: modelFolder.path,
@@ -96,10 +183,12 @@ actor WhisperKitRecognitionRuntime {
 
     private func makeDraftPackets(
         from results: [TranscriptionResult],
-        sourceLabel _: String
+        sourceLabel _: String,
+        jobID: UUID = UUID(),
+        windowID: UUID = UUID(),
+        timeOffset: TimeInterval = 0,
+        isStable: Bool = true
     ) -> [RecognitionDraftSubtitlePacket] {
-        let jobID = UUID()
-        let windowID = UUID()
         return results
             .flatMap(\.segments)
             .enumerated()
@@ -108,10 +197,10 @@ actor WhisperKitRecognitionRuntime {
                     id: UUID(),
                     jobID: jobID,
                     windowID: windowID,
-                    start: TimeInterval(segment.start),
-                    end: TimeInterval(segment.end),
+                    start: timeOffset + TimeInterval(segment.start),
+                    end: timeOffset + TimeInterval(segment.end),
                     text: segment.text,
-                    isStable: true,
+                    isStable: isStable,
                     sequence: offset + 1
                 )
             }

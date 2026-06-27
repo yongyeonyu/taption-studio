@@ -492,11 +492,25 @@ nonisolated struct WhisperRecognitionAudioExtractionRequest: Equatable, Sendable
     let sourceMediaURL: URL
     let outputDirectory: URL
     let maximumDuration: TimeInterval?
+    let startTime: TimeInterval
+
+    init(
+        sourceMediaURL: URL,
+        outputDirectory: URL,
+        maximumDuration: TimeInterval?,
+        startTime: TimeInterval = 0
+    ) {
+        self.sourceMediaURL = sourceMediaURL
+        self.outputDirectory = outputDirectory
+        self.maximumDuration = maximumDuration
+        self.startTime = max(0, startTime)
+    }
 }
 
 nonisolated struct WhisperRecognitionAudioExtractionResult: Equatable, Sendable {
     let sourceMediaURL: URL
     let audioURL: URL
+    let sourceStartTime: TimeInterval
     let requestedDuration: TimeInterval?
     let outputFileType: String
     let outputSampleRate: Int
@@ -526,8 +540,14 @@ actor WhisperRecognitionMediaAudioExtractor {
         let reader = try AVAssetReader(asset: asset)
         if let maximumDuration = request.maximumDuration {
             reader.timeRange = CMTimeRange(
-                start: .zero,
+                start: CMTime(seconds: request.startTime, preferredTimescale: 600),
                 duration: CMTime(seconds: maximumDuration, preferredTimescale: 600)
+            )
+        } else if request.startTime > 0 {
+            let duration = try await asset.load(.duration)
+            reader.timeRange = CMTimeRange(
+                start: CMTime(seconds: request.startTime, preferredTimescale: 600),
+                end: duration
             )
         }
         let pcmSettings: [String: Any] = [
@@ -594,6 +614,7 @@ actor WhisperRecognitionMediaAudioExtractor {
         return WhisperRecognitionAudioExtractionResult(
             sourceMediaURL: request.sourceMediaURL,
             audioURL: outputURL,
+            sourceStartTime: request.startTime,
             requestedDuration: request.maximumDuration,
             outputFileType: "caf",
             outputSampleRate: 16_000,
@@ -778,6 +799,63 @@ nonisolated struct WhisperRecognitionDraftTimelineSnapshot: Equatable, Sendable 
     let generatedThrough: TimeInterval?
 }
 
+nonisolated struct WhisperRecognitionProgressiveWindow: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let timeRange: RecognitionTimeRange
+    let sequence: Int
+}
+
+nonisolated struct WhisperRecognitionProgressivePlan: Equatable, Sendable {
+    let jobID: UUID
+    let windows: [WhisperRecognitionProgressiveWindow]
+    let publishMinimumInterval: TimeInterval
+    let allowsInteractivePlaybackDuringRecognition: Bool
+    let protectsUserEditedRows: Bool
+}
+
+nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Sendable {
+    let jobID: UUID
+    let windowID: UUID
+    let windowRange: RecognitionTimeRange
+    let snapshot: WhisperRecognitionDraftTimelineSnapshot
+    let progress: WhisperRecognitionProgressState
+    let sequence: Int
+    let isFinal: Bool
+}
+
+nonisolated enum WhisperRecognitionProgressivePlanner {
+    static func plan(
+        jobID: UUID = UUID(),
+        duration: TimeInterval,
+        windowDuration: TimeInterval,
+        performanceProfile: WhisperRecognitionPerformanceProfile
+    ) -> WhisperRecognitionProgressivePlan {
+        let clampedDuration = max(0, duration)
+        let clampedWindowDuration = max(1, windowDuration)
+        var windows: [WhisperRecognitionProgressiveWindow] = []
+        var start: TimeInterval = 0
+        var sequence = 1
+        while start < clampedDuration {
+            let end = min(clampedDuration, start + clampedWindowDuration)
+            windows.append(WhisperRecognitionProgressiveWindow(
+                id: UUID(),
+                timeRange: RecognitionTimeRange(start: start, end: end),
+                sequence: sequence
+            ))
+            sequence += 1
+            start = end
+        }
+
+        return WhisperRecognitionProgressivePlan(
+            jobID: jobID,
+            windows: windows,
+            publishMinimumInterval: performanceProfile.stagePublishMinimumInterval,
+            allowsInteractivePlaybackDuringRecognition: performanceProfile.keepsPlaybackLaneIndependent,
+            protectsUserEditedRows: true
+        )
+    }
+}
+
 nonisolated struct WhisperRecognitionDraftTimelineController {
     private(set) var rows: [WhisperRecognitionDraftRow] = []
     private(set) var generatedThrough: TimeInterval?
@@ -798,6 +876,14 @@ nonisolated struct WhisperRecognitionDraftTimelineController {
             }
             rows[index] = incoming
         } else {
+            guard !rows.contains(where: { $0.state == .userEdited && Self.rangesOverlap($0, incoming) }) else {
+                return snapshot(dirtyRanges: [])
+            }
+            rows.removeAll { row in
+                row.state != .userEdited
+                    && row.sourceWindowID == incoming.sourceWindowID
+                    && Self.rangesOverlap(row, incoming)
+            }
             rows.append(incoming)
         }
         rows.sort { lhs, rhs in
@@ -812,6 +898,24 @@ nonisolated struct WhisperRecognitionDraftTimelineController {
 
     mutating func applyStableRange(_ packet: RecognitionStableRangePacket) -> WhisperRecognitionDraftTimelineSnapshot {
         generatedThrough = max(generatedThrough ?? 0, packet.generatedThrough)
+        rows = rows.map { row in
+            let overlapsStableRange = row.end > packet.timeRange.start && row.start < packet.timeRange.end
+            guard row.state != .userEdited,
+                  overlapsStableRange else {
+                return row
+            }
+            return WhisperRecognitionDraftRow(
+                id: row.id,
+                start: row.start,
+                end: row.end,
+                text: row.text,
+                state: .stableDraft,
+                sourceWindowID: row.sourceWindowID
+            )
+        }
+        rows.removeAll { row in
+            row.state == .recognizing && row.end <= (generatedThrough ?? 0)
+        }
         return snapshot(dirtyRanges: [
             WhisperRecognitionDirtyRange(start: packet.timeRange.start, end: packet.timeRange.end)
         ])
@@ -832,7 +936,14 @@ nonisolated struct WhisperRecognitionDraftTimelineController {
 
     func finalizedSegments(sourceLabel: String) -> [SubtitleSegment] {
         rows
-            .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .filter { row in
+                switch row.state {
+                case .stableDraft, .userEdited, .finalized:
+                    return !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                case .pending, .recognizing, .failedRange:
+                    return false
+                }
+            }
             .enumerated()
             .map { offset, row in
                 SubtitleSegment(
@@ -851,6 +962,58 @@ nonisolated struct WhisperRecognitionDraftTimelineController {
             dirtyRanges: dirtyRanges,
             generatedThrough: generatedThrough
         )
+    }
+
+    private static func rangesOverlap(
+        _ lhs: WhisperRecognitionDraftRow,
+        _ rhs: WhisperRecognitionDraftRow
+    ) -> Bool {
+        lhs.end > rhs.start && lhs.start < rhs.end
+    }
+}
+
+nonisolated struct WhisperRecognitionProgressiveDraftCoordinator {
+    private(set) var timeline = WhisperRecognitionDraftTimelineController()
+    private(set) var activeWindowID: UUID?
+    private(set) var completedWindowIDs: Set<UUID> = []
+
+    mutating func startWindow(_ window: WhisperRecognitionProgressiveWindow, jobID: UUID) -> RecognitionWindowPacket {
+        activeWindowID = window.id
+        return RecognitionWindowPacket(
+            jobID: jobID,
+            windowID: window.id,
+            timeRange: window.timeRange,
+            stage: .recognizing,
+            sequence: window.sequence
+        )
+    }
+
+    mutating func applyDraftPacket(_ packet: RecognitionDraftSubtitlePacket) -> WhisperRecognitionDraftTimelineSnapshot {
+        timeline.applyDraftPacket(packet)
+    }
+
+    mutating func markUserEdited(rowID: UUID, text: String) {
+        timeline.markUserEdited(rowID: rowID, text: text)
+    }
+
+    mutating func completeWindow(
+        _ window: WhisperRecognitionProgressiveWindow,
+        jobID: UUID
+    ) -> WhisperRecognitionDraftTimelineSnapshot {
+        completedWindowIDs.insert(window.id)
+        if activeWindowID == window.id {
+            activeWindowID = nil
+        }
+        return timeline.applyStableRange(RecognitionStableRangePacket(
+            jobID: jobID,
+            timeRange: window.timeRange,
+            generatedThrough: window.timeRange.end,
+            sequence: window.sequence
+        ))
+    }
+
+    func finalizedSegments(sourceLabel: String) -> [SubtitleSegment] {
+        timeline.finalizedSegments(sourceLabel: sourceLabel)
     }
 }
 
