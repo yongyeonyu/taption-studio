@@ -50,9 +50,23 @@
 
 ### `real-device automatic validation proof`
 
-- Run the new Debug/Beta real-device validation once the connected iPad is unlocked:
+- Latest clean proof:
+  - `2026-06-28` P0 fix reran connected iPad `basic` then `full` on
+    `01.00.19 (75)` after correcting playback progress sampling and video info
+    popup dismissal/edit-focus probe semantics.
+  - Basic clean run:
+    `ios/Reports/BetaDeviceTest/20260627T170600Z-p0-basic-clean2/`
+    (`assertion_count=15`, `assertion_failure_count=0`, `completed_status=ok`).
+  - Full clean run:
+    `ios/Reports/BetaDeviceTest/20260627T170742Z-p0-full-clean/`
+    (`assertion_count=22`, `assertion_failure_count=0`, `completed_status=ok`).
+  - P0 proof details are recorded in `docs/real_device_testing/debug.md`.
+- Rerun command pattern for future Debug/Beta real-device validation:
   - `cd ios && DEVICE_ID=<iPad-id> Scripts/run_real_device_validation.sh basic`
   - `cd ios && DEVICE_ID=<iPad-id> Scripts/run_real_device_validation.sh full`
+- 잼민이(서린)가 실기기 자동화 테스트 진행과 1차 검사 owner다.
+- Future `full` runs should still follow a passing `basic` gate unless explicitly
+  overridden for exploratory evidence.
 - Required evidence:
   - proof JSONL copied from app container
   - `automation-latest.jsonl`

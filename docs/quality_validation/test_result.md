@@ -19,6 +19,37 @@
   is the current checkpoint ledger head.
 - latest release package proof is `01.00.19 (75)` archive/export/upload. This
   is delivery proof, not a substitute for current connected-iPad behavior proof.
+- latest connected-iPad behavior proof is the P0 real-device `basic` then `full`
+  clean validation from `2026-06-28`; see `docs/real_device_testing/debug.md`.
+
+## 2026-06-28 P0 Real-Device Basic/Full Validation Fix
+
+- Source of truth:
+  - `docs/planning_queue/ACTION_ITEMS.md`
+  - `docs/real_device_testing/debug.md`
+  - `ios/Reports/BetaDeviceTest/20260627T170600Z-p0-basic-clean2/`
+  - `ios/Reports/BetaDeviceTest/20260627T170742Z-p0-full-clean/`
+- Change:
+  - fixed Debug/Beta real-device playback progress sampling to verify
+    playback-clock silent state while preserving reduced SwiftUI publishing.
+  - made the video info probe prove `popup_dismissed` before edit-focus
+    verification.
+  - aligned the edit-focus probe with the current subtitle editor text-focus
+    contract without changing visible UI behavior.
+  - prevented duplicate hidden probe handling for the same request ID.
+- Validation:
+  - `git diff --check`
+  - `python3 -m unittest ios/Scripts/test_audit_nle_validation_matrix.py`
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260627T170600Z-p0-basic-clean2 Scripts/run_real_device_validation.sh basic`
+  - `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=20260627T170742Z-p0-full-clean Scripts/run_real_device_validation.sh full`
+- Result:
+  - basic: `assertion_count=15`, `assertion_failure_count=0`,
+    `completed_status=ok`, visual snapshots `6`, app `status=terminated`.
+  - full: `assertion_count=22`, `assertion_failure_count=0`,
+    `completed_status=ok`, visual snapshots `7`, app `status=terminated`.
+  - full timeline analysis: `display_fps_max=120.0`, `observer_fps_max=30.0`,
+    `frame_drop_count=0`, `cpu_p95_percent=44.1`.
 
 ## 2026-06-28 v01.00.19 Release Closeout
 

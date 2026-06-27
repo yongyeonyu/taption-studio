@@ -744,6 +744,8 @@ struct BottomMenuTextButton: View {
     let accessibilityID: String
     var compactMenuFontSize: CGFloat = 16
     var minHeight: CGFloat = 34
+    var backgroundColor: Color? = nil
+    var borderColor: Color? = nil
     let action: () -> Void
 
     private var isSelected: Bool {
@@ -759,6 +761,18 @@ struct BottomMenuTextButton: View {
                 minHeight: minHeight,
                 showsPremiumBadge: showsPremiumBadge
             )
+            .background {
+                if let backgroundColor {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(backgroundColor)
+                }
+            }
+            .overlay {
+                if let borderColor {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(borderColor, lineWidth: 1)
+                }
+            }
         }
         .buttonStyle(BottomMenuTextButtonStyle(isEnabled: isEnabled, isSelected: isSelected))
         .environment(\.bottomMenuOverrideColor, overrideColor)

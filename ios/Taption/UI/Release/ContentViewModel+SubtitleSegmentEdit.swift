@@ -27,9 +27,13 @@ extension ContentViewModel {
             logAutomation(
                 "subtitle_text_edited",
                 fields: [
+                    "action": .string("edit_text"),
+                    "surface": .string("subtitle_editor_text"),
                     "segment_id": .string(segmentID.uuidString),
+                    "created_segment_id": .string(segmentID.uuidString),
                     "index": .int(newSegment.index),
                     "text_length": .int(newText.count),
+                    "was_gap_conversion": .bool(true),
                     "status": .string("ok")
                 ]
             )
@@ -47,9 +51,12 @@ extension ContentViewModel {
         logAutomation(
             "subtitle_text_edited",
             fields: [
+                "action": .string("edit_text"),
+                "surface": .string("subtitle_editor_text"),
                 "segment_id": .string(segmentID.uuidString),
                 "index": .int(current.index),
                 "text_length": .int(newText.count),
+                "was_gap_conversion": .bool(false),
                 "status": .string("ok")
             ]
         )

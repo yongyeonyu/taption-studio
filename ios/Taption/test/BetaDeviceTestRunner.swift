@@ -909,16 +909,20 @@ extension ContentViewModel {
         let playbackProbeStartFrame = min(max(1, videoState.totalFrames / 10), max(1, videoState.totalFrames - 10))
         seek(toFrame: playbackProbeStartFrame, exact: true, clearsSelection: false)
         try? await Task.sleep(nanoseconds: 250_000_000)
-        let frameBeforePlayback = videoState.currentFrame
-        let timeBeforePlayback = videoState.currentTime
+        let playbackStateBefore = betaDeviceTestPlaybackProgressState()
+        let frameBeforePlayback = playbackStateBefore.currentFrame
+        let timeBeforePlayback = playbackStateBefore.currentTime
         togglePlayback(preservingSelectionForEditing: true)
+        let playbackActiveForSampling = await waitForBetaDeviceTestPlaybackActive(timeoutNanoseconds: 1_200_000_000)
         var playbackSamples: [String] = []
         for _ in 0..<6 {
             try? await Task.sleep(nanoseconds: 300_000_000)
-            playbackSamples.append("\(videoState.currentFrame)@\(String(format: "%.3f", videoState.currentTime))")
+            let sampleState = betaDeviceTestPlaybackProgressState()
+            playbackSamples.append("\(sampleState.currentFrame)@\(String(format: "%.3f", sampleState.currentTime))")
         }
-        let frameAfterPlayback = videoState.currentFrame
-        let timeAfterPlayback = videoState.currentTime
+        let playbackStateAfter = betaDeviceTestPlaybackProgressState()
+        let frameAfterPlayback = playbackStateAfter.currentFrame
+        let timeAfterPlayback = playbackStateAfter.currentTime
         let playbackProgressPassed = frameAfterPlayback > frameBeforePlayback
             && timeAfterPlayback > timeBeforePlayback
         record(playbackProgressPassed)
@@ -931,6 +935,8 @@ extension ContentViewModel {
                 "time_before_sec": .double(timeBeforePlayback),
                 "time_after_sec": .double(timeAfterPlayback),
                 "sample_frames": .string(playbackSamples.joined(separator: ",")),
+                "sample_source": .string("silent_video_state_during_playback"),
+                "player_active_for_sampling": .bool(playbackActiveForSampling),
                 "subtitle_boundary_stall_probe": .string("frame_time_monotonic")
             ],
             proofLogger: proofLogger
@@ -966,25 +972,34 @@ extension ContentViewModel {
         betaDeviceTestVideoInfoProbeStatus = "requested"
         betaDeviceTestVideoInfoProbeSurface = ""
         betaDeviceTestVideoInfoProbeRequestID = UUID()
-        try? await Task.sleep(nanoseconds: 1_000_000_000)
-        let videoInfoPassed = betaDeviceTestVideoInfoProbeStatus == "ok"
+        let videoInfoPresented = await waitForBetaDeviceTestVideoInfoProbeSurface(
+            "popup_presented",
+            timeoutNanoseconds: 1_200_000_000
+        )
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "real_device_08_video_info",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+        let videoInfoDismissed = await waitForBetaDeviceTestVideoInfoProbeSurface(
+            "popup_dismissed",
+            timeoutNanoseconds: 2_000_000_000
+        )
+        let videoInfoPassed = videoInfoPresented && videoInfoDismissed
         record(videoInfoPassed)
         logRealDeviceValidationAssertion(
             "real_device_video_info_popup_cancel",
             passed: videoInfoPassed,
             fields: [
                 "probe_status": .string(betaDeviceTestVideoInfoProbeStatus),
-                "probe_surface": .string(betaDeviceTestVideoInfoProbeSurface)
+                "probe_surface": .string(betaDeviceTestVideoInfoProbeSurface),
+                "popup_presented": .bool(videoInfoPresented),
+                "popup_dismissed": .bool(videoInfoDismissed)
             ],
             proofLogger: proofLogger
         )
         logRealDeviceValidationStep("08_video_info_popup_cancel", phase: videoInfoPassed ? "ok" : "failed", proofLogger: proofLogger)
-        await captureBetaDeviceTestVisualSnapshot(
-            label: "real_device_08_video_info",
-            configuration: configuration,
-            proofLogger: proofLogger
-        )
-        try? await Task.sleep(nanoseconds: 900_000_000)
+        try? await Task.sleep(nanoseconds: 250_000_000)
 
         logRealDeviceValidationStep("09_edit_mode_subtitle_editor_focus", phase: "started", proofLogger: proofLogger)
         let editSegmentID = subtitles.first(where: { !$0.isGap })?.id
@@ -1283,6 +1298,139 @@ extension ContentViewModel {
                 "count_before_delete": .int(countBeforeDelete),
                 "count_after_delete": .int(subtitles.count),
                 "deleted_segment_id": .string(deleteTargetID?.uuidString ?? "")
+            ],
+            proofLogger: proofLogger
+        )
+
+        let normalSilenceLeft = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Normal silence left", source: "Real Device Validation")
+        let normalSilenceRight = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Normal silence right", source: "Real Device Validation")
+        subtitles = [normalSilenceLeft, normalSilenceRight]
+        selectedSubtitleID = nil
+        let normalSilenceGap = timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 2.0) < 0.0001
+        }
+        let normalSilenceCountBeforeAdd = subtitles.count
+        if let normalSilenceGap {
+            addSubtitleFromSilenceSegment(normalSilenceGap)
+        }
+        let normalSilenceCreatedID = selectedSubtitleID
+        let normalSilenceCreated = normalSilenceCreatedID.flatMap { subtitle(for: $0) }
+        if let normalSilenceCreated {
+            updateSubtitleText(for: normalSilenceCreated.id, to: "test입니다")
+        }
+        let normalSilenceEdited = normalSilenceCreatedID.flatMap { subtitle(for: $0) }
+        let normalSilenceRange = normalSilenceEdited.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+        }
+        let normalSilenceAddEditPassed = normalSilenceGap != nil
+            && normalSilenceCreated != nil
+            && normalSilenceEdited?.isGap == false
+            && normalSilenceEdited?.text == "test입니다"
+            && normalSilenceEdited?.source == nil
+            && subtitles.count == normalSilenceCountBeforeAdd + 1
+            && normalSilenceRange?.lowerBound == FrameClockSync.frame(for: 1.0, fps: fps)
+            && normalSilenceRange?.upperBound == FrameClockSync.frame(for: 2.0, fps: fps)
+        record(normalSilenceAddEditPassed)
+        logRealDeviceValidationAssertion(
+            "real_device_normal_silence_plus_add_then_editor_text_input",
+            passed: normalSilenceAddEditPassed,
+            fields: [
+                "surface": .string("normal_timeline_silence_plus_to_subtitle_editor"),
+                "action": .string("add_then_edit_text"),
+                "gap_found": .bool(normalSilenceGap != nil),
+                "created_segment_id": .string(normalSilenceCreatedID?.uuidString ?? ""),
+                "count_before_add": .int(normalSilenceCountBeforeAdd),
+                "count_after_add": .int(subtitles.count),
+                "text_length": .int(normalSilenceEdited?.text.count ?? 0),
+                "text_matches_expected": .bool(normalSilenceEdited?.text == "test입니다"),
+                "start_frame": .int(normalSilenceRange?.lowerBound ?? -1),
+                "end_frame": .int(normalSilenceRange?.upperBound ?? -1)
+            ],
+            proofLogger: proofLogger
+        )
+
+        let editorRowAddLeft = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Editor add left", source: "Real Device Validation")
+        let editorRowAddRight = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Editor add right", source: "Real Device Validation")
+        subtitles = [editorRowAddLeft, editorRowAddRight]
+        let editorRowAddGap = timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 3.0) < 0.0001
+        }
+        if let editorRowAddGap {
+            selectSubtitle(editorRowAddGap.id)
+        }
+        let editorRowAddCountBefore = subtitles.count
+        if let editorRowAddGap {
+            addSubtitleFromSilenceSegment(editorRowAddGap)
+        }
+        let editorRowAddCreatedID = selectedSubtitleID
+        let editorRowAddCreated = editorRowAddCreatedID.flatMap { subtitle(for: $0) }
+        let editorRowAddRange = editorRowAddCreated.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+        }
+        let editorRowAddPassed = editorRowAddGap != nil
+            && editorRowAddCreated?.isGap == false
+            && editorRowAddCreated?.text == AppUIStrings.newSubtitleText
+            && subtitles.count == editorRowAddCountBefore + 1
+            && editorRowAddRange?.lowerBound == FrameClockSync.frame(for: 1.0, fps: fps)
+            && editorRowAddRange?.upperBound == FrameClockSync.frame(for: 3.0, fps: fps)
+        record(editorRowAddPassed)
+        logRealDeviceValidationAssertion(
+            "real_device_editor_silence_row_add",
+            passed: editorRowAddPassed,
+            fields: [
+                "surface": .string("subtitle_editor_silence_row"),
+                "action": .string("add"),
+                "gap_found": .bool(editorRowAddGap != nil),
+                "created_segment_id": .string(editorRowAddCreatedID?.uuidString ?? ""),
+                "count_before_add": .int(editorRowAddCountBefore),
+                "count_after_add": .int(subtitles.count),
+                "created_text_length": .int(editorRowAddCreated?.text.count ?? 0),
+                "start_frame": .int(editorRowAddRange?.lowerBound ?? -1),
+                "end_frame": .int(editorRowAddRange?.upperBound ?? -1)
+            ],
+            proofLogger: proofLogger
+        )
+
+        let editorRowDeleteLeft = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Editor del left", source: "Real Device Validation")
+        let editorRowDeleteRight = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Editor del right", source: "Real Device Validation")
+        subtitles = [editorRowDeleteLeft, editorRowDeleteRight]
+        let editorRowDeleteGap = timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 1.0) < 0.0001 && abs(segment.end - 3.0) < 0.0001
+        }
+        if let editorRowDeleteGap {
+            selectSubtitle(editorRowDeleteGap.id)
+            deleteSilenceSegment(editorRowDeleteGap)
+        }
+        let editorRowDeleteUpdatedLeft = subtitle(for: editorRowDeleteLeft.id)
+        let editorRowDeleteUpdatedRight = subtitle(for: editorRowDeleteRight.id)
+        let editorRowDeleteLeftRange = editorRowDeleteUpdatedLeft.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+        }
+        let editorRowDeleteRightRange = editorRowDeleteUpdatedRight.map {
+            FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+        }
+        let editorRowDeleteTargetRemainingGapCount = timelineSubtitles.filter { segment in
+            segment.isGap && segment.end > 1.0 && segment.start < 3.0
+        }.count
+        let editorRowDeletePassed = editorRowDeleteGap != nil
+            && editorRowDeleteTargetRemainingGapCount == 0
+            && editorRowDeleteLeftRange?.upperBound == FrameClockSync.frame(for: 2.0, fps: fps)
+            && editorRowDeleteRightRange?.lowerBound == FrameClockSync.frame(for: 2.0, fps: fps)
+            && selectedSubtitleID == nil
+        record(editorRowDeletePassed)
+        logRealDeviceValidationAssertion(
+            "real_device_editor_silence_row_delete",
+            passed: editorRowDeletePassed,
+            fields: [
+                "surface": .string("subtitle_editor_silence_row"),
+                "action": .string("delete"),
+                "gap_found": .bool(editorRowDeleteGap != nil),
+                "target_remaining_gap_count": .int(editorRowDeleteTargetRemainingGapCount),
+                "total_remaining_gap_count": .int(timelineSubtitles.filter(\.isGap).count),
+                "left_end_frame": .int(editorRowDeleteLeftRange?.upperBound ?? -1),
+                "right_start_frame": .int(editorRowDeleteRightRange?.lowerBound ?? -1),
+                "expected_midpoint_frame": .int(FrameClockSync.frame(for: 2.0, fps: fps)),
+                "selected_subtitle_cleared": .bool(selectedSubtitleID == nil)
             ],
             proofLogger: proofLogger
         )
@@ -2564,6 +2712,8 @@ extension ContentViewModel {
             "ui_current_frame": .int(videoState.currentFrame),
             "ui_total_frames": .int(videoState.totalFrames),
             "ui_current_time_sec": .double(videoState.currentTime),
+            "ui_silent_current_frame": .int(silentVideoState.currentFrame),
+            "ui_silent_current_time_sec": .double(silentVideoState.currentTime),
             "ui_duration_sec": .double(videoState.duration),
             "ui_fps": .double(videoState.normalizedFPS),
             "ui_is_playing": .bool(isPlaying),
@@ -2579,6 +2729,48 @@ extension ContentViewModel {
             "ui_video_info_probe_surface": .string(betaDeviceTestVideoInfoProbeSurface),
             "ui_status_message": .string(statusMessage)
         ]
+    }
+
+    private func betaDeviceTestPlaybackProgressState() -> VideoPresentationState {
+        isPlaying ? silentVideoState : videoState
+    }
+
+    private func waitForBetaDeviceTestPlaybackActive(timeoutNanoseconds: UInt64) async -> Bool {
+        let pollNanoseconds: UInt64 = 100_000_000
+        var elapsedNanoseconds: UInt64 = 0
+        while elapsedNanoseconds < timeoutNanoseconds {
+            if let player,
+               player.rate > 0 || player.timeControlStatus == .playing {
+                return true
+            }
+            let sleepNanoseconds = min(pollNanoseconds, timeoutNanoseconds - elapsedNanoseconds)
+            try? await Task.sleep(nanoseconds: sleepNanoseconds)
+            elapsedNanoseconds += sleepNanoseconds
+        }
+        guard let player else { return false }
+        return player.rate > 0 || player.timeControlStatus == .playing
+    }
+
+    private func waitForBetaDeviceTestVideoInfoProbeSurface(
+        _ surface: String,
+        timeoutNanoseconds: UInt64
+    ) async -> Bool {
+        let pollNanoseconds: UInt64 = 100_000_000
+        var elapsedNanoseconds: UInt64 = 0
+        while elapsedNanoseconds < timeoutNanoseconds {
+            if betaDeviceTestVideoInfoProbeStatus == "ok",
+               betaDeviceTestVideoInfoProbeSurface == surface {
+                return true
+            }
+            if betaDeviceTestVideoInfoProbeStatus == "failed" {
+                return false
+            }
+            let sleepNanoseconds = min(pollNanoseconds, timeoutNanoseconds - elapsedNanoseconds)
+            try? await Task.sleep(nanoseconds: sleepNanoseconds)
+            elapsedNanoseconds += sleepNanoseconds
+        }
+        return betaDeviceTestVideoInfoProbeStatus == "ok"
+            && betaDeviceTestVideoInfoProbeSurface == surface
     }
 
     private func betaDeviceTestLatencyMilliseconds(since startUptime: TimeInterval) -> Int {

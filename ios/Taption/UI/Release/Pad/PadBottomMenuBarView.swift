@@ -224,7 +224,18 @@ struct PadBottomMenuBarView: View {
             )
             footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
             footerButton(.help, AppUIStrings.helpMenuTitle, translationKey: MainMenuTranslationKey.help, action: onHelp)
-            footerButton(.exit, AppUIStrings.exitMenuTitle, translationKey: MainMenuTranslationKey.exit, action: onExit)
+            footerButton(
+                .exit,
+                AppUIStrings.exitMenuTitle,
+                translationKey: MainMenuTranslationKey.exit,
+                backgroundColor: BottomMenuItemPresentation.exitBackgroundColor(
+                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                ),
+                borderColor: BottomMenuItemPresentation.exitBorderColor(
+                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                ),
+                action: onExit
+            )
         }
     }
 
@@ -235,6 +246,8 @@ struct PadBottomMenuBarView: View {
         isEnabled: Bool = true,
         overrideColor: Color? = nil,
         showsPremiumBadge: Bool = false,
+        backgroundColor: Color? = nil,
+        borderColor: Color? = nil,
         action: @escaping () -> Void
     ) -> some View {
         BottomMenuTextButton(
@@ -247,6 +260,8 @@ struct PadBottomMenuBarView: View {
             accessibilityID: "button.\(itemID.rawValue)",
             compactMenuFontSize: 16,
             minHeight: 34,
+            backgroundColor: backgroundColor,
+            borderColor: borderColor,
             action: action
         )
     }

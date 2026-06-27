@@ -99,6 +99,10 @@ extension ContentViewModel {
             updated.remove(at: rawGapIndex)
         }
 
+        let countBefore = before.count
+        let fps = videoState.normalizedFPS
+        let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
+        let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
         subtitles = renumberSubtitleSegments(updated)
         clearSubtitleTransientState(for: silence.id)
         registerSubtitleEdit(before: before)
@@ -106,7 +110,14 @@ extension ContentViewModel {
         logAutomation(
             "silence_segment_merged",
             fields: [
+                "action": .string("delete"),
+                "surface": .string("silence_segment_row"),
+                "segment_id": .string(silence.id.uuidString),
                 "index": .int(silence.index),
+                "count_before": .int(countBefore),
+                "count_after": .int(subtitles.count),
+                "start_frame": .int(startFrame),
+                "end_frame": .int(endFrame),
                 "midpoint_frame": .int(midpointFrame ?? -1),
                 "remaining_count": .int(subtitles.count),
                 "mode": .string(mode),
@@ -158,6 +169,11 @@ extension ContentViewModel {
         logAutomation(
             "silence_segment_split",
             fields: [
+                "action": .string("split"),
+                "surface": .string("silence_segment_row"),
+                "segment_id": .string(silence.id.uuidString),
+                "count_before": .int(before.count),
+                "count_after": .int(subtitles.count),
                 "start_frame": .int(startFrame),
                 "split_frame": .int(splitFrame),
                 "end_frame": .int(endFrame),
@@ -230,6 +246,9 @@ extension ContentViewModel {
             updated[index] = mergedGap
         }
 
+        let fps = videoState.normalizedFPS
+        let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
+        let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
         subtitles = renumberSubtitleSegments(updated)
         clearSubtitleTransientState(for: silence.id)
         registerSubtitleEdit(before: before)
@@ -237,7 +256,14 @@ extension ContentViewModel {
         logAutomation(
             "silence_segment_merged",
             fields: [
+                "action": .string("delete"),
+                "surface": .string("silence_segment_row"),
+                "segment_id": .string(silence.id.uuidString),
                 "index": .int(silence.index),
+                "count_before": .int(before.count),
+                "count_after": .int(subtitles.count),
+                "start_frame": .int(startFrame),
+                "end_frame": .int(endFrame),
                 "remaining_count": .int(subtitles.count),
                 "status": .string("ok")
             ]
@@ -263,11 +289,24 @@ extension ContentViewModel {
         selectedSubtitleID = newSegment.id
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.silenceSegmentAddedMessage
+        let fps = videoState.normalizedFPS
+        let startFrame = FrameClockSync.frame(for: silence.start, fps: fps, mode: .nearest)
+        let endFrame = FrameClockSync.frame(for: silence.end, fps: fps, mode: .nearest)
         logAutomation(
             "silence_segment_added_as_subtitle",
             fields: [
+                "action": .string("add"),
+                "surface": .string("silence_segment"),
+                "source_segment_id": .string(silence.id.uuidString),
+                "created_segment_id": .string(newSegment.id.uuidString),
+                "index": .int(silence.index),
+                "count_before": .int(before.count),
+                "count_after": .int(subtitles.count),
                 "start_sec": .double(silence.start),
                 "end_sec": .double(silence.end),
+                "start_frame": .int(startFrame),
+                "end_frame": .int(endFrame),
+                "text_length": .int(newSegment.text.count),
                 "status": .string("ok")
             ]
         )

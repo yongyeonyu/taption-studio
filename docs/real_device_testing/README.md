@@ -15,6 +15,13 @@
   - `beta_device_test_completed`
 - Snapshot artifact: `Documents/test/beta-device-test-*.png`
 - Mac report folder: `ios/Reports/BetaDeviceTest/<run-id>/`
+- Debug findings ledger: `docs/real_device_testing/debug.md`
+
+## Ownership
+
+- 잼민이(서린)가 실기기 자동화 테스트 진행과 1차 검사 owner다.
+- 덱스는 기기 설치/실행 명령, 로그 회수, 잼민이 handoff 채택 여부 판정, 최종 문서 반영 owner다.
+- 잼민이의 과거 로그 기반 지적은 current-run 증거가 없으면 `debug.md`에 `needs-current-run-confirmation`으로만 남긴다.
 
 ## Release Boundary
 
@@ -95,6 +102,10 @@ After a run, inspect:
 - `automation-input.jsonl`: interaction diagnostics log, if present.
 - `device-test-output/`: copied `Documents/test` folder, including snapshots.
 - `nle-device-timeline-analysis.txt`: timeline analyzer output when enabled.
+
+Record confirmed failures and improvement candidates in `debug.md`. If the iPad
+is locked, record the blocker with the `device-lock-state.log` path and rerun
+after unlock instead of substituting simulator evidence.
 
 ## Help Copy Source
 

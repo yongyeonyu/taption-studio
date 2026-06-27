@@ -182,6 +182,8 @@ struct EditorCanvasView: View {
     @State var isVoiceInputPanelPresented = false
     @State var voiceInputBoundaryStartFrame: Int?
     @State var isVideoInfoPopupPresented = false
+    @State private var handledBetaDeviceTestEditModeProbeRequestID: UUID?
+    @State private var handledBetaDeviceTestVideoInfoProbeRequestID: UUID?
     @State var isPlayheadMovementVisualActive = false
     @State var isPlayheadSliceDragActive = false
     @State var trackpadSliceVisualOffsetY: CGFloat = 0
@@ -1408,13 +1410,19 @@ struct EditorCanvasView: View {
         guard let segmentID = betaDeviceTestEditModeProbeSegmentID,
               timelineSubtitles.contains(where: { $0.id == segmentID })
         else { return }
+        guard handledBetaDeviceTestEditModeProbeRequestID != requestID else { return }
+        handledBetaDeviceTestEditModeProbeRequestID = requestID
         beginSubtitleEditorTextEditing(segmentID)
-        DispatchQueue.main.async {
-            let success = editingSubtitleEditorID == segmentID && editorMode.isEditing
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+            let activeSession = editorMode.activeEditingSession
+            let targetMatches = activeSession?.targetSegmentID == segmentID
+            let focusReady = activeSession?.focusState == .focused
+                || textInputNavigationController.hasAnyActiveTextInputRegistration
+            let success = editorMode.isEditing && targetMatches && focusReady
             onBetaDeviceTestEditModeProbeResolved(
                 requestID,
                 success,
-                editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"
+                success ? "subtitleEditor" : activeSession.map { "\($0.surface)" } ?? "normal"
             )
         }
     }
@@ -1424,6 +1432,8 @@ struct EditorCanvasView: View {
             onBetaDeviceTestVideoInfoProbeResolved(requestID, false, "video_not_loaded")
             return
         }
+        guard handledBetaDeviceTestVideoInfoProbeRequestID != requestID else { return }
+        handledBetaDeviceTestVideoInfoProbeRequestID = requestID
         requestVideoInfo()
         DispatchQueue.main.async {
             let success = isVideoInfoPopupPresented
@@ -1435,6 +1445,11 @@ struct EditorCanvasView: View {
             if success {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
                     isVideoInfoPopupPresented = false
+                    onBetaDeviceTestVideoInfoProbeResolved(
+                        requestID,
+                        !isVideoInfoPopupPresented,
+                        isVideoInfoPopupPresented ? "popup_still_presented" : "popup_dismissed"
+                    )
                 }
             }
         }
@@ -1444,17 +1459,24 @@ struct EditorCanvasView: View {
 private struct BetaDeviceTestProbeView: View {
     let requestID: UUID?
     let onRequest: (UUID) -> Void
+    @State private var handledRequestID: UUID?
 
     var body: some View {
         Color.clear
             .onAppear {
                 if let requestID {
-                    onRequest(requestID)
+                    handle(requestID)
                 }
             }
             .onChange(of: requestID) { _, newValue in
                 guard let newValue else { return }
-                onRequest(newValue)
+                handle(newValue)
             }
+    }
+
+    private func handle(_ requestID: UUID) {
+        guard handledRequestID != requestID else { return }
+        handledRequestID = requestID
+        onRequest(requestID)
     }
 }

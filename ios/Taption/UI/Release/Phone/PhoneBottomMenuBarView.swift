@@ -205,6 +205,8 @@ struct PhoneBottomMenuBarView: View {
             Button(uiText(AppUIStrings.sttMenuTitle, key: "menu.stt"), action: onSTTRecognitionMenu)
             Button(uiText(AppUIStrings.settingsMenuTitle, key: MainMenuTranslationKey.settings), action: onSettings)
             Button(uiText(AppUIStrings.helpMenuTitle, key: MainMenuTranslationKey.help), action: onHelp)
+            Divider()
+            Button(uiText(AppUIStrings.exitMenuTitle, key: MainMenuTranslationKey.exit), role: .destructive, action: onExit)
         } label: {
             FooterMenuIconLabel(
                 symbolName: "line.3.horizontal",
@@ -234,6 +236,12 @@ struct PhoneBottomMenuBarView: View {
             accessibilityID: "button.exit",
             compactMenuFontSize: 15,
             minHeight: footerSideButtonSize,
+            backgroundColor: BottomMenuItemPresentation.exitBackgroundColor(
+                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+            ),
+            borderColor: BottomMenuItemPresentation.exitBorderColor(
+                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+            ),
             action: onExit
         )
     }
