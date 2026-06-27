@@ -28,6 +28,9 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-27:
 
+- Whisper C03 window strategy에 대한 QA 및 False Confidence 진단 리뷰가 완료되었습니다.
+  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md)
+  - 덱스 판정: 수정채택. strategy log fields, 실기기 proof, idle-timer guard, stale proof-log filename fix는 C03에 반영했고, memory peak logging 및 VAD overlap/context-cache windowing은 후속 최적화로 보류했습니다.
 - Whisper C02 audio preprocessing에 대한 QA 및 False Confidence 진단 리뷰가 완료되었습니다.
   - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c02_audio_preprocessing_20260627.md)
   - 덱스 판정: 수정채택. 임시 raw/processed CAF cleanup seam은 C02에 반영했고, CPU raw loop vDSP vectorization 및 in-memory PCM feeding은 후속 최적화로 보류했습니다.

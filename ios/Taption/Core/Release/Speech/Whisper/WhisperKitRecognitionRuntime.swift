@@ -88,7 +88,8 @@ actor WhisperKitRecognitionRuntime {
         windowDuration: TimeInterval,
         localeIdentifier: String,
         sourceLabel _: String = "WhisperKit Small Progressive",
-        performanceProfile: WhisperRecognitionPerformanceProfile = .balancedFirstProof
+        performanceProfile: WhisperRecognitionPerformanceProfile = .balancedFirstProof,
+        windowStrategy: WhisperRecognitionWindowStrategyID = .defaultStrategy
     ) -> AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
@@ -99,7 +100,8 @@ actor WhisperKitRecognitionRuntime {
                         jobID: jobID,
                         duration: duration,
                         windowDuration: windowDuration,
-                        performanceProfile: performanceProfile
+                        performanceProfile: performanceProfile,
+                        windowStrategy: windowStrategy
                     )
                     var coordinator = WhisperRecognitionProgressiveDraftCoordinator()
                     var progressController = WhisperRecognitionProgressController()
@@ -162,6 +164,9 @@ actor WhisperKitRecognitionRuntime {
                             progress: progress,
                             sequence: window.sequence,
                             isFinal: isFinal,
+                            windowStrategyID: plan.windowStrategyID,
+                            plannedWindowCount: plan.windows.count,
+                            effectiveWindowDuration: plan.effectiveWindowDuration,
                             audioPreprocessingMetrics: audioResult.preprocessingMetrics
                         ))
                     }

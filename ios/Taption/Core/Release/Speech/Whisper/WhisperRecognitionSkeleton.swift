@@ -320,6 +320,36 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
     )
 }
 
+nonisolated enum WhisperRecognitionWindowStrategyID: String, CaseIterable, Codable, Sendable {
+    case wholeFile = "whole_file"
+    case window180Seconds = "window_180s"
+    case window600Seconds = "window_600s"
+    case adaptiveWindow = "adaptive_window"
+
+    static let defaultStrategy: WhisperRecognitionWindowStrategyID = .adaptiveWindow
+
+    var defaultWindowDuration: TimeInterval {
+        switch self {
+        case .wholeFile:
+            return 0
+        case .window180Seconds, .adaptiveWindow:
+            return 180
+        case .window600Seconds:
+            return 600
+        }
+    }
+
+    static func normalized(_ rawValue: String?) -> WhisperRecognitionWindowStrategyID? {
+        guard let rawValue else { return nil }
+        let normalized = rawValue
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "-", with: "_")
+        guard !normalized.isEmpty else { return nil }
+        return Self(rawValue: normalized)
+    }
+}
+
 nonisolated enum WhisperRecognitionModelInstallState: String, Codable, Equatable, Sendable {
     case missing
     case downloading
@@ -1205,6 +1235,9 @@ nonisolated struct WhisperRecognitionProgressiveWindow: Identifiable, Equatable,
 
 nonisolated struct WhisperRecognitionProgressivePlan: Equatable, Sendable {
     let jobID: UUID
+    let windowStrategyID: WhisperRecognitionWindowStrategyID
+    let effectiveWindowDuration: TimeInterval
+    let firstStableWindowDuration: TimeInterval?
     let windows: [WhisperRecognitionProgressiveWindow]
     let publishMinimumInterval: TimeInterval
     let allowsInteractivePlaybackDuringRecognition: Bool
@@ -1219,6 +1252,9 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     let progress: WhisperRecognitionProgressState
     let sequence: Int
     let isFinal: Bool
+    let windowStrategyID: WhisperRecognitionWindowStrategyID
+    let plannedWindowCount: Int
+    let effectiveWindowDuration: TimeInterval
     let audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
 
     init(
@@ -1229,6 +1265,9 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         progress: WhisperRecognitionProgressState,
         sequence: Int,
         isFinal: Bool,
+        windowStrategyID: WhisperRecognitionWindowStrategyID = .defaultStrategy,
+        plannedWindowCount: Int = 0,
+        effectiveWindowDuration: TimeInterval = 0,
         audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics? = nil
     ) {
         self.jobID = jobID
@@ -1238,6 +1277,9 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         self.progress = progress
         self.sequence = sequence
         self.isFinal = isFinal
+        self.windowStrategyID = windowStrategyID
+        self.plannedWindowCount = plannedWindowCount
+        self.effectiveWindowDuration = effectiveWindowDuration
         self.audioPreprocessingMetrics = audioPreprocessingMetrics
     }
 }
@@ -1247,26 +1289,36 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
         jobID: UUID = UUID(),
         duration: TimeInterval,
         windowDuration: TimeInterval,
-        performanceProfile: WhisperRecognitionPerformanceProfile
+        performanceProfile: WhisperRecognitionPerformanceProfile,
+        windowStrategy: WhisperRecognitionWindowStrategyID = .defaultStrategy
     ) -> WhisperRecognitionProgressivePlan {
         let clampedDuration = max(0, duration)
-        let clampedWindowDuration = max(1, windowDuration)
-        let firstWindowDuration = min(
-            clampedWindowDuration,
-            max(1, performanceProfile.firstStableWindowDuration)
+        let clampedWindowDuration = max(1, windowDuration > 0 ? windowDuration : windowStrategy.defaultWindowDuration)
+        let effectiveWindowDuration = effectiveWindowDuration(
+            strategy: windowStrategy,
+            duration: clampedDuration,
+            requestedWindowDuration: clampedWindowDuration,
+            performanceProfile: performanceProfile
+        )
+        let firstWindowDuration = firstStableWindowDuration(
+            strategy: windowStrategy,
+            duration: clampedDuration,
+            effectiveWindowDuration: effectiveWindowDuration,
+            performanceProfile: performanceProfile
         )
         var windows: [WhisperRecognitionProgressiveWindow] = []
         var start: TimeInterval = 0
         var sequence = 1
         while start < clampedDuration {
             let end: TimeInterval
-            if sequence == 1 {
+            if sequence == 1, let firstWindowDuration {
                 end = min(clampedDuration, start + firstWindowDuration)
-            } else if start < clampedWindowDuration,
-                      firstWindowDuration < clampedWindowDuration {
-                end = min(clampedDuration, clampedWindowDuration)
+            } else if let firstWindowDuration,
+                      start < effectiveWindowDuration,
+                      firstWindowDuration < effectiveWindowDuration {
+                end = min(clampedDuration, effectiveWindowDuration)
             } else {
-                end = min(clampedDuration, start + clampedWindowDuration)
+                end = min(clampedDuration, start + effectiveWindowDuration)
             }
             windows.append(WhisperRecognitionProgressiveWindow(
                 id: UUID(),
@@ -1279,11 +1331,62 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
 
         return WhisperRecognitionProgressivePlan(
             jobID: jobID,
+            windowStrategyID: windowStrategy,
+            effectiveWindowDuration: effectiveWindowDuration,
+            firstStableWindowDuration: firstWindowDuration,
             windows: windows,
             publishMinimumInterval: performanceProfile.stagePublishMinimumInterval,
             allowsInteractivePlaybackDuringRecognition: performanceProfile.keepsPlaybackLaneIndependent,
             protectsUserEditedRows: true
         )
+    }
+
+    private static func effectiveWindowDuration(
+        strategy: WhisperRecognitionWindowStrategyID,
+        duration: TimeInterval,
+        requestedWindowDuration: TimeInterval,
+        performanceProfile: WhisperRecognitionPerformanceProfile
+    ) -> TimeInterval {
+        guard duration > 0 else { return 0 }
+        switch strategy {
+        case .wholeFile:
+            return duration
+        case .window180Seconds:
+            return min(duration, 180)
+        case .window600Seconds:
+            return min(duration, 600)
+        case .adaptiveWindow:
+            if duration <= performanceProfile.firstProofClipLimit,
+               performanceProfile.deviceTier == .high {
+                return duration
+            }
+            if duration <= performanceProfile.firstProofClipLimit {
+                return min(duration, max(180, requestedWindowDuration))
+            }
+            switch performanceProfile.deviceTier {
+            case .high:
+                return min(duration, 600)
+            case .medium, .low:
+                return min(duration, 180)
+            }
+        }
+    }
+
+    private static func firstStableWindowDuration(
+        strategy: WhisperRecognitionWindowStrategyID,
+        duration: TimeInterval,
+        effectiveWindowDuration: TimeInterval,
+        performanceProfile: WhisperRecognitionPerformanceProfile
+    ) -> TimeInterval? {
+        guard duration > 0, strategy != .wholeFile else { return nil }
+        if strategy == .adaptiveWindow,
+           duration <= performanceProfile.firstProofClipLimit,
+           performanceProfile.deviceTier == .high {
+            return nil
+        }
+        let firstStable = max(1, performanceProfile.firstStableWindowDuration)
+        guard firstStable < effectiveWindowDuration else { return nil }
+        return min(duration, firstStable)
     }
 }
 

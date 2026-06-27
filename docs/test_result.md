@@ -6166,6 +6166,48 @@
 - Checkpoint doc:
   `docs/WHISPER_C02_AUDIO_PREPROCESSING_CHECKPOINT_20260627.md`.
 
+## 2026-06-27 Whisper C03 Window Strategy
+
+- Added explicit Whisper window strategies:
+  `whole_file`, `window_180s`, `window_600s`, and `adaptive_window`.
+- `adaptive_window` is now the default Recognition strategy.
+- On high-tier devices, media at or below the first proof clip limit uses one
+  whole-file window; medium/low tiers keep first-stable windowing with bounded
+  fixed windows.
+- Progressive recognition logs include `window_strategy`,
+  `planned_window_count`, and `effective_window_sec`.
+- Device proof helper now defaults to a run-id-specific proof log filename to
+  prevent stale app-container proof reuse.
+- Device proof keeps the iOS idle timer disabled while active, preventing
+  false CoreML GPU failures from auto-lock/background state.
+- Connected-iPad adaptive proof passed:
+  `ios/Reports/WhisperProgressiveProof/20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof/whisper-progressive-proof-20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof.jsonl`.
+  - device: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`
+  - media: `/tmp/taption-heydealer-first180s.mp4`
+  - status: `completed`
+  - window strategy: `adaptive_window`
+  - planned window count: `1`
+  - snapshot count: `1`
+  - subtitle count: `65`
+  - protected row count: `1`
+  - elapsed: `24.442721962928772`
+  - first stable latency: `24.018848416686524`
+  - collected proof report residual `WhisperRecognition*.caf`: `0`
+- Baseline comparison against C02 7-window proof:
+  - baseline run: `20260627T185800Z-whisper-audio-preprocessing-cleanup-device-proof`
+  - baseline snapshot count: `7`
+  - baseline elapsed: `47.34395909309387`
+  - baseline first stable latency: `31.133811125007924`
+- Focused test proof passed:
+  - `TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -only-testing:TaptionTests/ContentViewModelTests/whisperMenuSelectsModelsAndRejectsUnavailableActions -quiet`
+  - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `python3 ios/Scripts/test_audit_nle_validation_matrix.py`
+  - `git diff --check`
+- Structured evidence:
+  `docs/evidence/whisper_window_strategy_proof.json`.
+- Checkpoint doc:
+  `docs/WHISPER_C03_WINDOW_STRATEGY_CHECKPOINT_20260627.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`

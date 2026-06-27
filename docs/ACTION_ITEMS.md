@@ -104,12 +104,13 @@
     `docs/evidence/nle_validation_matrix_real_device_proof.json`
   - proof:
     `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
-- latest Whisper implementation proof: C02 adds recognition-only temporary
-  audio preprocessing, RMS/peak/gain tracing, and raw/processed CAF cleanup.
+- latest Whisper implementation proof: C03 adds explicit Whisper window
+  strategies and makes high-tier 3-minute recognition use adaptive whole-file
+  windowing for faster first proof.
   - evidence:
-    `docs/evidence/whisper_audio_preprocessing_cleanup_proof.json`
+    `docs/evidence/whisper_window_strategy_proof.json`
   - proof:
-    `docs/WHISPER_C02_AUDIO_PREPROCESSING_CHECKPOINT_20260627.md`
+    `docs/WHISPER_C03_WINDOW_STRATEGY_CHECKPOINT_20260627.md`
 
 ## P0. NLE Migration Remaining Work
 

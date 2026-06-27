@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreGraphics
 import Foundation
+import UIKit
 
 extension ContentViewModel {
     private static var didStartWhisperProgressiveProof = false
@@ -39,6 +40,9 @@ extension ContentViewModel {
             .voiceDirectory(fileManager: fileManager)
             .appendingPathComponent("WhisperProgressiveProof", isDirectory: true)
         let profile = WhisperRecognitionPerformanceProfile.firstProof(for: DeviceResourceManager.currentProfile())
+        let windowStrategy = WhisperRecognitionWindowStrategyID.normalized(
+            environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_WINDOW_STRATEGY"]
+        ) ?? .defaultStrategy
         let duration = Self.environmentDouble(
             "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_DURATION",
             in: environment,
@@ -47,7 +51,7 @@ extension ContentViewModel {
         let windowDuration = Self.environmentDouble(
             "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_WINDOW",
             in: environment,
-            defaultValue: 30
+            defaultValue: windowStrategy.defaultWindowDuration
         )
         let shouldSimulateEdit = Self.progressiveEnvironmentFlag(
             "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_SIMULATE_EDIT",
@@ -63,22 +67,35 @@ extension ContentViewModel {
             "proof_log_filename": .string(proofLogURL.lastPathComponent),
             "duration_sec": .double(duration),
             "window_sec": .double(windowDuration),
+            "window_strategy": .string(windowStrategy.rawValue),
             "first_stable_window_sec": .double(profile.firstStableWindowDuration),
             "worker_count": .int(profile.transcriptionWorkerCount),
             "simulate_user_edit": .bool(shouldSimulateEdit),
             "playback_preview_ready": .bool(player != nil),
+            "idle_timer_disabled_for_proof": .bool(true),
             "status": .string("started")
         ]
         logAutomation("whisper_progressive_proof_requested", fields: startedFields)
         proofLogger.log("whisper_progressive_proof_requested", fields: startedFields)
 
         whisperProgressiveProofTask = Task { [weak self] in
+            let previousIdleTimerDisabled = await MainActor.run {
+                let previous = UIApplication.shared.isIdleTimerDisabled
+                UIApplication.shared.isIdleTimerDisabled = true
+                return previous
+            }
+            defer {
+                Task { @MainActor in
+                    UIApplication.shared.isIdleTimerDisabled = previousIdleTimerDisabled
+                }
+            }
             await self?.performWhisperProgressiveProof(
                 mediaURL: mediaURL,
                 modelBaseURL: modelBaseURL,
                 scratchURL: scratchURL,
                 duration: duration,
                 windowDuration: windowDuration,
+                windowStrategy: windowStrategy,
                 localeIdentifier: locale,
                 performanceProfile: profile,
                 shouldSimulateEdit: shouldSimulateEdit,
@@ -93,6 +110,7 @@ extension ContentViewModel {
         scratchURL: URL,
         duration: TimeInterval,
         windowDuration: TimeInterval,
+        windowStrategy: WhisperRecognitionWindowStrategyID,
         localeIdentifier: String,
         performanceProfile: WhisperRecognitionPerformanceProfile,
         shouldSimulateEdit: Bool,
@@ -116,7 +134,8 @@ extension ContentViewModel {
                 windowDuration: windowDuration,
                 localeIdentifier: localeIdentifier,
                 sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
-                performanceProfile: performanceProfile
+                performanceProfile: performanceProfile,
+                windowStrategy: windowStrategy
             )
             var didSimulateEdit = false
             var snapshotCount = 0
@@ -124,8 +143,10 @@ extension ContentViewModel {
             var firstStableLatency: TimeInterval?
             var recognitionFirstStableLatency: TimeInterval?
             var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
+            var lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
             for try await packet in stream {
                 snapshotCount += 1
+                lastPacket = packet
                 lastAudioPreprocessingMetrics = packet.audioPreprocessingMetrics
                 applyWhisperProgressiveSnapshot(packet)
                 let snapshotUptime = ProcessInfo.processInfo.systemUptime
@@ -169,6 +190,11 @@ extension ContentViewModel {
                 "elapsed_sec": .double(elapsed),
                 "status": .string("ok")
             ]
+            if let lastPacket {
+                fields["window_strategy"] = .string(lastPacket.windowStrategyID.rawValue)
+                fields["planned_window_count"] = .int(lastPacket.plannedWindowCount)
+                fields["effective_window_sec"] = .double(lastPacket.effectiveWindowDuration)
+            }
             if let lastAudioPreprocessingMetrics {
                 fields.merge(
                     Self.whisperAudioPreprocessingFields(lastAudioPreprocessingMetrics),
@@ -305,6 +331,9 @@ extension ContentViewModel {
             "generated_through": .double(packet.snapshot.generatedThrough ?? 0),
             "progress_fraction": .double(packet.progress.fraction),
             "is_final": .bool(packet.isFinal),
+            "window_strategy": .string(packet.windowStrategyID.rawValue),
+            "planned_window_count": .int(packet.plannedWindowCount),
+            "effective_window_sec": .double(packet.effectiveWindowDuration),
             "subtitle_count": .int(subtitleCount),
             "protected_row_count": .int(protectedCount),
             "proof_elapsed_sec": .double(proofElapsed),

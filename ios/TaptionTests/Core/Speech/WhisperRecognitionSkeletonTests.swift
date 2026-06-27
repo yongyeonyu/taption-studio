@@ -130,6 +130,55 @@ struct WhisperRecognitionSkeletonTests {
         #expect(plan.commitEntryPoint == "applySpeechAutoCaptionSegments")
     }
 
+    @Test func firstThreeMinuteNASMediaSimulationBuildsWindowStrategyPlansWhenProvided() throws {
+        guard let mediaPath = ProcessInfo.processInfo.environment["TAPTION_WHISPER_SIMULATION_MEDIA_PATH"],
+              !mediaPath.isEmpty
+        else {
+            return
+        }
+        let mediaURL = URL(fileURLWithPath: mediaPath)
+        #expect(FileManager.default.fileExists(atPath: mediaURL.path))
+
+        let profile = WhisperRecognitionPerformanceProfile.balancedFirstProof
+        let whole = WhisperRecognitionProgressivePlanner.plan(
+            duration: 180,
+            windowDuration: 180,
+            performanceProfile: profile,
+            windowStrategy: .wholeFile
+        )
+        let window180 = WhisperRecognitionProgressivePlanner.plan(
+            duration: 180,
+            windowDuration: 180,
+            performanceProfile: profile,
+            windowStrategy: .window180Seconds
+        )
+        let window600 = WhisperRecognitionProgressivePlanner.plan(
+            duration: 180,
+            windowDuration: 600,
+            performanceProfile: profile,
+            windowStrategy: .window600Seconds
+        )
+        let adaptive = WhisperRecognitionProgressivePlanner.plan(
+            duration: 180,
+            windowDuration: 180,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow
+        )
+
+        #expect(whole.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 180)
+        ])
+        #expect(window180.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 15),
+            RecognitionTimeRange(start: 15, end: 180)
+        ])
+        #expect(window600.windows.map(\.timeRange) == window180.windows.map(\.timeRange))
+        #expect(adaptive.windows.map(\.timeRange) == window180.windows.map(\.timeRange))
+        #expect(adaptive.windows.count < 7)
+        #expect(adaptive.firstStableWindowDuration == 15)
+        #expect(adaptive.effectiveWindowDuration == 180)
+    }
+
     @Test func audioPreprocessingAppliesConservativeClearVoiceToTemporaryAudio() async throws {
         let outputDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("TaptionWhisperPreprocessing-\(UUID().uuidString)", isDirectory: true)
@@ -256,24 +305,23 @@ struct WhisperRecognitionSkeletonTests {
             modelFolder: modelURL,
             scratchDirectory: scratchDirectory,
             duration: 180,
-            windowDuration: 30,
+            windowDuration: 180,
             localeIdentifier: "ko-KR",
-            performanceProfile: .balancedFirstProof
+            performanceProfile: .balancedFirstProof,
+            windowStrategy: .adaptiveWindow
         )
         for try await snapshot in stream {
             snapshots.append(snapshot)
         }
 
-        #expect(snapshots.count == 7)
+        #expect(snapshots.count == 2)
         #expect(snapshots.map(\.windowRange) == [
             RecognitionTimeRange(start: 0, end: 15),
-            RecognitionTimeRange(start: 15, end: 30),
-            RecognitionTimeRange(start: 30, end: 60),
-            RecognitionTimeRange(start: 60, end: 90),
-            RecognitionTimeRange(start: 90, end: 120),
-            RecognitionTimeRange(start: 120, end: 150),
-            RecognitionTimeRange(start: 150, end: 180)
+            RecognitionTimeRange(start: 15, end: 180)
         ])
+        #expect(snapshots.last?.windowStrategyID == .adaptiveWindow)
+        #expect(snapshots.last?.plannedWindowCount == 2)
+        #expect(snapshots.last?.effectiveWindowDuration == 180)
         #expect(snapshots.last?.isFinal == true)
         #expect(snapshots.last?.progress.isComplete == true)
         #expect(snapshots.last?.snapshot.generatedThrough == 180)
@@ -426,20 +474,109 @@ struct WhisperRecognitionSkeletonTests {
         let plan = WhisperRecognitionProgressivePlanner.plan(
             jobID: jobID,
             duration: 75,
-            windowDuration: 30,
-            performanceProfile: profile
+            windowDuration: 180,
+            performanceProfile: profile,
+            windowStrategy: .window180Seconds
         )
 
         #expect(plan.jobID == jobID)
+        #expect(plan.windowStrategyID == .window180Seconds)
+        #expect(plan.effectiveWindowDuration == 75)
+        #expect(plan.firstStableWindowDuration == 15)
         #expect(plan.windows.map(\.timeRange) == [
             RecognitionTimeRange(start: 0, end: 15),
-            RecognitionTimeRange(start: 15, end: 30),
-            RecognitionTimeRange(start: 30, end: 60),
-            RecognitionTimeRange(start: 60, end: 75)
+            RecognitionTimeRange(start: 15, end: 75)
         ])
         #expect(plan.publishMinimumInterval == 0.25)
         #expect(plan.allowsInteractivePlaybackDuringRecognition)
         #expect(plan.protectsUserEditedRows)
+    }
+
+    @Test func progressivePlanCoversWindowStrategyCandidates() {
+        let profile = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 180,
+            firstStableWindowDuration: 15,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+
+        let whole = WhisperRecognitionProgressivePlanner.plan(
+            duration: 1_200,
+            windowDuration: 180,
+            performanceProfile: profile,
+            windowStrategy: .wholeFile
+        )
+        let window180 = WhisperRecognitionProgressivePlanner.plan(
+            duration: 1_200,
+            windowDuration: 180,
+            performanceProfile: profile,
+            windowStrategy: .window180Seconds
+        )
+        let window600 = WhisperRecognitionProgressivePlanner.plan(
+            duration: 1_200,
+            windowDuration: 600,
+            performanceProfile: profile,
+            windowStrategy: .window600Seconds
+        )
+        let adaptive = WhisperRecognitionProgressivePlanner.plan(
+            duration: 1_200,
+            windowDuration: 180,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow
+        )
+
+        #expect(whole.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 1_200)
+        ])
+        #expect(whole.firstStableWindowDuration == nil)
+        #expect(window180.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 15),
+            RecognitionTimeRange(start: 15, end: 180),
+            RecognitionTimeRange(start: 180, end: 360),
+            RecognitionTimeRange(start: 360, end: 540),
+            RecognitionTimeRange(start: 540, end: 720),
+            RecognitionTimeRange(start: 720, end: 900),
+            RecognitionTimeRange(start: 900, end: 1_080),
+            RecognitionTimeRange(start: 1_080, end: 1_200)
+        ])
+        #expect(window600.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 15),
+            RecognitionTimeRange(start: 15, end: 600),
+            RecognitionTimeRange(start: 600, end: 1_200)
+        ])
+        #expect(adaptive.windowStrategyID == .adaptiveWindow)
+        #expect(adaptive.effectiveWindowDuration == 600)
+        #expect(adaptive.windows.map(\.timeRange) == window600.windows.map(\.timeRange))
+        #expect(WhisperRecognitionWindowStrategyID.normalized("window-180s") == .window180Seconds)
+    }
+
+    @Test func adaptiveWindowUsesWholeFileForShortHighTierMedia() {
+        let profile = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 180,
+            firstStableWindowDuration: 15,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 180,
+            windowDuration: 180,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow
+        )
+
+        #expect(plan.windowStrategyID == .adaptiveWindow)
+        #expect(plan.effectiveWindowDuration == 180)
+        #expect(plan.firstStableWindowDuration == nil)
+        #expect(plan.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 180)
+        ])
     }
 
     @Test func progressiveCoordinatorStabilizesCompletedWindowOnly() {

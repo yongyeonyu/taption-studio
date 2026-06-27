@@ -1,0 +1,98 @@
+{
+  "checkpoint": "Whisper C03 Window Strategy",
+  "date": "2026-06-27",
+  "implementation": {
+    "strategies": [
+      "whole_file",
+      "window_180s",
+      "window_600s",
+      "adaptive_window"
+    ],
+    "default_strategy": "adaptive_window",
+    "high_tier_short_media_policy": "adaptive_window uses a single whole-file window when duration is at or below the first proof clip limit",
+    "medium_low_policy": "adaptive_window keeps the first stable window and then uses bounded fixed windows",
+    "proof_log_staleness_fix": "run_whisper_progressive_device_proof.sh now uses a run-id-specific proof log filename by default",
+    "foreground_guard": "device proof disables the iOS idle timer while the proof task is active"
+  },
+  "real_media_simulation": {
+    "media_path": "/tmp/taption-heydealer-first180s.mp4",
+    "command": "TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -only-testing:TaptionTests/ContentViewModelTests/whisperMenuSelectsModelsAndRejectsUnavailableActions -quiet",
+    "status": "passed",
+    "covered_strategies": [
+      "whole_file",
+      "window_180s",
+      "window_600s",
+      "adaptive_window"
+    ]
+  },
+  "device_proof": {
+    "run_id": "20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof",
+    "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+    "media_path": "/tmp/taption-heydealer-first180s.mp4",
+    "report_directory": "ios/Reports/WhisperProgressiveProof/20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof",
+    "proof_log": "ios/Reports/WhisperProgressiveProof/20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof/whisper-progressive-proof-20260627T192000Z-whisper-window-strategy-adaptive-fast-device-proof.jsonl",
+    "status": "completed",
+    "window_strategy": "adaptive_window",
+    "effective_window_sec": 180,
+    "planned_window_count": 1,
+    "snapshot_count": 1,
+    "subtitle_count": 65,
+    "protected_row_count": 1,
+    "model_prepare_elapsed_sec": 5.26064262498403,
+    "first_stable_latency_sec": 24.018848416686524,
+    "recognition_first_stable_latency_sec": 18.758205791702494,
+    "elapsed_sec": 24.442721962928772,
+    "idle_timer_disabled_for_proof": true,
+    "temporary_caf_residual_count_in_collected_report": 0
+  },
+  "comparison_baseline": {
+    "baseline_run_id": "20260627T185800Z-whisper-audio-preprocessing-cleanup-device-proof",
+    "baseline_window_count": 7,
+    "baseline_elapsed_sec": 47.34395909309387,
+    "baseline_first_stable_latency_sec": 31.133811125007924,
+    "new_elapsed_sec": 24.442721962928772,
+    "new_first_stable_latency_sec": 24.018848416686524,
+    "elapsed_improvement_ratio": 0.5162657583,
+    "snapshot_count_reduction": 6
+  },
+  "whole_file_benchmark": {
+    "run_id": "20260627T191600Z-whisper-window-strategy-whole-file-device-proof",
+    "status": "completed",
+    "window_strategy": "whole_file",
+    "snapshot_count": 1,
+    "elapsed_sec": 24.54569697380066,
+    "first_stable_latency_sec": 24.228582750016358
+  },
+  "local_validation": [
+    {
+      "command": "TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -only-testing:TaptionTests/ContentViewModelTests/whisperMenuSelectsModelsAndRejectsUnavailableActions -quiet",
+      "status": "passed"
+    },
+    {
+      "command": "xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet",
+      "status": "passed"
+    },
+    {
+      "command": "python3 ios/Scripts/test_audit_nle_validation_matrix.py",
+      "status": "passed"
+    },
+    {
+      "command": "git diff --check",
+      "status": "passed"
+    }
+  ],
+  "jammini_review": {
+    "handoff": ".agents/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md",
+    "dex_disposition": "modified_adopt",
+    "adopted": [
+      "strategy log fields",
+      "real-device proof requirement",
+      "foreground idle-timer guard",
+      "stale proof-log filename fix"
+    ],
+    "deferred": [
+      "memory_bytes_peak logging",
+      "VAD overlap/context-cache windowing"
+    ]
+  }
+}

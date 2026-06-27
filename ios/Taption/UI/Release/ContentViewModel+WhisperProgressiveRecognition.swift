@@ -46,6 +46,9 @@ extension ContentViewModel {
             "generated_through": .double(packet.snapshot.generatedThrough ?? 0),
             "progress_fraction": .double(packet.progress.fraction),
             "is_final": .bool(packet.isFinal),
+            "window_strategy": .string(packet.windowStrategyID.rawValue),
+            "planned_window_count": .int(packet.plannedWindowCount),
+            "effective_window_sec": .double(packet.effectiveWindowDuration),
             "stable_row_count": .int(generatedSegments.count),
             "protected_row_count": .int(protectedSegments.count),
             "subtitle_count": .int(merged.count),
@@ -456,16 +459,19 @@ extension ContentViewModel {
                 modelFolder: modelURL,
                 scratchDirectory: scratchURL,
                 duration: duration,
-                windowDuration: 30,
+                windowDuration: WhisperRecognitionWindowStrategyID.defaultStrategy.defaultWindowDuration,
                 localeIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier ?? "ko-KR",
                 sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
-                performanceProfile: performanceProfile
+                performanceProfile: performanceProfile,
+                windowStrategy: .defaultStrategy
             )
             var snapshotCount = 0
             var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
+            var lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
             for try await packet in stream {
                 try Task.checkCancellation()
                 snapshotCount += 1
+                lastPacket = packet
                 lastAudioPreprocessingMetrics = packet.audioPreprocessingMetrics
                 applyWhisperProgressiveSnapshot(packet)
                 updateWhisperRecognitionMenuState(
@@ -489,6 +495,11 @@ extension ContentViewModel {
                 "subtitle_count": .int(subtitles.count),
                 "status": .string("ok")
             ]
+            if let lastPacket {
+                fields["window_strategy"] = .string(lastPacket.windowStrategyID.rawValue)
+                fields["planned_window_count"] = .int(lastPacket.plannedWindowCount)
+                fields["effective_window_sec"] = .double(lastPacket.effectiveWindowDuration)
+            }
             if let lastAudioPreprocessingMetrics {
                 fields.merge(
                     Self.whisperAudioPreprocessingFields(lastAudioPreprocessingMetrics),

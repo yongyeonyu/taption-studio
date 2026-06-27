@@ -8,6 +8,15 @@
 
 ---
 
+## 🔍 114. Whisper C03 window strategy 관련 분석 및 검토 (2026-06-27)
+- **내용**: `whole_file`, `window_180s`, `window_600s`, `adaptive_window` 전략의 모바일 false-confidence 위험, 실기기 증거 요건, 3분 실제 영상 검증 로그 필드를 `서린` 관점으로 진단하고 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) `whole_file`은 짧은 영상에서는 빠르지만 긴 영상에서 memory/Jetsam 및 진행률 정체 위험이 있어 기기 tier와 duration으로 제한해야 한다고 판단했습니다. (2) `window_180s`와 `window_600s`는 경계 절단/context loss 및 low/medium 기기 메모리 위험이 있어 전략 로그와 실기기 proof가 필요합니다. (3) `adaptive_window`는 strategy, planned window count, effective window size, stable publish interval을 로그로 증명해야 합니다.
+  - **덱스 판정**: 수정채택. strategy log fields, 3분 실제 영상 실기기 proof, idle-timer guard, stale proof-log filename fix는 C03에 반영했고, memory peak logging 및 VAD overlap/context-cache windowing은 후속 최적화로 보류.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c03_window_strategy_20260627.md)
+
+---
+
 ## 🔍 113. Whisper C02 audio preprocessing 관련 분석 및 검토 (2026-06-27)
 - **내용**: Whisper C02 audio preprocessing 관련 임시 오디오 전처리 모드, RMS/peak/gain 메트릭 로깅, progressive snapshot 메트릭 전파 시의 false confidence, source/playback mutation risk 및 test gap을 `서린` 관점으로 진단하고 검토했습니다.
 - **조치 결과**:
