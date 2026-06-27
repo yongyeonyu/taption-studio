@@ -28,6 +28,13 @@ session can restart safely without rediscovering the repo structure.
 
 2026-06-27:
 
+- Whisper C05 high-tier ensemble mode foundation이 완료되었습니다.
+  - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md)
+  - 덱스 판정: 수정채택. internal/beta, high-tier device, low power,
+    thermal, battery, memory, benchmark, model gate와 `Recognition/`
+    artifact proof는 C05에 반영했고, 실제 dual-model runtime execution,
+    VAD/STT timestamp sync correction, real-device peak-memory logging은
+    후속으로 보류했습니다.
 - Whisper C04 backend alternatives micro-spike review가 완료되었습니다.
   - 물리 Handoff 리포트: [.agents/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c04_backend_alternatives_20260627.md)
   - 덱스 판정: 수정채택. same-clip backend proof fields와 release/App Review/privacy blocker 기록은 C04에 반영했고, Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.

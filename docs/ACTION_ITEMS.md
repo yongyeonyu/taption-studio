@@ -104,13 +104,14 @@
     `docs/evidence/nle_validation_matrix_real_device_proof.json`
   - proof:
     `docs/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
-- latest Whisper implementation proof: C04 adds backend alternative
-  micro-spike reports and blocks unproved ASR backends from release-candidate
-  status until same-clip device proof exists.
+- latest Whisper implementation proof: C05 adds high-tier ensemble planning,
+  strict beta/device/battery/thermal/memory/benchmark gates, local
+  `Recognition/` STT1/STT2/VAD/final/manifest artifacts, and compact
+  STT1/STT2/VAD status for the subtitle-side Whisper menu.
   - evidence:
-    `docs/evidence/whisper_backend_spike_proof.json`
+    `docs/evidence/whisper_ensemble_mode_proof.json`
   - proof:
-    `docs/WHISPER_C04_BACKEND_SPIKE_CHECKPOINT_20260627.md`
+    `docs/WHISPER_C05_ENSEMBLE_MODE_CHECKPOINT_20260627.md`
 
 ## P0. NLE Migration Remaining Work
 

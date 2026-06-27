@@ -288,7 +288,8 @@ extension ContentViewModel {
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
             progressFraction: 0,
-            detailText: "Recognition starting"
+            detailText: "Recognition starting",
+            ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running)
         )
         logAutomation(
             "whisper_menu_recognition_started",
@@ -317,7 +318,8 @@ extension ContentViewModel {
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
-                detailText: "Recognition is not running"
+                detailText: "Recognition is not running",
+                ensembleIndicators: WhisperRecognitionMenuState.defaultEnsembleIndicators
             )
             logAutomation(
                 "whisper_menu_recognition_stop_ignored",
@@ -330,7 +332,8 @@ extension ContentViewModel {
         updateWhisperRecognitionMenuState(
             phase: .cancelled,
             progressFraction: whisperRecognitionMenuState.progressFraction,
-            detailText: "Recognition stopped"
+            detailText: "Recognition stopped",
+            ensembleIndicators: WhisperRecognitionMenuState.defaultEnsembleIndicators
         )
         statusMessage = "Recognition stopped."
         logAutomation(
@@ -486,7 +489,8 @@ extension ContentViewModel {
             updateWhisperRecognitionMenuState(
                 phase: .installed,
                 progressFraction: 1,
-                detailText: "Recognition complete"
+                detailText: "Recognition complete",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .complete)
             )
             statusMessage = "Recognition complete · \(subtitles.count) draft rows"
             var fields: [String: AutomationLogValue] = [
@@ -511,7 +515,8 @@ extension ContentViewModel {
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
-                detailText: "Recognition stopped"
+                detailText: "Recognition stopped",
+                ensembleIndicators: WhisperRecognitionMenuState.defaultEnsembleIndicators
             )
             logAutomation(
                 "whisper_menu_recognition_cancelled",
@@ -524,7 +529,8 @@ extension ContentViewModel {
             updateWhisperRecognitionMenuState(
                 phase: .failed,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
-                detailText: "Recognition failed"
+                detailText: "Recognition failed",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .failed)
             )
             statusMessage = "Recognition failed."
             logAutomation(
@@ -628,15 +634,29 @@ extension ContentViewModel {
         installedModelIDs: Set<WhisperRecognitionModelID>? = nil,
         phase: WhisperRecognitionMenuPhase,
         progressFraction: Double,
-        detailText: String
+        detailText: String,
+        ensembleIndicators: [WhisperRecognitionEnsembleIndicator]? = nil
     ) {
         whisperRecognitionMenuState = WhisperRecognitionMenuState(
             selectedModelID: selectedModelID ?? whisperRecognitionMenuState.selectedModelID,
             installedModelIDs: installedModelIDs ?? whisperRecognitionMenuState.installedModelIDs,
             phase: phase,
             progressFraction: progressFraction,
-            detailText: detailText
+            detailText: detailText,
+            ensembleIndicators: ensembleIndicators ?? whisperRecognitionMenuState.ensembleIndicators
         )
+    }
+
+    private static func whisperMenuEnsembleIndicators(
+        stt1: WhisperRecognitionEnsembleLaneStatus,
+        stt2: WhisperRecognitionEnsembleLaneStatus = .off,
+        vad: WhisperRecognitionEnsembleLaneStatus = .off
+    ) -> [WhisperRecognitionEnsembleIndicator] {
+        [
+            WhisperRecognitionEnsembleIndicator(lane: .stt1, status: stt1),
+            WhisperRecognitionEnsembleIndicator(lane: .stt2, status: stt2),
+            WhisperRecognitionEnsembleIndicator(lane: .vad, status: vad)
+        ]
     }
 
     private static func whisperMenuModelBaseURL(fileManager: FileManager) -> URL {

@@ -405,25 +405,52 @@ nonisolated enum WhisperRecognitionMenuPhase: String, Equatable, Sendable {
     }
 }
 
+nonisolated enum WhisperRecognitionEnsembleLane: String, Codable, CaseIterable, Sendable {
+    case stt1 = "STT1"
+    case stt2 = "STT2"
+    case vad = "VAD"
+}
+
+nonisolated enum WhisperRecognitionEnsembleLaneStatus: String, Codable, Sendable {
+    case off
+    case queued
+    case running
+    case complete
+    case failed
+    case blocked
+}
+
+nonisolated struct WhisperRecognitionEnsembleIndicator: Equatable, Codable, Sendable {
+    let lane: WhisperRecognitionEnsembleLane
+    let status: WhisperRecognitionEnsembleLaneStatus
+
+    var compactLabel: String {
+        "\(lane.rawValue) \(status.rawValue)"
+    }
+}
+
 nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
     var selectedModelID: WhisperRecognitionModelID
     var installedModelIDs: Set<WhisperRecognitionModelID>
     var phase: WhisperRecognitionMenuPhase
     var progressFraction: Double
     var detailText: String
+    var ensembleIndicators: [WhisperRecognitionEnsembleIndicator]
 
     init(
         selectedModelID: WhisperRecognitionModelID = .smallMultilingual,
         installedModelIDs: Set<WhisperRecognitionModelID> = [],
         phase: WhisperRecognitionMenuPhase = .idle,
         progressFraction: Double = 0,
-        detailText: String = "Whisper ready"
+        detailText: String = "Whisper ready",
+        ensembleIndicators: [WhisperRecognitionEnsembleIndicator] = WhisperRecognitionMenuState.defaultEnsembleIndicators
     ) {
         self.selectedModelID = selectedModelID
         self.installedModelIDs = installedModelIDs
         self.phase = phase
         self.progressFraction = min(1, max(0, progressFraction))
         self.detailText = detailText
+        self.ensembleIndicators = ensembleIndicators
     }
 
     var isRecognitionRunning: Bool {
@@ -432,6 +459,16 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
 
     var isSelectedModelInstalled: Bool {
         installedModelIDs.contains(selectedModelID)
+    }
+
+    static let defaultEnsembleIndicators: [WhisperRecognitionEnsembleIndicator] = [
+        WhisperRecognitionEnsembleIndicator(lane: .stt1, status: .off),
+        WhisperRecognitionEnsembleIndicator(lane: .stt2, status: .off),
+        WhisperRecognitionEnsembleIndicator(lane: .vad, status: .off)
+    ]
+
+    var compactEnsembleStatusText: String {
+        ensembleIndicators.map(\.compactLabel).joined(separator: " · ")
     }
 }
 
@@ -1424,6 +1461,349 @@ nonisolated struct WhisperRecognitionService {
     func startRecognition(request: WhisperRecognitionRequest) async throws -> AsyncStream<RecognitionStagePacket> {
         _ = try makeJobPlan(request: request)
         throw WhisperRecognitionServiceError.runtimeUnavailable
+    }
+}
+
+nonisolated enum WhisperRecognitionEnsembleQualityMode: String, Codable, CaseIterable, Sendable {
+    case fast
+    case balanced
+    case highQuality = "high_quality"
+    case desktopLikeInternal = "desktop_like_internal"
+}
+
+nonisolated enum WhisperRecognitionEnsembleSelectedSource: String, Codable, Sendable {
+    case stt1 = "STT1"
+    case stt2 = "STT2"
+    case merged = "MERGED"
+    case userEdited = "USER_EDITED"
+}
+
+nonisolated struct WhisperRecognitionEnsembleGateDecision: Equatable, Codable, Sendable {
+    let isAllowed: Bool
+    let reason: String
+    let warnings: [String]
+    let staggeredExecution: Bool
+    let laneIndicators: [WhisperRecognitionEnsembleIndicator]
+}
+
+nonisolated struct WhisperRecognitionEnsemblePlan: Equatable, Codable, Sendable {
+    let qualityMode: WhisperRecognitionEnsembleQualityMode
+    let backendID: WhisperRecognitionBackendID
+    let stt1ModelID: WhisperRecognitionModelID
+    let stt2ModelID: WhisperRecognitionModelID?
+    let vadEnabled: Bool
+    let windowStrategyID: WhisperRecognitionWindowStrategyID
+    let preprocessingMode: WhisperAudioPreprocessingMode
+    let gateDecision: WhisperRecognitionEnsembleGateDecision
+}
+
+nonisolated struct WhisperRecognitionEnsemblePlanner {
+    static func plan(
+        qualityMode: WhisperRecognitionEnsembleQualityMode,
+        primaryModelID: WhisperRecognitionModelID = .smallMultilingual,
+        secondaryModelID: WhisperRecognitionModelID? = nil,
+        profile: DeviceResourceProfile,
+        batteryLevel: Double? = nil,
+        internalBetaEnabled: Bool,
+        benchmarkProofAvailable: Bool,
+        backendReports: [WhisperRecognitionBackendSpikeReport] = WhisperRecognitionBackendSpikeCatalog.reports(
+            sameClipProofPath: nil,
+            baselineProofRunID: nil
+        ),
+        windowStrategyID: WhisperRecognitionWindowStrategyID = .defaultStrategy,
+        preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice
+    ) -> WhisperRecognitionEnsemblePlan {
+        let stt2ModelID = resolvedSTT2ModelID(qualityMode: qualityMode, secondaryModelID: secondaryModelID)
+        let vadEnabled = qualityMode == .highQuality || qualityMode == .desktopLikeInternal
+        let decision = gateDecision(
+            qualityMode: qualityMode,
+            primaryModelID: primaryModelID,
+            secondaryModelID: stt2ModelID,
+            profile: profile,
+            batteryLevel: batteryLevel,
+            internalBetaEnabled: internalBetaEnabled,
+            benchmarkProofAvailable: benchmarkProofAvailable,
+            backendReports: backendReports,
+            vadEnabled: vadEnabled
+        )
+        return WhisperRecognitionEnsemblePlan(
+            qualityMode: qualityMode,
+            backendID: .whisperKit,
+            stt1ModelID: primaryModelID,
+            stt2ModelID: stt2ModelID,
+            vadEnabled: vadEnabled,
+            windowStrategyID: windowStrategyID,
+            preprocessingMode: preprocessingMode,
+            gateDecision: decision
+        )
+    }
+
+    private static func resolvedSTT2ModelID(
+        qualityMode: WhisperRecognitionEnsembleQualityMode,
+        secondaryModelID: WhisperRecognitionModelID?
+    ) -> WhisperRecognitionModelID? {
+        switch qualityMode {
+        case .fast:
+            return nil
+        case .balanced, .highQuality, .desktopLikeInternal:
+            return secondaryModelID ?? .smallMultilingual
+        }
+    }
+
+    private static func gateDecision(
+        qualityMode: WhisperRecognitionEnsembleQualityMode,
+        primaryModelID: WhisperRecognitionModelID,
+        secondaryModelID: WhisperRecognitionModelID?,
+        profile: DeviceResourceProfile,
+        batteryLevel: Double?,
+        internalBetaEnabled: Bool,
+        benchmarkProofAvailable: Bool,
+        backendReports: [WhisperRecognitionBackendSpikeReport],
+        vadEnabled: Bool
+    ) -> WhisperRecognitionEnsembleGateDecision {
+        var warnings: [String] = []
+        let stt1Supported = WhisperRecognitionModelCatalog.descriptor(for: primaryModelID)?.isEnabledForFirstProof == true
+        let stt2Supported = secondaryModelID.flatMap {
+            WhisperRecognitionModelCatalog.descriptor(for: $0)?.isEnabledForFirstProof
+        } ?? false
+        let primaryBackendReady = backendReports.contains {
+            $0.backendID == .whisperKit && $0.releaseCandidateEligible
+        }
+
+        if !stt1Supported {
+            return blocked(reason: "stt1_model_gate", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
+        }
+        if qualityMode == .fast {
+            return WhisperRecognitionEnsembleGateDecision(
+                isAllowed: true,
+                reason: "single_model_fast_path",
+                warnings: warnings,
+                staggeredExecution: true,
+                laneIndicators: [
+                    WhisperRecognitionEnsembleIndicator(lane: .stt1, status: .queued),
+                    WhisperRecognitionEnsembleIndicator(lane: .stt2, status: .off),
+                    WhisperRecognitionEnsembleIndicator(lane: .vad, status: .off)
+                ]
+            )
+        }
+        if !internalBetaEnabled {
+            return blocked(reason: "internal_beta_gate", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
+        }
+        if profile.lowPowerModeEnabled {
+            return blocked(reason: "low_power_mode", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
+        }
+        if profile.thermalState == .serious || profile.thermalState == .critical {
+            return blocked(reason: "thermal_state_\(profile.thermalState.rawValue)", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
+        }
+        if let batteryLevel, batteryLevel <= 0.30 {
+            return blocked(reason: "battery_gate", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
+        }
+        if profile.performanceTier != .high {
+            return blocked(reason: "device_tier_gate", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
+        }
+        if profile.physicalMemoryBytes < 7_000_000_000 {
+            return blocked(reason: "memory_gate", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
+        }
+        if !benchmarkProofAvailable || !primaryBackendReady {
+            return blocked(reason: "benchmark_proof_gate", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
+        }
+        if !stt2Supported {
+            return blocked(reason: "stt2_model_gate", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
+        }
+        if secondaryModelID != nil {
+            warnings.append("STT2 may increase heat, battery drain, memory use, and processing time.")
+        }
+        return WhisperRecognitionEnsembleGateDecision(
+            isAllowed: true,
+            reason: "eligible_high_tier_staggered_ensemble",
+            warnings: warnings,
+            staggeredExecution: true,
+            laneIndicators: [
+                WhisperRecognitionEnsembleIndicator(lane: .stt1, status: .queued),
+                WhisperRecognitionEnsembleIndicator(lane: .stt2, status: secondaryModelID == nil ? .off : .queued),
+                WhisperRecognitionEnsembleIndicator(lane: .vad, status: vadEnabled ? .queued : .off)
+            ]
+        )
+    }
+
+    private static func blocked(
+        reason: String,
+        vadEnabled: Bool,
+        hasSTT2: Bool
+    ) -> WhisperRecognitionEnsembleGateDecision {
+        WhisperRecognitionEnsembleGateDecision(
+            isAllowed: false,
+            reason: reason,
+            warnings: [],
+            staggeredExecution: true,
+            laneIndicators: [
+                WhisperRecognitionEnsembleIndicator(lane: .stt1, status: .blocked),
+                WhisperRecognitionEnsembleIndicator(lane: .stt2, status: hasSTT2 ? .blocked : .off),
+                WhisperRecognitionEnsembleIndicator(lane: .vad, status: vadEnabled ? .blocked : .off)
+            ]
+        )
+    }
+}
+
+nonisolated struct WhisperRecognitionEnsembleArtifactInput: Equatable, Sendable {
+    let plan: WhisperRecognitionEnsemblePlan
+    let stt1Rows: [WhisperRecognitionDraftRow]
+    let stt2Rows: [WhisperRecognitionDraftRow]
+    let vadRanges: [RecognitionTimeRange]
+    let finalRows: [WhisperRecognitionDraftRow]
+    let selectedSources: [WhisperRecognitionEnsembleSelectedSource]
+    let mediaDuration: TimeInterval
+    let batteryLevelAtStart: Double?
+    let thermalStateAtStart: String
+    let memoryBytesPeakSTT1: Int?
+    let memoryBytesPeakSTT2: Int?
+    let stt1ElapsedSeconds: TimeInterval?
+    let stt2ElapsedSeconds: TimeInterval?
+    let vadElapsedSeconds: TimeInterval?
+}
+
+nonisolated struct WhisperRecognitionEnsembleArtifactManifest: Codable, Equatable, Sendable {
+    let schemaVersion: Int
+    let ensembleEnabled: Bool
+    let qualityMode: WhisperRecognitionEnsembleQualityMode
+    let backendID: WhisperRecognitionBackendID
+    let stt1ModelID: WhisperRecognitionModelID
+    let stt2ModelID: WhisperRecognitionModelID?
+    let vadEnabled: Bool
+    let windowStrategyID: WhisperRecognitionWindowStrategyID
+    let preprocessingMode: WhisperAudioPreprocessingMode
+    let staggeredExecution: Bool
+    let gateReason: String
+    let mediaDuration: TimeInterval
+    let batteryLevelAtStart: Double?
+    let thermalStateAtStart: String
+    let memoryBytesPeakSTT1: Int?
+    let memoryBytesPeakSTT2: Int?
+    let stt1ElapsedSeconds: TimeInterval?
+    let stt2ElapsedSeconds: TimeInterval?
+    let vadElapsedSeconds: TimeInterval?
+    let selectedSourceCounts: [String: Int]
+    let checksums: [String: String]
+}
+
+nonisolated struct WhisperRecognitionEnsembleArtifactResult: Equatable, Sendable {
+    let recognitionDirectory: URL
+    let stt1SRTURL: URL
+    let stt2SRTURL: URL
+    let vadJSONURL: URL
+    let finalSRTURL: URL
+    let manifestURL: URL
+    let manifest: WhisperRecognitionEnsembleArtifactManifest
+}
+
+nonisolated enum WhisperRecognitionEnsembleArtifactWriter {
+    static let recognitionDirectoryName = "Recognition"
+
+    static func write(
+        input: WhisperRecognitionEnsembleArtifactInput,
+        projectDirectory: URL,
+        fileManager: FileManager = .default
+    ) throws -> WhisperRecognitionEnsembleArtifactResult {
+        let recognitionDirectory = projectDirectory.appendingPathComponent(recognitionDirectoryName, isDirectory: true)
+        try fileManager.createDirectory(at: recognitionDirectory, withIntermediateDirectories: true)
+
+        let stt1URL = recognitionDirectory.appendingPathComponent("STT1.srt")
+        let stt2URL = recognitionDirectory.appendingPathComponent("STT2.srt")
+        let vadURL = recognitionDirectory.appendingPathComponent("VAD.json")
+        let finalURL = recognitionDirectory.appendingPathComponent("final_assembled.srt")
+        let manifestURL = recognitionDirectory.appendingPathComponent("ensemble_manifest.json")
+
+        try srtString(rows: input.stt1Rows).write(to: stt1URL, atomically: true, encoding: .utf8)
+        try srtString(rows: input.stt2Rows).write(to: stt2URL, atomically: true, encoding: .utf8)
+        try vadData(ranges: input.vadRanges).write(to: vadURL, options: .atomic)
+        try srtString(rows: input.finalRows).write(to: finalURL, atomically: true, encoding: .utf8)
+
+        let checksums = try [
+            "STT1.srt": sha256Hex(for: stt1URL),
+            "STT2.srt": sha256Hex(for: stt2URL),
+            "VAD.json": sha256Hex(for: vadURL),
+            "final_assembled.srt": sha256Hex(for: finalURL)
+        ]
+        let manifest = WhisperRecognitionEnsembleArtifactManifest(
+            schemaVersion: 1,
+            ensembleEnabled: input.plan.gateDecision.isAllowed && input.plan.stt2ModelID != nil,
+            qualityMode: input.plan.qualityMode,
+            backendID: input.plan.backendID,
+            stt1ModelID: input.plan.stt1ModelID,
+            stt2ModelID: input.plan.stt2ModelID,
+            vadEnabled: input.plan.vadEnabled,
+            windowStrategyID: input.plan.windowStrategyID,
+            preprocessingMode: input.plan.preprocessingMode,
+            staggeredExecution: input.plan.gateDecision.staggeredExecution,
+            gateReason: input.plan.gateDecision.reason,
+            mediaDuration: input.mediaDuration,
+            batteryLevelAtStart: input.batteryLevelAtStart,
+            thermalStateAtStart: input.thermalStateAtStart,
+            memoryBytesPeakSTT1: input.memoryBytesPeakSTT1,
+            memoryBytesPeakSTT2: input.memoryBytesPeakSTT2,
+            stt1ElapsedSeconds: input.stt1ElapsedSeconds,
+            stt2ElapsedSeconds: input.stt2ElapsedSeconds,
+            vadElapsedSeconds: input.vadElapsedSeconds,
+            selectedSourceCounts: selectedSourceCounts(input.selectedSources),
+            checksums: checksums
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(manifest).write(to: manifestURL, options: .atomic)
+
+        return WhisperRecognitionEnsembleArtifactResult(
+            recognitionDirectory: recognitionDirectory,
+            stt1SRTURL: stt1URL,
+            stt2SRTURL: stt2URL,
+            vadJSONURL: vadURL,
+            finalSRTURL: finalURL,
+            manifestURL: manifestURL,
+            manifest: manifest
+        )
+    }
+
+    private static func selectedSourceCounts(
+        _ sources: [WhisperRecognitionEnsembleSelectedSource]
+    ) -> [String: Int] {
+        sources.reduce(into: [:]) { counts, source in
+            counts[source.rawValue, default: 0] += 1
+        }
+    }
+
+    private static func vadData(ranges: [RecognitionTimeRange]) throws -> Data {
+        let payload = ranges.map { ["start": $0.start, "end": $0.end] }
+        return try JSONSerialization.data(
+            withJSONObject: ["speech_ranges": payload],
+            options: [.prettyPrinted, .sortedKeys]
+        )
+    }
+
+    private static func srtString(rows: [WhisperRecognitionDraftRow]) -> String {
+        rows.enumerated()
+            .map { index, row in
+                [
+                    "\(index + 1)",
+                    "\(srtTimestamp(row.start)) --> \(srtTimestamp(row.end))",
+                    row.text.trimmingCharacters(in: .whitespacesAndNewlines),
+                    ""
+                ].joined(separator: "\n")
+            }
+            .joined(separator: "\n")
+    }
+
+    private static func srtTimestamp(_ time: TimeInterval) -> String {
+        let milliseconds = max(0, Int((time * 1_000).rounded()))
+        let hours = milliseconds / 3_600_000
+        let minutes = (milliseconds % 3_600_000) / 60_000
+        let seconds = (milliseconds % 60_000) / 1_000
+        let millis = milliseconds % 1_000
+        return String(format: "%02d:%02d:%02d,%03d", hours, minutes, seconds, millis)
+    }
+
+    private static func sha256Hex(for url: URL) throws -> String {
+        let data = try Data(contentsOf: url)
+        let digest = SHA256.hash(data: data)
+        return digest.map { String(format: "%02x", $0) }.joined()
     }
 }
 

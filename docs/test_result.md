@@ -6232,6 +6232,32 @@
 - Checkpoint doc:
   `docs/WHISPER_C04_BACKEND_SPIKE_CHECKPOINT_20260627.md`.
 
+## 2026-06-27 Whisper C05 Ensemble Mode
+
+- Added the high-tier ensemble foundation for optional `STT1 + STT2 + VAD`
+  quality mode.
+- Added strict gates for internal/beta availability, high-tier
+  `DeviceResourceManager` profile, Low Power Mode, serious/critical thermal
+  state, battery at or below 30 percent, memory floor, benchmark proof, and
+  current model readiness.
+- Medium/Large remain blocked until model proof/manifest work lands.
+- Added local project artifact support:
+  `Recognition/STT1.srt`, `Recognition/STT2.srt`, `Recognition/VAD.json`,
+  `Recognition/final_assembled.srt`, and `Recognition/ensemble_manifest.json`.
+- Subtitle-side Whisper menu state now carries compact `STT1`/`STT2`/`VAD`
+  indicators while keeping the mobile UI to final assembled subtitles only.
+- Same-clip simulation path:
+  `/tmp/taption-heydealer-first180s.mp4`.
+- Focused test proof passed:
+  - `TAPTION_WHISPER_SIMULATION_MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests -only-testing:TaptionTests/ContentViewModelTests/whisperMenuSelectsModelsAndRejectsUnavailableActions -only-testing:TaptionTests/ContentViewModelTests/whisperMenuStateExposesCompactEnsembleIndicatorsForSubtitleSideMenu -quiet`
+  - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `python3 -m json.tool docs/evidence/whisper_ensemble_mode_proof.json`
+  - `git diff --check`
+- Structured evidence:
+  `docs/evidence/whisper_ensemble_mode_proof.json`.
+- Checkpoint doc:
+  `docs/WHISPER_C05_ENSEMBLE_MODE_CHECKPOINT_20260627.md`.
+
 ## Historical Pointers
 
 - Detailed `01.00.16` release note: `docs/releases/RELEASE_v01.00.16.md`

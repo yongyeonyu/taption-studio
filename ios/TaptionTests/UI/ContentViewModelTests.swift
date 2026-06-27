@@ -224,6 +224,23 @@ struct ContentViewModelTests {
         #expect(model.whisperRecognitionMenuState.detailText == "Open a video before Recognition")
     }
 
+    @Test func whisperMenuStateExposesCompactEnsembleIndicatorsForSubtitleSideMenu() {
+        let state = WhisperRecognitionMenuState(
+            phase: .recognizing,
+            progressFraction: 0.42,
+            detailText: "Recognition 42% · 12 draft rows",
+            ensembleIndicators: [
+                WhisperRecognitionEnsembleIndicator(lane: .stt1, status: .running),
+                WhisperRecognitionEnsembleIndicator(lane: .stt2, status: .queued),
+                WhisperRecognitionEnsembleIndicator(lane: .vad, status: .queued)
+            ]
+        )
+
+        #expect(state.isRecognitionRunning)
+        #expect(state.progressFraction == 0.42)
+        #expect(state.compactEnsembleStatusText == "STT1 running · STT2 queued · VAD queued")
+    }
+
     private func makeWhisperProgressiveSnapshotPacket(
         rows: [WhisperRecognitionDraftRow],
         sequence: Int = 1

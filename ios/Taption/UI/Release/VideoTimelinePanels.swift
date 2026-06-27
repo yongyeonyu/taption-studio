@@ -1226,6 +1226,7 @@ private struct WhisperRecognitionMenuButton: View {
             }
             Section {
                 Text(state.detailText)
+                Text(state.compactEnsembleStatusText)
                 if state.isRecognitionRunning {
                     Text("\(Int((state.progressFraction * 100).rounded()))%")
                 }
@@ -1255,6 +1256,7 @@ private struct WhisperRecognitionMenuButton: View {
         [
             selectedDescriptor?.displayName ?? state.selectedModelID.rawValue,
             state.phase.rawValue,
+            state.compactEnsembleStatusText,
             state.detailText
         ].joined(separator: " | ")
     }

@@ -47,6 +47,154 @@ struct WhisperRecognitionSkeletonTests {
         #expect(WhisperRecognitionModelCatalog.firstProofModel.requiresChecksum)
     }
 
+    @Test func ensemblePlannerBlocksUnsafeModesAndAllowsHighTierSmallPairWithProof() {
+        let highProfile = DeviceResourceManager.currentProfile(
+            processInfo: WhisperStubProcessInfo(
+                physicalMemory: 12_000_000_000,
+                processorCount: 10,
+                activeProcessorCount: 8,
+                lowPowerModeEnabled: false,
+                thermalState: .nominal
+            ),
+            device: WhisperStubDevice(idiom: .pad, systemVersion: "18.0")
+        )
+        let thermalProfile = DeviceResourceManager.currentProfile(
+            processInfo: WhisperStubProcessInfo(
+                physicalMemory: 12_000_000_000,
+                processorCount: 10,
+                activeProcessorCount: 8,
+                lowPowerModeEnabled: false,
+                thermalState: .serious
+            ),
+            device: WhisperStubDevice(idiom: .pad, systemVersion: "18.0")
+        )
+
+        let fast = WhisperRecognitionEnsemblePlanner.plan(
+            qualityMode: .fast,
+            profile: highProfile,
+            internalBetaEnabled: false,
+            benchmarkProofAvailable: false
+        )
+        let noBeta = WhisperRecognitionEnsemblePlanner.plan(
+            qualityMode: .highQuality,
+            profile: highProfile,
+            internalBetaEnabled: false,
+            benchmarkProofAvailable: true
+        )
+        let thermalBlocked = WhisperRecognitionEnsemblePlanner.plan(
+            qualityMode: .highQuality,
+            profile: thermalProfile,
+            internalBetaEnabled: true,
+            benchmarkProofAvailable: true
+        )
+        let mediumBlocked = WhisperRecognitionEnsemblePlanner.plan(
+            qualityMode: .highQuality,
+            secondaryModelID: .mediumMultilingual,
+            profile: highProfile,
+            internalBetaEnabled: true,
+            benchmarkProofAvailable: true
+        )
+        let eligible = WhisperRecognitionEnsemblePlanner.plan(
+            qualityMode: .highQuality,
+            secondaryModelID: .smallMultilingual,
+            profile: highProfile,
+            batteryLevel: 0.92,
+            internalBetaEnabled: true,
+            benchmarkProofAvailable: true
+        )
+
+        #expect(fast.gateDecision.isAllowed)
+        #expect(fast.stt2ModelID == nil)
+        #expect(noBeta.gateDecision.reason == "internal_beta_gate")
+        #expect(!thermalBlocked.gateDecision.isAllowed)
+        #expect(thermalBlocked.gateDecision.reason.hasPrefix("thermal_state"))
+        #expect(!mediumBlocked.gateDecision.isAllowed)
+        #expect(mediumBlocked.gateDecision.reason == "stt2_model_gate")
+        #expect(eligible.gateDecision.isAllowed)
+        #expect(eligible.vadEnabled)
+        #expect(eligible.gateDecision.staggeredExecution)
+        #expect(eligible.gateDecision.laneIndicators.contains {
+            $0.lane == .stt2 && $0.status == .queued
+        })
+    }
+
+    @Test func ensembleArtifactWriterCreatesRecognitionFilesAndManifest() throws {
+        let profile = DeviceResourceManager.currentProfile(
+            processInfo: WhisperStubProcessInfo(
+                physicalMemory: 12_000_000_000,
+                processorCount: 10,
+                activeProcessorCount: 8,
+                lowPowerModeEnabled: false,
+                thermalState: .nominal
+            ),
+            device: WhisperStubDevice(idiom: .pad, systemVersion: "18.0")
+        )
+        let plan = WhisperRecognitionEnsemblePlanner.plan(
+            qualityMode: .highQuality,
+            secondaryModelID: .smallMultilingual,
+            profile: profile,
+            batteryLevel: 0.75,
+            internalBetaEnabled: true,
+            benchmarkProofAvailable: true
+        )
+        let outputDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taption-ensemble-artifacts-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: outputDirectory) }
+        let rows = [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 0,
+                end: 2.5,
+                text: "first caption",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            ),
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 3,
+                end: 5,
+                text: "second caption",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]
+
+        let result = try WhisperRecognitionEnsembleArtifactWriter.write(
+            input: WhisperRecognitionEnsembleArtifactInput(
+                plan: plan,
+                stt1Rows: rows,
+                stt2Rows: rows,
+                vadRanges: [RecognitionTimeRange(start: 0, end: 5)],
+                finalRows: rows,
+                selectedSources: [.stt1, .merged],
+                mediaDuration: 180,
+                batteryLevelAtStart: 0.75,
+                thermalStateAtStart: "nominal",
+                memoryBytesPeakSTT1: 220_000_000,
+                memoryBytesPeakSTT2: 240_000_000,
+                stt1ElapsedSeconds: 12,
+                stt2ElapsedSeconds: 14,
+                vadElapsedSeconds: 1.2
+            ),
+            projectDirectory: outputDirectory
+        )
+
+        #expect(FileManager.default.fileExists(atPath: result.stt1SRTURL.path))
+        #expect(FileManager.default.fileExists(atPath: result.stt2SRTURL.path))
+        #expect(FileManager.default.fileExists(atPath: result.vadJSONURL.path))
+        #expect(FileManager.default.fileExists(atPath: result.finalSRTURL.path))
+        #expect(FileManager.default.fileExists(atPath: result.manifestURL.path))
+        #expect(try String(contentsOf: result.finalSRTURL, encoding: .utf8).contains("00:00:03,000 --> 00:00:05,000"))
+        let decoded = try JSONDecoder().decode(
+            WhisperRecognitionEnsembleArtifactManifest.self,
+            from: Data(contentsOf: result.manifestURL)
+        )
+        #expect(decoded.ensembleEnabled)
+        #expect(decoded.staggeredExecution)
+        #expect(decoded.selectedSourceCounts["MERGED"] == 1)
+        #expect(decoded.checksums.keys.sorted() == ["STT1.srt", "STT2.srt", "VAD.json", "final_assembled.srt"])
+    }
+
     @Test func modelStoreTracksDownloadDeleteAndRedownloadPlan() async {
         let store = WhisperRecognitionModelStore(clock: { Date(timeIntervalSince1970: 10) })
         let modelID = WhisperRecognitionModelID.smallMultilingual
@@ -176,6 +324,73 @@ struct WhisperRecognitionSkeletonTests {
         #expect(reports.contains { $0.backendID == .appleSFSpeechOnDevice && $0.readiness == .requiresOnDeviceLocaleProof })
         #expect(reports.contains { $0.backendID == .whisperCpp && $0.readiness == .requiresNativeIntegration })
         #expect(reports.contains { $0.backendID == .picovoice && $0.readiness == .requiresCommercialApproval })
+    }
+
+    @Test func firstThreeMinuteNASMediaSimulationBuildsEnsemblePlanAndArtifactsWhenProvided() throws {
+        guard let mediaPath = ProcessInfo.processInfo.environment["TAPTION_WHISPER_SIMULATION_MEDIA_PATH"],
+              !mediaPath.isEmpty
+        else {
+            return
+        }
+        let mediaURL = URL(fileURLWithPath: mediaPath)
+        #expect(FileManager.default.fileExists(atPath: mediaURL.path))
+        let profile = DeviceResourceManager.currentProfile(
+            processInfo: WhisperStubProcessInfo(
+                physicalMemory: 12_000_000_000,
+                processorCount: 10,
+                activeProcessorCount: 8,
+                lowPowerModeEnabled: false,
+                thermalState: .nominal
+            ),
+            device: WhisperStubDevice(idiom: .pad, systemVersion: "18.0")
+        )
+        let plan = WhisperRecognitionEnsemblePlanner.plan(
+            qualityMode: .highQuality,
+            secondaryModelID: .smallMultilingual,
+            profile: profile,
+            batteryLevel: 0.88,
+            internalBetaEnabled: true,
+            benchmarkProofAvailable: true
+        )
+        let outputDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taption-heydealer-ensemble-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: outputDirectory) }
+        let rows = [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 0,
+                end: 4,
+                text: "HeyDealer recognition simulation",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]
+
+        let result = try WhisperRecognitionEnsembleArtifactWriter.write(
+            input: WhisperRecognitionEnsembleArtifactInput(
+                plan: plan,
+                stt1Rows: rows,
+                stt2Rows: rows,
+                vadRanges: [RecognitionTimeRange(start: 0, end: 4)],
+                finalRows: rows,
+                selectedSources: [.stt1],
+                mediaDuration: 180,
+                batteryLevelAtStart: 0.88,
+                thermalStateAtStart: "nominal",
+                memoryBytesPeakSTT1: nil,
+                memoryBytesPeakSTT2: nil,
+                stt1ElapsedSeconds: nil,
+                stt2ElapsedSeconds: nil,
+                vadElapsedSeconds: nil
+            ),
+            projectDirectory: outputDirectory
+        )
+
+        #expect(plan.gateDecision.isAllowed)
+        #expect(result.recognitionDirectory.lastPathComponent == "Recognition")
+        #expect(result.manifest.mediaDuration == 180)
+        #expect(try String(contentsOf: result.manifestURL, encoding: .utf8).contains("\"staggeredExecution\""))
+        #expect(mediaURL.lastPathComponent == URL(fileURLWithPath: mediaPath).lastPathComponent)
     }
 
     @Test func firstThreeMinuteNASMediaSimulationBuildsWindowStrategyPlansWhenProvided() throws {

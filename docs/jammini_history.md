@@ -8,6 +8,15 @@
 
 ---
 
+## 🔍 116. Whisper C05 high-tier ensemble QA slice 검토 (2026-06-27)
+- **내용**: `STT1 + STT2 + VAD` 고사양 앙상블 모드의 메모리/Jetsam, 배터리/발열 스로틀링, VAD/STT 싱크 지터 false-confidence 위험과 최소 proof fields를 `서린` 관점으로 검토했습니다.
+- **조치 결과**:
+  - **검토 결과**: (1) dual-model 동시 적재는 실제 iPad/iPhone에서 peak memory/Jetsam 위험이 있으므로 staggered execution proof가 필요합니다. (2) battery 30% 이하, Low Power Mode, serious/critical thermal state는 STT2를 막거나 안전 취소해야 합니다. (3) `STT1.srt`, `STT2.srt`, `VAD.json`, `final_assembled.srt`, `ensemble_manifest.json` artifact 유실 여부를 3분 HeyDealer clip 기준으로 검증해야 합니다.
+  - **덱스 판정**: 수정채택. internal/beta, high-tier device, low power, thermal, battery, memory, benchmark, model gate와 local `Recognition/` artifact writer, subtitle-side compact STT1/STT2/VAD status는 C05에 반영했고, 실제 dual-model runtime execution, VAD/STT timestamp sync correction, real-device peak-memory logging은 후속으로 보류.
+  - 물리 산출물: [.agents/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md](file:///Users/u_mo_c/Documents/taption/.agents/sentinel/handoffs/review_whisper_c05_high_tier_ensemble_20260627.md)
+
+---
+
 ## 🔍 115. Whisper C04 backend alternatives micro-spike 검토 (2026-06-27)
 - **내용**: WhisperKit, Apple SpeechAnalyzer/SFSpeechRecognizer, whisper.cpp, sherpa, Vosk, Speech Swift, Picovoice 후보의 iOS/mobile micro-spike 가능성, release/App Review/privacy risk, same-clip proof blocker를 `한결` 관점으로 검토했습니다.
 - **조치 결과**:
