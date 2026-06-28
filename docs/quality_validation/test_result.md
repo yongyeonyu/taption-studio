@@ -7,12 +7,12 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.24 (80)`
+- app version/build: `01.00.25 (81)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.24.md`
-- latest NLE snapshot token: C111 playback overlay publish reducer is the latest
+- latest release note: `docs/release_notes/RELEASE_v01.00.25.md`
+- latest NLE snapshot token: C112 boundary tick-skip owner selection is the latest
   connected-iPad runtime behavior proof.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
@@ -152,6 +152,19 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     tick budget max below `0.007ms`. CPU p95 improved to `81.8` snap-on and
     `79.1` snap-off; remaining risk is boundary tick-skip max `37` on both snap
     modes.
+  - C112 boundary tick-skip owner selection landed in `01.00.25 (81)`.
+    Connected-iPad changed-feature proof passed `basic_features`,
+    `editor_workflow`, and dense snap-on `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c112-boundary-owner-selection-pass-20260628T215848Z/`.
+  - C112 dense snap-off proof passed:
+    `ios/Reports/BetaDeviceTest/c112-boundary-owner-selection-snap-off-20260628T220842Z/`.
+    Both current-code NLE runs recorded failures `[]`, display `120.0`,
+    source/observer `30.0`, frame drops `0`, playback cache rebuilds `0`,
+    render packet samples `17/16`, SwiftUI publish events `0`, C112 owner
+    selection ratio `1.0`, unexpected display tick-skip count `0`, overlay fanout
+    max `1`, visible density max `96`, and visual snapshots captured. CPU p95 was
+    `80.6` snap-on and `78.5` snap-off; next owner is visible-density/static
+    primitive pressure rather than boundary tick scheduling.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -166,12 +179,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - generic iOS build:
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
   - focused simulator XCTest:
-    latest rerun after the final field rename was blocked by Simulator launch
-    busy/preflight, not a compile failure; generic build and device proof passed.
+    `ContentViewModelTests/playbackBoundaryTransactionLocalizesVisualActiveSubtitleWithoutVideoStatePublish`,
+    `TimelinePlaybackRenderClockPublishPolicyTests/c112ClassifiesPixelThresholdTickSkipsAsExpected`,
+    `TimelinePlaybackRenderClockPublishPolicyTests/c112RejectsUnexpectedTickSkipsWhenPublishDeltaDoesNotRequireCoalescing`,
+    and `TaptionTests/versionMatchesCurrentReleaseCheckpoint`.
   - connected-iPad changed-feature proof:
-    `c111-root-publish-overlay-pass-20260628T181547Z`.
+    `c112-boundary-owner-selection-pass-20260628T215848Z`.
   - connected-iPad dense snap-off proof:
-    `c111-root-publish-overlay-snap-off-20260628T181710Z`.
+    `c112-boundary-owner-selection-snap-off-20260628T220842Z`.
   - connected-iPad install/launch proof:
     `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
     and `ios/Reports/Logs/device-launch.log`.

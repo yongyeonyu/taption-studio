@@ -27,8 +27,8 @@ BETA_PLAN_ORDER = [
 DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
-EXPECTED_APP_VERSION = "01.00.24"
-EXPECTED_APP_BUILD = "80"
+EXPECTED_APP_VERSION = "01.00.25"
+EXPECTED_APP_BUILD = "81"
 C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
 C104_ANALYZER_REQUIREMENT = "--require-c104-retained-render-packet-evidence"
 C105_ANALYZER_REQUIREMENT = "--require-c105-text-layout-measurement-evidence"
@@ -65,6 +65,12 @@ C111_ANALYZER_REQUIREMENT = (
     "--max-c111-localized-playback-bus-event-count 1 "
     "--max-c111-snap-tick-budget-ms 8"
 )
+C112_ANALYZER_REQUIREMENT = (
+    "--require-c112-boundary-cpu-owner-selection-evidence "
+    "--min-c112-boundary-owner-selection-ratio 0.6 "
+    "--max-c112-boundary-tick-skip-burst 40 "
+    "--max-c112-boundary-overlay-fanout-count 2"
+)
 
 
 @dataclass(frozen=True)
@@ -99,6 +105,7 @@ OWNER_RULES = [
         patterns=(
             "ios/Taption/UI/Release/VideoPlayerPanelView.swift",
             "ios/Taption/UX/Release/PlaybackRefreshClock.swift",
+            "ios/Taption/UX/Release/TimelinePlaybackRenderClockPublishPolicy.swift",
             "ios/Taption/UI/Release/TimelinePlayheadOverlayComponents.swift",
             "ios/Taption/UI/Release/TimelinePlayheadView.swift",
             "ios/Taption/UI/Release/VideoTimelinePanels.swift",
@@ -439,7 +446,8 @@ def command_for_plan(
             f"{C108_ANALYZER_REQUIREMENT} "
             f"{C109_ANALYZER_REQUIREMENT} "
             f"{C110_ANALYZER_REQUIREMENT} "
-            f"{C111_ANALYZER_REQUIREMENT}"
+            f"{C111_ANALYZER_REQUIREMENT} "
+            f"{C112_ANALYZER_REQUIREMENT}"
         )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path

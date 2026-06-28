@@ -685,7 +685,33 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
            now - lastPlaybackTickBudgetLogUptime < 1.0 {
             return
         }
+        let sampleDuration = lastPlaybackTickBudgetLogUptime > 0
+            ? max(0, now - lastPlaybackTickBudgetLogUptime)
+            : 0
         lastPlaybackTickBudgetLogUptime = now
+        let displayTickCount = max(0, playbackTickSkipCount + playbackTickDispatchCount)
+        let displayTickRate = sampleDuration > 0
+            ? Double(displayTickCount) / sampleDuration
+            : Double(preferredDisplayFPS)
+        let visualPublishRate = sampleDuration > 0
+            ? Double(max(0, playbackTickDispatchCount)) / sampleDuration
+            : 0
+        let observedSkipRatio = displayTickCount > 0
+            ? Double(max(0, playbackTickSkipCount)) / Double(displayTickCount)
+            : 0
+        let expectedSkipRatio = TimelinePlaybackRenderClockPublishPolicy.expectedDisplayTickSkipRatio(
+            displayTickRateHz: displayTickRate,
+            minimumPublishTimeDelta: threshold
+        )
+        let publishRateCeiling = TimelinePlaybackRenderClockPublishPolicy.visualPublishRateCeiling(
+            displayFPS: preferredDisplayFPS,
+            minimumPublishTimeDelta: threshold
+        )
+        let isExpectedDisplaySkip = TimelinePlaybackRenderClockPublishPolicy.isDisplayTickSkipExpected(
+            observedSkipRatio: observedSkipRatio,
+            displayTickRateHz: displayTickRate,
+            minimumPublishTimeDelta: threshold
+        )
         AutomationLogger.shared.log(
             "timeline_playback_tick_coalescing_budget",
             fields: [
@@ -697,6 +723,17 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
                 "timeline_playback_source_sync_skip_count": .int(max(0, playbackSourceSyncSkipCount)),
                 "minimum_publish_time_delta_sec": .double(threshold),
                 "preferred_display_fps": .int(preferredDisplayFPS),
+                "is_c112_tick_scheduler_evidence_active": .bool(true),
+                "is_c112_display_tick_skip_expected_by_pixel_threshold": .bool(isExpectedDisplaySkip),
+                "c112_tick_budget_sample_duration_ms": .double(sampleDuration * 1_000),
+                "c112_display_link_tick_count": .int(displayTickCount),
+                "c112_display_link_tick_rate_hz": .double(displayTickRate),
+                "c112_visual_publish_rate_hz": .double(visualPublishRate),
+                "c112_target_visual_publish_rate_hz": .double(publishRateCeiling),
+                "c112_observed_tick_skip_ratio": .double(observedSkipRatio),
+                "c112_expected_tick_skip_ratio": .double(expectedSkipRatio),
+                "c112_display_tick_interval_ms": .double(1_000 / max(1, Double(preferredDisplayFPS))),
+                "c112_publish_delta_target_ms": .double(threshold * 1_000),
                 "status": .string("ok")
             ]
         )

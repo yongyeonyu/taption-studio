@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.24 (80)`
+- latest local/device behavior checkpoint: `01.00.25 (81)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,7 +42,7 @@
 - remaining live action item count: `24`
 - current active order: `2 / 24`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C112 remaining boundary tick-skip / CPU owner selection`.
+- current batch slice: `C113 visible-density / primitive pressure owner selection`.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -259,11 +259,23 @@
     publish max `0`, suppressed root publish max `1`, localized playback bus max
     `1`, and snap tick budget max below `0.007ms`. CPU p95 improved to `81.8`
     snap-on and `79.1` snap-off.
+  - C112 boundary tick-skip owner selection landed in `01.00.25 (81)`.
+    Connected-iPad changed-feature proof
+    `ios/Reports/BetaDeviceTest/c112-boundary-owner-selection-pass-20260628T215848Z/`
+    passed `basic_features`, `editor_workflow`, and dense snap-on
+    `nle_playback`; dense snap-off proof
+    `ios/Reports/BetaDeviceTest/c112-boundary-owner-selection-snap-off-20260628T220842Z/`
+    also passed. Both NLE analyzer runs recorded failures `[]`, display
+    `120.0`, source/observer `30.0`, frame drops `0`, playback cache rebuilds
+    `0`, render packet samples `17/16`, SwiftUI publish events `0`, C112 owner
+    selection ratio `1.0`, unexpected display tick-skip count `0`, overlay fanout
+    max `1`, visible density max `96`, and visual snapshots captured. CPU p95 is
+    `80.6` snap-on / `78.5` snap-off, so boundary tick scheduling and overlay
+    fanout are no longer the next CPU owner.
 - Next implementation slices:
-  1. C112 remaining boundary tick-skip / CPU owner selection: use C111 proof to
-     decide whether the next reducer belongs to overlay body fan-out, boundary
-     tick scheduling, visible density, or diagnostics that still correlate with
-     tick-skip bursts around `37`.
+  1. C113 visible-density / primitive pressure owner selection: use C112 proof to
+     decide whether the next reducer belongs to dense subtitle track primitives,
+     retained static geometry, or remaining visible-density work around max `96`.
   2. C105b wider-text measurement timing: only if a wider zoom/text-visible
      fixture shows nonzero C105 text measurement counts during playback.
 - Owner files:
@@ -289,10 +301,10 @@
     `ios/Reports/BetaDeviceTest/c106-changed-feature-fix-20260628T1449Z-nle_playback/nle-device-timeline-analysis-strict.txt`
     and
     `ios/Reports/BetaDeviceTest/c106-dense-snap-off-20260628T1450Z/nle-device-timeline-analysis.txt`.
-  - Latest C111 current-code proof:
-    `ios/Reports/BetaDeviceTest/c111-root-publish-overlay-pass-20260628T181547Z/`
+  - Latest C112 current-code proof:
+    `ios/Reports/BetaDeviceTest/c112-boundary-owner-selection-pass-20260628T215848Z/`
     and
-    `ios/Reports/BetaDeviceTest/c111-root-publish-overlay-snap-off-20260628T181710Z/`.
+    `ios/Reports/BetaDeviceTest/c112-boundary-owner-selection-snap-off-20260628T220842Z/`.
   - Snap-on and snap-off both crossed `70` subtitle boundaries with C108
     transaction identity records `70/70`, `frame_drop_count=0`,
     `display_fps_max=120.0`, `source_fps_max=30.0`, and
@@ -302,21 +314,19 @@
     tick budget, publish budget, and frame-drop counter coverage were `1.0`;
     playhead widget coverage was about `0.63` because C107b keeps that stream
     intentionally low-rate.
-  - C111 removed the remaining active-subtitle root publish from ordinary
-    playback boundaries without lowering display cadence: CPU p95 `81.8`
-    snap-on / `79.1` snap-off, boundary-near tick-skip max `37` / `37`,
-    boundary-near playback position publish max `21` / `22`, C110 localized
-    boundary ratio `1.0` / `1.0`, affected cell max `2` / `2`, whole-surface
-    videoState invalidation max `0` / `0`, C111 root active-subtitle publish max
-    `0` / `0`, localized playback bus max `1` / `1`, and snap tick budget max
-    below `0.007ms`.
+  - C112 proves the remaining boundary tick-skip bursts are expected
+    pixel-threshold coalescing, not unexpected scheduler pressure: unexpected
+    tick-skip count `0` / `0`, owner selection ratio `1.0` / `1.0`, overlay
+    fanout max `1` / `1`, visible density max `96` / `96`, C111 root
+    active-subtitle publish max `0` / `0`, playback cache rebuilds `0` / `0`,
+    and CPU p95 `80.6` snap-on / `78.5` snap-off.
   - Current cause hypothesis: dense boundary crossings no longer point to AV
     frame drops, render cache rebuilds, or selected-subtitle SwiftUI publishes.
     C109 proves that batching playback-position anchors helps, C110 proves
-    whole-surface boundary videoState invalidation is no longer the owner, and
-    C111 proves active-subtitle root publish is no longer the owner. The next
-    reducer should isolate remaining boundary tick-skip / overlay fan-out /
-    visible-density pressure.
+    whole-surface boundary videoState invalidation is no longer the owner, C111
+    proves active-subtitle root publish is no longer the owner, and C112 proves
+    boundary tick scheduling / overlay fanout are not the next owner. The next
+    reducer should isolate visible-density and static primitive pressure.
 - Remaining actions:
   1. Keep proving snap on/off separately with dense subtitles before blaming snap.
   2. Consume stable timeline projections during playback instead of recomputing

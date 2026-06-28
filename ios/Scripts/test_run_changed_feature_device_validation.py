@@ -62,6 +62,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertNotIn("--require-c110-localized-boundary-visual-transaction-evidence", commands["device:stt_menu_actions"])
         self.assertNotIn("--require-c111-root-active-subtitle-suppression-evidence", commands["device:speech_recognition"])
         self.assertNotIn("--require-c111-root-active-subtitle-suppression-evidence", commands["device:stt_menu_actions"])
+        self.assertNotIn("--require-c112-boundary-cpu-owner-selection-evidence", commands["device:speech_recognition"])
+        self.assertNotIn("--require-c112-boundary-cpu-owner-selection-evidence", commands["device:stt_menu_actions"])
 
     def test_l_handle_change_selects_basic_and_editor_workflow(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -96,6 +98,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 "ios/Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift",
                 "--changed-file",
                 "ios/Taption/UI/Release/ContentViewModel.swift",
+                "--changed-file",
+                "ios/Taption/UX/Release/TimelinePlaybackRenderClockPublishPolicy.swift",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))
@@ -107,8 +111,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.24", commands["device:nle_playback"])
-        self.assertIn("--expected-build 80", commands["device:nle_playback"])
+        self.assertIn("--expected-version 01.00.25", commands["device:nle_playback"])
+        self.assertIn("--expected-build 81", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])
@@ -141,6 +145,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--max-c111-boundary-root-active-subtitle-publish-count 0", commands["device:nle_playback"])
         self.assertIn("--max-c111-localized-playback-bus-event-count 1", commands["device:nle_playback"])
         self.assertIn("--max-c111-snap-tick-budget-ms 8", commands["device:nle_playback"])
+        self.assertIn("--require-c112-boundary-cpu-owner-selection-evidence", commands["device:nle_playback"])
+        self.assertIn("--min-c112-boundary-owner-selection-ratio 0.6", commands["device:nle_playback"])
+        self.assertIn("--max-c112-boundary-tick-skip-burst 40", commands["device:nle_playback"])
+        self.assertIn("--max-c112-boundary-overlay-fanout-count 2", commands["device:nle_playback"])
 
     def test_c105_text_layout_owner_maps_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -171,6 +179,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             "--require-c111-root-active-subtitle-suppression-evidence",
             commands["device:nle_playback"],
         )
+        self.assertIn(
+            "--require-c112-boundary-cpu-owner-selection-evidence",
+            commands["device:nle_playback"],
+        )
 
     def test_boundary_and_playback_sync_owners_map_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -199,6 +211,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         )
         self.assertIn(
             "--require-c111-root-active-subtitle-suppression-evidence",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--require-c112-boundary-cpu-owner-selection-evidence",
             commands["device:nle_playback"],
         )
 

@@ -56,4 +56,51 @@ nonisolated enum TimelinePlaybackRenderClockPublishPolicy {
         guard threshold.isFinite, threshold > 0 else { return false }
         return abs(nextAnchorTime - previousAnchorTime) < threshold
     }
+
+    static func visualPublishRateCeiling(
+        displayFPS: Int,
+        minimumPublishTimeDelta: TimeInterval
+    ) -> Double {
+        let normalizedDisplayFPS = Double(max(1, displayFPS))
+        let threshold = max(minimumTimeDelta, minimumPublishTimeDelta)
+        guard threshold.isFinite, threshold > 0 else {
+            return normalizedDisplayFPS
+        }
+        return min(normalizedDisplayFPS, 1.0 / threshold)
+    }
+
+    static func expectedDisplayTickSkipRatio(
+        displayTickRateHz: Double,
+        minimumPublishTimeDelta: TimeInterval
+    ) -> Double {
+        guard displayTickRateHz.isFinite, displayTickRateHz > 0 else { return 0 }
+        let targetPublishRate = visualPublishRateCeiling(
+            displayFPS: Int(displayTickRateHz.rounded(.toNearestOrAwayFromZero)),
+            minimumPublishTimeDelta: minimumPublishTimeDelta
+        )
+        return min(1, max(0, 1 - (targetPublishRate / displayTickRateHz)))
+    }
+
+    static func isDisplayTickSkipExpected(
+        observedSkipRatio: Double,
+        displayTickRateHz: Double,
+        minimumPublishTimeDelta: TimeInterval,
+        tolerance: Double = 0.20
+    ) -> Bool {
+        guard observedSkipRatio.isFinite,
+              displayTickRateHz.isFinite,
+              tolerance.isFinite else {
+            return false
+        }
+        let threshold = max(minimumTimeDelta, minimumPublishTimeDelta)
+        let displayTickInterval = 1.0 / max(1, displayTickRateHz)
+        guard threshold > displayTickInterval else {
+            return observedSkipRatio <= max(0, tolerance)
+        }
+        let expectedRatio = expectedDisplayTickSkipRatio(
+            displayTickRateHz: displayTickRateHz,
+            minimumPublishTimeDelta: threshold
+        )
+        return observedSkipRatio <= min(1, expectedRatio + max(0, tolerance))
+    }
 }

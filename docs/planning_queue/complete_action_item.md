@@ -483,6 +483,65 @@
     tick-skip / CPU owner selection across overlay body fan-out, visible density,
     and diagnostics still correlated with boundary crossings.
 
+- `C112 boundary tick-skip owner selection`
+  - 완료: localized active-subtitle boundary payload now reuses the current
+    `FrameClockSegmentProjection` segment instead of resolving the subtitle again
+    on the playback boundary path.
+  - 완료: `TimelinePlaybackRenderClockPublishPolicy` exposes C112 scheduler
+    evidence that distinguishes expected pixel-threshold display tick coalescing
+    from unexpected boundary pressure.
+  - 완료: analyzer and device runners require C112 scheduler evidence, owner
+    selection ratio, overlay fanout, and tick-skip burst gates for dense
+    `nle_playback`; analyzer session windows now stop at
+    `beta_device_test_completed` to avoid post-proof log contamination.
+  - connected-iPad proof:
+    - changed-feature:
+      `ios/Reports/BetaDeviceTest/c112-boundary-owner-selection-pass-20260628T215848Z/`
+      with `basic_features`, `editor_workflow`, and dense snap-on
+      `nle_playback` passed.
+    - dense snap-off:
+      `ios/Reports/BetaDeviceTest/c112-boundary-owner-selection-snap-off-20260628T220842Z/`.
+  - 핵심 fields:
+    - snap-on: `app_version=01.00.25`, `app_build=81`, failures `[]`,
+      `display_fps_max=120.0`, `source_fps_max=30.0`, `observer_fps_max=30.0`,
+      `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`,
+      `render_packet_sample_count=17`, `swiftui_publish_event_count=0`,
+      `c108_boundary_transaction_count=70`,
+      `c109_boundary_tick_skip_burst_max=35`,
+      `c111_boundary_root_active_subtitle_publish_count_max=0`,
+      `c111_boundary_visual_transaction_bus_publish_count_max=1`,
+      `c112_boundary_owner_selection_nearby_ratio=1.0`,
+      `c112_display_tick_skip_unexpected_count=0`,
+      `c112_boundary_overlay_fanout_nearby_max=1`,
+      `c112_boundary_visible_density_nearby_max=96`,
+      `magnet_snapping_state_counts={'on': 75}`, CPU p95 `80.6`.
+    - snap-off: `app_version=01.00.25`, `app_build=81`, failures `[]`,
+      `display_fps_max=120.0`, `source_fps_max=30.0`, `observer_fps_max=30.0`,
+      `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`,
+      `render_packet_sample_count=16`, `swiftui_publish_event_count=0`,
+      `c108_boundary_transaction_count=70`,
+      `c109_boundary_tick_skip_burst_max=35`,
+      `c111_boundary_root_active_subtitle_publish_count_max=0`,
+      `c111_boundary_visual_transaction_bus_publish_count_max=1`,
+      `c112_boundary_owner_selection_nearby_ratio=1.0`,
+      `c112_display_tick_skip_unexpected_count=0`,
+      `c112_boundary_overlay_fanout_nearby_max=1`,
+      `c112_boundary_visible_density_nearby_max=96`,
+      `magnet_snapping_state_counts={'off': 75}`, CPU p95 `78.5`.
+  - iPad install/launch proof:
+    `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
+    and `ios/Reports/Logs/device-launch.log`.
+  - subagent/Jammini 판정: Agent 1 채택 for localized projection reuse,
+    Agent 2 수정채택 for analyzer/runner gates after replacing fake public
+    fields with Swift-emitted scheduler evidence, Agent 3 채택 for read-only NLE
+    invariant audit. Jammini handoff
+    `review_taption_c112_boundary_tick_skip_20260629.md` is 수정채택: proof had
+    to reject false confidence and preserve snap-on/off separation.
+  - residual risk: C112 proves remaining boundary tick-skip is expected
+    pixel-threshold coalescing and overlay fanout max is `1`; the next owner is
+    C113 visible-density / static primitive pressure around visible density max
+    `96`, not display cadence reduction.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤

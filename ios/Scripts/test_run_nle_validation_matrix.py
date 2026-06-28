@@ -71,6 +71,9 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         self.assertNotIn("--require-c111-root-active-subtitle-suppression-evidence", commands["device:basic_features"])
         self.assertNotIn("--require-c111-root-active-subtitle-suppression-evidence", commands["device:speech_recognition"])
         self.assertNotIn("--require-c111-root-active-subtitle-suppression-evidence", commands["device:stt_menu_actions"])
+        self.assertNotIn("--require-c112-boundary-cpu-owner-selection-evidence", commands["device:basic_features"])
+        self.assertNotIn("--require-c112-boundary-cpu-owner-selection-evidence", commands["device:speech_recognition"])
+        self.assertNotIn("--require-c112-boundary-cpu-owner-selection-evidence", commands["device:stt_menu_actions"])
         self.assertIn("device:nle_playback_snap_on", commands)
         self.assertIn("device:nle_playback_snap_off", commands)
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback_snap_on"])
@@ -173,6 +176,22 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
+            "--require-c112-boundary-cpu-owner-selection-evidence",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--min-c112-boundary-owner-selection-ratio 0.6",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-c112-boundary-tick-skip-burst 40",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-c112-boundary-overlay-fanout-count 2",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
             "--require-c103-visible-range-filtering-evidence",
             commands["device:nle_playback_snap_off"],
         )
@@ -222,6 +241,14 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         )
         self.assertIn(
             "--max-c111-snap-tick-budget-ms 8",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--require-c112-boundary-cpu-owner-selection-evidence",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--max-c112-boundary-tick-skip-burst 40",
             commands["device:nle_playback_snap_off"],
         )
 

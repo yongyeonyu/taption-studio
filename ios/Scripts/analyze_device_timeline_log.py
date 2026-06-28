@@ -14,6 +14,7 @@ from typing import Any
 
 
 SESSION_ANCHOR_EVENTS = {"app_launched", "diagnostic_session_started"}
+SESSION_COMPLETION_EVENTS = {"beta_device_test_completed"}
 CODEC_ROUTE_KEYS = {
     "codec_route_source_codec",
     "codec_route_decode_backend",
@@ -75,6 +76,23 @@ C111_ROOT_ACTIVE_SUBTITLE_SUPPRESSION_EVIDENCE_FIELDS = (
     "c111_snap_tick_budget_ms",
     "c111_boundary_near_visual_transaction_count",
 )
+C112_BOUNDARY_CPU_OWNER_SELECTION_EVIDENCE_FIELDS = (
+    "is_c112_tick_scheduler_evidence_active",
+    "is_c112_display_tick_skip_expected_by_pixel_threshold",
+    "c112_display_link_tick_rate_hz",
+    "c112_visual_publish_rate_hz",
+    "c112_target_visual_publish_rate_hz",
+    "c112_observed_tick_skip_ratio",
+    "c112_expected_tick_skip_ratio",
+    "c112_publish_delta_target_ms",
+)
+C112_BOUNDARY_CPU_OWNER_CANDIDATES = {
+    "boundary_tick_skip",
+    "overlay_fanout",
+    "visible_density",
+    "mixed",
+    "none",
+}
 C107_HOT_EVENT_NAMES = (
     "playhead_time_widget_placement_sample",
     "playback_active_subtitle_synced",
@@ -565,6 +583,40 @@ def parse_args() -> argparse.Namespace:
         type=float,
         help="Fail when C111 boundary-near snap-on/off tick budget exceeds this threshold.",
     )
+    parser.add_argument(
+        "--require-c112-boundary-cpu-owner-selection-evidence",
+        "--require-c112-evidence",
+        dest="require_c112_boundary_cpu_owner_selection_evidence",
+        action="store_true",
+        help=(
+            "Fail unless boundary windows include C112 compact owner-selection "
+            "evidence for tick-skip, overlay fan-out, and visible-density pressure."
+        ),
+    )
+    parser.add_argument(
+        "--min-c112-boundary-owner-selection-ratio",
+        type=float,
+        default=1.0,
+        help=(
+            "Fail when C112 owner-selection evidence covers less than this "
+            "fraction of boundary crossings."
+        ),
+    )
+    parser.add_argument(
+        "--max-c112-boundary-tick-skip-burst",
+        type=float,
+        help="Fail when C112 boundary-near tick-skip burst count exceeds this threshold.",
+    )
+    parser.add_argument(
+        "--max-c112-boundary-overlay-fanout-count",
+        type=float,
+        help="Fail when C112 boundary-near overlay fan-out count exceeds this threshold.",
+    )
+    parser.add_argument(
+        "--max-c112-boundary-visible-density-count",
+        type=float,
+        help="Fail when C112 boundary-near visible-density count exceeds this threshold.",
+    )
     return parser.parse_args()
 
 
@@ -658,17 +710,43 @@ def latest_launch(records: list[dict[str, Any]]) -> dict[str, Any] | None:
     return launches[-1] if launches else None
 
 
-def records_after_launch(
+def session_completion_timestamp(
+    records: list[dict[str, Any]],
+    session_id: Any,
+    launch_timestamp: dt.datetime | None,
+) -> dt.datetime | None:
+    for record in records:
+        if record.get("event") not in SESSION_COMPLETION_EVENTS:
+            continue
+        if not session_matches(record, session_id):
+            continue
+        timestamp = parse_timestamp(record.get("timestamp"))
+        if timestamp is None:
+            continue
+        if launch_timestamp is not None and timestamp < launch_timestamp:
+            continue
+        return timestamp
+    return None
+
+
+def records_in_session_window(
     records: list[dict[str, Any]],
     launch_timestamp: dt.datetime | None,
+    completion_timestamp: dt.datetime | None,
 ) -> list[dict[str, Any]]:
-    if launch_timestamp is None:
+    if launch_timestamp is None and completion_timestamp is None:
         return records
     filtered: list[dict[str, Any]] = []
     for record in records:
         timestamp = parse_timestamp(record.get("timestamp"))
-        if timestamp is None or timestamp >= launch_timestamp:
+        if timestamp is None:
             filtered.append(record)
+            continue
+        if launch_timestamp is not None and timestamp < launch_timestamp:
+            continue
+        if completion_timestamp is not None and timestamp > completion_timestamp:
+            continue
+        filtered.append(record)
     return filtered
 
 
@@ -806,7 +884,16 @@ def main() -> int:
                 f"max={args.max_age_seconds}"
             )
 
-    scoped_records = records_after_launch(records, launch_timestamp)
+    completion_timestamp = session_completion_timestamp(
+        records,
+        session_id,
+        launch_timestamp,
+    )
+    scoped_records = records_in_session_window(
+        records,
+        launch_timestamp,
+        completion_timestamp,
+    )
     latest_file_bytes = latest_path.stat().st_size if latest_path.exists() else 0
     (
         c107_session_records,
@@ -916,6 +1003,26 @@ def main() -> int:
     c111_snap_off_tick_budget_ms_values: list[float] = []
     c111_boundary_near_visual_transaction_count_values: list[float] = []
     c111_boundary_near_visual_transaction_count_samples: list[tuple[dt.datetime, float]] = []
+    c112_required_field_counts: Counter[str] = Counter()
+    c112_boundary_cpu_owner_selection_record_count = 0
+    c112_boundary_cpu_owner_selection_active_count = 0
+    c112_boundary_cpu_owner_selection_timestamps: list[dt.datetime] = []
+    c112_boundary_cpu_owner_candidate_counts: Counter[str] = Counter()
+    c112_boundary_cpu_owner_unknown_candidate_counts: Counter[str] = Counter()
+    c112_boundary_tick_skip_burst_count_values: list[float] = []
+    c112_boundary_tick_skip_burst_count_samples: list[tuple[dt.datetime, float]] = []
+    c112_overlay_fanout_count_values: list[float] = []
+    c112_overlay_fanout_count_samples: list[tuple[dt.datetime, float]] = []
+    c112_visible_density_count_values: list[float] = []
+    c112_visible_density_count_samples: list[tuple[dt.datetime, float]] = []
+    c112_display_tick_skip_expected_count = 0
+    c112_display_tick_skip_unexpected_count = 0
+    c112_display_link_tick_rate_values: list[float] = []
+    c112_visual_publish_rate_values: list[float] = []
+    c112_target_visual_publish_rate_values: list[float] = []
+    c112_observed_tick_skip_ratio_values: list[float] = []
+    c112_expected_tick_skip_ratio_values: list[float] = []
+    c112_publish_delta_target_ms_values: list[float] = []
     debug_av_only_cpu_probe_tick_count = 0
     timeline_playback_tick_coalescing_budget_records = 0
     timeline_playback_tick_skip_count = 0
@@ -1106,6 +1213,16 @@ def main() -> int:
                 visible_counts.append(visible)
             if session_matches(record, session_id) and record_timestamp is not None:
                 c108_render_packet_timestamps.append(record_timestamp)
+                c112_visible_density = numeric(
+                    record,
+                    "visible_subtitle_render_node_count",
+                    "visible_segment_count",
+                )
+                if c112_visible_density is not None:
+                    c112_visible_density_count_values.append(c112_visible_density)
+                    c112_visible_density_count_samples.append(
+                        (record_timestamp, c112_visible_density)
+                    )
 
         if session_matches(record, session_id):
             c103_active = bool_value(record, "is_c103_visible_range_filtering_active")
@@ -1428,6 +1545,10 @@ def main() -> int:
                     c111_visual_transaction_bus_publish_count_samples.append(
                         (record_timestamp, bus_publish_count)
                     )
+                    c112_overlay_fanout_count_values.append(bus_publish_count)
+                    c112_overlay_fanout_count_samples.append(
+                        (record_timestamp, bus_publish_count)
+                    )
                 c111_record_has_evidence = True
             snap_state = record.get("c111_snap_state")
             if isinstance(snap_state, str) and snap_state:
@@ -1481,6 +1602,116 @@ def main() -> int:
                 c111_root_active_subtitle_suppression_record_count += 1
                 if record_timestamp is not None:
                     c111_snap_cpu_cause_timestamps.append(record_timestamp)
+            c112_record_has_evidence = False
+            c112_active = bool_value(
+                record,
+                "is_c112_tick_scheduler_evidence_active",
+                "is_c112_boundary_cpu_owner_selection_active",
+            )
+            if c112_active is not None:
+                c112_required_field_counts[
+                    "is_c112_tick_scheduler_evidence_active"
+                ] += 1
+                if c112_active:
+                    c112_boundary_cpu_owner_selection_active_count += 1
+                c112_record_has_evidence = True
+            c112_expected_skip = bool_value(
+                record,
+                "is_c112_display_tick_skip_expected_by_pixel_threshold",
+            )
+            if c112_expected_skip is not None:
+                c112_required_field_counts[
+                    "is_c112_display_tick_skip_expected_by_pixel_threshold"
+                ] += 1
+                if c112_expected_skip:
+                    c112_display_tick_skip_expected_count += 1
+                else:
+                    c112_display_tick_skip_unexpected_count += 1
+                c112_record_has_evidence = True
+            c112_tick_skip_burst = numeric(
+                record,
+                "timeline_playback_tick_skip_count",
+                "c112_boundary_tick_skip_burst_count",
+            )
+            if c112_tick_skip_burst is not None:
+                c112_boundary_tick_skip_burst_count_values.append(c112_tick_skip_burst)
+                if record_timestamp is not None:
+                    c112_boundary_tick_skip_burst_count_samples.append(
+                        (record_timestamp, c112_tick_skip_burst)
+                    )
+                if "c112_boundary_tick_skip_burst_count" in record:
+                    c112_record_has_evidence = True
+            display_link_rate = numeric(record, "c112_display_link_tick_rate_hz")
+            if display_link_rate is not None:
+                c112_required_field_counts["c112_display_link_tick_rate_hz"] += 1
+                c112_display_link_tick_rate_values.append(display_link_rate)
+                c112_record_has_evidence = True
+            visual_publish_rate = numeric(record, "c112_visual_publish_rate_hz")
+            if visual_publish_rate is not None:
+                c112_required_field_counts["c112_visual_publish_rate_hz"] += 1
+                c112_visual_publish_rate_values.append(visual_publish_rate)
+                c112_record_has_evidence = True
+            target_publish_rate = numeric(record, "c112_target_visual_publish_rate_hz")
+            if target_publish_rate is not None:
+                c112_required_field_counts["c112_target_visual_publish_rate_hz"] += 1
+                c112_target_visual_publish_rate_values.append(target_publish_rate)
+                c112_record_has_evidence = True
+            observed_skip_ratio = numeric(record, "c112_observed_tick_skip_ratio")
+            if observed_skip_ratio is not None:
+                c112_required_field_counts["c112_observed_tick_skip_ratio"] += 1
+                c112_observed_tick_skip_ratio_values.append(observed_skip_ratio)
+                c112_record_has_evidence = True
+            expected_skip_ratio = numeric(record, "c112_expected_tick_skip_ratio")
+            if expected_skip_ratio is not None:
+                c112_required_field_counts["c112_expected_tick_skip_ratio"] += 1
+                c112_expected_tick_skip_ratio_values.append(expected_skip_ratio)
+                c112_record_has_evidence = True
+            publish_delta_target_ms = numeric(record, "c112_publish_delta_target_ms")
+            if publish_delta_target_ms is not None:
+                c112_required_field_counts["c112_publish_delta_target_ms"] += 1
+                c112_publish_delta_target_ms_values.append(publish_delta_target_ms)
+                c112_record_has_evidence = True
+            c112_overlay_fanout = numeric(record, "c112_overlay_fanout_count")
+            if c112_overlay_fanout is not None:
+                c112_overlay_fanout_count_values.append(c112_overlay_fanout)
+                if record_timestamp is not None:
+                    c112_overlay_fanout_count_samples.append(
+                        (record_timestamp, c112_overlay_fanout)
+                    )
+                c112_record_has_evidence = True
+            c112_visible_density = numeric(record, "c112_visible_density_count")
+            if c112_visible_density is not None:
+                c112_visible_density_count_values.append(c112_visible_density)
+                if record_timestamp is not None:
+                    c112_visible_density_count_samples.append(
+                        (record_timestamp, c112_visible_density)
+                    )
+                c112_record_has_evidence = True
+            c112_owner_candidate = record.get("c112_boundary_cpu_owner_candidate")
+            if isinstance(c112_owner_candidate, str) and c112_owner_candidate.strip():
+                normalized_c112_owner_candidate = (
+                    c112_owner_candidate.strip().lower().replace("-", "_")
+                )
+                if normalized_c112_owner_candidate in C112_BOUNDARY_CPU_OWNER_CANDIDATES:
+                    c112_boundary_cpu_owner_candidate_counts[
+                        normalized_c112_owner_candidate
+                    ] += 1
+                else:
+                    c112_boundary_cpu_owner_unknown_candidate_counts[
+                        normalized_c112_owner_candidate
+                    ] += 1
+                c112_record_has_evidence = True
+            elif c112_active is not None:
+                if c112_expected_skip is True:
+                    c112_boundary_cpu_owner_candidate_counts["none"] += 1
+                elif c112_tick_skip_burst is not None and c112_tick_skip_burst > 0:
+                    c112_boundary_cpu_owner_candidate_counts["boundary_tick_skip"] += 1
+                else:
+                    c112_boundary_cpu_owner_candidate_counts["none"] += 1
+            if c112_record_has_evidence:
+                c112_boundary_cpu_owner_selection_record_count += 1
+                if record_timestamp is not None:
+                    c112_boundary_cpu_owner_selection_timestamps.append(record_timestamp)
             if event_name == "playhead_time_widget_placement_sample":
                 playhead_time_widget_placement_samples += 1
                 if record_timestamp is not None:
@@ -2146,6 +2377,30 @@ def main() -> int:
         c111_boundary_near_visual_transaction_count_samples,
         c108_window_ms,
     )
+    c112_boundary_owner_selection_nearby_count = nearby_count(
+        c108_boundary_timestamps,
+        c112_boundary_cpu_owner_selection_timestamps,
+        c108_window_ms,
+    )
+    c112_boundary_owner_selection_nearby_ratio = nearby_ratio(
+        c112_boundary_owner_selection_nearby_count,
+        c108_boundary_count,
+    )
+    c112_boundary_tick_skip_burst_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c112_boundary_tick_skip_burst_count_samples,
+        c108_window_ms,
+    )
+    c112_boundary_overlay_fanout_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c112_overlay_fanout_count_samples,
+        c108_window_ms,
+    )
+    c112_boundary_visible_density_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c112_visible_density_count_samples,
+        c108_window_ms,
+    )
     c110_boundary_active_highlight_localized_update_count_max = (
         max(c110_boundary_active_highlight_localized_update_values)
         if c110_boundary_active_highlight_localized_update_values
@@ -2186,11 +2441,27 @@ def main() -> int:
         if c111_boundary_near_visual_transaction_count_nearby_values
         else None
     )
+    c112_boundary_tick_skip_burst_nearby_max = (
+        max(c112_boundary_tick_skip_burst_nearby_values)
+        if c112_boundary_tick_skip_burst_nearby_values
+        else None
+    )
+    c112_boundary_overlay_fanout_nearby_max = (
+        max(c112_boundary_overlay_fanout_nearby_values)
+        if c112_boundary_overlay_fanout_nearby_values
+        else None
+    )
+    c112_boundary_visible_density_nearby_max = (
+        max(c112_boundary_visible_density_nearby_values)
+        if c112_boundary_visible_density_nearby_values
+        else None
+    )
     if (
         args.require_c108_boundary_transaction_evidence
         or args.require_c109_boundary_reducer_evidence
         or args.require_c110_localized_boundary_visual_transaction_evidence
         or args.require_c111_root_active_subtitle_suppression_evidence
+        or args.require_c112_boundary_cpu_owner_selection_evidence
     ):
         if c108_boundary_count == 0:
             failures.append("missing C108 boundary crossing timestamp evidence")
@@ -2290,6 +2561,34 @@ def main() -> int:
                 "C111 boundary-near visual transaction coverage too low "
                 f"min={args.min_c111_boundary_near_visual_transaction_ratio} "
                 f"ratio={c111_boundary_snap_cpu_cause_nearby_ratio}"
+            )
+    if args.require_c112_boundary_cpu_owner_selection_evidence:
+        if c112_boundary_cpu_owner_selection_record_count == 0:
+            failures.append("missing C112 boundary CPU owner selection evidence")
+        for field_name in C112_BOUNDARY_CPU_OWNER_SELECTION_EVIDENCE_FIELDS:
+            if c112_required_field_counts[field_name] == 0:
+                failures.append(f"missing C112 evidence field {field_name}")
+        if c112_boundary_cpu_owner_selection_active_count == 0:
+            failures.append("C112 boundary CPU owner selection never active")
+        if not c112_boundary_cpu_owner_candidate_counts:
+            failures.append("missing C112 boundary CPU owner candidate evidence")
+        if c112_boundary_cpu_owner_unknown_candidate_counts:
+            failures.append(
+                "C112 boundary CPU owner candidate unknown "
+                f"values={dict(c112_boundary_cpu_owner_unknown_candidate_counts)}"
+            )
+        if c108_boundary_count > 0 and c112_boundary_owner_selection_nearby_count == 0:
+            failures.append("missing C112 boundary-adjacent owner selection evidence")
+        if (
+            c108_boundary_count > 0
+            and c112_boundary_owner_selection_nearby_ratio is not None
+            and c112_boundary_owner_selection_nearby_ratio
+            < args.min_c112_boundary_owner_selection_ratio
+        ):
+            failures.append(
+                "C112 boundary owner selection coverage too low "
+                f"min={args.min_c112_boundary_owner_selection_ratio} "
+                f"ratio={c112_boundary_owner_selection_nearby_ratio}"
             )
     if (
         args.max_c108_boundary_tick_skip_count is not None
@@ -2474,6 +2773,54 @@ def main() -> int:
             "C111 snap-on/off tick budget too high "
             f"value={c111_boundary_snap_tick_budget_ms_max} "
             f"max={args.max_c111_snap_tick_budget_ms}"
+        )
+    if (
+        args.max_c112_boundary_tick_skip_burst is not None
+        and c112_boundary_tick_skip_burst_nearby_max is None
+    ):
+        failures.append("missing C112 boundary tick-skip burst evidence for threshold")
+    if (
+        args.max_c112_boundary_tick_skip_burst is not None
+        and c112_boundary_tick_skip_burst_nearby_max is not None
+        and c112_boundary_tick_skip_burst_nearby_max
+        > args.max_c112_boundary_tick_skip_burst
+    ):
+        failures.append(
+            "C112 boundary tick-skip burst too high "
+            f"value={c112_boundary_tick_skip_burst_nearby_max} "
+            f"max={args.max_c112_boundary_tick_skip_burst}"
+        )
+    if (
+        args.max_c112_boundary_overlay_fanout_count is not None
+        and c112_boundary_overlay_fanout_nearby_max is None
+    ):
+        failures.append("missing C112 boundary overlay fan-out evidence for threshold")
+    if (
+        args.max_c112_boundary_overlay_fanout_count is not None
+        and c112_boundary_overlay_fanout_nearby_max is not None
+        and c112_boundary_overlay_fanout_nearby_max
+        > args.max_c112_boundary_overlay_fanout_count
+    ):
+        failures.append(
+            "C112 boundary overlay fan-out count too high "
+            f"value={c112_boundary_overlay_fanout_nearby_max} "
+            f"max={args.max_c112_boundary_overlay_fanout_count}"
+        )
+    if (
+        args.max_c112_boundary_visible_density_count is not None
+        and c112_boundary_visible_density_nearby_max is None
+    ):
+        failures.append("missing C112 boundary visible-density evidence for threshold")
+    if (
+        args.max_c112_boundary_visible_density_count is not None
+        and c112_boundary_visible_density_nearby_max is not None
+        and c112_boundary_visible_density_nearby_max
+        > args.max_c112_boundary_visible_density_count
+    ):
+        failures.append(
+            "C112 boundary visible-density count too high "
+            f"value={c112_boundary_visible_density_nearby_max} "
+            f"max={args.max_c112_boundary_visible_density_count}"
         )
     if playhead_time_widget_out_of_bounds_count > 0:
         failures.append(
@@ -2853,6 +3200,14 @@ def main() -> int:
         "automation_session_id": session_id or "",
         "session_anchor_event": launch.get("event") if launch else "",
         "session_anchor_timestamp": launch.get("timestamp") if launch else "",
+        "session_completion_event": (
+            next(iter(SESSION_COMPLETION_EVENTS)) if completion_timestamp else ""
+        ),
+        "session_completion_timestamp": (
+            completion_timestamp.isoformat().replace("+00:00", "Z")
+            if completion_timestamp
+            else ""
+        ),
         "app_version": launch.get("version") if launch else None,
         "app_build": launch.get("build") if launch else None,
         "age_seconds": age_seconds,
@@ -3337,6 +3692,99 @@ def main() -> int:
         "c111_boundary_snap_tick_budget_ms_max": c111_boundary_snap_tick_budget_ms_max,
         "c111_boundary_near_visual_transaction_count_nearby_max": (
             c111_boundary_near_visual_transaction_count_max
+        ),
+        "c112_required_field_counts": dict(c112_required_field_counts),
+        "c112_boundary_cpu_owner_selection_record_count": (
+            c112_boundary_cpu_owner_selection_record_count
+        ),
+        "c112_boundary_cpu_owner_selection_active_record_count": (
+            c112_boundary_cpu_owner_selection_active_count
+        ),
+        "c112_boundary_cpu_owner_candidate_counts": dict(
+            c112_boundary_cpu_owner_candidate_counts
+        ),
+        "c112_boundary_cpu_owner_unknown_candidate_counts": dict(
+            c112_boundary_cpu_owner_unknown_candidate_counts
+        ),
+        "c112_display_tick_skip_expected_count": c112_display_tick_skip_expected_count,
+        "c112_display_tick_skip_unexpected_count": c112_display_tick_skip_unexpected_count,
+        "c112_boundary_owner_selection_nearby_count": (
+            c112_boundary_owner_selection_nearby_count
+        ),
+        "c112_boundary_owner_selection_nearby_ratio": (
+            c112_boundary_owner_selection_nearby_ratio
+        ),
+        "c112_display_link_tick_rate_hz_p95": percentile(
+            c112_display_link_tick_rate_values,
+            95,
+        ),
+        "c112_visual_publish_rate_hz_p95": percentile(
+            c112_visual_publish_rate_values,
+            95,
+        ),
+        "c112_target_visual_publish_rate_hz_p95": percentile(
+            c112_target_visual_publish_rate_values,
+            95,
+        ),
+        "c112_observed_tick_skip_ratio_p95": percentile(
+            c112_observed_tick_skip_ratio_values,
+            95,
+        ),
+        "c112_expected_tick_skip_ratio_p95": percentile(
+            c112_expected_tick_skip_ratio_values,
+            95,
+        ),
+        "c112_publish_delta_target_ms_p95": percentile(
+            c112_publish_delta_target_ms_values,
+            95,
+        ),
+        "c112_boundary_tick_skip_burst_count_p95": percentile(
+            c112_boundary_tick_skip_burst_count_values,
+            95,
+        ),
+        "c112_boundary_tick_skip_burst_count_max": (
+            max(c112_boundary_tick_skip_burst_count_values)
+            if c112_boundary_tick_skip_burst_count_values
+            else None
+        ),
+        "c112_boundary_tick_skip_burst_nearby_p95": percentile(
+            c112_boundary_tick_skip_burst_nearby_values,
+            95,
+        ),
+        "c112_boundary_tick_skip_burst_nearby_max": (
+            c112_boundary_tick_skip_burst_nearby_max
+        ),
+        "c112_boundary_overlay_fanout_count_p95": percentile(
+            c112_overlay_fanout_count_values,
+            95,
+        ),
+        "c112_boundary_overlay_fanout_count_max": (
+            max(c112_overlay_fanout_count_values)
+            if c112_overlay_fanout_count_values
+            else None
+        ),
+        "c112_boundary_overlay_fanout_nearby_p95": percentile(
+            c112_boundary_overlay_fanout_nearby_values,
+            95,
+        ),
+        "c112_boundary_overlay_fanout_nearby_max": (
+            c112_boundary_overlay_fanout_nearby_max
+        ),
+        "c112_boundary_visible_density_count_p95": percentile(
+            c112_visible_density_count_values,
+            95,
+        ),
+        "c112_boundary_visible_density_count_max": (
+            max(c112_visible_density_count_values)
+            if c112_visible_density_count_values
+            else None
+        ),
+        "c112_boundary_visible_density_nearby_p95": percentile(
+            c112_boundary_visible_density_nearby_values,
+            95,
+        ),
+        "c112_boundary_visible_density_nearby_max": (
+            c112_boundary_visible_density_nearby_max
         ),
         "debug_av_only_cpu_probe_tick_count": debug_av_only_cpu_probe_tick_count,
         "timeline_playback_tick_coalescing_budget_record_count": timeline_playback_tick_coalescing_budget_records,

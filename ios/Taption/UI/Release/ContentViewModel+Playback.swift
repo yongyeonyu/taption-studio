@@ -654,19 +654,17 @@ extension ContentViewModel {
         hasPlaybackVisualActiveSubtitleState = true
         if localizesBoundaryVisualTransaction {
             playbackVisualActiveSubtitleID = nextID
-            let activeSegment = projection?.id == nextID
-                ? projection?.segment
-                : nextID.flatMap { timelineSubtitleFrameIndex.segment(id: $0) }
+            let activeSegment = playbackLocalizedActiveSubtitleSegment(
+                nextID: nextID,
+                projection: projection
+            )
             PlaybackActiveSubtitleVisualTransactionBus.publish(
                 PlaybackActiveSubtitleVisualTransaction(
                     currentFrame: currentFrame,
                     sourceName: silentVideoState.sourceName,
                     previousSubtitleID: previousID,
                     activeSubtitleID: nextID,
-                    activeSubtitleText: PlaybackSubtitleSync.activeSubtitleText(
-                        in: timelineSubtitleFrameIndex,
-                        activeSubtitleID: nextID
-                    ),
+                    activeSubtitleText: playbackLocalizedActiveSubtitleText(activeSegment),
                     activeSubtitleSegment: activeSegment,
                     isBoundaryTransaction: isBoundaryTransaction
                 )
@@ -680,6 +678,25 @@ extension ContentViewModel {
         playbackVisualActiveSubtitleID = nextID
         playbackVisualActiveSubtitlePublishCount += 1
         return true
+    }
+
+    func playbackLocalizedActiveSubtitleSegment(
+        nextID: UUID?,
+        projection: FrameClockSegmentProjection?
+    ) -> SubtitleSegment? {
+        guard let nextID else { return nil }
+        if projection?.id == nextID {
+            return projection?.segment
+        }
+        return timelineSubtitleFrameIndex.segment(id: nextID)
+    }
+
+    func playbackLocalizedActiveSubtitleText(_ activeSegment: SubtitleSegment?) -> String {
+        guard let activeSegment,
+              !activeSegment.isGap else {
+            return ""
+        }
+        return SubtitleLineDisplayPolicy.activeSubtitleText(for: activeSegment)
     }
 
     @discardableResult

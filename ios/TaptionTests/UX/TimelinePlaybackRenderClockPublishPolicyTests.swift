@@ -69,4 +69,33 @@ struct TimelinePlaybackRenderClockPublishPolicyTests {
             )
         )
     }
+
+    @Test func c112ClassifiesPixelThresholdTickSkipsAsExpected() {
+        let threshold = 1.0 / 30.0
+        let expectedRatio = TimelinePlaybackRenderClockPublishPolicy.expectedDisplayTickSkipRatio(
+            displayTickRateHz: 60,
+            minimumPublishTimeDelta: threshold
+        )
+
+        #expect(expectedRatio > 0.45)
+        #expect(expectedRatio < 0.55)
+        #expect(
+            TimelinePlaybackRenderClockPublishPolicy.isDisplayTickSkipExpected(
+                observedSkipRatio: 0.50,
+                displayTickRateHz: 60,
+                minimumPublishTimeDelta: threshold
+            )
+        )
+    }
+
+    @Test func c112RejectsUnexpectedTickSkipsWhenPublishDeltaDoesNotRequireCoalescing() {
+        #expect(
+            !TimelinePlaybackRenderClockPublishPolicy.isDisplayTickSkipExpected(
+                observedSkipRatio: 0.50,
+                displayTickRateHz: 60,
+                minimumPublishTimeDelta: TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta,
+                tolerance: 0.05
+            )
+        )
+    }
 }

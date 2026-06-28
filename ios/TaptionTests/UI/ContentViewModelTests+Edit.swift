@@ -2207,6 +2207,10 @@ extension ContentViewModelTests {
         var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
         let cancellable = model.playTimePublisher
             .sink { publishedPositions.append($0) }
+        var visualTransactions: [PlaybackActiveSubtitleVisualTransaction] = []
+        let visualTransactionCancellable = PlaybackActiveSubtitleVisualTransactionBus.publisher
+            .filter { $0.sourceName == "playback-c109-boundary.mp4" }
+            .sink { visualTransactions.append($0) }
 
         model.syncPlaybackState(currentTime: 0.5)
         var rootPublishCount = 0
@@ -2215,12 +2219,17 @@ extension ContentViewModelTests {
         model.syncPlaybackState(currentTime: 1.5)
         model.logPlaybackSwiftUIPublishBudgetSample()
 
-        withExtendedLifetime((cancellable, objectWillChangeCancellable)) {
+        withExtendedLifetime((cancellable, objectWillChangeCancellable, visualTransactionCancellable)) {
             #expect(publishedPositions.map { $0.currentFrame } == [15])
             #expect(model.silentVideoState.currentFrame == 45)
             #expect(model.videoState.currentFrame == 0)
             #expect(model.activeSubtitleID == second.id)
             #expect(rootPublishCount == 0)
+            #expect(visualTransactions.count == 1)
+            #expect(visualTransactions.first?.previousSubtitleID == first.id)
+            #expect(visualTransactions.first?.activeSubtitleID == second.id)
+            #expect(visualTransactions.first?.activeSubtitleText == "Second")
+            #expect(visualTransactions.first?.activeSubtitleSegment?.id == second.id)
             #expect(syncEvents.last?["is_c110_localized_boundary_visual_transaction_active"] == .bool(true))
             #expect(syncEvents.last?["c110_boundary_visual_transaction_kind"] == .string("subtitle_to_subtitle"))
             #expect(syncEvents.last?["c110_boundary_visual_transaction_cell_update_count"] == .int(2))

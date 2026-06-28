@@ -2130,6 +2130,186 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             result.stdout,
         )
 
+    def test_c112_owner_selection_summary_accepts_compact_evidence(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-owner",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-owner",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-owner",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                        "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                        "c111_visual_transaction_bus_publish_count": 1,
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=20)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-owner",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=30)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-owner",
+                        "visible_subtitle_render_node_count": 14,
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=40)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-owner",
+                        "is_playing": True,
+                        "process_cpu_percent": 44.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-owner",
+                        "timeline_playback_tick_skip_count": 37,
+                        "is_c112_tick_scheduler_evidence_active": True,
+                        "is_c112_display_tick_skip_expected_by_pixel_threshold": False,
+                        "c112_display_link_tick_rate_hz": 60.0,
+                        "c112_visual_publish_rate_hz": 23.0,
+                        "c112_target_visual_publish_rate_hz": 30.0,
+                        "c112_observed_tick_skip_ratio": 0.62,
+                        "c112_expected_tick_skip_ratio": 0.50,
+                        "c112_publish_delta_target_ms": 33.3,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-owner",
+                        "swiftui_publish_event_count": 0,
+                        "playback_position_publish_count": 2,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c112-evidence",
+                "--max-c112-boundary-tick-skip-burst",
+                "40",
+                "--max-c112-boundary-overlay-fanout-count",
+                "2",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c112_boundary_cpu_owner_selection_record_count"], 1)
+        self.assertEqual(
+            payload["c112_boundary_cpu_owner_candidate_counts"],
+            {"boundary_tick_skip": 1},
+        )
+        self.assertEqual(payload["c112_boundary_owner_selection_nearby_ratio"], 1.0)
+        self.assertEqual(payload["c112_boundary_tick_skip_burst_nearby_max"], 37.0)
+        self.assertEqual(payload["c112_boundary_overlay_fanout_nearby_max"], 1.0)
+        self.assertEqual(payload["c112_boundary_visible_density_nearby_max"], 14.0)
+        self.assertEqual(payload["c112_display_tick_skip_unexpected_count"], 1)
+
+    def test_c112_gate_rejects_missing_compact_owner_evidence(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-missing",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-missing",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-missing",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                        "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=20)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=30)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-missing",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=40)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-missing",
+                        "is_playing": True,
+                        "process_cpu_percent": 44.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-missing",
+                        "timeline_playback_tick_skip_count": 37,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-missing",
+                        "swiftui_publish_event_count": 0,
+                        "playback_position_publish_count": 2,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c112-evidence",
+                "--max-c112-boundary-tick-skip-burst",
+                "40",
+                "--max-c112-boundary-overlay-fanout-count",
+                "2",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C112 boundary CPU owner selection evidence", result.stdout)
+        self.assertIn(
+            "missing C112 evidence field is_c112_tick_scheduler_evidence_active",
+            result.stdout,
+        )
+        self.assertIn("missing C112 boundary-adjacent owner selection evidence", result.stdout)
+        self.assertIn("missing C112 boundary overlay fan-out evidence for threshold", result.stdout)
+
     def test_c105_evidence_gate_rejects_inactive_reuse_marker(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:
@@ -3858,6 +4038,58 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 5)
         self.assertIn("magnet snapping state mismatch expected=on actual={'off': 1}", result.stdout)
+
+    def test_completion_event_bounds_session_window(self) -> None:
+        base = datetime.now(timezone.utc)
+        timestamps = [
+            (base + timedelta(seconds=offset)).isoformat().replace("+00:00", "Z")
+            for offset in range(4)
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": timestamps[0],
+                        "automation_session_id": "session-bounded",
+                    },
+                    {
+                        "event": "beta_device_test_media_ready",
+                        "timestamp": timestamps[1],
+                        "automation_session_id": "session-bounded",
+                        "effective_enable_magnet_snapping": False,
+                    },
+                    {
+                        "event": "beta_device_test_completed",
+                        "timestamp": timestamps[2],
+                        "automation_session_id": "session-bounded",
+                        "status": "ok",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": timestamps[3],
+                        "automation_session_id": "session-bounded",
+                        "effective_enable_magnet_snapping": True,
+                        "c111_snap_state": "on",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--expected-magnetic-snapping",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout.split("\nnle_device_timeline_summary", 1)[0])
+        self.assertEqual(payload["magnet_snapping_state_counts"], {"off": 1})
+        self.assertEqual(payload["session_completion_event"], "beta_device_test_completed")
+        self.assertEqual(payload["record_count_after_launch"], 3)
 
     def test_dense_paired_subtitle_gate_rejects_synthetic_fallback(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
