@@ -530,29 +530,40 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
             self.onDragChanged = onDragChanged
         }
 
-        func handleTouchBegan() {
+        func handleTouchBegan(hitSurface: String) {
             dragStartVideoStartX = videoStartX
             onActiveChanged(true)
             let target = targetVideoStartX(translationX: 0)
-            logDrag(phase: "began", translationX: 0, targetVideoStartX: target)
+            logDrag(
+                phase: "began",
+                translationX: 0,
+                targetVideoStartX: target,
+                hitSurface: hitSurface
+            )
         }
 
         func handleTouchMoved(translationX: CGFloat) {
             onDragChanged(targetVideoStartX(translationX: translationX))
         }
 
-        func handleTouchEnded(translationX: CGFloat) {
+        func handleTouchEnded(translationX: CGFloat, hitSurface: String) {
             let target = targetVideoStartX(translationX: translationX)
-            logDrag(phase: "ended", translationX: translationX, targetVideoStartX: target)
+            logDrag(
+                phase: "ended",
+                translationX: translationX,
+                targetVideoStartX: target,
+                hitSurface: hitSurface
+            )
             onActiveChanged(false)
             dragStartVideoStartX = nil
         }
 
-        func handleTouchCancelled(translationX: CGFloat) {
+        func handleTouchCancelled(translationX: CGFloat, hitSurface: String) {
             logDrag(
                 phase: "cancelled",
                 translationX: translationX,
-                targetVideoStartX: targetVideoStartX(translationX: translationX)
+                targetVideoStartX: targetVideoStartX(translationX: translationX),
+                hitSurface: hitSurface
             )
             onActiveChanged(false)
             dragStartVideoStartX = nil
@@ -569,7 +580,8 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
         private func logDrag(
             phase: String,
             translationX: CGFloat,
-            targetVideoStartX: CGFloat
+            targetVideoStartX: CGFloat,
+            hitSurface: String
         ) {
             AutomationLogger.shared.log(
                 "editor_layout_l_handle_drag",
@@ -589,17 +601,19 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
                     "touch_target_height": .double(Double(EditorLayoutLHandleTouchTarget.landscapeEditingSize.height)),
                     "topmost_z_index": .double(EditorLayoutLHandleTouchTarget.topmostZIndex),
                     "hit_test_priority": .string("frontmost_l_handle"),
-                    "hit_surface": .string("uikit_raw_touch_overlay")
+                    "hit_surface": .string(hitSurface)
                 ]
             )
         }
     }
 
-    final class FrontmostLHandleHitView: UIView {
+    final class FrontmostLHandleHitView: UIView, UIGestureRecognizerDelegate {
         weak var coordinator: Coordinator?
         private var didLogReady = false
         private var didLogPointInside = false
         private var touchStartX: CGFloat?
+        private var windowPanGR: UIPanGestureRecognizer?
+        private var isWindowPanningHandle = false
 
         override func layoutSubviews() {
             super.layoutSubviews()
@@ -631,11 +645,125 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
         override func didMoveToWindow() {
             super.didMoveToWindow()
             promoteToFront()
+            installWindowGestureIfNeeded()
+        }
+
+        override func willMove(toWindow newWindow: UIWindow?) {
+            if newWindow == nil {
+                removeWindowGesture()
+            }
+            super.willMove(toWindow: newWindow)
         }
 
         private func promoteToFront() {
             layer.zPosition = CGFloat(EditorLayoutLHandleTouchTarget.topmostZIndex)
             superview?.bringSubviewToFront(self)
+        }
+
+        private func installWindowGestureIfNeeded() {
+            guard windowPanGR == nil,
+                  let window else { return }
+            let recognizer = UIPanGestureRecognizer(
+                target: self,
+                action: #selector(handleWindowPan(_:))
+            )
+            recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesBegan = false
+            recognizer.delaysTouchesEnded = false
+            recognizer.delegate = self
+            window.addGestureRecognizer(recognizer)
+            windowPanGR = recognizer
+            AutomationLogger.shared.log(
+                "editor_layout_l_handle_window_gesture_installed",
+                fields: [
+                    "mode": .string("landscape_editing"),
+                    "hit_target": .string("video_bottom_left_resize"),
+                    "topmost_z_index": .double(EditorLayoutLHandleTouchTarget.topmostZIndex),
+                    "hit_test_priority": .string("frontmost_l_handle")
+                ]
+            )
+        }
+
+        private func removeWindowGesture() {
+            if let recognizer = windowPanGR {
+                recognizer.view?.removeGestureRecognizer(recognizer)
+                windowPanGR = nil
+                isWindowPanningHandle = false
+                AutomationLogger.shared.log(
+                    "editor_layout_l_handle_window_gesture_removed",
+                    fields: [
+                        "mode": .string("landscape_editing"),
+                        "hit_target": .string("video_bottom_left_resize")
+                    ]
+                )
+            }
+        }
+
+        private func isWindowPointInsideHandle(_ windowPoint: CGPoint) -> Bool {
+            guard let window else { return false }
+            let localPoint = convert(windowPoint, from: window)
+            return bounds.contains(localPoint)
+        }
+
+        private func localPoint(fromWindowPoint windowPoint: CGPoint) -> CGPoint {
+            convert(windowPoint, from: window)
+        }
+
+        @objc private func handleWindowPan(_ recognizer: UIPanGestureRecognizer) {
+            guard let window else { return }
+            let windowPoint = recognizer.location(in: window)
+            let localPoint = localPoint(fromWindowPoint: windowPoint)
+            switch recognizer.state {
+            case .began:
+                isWindowPanningHandle = bounds.contains(localPoint)
+                guard isWindowPanningHandle else { return }
+                touchStartX = localPoint.x
+                coordinator?.handleTouchBegan(hitSurface: "window_pan_overlay")
+            case .changed:
+                guard isWindowPanningHandle else { return }
+                coordinator?.handleTouchMoved(
+                    translationX: localPoint.x - (touchStartX ?? localPoint.x)
+                )
+            case .ended:
+                guard isWindowPanningHandle else { return }
+                coordinator?.handleTouchEnded(
+                    translationX: localPoint.x - (touchStartX ?? localPoint.x),
+                    hitSurface: "window_pan_overlay"
+                )
+                isWindowPanningHandle = false
+                touchStartX = nil
+            case .cancelled, .failed:
+                guard isWindowPanningHandle else { return }
+                coordinator?.handleTouchCancelled(
+                    translationX: localPoint.x - (touchStartX ?? localPoint.x),
+                    hitSurface: "window_pan_overlay"
+                )
+                isWindowPanningHandle = false
+                touchStartX = nil
+            default:
+                break
+            }
+        }
+
+        override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            if gestureRecognizer === windowPanGR {
+                return isWindowPointInsideHandle(gestureRecognizer.location(in: window))
+            }
+            return true
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            gestureRecognizer === windowPanGR
+        }
+
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer
+        ) -> Bool {
+            false
         }
 
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
@@ -663,7 +791,7 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
             super.touchesBegan(touches, with: event)
             guard let touch = touches.first else { return }
             touchStartX = touch.location(in: self).x
-            coordinator?.handleTouchBegan()
+            coordinator?.handleTouchBegan(hitSurface: "uikit_raw_touch_overlay")
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -677,7 +805,10 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
             super.touchesEnded(touches, with: event)
             guard let touch = touches.first else { return }
             let translationX = touch.location(in: self).x - (touchStartX ?? touch.location(in: self).x)
-            coordinator?.handleTouchEnded(translationX: translationX)
+            coordinator?.handleTouchEnded(
+                translationX: translationX,
+                hitSurface: "uikit_raw_touch_overlay"
+            )
             touchStartX = nil
         }
 
@@ -689,7 +820,10 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
             } else {
                 translationX = 0
             }
-            coordinator?.handleTouchCancelled(translationX: translationX)
+            coordinator?.handleTouchCancelled(
+                translationX: translationX,
+                hitSurface: "uikit_raw_touch_overlay"
+            )
             touchStartX = nil
         }
     }

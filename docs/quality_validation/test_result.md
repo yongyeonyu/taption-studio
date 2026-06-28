@@ -70,25 +70,23 @@
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/TaptionUITests/TaptionUITests.swift`
 - Change:
-  - edit-mode `handle.video.bottom_left_resize` now uses a UIKit raw-touch hit
-    surface above the visible `ㄴ` handle, with frontmost layer promotion and the
-    accessibility target attached to the actual hit surface.
-  - added lightweight UI trace events for hit-surface readiness and point-inside
-    checks so future device/UI proof can distinguish accessibility discovery from
-    real touch delivery.
+  - edit-mode `handle.video.bottom_left_resize` now uses a window-level UIKit pan
+    overlay above the visible `ㄴ` handle, with the accessibility target attached
+    to the actual touch owner.
+  - added lightweight UI trace events for window-gesture installation,
+    hit-surface readiness/point-inside checks, and the resulting
+    `editor_layout_l_handle_drag` owner event with `hit_surface=window_pan_overlay`.
   - UITest L-handle failure messages now include a short diagnostics tail for
     faster hit-test debugging.
 - Validation:
   - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
   - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/EditorFrameLayoutTests -only-testing:TaptionTests/EditorWidgetLayoutTests -quiet`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=7D0B504B-79C5-47AA-BD20-00E0CD68E5D9' -parallel-testing-enabled NO -only-testing:TaptionUITests/TaptionUITests/testLHandleLandscapeEditingActualDragAndNoStealProof -quiet`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=7D0B504B-79C5-47AA-BD20-00E0CD68E5D9' -parallel-testing-enabled NO -only-testing:TaptionUITests/TaptionUITests/testLHandleNormalActualDragAndNoStealProof -quiet`
 - Blocked proof:
-  - connected iPad focused UITest attempts for both the new edit-mode coordinate
-    proof and the pre-existing normal-mode proof failed before test body with
-    `Timed out while enabling automation mode`.
-  - simulator coordinate attempts confirmed
-    `editor_layout_l_handle_hit_surface_point_inside` for the edit-mode hit
-    surface, but did not yet produce `editor_layout_l_handle_drag`; do not claim
-    the literal edit-mode coordinate hard gate complete.
+  - connected iPad focused UITest attempts still fail before test body with
+    `Timed out while enabling automation mode`, so the literal edit-mode
+    coordinate hard gate is simulator-proved but not yet connected-iPad-proved.
 
 ## 2026-06-28 STT Progressive Warm Cache Proof
 

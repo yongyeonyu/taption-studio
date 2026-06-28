@@ -1848,6 +1848,40 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testLHandleLandscapeEditingActualDragAndNoStealProof() throws {
+        let app = launchAppWithLocalFixture(
+            maxPreloadSegments: "120",
+            extraEnvironment: [
+                "AISS_FORCE_TIMELINE_INLINE_EDIT": "1",
+                "AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE": "timeline",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "AISS_PRELOAD_VIDEO_PATH": longReproVideoPath,
+                "AISS_PRELOAD_SRT_PATH": longReproSrtPath
+            ]
+        )
+        let activeTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
+        XCTAssertTrue(app.textViews[activeTextInputID].waitForExistence(timeout: 2), "Missing active timeline text input")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
+
+        let editHandle = app.descendants(matching: .any)["handle.video.bottom_left_resize"].firstMatch
+        XCTAssertTrue(editHandle.waitForExistence(timeout: 8), "Missing landscape edit bottom-left L-handle")
+        try performLHandleCoordinateDragProof(
+            app: app,
+            handle: editHandle,
+            mode: "landscape_editing",
+            hitTarget: "video_bottom_left_resize",
+            localProbePoints: [
+                ("center_hitbox", CGPoint(x: 48, y: 48)),
+                ("corner", CGPoint(x: 24, y: 24)),
+                ("vertical_stroke", CGPoint(x: 24, y: 8)),
+                ("horizontal_stroke", CGPoint(x: 40, y: 24))
+            ],
+            dragOffset: CGVector(dx: 42, dy: 0)
+        )
+        try assertLHandleNearbyNoSteal(app: app, handle: editHandle)
+    }
+
+    @MainActor
     func testLandscapeTimelineSpecialNextRecentersActiveInputInTimelineFrame() throws {
         let app = launchAppWithLocalFixture(
             maxPreloadSegments: "120",
