@@ -47,8 +47,17 @@
     gate passed, and exposed a partial-download folder false positive. The patch
     now requires `MelSpectrogram.mlmodelc` before treating a model folder as
     installed/prewarmable.
+  - `stt-prewarm-popup-fixed-20260628` passed on the connected iPad:
+    `failures=[]`, `assertion_failure_count=0`, `blank_state_required_passed=true`,
+    `workflow_failure_count=0`, and `status=ok`.
+  - current-session automation logs show incomplete Small/Large model folders
+    skip prewarm with `reason=model_missing` instead of calling WhisperKit
+    prepare on partial artifacts.
 - Device proof status:
-  - connected-iPad prewarm/cache-hit proof is still pending for the next STT run.
+  - connected-iPad popup/prewarm guard proof is accepted for missing or partial
+    model folders.
+  - connected-iPad cache-hit proof is still pending for a run where Small is
+    fully installed before opening the STT popup.
   - if the run begins from a video+subtitle pair, the proof must first close
     subtitles with `[x]`, confirm the video remains loaded, and then generate
     fresh Auto Caption rows from a blank subtitle state.
