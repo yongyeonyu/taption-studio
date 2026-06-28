@@ -15,9 +15,9 @@
 - current TestFlight build number: `75`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `7919fed2-fa94-433b-8ee8-44d4b6384376`
-- latest NLE/touch checkpoint reference: C92 touch drag-summary proof is the
-  current touch-input ledger head; C91 remains the latest boundary
-  recomputation checkpoint and dense playback proof remains C90.
+- latest NLE/touch checkpoint reference: C97 playback projection reuse is the
+  current dense playback ledger head; C92 remains the current touch-input ledger
+  head and C91 remains the latest boundary recomputation checkpoint.
 - latest release package proof is `01.00.19 (75)` archive/export/upload. This
   is delivery proof, not a substitute for current connected-iPad behavior proof.
 - latest post-commit connected-iPad install/launch proof after
@@ -27,7 +27,7 @@
   `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
   and `ios/Reports/Logs/device-launch.log`; installed/launched bundle id
   `com.taption.app`.
-- latest C96 patch connected-iPad install/launch proof:
+- latest C97 patch connected-iPad install/launch proof:
   `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`
   succeeded. Logs:
   `ios/Reports/Logs/device-package-resolve.log`,
@@ -80,20 +80,22 @@
     `timelineDragSession`.
     Focused simulator proof passed for the new cleanup tests and the adjacent
     live publish/edit/drag-defer regression set; generic iOS build also passed.
-  - latest connected-iPad NLE changed-feature proof is C91:
+  - latest connected-iPad NLE changed-feature proof is C97 playback projection
+    reuse:
+    `ios/Reports/BetaDeviceTest/c97-projection-reuse-snap-on/` and
+    `ios/Reports/BetaDeviceTest/c97-projection-reuse-snap-off/`, with dense
+    paired SRT `48`, boundary crossings `70`, display `120.0`, observer `30.0`,
+    frame drops `0`, playback cache rebuilds `0`, SwiftUI publish events `0`,
+    projection reuse sums `236` / `239`, and timeline analyzer `failures=[]`.
+    CPU p95 remains high at `95.1` / `95.0`, so this is not a final CPU-budget
+    closeout.
+  - latest boundary recomputation proof remains C91:
     `ios/Reports/BetaDeviceTest/20260628T-c91-boundary-recomputation-editor/`,
     with `nle_boundary_recomputation_summary_record_count=1`,
     `boundary_adjustment_update_total=1`, `boundary_adjusted_rows_total=1`,
     `boundary_recomputation_max_ms=0.08570833597332239`, display `120.0`,
     observer `30.0`, SwiftUI publish events `0`, beta `assertion_failure_count=0`,
     and timeline analyzer `failures=[]`.
-  - latest connected-iPad dense NLE playback proof remains C90:
-    `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-basic/`,
-    `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-nle-snap-on/`, and
-    `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-nle-snap-off/`, with
-    dense paired SRT `48`, boundary crossings `70`, display `120.0`, observer
-    `30.0`, frame drops `0`, playback cache rebuilds `0`, SwiftUI publish
-    events `0`, and `failures=[]`.
 
 ## 2026-06-28 Timeline Navigation Selection Publish Guard
 
@@ -378,6 +380,42 @@
     `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; logs:
     `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
     and `ios/Reports/Logs/device-launch.log`.
+
+## 2026-06-28 NLE C97 Playback Projection Reuse
+
+- Source of truth:
+  - `docs/nle_engine/NLE_C97_PLAYBACK_PROJECTION_REUSE_CHECKPOINT_20260628.md`
+  - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
+  - `ios/Taption/UX/Common/PlaybackSync/PlaybackSubtitleSync.swift`
+  - `ios/Taption/UX/Release/FrameClockSync.swift`
+- Change:
+  - playback active-subtitle sync now reuses a cached
+    `FrameClockSegmentProjection` while the current frame remains in the same
+    segment and no selection override or timeline drag session is active.
+  - the existing `swiftui_playback_publish_budget` event now includes compact
+    `active_subtitle_projection_reuse_count` evidence.
+- Validation:
+  - `git diff --check`
+  - focused simulator tests for projection range, same-segment reuse, gap/override
+    bypass, subtitle mutation invalidation, and drag-session bypass.
+  - adjacent playback/selection regression set passed.
+  - generic iOS build passed.
+  - connected iPad install/launch passed on
+    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
+  - connected iPad dense NLE proof passed:
+    - snap on:
+      `ios/Reports/BetaDeviceTest/c97-projection-reuse-snap-on/`,
+      `failures=[]`, boundary crossings `70`, display `120.0`, observer `30.0`,
+      frame drops `0`, playback cache rebuilds `0`, SwiftUI publish events `0`,
+      CPU p95 `95.1`, projection reuse sum `236`, max `34`.
+    - snap off:
+      `ios/Reports/BetaDeviceTest/c97-projection-reuse-snap-off/`,
+      `failures=[]`, boundary crossings `70`, display `120.0`, observer `30.0`,
+      frame drops `0`, playback cache rebuilds `0`, SwiftUI publish events `0`,
+      CPU p95 `95.0`, projection reuse sum `239`, max `35`.
+- Remaining risk:
+  - CPU p95 remains high, so C97 proves projection reuse and existing
+    cadence/cache/publish gates, not final CPU-budget completion.
 
 ## 2026-06-28 NLE C91 Boundary Recompute Summary
 

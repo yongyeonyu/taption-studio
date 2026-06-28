@@ -432,6 +432,21 @@
     analyzer gates. Required proof remains dense-boundary snap on/off with
     frame-drop, cache-rebuild, render-packet, SwiftUI publish, and 120Hz
     display/30fps observer-source decoupling evidence.
+  - C97 closes the first playback projection reuse slice:
+    `FrameClockSegmentProjection` and `PlaybackSubtitleSync.activeSubtitleProjection`
+    keep active subtitle projection lookup centralized, while
+    `syncPlaybackActiveSubtitleIfNeeded(currentFrame:)` reuses the cached
+    projection inside the same segment when no selection override or drag session
+    is active. The existing `swiftui_playback_publish_budget` record now carries
+    compact `active_subtitle_projection_reuse_count` evidence without adding
+    per-frame logs. Focused simulator tests cover same-segment reuse, gap/override
+    bypass, subtitle mutation invalidation, and drag-session bypass.
+    Connected-iPad dense NLE proof passed snap on/off:
+    `c97-projection-reuse-snap-on` and `c97-projection-reuse-snap-off` with
+    boundary crossings `70`, display `120.0`, observer `30.0`, frame drops `0`,
+    playback cache rebuilds `0`, SwiftUI publish events `0`, and current-session
+    projection reuse summaries `236` / `239`. CPU p95 remains high (`95.1` /
+    `95.0`), so final CPU budget remains open.
 - Required proof:
   - connected iPad playback proof over clips with dense subtitle boundaries.
   - 120Hz visual cadence / observer-source decoupling remains intact.

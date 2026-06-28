@@ -25,6 +25,20 @@ struct PlaybackSubtitleSyncTests {
         #expect(PlaybackSubtitleSync.activeSubtitleID(in: index, currentFrame: 90) == second.id)
     }
 
+    @Test func frameIndexReturnsActiveSubtitleProjectionRange() {
+        let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3, end: 4, text: "Second")
+        let index = FrameClockSegmentIndex(subtitles: [first, second], fps: 30)
+
+        let projection = PlaybackSubtitleSync.activeSubtitleProjection(in: index, currentFrame: 45)
+
+        #expect(projection?.id == first.id)
+        #expect(projection?.lowerBound == 30)
+        #expect(projection?.upperBound == 60)
+        #expect(projection?.contains(frame: 45) == true)
+        #expect(projection?.contains(frame: 60) == false)
+    }
+
     @Test func frameIndexPreservesLinearSourceOrderForOverlaps() {
         let first = SubtitleSegment(index: 2, start: 0, end: 2, text: "First")
         let second = SubtitleSegment(index: 1, start: 0.5, end: 1.5, text: "Second")

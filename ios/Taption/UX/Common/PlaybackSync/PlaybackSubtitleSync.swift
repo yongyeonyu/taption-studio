@@ -20,6 +20,13 @@ enum PlaybackSubtitleSync {
         index.activeSegmentID(currentFrame: currentFrame)
     }
 
+    static func activeSubtitleProjection(
+        in index: FrameClockSegmentIndex,
+        currentFrame: Int
+    ) -> FrameClockSegmentProjection? {
+        index.activeSegmentProjection(currentFrame: currentFrame)
+    }
+
     static func resolvedActiveSubtitleID(
         in subtitles: [SubtitleSegment],
         currentFrame: Int,

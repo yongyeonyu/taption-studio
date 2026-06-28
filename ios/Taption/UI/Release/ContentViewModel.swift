@@ -334,6 +334,8 @@ final class ContentViewModel: ObservableObject {
     var timelineDragSession: TimelineDragSession?
     var boundaryDragAdjustmentSummary: SubtitleBoundaryDragAdjustmentSummary?
     var lastPlaybackActiveSubtitleID: UUID?
+    var lastPlaybackActiveSubtitleProjection: FrameClockSegmentProjection?
+    var playbackActiveSubtitleProjectionReuseCount = 0
     var pendingPlaybackSelectionOverride: PendingPlaybackSelectionOverride?
     let playbackController = VideoPlaybackUXController()
     let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>
@@ -696,6 +698,8 @@ final class ContentViewModel: ObservableObject {
 
     private func invalidateTimelineCache() {
         timelineCache = nil
+        lastPlaybackActiveSubtitleProjection = nil
+        playbackActiveSubtitleProjectionReuseCount = 0
     }
 
     private func invalidatePlayheadSnapCandidateCache() {

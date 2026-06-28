@@ -479,19 +479,32 @@ extension ContentViewModel {
     @discardableResult
     func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
         let selectionIndex = timelineSubtitleFrameIndex
-        let nextID = PlaybackSubtitleSync.activeSubtitleID(
+        if let projection = lastPlaybackActiveSubtitleProjection,
+           timelineDragSession == nil,
+           pendingPlaybackSelectionOverride == nil,
+           projection.contains(frame: currentFrame),
+           selectedSubtitleID == projection.id,
+           lastPlaybackActiveSubtitleID == projection.id {
+            playbackActiveSubtitleProjectionReuseCount += 1
+            return false
+        }
+
+        let projection = PlaybackSubtitleSync.activeSubtitleProjection(
             in: selectionIndex,
             currentFrame: currentFrame
         )
+        let nextID = projection?.id
         let selectionID = selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
         if selectedSubtitleID != selectionID {
             selectedSubtitleID = selectionID
         }
         let previousID = lastPlaybackActiveSubtitleID
         guard nextID != lastPlaybackActiveSubtitleID else {
+            lastPlaybackActiveSubtitleProjection = projection
             return false
         }
         lastPlaybackActiveSubtitleID = nextID
+        lastPlaybackActiveSubtitleProjection = projection
         var fields: [String: AutomationLogValue] = [
             "current_frame": .int(currentFrame),
             "is_playing": .bool(isPlaying),
@@ -506,11 +519,11 @@ extension ContentViewModel {
             fields["next_segment_id"] = .string(nextID.uuidString)
         }
         if let nextID,
-           let segment = selectionIndex.segment(id: nextID) {
+           let projection {
             fields["segment_id"] = .string(nextID.uuidString)
-            fields["index"] = .int(segment.index)
-            fields["start_frame"] = .int(FrameClockSync.frame(for: segment.start, fps: videoState.fps, mode: .floor))
-            fields["end_frame"] = .int(FrameClockSync.frame(for: segment.end, fps: videoState.fps, mode: .ceil))
+            fields["index"] = .int(projection.segment.index)
+            fields["start_frame"] = .int(projection.lowerBound)
+            fields["end_frame"] = .int(projection.upperBound)
         }
         logAutomation("playback_active_subtitle_synced", fields: fields)
         return true
@@ -727,11 +740,13 @@ extension ContentViewModel {
             "swiftui_playback_publish_budget",
             fields: [
                 "swiftui_publish_event_count": .int(max(0, playbackSwiftUIPublishEventCount)),
+                "active_subtitle_projection_reuse_count": .int(max(0, playbackActiveSubtitleProjectionReuseCount)),
                 "is_playing": .bool(isPlaying),
                 "status": .string("ok")
             ]
         )
         playbackSwiftUIPublishEventCount = 0
+        playbackActiveSubtitleProjectionReuseCount = 0
     }
 
     func logPlaybackDiagnosticEvent(_ event: VideoPlaybackDiagnosticEvent) {

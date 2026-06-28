@@ -1,6 +1,19 @@
 import CoreMedia
 import Foundation
 
+nonisolated struct FrameClockSegmentProjection: Equatable, Sendable {
+    let id: UUID
+    let sourceOrder: Int
+    let segmentIndex: Int
+    let lowerBound: Int
+    let upperBound: Int
+    let segment: SubtitleSegment
+
+    func contains(frame: Int) -> Bool {
+        frame >= lowerBound && frame < upperBound
+    }
+}
+
 enum FrameRoundingMode: Sendable {
     case floor
     case nearest
@@ -18,6 +31,17 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
 
         func contains(frame: Int) -> Bool {
             frame >= lowerBound && frame < upperBound
+        }
+
+        var projection: FrameClockSegmentProjection {
+            FrameClockSegmentProjection(
+                id: id,
+                sourceOrder: sourceOrder,
+                segmentIndex: segmentIndex,
+                lowerBound: lowerBound,
+                upperBound: upperBound,
+                segment: segment
+            )
         }
     }
 
@@ -96,6 +120,10 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
 
     func activeSegmentID(currentFrame: Int) -> UUID? {
         activeEntry(currentFrame: currentFrame)?.id
+    }
+
+    func activeSegmentProjection(currentFrame: Int) -> FrameClockSegmentProjection? {
+        activeEntry(currentFrame: currentFrame)?.projection
     }
 
     func segment(id: UUID) -> SubtitleSegment? {

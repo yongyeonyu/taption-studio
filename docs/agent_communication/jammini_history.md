@@ -8,6 +8,56 @@
 
 ---
 
+## 🔍 143. NLE Playback Projection Reuse C97 구현 (2026-06-28)
+- **내용**: C97로 playback-boundary active-subtitle publisher/projection
+  coalescing slice를 구현했습니다. 세 개 보조 에이전트는 NLE owner path,
+  analyzer/proof gate, touch/STT proof-runner gap을 읽기 전용으로 검토했고,
+  잼민이는 같은 Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058`에 C97 review packet으로 위임했습니다.
+- **회수 결과**:
+  - Maxwell: primary owner는
+    `ContentViewModel+Playback.swift`의
+    `syncPlaybackActiveSubtitleIfNeeded(currentFrame:)`이고, projection reuse는
+    view가 아니라 playback model owner 안에 둬야 한다고 확인했습니다. 또한
+    `timelineDragSession == nil`과 `pendingPlaybackSelectionOverride == nil`을
+    fast path hard bypass로 요구했고, 덱스가 반영했습니다.
+  - Bacon: 기존 analyzer gate는 cadence/cache/frame-drop/SwiftUI publish churn을
+    이미 잘 본다고 확인했습니다. projection proof는 per-frame 로그가 아니라 compact
+    summary evidence가 적합하다고 판단했고, 이번 slice는 기존
+    `swiftui_playback_publish_budget`에 reuse count를 싣는 방식으로 최소화했습니다.
+  - Meitner: touch/STT 같은 launch proof-runner gap은 새 로그가 아니라 기존
+    `testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag`와
+    `--require-stt-prewarm-touch-overlap`을 묶는 proof-runner/action item이라고
+    확인했습니다. 이 결과는 다음 touch/STT proof-runner 후보로 유지합니다.
+  - Jammini/Hangyeol:
+    [docs/agent_communication/sentinel/handoffs/review_taption_nle_boundary_coalescing_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_nle_boundary_coalescing_20260628.md)
+    를 회수했습니다. drag/session risk와 actual owner 방향은 채택했습니다.
+    `selectedSubtitleIndex`와 placeholder test/analysis commands는 현재 repo owner와
+    달라 폐기했습니다.
+- **적용 결과**:
+  - `FrameClockSegmentProjection`과
+    `PlaybackSubtitleSync.activeSubtitleProjection(...)`을 추가해 active subtitle
+    projection lookup을 중앙화했습니다.
+  - `syncPlaybackActiveSubtitleIfNeeded(currentFrame:)`는 같은 segment projection 안에서
+    선택 override와 drag session이 없을 때 projection을 재사용합니다.
+  - `swiftui_playback_publish_budget`은
+    `active_subtitle_projection_reuse_count`를 compact evidence로 기록합니다.
+- **검증**:
+  - `git diff --check`
+  - focused simulator tests for projection range, same-segment reuse, gap/override
+    bypass, subtitle mutation invalidation, and drag-session bypass.
+  - adjacent playback/selection regression set.
+  - generic iOS build.
+  - connected iPad install/launch:
+    `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`.
+  - connected iPad dense NLE snap on/off proof:
+    `c97-projection-reuse-snap-on` and `c97-projection-reuse-snap-off`, both with
+    `failures=[]`, boundary crossings `70`, display `120.0`, observer `30.0`,
+    frame drops `0`, playback cache rebuilds `0`, SwiftUI publish events `0`, and
+    projection reuse sums `236` / `239`. CPU p95 remains open at `95.1` / `95.0`.
+
+---
+
 ## 🔍 142. STT Cancel/Failure Temp-Row Cleanup C96 구현 (2026-06-28)
 - **내용**: C96을 구현하면서 세 개 보조 에이전트와 잼민이에게 목표를 나눠
   위임했습니다. Darwin은 C96 owner/test path, Planck는 다음 NLE slice, Arendt는

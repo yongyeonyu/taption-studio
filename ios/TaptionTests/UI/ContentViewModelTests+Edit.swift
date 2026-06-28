@@ -440,6 +440,123 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func playbackActiveSubtitleProjectionReusesWithinSameSegment() {
+        var syncedEvents: [[String: AutomationLogValue]] = []
+        var budgetEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "playback_active_subtitle_synced" {
+                syncedEvents.append(fields)
+            }
+            if event == "swiftui_playback_publish_budget" {
+                budgetEvents.append(fields)
+            }
+        })
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-projection.mp4"
+        )
+        model.subtitles = [first]
+        model.isPlaying = true
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 16) == false)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 17) == false)
+        model.logPlaybackSwiftUIPublishBudgetSample()
+
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(syncedEvents.count == 1)
+        #expect(syncedEvents.first?["segment_id"] == .string(first.id.uuidString))
+        #expect(syncedEvents.first?["start_frame"] == .int(0))
+        #expect(syncedEvents.first?["end_frame"] == .int(30))
+        #expect(budgetEvents.last?["active_subtitle_projection_reuse_count"] == .int(2))
+        #expect(model.playbackActiveSubtitleProjectionReuseCount == 0)
+    }
+
+    @Test func playbackActiveSubtitleProjectionDoesNotReuseAcrossGapOrOverride() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-projection-gap.mp4"
+        )
+        model.subtitles = [first, second]
+        model.isPlaying = true
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 45) == true)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.lastPlaybackActiveSubtitleProjection == nil)
+
+        model.selectedSubtitleID = second.id
+        model.armPlaybackSelectionOverride(for: second.id, expectedFrameRange: 60...90)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75) == true)
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 76) == false)
+        #expect(model.playbackActiveSubtitleProjectionReuseCount == 0)
+    }
+
+    @Test func playbackActiveSubtitleProjectionInvalidatesAfterSubtitleMutation() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let moved = SubtitleSegment(id: first.id, index: 1, start: 2, end: 3, text: "First")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-projection-mutation.mp4"
+        )
+        model.subtitles = [first]
+        model.isPlaying = true
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+        #expect(model.lastPlaybackActiveSubtitleProjection?.lowerBound == 0)
+
+        model.subtitles = [moved]
+
+        #expect(model.lastPlaybackActiveSubtitleProjection == nil)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75) == true)
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.lastPlaybackActiveSubtitleProjection?.lowerBound == 60)
+    }
+
+    @Test func playbackActiveSubtitleProjectionDoesNotReuseDuringBoundaryDrag() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-projection-drag.mp4"
+        )
+        model.subtitles = [first]
+        model.isPlaying = true
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+        model.beginSubtitleBoundaryDrag(segmentID: first.id, edge: .end, behavior: .singleEdge)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 16) == false)
+        #expect(model.playbackActiveSubtitleProjectionReuseCount == 0)
+    }
+
     @Test func timelineNavigationSelectionRefreshesLoopRangeForSameFocusedSubtitle() {
         let model = ContentViewModel(previewMode: false)
         let segmentID = UUID()
