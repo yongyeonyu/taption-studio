@@ -12,16 +12,24 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
 - latest release note: `docs/release_notes/RELEASE_v01.00.19.md`
-- latest NLE snapshot token: `NLE C97` playback projection reuse remains the
-  latest top-level checkpoint doc. C101/C102 are current proof runs recorded in
-  `docs/nle_engine/optimize.md` and `ACTION_ITEMS.md`, but the top-level
-  checkpoint filename head is still C97.
+- latest NLE snapshot token: C103 visible-range render-node filtering is the
+  latest code/proof checkpoint, committed as `5333020c`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
   - C102 coalescing proof partially improved snap-off CPU p95 to `94.0`, but
     snap-on remained high at `96.6`.
-  - next NLE owner is visible-range/render-node fan-out, not AV playback.
+  - C103 connected-iPad changed-feature proof passed `basic_features` and
+    `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c103-changed-feature-20260628T2234Z/`.
+  - C103 dense snap-on/off proof passed with display `120.0`, source/observer
+    `30.0`, frame drops `0`, playback cache rebuilds `0`, render packet samples
+    `17`, SwiftUI publish events `0`, C103 fields present, and visual snapshots
+    captured.
+  - C103 did not reduce the current dense CPU owner enough: CPU p95 stayed near
+    `97.0`, and `subtitle_render_node_skipped_count=0`. Next NLE owner is
+    retained render packets, off-main text measurement, overlay layer ownership,
+    or diagnostics I/O, not AV playback.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -31,10 +39,10 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/`.
 - latest docs/action queue validation:
   - `git diff --check`
-  - `ios/Scripts/check_agent_harness.sh`
-  - `python3 ios/Scripts/test_audit_nle_goal_completion.py`
-  - `python3 ios/Scripts/test_audit_nle_validation_matrix.py`
-  - focused `PlayheadVisualStateTests`
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py`
+  - focused `SubtitleSegmentRenderWindowTests`,
+    `TimelineRenderSurfaceStaticCacheTests`, `MonetizationStateTests`, and
+    `AdMobAdapterTests`
   - generic iOS build
 - release-vs-behavior note: archive/export/upload and TestFlight VALID are
   delivery proof, not current connected-iPad behavior proof.

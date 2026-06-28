@@ -30,6 +30,47 @@
 
 ## 2026-06-28
 
+- `C103 visible-range render-node filtering and NLE analyzer gates`
+  - 완료: subtitle timeline render path가 `layout.visibleFrameRange(totalFrames:)`
+    기준 one-viewport padding window를 사용하도록 전환했고, active/selected/editing
+    등 pinned subtitle block은 C103 visible window 밖이어도 보존했다.
+  - 완료: compact diagnostics와 analyzer gate를 추가했다:
+    `is_c103_visible_range_filtering_active`,
+    `visible_subtitle_render_node_count`,
+    `subtitle_render_node_skipped_count`,
+    `frame_time_widget_sync_sample_count`.
+  - 완료: playhead time/frame widget runtime placement sample과 analyzer failure
+    fields를 추가해 out-of-bounds, unexpected right-side, overlap 상태를
+    connected-iPad proof에서 잡을 수 있게 했다.
+  - commit: `5333020c Implement C103 NLE visible range diagnostics`
+  - connected-iPad proof:
+    - changed-feature:
+      `ios/Reports/BetaDeviceTest/c103-changed-feature-20260628T2234Z/`
+      with `basic_features` and `nle_playback` passed.
+    - dense snap-on:
+      `ios/Reports/BetaDeviceTest/c103-dense-nle-snap-on-20260628T2238Z/`
+    - dense snap-off:
+      `ios/Reports/BetaDeviceTest/c103-dense-nle-snap-off-20260628T2240Z/`
+  - 핵심 fields:
+    - snap-on/snap-off: `display_fps_max=120.0`, `source_fps_max=30.0`,
+      `observer_fps_max=30.0`, `frame_drop_count=0`,
+      `playback_cache_rebuild_event_count=0`, `render_packet_sample_count=17`,
+      `swiftui_publish_event_count=0`, `failures=[]`.
+    - C103 evidence: all four required C103 fields recorded `17` times and
+      filtering state was `active`.
+    - widget proof: snap-on placement samples `138`, snap-off placement samples
+      `147`, with out-of-bounds/unexpected-right/overlap counts all `0`.
+  - visual snapshots:
+    - `beta-device-test-playback_ready.png`
+    - `beta-device-test-playback_completed.png`
+  - Jammini handoff 판정: 수정채택. CPU p95 실측, frame-drop/cache rebuild
+    count, visual snapshot, and widget error-count proof를 completion ledger에
+    명시해야 한다는 QA 지적을 반영했다.
+  - residual risk: C103 proof kept CPU p95 near `97.0` and
+    `subtitle_render_node_skipped_count=0` in the 48-subtitle dense proof, so the
+    next live NLE owner remains retained render packets, off-main text
+    measurement, overlay layer ownership, or diagnostics I/O.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤

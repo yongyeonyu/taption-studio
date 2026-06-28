@@ -94,22 +94,24 @@
   - C102 source-sync coalescing keeps snap-off under the previous CPU target
     (`94.0`) but snap-on remains high (`96.6`), so the next owner is
     visible-range/render-node fan-out, not AV playback.
+  - C103 visible-range render-node filtering and compact analyzer gates landed
+    in commit `5333020c`. Connected-iPad snap on/off proof passed with display
+    `120.0`, observer/source `30.0`, frame drops `0`, playback cache rebuilds
+    `0`, render packet samples `17`, and C103 fields present. CPU p95 stayed
+    around `97.0`, and `subtitle_render_node_skipped_count=0` in the 48-subtitle
+    dense proof, so C103 did not identify render-node count as the current CPU
+    reducer.
 - Next implementation slices:
-  1. C103 visible-range subtitle render-node filtering in
-     `SubtitleFrameTrackView`, using actual `layout.visibleFrameRange` /
-     `visibleTimeRange` plus at least one viewport-width padding buffer.
-  2. Compact diagnostics:
-     `is_c103_visible_range_filtering_active`,
-     `visible_subtitle_render_node_count`, render-node skipped count, and
-     frame/time-widget sync sample count.
-  3. Dense connected-iPad snap on/off proof with:
-     `display_fps_max=120`, `observer_fps_max=30`, `frame_drop_count=0`,
-     `playback_cache_rebuild_event_count=0`, render packet samples present,
-     SwiftUI publish events budgeted, boundary crossings present, and CPU p95
-     target rechecked.
-  4. If C103 does not move CPU enough, continue with retained render packets /
-     off-main text measurement / timeline overlay layer ownership, but only after
-     C103 proof identifies the next largest fan-out.
+  1. C104 retained render packet ownership: prove whether static/dynamic packets
+     are recreated during playback even when subtitle count and viewport are
+     stable.
+  2. C105 off-main text measurement: separate text/layout measurement cost from
+     playback tick dispatch and render packet reuse.
+  3. C106 timeline overlay layer ownership: keep playhead, active highlight,
+     frame/time widget, subtitle tail, and waveform overlays from invalidating
+     subtitle segment nodes on each display tick.
+  4. C107 diagnostics I/O budget: prove whether compact logging still causes
+     playback CPU pressure, then throttle or batch only after measurement.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
   - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
@@ -118,33 +120,6 @@
   - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
   - `ios/Taption/UX/Common/PlaybackSync/PlaybackSubtitleSync.swift`
   - `ios/Taption/UX/Release/PlaybackRefreshClock.swift`
-  - `ios/Scripts/analyze_device_timeline_log.py`
-
-### `playhead-time-frame-widget-placement-guard`
-
-- Owner symptom: the frame/time popup that should sit on the left side of the
-  playhead jumps/floats to the right first.
-- Current code status:
-  - `PlayheadUnifiedOverlayPlacementPolicy` now clamps invalid or oversized
-    width measurements inside the viewport and keeps time/frame placement stable
-    when there is room to remain left of the playhead.
-  - Focused unit coverage now proves:
-    - time/frame widget stays left of playhead when space allows.
-    - invalid/wide width measurement cannot push the widget out of bounds.
-    - paired time/subtitle widgets stay inside a narrow viewport.
-- Remaining actions:
-  1. Add a connected-iPad visual/log proof item to `basic_features` or
-     `nle_playback` that records playhead widget origin, width, viewport width,
-     playhead X, placement side, and out-of-bounds/overlap status.
-  2. Add analyzer failure fields for `playhead_time_widget_out_of_bounds`,
-     `playhead_time_widget_unexpected_right_side`, and
-     `playhead_time_widget_overlap_when_space_available`.
-  3. Capture one visual snapshot during playback and one after scrub/seek so UI
-     breakage is caught, not only model state.
-- Owner files:
-  - `ios/Taption/UI/Release/TimelinePlayheadView.swift`
-  - `ios/TaptionTests/UX/PlayheadVisualStateTests.swift`
-  - `ios/Taption/test/BetaDeviceTestRunner.swift`
   - `ios/Scripts/analyze_device_timeline_log.py`
 
 ### `subtitle-boundary-playback-hitch`
