@@ -795,15 +795,15 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
         case .high:
             workerCount = min(4, max(2, profile.activeProcessorCount - 2))
             publishInterval = 0.25
-            firstWindowDuration = 6
+            firstWindowDuration = 3
         case .medium:
             workerCount = min(2, max(1, profile.activeProcessorCount - 2))
             publishInterval = 0.35
-            firstWindowDuration = 8
+            firstWindowDuration = 5
         case .low:
             workerCount = 1
             publishInterval = 0.5
-            firstWindowDuration = 10
+            firstWindowDuration = 8
         }
 
         return WhisperRecognitionPerformanceProfile(
@@ -2155,6 +2155,46 @@ nonisolated struct WhisperRecognitionProgressivePlan: Equatable, Sendable {
     let protectsUserEditedRows: Bool
 }
 
+nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Sendable {
+    let audioExtractionElapsed: TimeInterval
+    let transcriptionElapsed: TimeInterval
+    let packagingElapsed: TimeInterval
+    let windowElapsed: TimeInterval
+    let whisperAudioLoadingElapsed: TimeInterval?
+    let whisperLogmelElapsed: TimeInterval?
+    let whisperEncodingElapsed: TimeInterval?
+    let whisperDecodingLoopElapsed: TimeInterval?
+    let whisperDecodingWindowingElapsed: TimeInterval?
+    let whisperFullPipelineElapsed: TimeInterval?
+    let whisperRealTimeFactor: Double?
+
+    init(
+        audioExtractionElapsed: TimeInterval,
+        transcriptionElapsed: TimeInterval,
+        packagingElapsed: TimeInterval,
+        windowElapsed: TimeInterval,
+        whisperAudioLoadingElapsed: TimeInterval? = nil,
+        whisperLogmelElapsed: TimeInterval? = nil,
+        whisperEncodingElapsed: TimeInterval? = nil,
+        whisperDecodingLoopElapsed: TimeInterval? = nil,
+        whisperDecodingWindowingElapsed: TimeInterval? = nil,
+        whisperFullPipelineElapsed: TimeInterval? = nil,
+        whisperRealTimeFactor: Double? = nil
+    ) {
+        self.audioExtractionElapsed = audioExtractionElapsed
+        self.transcriptionElapsed = transcriptionElapsed
+        self.packagingElapsed = packagingElapsed
+        self.windowElapsed = windowElapsed
+        self.whisperAudioLoadingElapsed = whisperAudioLoadingElapsed
+        self.whisperLogmelElapsed = whisperLogmelElapsed
+        self.whisperEncodingElapsed = whisperEncodingElapsed
+        self.whisperDecodingLoopElapsed = whisperDecodingLoopElapsed
+        self.whisperDecodingWindowingElapsed = whisperDecodingWindowingElapsed
+        self.whisperFullPipelineElapsed = whisperFullPipelineElapsed
+        self.whisperRealTimeFactor = whisperRealTimeFactor
+    }
+}
+
 nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Sendable {
     let jobID: UUID
     let windowID: UUID
@@ -2167,6 +2207,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
     let plannedWindowCount: Int
     let effectiveWindowDuration: TimeInterval
     let audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
+    let runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics?
 
     init(
         jobID: UUID,
@@ -2179,7 +2220,8 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         windowStrategyID: WhisperRecognitionWindowStrategyID = .defaultStrategy,
         plannedWindowCount: Int = 0,
         effectiveWindowDuration: TimeInterval = 0,
-        audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics? = nil
+        audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics? = nil,
+        runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics? = nil
     ) {
         self.jobID = jobID
         self.windowID = windowID
@@ -2192,6 +2234,7 @@ nonisolated struct WhisperRecognitionProgressiveSnapshotPacket: Equatable, Senda
         self.plannedWindowCount = plannedWindowCount
         self.effectiveWindowDuration = effectiveWindowDuration
         self.audioPreprocessingMetrics = audioPreprocessingMetrics
+        self.runtimeMetrics = runtimeMetrics
     }
 }
 

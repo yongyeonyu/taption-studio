@@ -96,6 +96,9 @@ extension ContentViewModel {
         if let metrics = packet.audioPreprocessingMetrics {
             fields.merge(Self.whisperAudioPreprocessingFields(metrics), uniquingKeysWith: { _, new in new })
         }
+        if let metrics = packet.runtimeMetrics {
+            fields.merge(Self.whisperProgressiveRuntimeFields(metrics), uniquingKeysWith: { _, new in new })
+        }
         logAutomation("whisper_progressive_review_snapshot", fields: fields)
     }
 
@@ -223,6 +226,40 @@ extension ContentViewModel {
             "audio_preprocessing_gain_db": .double(metrics.appliedGainDB),
             "audio_preprocessing_limiter_guard": .bool(metrics.limiterGuardApplied)
         ]
+    }
+
+    static func whisperProgressiveRuntimeFields(
+        _ metrics: WhisperRecognitionProgressiveRuntimeMetrics
+    ) -> [String: AutomationLogValue] {
+        var fields: [String: AutomationLogValue] = [
+            "runtime_audio_extraction_elapsed_sec": .double(metrics.audioExtractionElapsed),
+            "runtime_transcription_elapsed_sec": .double(metrics.transcriptionElapsed),
+            "runtime_packaging_elapsed_sec": .double(metrics.packagingElapsed),
+            "runtime_window_elapsed_sec": .double(metrics.windowElapsed)
+        ]
+        if let elapsed = metrics.whisperAudioLoadingElapsed {
+            fields["whisper_audio_loading_elapsed_sec"] = .double(elapsed)
+        }
+        if let elapsed = metrics.whisperLogmelElapsed {
+            fields["whisper_logmel_elapsed_sec"] = .double(elapsed)
+        }
+        if let elapsed = metrics.whisperEncodingElapsed {
+            fields["whisper_encoding_elapsed_sec"] = .double(elapsed)
+        }
+        if let elapsed = metrics.whisperDecodingLoopElapsed {
+            fields["whisper_decoding_loop_elapsed_sec"] = .double(elapsed)
+        }
+        if let elapsed = metrics.whisperDecodingWindowingElapsed {
+            fields["whisper_decoding_windowing_elapsed_sec"] = .double(elapsed)
+        }
+        if let elapsed = metrics.whisperFullPipelineElapsed {
+            fields["whisper_full_pipeline_elapsed_sec"] = .double(elapsed)
+        }
+        if let realTimeFactor = metrics.whisperRealTimeFactor,
+           realTimeFactor.isFinite {
+            fields["whisper_real_time_factor"] = .double(realTimeFactor)
+        }
+        return fields
     }
 
     private func protectWhisperProgressiveSegment(
@@ -542,9 +579,25 @@ extension ContentViewModel {
                 throw WhisperKitRecognitionRuntimeError.unsupportedModel
             }
             whisperMenuModelURLsByID[modelID] = modelURL
+            updateWhisperRecognitionMenuState(
+                phase: .downloading,
+                progressFraction: max(whisperRecognitionMenuState.progressFraction, 0.985),
+                detailText: "Preparing \(whisperMenuModelDisplayName(modelID))"
+            )
+            logAutomation(
+                "whisper_menu_model_prepare_started",
+                fields: [
+                    "model_id": .string(modelID.rawValue),
+                    "model_folder": .string(modelURL.lastPathComponent),
+                    "reason": .string("after_download"),
+                    "status": .string("started")
+                ]
+            )
+            let whisperKitPrepare = try await whisperRecognitionRuntime.prepareSmallModel(from: modelURL)
+            try Task.checkCancellation()
             markWhisperMenuModelInstalled(
                 modelID,
-                detailText: "\(whisperMenuModelDisplayName(modelID)) downloaded"
+                detailText: "\(whisperMenuModelDisplayName(modelID)) ready"
             )
             logAutomation(
                 "whisper_menu_model_download_completed",
@@ -552,6 +605,9 @@ extension ContentViewModel {
                     "model_id": .string(modelID.rawValue),
                     "model_folder": .string(modelURL.lastPathComponent),
                     "checksum": .string(record.checksum ?? ""),
+                    "whisperkit_prepare_elapsed_sec": .double(whisperKitPrepare.elapsed),
+                    "whisperkit_cache_hit": .bool(whisperKitPrepare.cacheHit),
+                    "model_prepare_reason": .string("after_download"),
                     "status": .string("ok")
                 ]
             )
@@ -629,12 +685,13 @@ extension ContentViewModel {
         let directoryURL = Self.whisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager)
         guard fileManager.fileExists(atPath: directoryURL.path) else { return }
 
-        do {
-            try fileManager.removeItem(at: directoryURL)
-            whisperMenuModelURLsByID[modelID] = nil
-            logAutomation(
-                "whisper_menu_model_partial_download_removed",
-                fields: [
+            do {
+                try fileManager.removeItem(at: directoryURL)
+                whisperMenuModelURLsByID[modelID] = nil
+                Task { await whisperRecognitionRuntime.clearCachedModel(at: directoryURL) }
+                logAutomation(
+                    "whisper_menu_model_partial_download_removed",
+                    fields: [
                     "model_id": .string(modelID.rawValue),
                     "path_tail": .string(directoryURL.lastPathComponent),
                     "status": .string("ok")
@@ -664,6 +721,7 @@ extension ContentViewModel {
             for deleteURL in deleteURLs where fileManager.fileExists(atPath: deleteURL.path) {
                 try fileManager.removeItem(at: deleteURL)
                 deletedPathTails.append(deleteURL.lastPathComponent)
+                await whisperRecognitionRuntime.clearCachedModel(at: deleteURL)
             }
             whisperMenuModelURLsByID[modelID] = nil
             var installed = whisperRecognitionMenuState.installedModelIDs
@@ -730,10 +788,11 @@ extension ContentViewModel {
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .on)
             )
 
+            let runtime = whisperRecognitionRuntime
+            let whisperKitPrepare = try await runtime.prepareSmallModel(from: modelURL)
             let scratchURL = TaptionTemporaryWorkspace
                 .voiceDirectory(fileManager: .default)
                 .appendingPathComponent("WhisperMenuRecognition", isDirectory: true)
-            let runtime = WhisperKitRecognitionRuntime()
             let stream = await runtime.transcribeSmallModelMediaProgressively(
                 mediaURL: mediaURL,
                 modelFolder: modelURL,
@@ -774,6 +833,9 @@ extension ContentViewModel {
                 "model_id": .string(modelID.rawValue),
                 "snapshot_count": .int(snapshotCount),
                 "subtitle_count": .int(subtitles.count),
+                "whisperkit_prepare_elapsed_sec": .double(whisperKitPrepare.elapsed),
+                "whisperkit_cache_hit": .bool(whisperKitPrepare.cacheHit),
+                "model_prepare_includes_whisperkit_load": .bool(true),
                 "status": .string("ok")
             ]
             fields.merge(Self.whisperMenuEnsembleFields(stt1: .complete, stt2: stt2Status, vad: .on), uniquingKeysWith: { _, new in new })
@@ -873,8 +935,7 @@ extension ContentViewModel {
 
     private func downloadWhisperMenuModel(_ modelID: WhisperRecognitionModelID) async throws -> WhisperRecognitionModelRecord {
         try Task.checkCancellation()
-        let runtime = WhisperKitRecognitionRuntime()
-        let record = try await runtime.downloadModel(
+        let record = try await whisperRecognitionRuntime.downloadModel(
             modelID,
             downloadBase: Self.whisperMenuModelBaseURL(fileManager: .default)
         )

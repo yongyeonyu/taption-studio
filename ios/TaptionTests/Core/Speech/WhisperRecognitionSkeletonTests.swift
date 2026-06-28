@@ -694,19 +694,19 @@ struct WhisperRecognitionSkeletonTests {
             RecognitionTimeRange(start: 0, end: 180)
         ])
         #expect(window180.windows.map(\.timeRange) == [
-            RecognitionTimeRange(start: 0, end: 8),
-            RecognitionTimeRange(start: 8, end: 180)
+            RecognitionTimeRange(start: 0, end: 5),
+            RecognitionTimeRange(start: 5, end: 180)
         ])
         #expect(window600.windows.map(\.timeRange) == window180.windows.map(\.timeRange))
         #expect(adaptive.windows.map(\.timeRange) == [
-            RecognitionTimeRange(start: 0, end: 8),
-            RecognitionTimeRange(start: 8, end: 45),
+            RecognitionTimeRange(start: 0, end: 5),
+            RecognitionTimeRange(start: 5, end: 45),
             RecognitionTimeRange(start: 45, end: 90),
             RecognitionTimeRange(start: 90, end: 135),
             RecognitionTimeRange(start: 135, end: 180)
         ])
         #expect(adaptive.windows.count < 7)
-        #expect(adaptive.firstStableWindowDuration == 8)
+        #expect(adaptive.firstStableWindowDuration == 5)
         #expect(adaptive.effectiveWindowDuration == 45)
     }
 
@@ -847,8 +847,8 @@ struct WhisperRecognitionSkeletonTests {
 
         #expect(snapshots.count == 5)
         #expect(snapshots.map(\.windowRange) == [
-            RecognitionTimeRange(start: 0, end: 8),
-            RecognitionTimeRange(start: 8, end: 45),
+            RecognitionTimeRange(start: 0, end: 5),
+            RecognitionTimeRange(start: 5, end: 45),
             RecognitionTimeRange(start: 45, end: 90),
             RecognitionTimeRange(start: 90, end: 135),
             RecognitionTimeRange(start: 135, end: 180)
@@ -1100,7 +1100,7 @@ struct WhisperRecognitionSkeletonTests {
             transcriptionWorkerCount: 4,
             stagePublishMinimumInterval: 0.25,
             firstProofClipLimit: 180,
-            firstStableWindowDuration: 15,
+            firstStableWindowDuration: 3,
             keepsPlaybackLaneIndependent: true,
             batchesDraftSubtitlePublishes: true
         )
@@ -1114,15 +1114,42 @@ struct WhisperRecognitionSkeletonTests {
 
         #expect(plan.windowStrategyID == .adaptiveWindow)
         #expect(plan.effectiveWindowDuration == 30)
-        #expect(plan.firstStableWindowDuration == 15)
+        #expect(plan.firstStableWindowDuration == 3)
         #expect(plan.windows.prefix(4).map(\.timeRange) == [
-            RecognitionTimeRange(start: 0, end: 15),
-            RecognitionTimeRange(start: 15, end: 30),
+            RecognitionTimeRange(start: 0, end: 3),
+            RecognitionTimeRange(start: 3, end: 30),
             RecognitionTimeRange(start: 30, end: 60),
             RecognitionTimeRange(start: 60, end: 90)
         ])
         #expect(plan.windows.last?.timeRange == RecognitionTimeRange(start: 150, end: 180))
         #expect(plan.windows.allSatisfy { $0.timeRange.duration <= 30 })
+    }
+
+    @Test func adaptiveWindowUsesTinyFirstWindowForSixtySecondHighTierProof() {
+        let profile = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 60,
+            firstStableWindowDuration: 3,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 60,
+            windowDuration: 180,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow
+        )
+
+        #expect(plan.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 3),
+            RecognitionTimeRange(start: 3, end: 30),
+            RecognitionTimeRange(start: 30, end: 60)
+        ])
+        #expect(plan.firstStableWindowDuration == 3)
+        #expect(plan.effectiveWindowDuration == 30)
     }
 
     @Test func progressiveCoordinatorStabilizesCompletedWindowOnly() {
@@ -1287,8 +1314,8 @@ struct WhisperRecognitionSkeletonTests {
         #expect(constrained.transcriptionWorkerCount == 1)
         #expect(constrained.stagePublishMinimumInterval == 0.5)
         #expect(high.firstProofClipLimit == 60)
-        #expect(high.firstStableWindowDuration == 6)
-        #expect(constrained.firstStableWindowDuration == 10)
+        #expect(high.firstStableWindowDuration == 3)
+        #expect(constrained.firstStableWindowDuration == 8)
         #expect(high.keepsPlaybackLaneIndependent)
         #expect(high.batchesDraftSubtitlePublishes)
     }

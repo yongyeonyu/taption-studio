@@ -413,6 +413,7 @@ final class ContentViewModel: ObservableObject {
     var whisperModelDownloadTask: Task<Void, Never>?
     var whisperModelDownloadProgressTask: Task<Void, Never>?
     var whisperMenuModelURLsByID: [WhisperRecognitionModelID: URL] = [:]
+    let whisperRecognitionRuntime = WhisperKitRecognitionRuntime()
     let srtSaveAdRandomValueProvider: @MainActor () -> Double
     let srtSaveAdIgnoreTestDefault: Bool
 

@@ -21,17 +21,18 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
 ## Current Proof Snapshot
 
 - Latest connected-iPad progressive proof:
-  `ios/Reports/WhisperProgressiveProof/stt-progressive-locale-ko-20260628/whisper-progressive-proof-stt-progressive-locale-ko-20260628.jsonl`
+  `ios/Reports/WhisperProgressiveProof/stt-progressive-warm-cache-ko-20260628/whisper-progressive-proof-stt-progressive-warm-cache-ko-20260628.jsonl`
 - Result: Korean HeyDealer fixture, `locale=ko-KR`, `language_code=ko`,
   `clip_id=heydealer-ko-first180s`, `media_sha256=ef8202ea00826271998bf947a66401616dc83ae8118a7ddfb341e782f935e0ab`,
-  `status=ok`, `progress_visible=true`, `first_visible_draft_latency_sec=30.06`,
-  `recognition_first_visible_draft_latency_sec=25.06`,
+  `status=ok`, `progress_visible=true`, `first_visible_draft_latency_sec=29.708`,
+  `recognition_first_visible_draft_latency_sec=0.339`,
+  `model_prepare_elapsed_sec=29.369`, `whisperkit_prepare_elapsed_sec=24.369`,
   `one_line_violation_count=0`, `snapshot_count=3`,
-  `progressive_update_count=2`, generated subtitle count `24`.
-- This proves the locale/media identity plumbing and Korean progressive path only.
-  It is not fast enough for the final "appears very quickly" bar, and English
-  connected-iPad proof remains blocked until an accepted Taption-owned English
-  STT fixture exists.
+  `progressive_update_count=2`, generated subtitle count `26`.
+- This proves that the recognition loop publishes the first visible Korean row
+  quickly after WhisperKit is prepared, while cold model prepare still dominates
+  total proof-start latency. English connected-iPad proof remains blocked until
+  an accepted Taption-owned English STT fixture exists.
 - Latest connected-iPad STT menu proof:
   `ios/Reports/BetaDeviceTest/current-stt2-proof-fields-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
 - Latest blank-state hard-gate proof:
@@ -40,7 +41,7 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   `ios/Reports/BetaDeviceTest/stt-blank-state-menu-hard-gate-stt_menu_actions/beta-device-test-analysis.json`
   both report `blank_state_required_passed=true`.
 - Blank-state requirement: when a video+subtitle pair is loaded, STT/Auto Caption
-  proof must first tap subtitle `[x]` and log either
+  proof must first tap subtitle `[x]`, start from a blank subtitle editor, and log either
   `speech_recognition_blank_subtitle_state_before_generation` or
   `stt_menu_pair_subtitles_closed_before_generation` with
   `close_required=true`, `used_paired_subtitle=true`,

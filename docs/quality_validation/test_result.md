@@ -63,6 +63,50 @@
     `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`, and
     `swiftui_publish_event_count=0`.
 
+## 2026-06-28 STT Progressive Warm Cache Proof
+
+- Source of truth:
+  - `ios/Scripts/run_whisper_progressive_device_proof.sh`
+  - `ios/Taption/Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
+  - `ios/Reports/WhisperProgressiveProof/stt-progressive-warm-cache-ko-20260628/`
+- Change:
+  - `WhisperKitRecognitionRuntime` now caches a prepared WhisperKit instance by
+    model folder and exposes prepare/cache timing fields.
+  - the menu download/start path reuses the same runtime and logs model prepare
+    progress instead of appearing stalled near the end of model setup.
+  - progressive proof logs now split cold prepare time from recognition-loop
+    first visible/stable draft latency and per-window runtime timings.
+  - STT work keeps the blank-subtitle hard gate: if a video+subtitle pair is
+    loaded, test automation must tap subtitle editor `[x]`, verify blank
+    subtitles while video remains loaded, then start Auto Caption from scratch.
+- Validation:
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/ContentViewModelTests/whisperProgressiveSnapshotPublishesRecognizingRowsIntoEditorImmediately -only-testing:TaptionTests/ContentViewModelTests/whisperProgressiveSnapshotPublishesRecognizingOnlyFirstDraft -only-testing:TaptionTests/ContentViewModelTests/whisperProgressiveRuntimeFieldsExposeFastProofBreakdown -quiet`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/WhisperRecognitionSkeletonTests/performanceProfileBalancesWhisperSpeedWithEditorResponsiveness -only-testing:TaptionTests/WhisperRecognitionSkeletonTests/adaptiveWindowPublishesFastFirstWindowForShortHighTierMedia -only-testing:TaptionTests/WhisperRecognitionSkeletonTests/adaptiveWindowUsesTinyFirstWindowForSixtySecondHighTierProof -only-testing:TaptionTests/WhisperRecognitionSkeletonTests/progressivePlanCoversWindowStrategyCandidates -quiet`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/ContentViewModelTests/whisperMenuSelectsModelsAndRejectsUnavailableActions -only-testing:TaptionTests/ContentViewModelTests/whisperMenuDeleteRemovesOnlySelectedRuntimeArtifact -only-testing:TaptionTests/ContentViewModelTests/whisperMenuDeleteAllowsUnsupportedMediumRuntimeArtifacts -only-testing:TaptionTests/ContentViewModelTests/whisperMenuDownloadRejectsUnsupportedMediumVariantBeforeRuntimeDownload -quiet`
+  - `python3 -m unittest ios.Scripts.test_analyze_beta_device_test ios.Scripts.test_run_changed_feature_device_validation ios.Scripts.test_run_nle_validation_matrix`
+  - `cd ios && DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=stt-progressive-warm-cache-ko-20260628 PROOF_LOCALE=ko-KR PROOF_LANGUAGE_CODE=ko PROOF_CLIP_ID=heydealer-ko-first180s MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 DURATION_SECONDS=60 WINDOW_SECONDS=180 PROOF_TIMEOUT_SECONDS=420 Scripts/run_whisper_progressive_device_proof.sh`
+- Result:
+  - iPad proof `status=completed`, copied proof JSONL
+    `whisper-progressive-proof-stt-progressive-warm-cache-ko-20260628.jsonl`.
+  - first snapshot: `subtitle_count=1`, `progress_fraction=0.05`,
+    `runtime_window_elapsed_sec=0.336`, `runtime_transcription_elapsed_sec=0.260`,
+    `whisper_full_pipeline_elapsed_sec=0.259`,
+    `recognition_first_visible_draft_latency_sec=0.339`.
+  - completion: `model_prepare_elapsed_sec=29.369`,
+    `whisperkit_prepare_elapsed_sec=24.369`, `whisperkit_cache_hit=false`,
+    `first_visible_draft_latency_sec=29.708`, `snapshot_count=3`,
+    `progressive_update_count=2`, `subtitle_count=26`,
+    `one_line_violation_count=0`, `progress_visible=true`,
+    `elapsed_sec=35.454`.
+  - Device app terminated cleanly after proof.
+- Remaining risk:
+  - the recognition loop is fast after prepare, but cold WhisperKit prepare still
+    dominates first-run user-perceived latency unless the selected model is
+    warmed before Auto Caption Start.
+  - English connected-iPad proof remains blocked until an accepted Taption-owned
+    English STT fixture is added.
+
 ## 2026-06-28 STT Progressive Locale/Clip Identity Proof
 
 - Source of truth:

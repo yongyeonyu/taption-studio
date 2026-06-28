@@ -232,6 +232,33 @@ struct ContentViewModelTests {
         #expect(reviewFields.last?["visible_generated_row_count"] == .int(2))
     }
 
+    @Test func whisperProgressiveSnapshotPublishesRecognizingOnlyFirstDraft() {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        let rowID = UUID()
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "recognizing first row",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        #expect(model.subtitles.map(\.id) == [rowID])
+        #expect(model.subtitles[0].text == "recognizing first row")
+        #expect(reviewFields.last?["stable_row_count"] == .int(0))
+        #expect(reviewFields.last?["recognizing_row_count"] == .int(1))
+        #expect(reviewFields.last?["visible_generated_row_count"] == .int(1))
+    }
+
     @Test func whisperProgressiveProofMetricPolicyCountsVisibleDraftProofFields() {
         let clean = SubtitleSegment(index: 1, start: 0, end: 1, text: "single line")
         let multiline = SubtitleSegment(index: 2, start: 1, end: 2, text: "two\nlines")
@@ -268,6 +295,21 @@ struct ContentViewModelTests {
         #expect(fields["media_byte_count"] == .int(123456))
         #expect(fields["clip_id"] == .string("english-smoke"))
         #expect(fields["proof_run_id"] == .string("run-en"))
+    }
+
+    @Test func whisperProgressiveRuntimeFieldsExposeFastProofBreakdown() {
+        let metrics = WhisperRecognitionProgressiveRuntimeMetrics(
+            audioExtractionElapsed: 0.4,
+            transcriptionElapsed: 1.5,
+            packagingElapsed: 0.03,
+            windowElapsed: 1.95
+        )
+        let fields = ContentViewModel.whisperProgressiveRuntimeFields(metrics)
+
+        #expect(fields["runtime_audio_extraction_elapsed_sec"] == .double(0.4))
+        #expect(fields["runtime_transcription_elapsed_sec"] == .double(1.5))
+        #expect(fields["runtime_packaging_elapsed_sec"] == .double(0.03))
+        #expect(fields["runtime_window_elapsed_sec"] == .double(1.95))
     }
 
     @Test func whisperProgressiveUserEditSuppressesLaterOverlappingNewIDRows() {

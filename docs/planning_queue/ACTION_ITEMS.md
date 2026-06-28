@@ -403,12 +403,16 @@
   mixed silence/dialogue, medium, and long clips.
 - Generated Recognition subtitles must remain one-line rows and visibly appear
   progressively during Recognition, not only after completion.
-- Current Korean iPad proof shows progressive updates and one-line rows, but the
-  first visible draft is still about 30 seconds after proof start. Treat fast
-  visible publication as open work, not as complete.
+- Current Korean iPad proof shows progressive updates and one-line rows.
+  Recognition after model prepare now publishes the first visible row in about
+  `0.339s`, but cold WhisperKit prepare still keeps proof-start first visible
+  latency around `29.7s`. Treat prewarm/start-latency UX as open work.
 - English connected-iPad proof is blocked until an accepted Taption-owned English
   STT fixture is added; dependency audio and Taption Encoder codec samples are
   not accepted release proof fixtures.
+- All STT/Auto Caption tests that begin from a loaded video+subtitle pair must
+  tap subtitle editor `[x]`, assert a blank subtitle state while the video stays
+  loaded, and only then start fresh generation.
 - Required evidence:
   - real iPad/iPhone logs, not simulator performance
   - subtitle count and duration distribution

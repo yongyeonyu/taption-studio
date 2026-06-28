@@ -234,11 +234,12 @@ extension ContentViewModel {
             let startedUptime = ProcessInfo.processInfo.systemUptime
             let runtime = WhisperKitRecognitionRuntime()
             let install = try await runtime.downloadSmallModel(downloadBase: modelBaseURL)
-            let modelPreparedUptime = ProcessInfo.processInfo.systemUptime
-            let modelPrepareElapsed = modelPreparedUptime - startedUptime
             guard let modelURL = install.localURL else {
                 throw WhisperKitRecognitionRuntimeError.unsupportedModel
             }
+            let whisperKitPrepare = try await runtime.prepareSmallModel(from: modelURL)
+            let modelPreparedUptime = ProcessInfo.processInfo.systemUptime
+            let modelPrepareElapsed = modelPreparedUptime - startedUptime
             let stream = await runtime.transcribeSmallModelMediaProgressively(
                 mediaURL: mediaURL,
                 modelFolder: modelURL,
@@ -275,17 +276,26 @@ extension ContentViewModel {
                 let progressVisible = WhisperProgressiveProofMetricPolicy.progressIsVisible(
                     fraction: packet.progress.fraction
                 )
-                maxOneLineViolationCount = max(maxOneLineViolationCount, oneLineViolationCount)
-                if !subtitles.isEmpty {
-                    visibleDraftSnapshotCount += 1
-                    if firstStableLatency == nil {
-                        firstStableLatency = proofElapsed
-                        recognitionFirstStableLatency = recognitionElapsed
+                let hasVisibleDraft = !subtitles.isEmpty
+                let hasStableDraft = packet.snapshot.rows.contains { row in
+                    switch row.state {
+                    case .stableDraft, .userEdited, .finalized:
+                        return !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    case .pending, .recognizing, .failedRange:
+                        return false
                     }
+                }
+                maxOneLineViolationCount = max(maxOneLineViolationCount, oneLineViolationCount)
+                if hasVisibleDraft {
+                    visibleDraftSnapshotCount += 1
                     if firstVisibleDraftLatency == nil {
                         firstVisibleDraftLatency = proofElapsed
                         recognitionFirstVisibleDraftLatency = recognitionElapsed
                     }
+                }
+                if hasStableDraft, firstStableLatency == nil {
+                    firstStableLatency = proofElapsed
+                    recognitionFirstStableLatency = recognitionElapsed
                 }
                 if shouldSimulateEdit, !didSimulateEdit, let first = subtitles.first {
                     let fields = await performWhisperProgressiveInteractiveProofSample(
@@ -326,6 +336,9 @@ extension ContentViewModel {
                 "one_line_violation_count": .int(maxOneLineViolationCount),
                 "progress_visible": .bool(snapshotCount > 0),
                 "model_prepare_elapsed_sec": .double(modelPrepareElapsed),
+                "whisperkit_prepare_elapsed_sec": .double(whisperKitPrepare.elapsed),
+                "whisperkit_cache_hit": .bool(whisperKitPrepare.cacheHit),
+                "model_prepare_includes_whisperkit_load": .bool(true),
                 "first_stable_latency_sec": .double(firstStableLatency ?? 0),
                 "recognition_first_stable_latency_sec": .double(recognitionFirstStableLatency ?? 0),
                 "first_visible_draft_latency_sec": .double(firstVisibleDraftLatency ?? 0),
@@ -341,6 +354,12 @@ extension ContentViewModel {
             if let lastAudioPreprocessingMetrics {
                 fields.merge(
                     Self.whisperAudioPreprocessingFields(lastAudioPreprocessingMetrics),
+                    uniquingKeysWith: { _, new in new }
+                )
+            }
+            if let runtimeMetrics = lastPacket?.runtimeMetrics {
+                fields.merge(
+                    Self.whisperProgressiveRuntimeFields(runtimeMetrics),
                     uniquingKeysWith: { _, new in new }
                 )
             }
@@ -508,6 +527,9 @@ extension ContentViewModel {
         }
         if let metrics = packet.audioPreprocessingMetrics {
             fields.merge(Self.whisperAudioPreprocessingFields(metrics), uniquingKeysWith: { _, new in new })
+        }
+        if let metrics = packet.runtimeMetrics {
+            fields.merge(Self.whisperProgressiveRuntimeFields(metrics), uniquingKeysWith: { _, new in new })
         }
         return fields
     }

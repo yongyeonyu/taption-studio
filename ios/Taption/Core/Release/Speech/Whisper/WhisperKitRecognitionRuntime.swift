@@ -1,8 +1,15 @@
 import Foundation
 @preconcurrency import WhisperKit
 
+nonisolated struct WhisperKitRecognitionPreparationResult: Equatable, Sendable {
+    let elapsed: TimeInterval
+    let cacheHit: Bool
+}
+
 actor WhisperKitRecognitionRuntime {
     private let store: WhisperRecognitionModelStore
+    private var cachedModelFolderPath: String?
+    private var cachedWhisperKit: WhisperKit?
 
     init(store: WhisperRecognitionModelStore = WhisperRecognitionModelStore()) {
         self.store = store
@@ -39,7 +46,21 @@ actor WhisperKitRecognitionRuntime {
     }
 
     func deleteSmallModelRecord() async {
+        cachedModelFolderPath = nil
+        cachedWhisperKit = nil
         await store.delete(.smallMultilingual)
+    }
+
+    func clearCachedModel(at modelFolder: URL?) {
+        guard let modelFolder else {
+            cachedModelFolderPath = nil
+            cachedWhisperKit = nil
+            return
+        }
+        if cachedModelFolderPath == modelFolder.standardizedFileURL.path {
+            cachedModelFolderPath = nil
+            cachedWhisperKit = nil
+        }
     }
 
     func deleteSmallModelArtifact(_ record: WhisperRecognitionModelRecord) async throws {
@@ -47,11 +68,21 @@ actor WhisperKitRecognitionRuntime {
            FileManager.default.fileExists(atPath: localURL.path) {
             try FileManager.default.removeItem(at: localURL)
         }
+        clearCachedModel(at: record.localURL)
         await store.delete(.smallMultilingual)
     }
 
     func loadSmallModel(from modelFolder: URL) async throws -> WhisperKit {
-        try await makeWhisperKit(modelFolder: modelFolder)
+        try await whisperKit(for: modelFolder).kit
+    }
+
+    func prepareSmallModel(from modelFolder: URL) async throws -> WhisperKitRecognitionPreparationResult {
+        let started = ProcessInfo.processInfo.systemUptime
+        let result = try await whisperKit(for: modelFolder)
+        return WhisperKitRecognitionPreparationResult(
+            elapsed: ProcessInfo.processInfo.systemUptime - started,
+            cacheHit: result.cacheHit
+        )
     }
 
     func transcribeSmallModelAudio(
@@ -61,7 +92,7 @@ actor WhisperKitRecognitionRuntime {
         sourceLabel: String = "WhisperKit Small",
         performanceProfile: WhisperRecognitionPerformanceProfile = .balancedFirstProof
     ) async throws -> WhisperRecognitionTranscriptionOutput {
-        let whisperKit = try await makeWhisperKit(modelFolder: modelFolder)
+        let whisperKit = try await whisperKit(for: modelFolder).kit
         let languageCode = localeIdentifier.split(separator: "-").first.map(String.init)
         let options = DecodingOptions(
             task: .transcribe,
@@ -103,7 +134,7 @@ actor WhisperKitRecognitionRuntime {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let whisperKit = try await self.makeWhisperKit(modelFolder: modelFolder)
+                    let whisperKit = try await self.whisperKit(for: modelFolder).kit
                     let jobID = UUID()
                     let plan = WhisperRecognitionProgressivePlanner.plan(
                         jobID: jobID,
@@ -128,7 +159,9 @@ actor WhisperKitRecognitionRuntime {
 
                     for window in plan.windows {
                         try Task.checkCancellation()
+                        let windowStartedAt = ProcessInfo.processInfo.systemUptime
                         _ = coordinator.startWindow(window, jobID: jobID)
+                        let extractionStartedAt = ProcessInfo.processInfo.systemUptime
                         let audioResult = try await extractor.extractAudio(
                             request: WhisperRecognitionAudioExtractionRequest(
                                 sourceMediaURL: mediaURL,
@@ -137,15 +170,19 @@ actor WhisperKitRecognitionRuntime {
                                 startTime: window.timeRange.start
                             )
                         )
+                        let extractionElapsed = ProcessInfo.processInfo.systemUptime - extractionStartedAt
                         defer {
                             removeTemporaryRecognitionAudio(audioResult)
                         }
+                        let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
                         let results = await whisperKit.transcribeWithResults(
                             audioPaths: [audioResult.audioURL.path],
                             decodeOptions: options
                         )
+                        let transcriptionElapsed = ProcessInfo.processInfo.systemUptime - transcriptionStartedAt
                         try Task.checkCancellation()
                         let transcriptionResults = try results.flatMap { try $0.get() }
+                        let packagingStartedAt = ProcessInfo.processInfo.systemUptime
                         let packets = makeDraftPackets(
                             from: transcriptionResults,
                             sourceLabel: "",
@@ -158,6 +195,8 @@ actor WhisperKitRecognitionRuntime {
                             _ = coordinator.applyDraftPacket(packet)
                         }
                         let snapshot = coordinator.completeWindow(window, jobID: jobID)
+                        let packagingElapsed = ProcessInfo.processInfo.systemUptime - packagingStartedAt
+                        let windowElapsed = ProcessInfo.processInfo.systemUptime - windowStartedAt
                         let isFinal = window.sequence == plan.windows.count
                         let progress = progressController.update(
                             stage: isFinal ? .packaging : .recognizing,
@@ -176,7 +215,20 @@ actor WhisperKitRecognitionRuntime {
                             windowStrategyID: plan.windowStrategyID,
                             plannedWindowCount: plan.windows.count,
                             effectiveWindowDuration: plan.effectiveWindowDuration,
-                            audioPreprocessingMetrics: audioResult.preprocessingMetrics
+                            audioPreprocessingMetrics: audioResult.preprocessingMetrics,
+                            runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
+                                audioExtractionElapsed: extractionElapsed,
+                                transcriptionElapsed: transcriptionElapsed,
+                                packagingElapsed: packagingElapsed,
+                                windowElapsed: windowElapsed,
+                                whisperAudioLoadingElapsed: transcriptionResults.last?.timings.audioLoading,
+                                whisperLogmelElapsed: transcriptionResults.last?.timings.logmels,
+                                whisperEncodingElapsed: transcriptionResults.last?.timings.encoding,
+                                whisperDecodingLoopElapsed: transcriptionResults.last?.timings.decodingLoop,
+                                whisperDecodingWindowingElapsed: transcriptionResults.last?.timings.decodingWindowing,
+                                whisperFullPipelineElapsed: transcriptionResults.last?.timings.fullPipeline,
+                                whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor
+                            )
                         ))
                     }
                     continuation.finish()
@@ -188,6 +240,18 @@ actor WhisperKitRecognitionRuntime {
                 task.cancel()
             }
         }
+    }
+
+    private func whisperKit(for modelFolder: URL) async throws -> (kit: WhisperKit, cacheHit: Bool) {
+        let path = modelFolder.standardizedFileURL.path
+        if cachedModelFolderPath == path,
+           let cachedWhisperKit {
+            return (cachedWhisperKit, true)
+        }
+        let kit = try await makeWhisperKit(modelFolder: modelFolder)
+        cachedModelFolderPath = path
+        cachedWhisperKit = kit
+        return (kit, false)
     }
 
     private func makeWhisperKit(modelFolder: URL) async throws -> WhisperKit {
