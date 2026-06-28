@@ -693,6 +693,11 @@ def main() -> int:
     touch_predicted_count_sum = 0
     touch_coalesced_count_max = 0
     touch_predicted_count_max = 0
+    editor_selected_subtitle_change_count = 0
+    editor_selected_subtitle_change_source_counts: Counter[str] = Counter()
+    editor_selected_subtitle_change_phase_counts: Counter[str] = Counter()
+    editor_selected_subtitle_change_flush_policy_counts: Counter[str] = Counter()
+    playback_batched_selected_subtitle_change_count = 0
     stale_touch_latency_records = 0
     session_mismatch_touch_latency_records = 0
     if input_path and input_path.exists():
@@ -716,6 +721,25 @@ def main() -> int:
                 if event_name == "input_touch_trackpad_latency":
                     session_mismatch_touch_latency_records += 1
                 continue
+            if (
+                event_name == "input_editor_trace"
+                and record.get("action") == "selected_subtitle_change"
+            ):
+                editor_selected_subtitle_change_count += 1
+                source = record.get("source")
+                if not isinstance(source, str) or not source:
+                    source = "unknown"
+                phase = record.get("phase")
+                if not isinstance(phase, str) or not phase:
+                    phase = "unknown"
+                flush_policy = record.get("diagnostic_flush_policy")
+                if not isinstance(flush_policy, str) or not flush_policy:
+                    flush_policy = "unknown"
+                editor_selected_subtitle_change_source_counts[source] += 1
+                editor_selected_subtitle_change_phase_counts[phase] += 1
+                editor_selected_subtitle_change_flush_policy_counts[flush_policy] += 1
+                if flush_policy == "batched_playback_selection":
+                    playback_batched_selected_subtitle_change_count += 1
             if event_name == "input_touch_trackpad":
                 touch_trackpad_samples += 1
                 coalesced = numeric(record, "coalesced_touch_count")
@@ -845,6 +869,19 @@ def main() -> int:
         "touch_coalesced_count_max": touch_coalesced_count_max,
         "touch_predicted_count_sum": touch_predicted_count_sum,
         "touch_predicted_count_max": touch_predicted_count_max,
+        "input_editor_selected_subtitle_change_count": editor_selected_subtitle_change_count,
+        "input_editor_selected_subtitle_change_source_counts": dict(
+            editor_selected_subtitle_change_source_counts
+        ),
+        "input_editor_selected_subtitle_change_phase_counts": dict(
+            editor_selected_subtitle_change_phase_counts
+        ),
+        "input_editor_selected_subtitle_change_flush_policy_counts": dict(
+            editor_selected_subtitle_change_flush_policy_counts
+        ),
+        "playback_batched_selected_subtitle_change_count": (
+            playback_batched_selected_subtitle_change_count
+        ),
         "stale_touch_latency_record_count": stale_touch_latency_records,
         "session_mismatch_touch_latency_record_count": session_mismatch_touch_latency_records,
         "excluded_touch_latency_record_count": (

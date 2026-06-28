@@ -65,15 +65,21 @@ extension EditorCanvasView {
     }
 
     func handleSelectedSubtitleIDChange(oldValue: UUID?, newValue: UUID?) {
+        let isPlaybackSelectionChange = isPlaying
         logEditorInteractionTrace(
             action: "selected_subtitle_change",
             phase: "observed",
             source: "model",
             fields: [
                 "old_selected_subtitle_id": .string(oldValue?.uuidString ?? ""),
-                "new_selected_subtitle_id": .string(newValue?.uuidString ?? "")
+                "new_selected_subtitle_id": .string(newValue?.uuidString ?? ""),
+                "diagnostic_flush_policy": .string(
+                    isPlaybackSelectionChange
+                        ? "batched_playback_selection"
+                        : "immediate_selection_change"
+                )
             ],
-            flush: true
+            flush: !isPlaybackSelectionChange
         )
         requestForcedVoiceInputSpeechPanelIfNeeded()
         if voiceScriptState.isActive, let newValue {
@@ -207,9 +213,10 @@ extension EditorCanvasView {
                 "prepared_playback_transfer_preservation": .bool(false),
                 "suppressed_inline_focus_during_playback": .bool(hasEditablePlaybackSelection),
                 "preserved_editing_session": .bool(true),
-                "active_subtitle_sync_source": .string("playback_active_subtitle_sync")
+                "active_subtitle_sync_source": .string("playback_active_subtitle_sync"),
+                "diagnostic_flush_policy": .string("batched_playback_selection")
             ],
-            flush: true
+            flush: false
         )
         return true
     }

@@ -127,6 +127,28 @@
 - Boundary: this proof uses the STT menu automation marker model path; the fully
   installed Small prewarm/cache-hit proof remains a separate required proof.
 
+## NLE Playback Selection Diagnostic Batching Proof (2026-06-28)
+
+- Reports:
+  - snap on:
+    `ios/Reports/BetaDeviceTest/20260628T0317-batched-selection-snap-on/`
+  - snap off:
+    `ios/Reports/BetaDeviceTest/20260628T0322-batched-selection-snap-off/`
+- Purpose: reduce dense-boundary playback input-log file flush pressure by
+  batching playback-origin `selected_subtitle_change` diagnostics while preserving
+  visible selection and boundary-crossing evidence.
+- Snap on analyzer: `failures=[]`, `playback_subtitle_boundary_crossing_count=70`,
+  `display_fps_max=120.0`, `observer_fps_max=30.0`, `frame_drop_count=0`,
+  `swiftui_publish_event_count=0`, and
+  `playback_batched_selected_subtitle_change_count=69`.
+- Snap off analyzer: `failures=[]`, `playback_subtitle_boundary_crossing_count=70`,
+  `display_fps_max=120.0`, `observer_fps_max=30.0`, `frame_drop_count=0`,
+  `swiftui_publish_event_count=0`, and
+  `playback_batched_selected_subtitle_change_count=66`.
+- Remaining risk: CPU p95 is still high (`95.8` / `95.9`), so this closes only
+  the diagnostic flush pressure slice. SnapCandidateCache and per-drag hot-path
+  touch summaries remain live follow-up work.
+
 ## Silence Segment Add/Edit/Delete Real-Device Validation (2026-06-28)
 
 - Source Handoff: `docs/agent_communication/sentinel/handoffs/review_silence_real_device_validation_20260628.md`

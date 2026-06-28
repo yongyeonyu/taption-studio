@@ -297,6 +297,15 @@
     touch/playback hot path, (2) a throttled/coalesced playhead state publisher for
     scrubbing/playback UI updates, and (3) a touch-widget gesture deferring
     interceptor that avoids re-arbitrating intent on every move.
+  - Current changed-feature slice batches playback-origin `selected_subtitle_change`
+    input diagnostics instead of forcing per-boundary file flushes. Connected iPad
+    dense NLE proof now passes snap on/off with `frame_drop_count=0`,
+    `display_fps_max=120.0`, boundary crossings `70`, and
+    `playback_batched_selected_subtitle_change_count=69` / `66`.
+  - Keep this item live because CPU p95 remains high (`95.8` / `95.9`), so the
+    next NLE implementation slice should target SnapCandidateCache or a
+    publisher/coalescing owner rather than treating diagnostic batching as the
+    full hitch fix.
 - Required proof:
   - connected iPad playback proof over clips with dense subtitle boundaries.
   - 120Hz visual cadence / observer-source decoupling remains intact.
@@ -379,6 +388,11 @@
     and focused on `touch_move_to_visual_ms`, `model_commit_count_per_drag`,
     `snap_candidate_lookup_ms`, and `render_packet_rebuild_count` before claiming
     Procreate-class responsiveness.
+  - Euler 2026-06-28 follow-up: next smallest safe touch slice is one compact
+    per-drag `input_touch_trackpad_drag_summary` record, not per-move logging,
+    with touch move-to-visual latency, sample rate, coalesced/predicted totals,
+    model commit count, snap lookup time, render rebuild count, and SwiftUI
+    publish count.
 - Required proof:
   - connected iPad drag/scrub proof on touch widget, playhead, subtitle boundary
     handles, red slice handle, and global canvas movement.
@@ -479,6 +493,12 @@
 - All STT/Auto Caption tests that begin from a loaded video+subtitle pair must
   tap subtitle editor `[x]`, assert a blank subtitle state while the video stays
   loaded, and only then start fresh generation.
+- Pasteur 2026-06-28 follow-up: the next STT implementation/proof slice should be
+  a dedicated `stt_installed_small_prewarm` beta plan that installs real
+  `small_multilingual`, opens/prewarms the STT popup, starts recognition, and
+  requires `whisper_menu_model_recognition_prepare_completed` with
+  `recognition_prepare_source=prewarm_task` and
+  `recognition_prepare_cache_hit=true`.
 - Required evidence:
   - real iPad/iPhone logs, not simulator performance
   - subtitle count and duration distribution

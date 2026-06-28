@@ -8,6 +8,25 @@
 
 ---
 
+## 🔍 120. STT 이후 NLE/Touch 다음 구현 슬라이스 검토 (2026-06-28)
+- **내용**: `d0a91a4f` 이후 다음 구현 슬라이스를 Taption 목표 기준으로 재검토했습니다.
+- **회수 결과**:
+  - 잼민이(한결)는 `SnapCandidateCache`를 다음 1커밋 후보로 추천했고,
+    STT 쪽은 WhisperKit prewarm scheduler/cancellation을 별도 후보로 분리했습니다.
+  - 보조 에이전트 Pasteur는 `stt_installed_small_prewarm` 전용 beta proof plan을
+    다음 STT slice로 제안했습니다.
+  - 보조 에이전트 Euler는 touch 반응성 쪽에서 per-move 로그가 아니라 compact
+    per-drag hot-path summary trace를 다음 slice로 제안했습니다.
+- **덱스 판정**: 수정채택. 이번 커밋에서는 dense-boundary playback hot path의
+  `selected_subtitle_change` input diagnostic per-boundary flush를 배치 flush로 낮추고,
+  analyzer가 flush policy/count를 요약하게 했습니다. SnapCandidateCache,
+  `stt_installed_small_prewarm`, per-drag touch summary는 다음 live queue로 유지합니다.
+- 물리 산출물:
+  - [docs/agent_communication/sentinel/handoffs/review_next_slice_after_stt_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_next_slice_after_stt_20260628.md)
+  - [docs/agent_communication/sentinel/handoffs/review_next_implementation_slice_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_next_implementation_slice_20260628.md)
+
+---
+
 ## 🔍 119. Taption Antigravity 통신 route 재확인 및 STT/NLE 후속 위임 (2026-06-28)
 - **내용**: 사용자가 지정한 Antigravity의 Taption 최신 채팅 기준으로 잼민이 통신 경로를 재확인했습니다.
 - **확인 결과**:

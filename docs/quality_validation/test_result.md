@@ -23,9 +23,13 @@
   `full` silence-segment UI validation plus dense NLE snap on/off direct beta
   proof from `2026-06-28`; see `docs/real_device_testing/debug.md` and the
   dense NLE section below.
-- latest connected-iPad STT menu proof is
-  `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/`
-  with `assertion_failure_count=0`.
+  - latest connected-iPad STT menu proof is
+    `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/`
+    with `assertion_failure_count=0`.
+  - latest connected-iPad NLE changed-feature proof is the playback selection
+    diagnostic batching run under
+    `ios/Reports/BetaDeviceTest/20260628T0317-batched-selection-snap-on/` and
+    `ios/Reports/BetaDeviceTest/20260628T0322-batched-selection-snap-off/`.
 
 ## 2026-06-28 NLE Dense Boundary Snap Proof Harness
 
@@ -49,6 +53,12 @@
   - the NLE timeline analyzer can gate
     `--require-dense-paired-subtitles`, `--min-subtitle-count`,
     `--expected-magnetic-snapping`, and `--min-boundary-crossings`.
+  - playback-origin selected-subtitle trace logs now use
+    `diagnostic_flush_policy=batched_playback_selection` instead of forcing a file
+    flush at each dense boundary, reducing input-diagnostic I/O on the playback
+    hot path without changing visible selection behavior.
+  - the NLE timeline analyzer summarizes `input_editor_trace` selected-subtitle
+    changes by source, phase, flush policy, and playback batched count.
 - Validation:
   - `git diff --check`
   - `bash -n ios/Scripts/run_beta_device_test.sh ios/Scripts/run_nle_validation_matrix.sh ios/Scripts/run_changed_feature_device_validation.sh`
@@ -74,6 +84,22 @@
       `display_fps_max=120.0`, `observer_fps_max=30.0`,
       `display_observer_decoupled=true`, `frame_drop_count=0`,
       `swiftui_publish_event_count=0`, and `cpu_p95_percent=98.4`.
+    - batched selection snap on:
+      `ios/Reports/BetaDeviceTest/20260628T0317-batched-selection-snap-on/`
+      with `subtitle_count_max=48.0`, `magnet_snapping_state_counts={"on": 75}`,
+      `playback_subtitle_boundary_crossing_count=70`, `display_fps_max=120.0`,
+      `observer_fps_max=30.0`, `display_observer_decoupled=true`,
+      `frame_drop_count=0`, `swiftui_publish_event_count=0`,
+      `playback_batched_selected_subtitle_change_count=69`, and
+      `cpu_p95_percent=95.8`.
+    - batched selection snap off:
+      `ios/Reports/BetaDeviceTest/20260628T0322-batched-selection-snap-off/`
+      with `subtitle_count_max=48.0`, `magnet_snapping_state_counts={"off": 75}`,
+      `playback_subtitle_boundary_crossing_count=70`, `display_fps_max=120.0`,
+      `observer_fps_max=30.0`, `display_observer_decoupled=true`,
+      `frame_drop_count=0`, `swiftui_publish_event_count=0`,
+      `playback_batched_selected_subtitle_change_count=66`, and
+      `cpu_p95_percent=95.9`.
   - full `run_nle_validation_matrix.sh` matrix manifest is still separate; the
     proof above intentionally ran only the two dense NLE snap legs.
   - both snap states preserve cadence/frame-drop gates, but the high CPU p95
@@ -151,6 +177,9 @@
   - summary fields now include latency counts by `latency_kind`,
     first-preview p50/p95/max, gesture-intent-lock p50/p95/max, and
     coalesced/predicted touch count totals.
+  - summary fields now also include selected-subtitle trace flush policy counts
+    from `automation-input.jsonl`, including
+    `playback_batched_selected_subtitle_change_count`.
   - the analyzer now reports excluded stale/session-mismatch touch latency
     records, so copied `automation-input.jsonl` files with old touch events no
     longer look like silent missing instrumentation.

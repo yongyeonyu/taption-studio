@@ -1089,6 +1089,61 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn("touch_first_preview_p95_ms too high value=42.0 max=30.0", result.stdout)
         self.assertIn("touch_mode_lock_p95_ms too high value=18.0 max=12.0", result.stdout)
 
+    def test_editor_selected_subtitle_flush_policy_summary(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-selection",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-selection",
+                        "action": "selected_subtitle_change",
+                        "source": "model",
+                        "phase": "observed",
+                        "diagnostic_flush_policy": "batched_playback_selection",
+                    },
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-selection",
+                        "action": "selected_subtitle_change",
+                        "source": "playback",
+                        "phase": "focus_transfer_suppressed_during_playback_visual_selection_synced",
+                        "diagnostic_flush_policy": "batched_playback_selection",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"input_editor_selected_subtitle_change_count": 2', result.stdout)
+        self.assertIn('"batched_playback_selection": 2', result.stdout)
+        self.assertIn('"playback_batched_selected_subtitle_change_count": 2', result.stdout)
+        self.assertIn('"model": 1', result.stdout)
+        self.assertIn('"playback": 1', result.stdout)
+
     def test_stale_input_sessions_before_launch_are_ignored(self) -> None:
         now_dt = datetime.now(timezone.utc)
         stale = (now_dt - timedelta(days=1)).isoformat().replace("+00:00", "Z")
