@@ -164,7 +164,7 @@ final class ContentViewModel: ObservableObject {
     @Published var statusMessage: String
     @Published var isPlaying = false
     @Published var isSelectedSubtitleLoopPlaybackActive = false
-    @Published var playbackVisualActiveSubtitleID: UUID?
+    var playbackVisualActiveSubtitleID: UUID?
     var hasPlaybackVisualActiveSubtitleState = false
     var silentVideoState: VideoPresentationState
     var playbackSwiftUIPublishEventCount = 0
@@ -351,6 +351,9 @@ final class ContentViewModel: ObservableObject {
     var playbackLastSyncWasBoundaryTransaction = false
     var playbackVisualActiveSubtitlePublishCount = 0
     var playbackLocalizedBoundaryVisualTransactionCount = 0
+    var playbackVisualActiveSubtitleRootPublishCount = 0
+    var playbackVisualActiveSubtitleRootPublishSuppressedCount = 0
+    var playbackVisualActiveSubtitleBusPublishCount = 0
     var playbackBoundaryVideoStatePublishCount = 0
     var playbackBoundaryVideoStatePublishElidedCount = 0
     var playbackLocalizedBoundarySegmentCountMax = 0

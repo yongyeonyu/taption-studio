@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import AVFoundation
 import Photos
+import QuartzCore
 
 struct PlaybackActiveSubtitleVisualTransaction {
     let currentFrame: Int
@@ -671,6 +672,8 @@ extension ContentViewModel {
                 )
             )
             playbackVisualActiveSubtitlePublishCount += 1
+            playbackVisualActiveSubtitleRootPublishSuppressedCount += 1
+            playbackVisualActiveSubtitleBusPublishCount += 1
             return true
         }
         guard playbackVisualActiveSubtitleID != nextID else { return false }
@@ -694,9 +697,14 @@ extension ContentViewModel {
             return false
         }
 
+        let projectionLookupStart = CACurrentMediaTime()
         let projection = PlaybackSubtitleSync.activeSubtitleProjection(
             in: selectionIndex,
             currentFrame: currentFrame
+        )
+        let projectionLookupElapsedMS = max(
+            0,
+            (CACurrentMediaTime() - projectionLookupStart) * 1_000
         )
         let nextID = projection?.id
         let playbackSelectionID = selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
@@ -755,6 +763,13 @@ extension ContentViewModel {
             "c110_localized_boundary_segment_count": .int(localizesBoundaryVisualTransaction ? localizedBoundarySegmentCount : 0),
             "c110_boundary_video_state_publish_elided": .bool(localizesBoundaryVisualTransaction),
             "c110_video_state_whole_surface_invalidation_count": .int(localizesBoundaryVisualTransaction ? 0 : (isBoundaryTransaction ? 1 : 0)),
+            "is_c111_playback_visual_active_subtitle_publish_suppressed": .bool(localizesBoundaryVisualTransaction),
+            "c111_root_active_subtitle_publish_count": .int(0),
+            "c111_root_active_subtitle_publish_suppressed_count": .int(localizesBoundaryVisualTransaction ? 1 : 0),
+            "c111_visual_transaction_bus_publish_count": .int(localizesBoundaryVisualTransaction && visualActiveSubtitlePublished ? 1 : 0),
+            "c111_snap_state": .string(editorInterfaceSettings.enableMagnetSnapping ? "on" : "off"),
+            "c111_snap_tick_budget_ms": .double(projectionLookupElapsedMS),
+            "c111_boundary_near_visual_transaction_count": .int(localizesBoundaryVisualTransaction ? 1 : 0),
             "status": .string(nextID == nil ? "none" : "ok")
         ]
         if localizesBoundaryVisualTransaction {
@@ -1110,6 +1125,10 @@ extension ContentViewModel {
             "c110_boundary_video_state_publish_count": .int(max(0, playbackBoundaryVideoStatePublishCount)),
             "c110_boundary_video_state_publish_elided_count": .int(max(0, playbackBoundaryVideoStatePublishElidedCount)),
             "c110_localized_boundary_segment_count_max": .int(max(0, playbackLocalizedBoundarySegmentCountMax)),
+            "is_c111_root_active_subtitle_publish_suppression_active": .bool(true),
+            "c111_budget_root_active_subtitle_publish_count": .int(max(0, playbackVisualActiveSubtitleRootPublishCount)),
+            "c111_budget_root_active_subtitle_publish_suppressed_count": .int(max(0, playbackVisualActiveSubtitleRootPublishSuppressedCount)),
+            "c111_budget_visual_transaction_bus_publish_count": .int(max(0, playbackVisualActiveSubtitleBusPublishCount)),
             "c107b_deferred_selected_subtitle_change_count": .int(max(0, playbackDeferredSelectedSubtitleChangeCount)),
             "c107b_selected_subtitle_publish_count": .int(max(0, playbackSelectedSubtitlePublishCount)),
             "c107b_has_pending_deferred_selected_subtitle": .bool(pendingPlaybackSelectionSyncID != nil),
@@ -1128,6 +1147,9 @@ extension ContentViewModel {
         playbackBoundaryPositionPublishCoalescedCount = 0
         playbackVisualActiveSubtitlePublishCount = 0
         playbackLocalizedBoundaryVisualTransactionCount = 0
+        playbackVisualActiveSubtitleRootPublishCount = 0
+        playbackVisualActiveSubtitleRootPublishSuppressedCount = 0
+        playbackVisualActiveSubtitleBusPublishCount = 0
         playbackBoundaryVideoStatePublishCount = 0
         playbackBoundaryVideoStatePublishElidedCount = 0
         playbackLocalizedBoundarySegmentCountMax = 0

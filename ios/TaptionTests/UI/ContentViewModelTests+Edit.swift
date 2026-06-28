@@ -2209,14 +2209,18 @@ extension ContentViewModelTests {
             .sink { publishedPositions.append($0) }
 
         model.syncPlaybackState(currentTime: 0.5)
+        var rootPublishCount = 0
+        let objectWillChangeCancellable = model.objectWillChange
+            .sink { _ in rootPublishCount += 1 }
         model.syncPlaybackState(currentTime: 1.5)
         model.logPlaybackSwiftUIPublishBudgetSample()
 
-        withExtendedLifetime(cancellable) {
+        withExtendedLifetime((cancellable, objectWillChangeCancellable)) {
             #expect(publishedPositions.map { $0.currentFrame } == [15])
             #expect(model.silentVideoState.currentFrame == 45)
             #expect(model.videoState.currentFrame == 0)
             #expect(model.activeSubtitleID == second.id)
+            #expect(rootPublishCount == 0)
             #expect(syncEvents.last?["is_c110_localized_boundary_visual_transaction_active"] == .bool(true))
             #expect(syncEvents.last?["c110_boundary_visual_transaction_kind"] == .string("subtitle_to_subtitle"))
             #expect(syncEvents.last?["c110_boundary_visual_transaction_cell_update_count"] == .int(2))
@@ -2224,6 +2228,12 @@ extension ContentViewModelTests {
             #expect(syncEvents.last?["c110_active_highlight_previous_subtitle_id"] == .string(first.id.uuidString))
             #expect(syncEvents.last?["c110_active_highlight_next_subtitle_id"] == .string(second.id.uuidString))
             #expect(syncEvents.last?["c110_video_state_whole_surface_invalidation_count"] == .int(0))
+            #expect(syncEvents.last?["is_c111_playback_visual_active_subtitle_publish_suppressed"] == .bool(true))
+            #expect(syncEvents.last?["c111_root_active_subtitle_publish_count"] == .int(0))
+            #expect(syncEvents.last?["c111_root_active_subtitle_publish_suppressed_count"] == .int(1))
+            #expect(syncEvents.last?["c111_visual_transaction_bus_publish_count"] == .int(1))
+            #expect(syncEvents.last?["c111_snap_state"] == .string("on"))
+            #expect(syncEvents.last?["c111_boundary_near_visual_transaction_count"] == .int(1))
             #expect(budgetEvents.last?["playback_position_publish_count"] == .int(1))
             #expect(budgetEvents.last?["c109_playback_position_publish_coalesced_count"] == .int(1))
             #expect(budgetEvents.last?["c109_boundary_position_publish_coalesced_count"] == .int(1))
@@ -2233,6 +2243,10 @@ extension ContentViewModelTests {
             #expect(budgetEvents.last?["c110_boundary_video_state_publish_count"] == .int(0))
             #expect(budgetEvents.last?["c110_boundary_video_state_publish_elided_count"] == .int(1))
             #expect(budgetEvents.last?["c110_localized_boundary_segment_count_max"] == .int(2))
+            #expect(budgetEvents.last?["is_c111_root_active_subtitle_publish_suppression_active"] == .bool(true))
+            #expect(budgetEvents.last?["c111_budget_root_active_subtitle_publish_count"] == .int(0))
+            #expect(budgetEvents.last?["c111_budget_root_active_subtitle_publish_suppressed_count"] == .int(1))
+            #expect(budgetEvents.last?["c111_budget_visual_transaction_bus_publish_count"] == .int(1))
         }
     }
 

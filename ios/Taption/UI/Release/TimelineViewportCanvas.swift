@@ -737,7 +737,6 @@ struct TimelineViewportCanvas<Content: View>: View {
 
     @State private var isPlayheadScrubbing = false
     @State private var localPlayheadFrame: Double = 0
-    @State private var localizedActiveSubtitleText: String?
     @StateObject private var playbackRenderClock = TimelinePlaybackRenderClock()
     @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -831,15 +830,13 @@ struct TimelineViewportCanvas<Content: View>: View {
                 displayScale: displayScale,
                 frameXCache: frameXCache
             )
-            let displayedActiveSubtitleText = localizedActiveSubtitleText ?? activeSubtitleText
-
             ZStack(alignment: .topLeading) {
                 content(layout, proxy.size)
                     .frame(width: layout.contentWidth, height: proxy.size.height)
                     .offset(x: layout.contentOffsetX)
 
                 if videoState.totalFrames > 0, layout.isPlayheadVisible {
-                    TimelineViewportPlayheadView(
+                    TimelineViewportLocalizedPlayheadView(
                         xPosition: layout.playheadScreenX,
                         circleY: circleY,
                         showsMarker: showsPlayheadMarker,
@@ -849,7 +846,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                         isPlayheadSnapped: isPlayheadSnapped,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
                         videoState: videoState,
-                        activeSubtitleText: displayedActiveSubtitleText
+                        activeSubtitleText: activeSubtitleText,
+                        sourceName: videoState.sourceName,
+                        localizesPlaybackBoundary: followsPlaybackCentered
                     )
                     .zIndex(100)
                 }
@@ -907,9 +906,6 @@ struct TimelineViewportCanvas<Content: View>: View {
                 }
             }
             .onChange(of: followsPlaybackCentered) { _, followsPlayback in
-                if !followsPlayback {
-                    localizedActiveSubtitleText = nil
-                }
                 playbackRenderClock.sync(
                     videoState: videoState,
                     totalFrames: totalFrames,
@@ -966,7 +962,6 @@ struct TimelineViewportCanvas<Content: View>: View {
                 configurePlaybackRenderClock(viewportWidth: proxy.size.width)
             }
             .onChange(of: videoState.sourceName) { _, newName in
-                localizedActiveSubtitleText = nil
                 guard !newName.isEmpty else { return }
                 playbackRenderClock.sync(
                     videoState: videoState,
@@ -999,13 +994,6 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     isPlaying: isInterpolatingPlayback
                 )
-            }
-            .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
-                guard followsPlaybackCentered,
-                      transaction.sourceName == videoState.sourceName else {
-                    return
-                }
-                localizedActiveSubtitleText = transaction.activeSubtitleText
             }
         }
     }
@@ -1073,6 +1061,55 @@ struct TimelineViewportCanvas<Content: View>: View {
             playheadContentX: layout.playheadContentX,
             displayScale: displayScale
         )
+    }
+}
+
+private struct TimelineViewportLocalizedPlayheadView: View {
+    let xPosition: CGFloat
+    let circleY: CGFloat
+    let showsMarker: Bool
+    let showsLine: Bool
+    let lineEndY: CGFloat?
+    let visualState: PlayheadVisualState
+    let isPlayheadSnapped: Bool
+    let whiteModeEnabled: Bool
+    let videoState: VideoPresentationState
+    let activeSubtitleText: String
+    let sourceName: String
+    let localizesPlaybackBoundary: Bool
+
+    @State private var localizedActiveSubtitleText: String?
+
+    var body: some View {
+        TimelineViewportPlayheadView(
+            xPosition: xPosition,
+            circleY: circleY,
+            showsMarker: showsMarker,
+            showsLine: showsLine,
+            lineEndY: lineEndY,
+            visualState: visualState,
+            isPlayheadSnapped: isPlayheadSnapped,
+            whiteModeEnabled: whiteModeEnabled,
+            videoState: videoState,
+            activeSubtitleText: localizedActiveSubtitleText ?? activeSubtitleText
+        )
+        .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
+            guard localizesPlaybackBoundary,
+                  transaction.sourceName == sourceName else {
+                return
+            }
+            if localizedActiveSubtitleText != transaction.activeSubtitleText {
+                localizedActiveSubtitleText = transaction.activeSubtitleText
+            }
+        }
+        .onChange(of: sourceName) { _, _ in
+            localizedActiveSubtitleText = nil
+        }
+        .onChange(of: localizesPlaybackBoundary) { _, isActive in
+            if !isActive {
+                localizedActiveSubtitleText = nil
+            }
+        }
     }
 }
 

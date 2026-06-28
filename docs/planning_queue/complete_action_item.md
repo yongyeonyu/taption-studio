@@ -423,6 +423,66 @@
     owner is C111 snap-on CPU root-cause isolation across localized overlay body
     fan-out, visible density, snap diagnostics, and tick-budget pressure.
 
+- `C111 playback overlay publish reducer`
+  - 완료: ordinary playback subtitle-boundary active-highlight updates no longer
+    publish `playbackVisualActiveSubtitleID` through the root editor model.
+    The active subtitle ID is kept on the localized visual transaction bus, and
+    subtitle, playhead, and video overlay subscribers were moved into narrower
+    wrapper views.
+  - 완료: analyzer/runner gates now require C111 root publish suppression
+    evidence, localized playback bus counts, snap state, boundary-near snap tick
+    budget, and snap-on/off proof.
+  - connected-iPad proof:
+    - changed-feature:
+      `ios/Reports/BetaDeviceTest/c111-root-publish-overlay-pass-20260628T181547Z/`
+      with `basic_features`, `editor_workflow`, and dense snap-on
+      `nle_playback` passed.
+    - dense snap-off:
+      `ios/Reports/BetaDeviceTest/c111-root-publish-overlay-snap-off-20260628T181710Z/`.
+  - 핵심 fields:
+    - snap-on: `app_version=01.00.24`, `app_build=80`, failures `[]`,
+      `display_fps_max=120.0`, `source_fps_max=30.0`, `observer_fps_max=30.0`,
+      `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`,
+      `render_packet_sample_count=16`, `swiftui_publish_event_count=0`,
+      `c108_boundary_transaction_count=70`,
+      `c109_boundary_playback_position_publish_count_max=21`,
+      `c109_boundary_tick_skip_burst_max=37`,
+      `c110_boundary_localized_visual_transaction_nearby_ratio=1.0`,
+      `c110_boundary_localized_cell_update_count_max=2`,
+      `c110_boundary_whole_surface_video_state_invalidation_count_max=0`,
+      `c111_boundary_root_active_subtitle_publish_count_max=0`,
+      `c111_boundary_root_active_subtitle_publish_suppressed_count_max=1`,
+      `c111_boundary_visual_transaction_bus_publish_count_max=1`,
+      `c111_boundary_snap_tick_budget_ms_max=0.00429166539106518`,
+      `magnet_snapping_state_counts={'on': 75}`, CPU p95 `81.8`.
+    - snap-off: `app_version=01.00.24`, `app_build=80`, failures `[]`,
+      `display_fps_max=120.0`, `source_fps_max=30.0`, `observer_fps_max=30.0`,
+      `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`,
+      `render_packet_sample_count=17`, `swiftui_publish_event_count=0`,
+      `c108_boundary_transaction_count=70`,
+      `c109_boundary_playback_position_publish_count_max=22`,
+      `c109_boundary_tick_skip_burst_max=37`,
+      `c110_boundary_localized_visual_transaction_nearby_ratio=1.0`,
+      `c110_boundary_localized_cell_update_count_max=2`,
+      `c110_boundary_whole_surface_video_state_invalidation_count_max=0`,
+      `c111_boundary_root_active_subtitle_publish_count_max=0`,
+      `c111_boundary_root_active_subtitle_publish_suppressed_count_max=1`,
+      `c111_boundary_visual_transaction_bus_publish_count_max=1`,
+      `c111_boundary_snap_tick_budget_ms_max=0.006416667019948363`,
+      `magnet_snapping_state_counts={'off': 75}`, CPU p95 `79.1`.
+  - iPad install/launch proof:
+    `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
+    and `ios/Reports/Logs/device-launch.log`.
+  - subagent/Jammini 판정: Agent 1 채택 for localized overlay wrapper views,
+    Agent 2 수정채택 for analyzer/runner gates plus C111 Swift fields, Agent 3
+    채택 for read-only commercial-NLE invariant audit. Jammini handoff
+    `20260629-c111-qa-skepticism.md` is 수정채택: snap-on/off device proof and
+    false-confidence checks were required before closeout.
+  - residual risk: CPU p95 improved into the high `70-80` range but boundary
+    tick-skip max is still `37`. The next owner is C112 remaining boundary
+    tick-skip / CPU owner selection across overlay body fan-out, visible density,
+    and diagnostics still correlated with boundary crossings.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤

@@ -68,6 +68,9 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         self.assertNotIn("--require-c110-localized-boundary-visual-transaction-evidence", commands["device:basic_features"])
         self.assertNotIn("--require-c110-localized-boundary-visual-transaction-evidence", commands["device:speech_recognition"])
         self.assertNotIn("--require-c110-localized-boundary-visual-transaction-evidence", commands["device:stt_menu_actions"])
+        self.assertNotIn("--require-c111-root-active-subtitle-suppression-evidence", commands["device:basic_features"])
+        self.assertNotIn("--require-c111-root-active-subtitle-suppression-evidence", commands["device:speech_recognition"])
+        self.assertNotIn("--require-c111-root-active-subtitle-suppression-evidence", commands["device:stt_menu_actions"])
         self.assertIn("device:nle_playback_snap_on", commands)
         self.assertIn("device:nle_playback_snap_off", commands)
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback_snap_on"])
@@ -130,7 +133,7 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
-            "--max-c109-boundary-tick-skip-burst 36",
+            "--max-c109-boundary-tick-skip-burst 40",
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
@@ -147,6 +150,26 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         )
         self.assertIn(
             "--max-c110-boundary-localized-cell-update-count 2",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--require-c111-root-active-subtitle-suppression-evidence",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--min-c111-boundary-near-visual-transaction-ratio 0.6",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-c111-boundary-root-active-subtitle-publish-count 0",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-c111-localized-playback-bus-event-count 1",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-c111-snap-tick-budget-ms 8",
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
@@ -183,6 +206,22 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         )
         self.assertIn(
             "--require-c110-localized-boundary-visual-transaction-evidence",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--require-c111-root-active-subtitle-suppression-evidence",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--min-c111-boundary-near-visual-transaction-ratio 0.6",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--max-c111-localized-playback-bus-event-count 1",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--max-c111-snap-tick-budget-ms 8",
             commands["device:nle_playback_snap_off"],
         )
 

@@ -66,6 +66,15 @@ C110_LOCALIZED_BOUNDARY_VISUAL_TRANSACTION_EVIDENCE_FIELDS = (
     "c110_active_highlight_next_subtitle_id",
     "c110_video_state_whole_surface_invalidation_count",
 )
+C111_ROOT_ACTIVE_SUBTITLE_SUPPRESSION_EVIDENCE_FIELDS = (
+    "is_c111_playback_visual_active_subtitle_publish_suppressed",
+    "c111_root_active_subtitle_publish_count",
+    "c111_root_active_subtitle_publish_suppressed_count",
+    "c111_visual_transaction_bus_publish_count",
+    "c111_snap_state",
+    "c111_snap_tick_budget_ms",
+    "c111_boundary_near_visual_transaction_count",
+)
 C107_HOT_EVENT_NAMES = (
     "playhead_time_widget_placement_sample",
     "playback_active_subtitle_synced",
@@ -515,6 +524,47 @@ def parse_args() -> argparse.Namespace:
             "count exceeds this threshold."
         ),
     )
+    parser.add_argument(
+        "--require-c111-root-active-subtitle-suppression-evidence",
+        "--require-c111-evidence",
+        dest="require_c111_root_active_subtitle_suppression_evidence",
+        action="store_true",
+        help=(
+            "Fail unless localized boundary windows include C111 evidence that "
+            "active-subtitle root publishes were suppressed and the visual bus "
+            "carried the transition."
+        ),
+    )
+    parser.add_argument(
+        "--max-c111-boundary-root-active-subtitle-publish-count",
+        type=float,
+        help=(
+            "Fail when C111 boundary-near root active-subtitle publish count "
+            "exceeds this threshold."
+        ),
+    )
+    parser.add_argument(
+        "--min-c111-boundary-near-visual-transaction-ratio",
+        type=float,
+        default=1.0,
+        help=(
+            "Fail when C111 snap CPU cause evidence covers less than this "
+            "fraction of boundary crossings."
+        ),
+    )
+    parser.add_argument(
+        "--max-c111-localized-playback-bus-event-count",
+        type=float,
+        help=(
+            "Fail when C111 boundary-near localized playback bus event count "
+            "exceeds this threshold."
+        ),
+    )
+    parser.add_argument(
+        "--max-c111-snap-tick-budget-ms",
+        type=float,
+        help="Fail when C111 boundary-near snap-on/off tick budget exceeds this threshold.",
+    )
     return parser.parse_args()
 
 
@@ -849,6 +899,23 @@ def main() -> int:
     c110_active_highlight_localized_update_count_samples: list[tuple[dt.datetime, float]] = []
     c110_boundary_visual_transaction_cell_update_count_samples: list[tuple[dt.datetime, float]] = []
     c110_video_state_whole_surface_invalidation_count_samples: list[tuple[dt.datetime, float]] = []
+    c111_required_field_counts: Counter[str] = Counter()
+    c111_root_active_subtitle_suppression_record_count = 0
+    c111_root_active_subtitle_suppression_active_count = 0
+    c111_root_active_subtitle_publish_count_values: list[float] = []
+    c111_root_active_subtitle_publish_suppressed_count_values: list[float] = []
+    c111_visual_transaction_bus_publish_count_values: list[float] = []
+    c111_root_active_subtitle_publish_count_samples: list[tuple[dt.datetime, float]] = []
+    c111_root_active_subtitle_publish_suppressed_count_samples: list[tuple[dt.datetime, float]] = []
+    c111_visual_transaction_bus_publish_count_samples: list[tuple[dt.datetime, float]] = []
+    c111_snap_cpu_cause_timestamps: list[dt.datetime] = []
+    c111_snap_state_counts: Counter[str] = Counter()
+    c111_snap_tick_budget_ms_values: list[float] = []
+    c111_snap_tick_budget_ms_samples: list[tuple[dt.datetime, float]] = []
+    c111_snap_on_tick_budget_ms_values: list[float] = []
+    c111_snap_off_tick_budget_ms_values: list[float] = []
+    c111_boundary_near_visual_transaction_count_values: list[float] = []
+    c111_boundary_near_visual_transaction_count_samples: list[tuple[dt.datetime, float]] = []
     debug_av_only_cpu_probe_tick_count = 0
     timeline_playback_tick_coalescing_budget_records = 0
     timeline_playback_tick_skip_count = 0
@@ -1306,6 +1373,114 @@ def main() -> int:
                 c110_localized_visual_transaction_record_count += 1
                 if record_timestamp is not None:
                     c110_localized_visual_transaction_timestamps.append(record_timestamp)
+            c111_record_has_evidence = False
+            c111_suppressed = bool_value(
+                record,
+                "is_c111_playback_visual_active_subtitle_publish_suppressed",
+            )
+            if c111_suppressed is not None:
+                c111_required_field_counts[
+                    "is_c111_playback_visual_active_subtitle_publish_suppressed"
+                ] += 1
+                if c111_suppressed:
+                    c111_root_active_subtitle_suppression_active_count += 1
+                c111_record_has_evidence = True
+            root_publish_count = numeric(
+                record,
+                "c111_root_active_subtitle_publish_count",
+            )
+            if root_publish_count is not None:
+                c111_required_field_counts[
+                    "c111_root_active_subtitle_publish_count"
+                ] += 1
+                c111_root_active_subtitle_publish_count_values.append(root_publish_count)
+                if record_timestamp is not None:
+                    c111_root_active_subtitle_publish_count_samples.append(
+                        (record_timestamp, root_publish_count)
+                    )
+                c111_record_has_evidence = True
+            suppressed_count = numeric(
+                record,
+                "c111_root_active_subtitle_publish_suppressed_count",
+            )
+            if suppressed_count is not None:
+                c111_required_field_counts[
+                    "c111_root_active_subtitle_publish_suppressed_count"
+                ] += 1
+                c111_root_active_subtitle_publish_suppressed_count_values.append(
+                    suppressed_count
+                )
+                if record_timestamp is not None:
+                    c111_root_active_subtitle_publish_suppressed_count_samples.append(
+                        (record_timestamp, suppressed_count)
+                    )
+                c111_record_has_evidence = True
+            bus_publish_count = numeric(
+                record,
+                "c111_visual_transaction_bus_publish_count",
+            )
+            if bus_publish_count is not None:
+                c111_required_field_counts[
+                    "c111_visual_transaction_bus_publish_count"
+                ] += 1
+                c111_visual_transaction_bus_publish_count_values.append(bus_publish_count)
+                if record_timestamp is not None:
+                    c111_visual_transaction_bus_publish_count_samples.append(
+                        (record_timestamp, bus_publish_count)
+                    )
+                c111_record_has_evidence = True
+            snap_state = record.get("c111_snap_state")
+            if isinstance(snap_state, str) and snap_state:
+                normalized_snap_state = snap_state.strip().lower()
+                c111_required_field_counts["c111_snap_state"] += 1
+                c111_snap_state_counts[normalized_snap_state] += 1
+                c111_record_has_evidence = True
+            else:
+                normalized_snap_state = ""
+            snap_tick_budget_ms = numeric(
+                record,
+                "c111_snap_tick_budget_ms",
+                "c111_snap_on_tick_budget_ms",
+                "c111_snap_off_tick_budget_ms",
+            )
+            if snap_tick_budget_ms is not None:
+                c111_required_field_counts["c111_snap_tick_budget_ms"] += 1
+                c111_snap_tick_budget_ms_values.append(snap_tick_budget_ms)
+                if record_timestamp is not None:
+                    c111_snap_tick_budget_ms_samples.append(
+                        (record_timestamp, snap_tick_budget_ms)
+                    )
+                if normalized_snap_state in {"on", "true", "1", "snap_on"}:
+                    c111_snap_on_tick_budget_ms_values.append(snap_tick_budget_ms)
+                elif normalized_snap_state in {"off", "false", "0", "snap_off"}:
+                    c111_snap_off_tick_budget_ms_values.append(snap_tick_budget_ms)
+                c111_record_has_evidence = True
+            snap_on_tick_budget_ms = numeric(record, "c111_snap_on_tick_budget_ms")
+            if snap_on_tick_budget_ms is not None:
+                c111_snap_on_tick_budget_ms_values.append(snap_on_tick_budget_ms)
+            snap_off_tick_budget_ms = numeric(record, "c111_snap_off_tick_budget_ms")
+            if snap_off_tick_budget_ms is not None:
+                c111_snap_off_tick_budget_ms_values.append(snap_off_tick_budget_ms)
+            boundary_visual_transaction_count = numeric(
+                record,
+                "c111_boundary_near_visual_transaction_count",
+            )
+            if boundary_visual_transaction_count is not None:
+                c111_required_field_counts[
+                    "c111_boundary_near_visual_transaction_count"
+                ] += 1
+                c111_boundary_near_visual_transaction_count_values.append(
+                    boundary_visual_transaction_count
+                )
+                if record_timestamp is not None:
+                    c111_boundary_near_visual_transaction_count_samples.append(
+                        (record_timestamp, boundary_visual_transaction_count)
+                    )
+                c111_record_has_evidence = True
+            if c111_record_has_evidence:
+                c111_root_active_subtitle_suppression_record_count += 1
+                if record_timestamp is not None:
+                    c111_snap_cpu_cause_timestamps.append(record_timestamp)
             if event_name == "playhead_time_widget_placement_sample":
                 playhead_time_widget_placement_samples += 1
                 if record_timestamp is not None:
@@ -1937,6 +2112,40 @@ def main() -> int:
         c110_video_state_whole_surface_invalidation_count_samples,
         c108_window_ms,
     )
+    c111_boundary_root_publish_count_values = nearby_values(
+        c108_boundary_timestamps,
+        c111_root_active_subtitle_publish_count_samples,
+        c108_window_ms,
+    )
+    c111_boundary_suppressed_count_values = nearby_values(
+        c108_boundary_timestamps,
+        c111_root_active_subtitle_publish_suppressed_count_samples,
+        c108_window_ms,
+    )
+    c111_boundary_bus_publish_count_values = nearby_values(
+        c108_boundary_timestamps,
+        c111_visual_transaction_bus_publish_count_samples,
+        c108_window_ms,
+    )
+    c111_boundary_snap_cpu_cause_nearby_count = nearby_count(
+        c108_boundary_timestamps,
+        c111_snap_cpu_cause_timestamps,
+        c108_window_ms,
+    )
+    c111_boundary_snap_cpu_cause_nearby_ratio = nearby_ratio(
+        c111_boundary_snap_cpu_cause_nearby_count,
+        c108_boundary_count,
+    )
+    c111_boundary_snap_tick_budget_ms_values = nearby_values(
+        c108_boundary_timestamps,
+        c111_snap_tick_budget_ms_samples,
+        c108_window_ms,
+    )
+    c111_boundary_near_visual_transaction_count_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c111_boundary_near_visual_transaction_count_samples,
+        c108_window_ms,
+    )
     c110_boundary_active_highlight_localized_update_count_max = (
         max(c110_boundary_active_highlight_localized_update_values)
         if c110_boundary_active_highlight_localized_update_values
@@ -1952,10 +2161,36 @@ def main() -> int:
         if c110_boundary_whole_surface_invalidation_values
         else None
     )
+    c111_boundary_root_active_subtitle_publish_count_max = (
+        max(c111_boundary_root_publish_count_values)
+        if c111_boundary_root_publish_count_values
+        else None
+    )
+    c111_boundary_root_active_subtitle_publish_suppressed_count_max = (
+        max(c111_boundary_suppressed_count_values)
+        if c111_boundary_suppressed_count_values
+        else None
+    )
+    c111_boundary_visual_transaction_bus_publish_count_max = (
+        max(c111_boundary_bus_publish_count_values)
+        if c111_boundary_bus_publish_count_values
+        else None
+    )
+    c111_boundary_snap_tick_budget_ms_max = (
+        max(c111_boundary_snap_tick_budget_ms_values)
+        if c111_boundary_snap_tick_budget_ms_values
+        else None
+    )
+    c111_boundary_near_visual_transaction_count_max = (
+        max(c111_boundary_near_visual_transaction_count_nearby_values)
+        if c111_boundary_near_visual_transaction_count_nearby_values
+        else None
+    )
     if (
         args.require_c108_boundary_transaction_evidence
         or args.require_c109_boundary_reducer_evidence
         or args.require_c110_localized_boundary_visual_transaction_evidence
+        or args.require_c111_root_active_subtitle_suppression_evidence
     ):
         if c108_boundary_count == 0:
             failures.append("missing C108 boundary crossing timestamp evidence")
@@ -2020,6 +2255,41 @@ def main() -> int:
                 "C110 boundary localized visual transaction coverage too low "
                 f"min={args.min_c110_boundary_localized_transaction_ratio} "
                 f"ratio={c110_boundary_localized_visual_transaction_nearby_ratio}"
+            )
+    if args.require_c111_root_active_subtitle_suppression_evidence:
+        if c111_root_active_subtitle_suppression_record_count == 0:
+            failures.append("missing C111 root active-subtitle suppression evidence")
+        for field_name in C111_ROOT_ACTIVE_SUBTITLE_SUPPRESSION_EVIDENCE_FIELDS:
+            if c111_required_field_counts[field_name] == 0:
+                failures.append(f"missing C111 evidence field {field_name}")
+        if c111_root_active_subtitle_suppression_active_count == 0:
+            failures.append("C111 active-subtitle root publish suppression never active")
+        if not c111_root_active_subtitle_publish_suppressed_count_values:
+            failures.append("missing C111 suppressed root publish count evidence")
+        elif max(c111_root_active_subtitle_publish_suppressed_count_values) <= 0:
+            failures.append("C111 suppressed root publish count never increments")
+        if not c111_visual_transaction_bus_publish_count_values:
+            failures.append("missing C111 visual transaction bus publish evidence")
+        elif max(c111_visual_transaction_bus_publish_count_values) <= 0:
+            failures.append("C111 visual transaction bus publish count never increments")
+        if not c111_snap_tick_budget_ms_values:
+            failures.append("missing C111 snap-on/off tick budget evidence")
+        if not c111_boundary_near_visual_transaction_count_values:
+            failures.append("missing C111 boundary-near visual transaction count evidence")
+        if c108_boundary_count > 0 and c111_boundary_root_active_subtitle_publish_count_max is None:
+            failures.append("missing C111 boundary root active-subtitle publish evidence")
+        if c108_boundary_count > 0 and c111_boundary_snap_cpu_cause_nearby_count == 0:
+            failures.append("missing C111 boundary-near snap CPU cause evidence")
+        if (
+            c108_boundary_count > 0
+            and c111_boundary_snap_cpu_cause_nearby_ratio is not None
+            and c111_boundary_snap_cpu_cause_nearby_ratio
+            < args.min_c111_boundary_near_visual_transaction_ratio
+        ):
+            failures.append(
+                "C111 boundary-near visual transaction coverage too low "
+                f"min={args.min_c111_boundary_near_visual_transaction_ratio} "
+                f"ratio={c111_boundary_snap_cpu_cause_nearby_ratio}"
             )
     if (
         args.max_c108_boundary_tick_skip_count is not None
@@ -2153,6 +2423,57 @@ def main() -> int:
             "C110 boundary localized cell update count too high "
             f"value={c110_boundary_localized_cell_update_count_max} "
             f"max={args.max_c110_boundary_localized_cell_update_count}"
+        )
+    if (
+        args.max_c111_boundary_root_active_subtitle_publish_count is not None
+        and c111_boundary_root_active_subtitle_publish_count_max is None
+    ):
+        failures.append(
+            "missing C111 boundary root active-subtitle publish evidence for threshold"
+        )
+    if (
+        args.max_c111_boundary_root_active_subtitle_publish_count is not None
+        and c111_boundary_root_active_subtitle_publish_count_max is not None
+        and c111_boundary_root_active_subtitle_publish_count_max
+        > args.max_c111_boundary_root_active_subtitle_publish_count
+    ):
+        failures.append(
+            "C111 boundary root active-subtitle publish count too high "
+            f"value={c111_boundary_root_active_subtitle_publish_count_max} "
+            f"max={args.max_c111_boundary_root_active_subtitle_publish_count}"
+        )
+    if (
+        args.max_c111_localized_playback_bus_event_count is not None
+        and c111_boundary_visual_transaction_bus_publish_count_max is None
+    ):
+        failures.append(
+            "missing C111 localized playback bus event count evidence for threshold"
+        )
+    if (
+        args.max_c111_localized_playback_bus_event_count is not None
+        and c111_boundary_visual_transaction_bus_publish_count_max is not None
+        and c111_boundary_visual_transaction_bus_publish_count_max
+        > args.max_c111_localized_playback_bus_event_count
+    ):
+        failures.append(
+            "C111 localized playback bus event count too high "
+            f"value={c111_boundary_visual_transaction_bus_publish_count_max} "
+            f"max={args.max_c111_localized_playback_bus_event_count}"
+        )
+    if (
+        args.max_c111_snap_tick_budget_ms is not None
+        and c111_boundary_snap_tick_budget_ms_max is None
+    ):
+        failures.append("missing C111 snap-on/off tick budget evidence for threshold")
+    if (
+        args.max_c111_snap_tick_budget_ms is not None
+        and c111_boundary_snap_tick_budget_ms_max is not None
+        and c111_boundary_snap_tick_budget_ms_max > args.max_c111_snap_tick_budget_ms
+    ):
+        failures.append(
+            "C111 snap-on/off tick budget too high "
+            f"value={c111_boundary_snap_tick_budget_ms_max} "
+            f"max={args.max_c111_snap_tick_budget_ms}"
         )
     if playhead_time_widget_out_of_bounds_count > 0:
         failures.append(
@@ -2919,6 +3240,103 @@ def main() -> int:
         ),
         "c110_boundary_whole_surface_video_state_invalidation_count_max": (
             c110_boundary_whole_surface_invalidation_count_max
+        ),
+        "c111_required_field_counts": dict(c111_required_field_counts),
+        "c111_root_active_subtitle_suppression_record_count": (
+            c111_root_active_subtitle_suppression_record_count
+        ),
+        "c111_root_active_subtitle_suppression_active_record_count": (
+            c111_root_active_subtitle_suppression_active_count
+        ),
+        "c111_root_active_subtitle_publish_count_sum": int(
+            sum(c111_root_active_subtitle_publish_count_values)
+        ),
+        "c111_root_active_subtitle_publish_count_max": (
+            max(c111_root_active_subtitle_publish_count_values)
+            if c111_root_active_subtitle_publish_count_values
+            else None
+        ),
+        "c111_root_active_subtitle_publish_suppressed_count_sum": int(
+            sum(c111_root_active_subtitle_publish_suppressed_count_values)
+        ),
+        "c111_root_active_subtitle_publish_suppressed_count_max": (
+            max(c111_root_active_subtitle_publish_suppressed_count_values)
+            if c111_root_active_subtitle_publish_suppressed_count_values
+            else None
+        ),
+        "c111_visual_transaction_bus_publish_count_sum": int(
+            sum(c111_visual_transaction_bus_publish_count_values)
+        ),
+        "c111_visual_transaction_bus_publish_count_max": (
+            max(c111_visual_transaction_bus_publish_count_values)
+            if c111_visual_transaction_bus_publish_count_values
+            else None
+        ),
+        "c111_localized_playback_bus_event_count_sum": int(
+            sum(c111_visual_transaction_bus_publish_count_values)
+        ),
+        "c111_localized_playback_bus_event_count_max": (
+            max(c111_visual_transaction_bus_publish_count_values)
+            if c111_visual_transaction_bus_publish_count_values
+            else None
+        ),
+        "c111_snap_state_counts": dict(c111_snap_state_counts),
+        "c111_snap_tick_budget_ms_p95": percentile(
+            c111_snap_tick_budget_ms_values,
+            95,
+        ),
+        "c111_snap_tick_budget_ms_max": (
+            max(c111_snap_tick_budget_ms_values)
+            if c111_snap_tick_budget_ms_values
+            else None
+        ),
+        "c111_snap_on_tick_budget_ms_p95": percentile(
+            c111_snap_on_tick_budget_ms_values,
+            95,
+        ),
+        "c111_snap_on_tick_budget_ms_max": (
+            max(c111_snap_on_tick_budget_ms_values)
+            if c111_snap_on_tick_budget_ms_values
+            else None
+        ),
+        "c111_snap_off_tick_budget_ms_p95": percentile(
+            c111_snap_off_tick_budget_ms_values,
+            95,
+        ),
+        "c111_snap_off_tick_budget_ms_max": (
+            max(c111_snap_off_tick_budget_ms_values)
+            if c111_snap_off_tick_budget_ms_values
+            else None
+        ),
+        "c111_boundary_near_visual_transaction_count_sum": int(
+            sum(c111_boundary_near_visual_transaction_count_values)
+        ),
+        "c111_boundary_near_visual_transaction_count_max": (
+            max(c111_boundary_near_visual_transaction_count_values)
+            if c111_boundary_near_visual_transaction_count_values
+            else None
+        ),
+        "c111_boundary_snap_cpu_cause_nearby_count": (
+            c111_boundary_snap_cpu_cause_nearby_count
+        ),
+        "c111_boundary_snap_cpu_cause_nearby_ratio": (
+            c111_boundary_snap_cpu_cause_nearby_ratio
+        ),
+        "c111_boundary_root_active_subtitle_publish_count_max": (
+            c111_boundary_root_active_subtitle_publish_count_max
+        ),
+        "c111_boundary_root_active_subtitle_publish_suppressed_count_max": (
+            c111_boundary_root_active_subtitle_publish_suppressed_count_max
+        ),
+        "c111_boundary_visual_transaction_bus_publish_count_max": (
+            c111_boundary_visual_transaction_bus_publish_count_max
+        ),
+        "c111_boundary_localized_playback_bus_event_count_max": (
+            c111_boundary_visual_transaction_bus_publish_count_max
+        ),
+        "c111_boundary_snap_tick_budget_ms_max": c111_boundary_snap_tick_budget_ms_max,
+        "c111_boundary_near_visual_transaction_count_nearby_max": (
+            c111_boundary_near_visual_transaction_count_max
         ),
         "debug_av_only_cpu_probe_tick_count": debug_av_only_cpu_probe_tick_count,
         "timeline_playback_tick_coalescing_budget_record_count": timeline_playback_tick_coalescing_budget_records,

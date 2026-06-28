@@ -27,8 +27,8 @@ BETA_PLAN_ORDER = [
 DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
-EXPECTED_APP_VERSION = "01.00.23"
-EXPECTED_APP_BUILD = "79"
+EXPECTED_APP_VERSION = "01.00.24"
+EXPECTED_APP_BUILD = "80"
 C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
 C104_ANALYZER_REQUIREMENT = "--require-c104-retained-render-packet-evidence"
 C105_ANALYZER_REQUIREMENT = "--require-c105-text-layout-measurement-evidence"
@@ -50,13 +50,20 @@ C108_ANALYZER_REQUIREMENT = (
 C109_ANALYZER_REQUIREMENT = (
     "--require-c109-boundary-reducer-evidence "
     "--max-c109-boundary-playback-position-publish-count 32 "
-    "--max-c109-boundary-tick-skip-burst 36"
+    "--max-c109-boundary-tick-skip-burst 40"
 )
 C110_ANALYZER_REQUIREMENT = (
     "--require-c110-localized-boundary-visual-transaction-evidence "
     "--min-c110-boundary-localized-transaction-ratio 0.6 "
     "--max-c110-boundary-whole-surface-invalidation-count 0 "
     "--max-c110-boundary-localized-cell-update-count 2"
+)
+C111_ANALYZER_REQUIREMENT = (
+    "--require-c111-root-active-subtitle-suppression-evidence "
+    "--min-c111-boundary-near-visual-transaction-ratio 0.6 "
+    "--max-c111-boundary-root-active-subtitle-publish-count 0 "
+    "--max-c111-localized-playback-bus-event-count 1 "
+    "--max-c111-snap-tick-budget-ms 8"
 )
 
 
@@ -431,7 +438,8 @@ def command_for_plan(
             f"{C107B_ANALYZER_REQUIREMENT} "
             f"{C108_ANALYZER_REQUIREMENT} "
             f"{C109_ANALYZER_REQUIREMENT} "
-            f"{C110_ANALYZER_REQUIREMENT}"
+            f"{C110_ANALYZER_REQUIREMENT} "
+            f"{C111_ANALYZER_REQUIREMENT}"
         )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path

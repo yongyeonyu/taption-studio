@@ -1585,6 +1585,13 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "c110_active_highlight_previous_subtitle_id": "segment-a",
                         "c110_active_highlight_next_subtitle_id": "segment-b",
                         "c110_video_state_whole_surface_invalidation_count": 0,
+                        "is_c111_playback_visual_active_subtitle_publish_suppressed": True,
+                        "c111_root_active_subtitle_publish_count": 0,
+                        "c111_root_active_subtitle_publish_suppressed_count": 1,
+                        "c111_visual_transaction_bus_publish_count": 1,
+                        "c111_snap_state": "on",
+                        "c111_snap_tick_budget_ms": 7.5,
+                        "c111_boundary_near_visual_transaction_count": 1,
                     },
                     {
                         "event": "timeline_render_packet_sample",
@@ -1624,6 +1631,15 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                 "0",
                 "--max-c110-boundary-localized-cell-update-count",
                 "2",
+                "--require-c111-evidence",
+                "--min-c111-boundary-near-visual-transaction-ratio",
+                "0.6",
+                "--max-c111-boundary-root-active-subtitle-publish-count",
+                "0",
+                "--max-c111-localized-playback-bus-event-count",
+                "1",
+                "--max-c111-snap-tick-budget-ms",
+                "8",
             )
 
         self.assertEqual(result.returncode, 0, result.stdout)
@@ -1638,6 +1654,126 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(payload["c110_boundary_active_highlight_localized_update_count_max"], 2.0)
         self.assertEqual(payload["c110_boundary_localized_cell_update_count_max"], 2.0)
         self.assertEqual(payload["c110_boundary_whole_surface_video_state_invalidation_count_max"], 0.0)
+        self.assertEqual(payload["c111_root_active_subtitle_suppression_record_count"], 1)
+        self.assertEqual(payload["c111_root_active_subtitle_suppression_active_record_count"], 1)
+        self.assertEqual(payload["c111_root_active_subtitle_publish_count_sum"], 0)
+        self.assertEqual(payload["c111_root_active_subtitle_publish_suppressed_count_sum"], 1)
+        self.assertEqual(payload["c111_visual_transaction_bus_publish_count_sum"], 1)
+        self.assertEqual(payload["c111_localized_playback_bus_event_count_sum"], 1)
+        self.assertEqual(payload["c111_snap_state_counts"]["on"], 1)
+        self.assertEqual(payload["c111_snap_tick_budget_ms_max"], 7.5)
+        self.assertEqual(payload["c111_snap_on_tick_budget_ms_max"], 7.5)
+        self.assertEqual(payload["c111_boundary_near_visual_transaction_count_sum"], 1)
+        self.assertEqual(payload["c111_boundary_snap_cpu_cause_nearby_count"], 1)
+        self.assertEqual(payload["c111_boundary_snap_cpu_cause_nearby_ratio"], 1.0)
+        self.assertEqual(payload["c111_boundary_root_active_subtitle_publish_count_max"], 0.0)
+        self.assertEqual(payload["c111_boundary_root_active_subtitle_publish_suppressed_count_max"], 1.0)
+        self.assertEqual(payload["c111_boundary_visual_transaction_bus_publish_count_max"], 1.0)
+        self.assertEqual(payload["c111_boundary_localized_playback_bus_event_count_max"], 1.0)
+        self.assertEqual(payload["c111_boundary_snap_tick_budget_ms_max"], 7.5)
+        self.assertEqual(payload["c111_boundary_near_visual_transaction_count_nearby_max"], 1.0)
+
+    def test_c111_gate_rejects_root_bus_and_tick_over_budget(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-over-budget",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-over-budget",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-over-budget",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                        "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=35)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-over-budget",
+                    },
+                    {
+                        "event": "timeline_boundary_visual_transaction_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=45)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-over-budget",
+                        "is_c111_playback_visual_active_subtitle_publish_suppressed": True,
+                        "c111_root_active_subtitle_publish_count": 2,
+                        "c111_root_active_subtitle_publish_suppressed_count": 1,
+                        "c111_visual_transaction_bus_publish_count": 3,
+                        "c111_snap_state": "on",
+                        "c111_snap_tick_budget_ms": 12,
+                        "c111_boundary_near_visual_transaction_count": 1,
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-over-budget",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-over-budget",
+                        "is_playing": True,
+                        "process_cpu_percent": 44.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=70)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-over-budget",
+                        "timeline_playback_tick_skip_count": 3,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=80)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-over-budget",
+                        "swiftui_publish_event_count": 0,
+                        "playback_position_publish_count": 2,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c111-evidence",
+                "--max-c111-boundary-root-active-subtitle-publish-count",
+                "0",
+                "--max-c111-localized-playback-bus-event-count",
+                "2",
+                "--max-c111-snap-tick-budget-ms",
+                "8",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C111 boundary root active-subtitle publish count too high value=2.0 max=0.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C111 localized playback bus event count too high value=3.0 max=2.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C111 snap-on/off tick budget too high value=12.0 max=8.0",
+            result.stdout,
+        )
 
     def test_c110_gate_rejects_missing_localized_visual_transaction_fields(self) -> None:
         start = datetime.now(timezone.utc)
@@ -1823,6 +1959,174 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         )
         self.assertIn(
             "C110 boundary localized cell update count too high value=5.0 max=2.0",
+            result.stdout,
+        )
+
+    def test_c111_gate_rejects_missing_root_publish_suppression_fields(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-missing",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-missing",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-missing",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                        "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=35)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-missing",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-missing",
+                        "is_playing": True,
+                        "process_cpu_percent": 44.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=70)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-missing",
+                        "timeline_playback_tick_skip_count": 3,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=80)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-missing",
+                        "swiftui_publish_event_count": 0,
+                        "playback_position_publish_count": 2,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c111-evidence",
+                "--max-c111-boundary-root-active-subtitle-publish-count",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C111 root active-subtitle suppression evidence", result.stdout)
+        self.assertIn(
+            "missing C111 evidence field is_c111_playback_visual_active_subtitle_publish_suppressed",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C111 boundary root active-subtitle publish evidence for threshold",
+            result.stdout,
+        )
+
+    def test_c111_gate_rejects_root_publish_or_missing_bus(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-root-publish",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-root-publish",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-root-publish",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                        "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                        "is_c111_playback_visual_active_subtitle_publish_suppressed": False,
+                        "c111_root_active_subtitle_publish_count": 1,
+                        "c111_root_active_subtitle_publish_suppressed_count": 0,
+                        "c111_visual_transaction_bus_publish_count": 0,
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=35)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-root-publish",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-root-publish",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-root-publish",
+                        "is_playing": True,
+                        "process_cpu_percent": 44.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=70)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-root-publish",
+                        "timeline_playback_tick_skip_count": 3,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=80)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c111-root-publish",
+                        "swiftui_publish_event_count": 0,
+                        "playback_position_publish_count": 2,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c111-evidence",
+                "--max-c111-boundary-root-active-subtitle-publish-count",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("C111 active-subtitle root publish suppression never active", result.stdout)
+        self.assertIn("C111 suppressed root publish count never increments", result.stdout)
+        self.assertIn("C111 visual transaction bus publish count never increments", result.stdout)
+        self.assertIn(
+            "C111 boundary root active-subtitle publish count too high value=1.0 max=0.0",
             result.stdout,
         )
 

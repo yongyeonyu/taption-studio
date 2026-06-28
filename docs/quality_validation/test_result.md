@@ -7,12 +7,12 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.23 (79)`
+- app version/build: `01.00.24 (80)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.23.md`
-- latest NLE snapshot token: C110 localized boundary visual transaction is the latest
+- latest release note: `docs/release_notes/RELEASE_v01.00.24.md`
+- latest NLE snapshot token: C111 playback overlay publish reducer is the latest
   connected-iPad runtime behavior proof.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
@@ -137,6 +137,21 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     stayed bounded at `19` on both snap modes; tick-skip max was `30/27`.
     CPU p95 was mixed: `91.0` snap-on and `85.7` snap-off, so the next NLE CPU
     owner remains open for snap-on-specific pressure.
+  - C111 playback overlay publish reducer landed in `01.00.24 (80)`.
+    Connected-iPad changed-feature proof passed `basic_features`,
+    `editor_workflow`, and dense snap-on `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c111-root-publish-overlay-pass-20260628T181547Z/`.
+  - C111 dense snap-off proof passed:
+    `ios/Reports/BetaDeviceTest/c111-root-publish-overlay-snap-off-20260628T181710Z/`.
+    Both current-code NLE runs recorded failures `[]`, display `120.0`,
+    source/observer `30.0`, frame drops `0`, playback cache rebuilds `0`,
+    render packet samples `16/17`, SwiftUI publish events `0`, C108 boundary
+    transactions `70`, C110 localized boundary ratio `1.0`, whole-surface
+    videoState invalidation max `0`, C111 root active-subtitle publish max `0`,
+    suppressed root publish max `1`, localized playback bus max `1`, and snap
+    tick budget max below `0.007ms`. CPU p95 improved to `81.8` snap-on and
+    `79.1` snap-off; remaining risk is boundary tick-skip max `37` on both snap
+    modes.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -150,13 +165,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - `cd ios && Scripts/validate_version.sh`
   - generic iOS build:
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-  - connected-iPad focused C110 XCTest:
-    `Test-Taption-2026.06.29_02-32-48-+0900.xcresult`, requested `5` focused
-    tests and exited `0`.
+  - focused simulator XCTest:
+    latest rerun after the final field rename was blocked by Simulator launch
+    busy/preflight, not a compile failure; generic build and device proof passed.
   - connected-iPad changed-feature proof:
-    `c110-localized-visual-transaction-20260628T173734Z`.
+    `c111-root-publish-overlay-pass-20260628T181547Z`.
   - connected-iPad dense snap-off proof:
-    `c110-localized-visual-transaction-snap-off-20260628T174322Z`.
+    `c111-root-publish-overlay-snap-off-20260628T181710Z`.
+  - connected-iPad install/launch proof:
+    `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
+    and `ios/Reports/Logs/device-launch.log`.
 - release-vs-behavior note: archive/export/upload and TestFlight VALID are
   delivery proof, not current connected-iPad behavior proof.
 

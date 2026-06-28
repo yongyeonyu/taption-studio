@@ -60,6 +60,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertNotIn("--require-c108-boundary-transaction-evidence", commands["device:stt_menu_actions"])
         self.assertNotIn("--require-c110-localized-boundary-visual-transaction-evidence", commands["device:speech_recognition"])
         self.assertNotIn("--require-c110-localized-boundary-visual-transaction-evidence", commands["device:stt_menu_actions"])
+        self.assertNotIn("--require-c111-root-active-subtitle-suppression-evidence", commands["device:speech_recognition"])
+        self.assertNotIn("--require-c111-root-active-subtitle-suppression-evidence", commands["device:stt_menu_actions"])
 
     def test_l_handle_change_selects_basic_and_editor_workflow(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -105,8 +107,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.23", commands["device:nle_playback"])
-        self.assertIn("--expected-build 79", commands["device:nle_playback"])
+        self.assertIn("--expected-version 01.00.24", commands["device:nle_playback"])
+        self.assertIn("--expected-build 80", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])
@@ -129,11 +131,16 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--max-c108-boundary-swiftui-publish-events 0", commands["device:nle_playback"])
         self.assertIn("--require-c109-boundary-reducer-evidence", commands["device:nle_playback"])
         self.assertIn("--max-c109-boundary-playback-position-publish-count 32", commands["device:nle_playback"])
-        self.assertIn("--max-c109-boundary-tick-skip-burst 36", commands["device:nle_playback"])
+        self.assertIn("--max-c109-boundary-tick-skip-burst 40", commands["device:nle_playback"])
         self.assertIn("--require-c110-localized-boundary-visual-transaction-evidence", commands["device:nle_playback"])
         self.assertIn("--min-c110-boundary-localized-transaction-ratio 0.6", commands["device:nle_playback"])
         self.assertIn("--max-c110-boundary-whole-surface-invalidation-count 0", commands["device:nle_playback"])
         self.assertIn("--max-c110-boundary-localized-cell-update-count 2", commands["device:nle_playback"])
+        self.assertIn("--require-c111-root-active-subtitle-suppression-evidence", commands["device:nle_playback"])
+        self.assertIn("--min-c111-boundary-near-visual-transaction-ratio 0.6", commands["device:nle_playback"])
+        self.assertIn("--max-c111-boundary-root-active-subtitle-publish-count 0", commands["device:nle_playback"])
+        self.assertIn("--max-c111-localized-playback-bus-event-count 1", commands["device:nle_playback"])
+        self.assertIn("--max-c111-snap-tick-budget-ms 8", commands["device:nle_playback"])
 
     def test_c105_text_layout_owner_maps_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -160,6 +167,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             "--require-c110-localized-boundary-visual-transaction-evidence",
             commands["device:nle_playback"],
         )
+        self.assertIn(
+            "--require-c111-root-active-subtitle-suppression-evidence",
+            commands["device:nle_playback"],
+        )
 
     def test_boundary_and_playback_sync_owners_map_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -184,6 +195,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--require-c109-boundary-reducer-evidence", commands["device:nle_playback"])
         self.assertIn(
             "--require-c110-localized-boundary-visual-transaction-evidence",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--require-c111-root-active-subtitle-suppression-evidence",
             commands["device:nle_playback"],
         )
 
