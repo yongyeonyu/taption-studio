@@ -167,6 +167,14 @@ def parse_args() -> argparse.Namespace:
         help="Fail unless playback SwiftUI publish budget diagnostics are present.",
     )
     parser.add_argument(
+        "--require-debug-av-only-cpu-probe",
+        action="store_true",
+        help=(
+            "Fail unless swiftui_playback_publish_budget proves that the "
+            "DEBUG AV-only CPU probe ran at least once."
+        ),
+    )
+    parser.add_argument(
         "--require-touch-latency-evidence",
         action="store_true",
         help="Fail unless input logs include touch latency diagnostics.",
@@ -847,6 +855,8 @@ def main() -> int:
         )
     if args.require_swiftui_publish_counter_evidence and swiftui_publish_counter_records == 0:
         failures.append("missing SwiftUI publish counter evidence")
+    if args.require_debug_av_only_cpu_probe and debug_av_only_cpu_probe_tick_count <= 0:
+        failures.append("missing debug AV-only CPU probe tick evidence")
     if args.require_boundary_recomputation_summary_evidence:
         if boundary_adjustment_summary_records == 0:
             failures.append("missing boundary recomputation summary evidence")

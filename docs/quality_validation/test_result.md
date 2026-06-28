@@ -107,6 +107,18 @@
     projection reuse sums `236` / `239`, and timeline analyzer `failures=[]`.
     CPU p95 remains high at `95.1` / `95.0`, so this is not a final CPU-budget
     closeout.
+  - latest connected-iPad NLE diagnostic split is C101 AV-only CPU probe:
+    `ios/Reports/BetaDeviceTest/c101-av-only-cpu-probe-snap-on/` and
+    `ios/Reports/BetaDeviceTest/c101-av-only-cpu-probe-snap-off/`. Both run the
+    dense paired-SRT `48` workload with
+    `TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE=1` and analyzer
+    `--require-debug-av-only-cpu-probe`. Snap on recorded probe ticks `476`,
+    CPU p95 `5.3`, display `120.0`, observer/source `30.0`, frame drops `0`,
+    and `failures=[]`. Snap off recorded probe ticks `473`, CPU p95 `5.9`,
+    display `120.0`, observer/source `30.0`, frame drops `0`, and
+    `failures=[]`. This is not the final normal-playback CPU closeout; it proves
+    the high C99 dense CPU p95 is in Taption UI fan-out after AV state, not the
+    AV-only baseline.
   - latest boundary recomputation proof remains C91:
     `ios/Reports/BetaDeviceTest/20260628T-c91-boundary-recomputation-editor/`,
     with `nle_boundary_recomputation_summary_record_count=1`,

@@ -106,11 +106,24 @@ write coalescing을 적용했지만, connected-iPad dense snap on/off CPU proof�
     video state, and returns before active-subtitle sync, timeline publish, and
     frame/time publisher fan-out. The analyzer now summarizes
     `debug_av_only_cpu_probe_tick_count` from the existing
-    `swiftui_playback_publish_budget` event. This is a diagnostic split, not a
-    CPU fix; the current beta runner still needs explicit launch-env passthrough
-    for this DEBUG flag before the connected-iPad AV-only CPU probe can be run.
-    The dense CPU p95 gate remains open until that probe proves whether the
-    remaining cost is AV/baseline or Taption UI fan-out.
+    `swiftui_playback_publish_budget` event.
+  - C101 wires that DEBUG flag through `run_beta_device_test.sh` and adds the
+    analyzer gate `--require-debug-av-only-cpu-probe`, which fails unless
+    `debug_av_only_cpu_probe_tick_count > 0`. Connected-iPad dense AV-only probe
+    now passes both snap states:
+    - `c101-av-only-cpu-probe-snap-on`: dense paired SRT `48`, display `120.0`,
+      observer/source `30.0`, frame drops `0`, playback samples `8`,
+      SwiftUI publish events `0`, probe ticks `476`, CPU p95 `5.3`, and
+      analyzer `failures=[]`.
+    - `c101-av-only-cpu-probe-snap-off`: dense paired SRT `48`, display `120.0`,
+      observer/source `30.0`, frame drops `0`, playback samples `8`,
+      SwiftUI publish events `0`, probe ticks `473`, CPU p95 `5.9`, and
+      analyzer `failures=[]`.
+    This proves the AV-only/baseline playback path is not the source of the C99
+    dense CPU p95 `96.x` failure. The next NLE implementation slice should stay
+    on Taption UI fan-out/active-subtitle/timeline publish work. Because the
+    probe intentionally returns before active-subtitle sync, boundary-crossing
+    gates belong to the normal dense playback runs, not to the AV-only probe.
   - C100 STT/touch connected-iPad regression
     `c100-vad-stt2-touch-overlap` passed with `failures=[]`, display `120.0`,
     observer/source `30.0`, frame drops `0`, first preview p95

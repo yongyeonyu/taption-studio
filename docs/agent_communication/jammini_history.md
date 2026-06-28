@@ -8,6 +8,44 @@
 
 ---
 
+## 🔍 149. C101 AV-only CPU probe 실기기 분기 증명 (2026-06-28)
+- **내용**: C100에서 남긴 `TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE` diagnostic split을
+  실제 connected-iPad dense NLE playback proof로 연결했습니다. 내부 보조 에이전트
+  세 명은 각각 AV-only runner path, 다음 STT proof gap, touch responsiveness proof
+  slice를 읽기 전용으로 검토했습니다.
+- **잼민이 통신**:
+  - Taption root conversation
+    `c5922db1-bee7-4d52-a83e-96320d0d5058`로 `Taption C101 AV-only CPU probe proof path`
+    packet을 발급했고,
+    [docs/agent_communication/sentinel/handoffs/review_taption_c101_av_probe_path_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_c101_av_probe_path_20260628.md)
+    를 회수했습니다.
+  - **덱스 판정**: 수정채택. handoff가 제안한 false-confidence 방향은 채택하지만,
+    존재하지 않는 `is_c100_av_only_cpu_probe_active` / `probe_timestamp` 필드는
+    폐기합니다. 실제 source of truth는
+    `swiftui_playback_publish_budget.debug_av_only_cpu_probe_tick_count`와 analyzer
+    `--require-debug-av-only-cpu-probe`입니다.
+- **적용 결과**:
+  - `run_beta_device_test.sh`가 `TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE`를 `0/1`로
+    검증하고, `devicectl --environment-variables` launch JSON에 전달합니다.
+  - `analyze_device_timeline_log.py`에 `--require-debug-av-only-cpu-probe`를 추가해
+    current-session probe tick이 0이면 실패하게 했고, unit test가 missing tick
+    failure를 검증합니다.
+- **실기기 proof**:
+  - `c101-av-only-cpu-probe-snap-on`: dense paired SRT `48`, display `120.0`,
+    observer/source `30.0`, frame drops `0`, playback samples `8`, SwiftUI publish
+    events `0`, `debug_av_only_cpu_probe_tick_count=476`, CPU p95 `5.3`,
+    `failures=[]`.
+  - `c101-av-only-cpu-probe-snap-off`: dense paired SRT `48`, display `120.0`,
+    observer/source `30.0`, frame drops `0`, playback samples `8`, SwiftUI publish
+    events `0`, `debug_av_only_cpu_probe_tick_count=473`, CPU p95 `5.9`,
+    `failures=[]`.
+- **덱스 판정**: C101은 AV/baseline playback이 C99 dense CPU p95 `96.x`의 root owner가
+  아님을 증명했습니다. 다음 NLE patch는 active-subtitle/timeline/frame-time widget
+  fan-out을 줄이는 방향으로 유지합니다. AV-only probe는 active-subtitle sync 전에
+  return하므로 boundary-crossing gate는 normal dense playback proof에만 적용합니다.
+
+---
+
 ## 🔍 148. Taption Antigravity 최신 화면 확인, handoff route probe, C100 위임 (2026-06-28)
 - **내용**: 사용자가 요청한 잼민이 통신 상태를 다시 확인했습니다. Chronicle 최신
   화면은 2026-06-28 19:32 KST 기준 Antigravity 창이 열려 있었지만 오른쪽 패널은

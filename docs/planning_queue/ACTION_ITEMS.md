@@ -515,6 +515,21 @@
     fan-out. The existing `swiftui_playback_publish_budget` record now exposes
     `debug_av_only_cpu_probe_tick_count`, and the analyzer summarizes it. This is
     instrumentation only; it has not closed the dense CPU p95 gate yet.
+  - C101 closes that diagnostic split. `run_beta_device_test.sh` now forwards
+    `TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE=1` into the app launch environment, and
+    `analyze_device_timeline_log.py --require-debug-av-only-cpu-probe` fails
+    unless the current-session budget records prove probe ticks. Connected-iPad
+    dense AV-only proof passed snap on/off:
+    `c101-av-only-cpu-probe-snap-on` recorded dense paired SRT `48`, display
+    `120.0`, observer/source `30.0`, frame drops `0`, playback samples `8`,
+    probe ticks `476`, CPU p95 `5.3`, and `failures=[]`.
+    `c101-av-only-cpu-probe-snap-off` recorded dense paired SRT `48`, display
+    `120.0`, observer/source `30.0`, frame drops `0`, playback samples `8`,
+    probe ticks `473`, CPU p95 `5.9`, and `failures=[]`. This rules out
+    AV/baseline playback as the C99 CPU p95 root owner; keep the next patch on
+    UI fan-out/active-subtitle/timeline publish. Do not require dense boundary
+    crossings in this AV-only probe because the probe intentionally returns
+    before active-subtitle sync.
   - C100 also extracts the trackpad duplicate-frame viewport write decision into
     `TimelineTrackpadGesturePolicy.shouldWriteViewportForTrackpadFocusFrame(...)`
     and adds focused coverage for nil, duplicate-unfinished, duplicate-finished,

@@ -150,6 +150,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                 "--max-playback-cache-rebuild-events",
                 "0",
                 "--require-swiftui-publish-counter-evidence",
+                "--require-debug-av-only-cpu-probe",
                 "--max-swiftui-publish-events",
                 "0",
                 "--max-keyboard-hide-events",
@@ -173,6 +174,39 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"playback_position_publish_skip_count": 3', result.stdout)
         self.assertIn('"debug_av_only_cpu_probe_tick_count": 2', result.stdout)
         self.assertIn('"display_observer_decoupled": true', result.stdout)
+
+    def test_debug_av_only_cpu_probe_requirement_rejects_missing_tick(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-probe-missing",
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": now,
+                        "automation_session_id": "session-probe-missing",
+                        "swiftui_publish_event_count": 0,
+                        "debug_av_only_cpu_probe_tick_count": 0,
+                        "status": "ok",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-debug-av-only-cpu-probe",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing debug AV-only CPU probe tick evidence", result.stdout)
 
     def test_expected_version_and_build_reject_stale_app_log(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
