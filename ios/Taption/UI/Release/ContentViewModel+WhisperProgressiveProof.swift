@@ -198,6 +198,7 @@ extension ContentViewModel {
             localeIdentifier: locale
         )
         whisperProgressiveProtectedRanges.removeAll()
+        whisperProgressiveRecognizingSegmentIDs.removeAll()
         pendingWhisperProgressiveSnapshot = nil
         pendingSpeechAutoCaptionReplacement = nil
         prepareWhisperProgressiveProofMediaPreview(mediaURL: mediaURL, duration: duration)

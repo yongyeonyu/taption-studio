@@ -27,6 +27,13 @@
   `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
   and `ios/Reports/Logs/device-launch.log`; installed/launched bundle id
   `com.taption.app`.
+- latest C96 patch connected-iPad install/launch proof:
+  `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`
+  succeeded. Logs:
+  `ios/Reports/Logs/device-package-resolve.log`,
+  `ios/Reports/Logs/device-build.log`,
+  `ios/Reports/Logs/device-install.log`, and
+  `ios/Reports/Logs/device-launch.log`.
 - latest connected-iPad behavior proof includes the P0 real-device `basic` then
   `full` silence-segment UI validation plus dense NLE snap on/off direct beta
   proof from `2026-06-28`; see `docs/real_device_testing/debug.md` and the
@@ -66,7 +73,13 @@
     `completed_edited_text_hash_matched=true`.
   - latest STT implementation checkpoint is C11 full-replacement drag guard:
     `docs/speech_stt/WHISPER_C11_FULL_REPLACEMENT_DRAG_GUARD_CHECKPOINT_20260628.md`.
-    C10 remains the progressive snapshot guard checkpoint.
+    C10 remains the progressive snapshot guard checkpoint. C96 now adds focused
+    cancel/failure temp-row cleanup coverage: unprotected live `.recognizing`
+    rows are removed, user-edited protected rows are retained, and active-drag
+    cleanup logs `status=deferred_for_drag` instead of deleting the row under
+    `timelineDragSession`.
+    Focused simulator proof passed for the new cleanup tests and the adjacent
+    live publish/edit/drag-defer regression set; generic iOS build also passed.
   - latest connected-iPad NLE changed-feature proof is C91:
     `ios/Reports/BetaDeviceTest/20260628T-c91-boundary-recomputation-editor/`,
     with `nle_boundary_recomputation_summary_record_count=1`,

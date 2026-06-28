@@ -93,14 +93,18 @@
     The beta analyzer now requires live snapshot, one-line, and live-editable
     gates for the installed-Small prewarm wrapper; Jammini placeholder test names
     are not used.
-  - C96 candidate is STT cancel/failure temp-row cleanup: unprotected live
-    `.recognizing` rows should be removed on cancel/failure, while user-edited
-    protected rows and active drag/session rows must be preserved to avoid data
-    loss. Jammini/Seryn handoff
-    `review_taption_stt_temp_row_cleanup_20260628.md` is modified-adopted for the
-    policy direction, but its placeholder test file/command names must be replaced
-    with actual `ContentViewModelTests` / beta analyzer owner paths before
-    implementation.
+  - C96 implements STT cancel/failure temp-row cleanup. `ContentViewModel` now
+    tracks live `.recognizing` draft IDs separately from stable generated rows,
+    and cancel/failure/Stop cleanup removes only unprotected live recognizing
+    rows. User-edited protected rows and rows under an active drag/session are
+    preserved to avoid data loss. The cleanup emits one compact
+    `whisper_progressive_temp_rows_cleanup` record with candidate, removed,
+    protected-preserved, drag-session, pending-clear, and remaining subtitle
+    counts. Jammini/Hangyeol handoffs
+    `review_taption_stt_temp_row_cleanup_20260628.md` and
+    `review_taption_stt_c96_cross_check_20260628.md` are modified-adopted for
+    the data-loss guard direction; their placeholder test commands are rejected
+    in favor of the actual `ContentViewModelTests` owner path.
   - C10 drag guard now defers progressive Whisper snapshots while
     `timelineDragSession` is active, retains only the latest pending packet, and
     flushes it after boundary drag finish/cancel once protected ranges are
@@ -421,6 +425,13 @@
   - Keep this item live after C91 because the summary/gate path is proved, but
     the dense-boundary playback CPU p95 and touch/publisher coalescing owners
     still need measured hot-path optimization.
+  - Planck 2026-06-28 next-slice review: the next smallest NLE slice should be
+    playback-boundary active-subtitle publisher/projection coalescing, not a new
+    snap-toggle fix. Ground the patch in `ContentViewModel+Playback.swift`,
+    `PlaybackSubtitleSync.swift`, `FrameClockSync.swift`, and the existing NLE
+    analyzer gates. Required proof remains dense-boundary snap on/off with
+    frame-drop, cache-rebuild, render-packet, SwiftUI publish, and 120Hz
+    display/30fps observer-source decoupling evidence.
 - Required proof:
   - connected iPad playback proof over clips with dense subtitle boundaries.
   - 120Hz visual cadence / observer-source decoupling remains intact.
@@ -568,6 +579,12 @@
     `input_touch_trackpad_first_preview_p95_ms=6.678458419628441`,
     `input_touch_trackpad_first_mode_lock_p95_ms=5.728375050239265`, and
     `touch_move_to_visual_p95_ms=3.8291249657049775`.
+  - Arendt 2026-06-28 touch review: the next smallest touch slice should wire a
+    proof-runner for same-launch STT/prewarm plus real `trackpad.timeline` drag
+    overlap, using existing `input_touch_trackpad_drag_summary` fields and
+    `--require-stt-prewarm-touch-overlap`. Do not add a new per-move log stream;
+    the current gap is current-session proof composition, not missing hot-path
+    trace fields.
 - Required proof:
   - connected iPad drag/scrub proof on touch widget, playhead, subtitle boundary
     handles, red slice handle, and global canvas movement.

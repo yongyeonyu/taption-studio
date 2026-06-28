@@ -64,6 +64,14 @@ extension ContentViewModel {
             guard whisperProgressiveProtectedRanges[segment.id] == nil else { return false }
             return !protectedRanges.contains { Self.rangesOverlap(segment, $0) }
         }
+        let recognizingRowIDs = Set(packet.snapshot.rows.compactMap { row -> UUID? in
+            guard row.state == .recognizing,
+                  !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
+                return nil
+            }
+            return row.id
+        })
         let stableDraftRowCount = Self.visibleWhisperDraftRowCount(
             in: packet.snapshot,
             matching: [.stableDraft, .userEdited, .finalized]
@@ -80,6 +88,10 @@ extension ContentViewModel {
             }
         )
         subtitles = merged
+        let currentIDs = Set(merged.map(\.id))
+        whisperProgressiveRecognizingSegmentIDs = recognizingRowIDs
+            .intersection(currentIDs)
+            .subtracting(Set(whisperProgressiveProtectedRanges.keys))
         if let selectedBefore,
            merged.contains(where: { $0.id == selectedBefore }) {
             selectedSubtitleID = selectedBefore
@@ -146,6 +158,49 @@ extension ContentViewModel {
         applyWhisperProgressiveSnapshot(pending.packet, sourceLabel: pending.sourceLabel)
     }
 
+    @discardableResult
+    func cleanupWhisperProgressiveTemporaryRows(reason: String) -> Int {
+        pendingWhisperProgressiveSnapshot = nil
+        let activeDragSession = timelineDragSession.map(Self.whisperProgressiveDragSessionName)
+        let beforeCount = subtitles.count
+        let candidateIDs = whisperProgressiveRecognizingSegmentIDs
+        let preservedProtectedCount = subtitles.filter { segment in
+            segment.source == Self.whisperProgressiveRecognitionSourceLabel &&
+                whisperProgressiveProtectedRanges[segment.id] != nil
+        }.count
+
+        if timelineDragSession == nil {
+            subtitles = subtitles.filter { segment in
+                guard segment.source == Self.whisperProgressiveRecognitionSourceLabel,
+                      candidateIDs.contains(segment.id),
+                      whisperProgressiveProtectedRanges[segment.id] == nil
+                else {
+                    return true
+                }
+                return false
+            }
+        }
+
+        let removedCount = beforeCount - subtitles.count
+        let currentIDs = Set(subtitles.map(\.id))
+        whisperProgressiveRecognizingSegmentIDs = whisperProgressiveRecognizingSegmentIDs.intersection(currentIDs)
+        whisperProgressiveProtectedRanges = whisperProgressiveProtectedRanges.filter { currentIDs.contains($0.key) }
+        logAutomation(
+            "whisper_progressive_temp_rows_cleanup",
+            fields: [
+                "reason": .string(reason),
+                "candidate_recognizing_row_count": .int(candidateIDs.count),
+                "removed_row_count": .int(removedCount),
+                "preserved_protected_row_count": .int(preservedProtectedCount),
+                "active_drag_session": .string(activeDragSession ?? ""),
+                "pending_snapshot_cleared": .bool(true),
+                "subtitle_count": .int(subtitles.count),
+                "status": .string(activeDragSession == nil ? "cleaned" : "deferred_for_drag")
+            ]
+        )
+        return removedCount
+    }
+
     func markWhisperProgressiveSegmentEditedIfNeeded(segmentID: UUID) {
         guard let segment = subtitle(for: segmentID),
               segment.source == Self.whisperProgressiveRecognitionSourceLabel
@@ -158,6 +213,7 @@ extension ContentViewModel {
     func syncWhisperProgressiveProtectedRanges(afterUserEditFrom before: [SubtitleSegment]) {
         guard !subtitles.isEmpty else {
             whisperProgressiveProtectedRanges.removeAll()
+            whisperProgressiveRecognizingSegmentIDs.removeAll()
             return
         }
 
@@ -169,6 +225,7 @@ extension ContentViewModel {
 
         let currentIDs = Set(subtitles.map(\.id))
         whisperProgressiveProtectedRanges = whisperProgressiveProtectedRanges.filter { currentIDs.contains($0.key) }
+        whisperProgressiveRecognizingSegmentIDs = whisperProgressiveRecognizingSegmentIDs.intersection(currentIDs)
 
         for segment in subtitles where segment.source == Self.whisperProgressiveRecognitionSourceLabel {
             if let previous = beforeByID[segment.id] {
@@ -321,6 +378,7 @@ extension ContentViewModel {
         _ segment: SubtitleSegment,
         reason: String
     ) {
+        whisperProgressiveRecognizingSegmentIDs.remove(segment.id)
         whisperProgressiveProtectedRanges[segment.id] = RecognitionTimeRange(
             start: segment.start,
             end: segment.end
@@ -574,6 +632,7 @@ extension ContentViewModel {
         )
         logAutomation("whisper_menu_recognition_started", fields: fields)
         pendingWhisperProgressiveSnapshot = nil
+        whisperProgressiveRecognizingSegmentIDs.removeAll()
         pendingSpeechAutoCaptionReplacement = nil
 
         whisperUserRecognitionTask = Task { @MainActor [weak self] in
@@ -588,7 +647,7 @@ extension ContentViewModel {
 
     func stopWhisperRecognition() {
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = whisperRecognitionMenuState.usesSTT2Candidate ? .on : .off
-        pendingWhisperProgressiveSnapshot = nil
+        let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "stop")
         pendingSpeechAutoCaptionReplacement = nil
         guard let task = whisperUserRecognitionTask else {
             updateWhisperRecognitionMenuState(
@@ -601,6 +660,7 @@ extension ContentViewModel {
                 "whisper_menu_recognition_stop_ignored",
                 fields: [
                     "reason": .string("not_running"),
+                    "removed_temporary_row_count": .int(removedTemporaryRows),
                     "stt2_candidate_enabled": .bool(whisperRecognitionMenuState.usesSTT2Candidate)
                 ]
             )
@@ -619,6 +679,7 @@ extension ContentViewModel {
             "whisper_menu_recognition_stopped",
             fields: [
                 "model_id": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                "removed_temporary_row_count": .int(removedTemporaryRows),
                 "stt2_candidate_enabled": .bool(whisperRecognitionMenuState.usesSTT2Candidate),
                 "stt2_runtime_status": .string("not_run"),
                 "vad_runtime_status": .string("not_run"),
@@ -1201,6 +1262,7 @@ extension ContentViewModel {
             logAutomation("whisper_menu_recognition_completed", fields: fields)
         } catch is CancellationError {
             cleanupWhisperMenuPartialDownload(modelID: modelID)
+            let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "cancelled")
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
@@ -1209,6 +1271,7 @@ extension ContentViewModel {
             )
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
+                "removed_temporary_row_count": .int(removedTemporaryRows),
                 "status": .string("cancelled")
             ]
             fields.merge(Self.whisperMenuEnsembleFields(stt1: .off, stt2: stt2Status, vad: .on), uniquingKeysWith: { _, new in new })
@@ -1228,6 +1291,7 @@ extension ContentViewModel {
                 fields: fields
             )
         } catch {
+            let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "failed")
             updateWhisperRecognitionMenuState(
                 phase: .failed,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
@@ -1238,6 +1302,7 @@ extension ContentViewModel {
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
                 "error": .string(String(describing: error)),
+                "removed_temporary_row_count": .int(removedTemporaryRows),
                 "status": .string("failed")
             ]
             fields.merge(Self.whisperMenuEnsembleFields(stt1: .failed, stt2: stt2Status, vad: .on), uniquingKeysWith: { _, new in new })

@@ -8,6 +8,53 @@
 
 ---
 
+## 🔍 142. STT Cancel/Failure Temp-Row Cleanup C96 구현 (2026-06-28)
+- **내용**: C96을 구현하면서 세 개 보조 에이전트와 잼민이에게 목표를 나눠
+  위임했습니다. Darwin은 C96 owner/test path, Planck는 다음 NLE slice, Arendt는
+  touch/proof-runner slice를 읽기 전용으로 검토했습니다.
+- **회수 결과**:
+  - Darwin: 실제 owner path는 `UI/Editor`가 아니라 `UI/Release`이며,
+    `applyWhisperProgressiveSnapshot(...)`, `stopWhisperRecognition()`,
+    `performWhisperMenuRecognition(...)`의 `CancellationError`/failure catch,
+    `whisperProgressiveProtectedRanges`, and `timelineDragSession`이 C96 핵심
+    surface라고 확인했습니다. dirty patch의 잘못된 cancel-branch 변수 위치도 지적했고,
+    덱스가 recognition cancellation branch로 수정했습니다.
+  - Planck: 다음 NLE 최소 slice는 playback-boundary active-subtitle
+    publisher/projection coalescing이라고 추천했습니다. snap on/off 재진단이 아니라
+    `ContentViewModel+Playback.swift`, `PlaybackSubtitleSync.swift`, and
+    `FrameClockSync.swift` 주변에서 dense-boundary publish/projection pressure를
+    줄이는 방향으로 `ACTION_ITEMS.md`에 반영했습니다.
+  - Arendt: touch 다음 slice는 새 per-move 로그가 아니라 same-launch STT/prewarm +
+    real `trackpad.timeline` drag overlap proof-runner라고 추천했습니다. 기존
+    `input_touch_trackpad_drag_summary`와
+    `--require-stt-prewarm-touch-overlap`을 쓰는 방향으로 `ACTION_ITEMS.md`에
+    반영했습니다.
+  - Jammini/Hangyeol:
+    [docs/agent_communication/sentinel/handoffs/review_taption_stt_c96_cross_check_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_c96_cross_check_20260628.md)
+    를 회수했습니다. protected row, active drag, origin channel 보존 방향은
+    채택했습니다. 예시 테스트 명령과 `cleanup_duration_ms` 추가 제안은 현재 repo
+    owner/최소 로그 범위와 달라 이번 slice에서는 폐기했습니다.
+- **적용 결과**:
+  - `ContentViewModel`이 live `.recognizing` draft IDs를 stable generated rows와
+    별도로 추적합니다.
+  - Recognition Stop, async cancellation, and failure 경로가
+    `cleanupWhisperProgressiveTemporaryRows(reason:)`를 호출해 unprotected live
+    recognizing row만 제거합니다.
+  - user-edited protected rows and active-drag rows are preserved, and cleanup emits
+    one compact `whisper_progressive_temp_rows_cleanup` record with candidate,
+    removed, protected-preserved, drag-session, pending-clear, and subtitle counts.
+- **검증**:
+  - `git diff --check`
+  - focused simulator Swift tests:
+    `whisperProgressiveCleanupRemovesOnlyUnprotectedRecognizingRows` and
+    `whisperProgressiveCleanupDefersWhileBoundaryDragIsActive`.
+  - adjacent progressive publish/edit/drag-defer regression set.
+  - generic iOS build.
+  - connected iPad install/launch:
+    `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`.
+
+---
+
 ## 🔍 141. STT Cancel/Failure Temp-Row Cleanup C96 위임 (2026-06-28)
 - **내용**: C95 완료 직후 최신 Taption root conversation
   `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 잼민이 통신을 다시 확인하고,

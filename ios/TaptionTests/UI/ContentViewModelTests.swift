@@ -320,6 +320,98 @@ struct ContentViewModelTests {
         #expect(model.whisperProgressiveProtectedRanges[rowID] == RecognitionTimeRange(start: 0, end: 2))
     }
 
+    @Test func whisperProgressiveCleanupRemovesOnlyUnprotectedRecognizingRows() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        let stableID = UUID()
+        let unprotectedID = UUID()
+        let protectedID = UUID()
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: stableID,
+                start: 0,
+                end: 2,
+                text: "stable draft",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            ),
+            WhisperRecognitionDraftRow(
+                id: unprotectedID,
+                start: 2,
+                end: 4,
+                text: "temporary recognizing",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            ),
+            WhisperRecognitionDraftRow(
+                id: protectedID,
+                start: 4,
+                end: 6,
+                text: "editable recognizing",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        model.updateSubtitleText(for: protectedID, to: "test입니다")
+        let removedCount = model.cleanupWhisperProgressiveTemporaryRows(reason: "test_cancelled")
+
+        #expect(removedCount == 1)
+        #expect(model.subtitles.map(\.id) == [stableID, protectedID])
+        #expect(model.subtitles[0].text == "stable draft")
+        #expect(model.subtitles[1].text == "test입니다")
+        #expect(model.whisperProgressiveProtectedRanges[protectedID] == RecognitionTimeRange(start: 4, end: 6))
+        let cleanup = recorder.events.last { $0.0 == "whisper_progressive_temp_rows_cleanup" }?.1
+        #expect(cleanup?["reason"] == .string("test_cancelled"))
+        #expect(cleanup?["candidate_recognizing_row_count"] == .int(1))
+        #expect(cleanup?["removed_row_count"] == .int(1))
+        #expect(cleanup?["preserved_protected_row_count"] == .int(1))
+        #expect(cleanup?["status"] == .string("cleaned"))
+    }
+
+    @Test func whisperProgressiveCleanupDefersWhileBoundaryDragIsActive() {
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "stt-cleanup-drag.mp4"
+        )
+        let rowID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "dragging recognizing row",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        model.beginSubtitleBoundaryDrag(segmentID: rowID, edge: .end, behavior: .singleEdge)
+        let removedCount = model.cleanupWhisperProgressiveTemporaryRows(reason: "test_cancelled_during_drag")
+
+        #expect(removedCount == 0)
+        #expect(model.subtitles.map(\.id) == [rowID])
+        #expect(model.subtitles[0].text == "dragging recognizing row")
+        let cleanup = recorder.events.last { $0.0 == "whisper_progressive_temp_rows_cleanup" }?.1
+        #expect(cleanup?["reason"] == .string("test_cancelled_during_drag"))
+        #expect(cleanup?["candidate_recognizing_row_count"] == .int(1))
+        #expect(cleanup?["removed_row_count"] == .int(0))
+        #expect(cleanup?["active_drag_session"] == .string("boundary"))
+        #expect(cleanup?["status"] == .string("deferred_for_drag"))
+    }
+
     @Test func whisperProgressiveSnapshotDefersWhileBoundaryDragIsActive() {
         var events: [String] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in

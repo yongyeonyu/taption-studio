@@ -101,6 +101,15 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   The live edit probe writes only `sha256_utf8` hashes for `test입니다`, and
   reports `edited_text_hash_matches=true` and `edited_segment_protected=true`
   while recognition is still active.
+- C96 adds the cancel/failure cleanup guard for live generated rows. Taption now
+  tracks live `.recognizing` draft IDs separately from stable generated rows and
+  removes only unprotected live recognizing rows when Recognition is stopped,
+  cancelled, or fails. User-edited protected rows and rows under an active
+  `timelineDragSession` are preserved. The cleanup emits one compact
+  `whisper_progressive_temp_rows_cleanup` automation record with
+  `candidate_recognizing_row_count`, `removed_row_count`,
+  `preserved_protected_row_count`, `active_drag_session`,
+  `pending_snapshot_cleared`, and remaining `subtitle_count`.
 - The NLE/touch analyzer now has an opt-in combined false-confidence gate:
   `ios/Scripts/analyze_device_timeline_log.py --require-stt-prewarm-touch-overlap`
   (alias: `--require-stt-prewarm-touch-drag-overlap`). It derives STT prewarm
