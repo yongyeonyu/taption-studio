@@ -85,10 +85,25 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   without adding a heavy trace. Latest connected-iPad proof reports
   `main_actor_heartbeat_p95_ms=17.308` and
   `main_actor_heartbeat_max_ms=17.352`, passing analyzer gates
-  `p95 <= 50ms` and `max <= 120ms`. This is not yet the final combined
-  prewarm-plus-drag overlap proof; that still requires a runner that overlaps
-  `whisper_menu_model_prewarm_started/completed` with current-session
-  `input_touch_trackpad_drag_summary` evidence.
+  `p95 <= 50ms` and `max <= 120ms`.
+- The NLE/touch analyzer now has an opt-in combined false-confidence gate:
+  `ios/Scripts/analyze_device_timeline_log.py --require-stt-prewarm-touch-overlap`
+  (alias: `--require-stt-prewarm-touch-drag-overlap`). It derives STT prewarm
+  windows from both `whisper_menu_model_prewarm_started/completed` and the
+  stronger `whisper_menu_model_recognition_prepare_completed` proof where
+  `recognition_prepare_source=prewarm_task`,
+  `recognition_prepare_cache_hit=true`, and `status=ok`. It derives real-touch
+  drag windows from current-session `input_touch_trackpad_drag_summary`
+  timestamps plus `touch_down_elapsed_ms`, and only accepts `input_kind=touch`
+  or `input_kind=multi_touch`. Focused analyzer unit tests cover overlap pass,
+  non-overlap fail, direct-prepare fail, and non-touch drag fail.
+- This is still not the final same-launch iPad proof. The current shell wrapper
+  path (`run_stt_installed_small_prewarm_beta_plan.sh` -> `run_beta_device_test.sh`)
+  launches the app via `devicectl`, while real XCUI touch uses
+  `XCUIApplication().launch()`. The next implementation needs a dedicated
+  `TaptionUITests` method that launches with the `stt_installed_small_prewarm`
+  beta-plan environment and performs a real `trackpad.timeline`
+  `press(forDuration:thenDragTo:)` in that same app session.
 - Start Recognition now emits `whisper_menu_model_recognition_prepare_completed`
   so proof can distinguish `recognition_prepare_source=prewarm_task` from
   `recognition_prepare_source=direct_prepare`. A prewarm-task reuse reports

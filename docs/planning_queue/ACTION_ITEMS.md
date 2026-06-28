@@ -128,9 +128,15 @@
     one-line generated rows, playback/edit responsiveness, and clean model delete.
   - current Korean warm-start proof passes the fast first-visible gate and the
     installed-Small prewarm heartbeat gate passes; remaining gates are accepted
-    English fixture proof, cold/prewarm lifecycle wording, a combined
-    prewarm-plus-current-drag overlap proof using `input_touch_trackpad_drag_summary`,
-    plus final release privacy/App Review review for the fixed STT2 candidate.
+    English fixture proof, cold/prewarm lifecycle wording, same-launch XCUI
+    prewarm-plus-current-drag overlap proof, plus final release privacy/App Review
+    review for the fixed STT2 candidate. The analyzer support for that overlap
+    proof now exists in `ios/Scripts/analyze_device_timeline_log.py` via
+    `--require-stt-prewarm-touch-overlap` /
+    `--require-stt-prewarm-touch-drag-overlap`: it correlates prewarm lifecycle or
+    `recognition_prepare_source=prewarm_task` windows with current-session
+    `input_touch_trackpad_drag_summary` windows derived from `touch_down_elapsed_ms`,
+    and rejects direct-prepare or non-touch/synthetic drag records.
 - Likely owner files:
   - `ios/Taption/Core/Release/Speech/*`
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
@@ -621,7 +627,11 @@
   `final_snapshot_edited_text_hash_matched=true`, and
   `completed_edited_text_hash_matched=true`. Continue with broader quality clips,
   long-clip responsiveness, accepted English fixture proof, cold/prewarm
-  lifecycle wording, and combined prewarm-plus-current-drag overlap proof.
+  lifecycle wording, and same-launch XCUI prewarm-plus-current-drag overlap proof.
+  The overlap analyzer gate is implemented and unit-tested; the remaining work is
+  the actual `TaptionUITests` path that launches the `stt_installed_small_prewarm`
+  beta plan and performs a real `trackpad.timeline`
+  `press(forDuration:thenDragTo:)` before collecting the paired latest/input logs.
 - Required evidence:
   - real iPad/iPhone logs, not simulator performance
   - subtitle count and duration distribution

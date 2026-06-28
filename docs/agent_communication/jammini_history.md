@@ -8,6 +8,50 @@
 
 ---
 
+## 🔍 134. STT Prewarm/Real-Touch Overlap Analyzer Gate 구현 및 3-agent 회수 (2026-06-28)
+- **내용**: active Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 워크트리와 잼민이 라우팅을
+  재확인한 뒤, 3개 보조 에이전트에 분석기/UITest/실기기 proof 수집 경로를 분리해
+  맡겼습니다. 잼민이에는 이미 발급한
+  `Taption STT prewarm real-touch XCUI overlap proof` handoff를 유지했고,
+  `review_taption_stt_prewarm_xcui_overlap_20260628.md`는 아직 회수 전입니다.
+- **회수 결과**:
+  - Descartes: `analyze_device_timeline_log.py`에 STT prewarm window와
+    current-session drag summary window overlap gate를 추가하되, 실제 로그 필드인
+    `whisper_menu_model_recognition_prepare_completed`,
+    `recognition_prepare_source=prewarm_task`,
+    `recognition_prepare_cache_hit=true`,
+    `recognition_prepare_wait_elapsed_sec`, `input_kind=touch`, and
+    `touch_down_elapsed_ms`를 써야 한다고 확인했습니다.
+  - Faraday: 기존 `TaptionUITests.swift`에는 `stt_installed_small_prewarm`과
+    `trackpad.timeline` real drag를 같은 app launch에서 수행하는 테스트가 없고,
+    `run_stt_installed_small_prewarm_beta_plan.sh`는 `devicectl` launch라 XCUI
+    launch와 겹칠 수 없다고 확인했습니다.
+  - Darwin: 기존 connected-device shell path와 collector 명령은 latest/input
+    로그를 모을 수 있지만, real touch proof는 `TaptionUITests`의
+    `press(forDuration:thenDragTo:)` 또는 수동 터치 뒤 collector가 필요하다고
+    확인했습니다.
+- **덱스 판정**: 채택/수정채택. analyzer에
+  `--require-stt-prewarm-touch-overlap` /
+  `--require-stt-prewarm-touch-drag-overlap` opt-in gate를 추가했습니다. 이 gate는
+  lifecycle `whisper_menu_model_prewarm_started/completed`와 recognition prepare
+  proof window를 모두 지원하고, current-session
+  `input_touch_trackpad_drag_summary`의 `touch_down_elapsed_ms` window와 교집합을
+  계산합니다. `input_kind`는 `touch`/`multi_touch`만 인정하므로 direct-prepare,
+  non-touch/synthetic drag, stale/session-mismatched records가 proof로 섞이지
+  않습니다.
+- **검증**:
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py`
+  - 결과: 39 tests passed.
+- **남은 후속**: 실제 same-launch proof는 아직 열려 있습니다. 다음 구현은
+  `TaptionUITests.swift`에서 `launchAppWithLocalFixture(extraEnvironment:)`에
+  `TAPTION_BETA_DEVICE_TEST_PLAN=stt_installed_small_prewarm` 환경을 넣고,
+  같은 `XCUIApplication` session에서 `trackpad.timeline`
+  `press(forDuration:thenDragTo:)`를 수행한 뒤 새 analyzer gate로 paired
+  latest/input logs를 검증하는 것입니다.
+
+---
+
 ## 🔍 133. Taption Antigravity 통신 확인 및 Prewarm/Real-Touch 후속 위임 (2026-06-28)
 - **내용**: 사용자가 지정한 Antigravity `taption` 최신 채팅/폴더 맥락을 기준으로
   잼민이 통신을 다시 확인했습니다. watchdog status에서

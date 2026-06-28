@@ -1036,6 +1036,244 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"touch_drag_summary_render_rebuild_total": 2', result.stdout)
         self.assertIn('"touch_drag_summary_swiftui_publish_total": 5', result.stdout)
 
+    def test_stt_prewarm_touch_overlap_gate_accepts_overlapping_drag_window(self) -> None:
+        base = datetime.now(timezone.utc).replace(microsecond=0)
+        launch = base.isoformat().replace("+00:00", "Z")
+        prewarm_start = (base + timedelta(seconds=1)).isoformat().replace("+00:00", "Z")
+        prewarm_end = (base + timedelta(seconds=4)).isoformat().replace("+00:00", "Z")
+        drag_end = (base + timedelta(seconds=3)).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": launch,
+                        "automation_session_id": "session-prewarm-drag",
+                    },
+                    {
+                        "event": "whisper_menu_model_prewarm_started",
+                        "timestamp": prewarm_start,
+                        "automation_session_id": "session-prewarm-drag",
+                    },
+                    {
+                        "event": "whisper_menu_model_prewarm_completed",
+                        "timestamp": prewarm_end,
+                        "automation_session_id": "session-prewarm-drag",
+                    },
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": drag_end,
+                        "automation_session_id": "session-prewarm-drag",
+                        "current_session_marker": True,
+                        "input_kind": "touch",
+                        "touch_down_elapsed_ms": 1500,
+                        "touch_move_to_visual_ms": 7,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-drag-summary-evidence",
+                "--require-stt-prewarm-touch-overlap",
+                "--min-stt-prewarm-touch-overlap-ms",
+                "1000",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"stt_prewarm_window_count": 1', result.stdout)
+        self.assertIn('"stt_prewarm_lifecycle_window_count": 1', result.stdout)
+        self.assertIn('"touch_drag_summary_window_count": 1', result.stdout)
+        self.assertIn('"stt_prewarm_touch_overlap_count": 1', result.stdout)
+        self.assertIn('"stt_prewarm_touch_overlap_max_ms": 1500.0', result.stdout)
+
+    def test_stt_prewarm_touch_overlap_gate_accepts_prepare_cache_hit_window(self) -> None:
+        base = datetime.now(timezone.utc).replace(microsecond=0)
+        launch = base.isoformat().replace("+00:00", "Z")
+        prepare_completed = (base + timedelta(seconds=3)).isoformat().replace("+00:00", "Z")
+        drag_end = (base + timedelta(seconds=3, milliseconds=250)).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": launch,
+                        "automation_session_id": "session-prepare-drag",
+                    },
+                    {
+                        "event": "whisper_menu_model_recognition_prepare_completed",
+                        "timestamp": prepare_completed,
+                        "automation_session_id": "session-prepare-drag",
+                        "recognition_prepare_source": "prewarm_task",
+                        "recognition_prepare_cache_hit": True,
+                        "recognition_prepare_wait_elapsed_sec": 1.25,
+                        "status": "ok",
+                    },
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": drag_end,
+                        "automation_session_id": "session-prepare-drag",
+                        "current_session_marker": True,
+                        "input_kind": "touch",
+                        "touch_down_elapsed_ms": 1000,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-stt-prewarm-touch-drag-overlap",
+                "--min-stt-prewarm-touch-overlap-ms",
+                "700",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"stt_prewarm_recognition_prepare_window_count": 1', result.stdout)
+        self.assertIn('"stt_prewarm_touch_overlap_count": 1', result.stdout)
+        self.assertIn('"stt_prewarm_touch_overlap_max_ms": 750.0', result.stdout)
+
+    def test_stt_prewarm_touch_overlap_gate_rejects_non_overlapping_drag_window(self) -> None:
+        base = datetime.now(timezone.utc).replace(microsecond=0)
+        launch = base.isoformat().replace("+00:00", "Z")
+        prewarm_start = (base + timedelta(seconds=1)).isoformat().replace("+00:00", "Z")
+        prewarm_end = (base + timedelta(seconds=2)).isoformat().replace("+00:00", "Z")
+        drag_end = (base + timedelta(seconds=4)).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": launch,
+                        "automation_session_id": "session-prewarm-drag-miss",
+                    },
+                    {
+                        "event": "whisper_menu_model_prewarm_started",
+                        "timestamp": prewarm_start,
+                        "automation_session_id": "session-prewarm-drag-miss",
+                    },
+                    {
+                        "event": "whisper_menu_model_prewarm_completed",
+                        "timestamp": prewarm_end,
+                        "automation_session_id": "session-prewarm-drag-miss",
+                    },
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": drag_end,
+                        "automation_session_id": "session-prewarm-drag-miss",
+                        "current_session_marker": True,
+                        "input_kind": "touch",
+                        "touch_down_elapsed_ms": 500,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-stt-prewarm-touch-overlap",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing STT prewarm/touch drag overlap evidence", result.stdout)
+        self.assertIn('"stt_prewarm_window_count": 1', result.stdout)
+        self.assertIn('"touch_drag_summary_window_count": 1', result.stdout)
+        self.assertIn('"stt_prewarm_touch_overlap_count": 0', result.stdout)
+
+    def test_stt_prewarm_touch_overlap_gate_rejects_direct_prepare_and_non_touch_drag(self) -> None:
+        base = datetime.now(timezone.utc).replace(microsecond=0)
+        launch = base.isoformat().replace("+00:00", "Z")
+        prepare_completed = (base + timedelta(seconds=3)).isoformat().replace("+00:00", "Z")
+        drag_end = (base + timedelta(seconds=3)).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": launch,
+                        "automation_session_id": "session-direct-prepare",
+                    },
+                    {
+                        "event": "whisper_menu_model_recognition_prepare_completed",
+                        "timestamp": prepare_completed,
+                        "automation_session_id": "session-direct-prepare",
+                        "recognition_prepare_source": "direct_prepare",
+                        "recognition_prepare_cache_hit": True,
+                        "recognition_prepare_wait_elapsed_sec": 1.5,
+                        "status": "ok",
+                    },
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": drag_end,
+                        "automation_session_id": "session-direct-prepare",
+                        "current_session_marker": True,
+                        "input_kind": "synthetic",
+                        "touch_down_elapsed_ms": 1200,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-stt-prewarm-touch-overlap",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing STT prewarm completed window evidence", result.stdout)
+        self.assertIn("missing touch drag summary window evidence", result.stdout)
+        self.assertIn('"stt_prewarm_recognition_prepare_window_count": 0', result.stdout)
+        self.assertIn('"touch_drag_summary_non_touch_input_kind_count": 1', result.stdout)
+
     def test_boundary_recomputation_summary_fields_are_reported(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

@@ -177,6 +177,25 @@ def parse_args() -> argparse.Namespace:
         help="Fail unless input logs include a current-session touch drag summary.",
     )
     parser.add_argument(
+        "--require-stt-prewarm-touch-overlap",
+        "--require-stt-prewarm-touch-drag-overlap",
+        "--require-prewarm-drag-overlap",
+        dest="require_stt_prewarm_touch_overlap",
+        action="store_true",
+        help=(
+            "Fail unless a completed STT prewarm window overlaps a current-session "
+            "touch drag summary window."
+        ),
+    )
+    parser.add_argument(
+        "--min-stt-prewarm-touch-overlap-ms",
+        "--min-prewarm-drag-overlap-ms",
+        dest="min_stt_prewarm_touch_overlap_ms",
+        type=float,
+        default=0.0,
+        help="Minimum required overlap between STT prewarm and touch drag windows.",
+    )
+    parser.add_argument(
         "--require-boundary-recomputation-summary-evidence",
         "--require-boundary-adjustment-summary-evidence",
         dest="require_boundary_recomputation_summary_evidence",
@@ -290,6 +309,24 @@ def expected_bool(value: str | None) -> bool | None:
     if value is None:
         return None
     return value in {"true", "on", "1"}
+
+
+def session_matches(record: dict[str, Any], session_id: Any) -> bool:
+    if not isinstance(session_id, str) or not session_id:
+        return True
+    value = record.get("automation_session_id")
+    return value in (None, "", session_id)
+
+
+def overlap_ms(
+    first: tuple[dt.datetime, dt.datetime],
+    second: tuple[dt.datetime, dt.datetime],
+) -> float:
+    start = max(first[0], second[0])
+    end = min(first[1], second[1])
+    if end <= start:
+        return 0.0
+    return (end - start).total_seconds() * 1000.0
 
 
 def latest_launch(records: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -423,8 +460,58 @@ def main() -> int:
     boundary_base_fields_total = 0
     boundary_preview_changed_total = 0
     boundary_preview_schedule_total = 0
+    stt_prewarm_started_count = 0
+    stt_prewarm_completed_count = 0
+    stt_prewarm_lifecycle_window_count = 0
+    stt_prewarm_recognition_prepare_window_count = 0
+    stt_prewarm_windows: list[tuple[dt.datetime, dt.datetime]] = []
+    pending_stt_prewarm_start: dt.datetime | None = None
 
     for record in scoped_records:
+        event_name = record.get("event")
+        record_timestamp = parse_timestamp(record.get("timestamp"))
+        if session_matches(record, session_id):
+            if event_name == "whisper_menu_model_prewarm_started":
+                stt_prewarm_started_count += 1
+                if record_timestamp is not None:
+                    pending_stt_prewarm_start = record_timestamp
+            elif event_name == "whisper_menu_model_prewarm_completed":
+                stt_prewarm_completed_count += 1
+                if (
+                    pending_stt_prewarm_start is not None
+                    and record_timestamp is not None
+                    and record_timestamp >= pending_stt_prewarm_start
+                ):
+                    stt_prewarm_windows.append(
+                        (pending_stt_prewarm_start, record_timestamp)
+                    )
+                    stt_prewarm_lifecycle_window_count += 1
+                pending_stt_prewarm_start = None
+            elif event_name in {
+                "whisper_menu_model_prewarm_cancelled",
+                "whisper_menu_model_prewarm_failed",
+            }:
+                pending_stt_prewarm_start = None
+            elif (
+                event_name == "whisper_menu_model_recognition_prepare_completed"
+                and record.get("recognition_prepare_source") == "prewarm_task"
+                and record.get("recognition_prepare_cache_hit") is True
+                and record.get("status") == "ok"
+            ):
+                wait_elapsed = numeric(record, "recognition_prepare_wait_elapsed_sec")
+                if (
+                    record_timestamp is not None
+                    and wait_elapsed is not None
+                    and wait_elapsed >= 0
+                ):
+                    stt_prewarm_windows.append(
+                        (
+                            record_timestamp - dt.timedelta(seconds=wait_elapsed),
+                            record_timestamp,
+                        )
+                    )
+                    stt_prewarm_recognition_prepare_window_count += 1
+
         backend = record.get("render_backend") or record.get("timeline_render_backend")
         if isinstance(backend, str) and backend:
             backend_counts[backend] += 1
@@ -785,6 +872,9 @@ def main() -> int:
     touch_drag_summary_render_rebuild_total = 0
     touch_drag_summary_swiftui_publish_total = 0
     touch_drag_summary_missing_current_session_marker = 0
+    touch_drag_summary_windows: list[tuple[dt.datetime, dt.datetime]] = []
+    touch_drag_summary_missing_window_duration = 0
+    touch_drag_summary_non_touch_input_kind = 0
     editor_selected_subtitle_change_count = 0
     editor_selected_subtitle_change_source_counts: Counter[str] = Counter()
     editor_selected_subtitle_change_phase_counts: Counter[str] = Counter()
@@ -872,6 +962,19 @@ def main() -> int:
                     and record.get("has_current_session_marker") is not True
                 ):
                     touch_drag_summary_missing_current_session_marker += 1
+                drag_duration = numeric(record, "touch_down_elapsed_ms")
+                input_kind = record.get("input_kind")
+                if input_kind not in {"touch", "multi_touch"}:
+                    touch_drag_summary_non_touch_input_kind += 1
+                elif timestamp is not None and drag_duration is not None and drag_duration >= 0:
+                    touch_drag_summary_windows.append(
+                        (
+                            timestamp - dt.timedelta(milliseconds=drag_duration),
+                            timestamp,
+                        )
+                    )
+                else:
+                    touch_drag_summary_missing_window_duration += 1
                 move_to_visual = numeric(record, "touch_move_to_visual_ms")
                 if move_to_visual is not None and move_to_visual >= 0:
                     touch_drag_summary_move_to_visual_values.append(move_to_visual)
@@ -924,6 +1027,35 @@ def main() -> int:
         failures.append("missing touch latency evidence")
     if args.require_touch_drag_summary_evidence and touch_drag_summary_records == 0:
         failures.append("missing touch drag summary evidence")
+    stt_prewarm_touch_overlap_values = [
+        overlap
+        for prewarm_window in stt_prewarm_windows
+        for drag_window in touch_drag_summary_windows
+        if (overlap := overlap_ms(prewarm_window, drag_window)) > 0
+    ]
+    stt_prewarm_touch_overlap_max = (
+        max(stt_prewarm_touch_overlap_values)
+        if stt_prewarm_touch_overlap_values
+        else None
+    )
+    if args.require_stt_prewarm_touch_overlap:
+        if not stt_prewarm_windows:
+            failures.append("missing STT prewarm completed window evidence")
+        if not touch_drag_summary_windows:
+            failures.append("missing touch drag summary window evidence")
+        if stt_prewarm_windows and touch_drag_summary_windows:
+            if not stt_prewarm_touch_overlap_values:
+                failures.append("missing STT prewarm/touch drag overlap evidence")
+            elif (
+                stt_prewarm_touch_overlap_max is None
+                or stt_prewarm_touch_overlap_max
+                < args.min_stt_prewarm_touch_overlap_ms
+            ):
+                failures.append(
+                    "STT prewarm/touch drag overlap too short "
+                    f"value={stt_prewarm_touch_overlap_max} "
+                    f"min={args.min_stt_prewarm_touch_overlap_ms}"
+                )
     if args.max_touch_first_preview_p95_ms is not None and (
         touch_first_preview_p95 is None
         or touch_first_preview_p95 > args.max_touch_first_preview_p95_ms
@@ -989,6 +1121,13 @@ def main() -> int:
         "playback_cache_rebuild_event_count": playback_cache_rebuild_events,
         "swiftui_publish_event_count": swiftui_publish_events,
         "swiftui_publish_counter_record_count": swiftui_publish_counter_records,
+        "stt_prewarm_started_count": stt_prewarm_started_count,
+        "stt_prewarm_completed_count": stt_prewarm_completed_count,
+        "stt_prewarm_window_count": len(stt_prewarm_windows),
+        "stt_prewarm_lifecycle_window_count": stt_prewarm_lifecycle_window_count,
+        "stt_prewarm_recognition_prepare_window_count": (
+            stt_prewarm_recognition_prepare_window_count
+        ),
         "input_session_counts": dict(input_sessions),
         "touch_latency_record_count": len(touch_latency_values),
         "input_touch_trackpad_latency_record_count": len(touch_latency_values),
@@ -1053,6 +1192,19 @@ def main() -> int:
         "touch_drag_summary_swiftui_publish_total": touch_drag_summary_swiftui_publish_total,
         "touch_drag_summary_missing_current_session_marker_count": (
             touch_drag_summary_missing_current_session_marker
+        ),
+        "touch_drag_summary_window_count": len(touch_drag_summary_windows),
+        "touch_drag_summary_missing_window_duration_count": (
+            touch_drag_summary_missing_window_duration
+        ),
+        "touch_drag_summary_non_touch_input_kind_count": (
+            touch_drag_summary_non_touch_input_kind
+        ),
+        "stt_prewarm_touch_overlap_count": len(stt_prewarm_touch_overlap_values),
+        "stt_prewarm_touch_overlap_total_ms": sum(stt_prewarm_touch_overlap_values),
+        "stt_prewarm_touch_overlap_max_ms": stt_prewarm_touch_overlap_max,
+        "stt_prewarm_touch_overlap_required_min_ms": (
+            args.min_stt_prewarm_touch_overlap_ms
         ),
         "input_editor_selected_subtitle_change_count": editor_selected_subtitle_change_count,
         "input_editor_selected_subtitle_change_source_counts": dict(

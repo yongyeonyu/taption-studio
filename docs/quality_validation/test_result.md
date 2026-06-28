@@ -99,9 +99,34 @@
 - Residual risk:
   - this proves a cheap UI-stall heartbeat during prewarm, not the final
     combined proof where prewarm overlaps an actual touch drag in the same
-    report. The next combined runner must correlate prewarm lifecycle events
-    with current-session `input_touch_trackpad_drag_summary` and run the
-    existing touch analyzer gates.
+    report. The analyzer correlation gate now exists, but the same-launch
+    XCUI/iPad proof runner is still pending.
+
+## 2026-06-28 STT Prewarm / Real-Touch Overlap Analyzer Gate
+
+- Source of truth:
+  - `ios/Scripts/analyze_device_timeline_log.py`
+  - `ios/Scripts/test_analyze_device_timeline_log.py`
+- Change:
+  - added `--require-stt-prewarm-touch-overlap` and alias
+    `--require-stt-prewarm-touch-drag-overlap`.
+  - analyzer derives STT windows from `whisper_menu_model_prewarm_started` /
+    `whisper_menu_model_prewarm_completed` and from
+    `whisper_menu_model_recognition_prepare_completed` records with
+    `recognition_prepare_source=prewarm_task`,
+    `recognition_prepare_cache_hit=true`, and `status=ok`.
+  - analyzer derives real touch windows from current-session
+    `input_touch_trackpad_drag_summary` timestamp plus `touch_down_elapsed_ms`,
+    accepting only `input_kind=touch` or `input_kind=multi_touch`.
+- Validation:
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py`
+  - result: 39 tests passed.
+- Residual risk:
+  - this is an analyzer/proof-gate patch only. Existing beta shell wrappers do
+    not create a real XCUI touch in the same `XCUIApplication` launch as the
+    `stt_installed_small_prewarm` beta plan. Final proof still requires a
+    dedicated `TaptionUITests` path and connected-iPad or simulator run with
+    paired `latest.jsonl` and `input.jsonl`.
 
 ## 2026-06-28 STT First-Visible Warm Gate Proof
 
