@@ -7,12 +7,12 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.25 (81)`
+- app version/build: `01.00.26 (82)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.25.md`
-- latest NLE snapshot token: C112 boundary tick-skip owner selection is the latest
+- latest release note: `docs/release_notes/RELEASE_v01.00.26.md`
+- latest NLE snapshot token: C113 visible-density primitive-pressure owner selection is the latest
   connected-iPad runtime behavior proof.
 - latest UI regression proof: v01.00.15 playhead/time widget intrinsic contract
   restored and proved on connected iPad in
@@ -169,6 +169,19 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     max `1`, visible density max `96`, and visual snapshots captured. CPU p95 was
     `80.6` snap-on and `78.5` snap-off; next owner is visible-density/static
     primitive pressure rather than boundary tick scheduling.
+  - C113 visible-density primitive-pressure owner selection landed in
+    `01.00.26 (82)`. Connected-iPad changed-feature proof passed
+    `basic_features` and dense snap-on `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c113-primitive-pressure-pass-20260628T230416Z/`.
+  - C113 dense snap-off proof passed:
+    `ios/Reports/BetaDeviceTest/c113-primitive-pressure-snap-off-20260628T230716Z/`.
+    Both current-code NLE runs recorded failures `[]`, display `120.0`,
+    source/observer `30.0`, frame drops `0`, playback cache rebuilds `0`,
+    render packet samples `17/16`, SwiftUI publish events `0`, C113 boundary
+    primitive-pressure ratio `1.0`, visible density max `96`, static primitive
+    max `288`, dynamic primitive max `5`, pressure score max `3.05`, violation
+    sum `0`, and visual snapshots captured. CPU p95 was `77.3` snap-on and
+    `80.5` snap-off; next owner is dense subtitle track primitives.
   - v01.00.15 playhead/time widget intrinsic-contract restoration passed focused
     tests and connected-iPad proof. Changed-feature proof passed `basic_features`
     and dense `nle_playback`:
@@ -188,19 +201,19 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/`.
 - latest docs/action queue validation:
   - `git diff --check`
-  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_changed_feature_device_validation.py`
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py`
   - `cd ios && Scripts/validate_version.sh`
   - generic iOS build:
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
   - focused simulator XCTest:
-    `ContentViewModelTests/playbackBoundaryTransactionLocalizesVisualActiveSubtitleWithoutVideoStatePublish`,
-    `TimelinePlaybackRenderClockPublishPolicyTests/c112ClassifiesPixelThresholdTickSkipsAsExpected`,
-    `TimelinePlaybackRenderClockPublishPolicyTests/c112RejectsUnexpectedTickSkipsWhenPublishDeltaDoesNotRequireCoalescing`,
-    and `TaptionTests/versionMatchesCurrentReleaseCheckpoint`.
+    `TaptionTests`,
+    `TimelineRenderSurfaceStaticCacheTests`,
+    `TimelineRulerRenderDataCacheTests`, and
+    `TimelineRulerTickPolicyTests`.
   - connected-iPad changed-feature proof:
-    `c112-boundary-owner-selection-pass-20260628T215848Z`.
+    `c113-primitive-pressure-pass-20260628T230416Z`.
   - connected-iPad dense snap-off proof:
-    `c112-boundary-owner-selection-snap-off-20260628T220842Z`.
+    `c113-primitive-pressure-snap-off-20260628T230716Z`.
   - connected-iPad install/launch proof:
     `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
     and `ios/Reports/Logs/device-launch.log`.

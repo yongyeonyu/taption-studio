@@ -29,6 +29,84 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
     def parse_summary(self, stdout: str) -> dict:
         return json.JSONDecoder().raw_decode(stdout)[0]
 
+    def c113_boundary_records(
+        self,
+        start: datetime,
+        *,
+        include_c113: bool = True,
+        owner_candidate: str = "static_primitive_pressure",
+        violation_count: int = 0,
+    ) -> list[dict]:
+        boundary = start + timedelta(seconds=1)
+        records = [
+            {
+                "event": "app_launched",
+                "timestamp": start.isoformat().replace("+00:00", "Z"),
+                "automation_session_id": "session-c113-owner",
+            },
+            {
+                "event": "playback_active_subtitle_synced",
+                "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": "session-c113-owner",
+                "segment_id": "segment-a",
+                "is_playing": True,
+            },
+            {
+                "event": "playback_active_subtitle_synced",
+                "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                "automation_session_id": "session-c113-owner",
+                "segment_id": "segment-b",
+                "is_playing": True,
+                "c108_boundary_crossing_index": 1,
+                "c108_boundary_transaction_id": "1:segment-a:segment-b",
+            },
+            {
+                "event": "playhead_time_widget_placement_sample",
+                "timestamp": (boundary + timedelta(milliseconds=20)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": "session-c113-owner",
+            },
+            {
+                "event": "timeline_render_packet_sample",
+                "timestamp": (boundary + timedelta(milliseconds=30)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": "session-c113-owner",
+                "visible_segment_count": 48,
+            },
+            {
+                "event": "playback_performance_sample",
+                "timestamp": (boundary + timedelta(milliseconds=40)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": "session-c113-owner",
+                "is_playing": True,
+                "process_cpu_percent": 44.0,
+                "dropped_video_frames": 0,
+            },
+            {
+                "event": "timeline_playback_tick_coalescing_budget",
+                "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": "session-c113-owner",
+                "timeline_playback_tick_skip_count": 4,
+            },
+            {
+                "event": "swiftui_playback_publish_budget",
+                "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": "session-c113-owner",
+                "swiftui_publish_event_count": 0,
+                "playback_position_publish_count": 2,
+            },
+        ]
+        if include_c113:
+            records[4].update(
+                {
+                    "is_c113_visible_density_primitive_pressure_evidence_active": True,
+                    "c113_visible_density_count": 96,
+                    "c113_static_primitive_count": 192,
+                    "c113_dynamic_primitive_count": 4,
+                    "c113_primitive_pressure_score": 0.74,
+                    "c113_primitive_pressure_violation_count": violation_count,
+                    "c113_visible_density_primitive_pressure_owner_candidate": owner_candidate,
+                }
+            )
+        return records
+
     def test_current_nle_device_log_passes_full_gate(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:
@@ -2309,6 +2387,124 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         )
         self.assertIn("missing C112 boundary-adjacent owner selection evidence", result.stdout)
         self.assertIn("missing C112 boundary overlay fan-out evidence for threshold", result.stdout)
+
+    def test_c113_gate_summarizes_visible_density_primitive_pressure_evidence(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                self.c113_boundary_records(start),
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c113-evidence",
+                "--c108-boundary-window-ms",
+                "1000",
+                "--max-c113-boundary-visible-density-count",
+                "100",
+                "--max-c113-boundary-static-primitive-count",
+                "200",
+                "--max-c113-boundary-primitive-pressure-score",
+                "0.8",
+                "--max-c113-boundary-primitive-pressure-violation-count",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(
+            payload["c113_visible_density_primitive_pressure_record_count"],
+            1,
+        )
+        self.assertEqual(
+            payload["c113_visible_density_primitive_pressure_active_record_count"],
+            1,
+        )
+        self.assertEqual(
+            payload["c113_visible_density_primitive_pressure_owner_candidate_counts"],
+            {"static_primitive_pressure": 1},
+        )
+        self.assertEqual(payload["c113_boundary_primitive_pressure_nearby_ratio"], 1.0)
+        self.assertEqual(payload["c113_boundary_visible_density_nearby_max"], 96.0)
+        self.assertEqual(payload["c113_boundary_static_primitive_nearby_max"], 192.0)
+        self.assertEqual(payload["c113_boundary_dynamic_primitive_nearby_max"], 4.0)
+        self.assertEqual(
+            payload["c113_boundary_primitive_pressure_score_nearby_max"],
+            0.74,
+        )
+        self.assertEqual(payload["c113_primitive_pressure_violation_count_sum"], 0)
+
+    def test_c113_gate_rejects_missing_visible_density_primitive_pressure_evidence(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                self.c113_boundary_records(start, include_c113=False),
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c113-evidence",
+                "--c108-boundary-window-ms",
+                "1000",
+                "--max-c113-boundary-visible-density-count",
+                "100",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "missing C113 visible-density primitive-pressure evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C113 evidence field is_c113_visible_density_primitive_pressure_evidence_active",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C113 boundary-adjacent primitive-pressure evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C113 boundary visible-density evidence for threshold",
+            result.stdout,
+        )
+
+    def test_c113_gate_rejects_primitive_pressure_violation(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                self.c113_boundary_records(start, violation_count=2),
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c113-evidence",
+                "--c108-boundary-window-ms",
+                "1000",
+                "--max-c113-boundary-primitive-pressure-violation-count",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C113 primitive-pressure violation count nonzero value=2.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C113 boundary primitive-pressure violation count too high value=2.0 max=0.0",
+            result.stdout,
+        )
 
     def test_c105_evidence_gate_rejects_inactive_reuse_marker(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

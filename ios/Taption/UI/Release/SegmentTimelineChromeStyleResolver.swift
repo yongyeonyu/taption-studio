@@ -216,6 +216,76 @@ nonisolated struct SegmentTimelineDynamicOverlayDiagnostics: Equatable {
     }
 }
 
+nonisolated struct SegmentTimelinePrimitivePressureDiagnostics: Equatable {
+    static let zero = SegmentTimelinePrimitivePressureDiagnostics(
+        staticRenderPrimitiveCount: 0,
+        interactiveSegmentPrimitiveCount: 0,
+        chromeOverlayPrimitiveCount: 0,
+        localizedPlaybackPrimitiveCount: 0,
+        dynamicOverlayPrimitiveCount: 0,
+        playheadTailPrimitiveCount: 0,
+        retainedStaticGeometryPrimitiveCount: 0,
+        retainedStaticGeometryFrameSpan: 0,
+        staticGeometryRetainedDuringPlayback: false,
+        dynamicOverlaySeparatedFromStaticGeometry: true
+    )
+
+    let staticRenderPrimitiveCount: Int
+    let interactiveSegmentPrimitiveCount: Int
+    let chromeOverlayPrimitiveCount: Int
+    let localizedPlaybackPrimitiveCount: Int
+    let dynamicOverlayPrimitiveCount: Int
+    let playheadTailPrimitiveCount: Int
+    let retainedStaticGeometryPrimitiveCount: Int
+    let retainedStaticGeometryFrameSpan: Int
+    let staticGeometryRetainedDuringPlayback: Bool
+    let dynamicOverlaySeparatedFromStaticGeometry: Bool
+
+    var visibleDensityCount: Int {
+        max(0, staticRenderPrimitiveCount)
+    }
+
+    var staticLikePrimitiveCount: Int {
+        max(0, staticRenderPrimitiveCount)
+            + max(0, interactiveSegmentPrimitiveCount)
+            + max(0, chromeOverlayPrimitiveCount)
+    }
+
+    var dynamicPrimitiveCount: Int {
+        max(0, dynamicOverlayPrimitiveCount)
+            + max(0, localizedPlaybackPrimitiveCount)
+            + max(0, playheadTailPrimitiveCount)
+    }
+
+    var totalPrimitiveCount: Int {
+        staticLikePrimitiveCount + dynamicPrimitiveCount
+    }
+
+    var primitivePressureScore: Double {
+        let density = max(1, visibleDensityCount)
+        let rawScore = Double(totalPrimitiveCount) / Double(density)
+        return (rawScore * 100).rounded() / 100
+    }
+
+    var primitivePressureViolationCount: Int {
+        dynamicOverlaySeparatedFromStaticGeometry ? 0 : 1
+    }
+
+    var ownerCandidate: String {
+        if !staticGeometryRetainedDuringPlayback && staticRenderPrimitiveCount > 0 {
+            return "retained_static_geometry"
+        }
+        if dynamicPrimitiveCount > staticLikePrimitiveCount {
+            return "dynamic_primitive_pressure"
+        }
+        if visibleDensityCount >= 64,
+           staticLikePrimitiveCount >= max(1, dynamicPrimitiveCount) * 4 {
+            return "dense_subtitle_track_primitives"
+        }
+        return "none"
+    }
+}
+
 nonisolated enum SegmentTimelineRenderPacketDiagnostics {
     static func fields(
         reason: String,
@@ -239,6 +309,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         staticRenderSignatureID: String? = nil,
         textLayoutDiagnostics: SegmentTimelineTextLayoutDiagnostics = .zero,
         dynamicOverlayDiagnostics: SegmentTimelineDynamicOverlayDiagnostics = .zero,
+        primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics = .zero,
         surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         let windowLower = max(0, renderFrameRange?.lowerBound ?? 0)
@@ -295,6 +366,38 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "c106_dynamic_overlay_separated_from_static_signature": .bool(true),
             "c106_static_packet_ignores_dynamic_overlay_position": .bool(true),
             "c106_overlay_packet_stability_key": .string(dynamicOverlayStabilityKey),
+            "is_c113_visible_density_primitive_pressure_evidence_active": .bool(isPlaying),
+            "c113_visible_density_count": .int(max(0, primitivePressureDiagnostics.visibleDensityCount)),
+            "c113_static_primitive_count": .int(max(0, primitivePressureDiagnostics.staticLikePrimitiveCount)),
+            "c113_static_render_primitive_count": .int(max(0, primitivePressureDiagnostics.staticRenderPrimitiveCount)),
+            "c113_interactive_segment_primitive_count": .int(max(0, primitivePressureDiagnostics.interactiveSegmentPrimitiveCount)),
+            "c113_chrome_overlay_primitive_count": .int(max(0, primitivePressureDiagnostics.chromeOverlayPrimitiveCount)),
+            "c113_localized_playback_primitive_count": .int(max(0, primitivePressureDiagnostics.localizedPlaybackPrimitiveCount)),
+            "c113_dynamic_overlay_primitive_count": .int(max(0, primitivePressureDiagnostics.dynamicOverlayPrimitiveCount)),
+            "c113_playhead_tail_primitive_count": .int(max(0, primitivePressureDiagnostics.playheadTailPrimitiveCount)),
+            "c113_retained_static_geometry_primitive_count": .int(max(0, primitivePressureDiagnostics.retainedStaticGeometryPrimitiveCount)),
+            "c113_retained_static_geometry_frame_span": .int(max(0, primitivePressureDiagnostics.retainedStaticGeometryFrameSpan)),
+            "c113_visible_primitive_density_count": .int(max(0, primitivePressureDiagnostics.totalPrimitiveCount)),
+            "c113_total_timeline_primitive_count": .int(max(0, primitivePressureDiagnostics.totalPrimitiveCount)),
+            "c113_static_like_primitive_count": .int(max(0, primitivePressureDiagnostics.staticLikePrimitiveCount)),
+            "c113_dynamic_primitive_count": .int(max(0, primitivePressureDiagnostics.dynamicPrimitiveCount)),
+            "c113_primitive_pressure_score": .double(primitivePressureDiagnostics.primitivePressureScore),
+            "c113_primitive_pressure_violation_count": .int(
+                max(0, primitivePressureDiagnostics.primitivePressureViolationCount)
+            ),
+            "is_c113_primitive_pressure_violation_detected": .bool(
+                primitivePressureDiagnostics.primitivePressureViolationCount > 0
+            ),
+            "c113_static_geometry_retained_during_playback": .bool(
+                primitivePressureDiagnostics.staticGeometryRetainedDuringPlayback
+            ),
+            "c113_dynamic_overlay_separated_from_static_geometry": .bool(
+                primitivePressureDiagnostics.dynamicOverlaySeparatedFromStaticGeometry
+            ),
+            "c113_visible_density_primitive_pressure_owner_candidate": .string(
+                primitivePressureDiagnostics.ownerCandidate
+            ),
+            "c113_primitive_pressure_owner_candidate": .string(primitivePressureDiagnostics.ownerCandidate),
             "status": .string("ok")
         ]
     }

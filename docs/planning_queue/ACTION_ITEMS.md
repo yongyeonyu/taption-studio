@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.25 (81)`
+- latest local/device behavior checkpoint: `01.00.26 (82)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,7 +42,7 @@
 - remaining live action item count: `23`
 - current active order: `2 / 23`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C113 visible-density / primitive pressure owner selection`.
+- current batch slice: `C114 dense subtitle track primitive reducer`.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -271,10 +271,24 @@
     max `1`, visible density max `96`, and visual snapshots captured. CPU p95 is
     `80.6` snap-on / `78.5` snap-off, so boundary tick scheduling and overlay
     fanout are no longer the next CPU owner.
+  - C113 visible-density primitive-pressure owner selection landed in
+    `01.00.26 (82)`. Connected-iPad changed-feature proof
+    `ios/Reports/BetaDeviceTest/c113-primitive-pressure-pass-20260628T230416Z/`
+    passed `basic_features` and dense snap-on `nle_playback`; dense snap-off
+    proof
+    `ios/Reports/BetaDeviceTest/c113-primitive-pressure-snap-off-20260628T230716Z/`
+    also passed. Both NLE analyzer runs recorded failures `[]`, display
+    `120.0`, source/observer `30.0`, frame drops `0`, playback cache rebuilds
+    `0`, render packet samples `17/16`, SwiftUI publish events `0`, C113
+    boundary primitive-pressure ratio `1.0`, visible density max `96`, static
+    primitive max `288`, dynamic primitive max `5`, pressure score max `3.05`,
+    violation sum `0`, and visual snapshots captured. CPU p95 is `77.3`
+    snap-on / `80.5` snap-off, so the next reducer owner is dense subtitle track
+    primitives rather than retained geometry or dynamic overlay fanout.
 - Next implementation slices:
-  1. C113 visible-density / primitive pressure owner selection: use C112 proof to
-     decide whether the next reducer belongs to dense subtitle track primitives,
-     retained static geometry, or remaining visible-density work around max `96`.
+  1. C114 dense subtitle track primitive reducer: reduce the duplicated
+     visible-block body/chrome/static primitive count now proven around
+     static primitive max `288` with visible density `96`.
   2. C105b wider-text measurement timing: only if a wider zoom/text-visible
      fixture shows nonzero C105 text measurement counts during playback.
 - Owner files:

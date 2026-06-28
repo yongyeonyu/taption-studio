@@ -653,6 +653,26 @@ struct SubtitleFrameTrackView: View {
                 frameTimeWidgetOverlayCount: context.showsPlayheadLine && editorInterfaceSettings.showsTimeFrameWidget ? 1 : 0,
                 subtitlePreviewWidgetOverlayCount: context.showsPlayheadLine && editorInterfaceSettings.showsSubtitlePreviewWidget ? 1 : 0
             )
+            let localizedPlaybackPrimitiveCount: Int = {
+                guard usesLocalizedPlaybackVisualTransaction,
+                      let renderedActiveSubtitleID else { return 0 }
+                return localizedPlaybackVisualPrimitives.filter { $0.id == renderedActiveSubtitleID }.count
+            }()
+            let primitivePressureDiagnostics = SegmentTimelinePrimitivePressureDiagnostics(
+                staticRenderPrimitiveCount: visibleRenderBlocks.count,
+                interactiveSegmentPrimitiveCount: visibleBlockLayouts.count,
+                chromeOverlayPrimitiveCount: visibleBlockLayouts.count,
+                localizedPlaybackPrimitiveCount: localizedPlaybackPrimitiveCount,
+                dynamicOverlayPrimitiveCount: max(
+                    0,
+                    dynamicOverlayDiagnostics.totalDynamicOverlayCount - playheadTailPrimitives.count
+                ),
+                playheadTailPrimitiveCount: playheadTailPrimitives.count,
+                retainedStaticGeometryPrimitiveCount: retainedRenderWindow.isRetained ? visibleRenderBlocks.count : 0,
+                retainedStaticGeometryFrameSpan: max(0, retainedRenderWindow.frameRange.upperBound - retainedRenderWindow.frameRange.lowerBound),
+                staticGeometryRetainedDuringPlayback: context.isPlaying && retainedRenderWindow.isRetained,
+                dynamicOverlaySeparatedFromStaticGeometry: true
+            )
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)
                 SubtitleSegmentTrackCanvasLayer(
@@ -1147,6 +1167,7 @@ struct SubtitleFrameTrackView: View {
                     staticRenderSignature: staticRenderSignature,
                     textLayoutDiagnostics: textLayoutDiagnostics,
                     dynamicOverlayDiagnostics: dynamicOverlayDiagnostics,
+                    primitivePressureDiagnostics: primitivePressureDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1199,6 +1220,7 @@ struct SubtitleFrameTrackView: View {
                     staticRenderSignature: staticRenderSignature,
                     textLayoutDiagnostics: textLayoutDiagnostics,
                     dynamicOverlayDiagnostics: dynamicOverlayDiagnostics,
+                    primitivePressureDiagnostics: primitivePressureDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1290,6 +1312,7 @@ struct SubtitleFrameTrackView: View {
         staticRenderSignature: SegmentTimelineStaticRenderSignature,
         textLayoutDiagnostics: SegmentTimelineTextLayoutDiagnostics,
         dynamicOverlayDiagnostics: SegmentTimelineDynamicOverlayDiagnostics,
+        primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics,
         contentWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
@@ -1330,6 +1353,7 @@ struct SubtitleFrameTrackView: View {
                 staticRenderSignatureID: staticRenderSignature.c104StableDiagnosticsID,
                 textLayoutDiagnostics: textLayoutDiagnostics,
                 dynamicOverlayDiagnostics: dynamicOverlayDiagnostics,
+                primitivePressureDiagnostics: primitivePressureDiagnostics,
                 surfaceRole: "subtitle_frame_track"
             )
         )

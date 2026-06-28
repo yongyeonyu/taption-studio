@@ -239,6 +239,18 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 playheadOverlayCount: 1,
                 frameTimeWidgetOverlayCount: 1,
                 subtitlePreviewWidgetOverlayCount: 1
+            ),
+            primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics(
+                staticRenderPrimitiveCount: 96,
+                interactiveSegmentPrimitiveCount: 96,
+                chromeOverlayPrimitiveCount: 96,
+                localizedPlaybackPrimitiveCount: 1,
+                dynamicOverlayPrimitiveCount: 6,
+                playheadTailPrimitiveCount: 1,
+                retainedStaticGeometryPrimitiveCount: 96,
+                retainedStaticGeometryFrameSpan: 120,
+                staticGeometryRetainedDuringPlayback: true,
+                dynamicOverlaySeparatedFromStaticGeometry: true
             )
         )
 
@@ -287,7 +299,103 @@ struct TimelineRenderSurfaceStaticCacheTests {
             fields["c106_overlay_packet_stability_key"] ==
                 .string("c106-overlay-owner-v1:dynamic-fill-owner:tail-owner:playhead-owner:frame-time-owner:subtitle-preview-owner")
         )
+        #expect(fields["is_c113_visible_density_primitive_pressure_evidence_active"] == .bool(true))
+        #expect(fields["c113_visible_density_count"] == .int(96))
+        #expect(fields["c113_static_primitive_count"] == .int(288))
+        #expect(fields["c113_static_render_primitive_count"] == .int(96))
+        #expect(fields["c113_interactive_segment_primitive_count"] == .int(96))
+        #expect(fields["c113_chrome_overlay_primitive_count"] == .int(96))
+        #expect(fields["c113_localized_playback_primitive_count"] == .int(1))
+        #expect(fields["c113_dynamic_overlay_primitive_count"] == .int(6))
+        #expect(fields["c113_playhead_tail_primitive_count"] == .int(1))
+        #expect(fields["c113_retained_static_geometry_primitive_count"] == .int(96))
+        #expect(fields["c113_retained_static_geometry_frame_span"] == .int(120))
+        #expect(fields["c113_visible_primitive_density_count"] == .int(296))
+        #expect(fields["c113_total_timeline_primitive_count"] == .int(296))
+        #expect(fields["c113_static_like_primitive_count"] == .int(288))
+        #expect(fields["c113_dynamic_primitive_count"] == .int(8))
+        #expect(fields["c113_primitive_pressure_score"] == .double(3.08))
+        #expect(fields["c113_primitive_pressure_violation_count"] == .int(0))
+        #expect(fields["is_c113_primitive_pressure_violation_detected"] == .bool(false))
+        #expect(fields["c113_static_geometry_retained_during_playback"] == .bool(true))
+        #expect(fields["c113_dynamic_overlay_separated_from_static_geometry"] == .bool(true))
+        #expect(fields["c113_visible_density_primitive_pressure_owner_candidate"] == .string("dense_subtitle_track_primitives"))
+        #expect(fields["c113_primitive_pressure_owner_candidate"] == .string("dense_subtitle_track_primitives"))
         #expect(fields["status"] == .string("ok"))
+    }
+
+    @Test func c113PrimitivePressureDiagnosticsCanSelectDynamicOverlayOwner() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let renderBlocks = [renderBlock(for: segment, x: 20)]
+
+        let fields = SegmentTimelineRenderPacketDiagnostics.fields(
+            reason: "playback_tick",
+            sampleIndex: 1,
+            renderBlocks: renderBlocks,
+            contentWidth: 240,
+            currentFrame: 42,
+            totalFrames: 900,
+            sourceFPS: 30,
+            observerFPS: 30,
+            displayFPS: 120,
+            isPlaying: true,
+            retainedPlaybackWindow: false,
+            primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics(
+                staticRenderPrimitiveCount: 2,
+                interactiveSegmentPrimitiveCount: 0,
+                chromeOverlayPrimitiveCount: 0,
+                localizedPlaybackPrimitiveCount: 0,
+                dynamicOverlayPrimitiveCount: 5,
+                playheadTailPrimitiveCount: 0,
+                retainedStaticGeometryPrimitiveCount: 2,
+                retainedStaticGeometryFrameSpan: 0,
+                staticGeometryRetainedDuringPlayback: true,
+                dynamicOverlaySeparatedFromStaticGeometry: true
+            )
+        )
+
+        #expect(fields["c113_visible_density_count"] == .int(2))
+        #expect(fields["c113_static_primitive_count"] == .int(2))
+        #expect(fields["c113_visible_primitive_density_count"] == .int(7))
+        #expect(fields["c113_dynamic_primitive_count"] == .int(5))
+        #expect(fields["c113_primitive_pressure_score"] == .double(3.5))
+        #expect(fields["c113_dynamic_overlay_separated_from_static_geometry"] == .bool(true))
+        #expect(fields["c113_visible_density_primitive_pressure_owner_candidate"] == .string("dynamic_primitive_pressure"))
+        #expect(fields["c113_primitive_pressure_owner_candidate"] == .string("dynamic_primitive_pressure"))
+    }
+
+    @Test func c113PrimitivePressureDiagnosticsPrioritizesMissingRetainedGeometry() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let renderBlocks = [renderBlock(for: segment, x: 20)]
+
+        let fields = SegmentTimelineRenderPacketDiagnostics.fields(
+            reason: "playback_tick",
+            sampleIndex: 1,
+            renderBlocks: renderBlocks,
+            contentWidth: 240,
+            currentFrame: 42,
+            totalFrames: 900,
+            sourceFPS: 30,
+            observerFPS: 30,
+            displayFPS: 120,
+            isPlaying: true,
+            retainedPlaybackWindow: false,
+            primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics(
+                staticRenderPrimitiveCount: 96,
+                interactiveSegmentPrimitiveCount: 96,
+                chromeOverlayPrimitiveCount: 96,
+                localizedPlaybackPrimitiveCount: 0,
+                dynamicOverlayPrimitiveCount: 1,
+                playheadTailPrimitiveCount: 0,
+                retainedStaticGeometryPrimitiveCount: 0,
+                retainedStaticGeometryFrameSpan: 0,
+                staticGeometryRetainedDuringPlayback: false,
+                dynamicOverlaySeparatedFromStaticGeometry: true
+            )
+        )
+
+        #expect(fields["c113_visible_density_primitive_pressure_owner_candidate"] == .string("retained_static_geometry"))
+        #expect(fields["c113_primitive_pressure_owner_candidate"] == .string("retained_static_geometry"))
     }
 
     @Test func c106OverlayPacketStabilityKeyIgnoresPlaybackFramePosition() {

@@ -64,6 +64,14 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertNotIn("--require-c111-root-active-subtitle-suppression-evidence", commands["device:stt_menu_actions"])
         self.assertNotIn("--require-c112-boundary-cpu-owner-selection-evidence", commands["device:speech_recognition"])
         self.assertNotIn("--require-c112-boundary-cpu-owner-selection-evidence", commands["device:stt_menu_actions"])
+        self.assertNotIn(
+            "--require-c113-visible-density-primitive-pressure-evidence",
+            commands["device:speech_recognition"],
+        )
+        self.assertNotIn(
+            "--require-c113-visible-density-primitive-pressure-evidence",
+            commands["device:stt_menu_actions"],
+        )
 
     def test_l_handle_change_selects_basic_and_editor_workflow(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -111,8 +119,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.25", commands["device:nle_playback"])
-        self.assertIn("--expected-build 81", commands["device:nle_playback"])
+        self.assertIn("--expected-version 01.00.26", commands["device:nle_playback"])
+        self.assertIn("--expected-build 82", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])
@@ -149,6 +157,9 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--min-c112-boundary-owner-selection-ratio 0.6", commands["device:nle_playback"])
         self.assertIn("--max-c112-boundary-tick-skip-burst 40", commands["device:nle_playback"])
         self.assertIn("--max-c112-boundary-overlay-fanout-count 2", commands["device:nle_playback"])
+        self.assertIn("--require-c113-visible-density-primitive-pressure-evidence", commands["device:nle_playback"])
+        self.assertIn("--min-c113-boundary-primitive-pressure-ratio 0.6", commands["device:nle_playback"])
+        self.assertIn("--max-c113-boundary-primitive-pressure-violation-count 0", commands["device:nle_playback"])
 
     def test_c105_text_layout_owner_maps_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -183,6 +194,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             "--require-c112-boundary-cpu-owner-selection-evidence",
             commands["device:nle_playback"],
         )
+        self.assertIn(
+            "--require-c113-visible-density-primitive-pressure-evidence",
+            commands["device:nle_playback"],
+        )
 
     def test_boundary_and_playback_sync_owners_map_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -215,6 +230,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         )
         self.assertIn(
             "--require-c112-boundary-cpu-owner-selection-evidence",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--require-c113-visible-density-primitive-pressure-evidence",
             commands["device:nle_playback"],
         )
 

@@ -542,6 +542,48 @@
     C113 visible-density / static primitive pressure around visible density max
     `96`, not display cadence reduction.
 
+- `C113 visible-density primitive-pressure owner selection`
+  - 완료: timeline render packets now expose compact C113 primitive-pressure
+    fields for visible density, static render canvas count, interactive segment
+    view count, chrome overlay count, localized playback primitive count,
+    dynamic overlay count, retained geometry state, pressure score, violation
+    count, and owner candidate.
+  - 완료: analyzer and changed-feature/NLE matrix runners now fail closed when
+    C113 evidence is missing from dense `nle_playback`.
+  - connected-iPad proof:
+    - changed-feature:
+      `ios/Reports/BetaDeviceTest/c113-primitive-pressure-pass-20260628T230416Z/`
+      with `basic_features` and dense snap-on `nle_playback` passed.
+    - dense snap-off:
+      `ios/Reports/BetaDeviceTest/c113-primitive-pressure-snap-off-20260628T230716Z/`.
+  - 핵심 fields:
+    - snap-on: `app_version=01.00.26`, `app_build=82`, failures `[]`,
+      display/source/observer `120/30/30`, frame drops `0`, playback cache
+      rebuilds `0`, render packet samples `17`, SwiftUI publish events `0`,
+      C113 boundary primitive-pressure ratio `1.0`, owner candidates
+      `{'dense_subtitle_track_primitives': 16, 'dynamic_primitive_pressure': 1}`,
+      visible density max `96`, static primitive max `288`, dynamic primitive
+      max `5`, pressure score max `3.05`, violation sum `0`, CPU p95 `77.3`.
+    - snap-off: `app_version=01.00.26`, `app_build=82`, failures `[]`,
+      display/source/observer `120/30/30`, frame drops `0`, playback cache
+      rebuilds `0`, render packet samples `16`, SwiftUI publish events `0`,
+      C113 boundary primitive-pressure ratio `1.0`, owner candidates
+      `{'dense_subtitle_track_primitives': 15, 'dynamic_primitive_pressure': 1}`,
+      visible density max `96`, static primitive max `288`, dynamic primitive
+      max `5`, pressure score max `3.05`, violation sum `0`, CPU p95 `80.5`.
+  - iPad install/launch proof:
+    `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
+    and `ios/Reports/Logs/device-launch.log`.
+  - subagent/Jammini 판정: Agent 1 채택 for Swift packet diagnostics, Agent 2
+    채택 for analyzer/runner gates, Agent 3 수정채택 for owner-candidate
+    precedence and ruler/static proof risks. Jammini handoff
+    `review_taption_c113_visible_density_20260629.md` is 수정채택: static
+    primitive pressure proof is accepted, while ruler/grid duration proof remains
+    a follow-up if C114 does not reduce CPU enough.
+  - residual risk: C113 proves retained geometry and dynamic overlay fanout are
+    not the next primary owner; dense subtitle track primitives remain the next
+    reducer target.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤
