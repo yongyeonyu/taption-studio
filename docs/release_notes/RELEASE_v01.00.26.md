@@ -56,3 +56,9 @@ requires C113 evidence in dense `nle_playback` device validation.
 - This checkpoint is behavior proof, not App Store delivery proof.
 - STT/full validation is not part of this C113 slice unless speech/voice-input
   or release-wide surfaces change.
+- Post-checkpoint playhead placement proof
+  `ios/Reports/BetaDeviceTest/playhead-placement-raw-proof-20260629T0830Z/`
+  kept app version/build `01.00.26 (82)` and passed connected-iPad
+  `basic_features` plus dense `nle_playback` with handle/grip line desync max
+  `0.0`, handle rail violations `0`, idle grip detach count `0`, time widget
+  applied width min `92.0`, and subtitle preview applied width min `220.0`.

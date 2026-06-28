@@ -31,7 +31,9 @@ Compact repeat-mistake ledger. Full historical text is archived at
 - 플레이헤드 핸들, 세로선, 빨간 slice grip, 시간/프레임 위젯, 자막 프리뷰
   위젯은 하나의 placement transaction으로 검증한다. 스크린샷만으로
   “안 날아감”을 닫지 말고 measured/applied width, min-width violation,
-  handle-line desync 로그를 함께 확인한다.
+  handle-line desync 로그를 함께 확인한다. 특히 핸들 비행 재발은
+  `playhead_line_x`, `playhead_handle_center_x/y`, `playhead_grip_center_x/y`,
+  `playhead_drag_intent` 같은 raw 좌표 필드 없이 통과시키지 않는다.
 
 ## STT Proof Rules
 

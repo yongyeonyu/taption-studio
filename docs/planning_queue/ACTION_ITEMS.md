@@ -39,8 +39,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `23`
-- current active order: `2 / 23`
+- remaining live action item count: `22`
+- current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
 - current batch slice: `C114 dense subtitle track primitive reducer`.
 - order:
@@ -55,18 +55,17 @@
   9. `recognition-backend-alternatives-benchmark`
   10. `video-player-l-handle-topmost-touch-target`
   11. `subtitle-video-close-x-red-dim-affordance`
-  12. `playhead-handle-detach-flight-diagnostics`
-  13. `edit-mode-stabilization-watchlist`
-  14. `changed-feature-auto-validation`
-  15. `app-store-closeout`
-  16. `subtitle-video-export-includes-source-audio`
-  17. `beta-basic-features-cut-boundary-sampling-truth`
-  18. `first-release-feature-gating`
-  19. `ipad-portrait-refinement-and-iphone-support`
-  20. `high-tier-stt1-stt2-vad-ensemble`
-  21. `external-ai-subtitle-review`
-  22. `desktop-to-mobile-recognition-profile-bridge`
-  23. `rnnoise-audio-noise-reduction`
+  12. `edit-mode-stabilization-watchlist`
+  13. `changed-feature-auto-validation`
+  14. `app-store-closeout`
+  15. `subtitle-video-export-includes-source-audio`
+  16. `beta-basic-features-cut-boundary-sampling-truth`
+  17. `first-release-feature-gating`
+  18. `ipad-portrait-refinement-and-iphone-support`
+  19. `high-tier-stt1-stt2-vad-ensemble`
+  20. `external-ai-subtitle-review`
+  21. `desktop-to-mobile-recognition-profile-bridge`
+  22. `rnnoise-audio-noise-reduction`
 
 ## P0. Paid-First Release Direction
 
@@ -550,34 +549,6 @@
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
   - `ios/Taption/UI/Common/SharedEditorHomeViews.swift`
   - `ios/Taption/test/BetaDeviceTestRunner.swift`
-
-### `playhead-handle-detach-flight-diagnostics`
-
-- Owner symptom: the playhead handle can visually separate from the playhead line
-  and appear to fly on its own.
-- Related closed proof:
-  - `restore-v01-00-15-playhead-time-widget-contract` on 2026-06-29 restored
-    intrinsic-width playhead widgets and added `playhead_handle_line_desync_px`
-    evidence with connected-iPad `basic_features`, `nle_playback`, and
-    `editor_workflow` proof. This item remains only for richer X/Y/grip/drag
-    diagnostic expansion if a detached-handle recurrence is reported.
-- Requirement:
-  - Treat the handle, line, red slice grip, time/frame widget, and subtitle tail
-    as one placement transaction for diagnostics.
-  - Do not call this fixed from a static screenshot; verify during playback,
-    scrub, zoom, and edit-mode transition.
-- Remaining actions:
-  1. Add lightweight runtime fields for handle X/Y, line X, grip X/Y, widget
-     placement, viewport width, zoom scale, editor mode, and active drag intent.
-  2. Add analyzer failures for handle/line X separation, handle Y outside the
-     expected rail, and detached grip while drag intent is idle.
-  3. Add one focused unit/layout test for policy-level placement and one
-     connected-iPad visual/log proof in `nle_playback`.
-- Owner files:
-  - `ios/Taption/UI/Release/TimelinePlayheadView.swift`
-  - `ios/Taption/UI/Release/TimelinePlayheadOverlayComponents.swift`
-  - `ios/Taption/test/BetaDeviceTestRunner.swift`
-  - `ios/Scripts/analyze_device_timeline_log.py`
 
 ### `edit-mode-stabilization-watchlist`
 

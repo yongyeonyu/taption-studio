@@ -31,6 +31,72 @@ struct PlayheadVisualStateTests {
         #expect(!PlayheadSubtitleTextLayoutPolicy.usesFixedHorizontalSize(for: "Dense validation\nsubtitle 36"))
     }
 
+    @Test func playheadPlacementTransactionKeepsHandleLineAndGripUnifiedWhenIdle() {
+        let diagnostics = PlayheadPlacementTransactionDiagnostics(
+            lineX: 220,
+            handleCenterX: 220,
+            handleCenterY: 155,
+            gripCenterX: 220,
+            gripCenterY: 155,
+            gripRestingCenterY: 155,
+            handleTouchCenterY: 155,
+            expectedRailMinY: 120,
+            expectedRailMaxY: 210,
+            dragIntent: "idle"
+        )
+
+        #expect(diagnostics.handleLineDesyncPx == 0)
+        #expect(diagnostics.gripLineDesyncPx == 0)
+        #expect(!diagnostics.handleYOutOfRail)
+        #expect(!diagnostics.gripDetachedWhileIdle)
+    }
+
+    @Test func playheadPlacementTransactionDetectsFlyingHandleAndDetachedIdleGrip() {
+        let diagnostics = PlayheadPlacementTransactionDiagnostics(
+            lineX: 220,
+            handleCenterX: 224,
+            handleCenterY: 240,
+            gripCenterX: 221,
+            gripCenterY: 148,
+            gripRestingCenterY: 155,
+            handleTouchCenterY: 240,
+            expectedRailMinY: 120,
+            expectedRailMaxY: 210,
+            dragIntent: "idle"
+        )
+
+        #expect(diagnostics.handleLineDesyncPx == 4)
+        #expect(diagnostics.gripLineDesyncPx == 1)
+        #expect(diagnostics.handleYOutOfRail)
+        #expect(diagnostics.gripDetachedWhileIdle)
+    }
+
+    @Test func playheadPlacementTransactionAllowsGripMovementDuringSliceVisualOffset() {
+        let gripCenterY = PlayheadPlacementTransactionDiagnosticPolicy.redGripCenterY(
+            gripRestingCenterY: 155,
+            dragOffsetY: -12
+        )
+        let diagnostics = PlayheadPlacementTransactionDiagnostics(
+            lineX: 220,
+            handleCenterX: 220,
+            handleCenterY: 155,
+            gripCenterX: 220,
+            gripCenterY: gripCenterY,
+            gripRestingCenterY: 155,
+            handleTouchCenterY: 155,
+            expectedRailMinY: 120,
+            expectedRailMaxY: 210,
+            dragIntent: PlayheadPlacementTransactionDiagnosticPolicy.dragIntent(
+                visualState: .normal,
+                sliceOffsetY: -12
+            )
+        )
+
+        #expect(gripCenterY == 143)
+        #expect(diagnostics.dragIntent == "slice_visual_offset")
+        #expect(!diagnostics.gripDetachedWhileIdle)
+    }
+
     @Test func playheadWidgetPlacementDiagnosticsCoalesceOnlyCleanPlaybackMovement() {
         #expect(
             !PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(

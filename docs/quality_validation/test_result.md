@@ -15,9 +15,11 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest NLE snapshot token: C113 visible-density primitive-pressure owner selection is the latest
   connected-iPad runtime behavior proof.
 - latest UI regression proof: v01.00.15 playhead/time widget intrinsic contract
-  restored and proved on connected iPad in
+  restored and raw placement diagnostics proved on connected iPad in
   `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2/` plus
-  `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2-editor_workflow/`.
+  `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2-editor_workflow/`
+  and
+  `ios/Reports/BetaDeviceTest/playhead-placement-raw-proof-20260629T0830Z/`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -192,6 +194,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     drops `0`, playback cache rebuilds `0`, render packet samples `16`, time
     widget applied width min `92.0`, subtitle preview applied width min `220.0`,
     min-width violations `0/0`, and handle-line desync max `0.0px`.
+  - Playhead handle detachment raw-placement diagnostics passed focused tests,
+    generic build, install/launch, and connected-iPad changed-feature proof:
+    `ios/Reports/BetaDeviceTest/playhead-placement-raw-proof-20260629T0830Z/`.
+    The dense `nle_playback` analyzer recorded failures `[]`, app version/build
+    `01.00.26 (82)`, display/source/observer `120.0/30.0/30.0`, frame drops `0`,
+    playback cache rebuilds `0`, render packet samples `17`, SwiftUI publish
+    events `0`, widget samples `68`, time widget applied width min `92.0`,
+    subtitle preview applied width min `220.0`, handle/grip line desync max
+    `0.0`, handle rail violations `0`, idle grip detach count `0`, and visual
+    snapshots captured.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`

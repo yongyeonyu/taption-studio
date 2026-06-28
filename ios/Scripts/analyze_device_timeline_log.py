@@ -1174,7 +1174,16 @@ def main() -> int:
     subtitle_preview_widget_measured_width_values: list[float] = []
     subtitle_preview_widget_applied_width_values: list[float] = []
     subtitle_preview_widget_min_width_violation_count = 0
+    playhead_line_x_values: list[float] = []
+    playhead_handle_center_x_values: list[float] = []
+    playhead_handle_center_y_values: list[float] = []
+    playhead_grip_center_x_values: list[float] = []
+    playhead_grip_center_y_values: list[float] = []
+    playhead_grip_resting_center_y_values: list[float] = []
     playhead_handle_line_desync_px_values: list[float] = []
+    playhead_grip_line_desync_px_values: list[float] = []
+    playhead_handle_y_out_of_rail_count = 0
+    playhead_grip_detached_while_idle_count = 0
     subtitle_count_values: list[float] = []
     paired_subtitle_exists_records = 0
     used_paired_subtitle_records = 0
@@ -1959,9 +1968,42 @@ def main() -> int:
                 )
                 if subtitle_applied_width is not None:
                     subtitle_preview_widget_applied_width_values.append(subtitle_applied_width)
+                line_x = numeric(record, "playhead_line_x", "playhead_x")
+                if line_x is not None:
+                    playhead_line_x_values.append(line_x)
+                handle_center_x = numeric(record, "playhead_handle_center_x")
+                if handle_center_x is not None:
+                    playhead_handle_center_x_values.append(handle_center_x)
+                handle_center_y = numeric(record, "playhead_handle_center_y")
+                if handle_center_y is not None:
+                    playhead_handle_center_y_values.append(handle_center_y)
+                grip_center_x = numeric(record, "playhead_grip_center_x")
+                if grip_center_x is not None:
+                    playhead_grip_center_x_values.append(grip_center_x)
+                grip_center_y = numeric(record, "playhead_grip_center_y")
+                if grip_center_y is not None:
+                    playhead_grip_center_y_values.append(grip_center_y)
+                grip_resting_center_y = numeric(record, "playhead_grip_resting_center_y")
+                if grip_resting_center_y is not None:
+                    playhead_grip_resting_center_y_values.append(grip_resting_center_y)
                 handle_line_desync_px = numeric(record, "playhead_handle_line_desync_px")
+                if (
+                    handle_line_desync_px is None
+                    and line_x is not None
+                    and handle_center_x is not None
+                ):
+                    handle_line_desync_px = abs(handle_center_x - line_x)
                 if handle_line_desync_px is not None:
                     playhead_handle_line_desync_px_values.append(handle_line_desync_px)
+                grip_line_desync_px = numeric(record, "playhead_grip_line_desync_px")
+                if (
+                    grip_line_desync_px is None
+                    and line_x is not None
+                    and grip_center_x is not None
+                ):
+                    grip_line_desync_px = abs(grip_center_x - line_x)
+                if grip_line_desync_px is not None:
+                    playhead_grip_line_desync_px_values.append(grip_line_desync_px)
                 if bool_value(record, "playhead_time_widget_out_of_bounds") is True:
                     playhead_time_widget_out_of_bounds_count += 1
                 if bool_value(record, "playhead_time_widget_unexpected_right_side") is True:
@@ -1972,6 +2014,10 @@ def main() -> int:
                     playhead_time_widget_min_width_violation_count += 1
                 if bool_value(record, "subtitle_preview_widget_min_width_violation") is True:
                     subtitle_preview_widget_min_width_violation_count += 1
+                if bool_value(record, "playhead_handle_y_out_of_rail") is True:
+                    playhead_handle_y_out_of_rail_count += 1
+                if bool_value(record, "playhead_grip_detached_while_idle") is True:
+                    playhead_grip_detached_while_idle_count += 1
 
         subtitle_count = numeric(record, "subtitle_count", "ui_subtitle_count")
         if subtitle_count is not None:
@@ -3257,6 +3303,24 @@ def main() -> int:
             "playhead_handle_line_desync_px "
             f"max={max(playhead_handle_line_desync_px_values)}"
         )
+    if (
+        playhead_grip_line_desync_px_values
+        and max(playhead_grip_line_desync_px_values) > 0.5
+    ):
+        failures.append(
+            "playhead_grip_line_desync_px "
+            f"max={max(playhead_grip_line_desync_px_values)}"
+        )
+    if playhead_handle_y_out_of_rail_count > 0:
+        failures.append(
+            "playhead_handle_y_out_of_rail "
+            f"count={playhead_handle_y_out_of_rail_count}"
+        )
+    if playhead_grip_detached_while_idle_count > 0:
+        failures.append(
+            "playhead_grip_detached_while_idle "
+            f"count={playhead_grip_detached_while_idle_count}"
+        )
 
     if args.require_static_dynamic_render_evidence:
         if static_dynamic_render_records == 0:
@@ -3898,10 +3962,79 @@ def main() -> int:
         "subtitle_preview_widget_min_width_violation_count": (
             subtitle_preview_widget_min_width_violation_count
         ),
+        "playhead_line_x_min": (
+            min(playhead_line_x_values)
+            if playhead_line_x_values
+            else None
+        ),
+        "playhead_line_x_max": (
+            max(playhead_line_x_values)
+            if playhead_line_x_values
+            else None
+        ),
+        "playhead_handle_center_x_min": (
+            min(playhead_handle_center_x_values)
+            if playhead_handle_center_x_values
+            else None
+        ),
+        "playhead_handle_center_x_max": (
+            max(playhead_handle_center_x_values)
+            if playhead_handle_center_x_values
+            else None
+        ),
+        "playhead_handle_center_y_min": (
+            min(playhead_handle_center_y_values)
+            if playhead_handle_center_y_values
+            else None
+        ),
+        "playhead_handle_center_y_max": (
+            max(playhead_handle_center_y_values)
+            if playhead_handle_center_y_values
+            else None
+        ),
+        "playhead_grip_center_x_min": (
+            min(playhead_grip_center_x_values)
+            if playhead_grip_center_x_values
+            else None
+        ),
+        "playhead_grip_center_x_max": (
+            max(playhead_grip_center_x_values)
+            if playhead_grip_center_x_values
+            else None
+        ),
+        "playhead_grip_center_y_min": (
+            min(playhead_grip_center_y_values)
+            if playhead_grip_center_y_values
+            else None
+        ),
+        "playhead_grip_center_y_max": (
+            max(playhead_grip_center_y_values)
+            if playhead_grip_center_y_values
+            else None
+        ),
+        "playhead_grip_resting_center_y_min": (
+            min(playhead_grip_resting_center_y_values)
+            if playhead_grip_resting_center_y_values
+            else None
+        ),
+        "playhead_grip_resting_center_y_max": (
+            max(playhead_grip_resting_center_y_values)
+            if playhead_grip_resting_center_y_values
+            else None
+        ),
         "playhead_handle_line_desync_px_max": (
             max(playhead_handle_line_desync_px_values)
             if playhead_handle_line_desync_px_values
             else None
+        ),
+        "playhead_grip_line_desync_px_max": (
+            max(playhead_grip_line_desync_px_values)
+            if playhead_grip_line_desync_px_values
+            else None
+        ),
+        "playhead_handle_y_out_of_rail_count": playhead_handle_y_out_of_rail_count,
+        "playhead_grip_detached_while_idle_count": (
+            playhead_grip_detached_while_idle_count
         ),
         "c107b_playhead_widget_placement_rate_per_second": c107b_playhead_widget_rate,
         "c107b_playhead_widget_diagnostic_record_count": (

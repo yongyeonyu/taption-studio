@@ -178,6 +178,11 @@ struct TimelinePlayheadOverlayView: View {
                 totalFrames: timelineTotalFrames,
                 sliceOffsetY: trackpadSliceVisualOffsetY
             )
+            let sliceLayout = interactiveSliceLayout()
+            let placementDiagnostics = playheadPlacementDiagnostics(
+                positionBridge: positionBridge,
+                sliceLayout: sliceLayout
+            )
             let isPositionVisible = positionBridge.xPosition >= 0 && positionBridge.xPosition <= proxy.size.width
             ZStack(alignment: .topLeading) {
                 if showsBridgeLine && isPositionVisible {
@@ -190,7 +195,8 @@ struct TimelinePlayheadOverlayView: View {
                         positionFrame: FrameClockSync.clampedFrame(
                             positionState.currentFrame,
                             totalFrames: timelineTotalFrames
-                        )
+                        ),
+                        layout: sliceLayout
                     )
                         .zIndex(2)
 
@@ -205,6 +211,7 @@ struct TimelinePlayheadOverlayView: View {
                             verticalScale: waveformVerticalScale
                         ),
                         isPlaying: isPlaying,
+                        placementDiagnostics: placementDiagnostics,
                         onTapTimeFrame: onRequestFrameJump
                     )
                     .offset(x: 0, y: waveformWidgetFrame.minY)
@@ -265,13 +272,13 @@ struct TimelinePlayheadOverlayView: View {
     @ViewBuilder
     private func interactiveSliceOverlay(
         positionBridge: TimelinePlayheadBridge,
-        positionFrame: Int
+        positionFrame: Int,
+        layout: PlayheadInteractiveSliceLayout
     ) -> some View {
         if let targets = playheadSliceTargets(
             playheadFrame: positionFrame,
             fps: videoState.normalizedFPS
         ) {
-            let layout = interactiveSliceLayout()
             PlayheadInteractiveSliceOverlay(
                 xPosition: positionBridge.xPosition,
                 ovalHandleVisualState: currentPlayheadVisualState,
@@ -303,6 +310,32 @@ struct TimelinePlayheadOverlayView: View {
                 onSliceDragOffsetChanged: onSliceDragOffsetChanged
             )
         }
+    }
+
+    private func playheadPlacementDiagnostics(
+        positionBridge: TimelinePlayheadBridge,
+        sliceLayout: PlayheadInteractiveSliceLayout
+    ) -> PlayheadPlacementTransactionDiagnostics {
+        let dragIntent = PlayheadPlacementTransactionDiagnosticPolicy.dragIntent(
+            visualState: currentPlayheadVisualState,
+            sliceOffsetY: trackpadSliceVisualOffsetY
+        )
+        let gripCenterY = PlayheadPlacementTransactionDiagnosticPolicy.redGripCenterY(
+            gripRestingCenterY: sliceLayout.gripRestingCenterY,
+            dragOffsetY: trackpadSliceVisualOffsetY
+        )
+        return PlayheadPlacementTransactionDiagnostics(
+            lineX: positionBridge.xPosition,
+            handleCenterX: positionBridge.xPosition,
+            handleCenterY: sliceLayout.ovalHandleCenterY,
+            gripCenterX: positionBridge.xPosition,
+            gripCenterY: gripCenterY,
+            gripRestingCenterY: sliceLayout.gripRestingCenterY,
+            handleTouchCenterY: sliceLayout.ovalHandleCenterY,
+            expectedRailMinY: waveformWidgetFrame.minY,
+            expectedRailMaxY: waveformWidgetFrame.maxY,
+            dragIntent: dragIntent
+        )
     }
 
     private func logDetachmentDiagnosticIfNeeded(_ diagnostic: PlayheadOverlayDetachmentDiagnostic) {
@@ -347,6 +380,7 @@ private struct TimelinePlayheadLocalizedUnifiedOverlayView: View {
     let viewportWidth: CGFloat
     let rulerHeight: CGFloat
     let isPlaying: Bool
+    let placementDiagnostics: PlayheadPlacementTransactionDiagnostics
     let onTapTimeFrame: (() -> Void)?
 
     @State private var localizedActiveSubtitleText: String?
@@ -360,6 +394,7 @@ private struct TimelinePlayheadLocalizedUnifiedOverlayView: View {
             viewportWidth: viewportWidth,
             rulerHeight: rulerHeight,
             isPlaying: isPlaying,
+            placementDiagnostics: placementDiagnostics,
             onTapTimeFrame: onTapTimeFrame
         )
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in

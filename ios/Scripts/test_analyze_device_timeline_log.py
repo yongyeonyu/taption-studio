@@ -2652,6 +2652,53 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(result.returncode, 5)
         self.assertIn("playhead_handle_line_desync_px max=1.2", result.stdout)
 
+    def test_playhead_raw_placement_transaction_rejects_flying_handle(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-playhead-raw-fail",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-playhead-raw-fail",
+                        "playhead_time_widget_origin_x": 140,
+                        "playhead_time_widget_width": 92,
+                        "playhead_time_widget_applied_width": 92,
+                        "viewport_width": 640,
+                        "playhead_x": 220,
+                        "playhead_line_x": 220,
+                        "playhead_handle_center_x": 224,
+                        "playhead_handle_center_y": 240,
+                        "playhead_grip_center_x": 221,
+                        "playhead_grip_center_y": 148,
+                        "playhead_grip_resting_center_y": 155,
+                        "playhead_handle_y_out_of_rail": True,
+                        "playhead_grip_detached_while_idle": True,
+                        "playhead_time_widget_placement_side": "left",
+                        "playhead_time_widget_out_of_bounds": False,
+                        "playhead_time_widget_unexpected_right_side": False,
+                        "playhead_time_widget_overlap_when_space_available": False,
+                        "playhead_time_widget_min_width_violation": False,
+                        "subtitle_preview_widget_min_width_violation": False,
+                    },
+                ],
+            )
+
+            result = self.run_script("--latest", str(latest), "--require-fresh")
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("playhead_handle_line_desync_px max=4", result.stdout)
+        self.assertIn("playhead_grip_line_desync_px max=1", result.stdout)
+        self.assertIn("playhead_handle_y_out_of_rail count=1", result.stdout)
+        self.assertIn("playhead_grip_detached_while_idle count=1", result.stdout)
+
     def test_playhead_time_widget_placement_summary_accepts_clean_sample(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:
@@ -2682,7 +2729,16 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "subtitle_preview_widget_measured_width": 220,
                         "subtitle_preview_widget_applied_width": 220,
                         "subtitle_preview_widget_min_width_violation": False,
+                        "playhead_line_x": 220,
+                        "playhead_handle_center_x": 220,
+                        "playhead_handle_center_y": 155,
+                        "playhead_grip_center_x": 220,
+                        "playhead_grip_center_y": 155,
+                        "playhead_grip_resting_center_y": 155,
                         "playhead_handle_line_desync_px": 0,
+                        "playhead_grip_line_desync_px": 0,
+                        "playhead_handle_y_out_of_rail": False,
+                        "playhead_grip_detached_while_idle": False,
                     },
                 ],
             )
@@ -2696,6 +2752,9 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"playhead_time_widget_unexpected_right_side_count": 0', result.stdout)
         self.assertIn('"playhead_time_widget_min_width_violation_count": 0', result.stdout)
         self.assertIn('"playhead_handle_line_desync_px_max": 0.0', result.stdout)
+        self.assertIn('"playhead_grip_line_desync_px_max": 0.0', result.stdout)
+        self.assertIn('"playhead_handle_y_out_of_rail_count": 0', result.stdout)
+        self.assertIn('"playhead_grip_detached_while_idle_count": 0', result.stdout)
 
     def test_min_playback_samples_rejects_launch_only_log(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

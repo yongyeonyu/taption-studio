@@ -38,6 +38,109 @@ struct PlayheadUnifiedOverlayPlacement: Equatable {
     let subtitleWidth: CGFloat
 }
 
+struct PlayheadPlacementTransactionDiagnostics: Equatable {
+    static let zero = PlayheadPlacementTransactionDiagnostics(
+        lineX: 0,
+        handleCenterX: 0,
+        handleCenterY: 0,
+        gripCenterX: 0,
+        gripCenterY: 0,
+        gripRestingCenterY: 0,
+        handleTouchCenterY: 0,
+        expectedRailMinY: 0,
+        expectedRailMaxY: 0,
+        dragIntent: "unknown"
+    )
+
+    let lineX: CGFloat
+    let handleCenterX: CGFloat
+    let handleCenterY: CGFloat
+    let gripCenterX: CGFloat
+    let gripCenterY: CGFloat
+    let gripRestingCenterY: CGFloat
+    let handleTouchCenterY: CGFloat
+    let expectedRailMinY: CGFloat
+    let expectedRailMaxY: CGFloat
+    let dragIntent: String
+
+    var handleLineDesyncPx: CGFloat {
+        abs(handleCenterX - lineX)
+    }
+
+    var gripLineDesyncPx: CGFloat {
+        abs(gripCenterX - lineX)
+    }
+
+    var handleYOutOfRail: Bool {
+        PlayheadPlacementTransactionDiagnosticPolicy.isHandleYOutOfRail(
+            handleCenterY: handleCenterY,
+            railMinY: expectedRailMinY,
+            railMaxY: expectedRailMaxY
+        )
+    }
+
+    var gripDetachedWhileIdle: Bool {
+        PlayheadPlacementTransactionDiagnosticPolicy.isGripDetachedWhileIdle(
+            gripCenterY: gripCenterY,
+            gripRestingCenterY: gripRestingCenterY,
+            dragIntent: dragIntent
+        )
+    }
+}
+
+enum PlayheadPlacementTransactionDiagnosticPolicy {
+    static let tolerance: CGFloat = 0.5
+
+    static func redGripCenterY(gripRestingCenterY: CGFloat, dragOffsetY: CGFloat) -> CGFloat {
+        guard dragOffsetY < 0 else { return gripRestingCenterY }
+        return gripRestingCenterY + SubtitleSegmentSliceGesture.playheadSliceOffsetY(
+            translationY: dragOffsetY,
+            maxOffsetY: 0
+        )
+    }
+
+    static func dragIntent(
+        visualState: PlayheadVisualState,
+        sliceOffsetY: CGFloat
+    ) -> String {
+        if abs(sliceOffsetY) > tolerance {
+            return "slice_visual_offset"
+        }
+        if visualState == .moving {
+            return "playhead_drag"
+        }
+        return "idle"
+    }
+
+    static func isHandleYOutOfRail(
+        handleCenterY: CGFloat,
+        railMinY: CGFloat,
+        railMaxY: CGFloat
+    ) -> Bool {
+        guard handleCenterY.isFinite,
+              railMinY.isFinite,
+              railMaxY.isFinite,
+              railMaxY >= railMinY else {
+            return true
+        }
+        return handleCenterY < railMinY - tolerance
+            || handleCenterY > railMaxY + tolerance
+    }
+
+    static func isGripDetachedWhileIdle(
+        gripCenterY: CGFloat,
+        gripRestingCenterY: CGFloat,
+        dragIntent: String
+    ) -> Bool {
+        guard dragIntent == "idle",
+              gripCenterY.isFinite,
+              gripRestingCenterY.isFinite else {
+            return false
+        }
+        return abs(gripCenterY - gripRestingCenterY) > tolerance
+    }
+}
+
 enum PlayheadWidgetPlacementDiagnosticPolicy {
     static let playbackOKSampleInterval: TimeInterval = 1.0
 
@@ -256,6 +359,7 @@ struct PlayheadUnifiedOverlayView: View {
     let viewportWidth: CGFloat
     let rulerHeight: CGFloat
     let isPlaying: Bool
+    let placementDiagnostics: PlayheadPlacementTransactionDiagnostics
     let onTapTimeFrame: (() -> Void)?
 
     @State private var measuredTimeWidth: CGFloat = 46.0
@@ -394,6 +498,10 @@ struct PlayheadUnifiedOverlayView: View {
             || overlapsPlayheadWhenSpaceAvailable
             || timeMinimumWidthViolation
             || subtitleMinimumWidthViolation
+            || placementDiagnostics.handleLineDesyncPx > tolerance
+            || placementDiagnostics.gripLineDesyncPx > tolerance
+            || placementDiagnostics.handleYOutOfRail
+            || placementDiagnostics.gripDetachedWhileIdle
         let elapsedSinceLastLog = lastTimeFramePlacementDiagnosticUptime.map { now - $0 }
         guard PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(
             signatureChanged: signatureChanged,
@@ -441,7 +549,20 @@ struct PlayheadUnifiedOverlayView: View {
                     round2(Double(PlayheadUnifiedOverlayPlacementPolicy.minimumSubtitleWidgetWidth))
                 ),
                 "subtitle_preview_widget_min_width_violation": .bool(subtitleMinimumWidthViolation),
-                "playhead_handle_line_desync_px": .double(0),
+                "playhead_line_x": .double(round2(Double(placementDiagnostics.lineX))),
+                "playhead_handle_center_x": .double(round2(Double(placementDiagnostics.handleCenterX))),
+                "playhead_handle_center_y": .double(round2(Double(placementDiagnostics.handleCenterY))),
+                "playhead_grip_center_x": .double(round2(Double(placementDiagnostics.gripCenterX))),
+                "playhead_grip_center_y": .double(round2(Double(placementDiagnostics.gripCenterY))),
+                "playhead_grip_resting_center_y": .double(round2(Double(placementDiagnostics.gripRestingCenterY))),
+                "playhead_handle_touch_center_y": .double(round2(Double(placementDiagnostics.handleTouchCenterY))),
+                "playhead_handle_expected_rail_min_y": .double(round2(Double(placementDiagnostics.expectedRailMinY))),
+                "playhead_handle_expected_rail_max_y": .double(round2(Double(placementDiagnostics.expectedRailMaxY))),
+                "playhead_drag_intent": .string(placementDiagnostics.dragIntent),
+                "playhead_handle_line_desync_px": .double(round2(Double(placementDiagnostics.handleLineDesyncPx))),
+                "playhead_grip_line_desync_px": .double(round2(Double(placementDiagnostics.gripLineDesyncPx))),
+                "playhead_handle_y_out_of_rail": .bool(placementDiagnostics.handleYOutOfRail),
+                "playhead_grip_detached_while_idle": .bool(placementDiagnostics.gripDetachedWhileIdle),
                 "is_playing": .bool(isPlaying),
                 "c107b_playhead_widget_diagnostic_coalesced_count": .int(coalescedCount),
                 "c107b_playhead_widget_diagnostic_interval_ms": .int(
@@ -674,14 +795,10 @@ struct PlayheadInteractiveSliceOverlay: View {
 
     private var redKnobCenterY: CGFloat {
         let offsetY = isDragging ? dragCurrentLocY - dragStartLocY : externalSliceDragOffsetY
-        if offsetY < 0 {
-            let cappedOffsetY = SubtitleSegmentSliceGesture.playheadSliceOffsetY(
-                translationY: offsetY,
-                maxOffsetY: 0
-            )
-            return gripRestingCenterY + cappedOffsetY
-        }
-        return gripRestingCenterY
+        return PlayheadPlacementTransactionDiagnosticPolicy.redGripCenterY(
+            gripRestingCenterY: gripRestingCenterY,
+            dragOffsetY: offsetY
+        )
     }
 
     private var redKnobOpacity: Double {

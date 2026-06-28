@@ -659,6 +659,53 @@
   - note: focused Xcode test/build still emit existing GoogleMobileAds umbrella
     header warnings. They are unchanged by this UI restoration batch.
 
+- `Playhead handle detachment raw placement diagnostics`
+  - 완료: 플레이헤드 세로선, 핸들, 빨간 slice grip, 시간/프레임 위젯, 자막
+    프리뷰 위젯을 하나의 placement transaction으로 검증하도록 raw 좌표
+    diagnostics를 추가했다.
+  - 완료: `playhead_line_x`, `playhead_handle_center_x/y`,
+    `playhead_grip_center_x/y`, `playhead_grip_resting_center_y`,
+    `playhead_drag_intent`, `playhead_grip_line_desync_px`,
+    `playhead_handle_y_out_of_rail`, `playhead_grip_detached_while_idle`를
+    `playhead_time_widget_placement_sample`에 포함했다.
+  - 완료: analyzer가 raw X 좌표만 있어도 handle/grip line desync를 계산하고,
+    handle Y rail 이탈 또는 idle grip 분리 시 실패하도록 확장했다.
+  - 완료: `lesson_n_learned.md`에 한 줄은 줄바꿈 없이 전체 텍스트,
+    명시적 두 줄은 wrapping, 그리고 raw 좌표 없는 핸들 비행 proof 금지
+    규칙을 유지/보강했다.
+  - owner files:
+    - `ios/Taption/UI/Release/TimelinePlayheadView.swift`
+    - `ios/Taption/UI/Release/TimelinePlayheadOverlayComponents.swift`
+    - `ios/TaptionTests/UX/PlayheadVisualStateTests.swift`
+    - `ios/Scripts/analyze_device_timeline_log.py`
+    - `ios/Scripts/test_analyze_device_timeline_log.py`
+    - `docs/planning_queue/lesson_n_learned.md`
+  - 검증:
+    - `git diff --check`
+    - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py`
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath build/FocusedTestDerivedData-playhead-placement -parallel-testing-enabled NO -only-testing:TaptionTests/PlayheadVisualStateTests -quiet`
+    - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-playhead-placement build -quiet`
+    - connected-iPad install/launch:
+      `ios/Reports/Logs/device-build.log`,
+      `ios/Reports/Logs/device-install.log`, and
+      `ios/Reports/Logs/device-launch.log`.
+    - connected-iPad changed-feature proof:
+      `ios/Reports/BetaDeviceTest/playhead-placement-raw-proof-20260629T0830Z/`
+      with `basic_features` and `nle_playback` passed.
+  - 핵심 device fields:
+    - app version/build `01.00.26 (82)`, failures `[]`, display/source/observer
+      `120.0/30.0/30.0`, frame drops `0`, playback cache rebuilds `0`, render
+      packet samples `17`, SwiftUI publish events `0`.
+    - `playhead_time_widget_placement_sample_count=68`,
+      `playhead_time_widget_applied_width_min=92.0`,
+      `subtitle_preview_widget_applied_width_min=220.0`,
+      min-width violation counts `0`.
+    - `playhead_handle_line_desync_px_max=0.0`,
+      `playhead_grip_line_desync_px_max=0.0`,
+      `playhead_handle_y_out_of_rail_count=0`,
+      `playhead_grip_detached_while_idle_count=0`.
+    - visual snapshots captured: basic `4`, NLE playback `2`.
+
 - `Playhead time/frame widget placement guard`
   - 완료: 플레이헤드 왼쪽의 frame/time popup이 줌/viewport 측정 레이스 중
     오른쪽으로 날아가지 않도록 `PlayheadUnifiedOverlayPlacementPolicy`를 추가해
