@@ -184,7 +184,7 @@ struct SubtitleFrameTrackView: View {
                 sourceFrameRanges: sourceFrameRangesForPreviewComparison,
                 previewFrameRanges: activeDragPreviewFrameRanges
             )
-            let normalRenderFrameRange = SubtitleSegmentRenderWindow.frameRange(
+            let normalRenderFrameRange = SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
                 for: layout,
                 totalFrames: totalFrames
             )
@@ -962,6 +962,7 @@ struct SubtitleFrameTrackView: View {
                     totalFrames: totalFrames,
                     sourceFPS: context.videoState.normalizedFPS,
                     renderBlocks: visibleRenderBlocks,
+                    totalSubtitleRenderNodeCount: blocks.count,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1007,6 +1008,7 @@ struct SubtitleFrameTrackView: View {
                     totalFrames: totalFrames,
                     sourceFPS: context.videoState.normalizedFPS,
                     renderBlocks: visibleRenderBlocks,
+                    totalSubtitleRenderNodeCount: blocks.count,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1091,6 +1093,7 @@ struct SubtitleFrameTrackView: View {
         totalFrames: Int,
         sourceFPS: Double,
         renderBlocks: [SegmentTimelineRenderBlock],
+        totalSubtitleRenderNodeCount: Int,
         contentWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
@@ -1121,6 +1124,10 @@ struct SubtitleFrameTrackView: View {
                 displayFPS: displayFPS,
                 isPlaying: isPlaying,
                 retainedPlaybackWindow: retainedPlaybackWindow,
+                isC103VisibleRangeFilteringActive: true,
+                visibleSubtitleRenderNodeCount: renderBlocks.count,
+                subtitleRenderNodeSkippedCount: max(0, totalSubtitleRenderNodeCount - renderBlocks.count),
+                frameTimeWidgetSyncSampleCount: renderPacketSampleCount,
                 surfaceRole: "subtitle_frame_track"
             )
         )

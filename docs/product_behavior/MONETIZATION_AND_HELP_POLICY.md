@@ -52,6 +52,12 @@
 - Help 화면에 현재 핵심 기능 항목이 존재하는지 테스트한다.
 - AppVersion과 Help version 표시가 일치하는지 테스트한다.
 
+## STT / full-test trigger checklist
+- paid-first/no-ads code audit만으로 STT 또는 full regression을 자동 실행하지 않는다.
+- STT-focused test는 `ios/Taption/Core/Common/Speech`, Whisper/Recognition ViewModel, Voice Input, STT progress/proof parser 등 speech owner 파일이 바뀐 경우에 실행한다.
+- full simulator/device regression은 release-closeout proof gate가 명시적으로 요구하거나, speech/NLE/playback 변경이 public release behavior proof 범위를 넓힌 경우에만 실행한다.
+- 이 배치처럼 monetization/help/copy/test surface만 바뀐 경우에는 focused monetization/help policy test를 우선하고, STT/full은 추천하지 않는다.
+
 ## 공식 기준
 - Apple App Review Guidelines: https://developer.apple.com/app-store/review/guidelines/
 - Apple StoreKit: https://developer.apple.com/documentation/storekit

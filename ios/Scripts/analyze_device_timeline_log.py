@@ -27,6 +27,12 @@ CODEC_ROUTE_KEYS = {
     "codec_route_supports_software_av1_decode",
     "codec_route_supports_software_hevc_encode",
 }
+C103_VISIBLE_RANGE_EVIDENCE_FIELDS = (
+    "is_c103_visible_range_filtering_active",
+    "visible_subtitle_render_node_count",
+    "subtitle_render_node_skipped_count",
+    "frame_time_widget_sync_sample_count",
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -271,6 +277,16 @@ def parse_args() -> argparse.Namespace:
         default=0,
         help="Fail unless playback_active_subtitle_synced crosses this many segment boundaries.",
     )
+    parser.add_argument(
+        "--require-c103-visible-range-filtering-evidence",
+        "--require-c103-evidence",
+        dest="require_c103_visible_range_filtering_evidence",
+        action="store_true",
+        help=(
+            "Fail unless current-session logs include the C103 visible-range "
+            "subtitle render-node filtering evidence fields."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -475,6 +491,18 @@ def main() -> int:
     timeline_playback_source_sync_skip_count = 0
     playback_samples = 0
     render_packet_samples = 0
+    c103_required_field_counts: Counter[str] = Counter()
+    c103_visible_range_filtering_state_counts: Counter[str] = Counter()
+    visible_subtitle_render_node_counts: list[float] = []
+    subtitle_render_node_skipped_counts: list[float] = []
+    frame_time_widget_sync_sample_counts: list[float] = []
+    playhead_time_widget_placement_samples = 0
+    playhead_time_widget_side_counts: Counter[str] = Counter()
+    playhead_time_widget_out_of_bounds_count = 0
+    playhead_time_widget_unexpected_right_side_count = 0
+    playhead_time_widget_overlap_when_space_available_count = 0
+    playhead_time_widget_origin_x_values: list[float] = []
+    playhead_time_widget_width_values: list[float] = []
     subtitle_count_values: list[float] = []
     paired_subtitle_exists_records = 0
     used_paired_subtitle_records = 0
@@ -589,6 +617,43 @@ def main() -> int:
             visible = numeric(record, "visible_segment_count")
             if visible is not None:
                 visible_counts.append(visible)
+
+        if session_matches(record, session_id):
+            c103_active = bool_value(record, "is_c103_visible_range_filtering_active")
+            if c103_active is not None:
+                c103_required_field_counts["is_c103_visible_range_filtering_active"] += 1
+                c103_visible_range_filtering_state_counts[
+                    "active" if c103_active else "inactive"
+                ] += 1
+            visible_node_count = numeric(record, "visible_subtitle_render_node_count")
+            if visible_node_count is not None:
+                c103_required_field_counts["visible_subtitle_render_node_count"] += 1
+                visible_subtitle_render_node_counts.append(visible_node_count)
+            skipped_node_count = numeric(record, "subtitle_render_node_skipped_count")
+            if skipped_node_count is not None:
+                c103_required_field_counts["subtitle_render_node_skipped_count"] += 1
+                subtitle_render_node_skipped_counts.append(skipped_node_count)
+            sync_sample_count = numeric(record, "frame_time_widget_sync_sample_count")
+            if sync_sample_count is not None:
+                c103_required_field_counts["frame_time_widget_sync_sample_count"] += 1
+                frame_time_widget_sync_sample_counts.append(sync_sample_count)
+            if event_name == "playhead_time_widget_placement_sample":
+                playhead_time_widget_placement_samples += 1
+                side = record.get("playhead_time_widget_placement_side")
+                if isinstance(side, str) and side:
+                    playhead_time_widget_side_counts[side] += 1
+                origin_x = numeric(record, "playhead_time_widget_origin_x")
+                if origin_x is not None:
+                    playhead_time_widget_origin_x_values.append(origin_x)
+                width = numeric(record, "playhead_time_widget_width")
+                if width is not None:
+                    playhead_time_widget_width_values.append(width)
+                if bool_value(record, "playhead_time_widget_out_of_bounds") is True:
+                    playhead_time_widget_out_of_bounds_count += 1
+                if bool_value(record, "playhead_time_widget_unexpected_right_side") is True:
+                    playhead_time_widget_unexpected_right_side_count += 1
+                if bool_value(record, "playhead_time_widget_overlap_when_space_available") is True:
+                    playhead_time_widget_overlap_when_space_available_count += 1
 
         subtitle_count = numeric(record, "subtitle_count", "ui_subtitle_count")
         if subtitle_count is not None:
@@ -830,6 +895,30 @@ def main() -> int:
             "playback subtitle boundary crossings too low "
             f"value={playback_subtitle_boundary_crossings} "
             f"min={args.min_boundary_crossings}"
+        )
+    if args.require_c103_visible_range_filtering_evidence:
+        for field_name in C103_VISIBLE_RANGE_EVIDENCE_FIELDS:
+            if c103_required_field_counts[field_name] == 0:
+                failures.append(f"missing C103 evidence field {field_name}")
+        if (
+            c103_required_field_counts["is_c103_visible_range_filtering_active"] > 0
+            and c103_visible_range_filtering_state_counts["active"] == 0
+        ):
+            failures.append("C103 visible range filtering never active")
+    if playhead_time_widget_out_of_bounds_count > 0:
+        failures.append(
+            "playhead_time_widget_out_of_bounds "
+            f"count={playhead_time_widget_out_of_bounds_count}"
+        )
+    if playhead_time_widget_unexpected_right_side_count > 0:
+        failures.append(
+            "playhead_time_widget_unexpected_right_side "
+            f"count={playhead_time_widget_unexpected_right_side_count}"
+        )
+    if playhead_time_widget_overlap_when_space_available_count > 0:
+        failures.append(
+            "playhead_time_widget_overlap_when_space_available "
+            f"count={playhead_time_widget_overlap_when_space_available_count}"
         )
 
     if args.require_static_dynamic_render_evidence:
@@ -1216,6 +1305,85 @@ def main() -> int:
         "frame_drop_max_ms": max(drop_values) if drop_values else None,
         "visible_segment_p95": percentile(visible_counts, 95),
         "visible_segment_max": max(visible_counts) if visible_counts else None,
+        "c103_required_field_counts": dict(c103_required_field_counts),
+        "c103_visible_range_filtering_record_count": (
+            c103_required_field_counts["is_c103_visible_range_filtering_active"]
+        ),
+        "c103_visible_range_filtering_active_record_count": (
+            c103_visible_range_filtering_state_counts["active"]
+        ),
+        "c103_visible_range_filtering_state_counts": dict(
+            c103_visible_range_filtering_state_counts
+        ),
+        "visible_subtitle_render_node_count_record_count": len(
+            visible_subtitle_render_node_counts
+        ),
+        "visible_subtitle_render_node_count_sum": int(
+            sum(visible_subtitle_render_node_counts)
+        ),
+        "visible_subtitle_render_node_count_p95": percentile(
+            visible_subtitle_render_node_counts,
+            95,
+        ),
+        "visible_subtitle_render_node_count_max": (
+            max(visible_subtitle_render_node_counts)
+            if visible_subtitle_render_node_counts
+            else None
+        ),
+        "subtitle_render_node_skipped_count_record_count": len(
+            subtitle_render_node_skipped_counts
+        ),
+        "subtitle_render_node_skipped_count_sum": int(
+            sum(subtitle_render_node_skipped_counts)
+        ),
+        "subtitle_render_node_skipped_count_p95": percentile(
+            subtitle_render_node_skipped_counts,
+            95,
+        ),
+        "subtitle_render_node_skipped_count_max": (
+            max(subtitle_render_node_skipped_counts)
+            if subtitle_render_node_skipped_counts
+            else None
+        ),
+        "frame_time_widget_sync_sample_count_record_count": len(
+            frame_time_widget_sync_sample_counts
+        ),
+        "frame_time_widget_sync_sample_count_sum": int(
+            sum(frame_time_widget_sync_sample_counts)
+        ),
+        "frame_time_widget_sync_sample_count_p95": percentile(
+            frame_time_widget_sync_sample_counts,
+            95,
+        ),
+        "frame_time_widget_sync_sample_count_max": (
+            max(frame_time_widget_sync_sample_counts)
+            if frame_time_widget_sync_sample_counts
+            else None
+        ),
+        "playhead_time_widget_placement_sample_count": playhead_time_widget_placement_samples,
+        "playhead_time_widget_placement_side_counts": dict(playhead_time_widget_side_counts),
+        "playhead_time_widget_origin_x_min": (
+            min(playhead_time_widget_origin_x_values)
+            if playhead_time_widget_origin_x_values
+            else None
+        ),
+        "playhead_time_widget_origin_x_max": (
+            max(playhead_time_widget_origin_x_values)
+            if playhead_time_widget_origin_x_values
+            else None
+        ),
+        "playhead_time_widget_width_max": (
+            max(playhead_time_widget_width_values)
+            if playhead_time_widget_width_values
+            else None
+        ),
+        "playhead_time_widget_out_of_bounds_count": playhead_time_widget_out_of_bounds_count,
+        "playhead_time_widget_unexpected_right_side_count": (
+            playhead_time_widget_unexpected_right_side_count
+        ),
+        "playhead_time_widget_overlap_when_space_available_count": (
+            playhead_time_widget_overlap_when_space_available_count
+        ),
         "subtitle_count_max": subtitle_count_max,
         "paired_subtitle_exists_record_count": paired_subtitle_exists_records,
         "used_paired_subtitle_record_count": used_paired_subtitle_records,

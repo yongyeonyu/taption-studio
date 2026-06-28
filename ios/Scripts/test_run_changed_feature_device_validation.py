@@ -92,6 +92,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
+        self.assertIn("--require-c103-visible-range-filtering-evidence", commands["device:nle_playback"])
 
     def test_playhead_visual_state_owner_uses_common_path(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

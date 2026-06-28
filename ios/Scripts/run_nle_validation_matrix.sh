@@ -16,6 +16,7 @@ DRY_RUN="${DRY_RUN:-0}"
 DENSE_SUBTITLE_COUNT="${DENSE_SUBTITLE_COUNT:-48}"
 DENSE_SUBTITLE_MIN_COUNT="${DENSE_SUBTITLE_MIN_COUNT:-36}"
 MIN_NLE_BOUNDARY_CROSSINGS="${MIN_NLE_BOUNDARY_CROSSINGS:-6}"
+C103_ANALYZER_REQUIREMENT="--require-c103-visible-range-filtering-evidence"
 EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.19}"
 EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-75}"
 
@@ -110,7 +111,7 @@ run_beta_plan() {
       "DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT"
       "BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT"
       "ANALYZE_NLE_TIMELINE_LOG=1"
-      "NLE_ANALYZER_ARGS=--require-fresh --expected-version $EXPECTED_APP_VERSION --expected-build $EXPECTED_APP_BUILD --require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS ${expected_magnetic_snapping_args[*]} --min-playback-samples 1 --min-render-packet-samples 1 --min-display-fps 119 --require-observer-source-bound --require-display-observer-decoupled --require-codec-route --require-frame-drop-evidence --max-frame-drop-count 0 --require-cache-rebuild-counter-evidence --max-cache-rebuild-events 1 --max-playback-cache-rebuild-events 0 --require-swiftui-publish-counter-evidence --max-swiftui-publish-events 0"
+      "NLE_ANALYZER_ARGS=--require-fresh --expected-version $EXPECTED_APP_VERSION --expected-build $EXPECTED_APP_BUILD --require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS ${expected_magnetic_snapping_args[*]} --min-playback-samples 1 --min-render-packet-samples 1 --min-display-fps 119 --require-observer-source-bound --require-display-observer-decoupled --require-codec-route --require-frame-drop-evidence --max-frame-drop-count 0 --require-cache-rebuild-counter-evidence --max-cache-rebuild-events 1 --max-playback-cache-rebuild-events 0 --require-swiftui-publish-counter-evidence --max-swiftui-publish-events 0 $C103_ANALYZER_REQUIREMENT"
     )
   fi
   if [[ "$plan" == "speech_recognition" || "$plan" == "stt_menu_actions" ]]; then
@@ -174,8 +175,8 @@ else
     fi
     record_command "device:$plan" "0" "skipped" "" "$skipped_env $ROOT_DIR/Scripts/run_beta_device_test.sh"
   done
-  record_command "device:nle_playback_snap_on" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=1 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 1 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS $ROOT_DIR/Scripts/run_beta_device_test.sh"
-  record_command "device:nle_playback_snap_off" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=0 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 0 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS $ROOT_DIR/Scripts/run_beta_device_test.sh"
+  record_command "device:nle_playback_snap_on" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=1 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 1 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS $C103_ANALYZER_REQUIREMENT $ROOT_DIR/Scripts/run_beta_device_test.sh"
+  record_command "device:nle_playback_snap_off" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=0 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 0 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS $C103_ANALYZER_REQUIREMENT $ROOT_DIR/Scripts/run_beta_device_test.sh"
 fi
 
 if [[ "$RUN_AV1_DEVICE_VALIDATION" == "1" ]]; then

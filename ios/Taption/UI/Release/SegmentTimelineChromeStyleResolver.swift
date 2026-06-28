@@ -136,6 +136,10 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         displayFPS: Int,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
+        isC103VisibleRangeFilteringActive: Bool = false,
+        visibleSubtitleRenderNodeCount: Int? = nil,
+        subtitleRenderNodeSkippedCount: Int? = nil,
+        frameTimeWidgetSyncSampleCount: Int? = nil,
         surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         [
@@ -154,6 +158,10 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "display_fps": .int(displayFPS),
             "is_playing": .bool(isPlaying),
             "retained_playback_window": .bool(retainedPlaybackWindow),
+            "is_c103_visible_range_filtering_active": .bool(isC103VisibleRangeFilteringActive),
+            "visible_subtitle_render_node_count": .int(max(0, visibleSubtitleRenderNodeCount ?? renderBlocks.count)),
+            "subtitle_render_node_skipped_count": .int(max(0, subtitleRenderNodeSkippedCount ?? 0)),
+            "frame_time_widget_sync_sample_count": .int(max(0, frameTimeWidgetSyncSampleCount ?? sampleIndex)),
             "status": .string("ok")
         ]
     }

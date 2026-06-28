@@ -71,6 +71,26 @@ enum SubtitleSegmentRenderWindow {
         return clampedLower...clampedUpper
     }
 
+    static func visibleFrameRangeWithViewportPadding(
+        for layout: TimelineViewportLayout,
+        totalFrames: Int,
+        viewportPaddingCount: CGFloat = 1
+    ) -> ClosedRange<Int> {
+        let resolvedTotalFrames = max(1, totalFrames)
+        let visibleFrameRange = layout.visibleFrameRange(totalFrames: resolvedTotalFrames)
+        let viewportFrameSpan = max(1, visibleFrameRange.upperBound - visibleFrameRange.lowerBound)
+        let paddingFrames = max(0, Int(ceil(CGFloat(viewportFrameSpan) * viewportPaddingCount)))
+        let lower = FrameClockSync.clampedFrame(
+            visibleFrameRange.lowerBound - paddingFrames,
+            totalFrames: resolvedTotalFrames
+        )
+        let upper = FrameClockSync.clampedFrame(
+            visibleFrameRange.upperBound + paddingFrames,
+            totalFrames: resolvedTotalFrames
+        )
+        return lower...max(lower, upper)
+    }
+
     static func retainedPlaybackFrameRange(
         containing frameRange: ClosedRange<Int>,
         layout: TimelineViewportLayout,

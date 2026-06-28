@@ -27,6 +27,7 @@ BETA_PLAN_ORDER = [
 DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
+C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
 
 
 @dataclass(frozen=True)
@@ -353,7 +354,8 @@ def command_for_plan(
             "--require-dense-paired-subtitles "
             f"--min-subtitle-count {DENSE_SUBTITLE_MIN_COUNT} "
             "--expected-magnetic-snapping 1 "
-            f"--min-boundary-crossings {MIN_NLE_BOUNDARY_CROSSINGS}"
+            f"--min-boundary-crossings {MIN_NLE_BOUNDARY_CROSSINGS} "
+            f"{C103_ANALYZER_REQUIREMENT}"
         )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path

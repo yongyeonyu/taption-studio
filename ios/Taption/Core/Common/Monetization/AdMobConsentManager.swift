@@ -23,13 +23,29 @@ final class AdMobConsentManager: ObservableObject {
 
     private init() {}
 
-    func refreshConsentStatusIfNeeded() {
+    func refreshConsentStatusIfNeeded(
+        allowsConsentSurfaces: Bool = FirstPublicReleasePolicy.allowsAdConsentSurfaces()
+    ) {
+        guard allowsConsentSurfaces else {
+            canRequestAds = false
+            isPrivacyOptionsRequired = false
+            lastErrorDescription = nil
+            return
+        }
         guard !didRequestConsentInfo else { return }
         didRequestConsentInfo = true
-        refreshConsentStatus()
+        refreshConsentStatus(allowsConsentSurfaces: allowsConsentSurfaces)
     }
 
-    func refreshConsentStatus() {
+    func refreshConsentStatus(
+        allowsConsentSurfaces: Bool = FirstPublicReleasePolicy.allowsAdConsentSurfaces()
+    ) {
+        guard allowsConsentSurfaces else {
+            canRequestAds = false
+            isPrivacyOptionsRequired = false
+            lastErrorDescription = nil
+            return
+        }
         #if canImport(UserMessagingPlatform) && canImport(GoogleMobileAds)
         lastErrorDescription = nil
 
@@ -72,9 +88,18 @@ final class AdMobConsentManager: ObservableObject {
     }
 
     @MainActor
-    func waitForMobileAdsStartup(timeoutSeconds: TimeInterval = 2.5) async -> Bool {
+    func waitForMobileAdsStartup(
+        timeoutSeconds: TimeInterval = 2.5,
+        allowsConsentSurfaces: Bool = FirstPublicReleasePolicy.allowsAdConsentSurfaces()
+    ) async -> Bool {
+        guard allowsConsentSurfaces else {
+            canRequestAds = false
+            isPrivacyOptionsRequired = false
+            lastErrorDescription = nil
+            return false
+        }
         #if canImport(GoogleMobileAds)
-        refreshConsentStatusIfNeeded()
+        refreshConsentStatusIfNeeded(allowsConsentSurfaces: allowsConsentSurfaces)
         let deadline = Date().addingTimeInterval(max(0, timeoutSeconds))
         let pollIntervalNanos: UInt64 = 100_000_000
 
@@ -104,7 +129,15 @@ final class AdMobConsentManager: ObservableObject {
         #endif
     }
 
-    func presentPrivacyOptionsForm() {
+    func presentPrivacyOptionsForm(
+        allowsConsentSurfaces: Bool = FirstPublicReleasePolicy.allowsAdConsentSurfaces()
+    ) {
+        guard allowsConsentSurfaces else {
+            canRequestAds = false
+            isPrivacyOptionsRequired = false
+            lastErrorDescription = nil
+            return
+        }
         #if canImport(UserMessagingPlatform)
         guard isPrivacyOptionsRequired else { return }
         lastErrorDescription = nil

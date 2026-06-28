@@ -137,6 +137,44 @@ struct SubtitleSegmentRenderWindowTests {
         ))
     }
 
+    @Test func c103VisibleFrameRangeUsesOneViewportPaddingAroundLayoutVisibleRange() {
+        let layout = TimelineViewportLayout(
+            viewportWidth: 1_000,
+            contentWidth: 10_000,
+            contentOffsetX: -4_000,
+            playheadContentX: 4_500,
+            playheadScreenX: 500,
+            isPlayheadVisible: true
+        )
+
+        let range = SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
+            for: layout,
+            totalFrames: 10_000
+        )
+
+        #expect(layout.visibleFrameRange(totalFrames: 10_000) == 4_000...5_000)
+        #expect(range == 3_000...6_000)
+    }
+
+    @Test func c103VisibleFrameRangeClampsViewportPaddingToTotalFrames() {
+        let layout = TimelineViewportLayout(
+            viewportWidth: 1_000,
+            contentWidth: 10_000,
+            contentOffsetX: -9_250,
+            playheadContentX: 9_500,
+            playheadScreenX: 250,
+            isPlayheadVisible: true
+        )
+
+        let range = SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
+            for: layout,
+            totalFrames: 10_000
+        )
+
+        #expect(layout.visibleFrameRange(totalFrames: 10_000) == 9_250...10_000)
+        #expect(range == 8_500...10_000)
+    }
+
     @Test func visibleBlockIndexRangeReturnsContiguousVisibleWindow() {
         let starts = [0, 101, 201, 301, 401]
         let ends = [100, 200, 300, 400, 500]

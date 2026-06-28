@@ -22,9 +22,12 @@ struct MonetizationStateTests {
 
         for placement in MonetizationAdPlacement.allCases {
             let decision = MonetizationPolicy.decision(for: placement, state: runtimeState)
+            let request = AdMobAdUnitCatalog.request(for: decision, context: "public_release_audit")
             #expect(decision.shouldShowAd == false)
             #expect(decision.format == .none)
             #expect(decision.reason == "remove_ads_active")
+            #expect(request.shouldShowAd == false)
+            #expect(request.adUnit == nil)
         }
     }
 

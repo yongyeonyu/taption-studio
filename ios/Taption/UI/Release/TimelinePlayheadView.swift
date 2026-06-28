@@ -195,6 +195,7 @@ struct PlayheadUnifiedOverlayView: View {
 
     @State private var measuredTimeWidth: CGFloat = 46.0
     @State private var measuredSubtitleWidth: CGFloat = PlayheadSubtitleMeasurementPolicy.fallbackWidth
+    @State private var lastTimeFramePlacementDiagnosticSignature: String?
     @Environment(\.editorInterfaceSettings) private var settings
 
     var body: some View {
@@ -231,8 +232,93 @@ struct PlayheadUnifiedOverlayView: View {
                     }
                 }
                 .frame(minHeight: rulerHeight)
+                .onAppear {
+                    recordTimeFrameWidgetPlacementDiagnosticIfNeeded(
+                        placement: placement,
+                        showTime: showTime,
+                        showSubtitle: showSub
+                    )
+                }
+                .onChange(of: placement) { _, newPlacement in
+                    recordTimeFrameWidgetPlacementDiagnosticIfNeeded(
+                        placement: newPlacement,
+                        showTime: showTime,
+                        showSubtitle: showSub
+                    )
+                }
             }
         }
+    }
+
+    private func recordTimeFrameWidgetPlacementDiagnosticIfNeeded(
+        placement: PlayheadUnifiedOverlayPlacement,
+        showTime: Bool,
+        showSubtitle: Bool
+    ) {
+        guard showTime else { return }
+        let tolerance: CGFloat = 0.5
+        let sideInset = PlayheadUnifiedOverlayPlacementPolicy.sideInset
+        let playheadGap = PlayheadUnifiedOverlayPlacementPolicy.playheadGap
+        let expectedLeftWhenSpaceAvailable = clampedXPosition - playheadGap - placement.timeWidth >= sideInset
+        let timeMaxX = placement.timeX + placement.timeWidth
+        let isOutOfBounds = placement.timeX < sideInset - tolerance
+            || timeMaxX > viewportWidth - sideInset + tolerance
+        let isUnexpectedRightSide = expectedLeftWhenSpaceAvailable
+            && placement.timeX >= clampedXPosition - tolerance
+        let overlapsPlayheadWhenSpaceAvailable = expectedLeftWhenSpaceAvailable
+            && timeMaxX > clampedXPosition - playheadGap + tolerance
+        let placementSide: String = {
+            if timeMaxX <= clampedXPosition - playheadGap + tolerance {
+                return "left"
+            }
+            if placement.timeX >= clampedXPosition + playheadGap - tolerance {
+                return "right"
+            }
+            return "overlap"
+        }()
+        let signature = [
+            roundedSignature(placement.timeX),
+            roundedSignature(placement.timeWidth),
+            roundedSignature(viewportWidth),
+            roundedSignature(clampedXPosition),
+            placementSide,
+            isOutOfBounds ? "1" : "0",
+            isUnexpectedRightSide ? "1" : "0",
+            overlapsPlayheadWhenSpaceAvailable ? "1" : "0"
+        ].joined(separator: "|")
+        guard lastTimeFramePlacementDiagnosticSignature != signature else { return }
+        lastTimeFramePlacementDiagnosticSignature = signature
+
+        AutomationLogger.shared.log(
+            "playhead_time_widget_placement_sample",
+            fields: [
+                "playhead_time_widget_origin_x": .double(round2(Double(placement.timeX))),
+                "playhead_time_widget_width": .double(round2(Double(placement.timeWidth))),
+                "playhead_time_widget_max_x": .double(round2(Double(timeMaxX))),
+                "viewport_width": .double(round2(Double(viewportWidth))),
+                "playhead_x": .double(round2(Double(clampedXPosition))),
+                "playhead_time_widget_placement_side": .string(placementSide),
+                "playhead_time_widget_out_of_bounds": .bool(isOutOfBounds),
+                "playhead_time_widget_unexpected_right_side": .bool(isUnexpectedRightSide),
+                "playhead_time_widget_overlap_when_space_available": .bool(overlapsPlayheadWhenSpaceAvailable),
+                "playhead_time_widget_expected_left_when_space_available": .bool(expectedLeftWhenSpaceAvailable),
+                "subtitle_preview_widget_visible": .bool(showSubtitle),
+                "is_playing": .bool(isPlaying),
+                "status": .string(
+                    isOutOfBounds || isUnexpectedRightSide || overlapsPlayheadWhenSpaceAvailable
+                        ? "failed"
+                        : "ok"
+                )
+            ]
+        )
+    }
+
+    private func roundedSignature(_ value: CGFloat) -> String {
+        String(Int((Double(value) * 10).rounded()))
+    }
+
+    private func round2(_ value: Double) -> Double {
+        (value * 100).rounded() / 100
     }
 }
 

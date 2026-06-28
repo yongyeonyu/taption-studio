@@ -59,6 +59,10 @@
      chosen paid app tier from the actual account UI before treating price as
      final.
   4. Re-run public/beta/debug surface proof before App Store closeout.
+- Batch validation trigger: paid-first code/copy audits do not automatically
+  trigger STT or full regression. Run STT-focused/full coverage only when
+  speech owner files changed or an explicit release-closeout proof gate needs
+  that coverage; otherwise keep validation focused on monetization/help policy.
 - Owner files/docs:
   - `docs/product_behavior/MONETIZATION_AND_HELP_POLICY.md`
   - `docs/planning_queue/MOBILE_RELEASE_ROADMAP.md`

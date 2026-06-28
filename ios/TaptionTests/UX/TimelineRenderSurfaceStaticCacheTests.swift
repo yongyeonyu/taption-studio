@@ -200,7 +200,11 @@ struct TimelineRenderSurfaceStaticCacheTests {
             observerFPS: 30,
             displayFPS: 120,
             isPlaying: true,
-            retainedPlaybackWindow: true
+            retainedPlaybackWindow: true,
+            isC103VisibleRangeFilteringActive: true,
+            visibleSubtitleRenderNodeCount: 1,
+            subtitleRenderNodeSkippedCount: 9,
+            frameTimeWidgetSyncSampleCount: 2
         )
 
         #expect(fields["reason"] == .string("playback_tick"))
@@ -218,6 +222,10 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["display_fps"] == .int(120))
         #expect(fields["is_playing"] == .bool(true))
         #expect(fields["retained_playback_window"] == .bool(true))
+        #expect(fields["is_c103_visible_range_filtering_active"] == .bool(true))
+        #expect(fields["visible_subtitle_render_node_count"] == .int(1))
+        #expect(fields["subtitle_render_node_skipped_count"] == .int(9))
+        #expect(fields["frame_time_widget_sync_sample_count"] == .int(2))
         #expect(fields["status"] == .string("ok"))
     }
 

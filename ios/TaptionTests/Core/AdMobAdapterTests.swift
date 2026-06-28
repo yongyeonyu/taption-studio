@@ -86,6 +86,22 @@ struct AdMobAdapterTests {
         #expect(show.adAllowedToContinue == true)
     }
 
+    @Test func consentManagerNoOpsWhenPublicReleaseDisallowsConsentSurfaces() async {
+        let manager = AdMobConsentManager.shared
+
+        manager.refreshConsentStatusIfNeeded(allowsConsentSurfaces: false)
+        let didStart = await manager.waitForMobileAdsStartup(
+            timeoutSeconds: 0,
+            allowsConsentSurfaces: false
+        )
+        manager.presentPrivacyOptionsForm(allowsConsentSurfaces: false)
+
+        #expect(didStart == false)
+        #expect(manager.canRequestAds == false)
+        #expect(manager.isPrivacyOptionsRequired == false)
+        #expect(manager.lastErrorDescription == nil)
+    }
+
     @Test func homeBannerFallbackPolicyUsesInternalSampleOnlyForAdMobNoFill() {
         let noFillError = NSError(domain: "com.google.admob", code: 1)
 
