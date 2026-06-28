@@ -21,7 +21,7 @@
 - latest release package proof is `01.00.19 (75)` archive/export/upload. This
   is delivery proof, not a substitute for current connected-iPad behavior proof.
 - latest post-commit connected-iPad install/launch proof after
-  `8fdf7ac8 Avoid redundant timeline selection publishes`:
+  `f9440d00 Gate compact touch drag summary fields`:
   `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/install_connected_device.sh`
   succeeded. Logs:
   `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
