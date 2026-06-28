@@ -769,7 +769,7 @@ extension ContentViewModel {
         var seen: Set<String> = []
         for candidate in candidates where !seen.contains(candidate.path) {
             seen.insert(candidate.path)
-            if fileManager.fileExists(atPath: candidate.path) {
+            if Self.isCompleteWhisperMenuModelDirectory(candidate, fileManager: fileManager) {
                 return candidate
             }
         }
@@ -1449,6 +1449,15 @@ extension ContentViewModel {
         let folderName = descriptor?.runtimeVariant ?? modelID.rawValue
         return whisperMenuModelBaseURL(fileManager: fileManager)
             .appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    private static func isCompleteWhisperMenuModelDirectory(
+        _ modelURL: URL,
+        fileManager: FileManager
+    ) -> Bool {
+        guard fileManager.fileExists(atPath: modelURL.path) else { return false }
+        let requiredArtifactURL = modelURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true)
+        return fileManager.fileExists(atPath: requiredArtifactURL.path)
     }
 
     private static func whisperMenuModelDeleteCandidateURLs(

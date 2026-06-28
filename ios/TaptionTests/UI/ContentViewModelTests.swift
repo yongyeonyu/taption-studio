@@ -680,6 +680,40 @@ struct ContentViewModelTests {
         #expect(model.whisperRecognitionMenuState.installedModelIDs.isEmpty)
     }
 
+    @Test func whisperMenuPrewarmIgnoresPartialModelDirectory() throws {
+        let fileManager = FileManager.default
+        let applicationSupportURL = try #require(
+            fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        )
+        let menuBaseURL = applicationSupportURL
+            .appendingPathComponent("WhisperModels", isDirectory: true)
+            .appendingPathComponent("Menu", isDirectory: true)
+        let partialSmallURL = menuBaseURL.appendingPathComponent("openai_whisper-small", isDirectory: true)
+
+        try? fileManager.removeItem(at: menuBaseURL)
+        try fileManager.createDirectory(at: partialSmallURL, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: menuBaseURL) }
+
+        var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            fieldsByEvent[event, default: []].append(fields)
+        })
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual],
+            phase: .idle,
+            progressFraction: 0,
+            detailText: "Small Multilingual downloaded"
+        )
+
+        model.prewarmSelectedWhisperRecognitionModelForMenu()
+
+        #expect(model.whisperModelPrewarmTask == nil)
+        #expect(fieldsByEvent["whisper_menu_model_prewarm_skipped"]?.last?["model_id"] == .string(WhisperRecognitionModelID.smallMultilingual.rawValue))
+        #expect(fieldsByEvent["whisper_menu_model_prewarm_skipped"]?.last?["reason"] == .string("model_missing"))
+        #expect(fieldsByEvent["whisper_menu_model_prewarm_started"] == nil)
+    }
+
     @Test func whisperMenuDeleteAllowsUnsupportedMediumRuntimeArtifacts() async throws {
         let fileManager = FileManager.default
         let applicationSupportURL = try #require(

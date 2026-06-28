@@ -40,8 +40,13 @@
     can reuse local model folders without redownloading.
 - Validation:
   - `git diff --check`
-  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/ContentViewModelTests/whisperMenuStartShowsProgressAndVADOnImmediately -only-testing:TaptionTests/ContentViewModelTests/whisperMenuCancelDownloadUpdatesStateAndKeepsRecognitionTaskSeparate -only-testing:TaptionTests/ContentViewModelTests/whisperMenuDeleteRemovesSelectedModelDirectoryOnly -only-testing:TaptionTests/ContentViewModelTests/whisperMenuDeleteAllowsUnsupportedMediumRuntimeArtifacts -only-testing:TaptionTests/WhisperRecognitionSkeletonTests/modelCatalogEnablesOnlySmallForFirstProof -quiet`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/ContentViewModelTests/whisperMenuPrewarmIgnoresPartialModelDirectory -only-testing:TaptionTests/ContentViewModelTests/whisperMenuStartShowsProgressAndVADOnImmediately -only-testing:TaptionTests/ContentViewModelTests/whisperMenuCancelDownloadUpdatesStateAndKeepsRecognitionTaskSeparate -only-testing:TaptionTests/ContentViewModelTests/whisperMenuDeleteRemovesSelectedModelDirectoryOnly -only-testing:TaptionTests/ContentViewModelTests/whisperMenuDeleteAllowsUnsupportedMediumRuntimeArtifacts -only-testing:TaptionTests/WhisperRecognitionSkeletonTests/modelCatalogEnablesOnlySmallForFirstProof -quiet`
   - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- Device diagnostic:
+  - `stt-prewarm-popup-20260628` confirmed the required video+SRT blank-state
+    gate passed, and exposed a partial-download folder false positive. The patch
+    now requires `MelSpectrogram.mlmodelc` before treating a model folder as
+    installed/prewarmable.
 - Device proof status:
   - connected-iPad prewarm/cache-hit proof is still pending for the next STT run.
   - if the run begins from a video+subtitle pair, the proof must first close
