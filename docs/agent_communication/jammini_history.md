@@ -8,6 +8,65 @@
 
 ---
 
+## 🔍 131. STT First-Visible Latency Handoff 및 통신 Probe 확인 (2026-06-28)
+- **내용**: 사용자가 지정한 Antigravity `taption` 최신 채팅 기준으로 잼민이
+  통신을 다시 확인했습니다. watchdog status에서
+  `canonical_conversation_id=c5922db1-bee7-4d52-a83e-96320d0d5058`가 유지됐고,
+  `worker_handoff_conversation_id`는 비어 있었습니다. 따라서 이번에도 chat
+  ACK가 아니라 `docs/agent_communication/sentinel/handoffs/*.md` 물리 파일을
+  source of truth로 채택했습니다.
+- **통신 확인**:
+  - watchdog status: `resolution_reason=recent_root`,
+    `conversation_id=c5922db1-bee7-4d52-a83e-96320d0d5058`.
+  - handoff probe:
+    [docs/agent_communication/sentinel/handoffs/20260628-154910-watchdog-handoff-probe.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260628-154910-watchdog-handoff-probe.md)
+    reported `STATUS=OK`, `PROBE_ID=20260628-154910`,
+    `handoff_file_visible=yes`, `handoff_marker_visible=yes`, and
+    `handoff_index_visible=yes`.
+- **회수 결과**:
+  - [docs/agent_communication/sentinel/handoffs/review_taption_stt_first_visible_latency_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_first_visible_latency_20260628.md)
+- **덱스 판정**: 수정채택. 첫 visible draft가 느리다는 문제 제기와 window
+  duration audit는 참고했지만, 최신 iPad proof 기준 주된 cold-start 지연은
+  adaptive window 자체가 아니라 model download/prepare 구간이 timer 안에
+  들어온 영향으로 판정했습니다. analyzer target도 handoff의
+  `analyze_device_timeline_log.py`가 아니라
+  `ios/Scripts/analyze_whisper_progressive_proof.py`로 바로잡았습니다.
+- **적용 결과**: progressive proof runner는 기본적으로 model prepare를 timer
+  밖에서 끝낸 뒤 첫 visible draft latency를 측정하고,
+  `PREWARM_BEFORE_TIMER=0`으로 cold latency도 따로 재현할 수 있게 했습니다.
+  analyzer는 `first_visible_draft_latency_sec`와
+  `recognition_first_visible_draft_latency_sec`의 최대값을 hard-gate합니다.
+- **검증**:
+  - analyzer unit test 통과:
+    `python3 -m unittest Scripts/test_analyze_whisper_progressive_proof.py`
+  - generic iOS build 통과.
+  - old Korean cold proof는 새 gate에서 `first_visible_draft_latency_sec=30.06`
+    때문에 의도대로 실패했습니다.
+  - connected iPad warm proof
+    `stt-first-visible-warm-ko-20260628T064313Z`는
+    `first_visible_draft_latency_sec=0.350`,
+    `recognition_first_visible_draft_latency_sec=0.350`,
+    `progressive_update_count=2`, `one_line_violation_count=0`로 통과했습니다.
+  - connected iPad menu prewarm/start proof
+    `stt-menu-prewarm-start-current-20260628T064442Z`는 Start 직후
+    `progress_fraction=0.08`, `recognition_prepare_source=prewarm_task`,
+    `recognition_prepare_cache_hit=true`로 통과했습니다.
+- **후속 위임 및 회수**: 같은 Taption conversation에 `서린` 역할로 English STT
+  fixture/proof readiness, cold-prewarm UX wording, and release-gate
+  false-confidence audit를 추가 발급했고 두 handoff가 회수됐습니다.
+  - [docs/agent_communication/sentinel/handoffs/review_taption_stt_english_fixture_prewarm_gate_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_english_fixture_prewarm_gate_20260628.md)
+  - [docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_readiness_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_readiness_20260628.md)
+- **후속 덱스 판정**: 수정채택/부분폐기. 영어 Taption-owned fixture 부재,
+  cold latency와 warm latency를 분리해 표기해야 한다는 리스크, prewarm 중
+  touch/frame latency를 별도 계량해야 한다는 지적은 채택했습니다. 이미 존재하는
+  warm iPad proof를 누락으로 본 주장, `analyze_device_timeline_log.py`에
+  first-visible gate를 넣으라는 제안, 존재 여부가 확인되지 않은 simulator test나
+  `run_beta_device_test.sh TEST_PLAN=prewarm-stt` 명령은 이번 closeout 기준에서
+  폐기하고 실제 owner는 `run_whisper_progressive_device_proof.sh`와
+  `analyze_whisper_progressive_proof.py`로 고정했습니다.
+
+---
+
 ## 🔍 130. L-Handle Topmost Hit-Test Guard 및 잼민이 후속 위임 (2026-06-28)
 - **내용**: 사용자가 지정한 Antigravity `taption` 최신 채팅 기준으로 잼민이
   통신을 재확인했습니다. `canonical_conversation_id`와

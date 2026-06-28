@@ -21,22 +21,29 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
 ## Current Proof Snapshot
 
 - Latest connected-iPad progressive proof:
-  `ios/Reports/WhisperProgressiveProof/stt-progressive-edit-hash-gate-20260628/whisper-progressive-proof-stt-progressive-edit-hash-gate-20260628.jsonl`
+  `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/whisper-progressive-proof-stt-first-visible-warm-ko-20260628T064313Z.jsonl`
 - Result: Korean HeyDealer fixture, `locale=ko-KR`, `language_code=ko`,
   `clip_id=heydealer-ko-first180s`, `media_sha256=ef8202ea00826271998bf947a66401616dc83ae8118a7ddfb341e782f935e0ab`,
-  `status=ok`, `progress_visible=true`, `first_visible_draft_latency_sec=29.401`,
-  `recognition_first_visible_draft_latency_sec=0.343`,
+  `status=ok`, `progress_visible=true`, `proof_prewarm_before_timer=true`,
+  `proof_timing_baseline=post_prepare_start`,
+  `prestart_prepare_elapsed_sec=24.196`, `model_prepare_elapsed_sec=0`,
+  `first_visible_draft_latency_sec=0.350`,
+  `recognition_first_visible_draft_latency_sec=0.350`,
   `one_line_violation_count=0`, `snapshot_count=3`,
   `progressive_update_count=2`, generated subtitle count `26`.
-- This proves that the recognition loop publishes the first visible Korean row
-  quickly after WhisperKit is prepared, while cold model prepare still dominates
-  total proof-start latency. English connected-iPad proof remains blocked until
-  an accepted Taption-owned English STT fixture exists.
+- This proves the Start-side warm path: after the selected model is prepared,
+  the first visible Korean draft row appears in under a second and later windows
+  continue publishing while edit protection remains active. The cold path is
+  still measured separately; without prewarm, the latest cold gate intentionally
+  fails `first_visible_draft_latency_sec` because model prepare dominates.
+  English connected-iPad proof remains blocked until an accepted Taption-owned
+  English STT fixture exists.
 - `ios/Scripts/analyze_whisper_progressive_proof.py` now hard-gates that
   progressive proof log with user-edit protection checks: simulated edit while
   recognition is active, later protected snapshots, final protected row,
-  visible progress, one-line rows, and minimum progressive update count. Replaying
-  it inside the connected-iPad runner reports `failures=[]`,
+  visible progress, one-line rows, minimum progressive update count, and max
+  first-visible latency thresholds. Replaying the warm-start proof reports
+  `failures=[]`,
   `snapshot_count=3`, `progressive_update_count=2`,
   `edit_during_active_stream_count=1`, and
   `later_protected_snapshot_count=3`.
@@ -66,11 +73,11 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
 - Current implementation starts a background prewarm when the STT/Auto Caption
   popup opens and the selected model is already installed. Latest connected-iPad
   installed-Small proof:
-  `ios/Reports/BetaDeviceTest/20260628T-stt-installed-small-prewarm-url-resolution/`
-  completed with `assertion_failure_count=0`, `record_count=12`,
+  `ios/Reports/BetaDeviceTest/stt-menu-prewarm-start-current-20260628T064442Z/`
+  completed with `assertion_failure_count=0`,
   `recognition_prepare_source=prewarm_task`,
   `recognition_prepare_cache_hit=true`,
-  `recognition_prepare_wait_elapsed_sec=0.0000010417`,
+  `recognition_prepare_wait_elapsed_sec=0.0000014167`,
   immediate `progress_fraction=0.08`, and
   `whisper_parallel_worker_count=4`.
 - Start Recognition now emits `whisper_menu_model_recognition_prepare_completed`

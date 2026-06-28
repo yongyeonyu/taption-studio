@@ -88,6 +88,8 @@ def main() -> int:
     parser.add_argument("--require-one-line-clean", action="store_true")
     parser.add_argument("--min-snapshot-count", type=int, default=0)
     parser.add_argument("--min-progressive-update-count", type=int, default=0)
+    parser.add_argument("--max-first-visible-draft-latency-sec", type=float)
+    parser.add_argument("--max-recognition-first-visible-draft-latency-sec", type=float)
     args = parser.parse_args()
 
     if not args.log.is_file():
@@ -253,6 +255,31 @@ def main() -> int:
             f"progressive_update_count_below_min_{progressive_update_count}_min_{args.min_progressive_update_count}"
         )
 
+    first_visible_draft_latency = numeric_float(
+        latest_completed,
+        "first_visible_draft_latency_sec",
+    ) if latest_completed else None
+    recognition_first_visible_draft_latency = numeric_float(
+        latest_completed,
+        "recognition_first_visible_draft_latency_sec",
+    ) if latest_completed else None
+    if args.max_first_visible_draft_latency_sec is not None:
+        if first_visible_draft_latency is None:
+            failures.append("missing_first_visible_draft_latency_sec")
+        elif first_visible_draft_latency > args.max_first_visible_draft_latency_sec:
+            failures.append(
+                "first_visible_draft_latency_sec_too_high_"
+                f"value_{first_visible_draft_latency}_max_{args.max_first_visible_draft_latency_sec}"
+            )
+    if args.max_recognition_first_visible_draft_latency_sec is not None:
+        if recognition_first_visible_draft_latency is None:
+            failures.append("missing_recognition_first_visible_draft_latency_sec")
+        elif recognition_first_visible_draft_latency > args.max_recognition_first_visible_draft_latency_sec:
+            failures.append(
+                "recognition_first_visible_draft_latency_sec_too_high_"
+                f"value_{recognition_first_visible_draft_latency}_max_{args.max_recognition_first_visible_draft_latency_sec}"
+            )
+
     one_line_violation_max = max_value([record for _, record in snapshots] + completed, "one_line_violation_count")
     if args.require_one_line_clean and (one_line_violation_max is None or one_line_violation_max != 0):
         failures.append(f"one_line_violation_count_{one_line_violation_max}")
@@ -287,11 +314,12 @@ def main() -> int:
         "completed_progress_visible": completed_progress_visible,
         "one_line_violation_count_max": one_line_violation_max,
         "subtitle_count": numeric_int(latest_completed, "subtitle_count") if latest_completed else None,
-        "first_visible_draft_latency_sec": numeric_float(latest_completed, "first_visible_draft_latency_sec") if latest_completed else None,
-        "recognition_first_visible_draft_latency_sec": numeric_float(
-            latest_completed,
-            "recognition_first_visible_draft_latency_sec",
-        ) if latest_completed else None,
+        "first_visible_draft_latency_sec": first_visible_draft_latency,
+        "recognition_first_visible_draft_latency_sec": recognition_first_visible_draft_latency,
+        "proof_prewarm_before_timer": bool_field(latest_completed, "proof_prewarm_before_timer") if latest_completed else None,
+        "proof_timing_baseline": string_field(latest_completed, "proof_timing_baseline") if latest_completed else "",
+        "prestart_prepare_elapsed_sec": numeric_float(latest_completed, "prestart_prepare_elapsed_sec") if latest_completed else None,
+        "model_prepare_elapsed_sec": numeric_float(latest_completed, "model_prepare_elapsed_sec") if latest_completed else None,
         "failures": failures,
     }
 

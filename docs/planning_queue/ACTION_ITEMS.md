@@ -59,6 +59,25 @@
     `stt-progressive-locale-ko-20260628` now records Korean clip identity fields:
     `locale=ko-KR`, `language_code=ko`, `clip_id=heydealer-ko-first180s`,
     `media_sha256`, `media_byte_count`, and `proof_run_id`.
+  - connected iPad warm-start progressive proof
+    `stt-first-visible-warm-ko-20260628T064313Z` now passes the fast
+    first-visible gate: `proof_prewarm_before_timer=true`,
+    `proof_timing_baseline=post_prepare_start`,
+    `prestart_prepare_elapsed_sec=24.196`,
+    `model_prepare_elapsed_sec=0`,
+    `first_visible_draft_latency_sec=0.350`,
+    `recognition_first_visible_draft_latency_sec=0.350`,
+    `progressive_update_count=2`, generated subtitle count `26`, and
+    `one_line_violation_count=0`.
+  - current cold-start replay intentionally fails the new total
+    first-visible gate because model prepare dominates before Recognition can
+    publish; keep cold latency visible as a UX/prewarm risk instead of hiding it
+    behind the warm metric.
+  - installed-Small menu proof
+    `stt-menu-prewarm-start-current-20260628T064442Z` proves the Start button
+    shows Recognition progress immediately at `progress_fraction=0.08` and
+    reuses `recognition_prepare_source=prewarm_task` with
+    `recognition_prepare_cache_hit=true`.
   - C10 drag guard now defers progressive Whisper snapshots while
     `timelineDragSession` is active, retains only the latest pending packet, and
     flushes it after boundary drag finish/cancel once protected ranges are
@@ -102,9 +121,10 @@
     cancellation behavior.
   - connected iPad proof verifies Korean and English clips, progressive visibility,
     one-line generated rows, playback/edit responsiveness, and clean model delete.
-  - current Korean proof passes one-line/progress/identity checks, but
-    `first_visible_draft_latency_sec=30.06`; the final path still needs much
-    faster visible draft publication and an accepted English fixture.
+  - current Korean warm-start proof passes the fast first-visible gate; remaining
+    gates are accepted English fixture proof, cold/prewarm lifecycle wording, and
+    prewarm-while-editing touch/frame latency proof, plus final release
+    privacy/App Review review for the fixed STT2 candidate.
 - Likely owner files:
   - `ios/Taption/Core/Release/Speech/*`
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`

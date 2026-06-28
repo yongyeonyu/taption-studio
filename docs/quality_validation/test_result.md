@@ -28,17 +28,22 @@
     `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/`
     with `assertion_failure_count=0`.
   - latest connected-iPad installed-Small prewarm proof is
-    `ios/Reports/BetaDeviceTest/20260628T-stt-installed-small-prewarm-url-resolution/`
+    `ios/Reports/BetaDeviceTest/stt-menu-prewarm-start-current-20260628T064442Z/`
     with `assertion_failure_count=0`, `record_count=12`,
     `recognition_prepare_source=prewarm_task`,
     `recognition_prepare_cache_hit=true`,
-    `recognition_prepare_wait_elapsed_sec_max=0.0000010417`,
+    `recognition_prepare_wait_elapsed_sec=0.0000014167`,
     `progress_fraction=0.08`, and `whisper_parallel_worker_count=4`.
   - latest connected-iPad progressive STT proof is
-    `ios/Reports/WhisperProgressiveProof/stt-progressive-edit-hash-gate-20260628/`
+    `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/`
     and now runs through `analyze_whisper_progressive_proof.py` inside
     `run_whisper_progressive_device_proof.sh` with
-    `failures=[]`, `snapshot_count=3`, `progressive_update_count=2`,
+    `failures=[]`, `proof_prewarm_before_timer=true`,
+    `proof_timing_baseline=post_prepare_start`,
+    `prestart_prepare_elapsed_sec=24.196`,
+    `first_visible_draft_latency_sec=0.350`,
+    `recognition_first_visible_draft_latency_sec=0.350`,
+    `snapshot_count=3`, `progressive_update_count=2`,
     `edit_during_active_stream_count=1`, `later_protected_snapshot_count=3`,
     `later_edited_text_hash_match_count=3`,
     `final_snapshot_edited_text_hash_matched=true`, and
@@ -60,6 +65,42 @@
     dense paired SRT `48`, boundary crossings `70`, display `120.0`, observer
     `30.0`, frame drops `0`, playback cache rebuilds `0`, SwiftUI publish
     events `0`, and `failures=[]`.
+
+## 2026-06-28 STT First-Visible Warm Gate Proof
+
+- Source of truth:
+  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveProof.swift`
+  - `ios/Scripts/run_whisper_progressive_device_proof.sh`
+  - `ios/Scripts/analyze_whisper_progressive_proof.py`
+  - `ios/Scripts/test_analyze_whisper_progressive_proof.py`
+  - `docs/speech_stt/Whisper_STT.md`
+- Change:
+  - progressive device proof can prewarm/download/prepare the selected Whisper
+    model before the first-visible latency timer starts.
+  - cold proof remains measurable with `PREWARM_BEFORE_TIMER=0`; it is expected
+    to expose model-prepare latency rather than be masked by the warm metric.
+  - analyzer gate now fails if `first_visible_draft_latency_sec` or
+    `recognition_first_visible_draft_latency_sec` exceeds configured thresholds.
+- Validation:
+  - `git diff --check` passed.
+  - `python3 -m unittest Scripts/test_analyze_whisper_progressive_proof.py`
+    passed from `ios/`.
+  - generic iOS build passed with
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - old Korean cold proof replay against the new gate failed as intended with
+    `first_visible_draft_latency_sec=30.06` above max `12`.
+  - current connected-iPad warm proof passed at
+    `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/`
+    with `failures=[]`, `first_visible_draft_latency_sec=0.350`,
+    `recognition_first_visible_draft_latency_sec=0.350`,
+    `one_line_violation_count=0`, `progressive_update_count=2`, and
+    generated subtitle count `26`.
+  - current connected-iPad menu prewarm/start proof passed at
+    `ios/Reports/BetaDeviceTest/stt-menu-prewarm-start-current-20260628T064442Z/`
+    with `assertion_failure_count=0`,
+    `recognition_prepare_source=prewarm_task`,
+    `recognition_prepare_cache_hit=true`, immediate `progress_fraction=0.08`,
+    and `whisper_parallel_worker_count=4`.
 
 ## 2026-06-28 Touch C92 Drag Summary Proof
 

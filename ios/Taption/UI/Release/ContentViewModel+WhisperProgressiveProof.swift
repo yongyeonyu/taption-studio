@@ -184,6 +184,11 @@ extension ContentViewModel {
             in: environment,
             defaultValue: true
         )
+        let prewarmBeforeTimer = Self.progressiveEnvironmentFlag(
+            "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_PREWARM_BEFORE_TIMER",
+            in: environment,
+            defaultValue: false
+        )
         let locale = WhisperProgressiveProofAuditPolicy.normalizedLocaleIdentifier(
             environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LOCALE"]
         )
@@ -206,6 +211,7 @@ extension ContentViewModel {
             "first_stable_window_sec": .double(profile.firstStableWindowDuration),
             "worker_count": .int(profile.transcriptionWorkerCount),
             "simulate_user_edit": .bool(shouldSimulateEdit),
+            "proof_prewarm_before_timer": .bool(prewarmBeforeTimer),
             "playback_preview_ready": .bool(player != nil),
             "idle_timer_disabled_for_proof": .bool(true),
             "status": .string("started")
@@ -236,6 +242,7 @@ extension ContentViewModel {
                 auditFields: auditFields,
                 performanceProfile: profile,
                 shouldSimulateEdit: shouldSimulateEdit,
+                prewarmBeforeTimer: prewarmBeforeTimer,
                 proofLogger: proofLogger
             )
         }
@@ -252,19 +259,55 @@ extension ContentViewModel {
         auditFields: [String: AutomationLogValue],
         performanceProfile: WhisperRecognitionPerformanceProfile,
         shouldSimulateEdit: Bool,
+        prewarmBeforeTimer: Bool,
         proofLogger: WhisperDeviceProofFileEventLogger
     ) async {
         do {
-            let startedAt = Date()
-            let startedUptime = ProcessInfo.processInfo.systemUptime
+            let coldStartedAt = prewarmBeforeTimer ? nil : Date()
+            let coldStartedUptime = prewarmBeforeTimer ? nil : ProcessInfo.processInfo.systemUptime
             let runtime = WhisperKitRecognitionRuntime()
             let install = try await runtime.downloadSmallModel(downloadBase: modelBaseURL)
             guard let modelURL = install.localURL else {
                 throw WhisperKitRecognitionRuntimeError.unsupportedModel
             }
-            let whisperKitPrepare = try await runtime.prepareSmallModel(from: modelURL)
-            let modelPreparedUptime = ProcessInfo.processInfo.systemUptime
-            let modelPrepareElapsed = modelPreparedUptime - startedUptime
+            let startedAt: Date
+            let startedUptime: TimeInterval
+            let modelPreparedUptime: TimeInterval
+            let modelPrepareElapsed: TimeInterval
+            let proofTimingBaseline: String
+            let prestartPrepareElapsed: TimeInterval?
+            let whisperKitPrepare: WhisperKitRecognitionPreparationResult
+            if prewarmBeforeTimer {
+                let prestartPrepareStarted = ProcessInfo.processInfo.systemUptime
+                whisperKitPrepare = try await runtime.prepareSmallModel(from: modelURL)
+                prestartPrepareElapsed = max(
+                    0,
+                    ProcessInfo.processInfo.systemUptime - prestartPrepareStarted
+                )
+                let prewarmFields: [String: AutomationLogValue] = [
+                    "model_folder": .string(modelURL.lastPathComponent),
+                    "prestart_prepare_elapsed_sec": .double(prestartPrepareElapsed ?? 0),
+                    "whisperkit_prepare_elapsed_sec": .double(whisperKitPrepare.elapsed),
+                    "whisperkit_cache_hit": .bool(whisperKitPrepare.cacheHit),
+                    "proof_timing_baseline": .string("post_prepare_start"),
+                    "status": .string("ok")
+                ]
+                logAutomation("whisper_progressive_proof_prewarm_completed", fields: prewarmFields)
+                proofLogger.log("whisper_progressive_proof_prewarm_completed", fields: prewarmFields)
+                startedAt = Date()
+                startedUptime = ProcessInfo.processInfo.systemUptime
+                modelPreparedUptime = startedUptime
+                modelPrepareElapsed = 0
+                proofTimingBaseline = "post_prepare_start"
+            } else {
+                prestartPrepareElapsed = nil
+                proofTimingBaseline = "cold_start"
+                startedAt = coldStartedAt ?? Date()
+                startedUptime = coldStartedUptime ?? ProcessInfo.processInfo.systemUptime
+                whisperKitPrepare = try await runtime.prepareSmallModel(from: modelURL)
+                modelPreparedUptime = ProcessInfo.processInfo.systemUptime
+                modelPrepareElapsed = modelPreparedUptime - startedUptime
+            }
             let stream = await runtime.transcribeSmallModelMediaProgressively(
                 mediaURL: mediaURL,
                 modelFolder: modelURL,
@@ -371,7 +414,11 @@ extension ContentViewModel {
                 "model_prepare_elapsed_sec": .double(modelPrepareElapsed),
                 "whisperkit_prepare_elapsed_sec": .double(whisperKitPrepare.elapsed),
                 "whisperkit_cache_hit": .bool(whisperKitPrepare.cacheHit),
-                "model_prepare_includes_whisperkit_load": .bool(true),
+                "model_prepare_includes_whisperkit_load": .bool(!prewarmBeforeTimer),
+                "prestart_prepare_includes_whisperkit_load": .bool(prewarmBeforeTimer),
+                "proof_prewarm_before_timer": .bool(prewarmBeforeTimer),
+                "proof_timing_baseline": .string(proofTimingBaseline),
+                "prestart_prepare_elapsed_sec": .double(prestartPrepareElapsed ?? 0),
                 "first_stable_latency_sec": .double(firstStableLatency ?? 0),
                 "recognition_first_stable_latency_sec": .double(recognitionFirstStableLatency ?? 0),
                 "first_visible_draft_latency_sec": .double(firstVisibleDraftLatency ?? 0),

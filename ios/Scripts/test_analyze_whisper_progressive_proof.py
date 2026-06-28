@@ -98,10 +98,16 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "edited_text_hash_algorithm": "sha256_utf8",
                 "edited_text_hash_matches": True,
                 "event": "whisper_progressive_proof_completed",
+                "first_visible_draft_latency_sec": 4.2,
+                "model_prepare_elapsed_sec": 0,
                 "one_line_violation_count": 0,
+                "prestart_prepare_elapsed_sec": 19.4,
                 "progress_visible": True,
                 "progressive_update_count": 2,
+                "proof_prewarm_before_timer": True,
+                "proof_timing_baseline": "post_prepare_start",
                 "protected_row_count": 1,
+                "recognition_first_visible_draft_latency_sec": 1.4,
                 "snapshot_count": 2,
                 "status": "ok",
                 "subtitle_count": 2,
@@ -138,6 +144,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertTrue(payload["completed_edited_text_hash_matched"])
         self.assertTrue(payload["final_snapshot_protected"])
         self.assertTrue(payload["final_snapshot_edited_text_hash_matched"])
+        self.assertTrue(payload["proof_prewarm_before_timer"])
+        self.assertEqual(payload["proof_timing_baseline"], "post_prepare_start")
+        self.assertEqual(payload["prestart_prepare_elapsed_sec"], 19.4)
+        self.assertEqual(payload["model_prepare_elapsed_sec"], 0.0)
 
     def test_rejects_missing_user_edit(self) -> None:
         records = [
@@ -205,6 +215,31 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(result.returncode, 5)
         payload = json.loads(result.stdout)
         self.assertIn("missing_progress_visible", payload["failures"])
+
+    def test_rejects_slow_first_visible_draft_latency(self) -> None:
+        records = self.proof_records()
+        records[4]["first_visible_draft_latency_sec"] = 30.06
+        records[4]["recognition_first_visible_draft_latency_sec"] = 25.06
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--max-first-visible-draft-latency-sec",
+            "12",
+            "--max-recognition-first-visible-draft-latency-sec",
+            "8",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "first_visible_draft_latency_sec_too_high_value_30.06_max_12.0",
+            payload["failures"],
+        )
+        self.assertIn(
+            "recognition_first_visible_draft_latency_sec_too_high_value_25.06_max_8.0",
+            payload["failures"],
+        )
 
     def test_rejects_missing_edit_hash(self) -> None:
         records = self.proof_records()
