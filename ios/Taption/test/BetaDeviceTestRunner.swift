@@ -28,6 +28,7 @@ private struct BetaDeviceTestConfiguration {
     let duration: TimeInterval
     let playbackSeconds: TimeInterval
     let startDelaySeconds: TimeInterval
+    let sttPrewarmDelaySeconds: TimeInterval
     let visualSnapshotsEnabled: Bool
     let forcedEnableMagnetSnapping: Bool?
 
@@ -87,6 +88,11 @@ private struct BetaDeviceTestConfiguration {
                 defaultValue: 4
             )
         )
+        let sttPrewarmDelaySeconds = Self.double(
+            "TAPTION_BETA_DEVICE_TEST_STT_PREWARM_DELAY_SECONDS",
+            in: environment,
+            defaultValue: 0
+        )
         let testDirectory = Self.testDirectory(fileManager: fileManager)
         let visualSnapshotsEnabled = Self.flag(
             "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS",
@@ -134,6 +140,7 @@ private struct BetaDeviceTestConfiguration {
             duration: duration,
             playbackSeconds: playbackSeconds,
             startDelaySeconds: startDelaySeconds,
+            sttPrewarmDelaySeconds: sttPrewarmDelaySeconds,
             visualSnapshotsEnabled: visualSnapshotsEnabled,
             forcedEnableMagnetSnapping: forcedEnableMagnetSnapping
         )
@@ -2345,6 +2352,22 @@ extension ContentViewModel {
             )
             whisperMenuLastRecognitionPrepareProofFields = [:]
 
+            let sttPrewarmDelaySeconds = min(max(0, configuration.sttPrewarmDelaySeconds), 10)
+            if sttPrewarmDelaySeconds > 0 {
+                let delayFields: [String: AutomationLogValue] = [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "delay_sec": .double(sttPrewarmDelaySeconds),
+                    "reason": .string("same_launch_xcui_touch_overlap_probe"),
+                    "status": .string("started")
+                ]
+                logAutomation("stt_installed_small_prewarm_start_delay", fields: delayFields)
+                proofLogger.log("stt_installed_small_prewarm_start_delay", fields: delayFields)
+                try? await Task.sleep(
+                    nanoseconds: UInt64(sttPrewarmDelaySeconds * 1_000_000_000)
+                )
+            }
+
             prewarmSelectedWhisperRecognitionModelForMenu()
             let prewarmStarted = await waitForBetaDeviceTestWhisperPrewarmTask(
                 modelID: modelID,
@@ -3426,6 +3449,7 @@ extension ContentViewModel {
                 "duration_sec": .double(configuration.duration),
                 "playback_seconds": .double(configuration.playbackSeconds),
                 "start_delay_sec": .double(configuration.startDelaySeconds),
+                "stt_prewarm_delay_sec": .double(configuration.sttPrewarmDelaySeconds),
                 "status": .string("started")
             ],
             sourceCodecLabel: sourceCodecLabel,

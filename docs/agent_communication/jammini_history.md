@@ -8,6 +8,48 @@
 
 ---
 
+## 🔍 135. Same-Launch STT Prewarm/Real-Touch XCUI Proof 구현 (2026-06-28)
+- **내용**: active Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 워크트리와 잼민이 라우팅을
+  재확인하고, `TaptionUITests`에서 `stt_installed_small_prewarm` beta plan과
+  real `trackpad.timeline` drag를 같은 `XCUIApplication` launch 안에서 수행하는
+  proof path를 구현했습니다.
+- **회수 결과**:
+  - 보조 에이전트 Ohm/Pascal/Carver는 `TAPTION_BETA_DEVICE_TEST=1` 없이는 beta
+    runner가 기동하지 않는 점, `latest.jsonl` event-specific waiter가 필요하다는
+    점, focused simulator destination은
+    `platform=iOS Simulator,id=60F69E19-0AAF-47A5-A631-F77444374402`가 가장 안전하다는
+    점을 확인했습니다.
+  - 잼민이 handoff
+    [docs/agent_communication/sentinel/handoffs/review_taption_same_launch_stt_touch_xcui_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_same_launch_stt_touch_xcui_20260628.md)
+    는 same-launch XCUI 방향과 긴 press/drag로 overlap을 확보해야 한다는 지적은
+    채택했습니다. 다만 `uptime`, `drag_duration_ms`, placeholder test name
+    `testPrewarmTouchOverlapIntegrity`, and `devicectl` runner로 device real-touch를
+    대체하는 제안은 현재 repo의 실제 필드/경로와 달라 폐기했습니다.
+- **적용 결과**:
+  - `BetaDeviceTestRunner.swift`에 opt-in
+    `TAPTION_BETA_DEVICE_TEST_STT_PREWARM_DELAY_SECONDS`를 추가했습니다. 기본값은
+    0이라 기존 device runner 동작은 변하지 않고, UITest에서만 prewarm 시작 직전
+    짧은 delay marker를 만들어 실제 touch window가 prewarm window와 겹치게 합니다.
+  - `TaptionUITests.swift`에 event-specific diagnostics waiter,
+    current-session overlap calculator, and
+    `testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag`를 추가했습니다.
+- **검증**:
+  - focused simulator XCUITest:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,id=60F69E19-0AAF-47A5-A631-F77444374402' -parallel-testing-enabled NO -only-testing:TaptionUITests/TaptionUITests/testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag -quiet`
+  - external analyzer:
+    `python3 ios/Scripts/analyze_device_timeline_log.py --latest <latest.jsonl> --input <input.jsonl> --require-fresh --require-touch-latency-evidence --require-touch-drag-summary-evidence --require-stt-prewarm-touch-overlap --min-stt-prewarm-touch-overlap-ms 1`
+  - result: `failures=[]`, `stt_prewarm_touch_overlap_count=2`,
+    `stt_prewarm_touch_overlap_max_ms=17.0`,
+    `input_touch_trackpad_drag_summary_record_count=1`,
+    `input_touch_trackpad_first_preview_p95_ms=6.917`, and
+    `input_touch_trackpad_first_mode_lock_p95_ms=5.471`.
+- **남은 후속**: connected-iPad XCUITest proof는 아직 열려 있습니다. 앱 설치/실행
+  proof와 실제 iPad XCUI runner proof를 섞지 말고, runner startup timeout 이력을
+  별도 리스크로 유지합니다.
+
+---
+
 ## 🔍 134. STT Prewarm/Real-Touch Overlap Analyzer Gate 구현 및 3-agent 회수 (2026-06-28)
 - **내용**: active Taption root conversation
   `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 워크트리와 잼민이 라우팅을

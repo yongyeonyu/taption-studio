@@ -97,13 +97,24 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   timestamps plus `touch_down_elapsed_ms`, and only accepts `input_kind=touch`
   or `input_kind=multi_touch`. Focused analyzer unit tests cover overlap pass,
   non-overlap fail, direct-prepare fail, and non-touch drag fail.
-- This is still not the final same-launch iPad proof. The current shell wrapper
-  path (`run_stt_installed_small_prewarm_beta_plan.sh` -> `run_beta_device_test.sh`)
-  launches the app via `devicectl`, while real XCUI touch uses
-  `XCUIApplication().launch()`. The next implementation needs a dedicated
-  `TaptionUITests` method that launches with the `stt_installed_small_prewarm`
-  beta-plan environment and performs a real `trackpad.timeline`
-  `press(forDuration:thenDragTo:)` in that same app session.
+- The simulator same-launch XCUI proof now exists:
+  `TaptionUITests/TaptionUITests/testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag`.
+  It launches with `TAPTION_BETA_DEVICE_TEST_PLAN=stt_installed_small_prewarm`,
+  waits for the opt-in `stt_installed_small_prewarm_start_delay` marker, performs
+  a real `trackpad.timeline` `press(forDuration:thenDragTo:)`, and asserts the
+  overlap in the paired `latest.jsonl` / `input.jsonl` logs. External analyzer
+  proof on the generated simulator logs passed with `failures=[]`,
+  `stt_prewarm_touch_overlap_count=2`,
+  `stt_prewarm_touch_overlap_max_ms=17.0`,
+  `input_touch_trackpad_drag_summary_record_count=1`,
+  `input_touch_trackpad_first_preview_p95_ms=6.917`, and
+  `input_touch_trackpad_first_mode_lock_p95_ms=5.471`.
+- The current shell wrapper path (`run_stt_installed_small_prewarm_beta_plan.sh`
+  -> `run_beta_device_test.sh`) still launches the app via `devicectl`, while
+  real XCUI touch uses `XCUIApplication().launch()`. Treat the simulator
+  same-launch proof as the current automated proof and keep connected-iPad
+  XCUITest proof as a separate follow-up because recent iPad XCUITest launch
+  attempts have timed out before runner startup.
 - Start Recognition now emits `whisper_menu_model_recognition_prepare_completed`
   so proof can distinguish `recognition_prepare_source=prewarm_task` from
   `recognition_prepare_source=direct_prepare`. A prewarm-task reuse reports

@@ -149,6 +149,26 @@ final class TaptionUITests: XCTestCase {
         return nil
     }
 
+    private func diagnosticsBool(_ value: Any?) -> Bool? {
+        if let value = value as? Bool {
+            return value
+        }
+        if let value = value as? NSNumber {
+            return value.boolValue
+        }
+        if let value = value as? String {
+            switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+            case "1", "true", "yes", "y", "on":
+                return true
+            case "0", "false", "no", "n", "off":
+                return false
+            default:
+                return nil
+            }
+        }
+        return nil
+    }
+
     private func currentDiagnosticsEntriesSnapshot(fileName: String) throws -> [[String: Any]] {
         let url = try diagnosticsLogURL(fileName: fileName)
         let contents = try String(contentsOf: url, encoding: .utf8)
@@ -197,6 +217,115 @@ final class TaptionUITests: XCTestCase {
 
     private func latestDiagnosticsEntries(timeout: TimeInterval = 2) -> [[String: Any]] {
         readDiagnosticsEntries(fileName: "latest.jsonl", timeout: timeout)
+    }
+
+    private func waitForDiagnosticsEntry(
+        fileName: String,
+        event: String,
+        timeout: TimeInterval = 5,
+        matching predicate: @escaping ([String: Any]) -> Bool = { _ in true },
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> [String: Any] {
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastEntries: [[String: Any]] = []
+        while Date() < deadline {
+            let entries = (try? currentDiagnosticsEntriesSnapshot(fileName: fileName)) ?? []
+            lastEntries = entries.filter { ($0["event"] as? String) == event }
+            if let match = lastEntries.last(where: predicate) {
+                return match
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTFail(
+            "Missing diagnostics event \(event) in \(fileName); recent=\(lastEntries.suffix(8))",
+            file: file,
+            line: line
+        )
+        return [:]
+    }
+
+    private func currentAutomationSessionID() throws -> String? {
+        let latestEntries = try currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")
+        return latestEntries.last(where: {
+            let event = $0["event"] as? String
+            return event == "app_launched" || event == "diagnostic_session_started"
+        })?["automation_session_id"] as? String
+    }
+
+    private func diagnosticsEntry(_ entry: [String: Any], matches sessionID: String?) -> Bool {
+        guard let sessionID, !sessionID.isEmpty else { return true }
+        guard let value = entry["automation_session_id"] as? String,
+              !value.isEmpty else {
+            return true
+        }
+        return value == sessionID
+    }
+
+    private func sttPrewarmTouchOverlapMilliseconds() throws -> Double {
+        let latestEntries = try currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")
+        let inputEntries = try currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")
+        let sessionID = try currentAutomationSessionID()
+        var prewarmWindows: [(start: Date, end: Date)] = []
+        var pendingPrewarmStart: Date?
+
+        for entry in latestEntries where diagnosticsEntry(entry, matches: sessionID) {
+            let event = entry["event"] as? String
+            let timestamp = diagnosticsTimestamp(entry["timestamp"])
+            switch event {
+            case "whisper_menu_model_prewarm_started":
+                pendingPrewarmStart = timestamp
+            case "whisper_menu_model_prewarm_completed":
+                if let start = pendingPrewarmStart,
+                   let end = timestamp,
+                   end >= start {
+                    prewarmWindows.append((start, end))
+                }
+                pendingPrewarmStart = nil
+            case "whisper_menu_model_prewarm_cancelled",
+                 "whisper_menu_model_prewarm_failed":
+                pendingPrewarmStart = nil
+            case "whisper_menu_model_recognition_prepare_completed":
+                guard (entry["recognition_prepare_source"] as? String) == "prewarm_task",
+                      diagnosticsBool(entry["recognition_prepare_cache_hit"]) == true,
+                      (entry["status"] as? String) == "ok",
+                      let end = timestamp,
+                      let waitElapsed = diagnosticsDouble(entry["recognition_prepare_wait_elapsed_sec"]),
+                      waitElapsed >= 0 else {
+                    continue
+                }
+                prewarmWindows.append((end.addingTimeInterval(-waitElapsed), end))
+            default:
+                continue
+            }
+        }
+
+        let dragWindows: [(start: Date, end: Date)] = inputEntries.compactMap { entry in
+            guard (entry["event"] as? String) == "input_touch_trackpad_drag_summary",
+                  diagnosticsEntry(entry, matches: sessionID),
+                  diagnosticsBool(entry["current_session_marker"]) == true
+                    || diagnosticsBool(entry["has_current_session_marker"]) == true,
+                  let inputKind = entry["input_kind"] as? String,
+                  inputKind == "touch" || inputKind == "multi_touch",
+                  let end = diagnosticsTimestamp(entry["timestamp"]),
+                  let elapsedMs = diagnosticsDouble(entry["touch_down_elapsed_ms"]),
+                  elapsedMs >= 0 else {
+                return nil
+            }
+            return (end.addingTimeInterval(-elapsedMs / 1000.0), end)
+        }
+
+        var maxOverlap = 0.0
+        for prewarmWindow in prewarmWindows {
+            for dragWindow in dragWindows {
+                let start = max(prewarmWindow.start, dragWindow.start)
+                let end = min(prewarmWindow.end, dragWindow.end)
+                if end > start {
+                    maxOverlap = max(maxOverlap, end.timeIntervalSince(start) * 1000.0)
+                }
+            }
+        }
+        return maxOverlap
     }
 
     private func assertCurrentRunTrackpadLatencyDiagnostics(
@@ -3956,6 +4085,81 @@ final class TaptionUITests: XCTestCase {
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = "trackpad-edge-drag-settled-frame"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    func testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1",
+                "TAPTION_BETA_DEVICE_TEST": "1",
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "stt_installed_small_prewarm",
+                "TAPTION_BETA_DEVICE_TEST_LOG_FILENAME": "beta-device-test-stt_installed_small_prewarm.jsonl",
+                "TAPTION_BETA_DEVICE_TEST_STT_PREWARM_DELAY_SECONDS": "2.0",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+            ]
+        )
+
+        let showFocusedScaleButton = app.descendants(matching: .any)["button.trackpad.one_frame_scale"]
+        XCTAssertTrue(showFocusedScaleButton.waitForExistence(timeout: 20), "Missing trackpad focused-scale zoom button")
+        showFocusedScaleButton.tap()
+
+        let trackpad = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@", "trackpad.timeline", "Timeline Trackpad"))
+            .firstMatch
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 20), "Missing trackpad.timeline")
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "stt_installed_small_prewarm_start_delay",
+            timeout: 180
+        ) {
+            ($0["workflow"] as? String) == "stt_installed_small_prewarm"
+                && ($0["status"] as? String) == "started"
+        }
+
+        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5))
+        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
+        dragStart.press(forDuration: 2.25, thenDragTo: dragEnd)
+
+        assertCurrentRunTrackpadLatencyDiagnostics(
+            step: "stt prewarm overlap trackpad drag",
+            timeout: 5
+        )
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "whisper_menu_model_recognition_prepare_completed",
+            timeout: 180
+        ) {
+            ($0["recognition_prepare_source"] as? String) == "prewarm_task"
+                && self.diagnosticsBool($0["recognition_prepare_cache_hit"]) == true
+                && ($0["status"] as? String) == "ok"
+        }
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "input.jsonl",
+            event: "input_touch_trackpad_drag_summary",
+            timeout: 5
+        ) {
+            let inputKind = $0["input_kind"] as? String
+            return (inputKind == "touch" || inputKind == "multi_touch")
+                && (self.diagnosticsBool($0["current_session_marker"]) == true
+                    || self.diagnosticsBool($0["has_current_session_marker"]) == true)
+                && self.diagnosticsDouble($0["touch_down_elapsed_ms"]) != nil
+        }
+
+        let overlapMs = try sttPrewarmTouchOverlapMilliseconds()
+        XCTAssertGreaterThan(
+            overlapMs,
+            0,
+            "STT prewarm and real trackpad drag windows should overlap in the same automation session"
+        )
+
+        let attachment = XCTAttachment(string: "stt_prewarm_touch_overlap_ms=\(overlapMs)")
+        attachment.name = "stt-prewarm-touch-overlap-summary"
         attachment.lifetime = .keepAlways
         add(attachment)
     }

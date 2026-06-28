@@ -121,12 +121,32 @@
 - Validation:
   - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py`
   - result: 39 tests passed.
+- Follow-up implementation:
+  - added `TaptionUITests/TaptionUITests/testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag`.
+  - added opt-in DEBUG beta-runner delay
+    `TAPTION_BETA_DEVICE_TEST_STT_PREWARM_DELAY_SECONDS` so the UITest can start
+    a real XCUI trackpad drag before the prewarm task begins.
+- Simulator same-launch validation:
+  - command:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,id=60F69E19-0AAF-47A5-A631-F77444374402' -parallel-testing-enabled NO -only-testing:TaptionUITests/TaptionUITests/testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag -quiet`
+  - result: passed.
+  - paired logs:
+    `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag/4E8BA44B-501C-49BF-B009-EB26357A75FB/latest.jsonl`
+    and
+    `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag/4E8BA44B-501C-49BF-B009-EB26357A75FB/input.jsonl`.
+  - analyzer command:
+    `python3 ios/Scripts/analyze_device_timeline_log.py --latest <latest.jsonl> --input <input.jsonl> --require-fresh --require-touch-latency-evidence --require-touch-drag-summary-evidence --require-stt-prewarm-touch-overlap --min-stt-prewarm-touch-overlap-ms 1`
+  - analyzer result: `failures=[]`,
+    `stt_prewarm_touch_overlap_count=2`,
+    `stt_prewarm_touch_overlap_max_ms=17.0`,
+    `input_touch_trackpad_drag_summary_record_count=1`,
+    `input_touch_trackpad_first_preview_p95_ms=6.917`,
+    `input_touch_trackpad_first_mode_lock_p95_ms=5.471`.
 - Residual risk:
-  - this is an analyzer/proof-gate patch only. Existing beta shell wrappers do
-    not create a real XCUI touch in the same `XCUIApplication` launch as the
-    `stt_installed_small_prewarm` beta plan. Final proof still requires a
-    dedicated `TaptionUITests` path and connected-iPad or simulator run with
-    paired `latest.jsonl` and `input.jsonl`.
+  - this proves the same-launch flow on simulator. Final connected-iPad XCUITest
+    proof is still pending and should remain separate from device install/launch
+    proof because recent connected-iPad XCUITest attempts timed out before UI
+    automation runner startup.
 
 ## 2026-06-28 STT First-Visible Warm Gate Proof
 
