@@ -20,14 +20,15 @@ action item은 `docs/planning_queue/ACTION_ITEMS.md`의 `P0. NLE Migration Remai
 
 최신 실기기 app-container playback workload는 strict analyzer 기준으로
 통과했다. 기준 source는 C71 checkpoint이며, 현재 dense playback hot-path
-refresh는 C97 playback projection reuse checkpoint다. C90은 local/focused
-proof와 connected-iPad basic + dense NLE snap on/off proof까지 통과했고,
-C91은 connected-iPad editor workflow에서 boundary recomputation summary
-gate를 통과했다. C97은 dense playback snap on/off에서 active subtitle
-projection reuse와 기존 cadence/cache/publish gates를 통과했다. C99 local
-slice는 duplicate same-frame playback position fan-out and touch viewport
-write coalescing을 적용했지만, connected-iPad dense snap on/off CPU proof는
-아직 남아 있다.
+refresh는 C101 AV-only CPU split checkpoint다. C90은 local/focused proof와
+connected-iPad basic + dense NLE snap on/off proof까지 통과했고, C91은
+connected-iPad editor workflow에서 boundary recomputation summary gate를
+통과했다. C97은 dense playback snap on/off에서 active subtitle projection
+reuse와 기존 cadence/cache/publish gates를 통과했다. C99 local slice는
+duplicate same-frame playback position fan-out and touch viewport write
+coalescing을 적용했지만 dense CPU p95를 닫지 못했다. C101은 AV/baseline
+playback CPU가 root owner가 아님을 증명했으므로, C102는 UI fan-out /
+active-subtitle / timeline publish proof-first slice로 유지한다.
 
 - source:
   - `docs/nle_engine/NLE_C97_PLAYBACK_PROJECTION_REUSE_CHECKPOINT_20260628.md`
@@ -124,6 +125,64 @@ write coalescing을 적용했지만, connected-iPad dense snap on/off CPU proof�
     on Taption UI fan-out/active-subtitle/timeline publish work. Because the
     probe intentionally returns before active-subtitle sync, boundary-crossing
     gates belong to the normal dense playback runs, not to the AV-only probe.
+  - C102 Jammini/Hangyeol handoff
+    `docs/agent_communication/sentinel/handoffs/review_taption_c102_ui_fanout_20260628.md`
+    is modified-adopted only for direction. The proposed direct scroll offset /
+    CALayer binding seam is not accepted as an immediate patch because it can
+    race playback-follow offset against touch drag offset, hide visible-range
+    subtitle text refresh issues, and regress frame/time widget sync. A
+    Jammini/Seryn reality-check packet is active to narrow a smaller proof-first
+    C102 slice using existing code paths and real analyzer fields.
+  - C102 Jammini/Seryn reality check
+    `docs/agent_communication/sentinel/handoffs/review_taption_c102_reality_check_20260628.md`
+    confirms the direct `CALayer` movement path can desync SwiftUI hit-test
+    bounds from the visible timeline. That path is deferred/rejected for C102.
+    Visible-range subtitle lazy rendering remains a later candidate, but the
+    first implementation slice is timeline playback-tick consumer coalescing:
+    `playTimePublisher` may keep publishing source-frame truth while
+    `TimelineViewportCanvas` and `SubtitleFrameTrackView` skip ticks that cannot
+    move visible timeline geometry. Required proof should preserve display
+    `120.0`, observer/source `30.0`, frame drops `0`, playback cache rebuilds
+    `0`, render packet samples, frame/time widget sync, and add a compact
+    coalescing counter such as `timeline_playback_tick_skip_count` and
+    `timeline_playback_tick_dispatch_count`.
+  - C102 Jammini/Hangyeol tick-coalescing audit
+    `docs/agent_communication/sentinel/handoffs/review_taption_c102_tick_coalescing_audit_20260628.md`
+    is modified-adopted for the owner points and proof gates. Do not hard-code a
+    fixed `50ms` coalescing threshold as the final behavior; prefer
+    same-pixel/same-visible-geometry buckets and force consume on seek, scrub,
+    play-state, source FPS, total-frame, zoom, and discontinuity changes so
+    frame/time widgets and lip-sync remain visually current.
+  - C102 implementation lands that proof-first slice: `TimelinePlaybackRenderClock`
+    skips playback anchor syncs inside the same visible-geometry bucket, logs the
+    compact `timeline_playback_tick_coalescing_budget` once per second, and the
+    analyzer adds `--require-timeline-playback-tick-coalescing`. Focused policy
+    tests and analyzer tests pass. Connected-iPad dense proof:
+    - `c102-source-sync-coalescing-snap-on`: dense paired SRT `48`, boundary
+      crossings `70`, display `120.0`, observer/source `30.0`, frame drops `0`,
+      playback cache rebuilds `0`, SwiftUI publish events `0`, source-sync
+      skips `260`, total skip/dispatch `754` / `402`, CPU p95 `96.6`,
+      analyzer `failures=[]`.
+    - `c102-source-sync-coalescing-snap-off`: dense paired SRT `48`, boundary
+      crossings `70`, display `120.0`, observer/source `30.0`, frame drops `0`,
+      playback cache rebuilds `0`, SwiftUI publish events `0`, source-sync
+      skips `262`, total skip/dispatch `777` / `385`, CPU p95 `94.0`,
+      analyzer `failures=[]`.
+    This is a partial CPU improvement/proof: snap-off is under the previous
+    `94.9` target, while snap-on still fails it. Continue toward
+    visible-range/render-node fan-out; do not move the next slice back to AV
+    baseline or raw touch input.
+  - C103 Jammini/Seryn follow-up
+    `docs/agent_communication/sentinel/handoffs/review_taption_c103_visible_range_render_node_audit_20260628.md`
+    is modified-adopted for the next owner direction. The next slice should
+    narrow `SubtitleFrameTrackView` render-node filtering around
+    `layout.visibleFrameRange` / `visibleTimeRange` with at least one
+    viewport-width padding buffer so off-screen resize handles do not pop in.
+    Required diagnostics should be compact, for example
+    `is_c103_visible_range_filtering_active` and
+    `visible_subtitle_render_node_count`, and connected-iPad proof must rerun
+    dense snap on/off with the existing C102 coalescing gate plus CPU/frame-drop
+    gates.
   - C100 STT/touch connected-iPad regression
     `c100-vad-stt2-touch-overlap` passed with `failures=[]`, display `120.0`,
     observer/source `30.0`, frame drops `0`, first preview p95

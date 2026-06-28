@@ -35,4 +35,25 @@ nonisolated enum TimelinePlaybackRenderClockPublishPolicy {
         guard delta.isFinite, delta > 0 else { return minimumTimeDelta }
         return max(minimumTimeDelta, delta)
     }
+
+    static func shouldSkipPlaybackAnchorSync(
+        previousAnchorTime: TimeInterval,
+        nextAnchorTime: TimeInterval,
+        duration: TimeInterval,
+        minimumPublishTimeDelta: TimeInterval,
+        isPlaying: Bool
+    ) -> Bool {
+        guard isPlaying,
+              previousAnchorTime.isFinite,
+              nextAnchorTime.isFinite,
+              duration.isFinite,
+              duration > 0,
+              nextAnchorTime > 0,
+              nextAnchorTime < duration else {
+            return false
+        }
+        let threshold = max(minimumTimeDelta, minimumPublishTimeDelta)
+        guard threshold.isFinite, threshold > 0 else { return false }
+        return abs(nextAnchorTime - previousAnchorTime) < threshold
+    }
 }

@@ -119,6 +119,19 @@
     `failures=[]`. This is not the final normal-playback CPU closeout; it proves
     the high C99 dense CPU p95 is in Taption UI fan-out after AV state, not the
     AV-only baseline.
+  - latest connected-iPad C102 playback tick coalescing proof is
+    `ios/Reports/BetaDeviceTest/c102-source-sync-coalescing-snap-on/` and
+    `ios/Reports/BetaDeviceTest/c102-source-sync-coalescing-snap-off/`. The
+    analyzer now requires `--require-timeline-playback-tick-coalescing`, and both
+    runs prove dense paired SRT `48`, boundary crossings `70`, display `120.0`,
+    observer/source `30.0`, frame drops `0`, playback cache rebuilds `0`,
+    SwiftUI publish events `0`, and nonzero coalescing counters. Snap on recorded
+    source-sync skips `260`, display tick skip/dispatch `494` / `402`, total
+    skip/dispatch `754` / `402`, and CPU p95 `96.6`. Snap off recorded
+    source-sync skips `262`, display tick skip/dispatch `515` / `385`, total
+    skip/dispatch `777` / `385`, and CPU p95 `94.0`. This partially improves the
+    snap-off CPU budget but keeps snap-on open; next C102/C103 work should target
+    visible-range/render-node fan-out rather than AV baseline or raw touch input.
   - latest boundary recomputation proof remains C91:
     `ios/Reports/BetaDeviceTest/20260628T-c91-boundary-recomputation-editor/`,
     with `nle_boundary_recomputation_summary_record_count=1`,

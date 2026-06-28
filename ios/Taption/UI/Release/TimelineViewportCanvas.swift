@@ -482,6 +482,15 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     private var lastSyncSignature: SyncSignature?
     private let maximumPredictionLead: TimeInterval = 0.25
     private var minimumPublishTimeDelta = TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta
+    private var playbackTickSkipCount = 0
+    private var playbackTickDispatchCount = 0
+    private var playbackSourceSyncSkipCount = 0
+    private var lastPlaybackTickBudgetLogUptime: TimeInterval = 0
+
+    private enum InterpolatedTimeUpdateSource: Equatable {
+        case sync
+        case displayLink
+    }
 
     private struct SyncSignature: Equatable {
         let anchorTimeMicros: Int64
@@ -496,6 +505,13 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
             fpsMilliframe = Int64((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
             self.totalFrames = totalFrames
             self.isPlaying = isPlaying
+        }
+
+        func matchesPlaybackStructure(duration: TimeInterval, fps: Double, totalFrames: Int, isPlaying: Bool) -> Bool {
+            durationMicros == Int64((duration * 1_000_000).rounded())
+                && fpsMilliframe == Int64((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
+                && self.totalFrames == totalFrames
+                && self.isPlaying == isPlaying
         }
     }
 
@@ -530,6 +546,33 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
             isPlaying: isPlaying
         )
 
+        if hasAnchor,
+           let lastSyncSignature,
+           lastSyncSignature.matchesPlaybackStructure(
+                duration: resolvedDuration,
+                fps: resolvedFPS,
+                totalFrames: resolvedTotalFrames,
+                isPlaying: isPlaying
+           ),
+           TimelinePlaybackRenderClockPublishPolicy.shouldSkipPlaybackAnchorSync(
+                previousAnchorTime: anchorTime,
+                nextAnchorTime: resolvedAnchorTime,
+                duration: resolvedDuration,
+                minimumPublishTimeDelta: minimumPublishTimeDelta,
+                isPlaying: isPlaying
+           ) {
+            playbackSourceSyncSkipCount += 1
+            recordPlaybackTickCoalescingBudgetIfNeeded(
+                now: ProcessInfo.processInfo.systemUptime,
+                threshold: max(
+                    TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta,
+                    minimumPublishTimeDelta
+                )
+            )
+            start()
+            return
+        }
+
         if hasAnchor, signature == lastSyncSignature {
             if isPlaying, resolvedTotalFrames > 0, resolvedDuration > 0 {
                 start()
@@ -545,7 +588,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         anchorUptime = CACurrentMediaTime()
         hasAnchor = true
         lastSyncSignature = signature
-        updateInterpolatedTime(anchorTime)
+        updateInterpolatedTime(anchorTime, source: .sync, now: ProcessInfo.processInfo.systemUptime)
 
         if isPlaying, resolvedTotalFrames > 0, duration > 0 {
             start()
@@ -577,7 +620,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         let elapsed = max(0, displayLink.targetTimestamp - anchorUptime)
         let boundedElapsed = min(elapsed, maximumPredictionLead)
         let nextTime = min(duration, anchorTime + boundedElapsed)
-        updateInterpolatedTime(nextTime)
+        updateInterpolatedTime(nextTime, source: .displayLink, now: ProcessInfo.processInfo.systemUptime)
     }
 
     private var frameRateRange: CAFrameRateRange {
@@ -607,13 +650,59 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         targetProxy = nil
     }
 
-    private func updateInterpolatedTime(_ time: TimeInterval) {
+    private func updateInterpolatedTime(
+        _ time: TimeInterval,
+        source: InterpolatedTimeUpdateSource,
+        now: TimeInterval
+    ) {
         let clampedTime = min(max(0, time), duration)
         let threshold = max(TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta, minimumPublishTimeDelta)
-        guard abs(interpolatedTime - clampedTime) >= threshold ||
+        let shouldDispatch = abs(interpolatedTime - clampedTime) >= threshold ||
                 clampedTime <= 0 ||
-                clampedTime >= duration else { return }
+                clampedTime >= duration
+        if source == .displayLink {
+            if shouldDispatch {
+                playbackTickDispatchCount += 1
+            } else {
+                playbackTickSkipCount += 1
+            }
+            recordPlaybackTickCoalescingBudgetIfNeeded(
+                now: now,
+                threshold: threshold
+            )
+        }
+        guard shouldDispatch else { return }
         interpolatedTime = clampedTime
+    }
+
+    private func recordPlaybackTickCoalescingBudgetIfNeeded(
+        now: TimeInterval,
+        threshold: TimeInterval
+    ) {
+        guard now.isFinite else { return }
+        guard playbackTickSkipCount > 0 || playbackTickDispatchCount > 0 || playbackSourceSyncSkipCount > 0 else { return }
+        if lastPlaybackTickBudgetLogUptime > 0,
+           now - lastPlaybackTickBudgetLogUptime < 1.0 {
+            return
+        }
+        lastPlaybackTickBudgetLogUptime = now
+        AutomationLogger.shared.log(
+            "timeline_playback_tick_coalescing_budget",
+            fields: [
+                "is_playback_tick_coalescing_active": .bool(threshold > TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta),
+                "timeline_playback_tick_skip_count": .int(max(0, playbackTickSkipCount + playbackSourceSyncSkipCount)),
+                "timeline_playback_tick_dispatch_count": .int(max(0, playbackTickDispatchCount)),
+                "timeline_playback_display_tick_skip_count": .int(max(0, playbackTickSkipCount)),
+                "timeline_playback_display_tick_dispatch_count": .int(max(0, playbackTickDispatchCount)),
+                "timeline_playback_source_sync_skip_count": .int(max(0, playbackSourceSyncSkipCount)),
+                "minimum_publish_time_delta_sec": .double(threshold),
+                "preferred_display_fps": .int(preferredDisplayFPS),
+                "status": .string("ok")
+            ]
+        )
+        playbackTickSkipCount = 0
+        playbackTickDispatchCount = 0
+        playbackSourceSyncSkipCount = 0
     }
 }
 

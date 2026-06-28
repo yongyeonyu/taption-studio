@@ -73,6 +73,13 @@
     first-visible gate because model prepare dominates before Recognition can
     publish; keep cold latency visible as a UX/prewarm risk instead of hiding it
     behind the warm metric.
+  - Internal C102 STT support review keeps runtime STT implementation blocked:
+    English proof still needs an accepted Taption-owned English fixture, and
+    STT2/VAD runtime remains `not_run` under `single_whisperkit_progressive`.
+    The next safe non-runtime slice is cold/prewarm lifecycle diagnostic clarity:
+    distinguish `direct_prepare` cold start from `prewarm_task` reuse in
+    Recognition status/log wording without claiming STT2 runtime or English
+    acceptance proof.
   - installed-Small menu proof
     `stt-prewarm-heartbeat-current-20260628T1609Z` proves the Start button
     shows Recognition progress immediately at `progress_fraction=0.08` and
@@ -530,6 +537,62 @@
     UI fan-out/active-subtitle/timeline publish. Do not require dense boundary
     crossings in this AV-only probe because the probe intentionally returns
     before active-subtitle sync.
+  - C102 Jammini/Hangyeol handoff
+    `docs/agent_communication/sentinel/handoffs/review_taption_c102_ui_fanout_20260628.md`
+    confirms the next direction should stay on UI fan-out / active-subtitle /
+    timeline publish. Its direct scroll offset / CALayer binding suggestion is
+    not accepted as an immediate implementation because it may break playback-vs-
+    drag interlock, visible subtitle text layout refresh, and frame/time widget
+    sync. A follow-up Jammini/Seryn reality-check packet is active to narrow the
+    smallest proof-first C102 slice and reject placeholder analyzer fields.
+  - C102 follow-up handoff
+    `docs/agent_communication/sentinel/handoffs/review_taption_c102_reality_check_20260628.md`
+    confirms the CALayer/direct binding path is too risky for touch hit-testing.
+    Treat visible-range subtitle lazy rendering as a later candidate that needs
+    padding/edge-case proof. The first C102 implementation candidate is now
+    timeline playback-tick consumer coalescing in `TimelineViewportCanvas.swift`
+    and `SubtitleFrameTrackView.swift`: keep `playTimePublisher` source-frame
+    truth and `display_fps=120`, but only consume timeline ticks that can change
+    visible geometry. Add compact analyzer evidence such as
+    `is_playback_tick_coalescing_active`,
+    `timeline_playback_tick_skip_count`, and
+    `timeline_playback_tick_dispatch_count`; preserve frame/time widget sync and
+    leave `selectedSubtitleID` playback semantics unchanged.
+  - C102 tick-coalescing handoff
+    `docs/agent_communication/sentinel/handoffs/review_taption_c102_tick_coalescing_audit_20260628.md`
+    is modified-adopted for subscriber owner points and snap on/off proof gates.
+    Do not accept a fixed `50ms` threshold blindly; design the policy around
+    same-pixel/same-visible-geometry buckets plus forced consume on seek, scrub,
+    play-state, source FPS, total-frame, zoom, or discontinuity changes so audio
+    lip-sync and frame/time widgets remain visibly current.
+  - C102 implementation now coalesces playback anchor syncs that remain inside
+    the same visible-geometry bucket and logs one compact
+    `timeline_playback_tick_coalescing_budget` sample per second. The analyzer
+    exposes and gates `timeline_playback_tick_skip_count`,
+    `timeline_playback_tick_dispatch_count`, display tick split fields, and
+    `timeline_playback_source_sync_skip_count` via
+    `--require-timeline-playback-tick-coalescing`.
+  - Connected-iPad dense proof:
+    `c102-source-sync-coalescing-snap-on` passed cadence/cache/frame-drop gates
+    with display `120.0`, observer/source `30.0`, frame drops `0`,
+    source-sync skips `260`, total skip/dispatch `754` / `402`, but CPU p95
+    remained high at `96.6`.
+    `c102-source-sync-coalescing-snap-off` passed the same gates with
+    source-sync skips `262`, total skip/dispatch `777` / `385`, and CPU p95
+    `94.0`.
+    Keep this item live: snap-off is under the previous `94.9` target, but
+    snap-on still misses it, so the next owner is visible-range/render-node
+    fan-out rather than AV baseline or raw touch input.
+  - C103 Jammini/Seryn handoff
+    `docs/agent_communication/sentinel/handoffs/review_taption_c103_visible_range_render_node_audit_20260628.md`
+    is modified-adopted for the next owner direction. Do not carry forward its
+    fixed `5~10` rendered-node expectation or placeholder test wording as a
+    requirement. The next implementation slice should use the actual
+    `SubtitleFrameTrackView` render block owner, `layout.visibleFrameRange` or
+    `visibleTimeRange`, at least one viewport-width off-screen padding buffer,
+    and compact diagnostics such as
+    `is_c103_visible_range_filtering_active` and
+    `visible_subtitle_render_node_count` before claiming CPU improvement.
   - C100 also extracts the trackpad duplicate-frame viewport write decision into
     `TimelineTrackpadGesturePolicy.shouldWriteViewportForTrackpadFocusFrame(...)`
     and adds focused coverage for nil, duplicate-unfinished, duplicate-finished,

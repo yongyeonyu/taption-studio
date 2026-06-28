@@ -39,4 +39,34 @@ struct TimelinePlaybackRenderClockPublishPolicyTests {
 
         #expect(delta == TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta)
     }
+
+    @Test func playbackAnchorSyncSkipsOnlyWithinVisibleGeometryBucket() {
+        #expect(
+            TimelinePlaybackRenderClockPublishPolicy.shouldSkipPlaybackAnchorSync(
+                previousAnchorTime: 10.0,
+                nextAnchorTime: 10.02,
+                duration: 180,
+                minimumPublishTimeDelta: 0.035,
+                isPlaying: true
+            )
+        )
+        #expect(
+            !TimelinePlaybackRenderClockPublishPolicy.shouldSkipPlaybackAnchorSync(
+                previousAnchorTime: 10.0,
+                nextAnchorTime: 10.04,
+                duration: 180,
+                minimumPublishTimeDelta: 0.035,
+                isPlaying: true
+            )
+        )
+        #expect(
+            !TimelinePlaybackRenderClockPublishPolicy.shouldSkipPlaybackAnchorSync(
+                previousAnchorTime: 179.98,
+                nextAnchorTime: 180,
+                duration: 180,
+                minimumPublishTimeDelta: 0.035,
+                isPlaying: true
+            )
+        )
+    }
 }

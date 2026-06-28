@@ -175,6 +175,14 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--require-timeline-playback-tick-coalescing",
+        action="store_true",
+        help=(
+            "Fail unless timeline playback tick coalescing budget diagnostics "
+            "prove nonzero skip and dispatch counts."
+        ),
+    )
+    parser.add_argument(
         "--require-touch-latency-evidence",
         action="store_true",
         help="Fail unless input logs include touch latency diagnostics.",
@@ -459,6 +467,12 @@ def main() -> int:
     playback_position_publish_count = 0
     playback_position_publish_skip_count = 0
     debug_av_only_cpu_probe_tick_count = 0
+    timeline_playback_tick_coalescing_budget_records = 0
+    timeline_playback_tick_skip_count = 0
+    timeline_playback_tick_dispatch_count = 0
+    timeline_playback_display_tick_skip_count = 0
+    timeline_playback_display_tick_dispatch_count = 0
+    timeline_playback_source_sync_skip_count = 0
     playback_samples = 0
     render_packet_samples = 0
     subtitle_count_values: list[float] = []
@@ -677,6 +691,23 @@ def main() -> int:
             value = numeric(record, "debug_av_only_cpu_probe_tick_count")
             if value is not None:
                 debug_av_only_cpu_probe_tick_count += int(value)
+        elif record.get("event") == "timeline_playback_tick_coalescing_budget":
+            timeline_playback_tick_coalescing_budget_records += 1
+            value = numeric(record, "timeline_playback_tick_skip_count")
+            if value is not None:
+                timeline_playback_tick_skip_count += int(value)
+            value = numeric(record, "timeline_playback_tick_dispatch_count")
+            if value is not None:
+                timeline_playback_tick_dispatch_count += int(value)
+            value = numeric(record, "timeline_playback_display_tick_skip_count")
+            if value is not None:
+                timeline_playback_display_tick_skip_count += int(value)
+            value = numeric(record, "timeline_playback_display_tick_dispatch_count")
+            if value is not None:
+                timeline_playback_display_tick_dispatch_count += int(value)
+            value = numeric(record, "timeline_playback_source_sync_skip_count")
+            if value is not None:
+                timeline_playback_source_sync_skip_count += int(value)
         elif "swiftui" in text and "publish" in text:
             swiftui_publish_counter_records += 1
             swiftui_publish_events += 1
@@ -857,6 +888,13 @@ def main() -> int:
         failures.append("missing SwiftUI publish counter evidence")
     if args.require_debug_av_only_cpu_probe and debug_av_only_cpu_probe_tick_count <= 0:
         failures.append("missing debug AV-only CPU probe tick evidence")
+    if args.require_timeline_playback_tick_coalescing:
+        if timeline_playback_tick_coalescing_budget_records <= 0:
+            failures.append("missing timeline playback tick coalescing budget evidence")
+        if timeline_playback_tick_skip_count <= 0:
+            failures.append("missing timeline playback tick coalescing skip evidence")
+        if timeline_playback_tick_dispatch_count <= 0:
+            failures.append("missing timeline playback tick coalescing dispatch evidence")
     if args.require_boundary_recomputation_summary_evidence:
         if boundary_adjustment_summary_records == 0:
             failures.append("missing boundary recomputation summary evidence")
@@ -1200,6 +1238,12 @@ def main() -> int:
         "playback_position_publish_count": playback_position_publish_count,
         "playback_position_publish_skip_count": playback_position_publish_skip_count,
         "debug_av_only_cpu_probe_tick_count": debug_av_only_cpu_probe_tick_count,
+        "timeline_playback_tick_coalescing_budget_record_count": timeline_playback_tick_coalescing_budget_records,
+        "timeline_playback_tick_skip_count": timeline_playback_tick_skip_count,
+        "timeline_playback_tick_dispatch_count": timeline_playback_tick_dispatch_count,
+        "timeline_playback_display_tick_skip_count": timeline_playback_display_tick_skip_count,
+        "timeline_playback_display_tick_dispatch_count": timeline_playback_display_tick_dispatch_count,
+        "timeline_playback_source_sync_skip_count": timeline_playback_source_sync_skip_count,
         "stt_prewarm_started_count": stt_prewarm_started_count,
         "stt_prewarm_completed_count": stt_prewarm_completed_count,
         "stt_prewarm_window_count": len(stt_prewarm_windows),

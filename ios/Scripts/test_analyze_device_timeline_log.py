@@ -88,6 +88,18 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "status": "ok",
                     },
                     {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": now,
+                        "automation_session_id": "session-1",
+                        "is_playback_tick_coalescing_active": True,
+                        "timeline_playback_tick_skip_count": 12,
+                        "timeline_playback_tick_dispatch_count": 4,
+                        "timeline_playback_display_tick_skip_count": 8,
+                        "timeline_playback_display_tick_dispatch_count": 4,
+                        "timeline_playback_source_sync_skip_count": 4,
+                        "status": "ok",
+                    },
+                    {
                         "event": "av1_transcode_completed",
                         "timestamp": now,
                         "automation_session_id": "session-1",
@@ -151,6 +163,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                 "0",
                 "--require-swiftui-publish-counter-evidence",
                 "--require-debug-av-only-cpu-probe",
+                "--require-timeline-playback-tick-coalescing",
                 "--max-swiftui-publish-events",
                 "0",
                 "--max-keyboard-hide-events",
@@ -173,6 +186,12 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"playback_position_publish_count": 9', result.stdout)
         self.assertIn('"playback_position_publish_skip_count": 3', result.stdout)
         self.assertIn('"debug_av_only_cpu_probe_tick_count": 2', result.stdout)
+        self.assertIn('"timeline_playback_tick_coalescing_budget_record_count": 1', result.stdout)
+        self.assertIn('"timeline_playback_tick_skip_count": 12', result.stdout)
+        self.assertIn('"timeline_playback_tick_dispatch_count": 4', result.stdout)
+        self.assertIn('"timeline_playback_display_tick_skip_count": 8', result.stdout)
+        self.assertIn('"timeline_playback_display_tick_dispatch_count": 4', result.stdout)
+        self.assertIn('"timeline_playback_source_sync_skip_count": 4', result.stdout)
         self.assertIn('"display_observer_decoupled": true', result.stdout)
 
     def test_debug_av_only_cpu_probe_requirement_rejects_missing_tick(self) -> None:

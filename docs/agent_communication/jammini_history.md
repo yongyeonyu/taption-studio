@@ -8,6 +8,103 @@
 
 ---
 
+## 🔍 150. C102 Taption 최신 Antigravity 채팅 라우팅 확인 및 후속 위임 (2026-06-28)
+- **내용**: 사용자가 요청한 기준대로 Antigravity의 Taption 폴더 최신 채팅
+  라우팅을 다시 확인했습니다. `jammini_watchdog --status` 결과
+  `active_conversation_id`와 `canonical_conversation_id`가 모두
+  `c5922db1-bee7-4d52-a83e-96320d0d5058`로 일치했습니다. 따라서 최신
+  Taption root conversation 바인딩은 정상입니다.
+- **통신 확인**:
+  - `worker_handoff_conversation_id`는 계속 비어 있으므로 chat
+    `ACK/WORKING`은 참고용입니다.
+  - 실제 신뢰 기준은 repo-local sentinel physical handoff이며, 이번 회차에서
+    [docs/agent_communication/sentinel/handoffs/review_taption_c102_ui_fanout_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_c102_ui_fanout_20260628.md)
+    가 정상 생성됐고 `handoff.md` index의 Latest Handoff도 C102로 갱신됐습니다.
+  - Chronicle 최신 프레임 자체는 Finder 화면이었지만, 직전 히스토리 프레임
+    `2026-06-28T11:00:00Z`에서 Antigravity 프로젝트 목록의 `Taption`과 C102
+    handoff 내용이 열린 상태를 확인했습니다. 화면 증거는 최근 히스토리 확인으로
+    제한하고, current truth는 watchdog + sentinel 파일로 유지합니다.
+- **회수 결과 및 덱스 판정**:
+  - Jammini/Hangyeol handoff는 C101 이후 dense playback CPU root를
+    AV/baseline이 아닌 UI fan-out / active-subtitle / timeline publish 쪽으로
+    유지하자는 방향은 유효합니다.
+  - `Timeline Scroll Offset Direct Layer Binding Seam` 제안은 현재 단계에서
+    바로 구현하지 않습니다. 재생 offset과 터치 drag offset interlock,
+    visible-range text layout 갱신, frame/time widget sync 회귀 위험이 있어
+    proof-first reality check가 필요합니다.
+  - 덱스 판정은 **수정채택/보류**입니다. 방향은 채택하지만, 구현안은 더 작은
+    C102 slice로 재검토합니다.
+- **후속 위임**: 같은 Taption conversation으로 `서린` 역할의
+  `Taption C102 handoff reality check and next proof gate` packet을 새로
+  발급했습니다. 범위는 C102 handoff, `TimelineViewportCanvas.swift`,
+  `SubtitleFrameTrackView.swift`, `ContentViewModel+Playback.swift`,
+  `analyze_device_timeline_log.py`의 코드 기반 검토이며, placeholder test나
+  존재하지 않는 analyzer field를 배제하고 실제 연결 iPad proof gate를 제안하게
+  제한했습니다.
+- **후속 회수 및 덱스 판정**:
+  - [docs/agent_communication/sentinel/handoffs/review_taption_c102_reality_check_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_c102_reality_check_20260628.md)
+    가 정상 생성됐습니다.
+  - 이 handoff의 `CALayer` 직접 이동 hit-test 붕괴 리스크 진단은 채택합니다.
+    Direct layer binding은 폐기/보류합니다.
+  - `Viewport Visible Range Subtitle Dynamic Filtering Seam`은 다음 후보로
+    보류합니다. 자막 렌더 노드 수를 줄이는 방향은 유효하지만, visible range
+    padding, off-screen handle, text layout edge case 검증이 먼저 필요합니다.
+  - 내부 보조 에이전트의 C102 recommendation에 따라 첫 구현 후보는
+    `TimelineViewportCanvas` / `SubtitleFrameTrackView`의 playback-tick consumer
+    coalescing으로 정렬합니다. `selectedSubtitleID` semantic split은 C102에서
+    건드리지 않습니다.
+- **추가 위임**: 같은 Taption conversation으로 `한결` 역할의
+  `Taption C102 playback tick coalescing implementation audit` packet을 새로
+  발급했습니다. 범위는 기존 subscriber/state point, 최소 counter/log field,
+  실제 focused test, connected-iPad snap on/off proof gate 검토입니다.
+- **추가 회수 및 덱스 판정**:
+  - [docs/agent_communication/sentinel/handoffs/review_taption_c102_tick_coalescing_audit_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_c102_tick_coalescing_audit_20260628.md)
+    가 정상 생성됐고 `handoff.md` index Latest도 C102 tick coalescing audit로
+    갱신됐습니다.
+  - 덱스 판정은 **수정채택**입니다. `TimelineViewportCanvas` /
+    `SubtitleFrameTrackView` playback-tick consumer coalescing 방향과
+    snap on/off connected-iPad proof gate는 채택합니다.
+  - 제안된 `50ms` threshold는 최종값으로 채택하지 않습니다. 구현 시에는
+    same-pixel/same-geometry bucket과 seek/source/fps/zoom discontinuity 강제
+    consume 규칙을 먼저 설계하고, 립싱크/프레임 위젯 지연이 사용자가 볼 수 있는
+    수준으로 벌어지지 않게 해야 합니다.
+  - 최종 field name 후보는 좁은 timeline prefix를 사용합니다:
+    `is_playback_tick_coalescing_active`,
+    `timeline_playback_tick_skip_count`,
+    `timeline_playback_tick_dispatch_count`.
+- **덱스 적용 및 proof**:
+  - `TimelinePlaybackRenderClock`에 visible-geometry bucket 안의 playback anchor
+    sync skip을 추가했고, `timeline_playback_tick_coalescing_budget` compact log와
+    analyzer `--require-timeline-playback-tick-coalescing` gate를 추가했습니다.
+  - Focused proof: `git diff --check`,
+    `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py`, and
+    focused `TimelinePlaybackRenderClockPublishPolicyTests` passed.
+  - Connected-iPad snap-on proof
+    `ios/Reports/BetaDeviceTest/c102-source-sync-coalescing-snap-on/` passed
+    cadence/cache/frame-drop/coalescing gates with display `120.0`,
+    observer/source `30.0`, frame drops `0`, source-sync skips `260`, total
+    skip/dispatch `754` / `402`, and CPU p95 `96.6`.
+  - Connected-iPad snap-off proof
+    `ios/Reports/BetaDeviceTest/c102-source-sync-coalescing-snap-off/` passed
+    the same gates with source-sync skips `262`, total skip/dispatch `777` /
+    `385`, and CPU p95 `94.0`.
+  - 덱스 판정: C102는 부분 채택/부분 개선입니다. snap-off CPU는 이전 `94.9`
+    target 아래로 내려왔지만 snap-on은 아직 높으므로, 다음 잼민이/덱스 작업은
+    visible-range/render-node fan-out으로 유지합니다.
+- **다음 위임 회수**:
+  - 같은 Taption conversation으로 `서린` 역할의
+    `Taption C103 visible-range render-node fan-out next slice` packet을
+    발급했고,
+    [docs/agent_communication/sentinel/handoffs/review_taption_c103_visible_range_render_node_audit_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_c103_visible_range_render_node_audit_20260628.md)
+    를 회수했습니다. `handoff.md` Latest도 C103로 갱신됐습니다.
+  - 덱스 판정은 **수정채택**입니다. next direction은 visible-range
+    render-node filtering이 맞지만, handoff의 `5~10개` node expectation과
+    placeholder-style test name은 그대로 채택하지 않습니다. 다음 구현은
+    `SubtitleFrameTrackView`의 실제 render block owner, `layout.visibleFrameRange`
+    / `visibleTimeRange`, 충분한 off-screen padding, and analyzer-visible
+    `visible_subtitle_render_node_count` 같은 compact diagnostics를 먼저
+    코드 기준으로 좁혀야 합니다.
+
 ## 🔍 149. C101 AV-only CPU probe 실기기 분기 증명 (2026-06-28)
 - **내용**: C100에서 남긴 `TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE` diagnostic split을
   실제 connected-iPad dense NLE playback proof로 연결했습니다. 내부 보조 에이전트
