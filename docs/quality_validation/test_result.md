@@ -19,9 +19,10 @@
   is the current checkpoint ledger head.
 - latest release package proof is `01.00.19 (75)` archive/export/upload. This
   is delivery proof, not a substitute for current connected-iPad behavior proof.
-- latest connected-iPad behavior proof is the P0 real-device `basic` then `full`
-  silence-segment UI validation from `2026-06-28`; see
-  `docs/real_device_testing/debug.md`.
+- latest connected-iPad behavior proof includes the P0 real-device `basic` then
+  `full` silence-segment UI validation plus dense NLE snap on/off direct beta
+  proof from `2026-06-28`; see `docs/real_device_testing/debug.md` and the
+  dense NLE section below.
 
 ## 2026-06-28 NLE Dense Boundary Snap Proof Harness
 
@@ -53,7 +54,27 @@
   - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
 - Device proof status:
   - analyzer/build proof is complete.
-  - connected-iPad dense-boundary snap on/off matrix proof is still pending.
+  - direct connected-iPad dense-boundary snap on/off proof is complete:
+    - snap on:
+      `ios/Reports/BetaDeviceTest/20260628T0222-dense-nle-snap-on/`
+      with `subtitle_count_max=48.0`, `used_paired_subtitle_record_count=4`,
+      `magnet_snapping_state_counts={"on": 75}`,
+      `playback_subtitle_boundary_crossing_count=70`,
+      `display_fps_max=120.0`, `observer_fps_max=30.0`,
+      `display_observer_decoupled=true`, `frame_drop_count=0`,
+      `swiftui_publish_event_count=0`, and `cpu_p95_percent=97.0`.
+    - snap off:
+      `ios/Reports/BetaDeviceTest/20260628T0224-dense-nle-snap-off/`
+      with `subtitle_count_max=48.0`, `used_paired_subtitle_record_count=4`,
+      `magnet_snapping_state_counts={"off": 75}`,
+      `playback_subtitle_boundary_crossing_count=70`,
+      `display_fps_max=120.0`, `observer_fps_max=30.0`,
+      `display_observer_decoupled=true`, `frame_drop_count=0`,
+      `swiftui_publish_event_count=0`, and `cpu_p95_percent=98.4`.
+  - full `run_nle_validation_matrix.sh` matrix manifest is still separate; the
+    proof above intentionally ran only the two dense NLE snap legs.
+  - both snap states preserve cadence/frame-drop gates, but the high CPU p95
+    keeps the boundary/hot-path performance item open.
 
 ## 2026-06-28 STT Recognition Prepare Reuse Log
 
@@ -80,6 +101,7 @@
 - Source of truth:
   - `ios/Scripts/analyze_device_timeline_log.py`
   - `ios/Scripts/test_analyze_device_timeline_log.py`
+  - `ios/TaptionUITests/TaptionUITests.swift`
 - Change:
   - the NLE/device timeline analyzer now summarizes existing
     `input_touch_trackpad_latency` records from `automation-input.jsonl`.
@@ -90,10 +112,25 @@
   - summary fields now include latency counts by `latency_kind`,
     first-preview p50/p95/max, gesture-intent-lock p50/p95/max, and
     coalesced/predicted touch count totals.
+  - the analyzer now reports excluded stale/session-mismatch touch latency
+    records, so copied `automation-input.jsonl` files with old touch events no
+    longer look like silent missing instrumentation.
+  - `testTrackpadDragKeepsMovedFrameAfterRelease` now requires current-run
+    `input_touch_trackpad_latency` records after a real trackpad drag, including
+    both first mode-lock and first-preview latency fields.
 - Validation:
-  - `python3 ios/Scripts/test_analyze_device_timeline_log.py`
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py`
+  - `python3 -m py_compile ios/Scripts/analyze_device_timeline_log.py`
+  - direct dense NLE re-analysis for snap on/off with stale touch-latency
+    exclusion fields: `failures=[]`, stale `2`, session mismatch `0`,
+    excluded `2`.
+  - `cd ios && xcodebuild build-for-testing -project taption.xcodeproj -scheme Taption -destination 'platform=iOS,id=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E' -quiet`
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,id=60F69E19-0AAF-47A5-A631-F77444374402' -parallel-testing-enabled NO -only-testing:TaptionUITests/TaptionUITests/testTrackpadDragKeepsMovedFrameAfterRelease -quiet`
 - Device proof status:
-  - analyzer-only proof is complete.
+  - analyzer/build proof is complete.
+  - focused connected-iPad UI test launch was attempted, but Xcode timed out
+    while enabling UI automation mode before the test runner initialized.
   - next connected-iPad touch proof should run with `--input` and the new gates
     once acceptable p95 thresholds are chosen for touch-widget/playhead/boundary
     drags.

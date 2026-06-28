@@ -275,15 +275,22 @@
     magnet state, and minimum boundary crossings.
   - `run_nle_validation_matrix.sh` now plans separate `nle_playback_snap_on`
     and `nle_playback_snap_off` legs.
+  - direct connected-iPad dense NLE proof now passes both snap states:
+    - `20260628T0222-dense-nle-snap-on`: dense paired SRT `48`, boundary
+      crossings `70`, magnet `on`, frame drops `0`, display `120`, observer
+      `30`, SwiftUI publish events `0`, CPU p95 `97.0`.
+    - `20260628T0224-dense-nle-snap-off`: dense paired SRT `48`, boundary
+      crossings `70`, magnet `off`, frame drops `0`, display `120`, observer
+      `30`, SwiftUI publish events `0`, CPU p95 `98.4`.
   - connected iPad changed-feature proof `playhead-measurement-bypass-device`
     passed `basic_features`, `editor_workflow`, and `nle_playback`.
   - strict connected iPad NLE analyzer proof
     `playhead-measurement-bypass-strict-nle` passed with display `120.0`,
     source/observer `30.0`, frame drops `0`, playback cache rebuilds `0`,
     SwiftUI publish events `0`, and render packet samples present.
-  - keep this item live because representative dense-boundary and snap on/off
-    harness coverage still needs a connected-iPad matrix proof pass before
-    claiming the boundary hitch is fully eliminated.
+  - keep this item live because dense-boundary snap on/off proof preserves
+    cadence/frame-drop gates but still shows high CPU p95, so the remaining work
+    is hot-path NLE optimization rather than snap-toggle diagnosis.
 - Required proof:
   - connected iPad playback proof over clips with dense subtitle boundaries.
   - 120Hz visual cadence / observer-source decoupling remains intact.
@@ -350,6 +357,13 @@
   - Current analyzer evidence covers `touch_down_elapsed_ms` by `latency_kind`,
     derived first-preview p50/p95/max, gesture intent lock p50/p95/max, and
     trackpad coalesced/predicted touch count summaries.
+  - copied proof logs can contain stale touch-latency records from older
+    sessions; analyzer summary now reports stale/session-mismatch exclusion
+    counts so missing current-session touch proof is explicit.
+  - `testTrackpadDragKeepsMovedFrameAfterRelease` now requires current-run
+    first mode-lock and first-preview trackpad latency diagnostics after a real
+    drag; simulator focused proof passes, while connected-iPad UI automation
+    initialization timed out before runner startup.
   - Still missing for final Procreate-class proof: true per-move
     `touch_move_to_visual_ms`, sample-rate Hz, model commit count, snap lookup
     time, and render rebuild count per drag.

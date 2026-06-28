@@ -693,14 +693,30 @@ def main() -> int:
     touch_predicted_count_sum = 0
     touch_coalesced_count_max = 0
     touch_predicted_count_max = 0
+    stale_touch_latency_records = 0
+    session_mismatch_touch_latency_records = 0
     if input_path and input_path.exists():
-        for record in records_after_launch(load_jsonl(input_path), launch_timestamp):
+        for record in load_jsonl(input_path):
+            event_name = record.get("event")
+            timestamp = parse_timestamp(record.get("timestamp"))
+            if (
+                event_name == "input_touch_trackpad_latency"
+                and launch_timestamp is not None
+                and timestamp is not None
+                and timestamp < launch_timestamp
+            ):
+                stale_touch_latency_records += 1
+                continue
+            if launch_timestamp is not None and timestamp is not None and timestamp < launch_timestamp:
+                continue
             value = record.get("automation_session_id")
             if isinstance(value, str) and value:
                 input_sessions[value] += 1
             if isinstance(session_id, str) and value not in (None, "", session_id):
+                if event_name == "input_touch_trackpad_latency":
+                    session_mismatch_touch_latency_records += 1
                 continue
-            if record.get("event") == "input_touch_trackpad":
+            if event_name == "input_touch_trackpad":
                 touch_trackpad_samples += 1
                 coalesced = numeric(record, "coalesced_touch_count")
                 if coalesced is not None:
@@ -710,7 +726,7 @@ def main() -> int:
                 if predicted is not None:
                     touch_predicted_count_sum += int(predicted)
                     touch_predicted_count_max = max(touch_predicted_count_max, int(predicted))
-            if record.get("event") == "input_touch_trackpad_latency":
+            if event_name == "input_touch_trackpad_latency":
                 elapsed = numeric(record, "touch_down_elapsed_ms")
                 if elapsed is None:
                     continue
@@ -829,6 +845,11 @@ def main() -> int:
         "touch_coalesced_count_max": touch_coalesced_count_max,
         "touch_predicted_count_sum": touch_predicted_count_sum,
         "touch_predicted_count_max": touch_predicted_count_max,
+        "stale_touch_latency_record_count": stale_touch_latency_records,
+        "session_mismatch_touch_latency_record_count": session_mismatch_touch_latency_records,
+        "excluded_touch_latency_record_count": (
+            stale_touch_latency_records + session_mismatch_touch_latency_records
+        ),
         "failures": failures,
     }
 

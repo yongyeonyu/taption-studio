@@ -981,6 +981,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
 
     def test_touch_latency_missing_required_evidence_fails(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        stale = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:
             temp_path = Path(temp)
             latest = self.write_jsonl(
@@ -1002,6 +1003,20 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "event": "input_touch_trackpad",
                         "timestamp": now,
                         "automation_session_id": "session-touch-missing",
+                    },
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": stale,
+                        "automation_session_id": "old-session",
+                        "latency_kind": "first_mode_lock",
+                        "touch_down_elapsed_ms": 9,
+                    },
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": now,
+                        "automation_session_id": "other-session",
+                        "latency_kind": "first_preview_pan_initial",
+                        "touch_down_elapsed_ms": 11,
                     }
                 ],
             )
@@ -1017,6 +1032,9 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 5)
         self.assertIn("missing touch latency evidence", result.stdout)
+        self.assertIn('"stale_touch_latency_record_count": 1', result.stdout)
+        self.assertIn('"session_mismatch_touch_latency_record_count": 1', result.stdout)
+        self.assertIn('"excluded_touch_latency_record_count": 2', result.stdout)
 
     def test_touch_latency_threshold_failures_are_reported(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

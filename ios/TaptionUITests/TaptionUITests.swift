@@ -178,6 +178,39 @@ final class TaptionUITests: XCTestCase {
         readDiagnosticsEntries(fileName: "latest.jsonl", timeout: timeout)
     }
 
+    private func assertCurrentRunTrackpadLatencyDiagnostics(
+        step: String,
+        timeout: TimeInterval = 3,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let deadline = Date().addingTimeInterval(timeout)
+        var lastLatencyEntries: [[String: Any]] = []
+        var lastFailureDescription = "missing trackpad latency diagnostics"
+
+        while Date() < deadline {
+            let inputEntries = (try? currentDiagnosticsEntriesSnapshot(fileName: "input.jsonl")) ?? []
+            lastLatencyEntries = inputEntries.filter {
+                ($0["event"] as? String) == "input_touch_trackpad_latency"
+            }
+            let hasModeLock = lastLatencyEntries.contains {
+                ($0["latency_kind"] as? String) == "first_mode_lock"
+                    && diagnosticsDouble($0["touch_down_elapsed_ms"]) != nil
+            }
+            let hasFirstPreview = lastLatencyEntries.contains {
+                (($0["latency_kind"] as? String) ?? "").hasPrefix("first_preview_")
+                    && diagnosticsDouble($0["touch_down_elapsed_ms"]) != nil
+            }
+            if hasModeLock && hasFirstPreview {
+                return
+            }
+            lastFailureDescription = "latency entries=\(lastLatencyEntries)"
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+
+        XCTFail("\(step) should emit first mode-lock and first-preview trackpad latency diagnostics; \(lastFailureDescription)", file: file, line: line)
+    }
+
     private func playbackToggleEntries() -> [[String: Any]] {
         ((try? currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")) ?? [])
             .filter { ($0["event"] as? String) == "video_playback_toggled" }
@@ -3885,6 +3918,7 @@ final class TaptionUITests: XCTestCase {
         let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
         let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
         dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
+        assertCurrentRunTrackpadLatencyDiagnostics(step: "trackpad edge drag")
 
         let movedPredicate = NSPredicate(format: "label != %@", startValue)
         expectation(for: movedPredicate, evaluatedWith: timeLabel)
