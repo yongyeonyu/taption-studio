@@ -140,7 +140,19 @@
     same-launch proof now passes in
     `TaptionUITests/TaptionUITests/testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag`
     with `stt_prewarm_touch_overlap_max_ms=17.0`; final iPad XCUITest proof is
-    still separate because recent connected-iPad XCUITest runner startup timed out.
+    still separate because recent connected-iPad XCUITest runner startup timed out
+    and the current UITest preload helper injects Mac-local
+    `AISS_PRELOAD_VIDEO_PATH` / `AISS_PRELOAD_SRT_PATH` values plus Mac-local
+    `AISS_AUTOMATION_LOG_PATH` / `AISS_INTERACTION_LOG_PATH` values that a
+    physical iPad app sandbox cannot read/write. Jammini/Hangyeol/Seryn
+    2026-06-28 connected-iPad handoffs are modified-adopted for that fixture/log
+    warning and same-launch direction; placeholder `pull_device_diagnostics.*`,
+    `copy-to`, and direct `/var/mobile/Containers/...` commands are rejected in
+    favor of the actual repo paths `ios/Scripts/collect_device_automation_log.sh`
+    and `ios/Scripts/run_beta_device_test.sh` `Documents/test` appDataContainer
+    staging/copy logic. Next code slice should be a separate physical-device
+    XCUITest helper/runner that avoids Mac-local fixture/log overrides and treats
+    overlap pass/fail as post-run app-container log analysis.
 - Likely owner files:
   - `ios/Taption/Core/Release/Speech/*`
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
@@ -482,6 +494,17 @@
     with touch move-to-visual latency, sample rate, coalesced/predicted totals,
     model commit count, snap lookup time, render rebuild count, and SwiftUI
     publish count.
+  - Nietzsche + Jammini/Hangyeol 2026-06-28 follow-up: next smallest code slice
+    candidate after the current proof/docs pass is a same-ID no-op guard in
+    `ContentViewModel+Playback.swift` `syncTimelineNavigationSelection(...)`, so
+    repeated timeline navigation inside the same focused subtitle does not
+    reassign `selectedSubtitleID` and create redundant `@Published` pressure.
+    Do not overclaim this as a full Procreate-class touch fix; Dex must first
+    verify focus/voice-script side effects and add focused tests showing same-ID
+    navigation emits no extra selection publish while crossing into another
+    segment still emits once. Jammini's extra `timelineDragSession == nil` and
+    history-hash guard suggestions are review inputs only, not accepted design,
+    until the current drag/focus and undo/redo contracts are checked in code.
   - Jammini/Seryn 2026-06-28 touch/STT conflict audit was received at
     `docs/agent_communication/sentinel/handoffs/review_taption_touch_stt_drag_conflict_next_20260628.md`.
     Treat its `--require-drag-summary-proof` / `--assert-no-per-move-logs`

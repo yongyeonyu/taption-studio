@@ -154,6 +154,16 @@
     proof is still pending and should remain separate from device install/launch
     proof because recent connected-iPad XCUITest attempts timed out before UI
     automation runner startup.
+  - latest Jammini connected-iPad handoffs were received and modified-adopted:
+    they correctly flagged that the current UITest preload helper uses Mac-local
+    `AISS_PRELOAD_VIDEO_PATH` / `AISS_PRELOAD_SRT_PATH` values that a physical
+    iPad app sandbox cannot read, and subagent inspection also flagged Mac-local
+    `AISS_AUTOMATION_LOG_PATH` / `AISS_INTERACTION_LOG_PATH` overrides as invalid
+    for on-device logger writes. Their placeholder `pull_device_diagnostics.*`,
+    `copy-to`, and direct `/var/mobile/Containers/...` commands are not repo-real;
+    use `ios/Scripts/collect_device_automation_log.sh` plus the existing
+    `run_beta_device_test.sh` `Documents/test` appDataContainer staging/copy path
+    when designing the final device proof.
 
 ## 2026-06-28 STT First-Visible Warm Gate Proof
 

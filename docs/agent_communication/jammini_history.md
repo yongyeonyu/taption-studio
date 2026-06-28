@@ -8,6 +8,78 @@
 
 ---
 
+## 🔍 136. Connected-iPad XCUI Handoff 회수 및 통신 재확인 (2026-06-28)
+- **내용**: 사용자가 지정한 Antigravity `taption` 최신 채팅/폴더 맥락을 기준으로
+  active Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058` 라우팅을 다시 확인했습니다.
+  `docs/agent_communication/scripts/jammini_watchdog.sh --status --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+  결과 `active_conversation_id`와 `canonical_conversation_id`가 모두 같은 root
+  conversation으로 맞았고, `worker_handoff_conversation_id`는 여전히 비어
+  있었습니다. 따라서 이번에도 chat ACK가 아니라
+  `docs/agent_communication/sentinel/handoffs/*.md` 물리 handoff 파일을 source of
+  truth로 사용합니다.
+- **회수 결과**:
+  - [docs/agent_communication/sentinel/handoffs/review_taption_connected_ipad_xcui_stt_touch_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_connected_ipad_xcui_stt_touch_20260628.md)
+  - [docs/agent_communication/sentinel/handoffs/review_taption_connected_ipad_same_launch_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_connected_ipad_same_launch_20260628.md)
+  - [docs/agent_communication/sentinel/handoffs/review_taption_physical_xcui_fixture_staging_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_physical_xcui_fixture_staging_20260628.md)
+  - [docs/agent_communication/sentinel/handoffs/review_taption_physical_ipad_fixture_staging_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_physical_ipad_fixture_staging_20260628.md)
+- **덱스 판정**: 수정채택. physical iPad에서
+  `AISS_PRELOAD_VIDEO_PATH` / `AISS_PRELOAD_SRT_PATH`가 Mac host 절대경로라 app
+  sandbox에서 접근 불가하다는 지적과 `AISS_AUTOMATION_LOG_PATH` /
+  `AISS_INTERACTION_LOG_PATH`도 Mac host 경로로 주입되어 physical iPad 앱 프로세스가
+  직접 쓸 수 없다는 지적을 채택했습니다. real XCUI drag는
+  `XCUIApplication().launch()` 안에서 수행해야 하므로 `devicectl` launch proof와
+  섞으면 안 된다는 지적, 긴 press/drag와 event-specific wait로 overlap margin을
+  확보해야 한다는 지적도 채택했습니다. 다만 handoff의
+  `pull_device_diagnostics.py` / `pull_device_diagnostics.sh`, `copy-to`, direct
+  `/var/mobile/Containers/...` 경로 예시는 현재 repo의 실제 명령/경로와 다르므로
+  폐기합니다. 실제 수집/복사 기준은
+  `ios/Scripts/collect_device_automation_log.sh`와
+  `ios/Scripts/run_beta_device_test.sh`의 `xcrun devicectl device copy to/from
+  --domain-type appDataContainer --domain-identifier com.taption.app` +
+  `Documents/test` staging/copy path입니다.
+- **Chronicle 보조 확인**: recorder는 실행 중이었고 최신 프레임에는 Antigravity
+  프로젝트 목록의 Taption 계열 맥락이 보였습니다. 다만 프레임은 2026-06-28
+  15:46 KST 화면으로 현재 확인 시각보다 낡아 live proof로 쓰지 않았습니다. 최종
+  통신 판정은 repo-local watchdog status와 sentinel handoff 파일 기준입니다.
+- **보조 에이전트 회수**:
+  - Dalton: 현재 `testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag`는 Mac-local
+    fixture/log override 때문에 physical iPad compatible이 아니며, 별도
+    `launchAppWithDeviceStagedFixture` 계열 helper와 post-run app-container log pull이
+    필요하다고 확인했습니다.
+  - Nash: 기존 connected-iPad XCUITest timeout 로그의 핵심은
+    `Timed out while enabling automation mode`이며, physical retry는 build-for-testing
+    / test-without-building로 한 번만 분리 재시도하고 또 runner timeout이면 중단해야
+    한다고 확인했습니다.
+  - Nietzsche: 다음 smallest P0 touch slice 후보로
+    `syncTimelineNavigationSelection(...)` same-ID no-op guard를 제안했습니다.
+    Dex는 이를 즉시 구현하지 않고 잼민이 review/support로 다시 위임했습니다.
+  - Jammini/Hangyeol:
+    [docs/agent_communication/sentinel/handoffs/review_taption_selection_noop_guard_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_selection_noop_guard_20260628.md)
+    와
+    [docs/agent_communication/sentinel/handoffs/review_taption_sync_timeline_selection_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_sync_timeline_selection_20260628.md)
+    를 회수했습니다. same-ID `selectedSubtitleID` 재할당 no-op guard를 다음 최소
+    touch publish-pressure slice 후보로 보는 방향은 채택했습니다. 다만
+    voice-script/focus side effect가 "전혀 없다"는 단정, `average_latency_ms` 중심 proof
+    wording, and `timelineDragSession == nil`/history-hash guard 제안은 그대로
+    채택하지 않고, Dex가 실제 owner 코드와 테스트에서 side effect를 먼저 확인해야
+    합니다.
+- **후속 위임**: 같은 Taption root conversation에 `서린` 역할로
+  `Taption physical iPad XCUI fixture staging proof` support slice를 발급했습니다.
+  요청 산출물은
+  `docs/agent_communication/sentinel/handoffs/review_taption_physical_xcui_fixture_staging_20260628.md`
+  입니다. 범위는 UI Test target bundle resource 방식과 `Documents/test`
+  devicectl staging 방식 중 현재 repo에서 최소 변경 경로를 고르고, 기존 simulator
+  same-launch proof를 깨지 않는 false-confidence 없는 connected-iPad proof checklist를
+  제안하는 것입니다.
+- **추가 위임**: 같은 Taption root conversation에 `한결` 역할로
+  `Taption next P0 touch publish-pressure slice review`를 발급했고 위 handoff로
+  회수했습니다. 다음 Dex 구현 후보는
+  `ContentViewModel+Playback.swift`의 `syncTimelineNavigationSelection(...)` 같은-ID
+  assignment guard와 focused unit proof입니다.
+
+---
+
 ## 🔍 135. Same-Launch STT Prewarm/Real-Touch XCUI Proof 구현 (2026-06-28)
 - **내용**: active Taption root conversation
   `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 워크트리와 잼민이 라우팅을

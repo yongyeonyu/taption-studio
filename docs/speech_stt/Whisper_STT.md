@@ -115,6 +115,19 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   same-launch proof as the current automated proof and keep connected-iPad
   XCUITest proof as a separate follow-up because recent iPad XCUITest launch
   attempts have timed out before runner startup.
+- Connected-iPad XCUI proof also needs a fixture staging cleanup before it can be
+  counted. The current UITest preload helper injects Mac host paths through
+  `AISS_PRELOAD_VIDEO_PATH` / `AISS_PRELOAD_SRT_PATH`; those paths are invalid
+  inside a physical iPad app sandbox. It also injects
+  `AISS_AUTOMATION_LOG_PATH` / `AISS_INTERACTION_LOG_PATH` as Mac host paths,
+  while the on-device loggers write inside the app container. The next proof path
+  should be a separate physical-device XCUITest helper/runner that stages media
+  into an iPad-readable location, avoids Mac-local log overrides, then pulls
+  `latest.jsonl` / `input.jsonl` after the run for analyzer pass/fail. Use actual
+  repo collection/staging paths (`ios/Scripts/collect_device_automation_log.sh`
+  and `ios/Scripts/run_beta_device_test.sh` `Documents/test` appDataContainer
+  copy logic) rather than Jammini placeholder `pull_device_diagnostics.*`,
+  `copy-to`, or direct `/var/mobile/Containers/...` commands.
 - Start Recognition now emits `whisper_menu_model_recognition_prepare_completed`
   so proof can distinguish `recognition_prepare_source=prewarm_task` from
   `recognition_prepare_source=direct_prepare`. A prewarm-task reuse reports
