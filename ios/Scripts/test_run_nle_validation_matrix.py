@@ -59,6 +59,9 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         self.assertNotIn("--require-c107b-publish-coalescing-evidence", commands["device:basic_features"])
         self.assertNotIn("--require-c107b-publish-coalescing-evidence", commands["device:speech_recognition"])
         self.assertNotIn("--require-c107b-publish-coalescing-evidence", commands["device:stt_menu_actions"])
+        self.assertNotIn("--require-c108-boundary-transaction-evidence", commands["device:basic_features"])
+        self.assertNotIn("--require-c108-boundary-transaction-evidence", commands["device:speech_recognition"])
+        self.assertNotIn("--require-c108-boundary-transaction-evidence", commands["device:stt_menu_actions"])
         self.assertIn("device:nle_playback_snap_on", commands)
         self.assertIn("device:nle_playback_snap_off", commands)
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback_snap_on"])
@@ -101,6 +104,18 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
+            "--require-c108-boundary-transaction-evidence",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--c108-boundary-window-ms 1000",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-c108-boundary-swiftui-publish-events 0",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
             "--require-c103-visible-range-filtering-evidence",
             commands["device:nle_playback_snap_off"],
         )
@@ -122,6 +137,10 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         )
         self.assertIn(
             "--require-c107b-publish-coalescing-evidence",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--require-c108-boundary-transaction-evidence",
             commands["device:nle_playback_snap_off"],
         )
 

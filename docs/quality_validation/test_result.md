@@ -7,12 +7,12 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.20 (76)`
+- app version/build: `01.00.21 (77)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.20.md`
-- latest NLE snapshot token: C107b playback publish coalescing is the latest
+- latest release note: `docs/release_notes/RELEASE_v01.00.21.md`
+- latest NLE snapshot token: C108 boundary transaction proof is the latest
   connected-iPad runtime behavior proof.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
@@ -92,6 +92,22 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `0.487/sec` snap-on and `0.442/sec` snap-off; selected-subtitle publishes
     during playback were reduced to `1` per run. CPU p95 improved to `91.3`
     snap-on and `90.3` snap-off, but the NLE CPU owner is not fully closed.
+  - C108 boundary transaction proof landed in `01.00.21 (77)`. Connected-iPad
+    changed-feature proof passed `basic_features` and dense snap-on
+    `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c108-boundary-transaction-pass-20260629T0136Z/`.
+  - C108 dense snap-off proof passed:
+    `ios/Reports/BetaDeviceTest/c108-boundary-transaction-snap-off-20260629T0139Z/`.
+    Both current-code NLE runs recorded failures `[]`, display `120.0`,
+    source/observer `30.0`, frame drops `0`, playback cache rebuilds `0`,
+    render packet samples `17`, SwiftUI publish events `0`, C108 boundary
+    transaction identities `70/70`, and visual snapshots captured. Boundary
+    evidence showed active sync, render packet, tick budget, publish budget, and
+    frame-drop counter coverage at `1.0`; playhead widget coverage was about
+    `0.63` because C107b keeps that stream intentionally low-rate. CPU p95
+    remained high (`94.7` snap-on, `94.5` snap-off), so the next reducer should
+    target boundary-near playback position publishes and tick-skip bursts rather
+    than AV frame drops or magnetic snap alone.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -101,14 +117,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/`.
 - latest docs/action queue validation:
   - `git diff --check`
-  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py`
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_changed_feature_device_validation.py`
   - `cd ios && Scripts/validate_version.sh`
-  - connected-iPad focused C107b XCTest:
-    `Test-Taption-2026.06.29_00-55-11-+0900.xcresult`, passed `7`, failed `0`.
+  - generic iOS build:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - connected-iPad focused C108 XCTest:
+    `Test-Taption-2026.06.29_01-28-25-+0900.xcresult`, passed `3`, failed `0`.
   - connected-iPad changed-feature proof:
-    `c107b-changed-feature-final-20260628T155647Z`.
+    `c108-boundary-transaction-pass-20260629T0136Z`.
   - connected-iPad dense snap-off proof:
-    `c107b-dense-snap-off-final-20260628T160034Z`.
+    `c108-boundary-transaction-snap-off-20260629T0139Z`.
 - release-vs-behavior note: archive/export/upload and TestFlight VALID are
   delivery proof, not current connected-iPad behavior proof.
 

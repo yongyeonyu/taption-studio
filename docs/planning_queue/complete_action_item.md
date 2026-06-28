@@ -265,6 +265,52 @@
     transaction proof or a wider text-visible C105b fixture before changing
     another hot path.
 
+- `C108 boundary transaction proof gate`
+  - 완료: playback active-subtitle boundary crossings now log C108 transaction
+    identity, frame/delta context, previous/next segment context, and transition
+    kind. SwiftUI playback publish budget samples also include `current_frame`.
+  - 완료: analyzer/runner gates now require boundary-adjacent evidence and can
+    fail a no-video-drop run when C108 identity, active sync, render packet,
+    playhead widget, CPU, tick budget, publish budget, or frame-drop counter
+    proof is missing/under-covered. Boundary and playback-sync owner paths now
+    route to `nle_playback`.
+  - connected-iPad proof:
+    - changed-feature:
+      `ios/Reports/BetaDeviceTest/c108-boundary-transaction-pass-20260629T0136Z/`
+      with `basic_features` and dense snap-on `nle_playback` passed.
+    - dense snap-off:
+      `ios/Reports/BetaDeviceTest/c108-boundary-transaction-snap-off-20260629T0139Z/`.
+  - 핵심 fields:
+    - snap-on: `app_version=01.00.21`, `app_build=77`, failures `[]`,
+      `display_fps_max=120.0`, `source_fps_max=30.0`, `observer_fps_max=30.0`,
+      `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`,
+      `render_packet_sample_count=17`, `swiftui_publish_event_count=0`,
+      `c108_boundary_transaction_count=70`,
+      `c108_boundary_identity_record_count=70`, active/render/tick/publish/
+      frame-drop coverage `1.0`, playhead widget coverage `0.643`,
+      boundary-near tick-skip max `38`, boundary-near playback position publish
+      max `49`, CPU p95 `94.7`.
+    - snap-off: `app_version=01.00.21`, `app_build=77`, failures `[]`,
+      `display_fps_max=120.0`, `source_fps_max=30.0`, `observer_fps_max=30.0`,
+      `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`,
+      `render_packet_sample_count=17`, `swiftui_publish_event_count=0`,
+      `c108_boundary_transaction_count=70`,
+      `c108_boundary_identity_record_count=70`, active/render/tick/publish/
+      frame-drop coverage `1.0`, playhead widget coverage `0.629`,
+      boundary-near tick-skip max `41`, boundary-near playback position publish
+      max `49`, CPU p95 `94.5`.
+  - iPad focused XCTest:
+    `Test-Taption-2026.06.29_01-28-25-+0900.xcresult` passed `3` focused
+    C108/version tests on connected iPad.
+  - subagent 판정: Hubble 수정채택 for runtime event/field ownership, Dirac
+    수정채택 for analyzer/test gate design, Euler 채택 for validation scope.
+    Jammini bootstrap succeeded, but C108 delegate/probe physical handoff was
+    not received before closeout, so no Jammini C108 packet was adopted.
+  - residual risk: C108 is proof/instrumentation, not a CPU fix. CPU p95 remains
+    about `94-95`; the next reducer should target boundary-near playback
+    position publishes and tick-skip bursts while preserving C108 identity proof
+    and `display_fps=120`.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤

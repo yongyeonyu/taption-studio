@@ -554,6 +554,7 @@ extension ContentViewModel {
             selectedSubtitleID = nil
             lastPlaybackActiveSubtitleID = nil
             pendingPlaybackSelectionSyncID = nil
+            playbackBoundaryTransactionIndex = 0
             selectedSubtitleLoopSegmentID = nil
             selectedSubtitleLoopTimeRange = nil
             isSelectedSubtitleLoopPlaybackActive = false

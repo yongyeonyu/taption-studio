@@ -56,6 +56,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertNotIn("--require-c107-diagnostics-io-budget-evidence", commands["device:stt_menu_actions"])
         self.assertNotIn("--require-c107b-publish-coalescing-evidence", commands["device:speech_recognition"])
         self.assertNotIn("--require-c107b-publish-coalescing-evidence", commands["device:stt_menu_actions"])
+        self.assertNotIn("--require-c108-boundary-transaction-evidence", commands["device:speech_recognition"])
+        self.assertNotIn("--require-c108-boundary-transaction-evidence", commands["device:stt_menu_actions"])
 
     def test_l_handle_change_selects_basic_and_editor_workflow(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -99,8 +101,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.20", commands["device:nle_playback"])
-        self.assertIn("--expected-build 76", commands["device:nle_playback"])
+        self.assertIn("--expected-version 01.00.21", commands["device:nle_playback"])
+        self.assertIn("--expected-build 77", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])
@@ -117,6 +119,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--require-c107b-publish-coalescing-evidence", commands["device:nle_playback"])
         self.assertIn("--max-c107b-playhead-widget-rate 15", commands["device:nle_playback"])
         self.assertIn("--max-c107b-active-subtitle-sync-rate 6", commands["device:nle_playback"])
+        self.assertIn("--require-c108-boundary-transaction-evidence", commands["device:nle_playback"])
+        self.assertIn("--c108-boundary-window-ms 1000", commands["device:nle_playback"])
+        self.assertIn("--min-c108-boundary-correlation-ratio 0.6", commands["device:nle_playback"])
+        self.assertIn("--max-c108-boundary-swiftui-publish-events 0", commands["device:nle_playback"])
 
     def test_c105_text_layout_owner_maps_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -137,6 +143,28 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--require-c106-overlay-ownership-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c107-diagnostics-io-budget-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c107b-publish-coalescing-evidence", commands["device:nle_playback"])
+        self.assertIn("--require-c108-boundary-transaction-evidence", commands["device:nle_playback"])
+
+    def test_boundary_and_playback_sync_owners_map_to_nle_playback(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UX/Release/SubtitleBoundarySnapping.swift",
+                "--changed-file",
+                "ios/Taption/UX/Release/FrameClockSync.swift",
+                "--changed-file",
+                "ios/Taption/UX/Common/PlaybackSync/PlaybackSubtitleSync.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertIn("nle_playback", payload["selected_plans"])
+        commands = {command["name"]: command["command"] for command in payload["commands"]}
+        self.assertIn("--require-c108-boundary-transaction-evidence", commands["device:nle_playback"])
 
     def test_segment_block_owner_maps_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

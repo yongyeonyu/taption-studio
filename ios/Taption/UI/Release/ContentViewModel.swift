@@ -346,6 +346,7 @@ final class ContentViewModel: ObservableObject {
     var pendingPlaybackSelectionSyncID: UUID?
     var playbackDeferredSelectedSubtitleChangeCount = 0
     var playbackSelectedSubtitlePublishCount = 0
+    var playbackBoundaryTransactionIndex = 0
     #if DEBUG
     var playbackDebugAVOnlyCPUProbeTickCount = 0
     #endif

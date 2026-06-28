@@ -1178,6 +1178,178 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn("C107b playhead widget placement rate too high value=0.2 max=0.1", result.stdout)
         self.assertIn("C107b active subtitle sync rate too high value=0.1 max=0.05", result.stdout)
 
+    def test_c108_evidence_gate_correlates_boundary_transaction_streams(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                        "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                        "c108_boundary_frame": 30,
+                        "c108_boundary_delta_frames": 0,
+                        "c108_transition_kind": "subtitle_to_subtitle",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=70)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108",
+                        "is_playing": True,
+                        "process_cpu_percent": 42.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=80)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108",
+                        "timeline_playback_tick_skip_count": 2,
+                        "timeline_playback_display_tick_skip_count": 1,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=90)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108",
+                        "swiftui_publish_event_count": 0,
+                        "playback_position_publish_count": 1,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c108-evidence",
+                "--max-c108-boundary-tick-skip-count",
+                "4",
+                "--max-c108-boundary-swiftui-publish-events",
+                "0",
+                "--max-c108-boundary-playback-position-publishes",
+                "2",
+                "--max-c108-boundary-cpu-p95",
+                "80",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c108_boundary_transaction_window_ms"], 250.0)
+        self.assertEqual(payload["c108_boundary_transaction_count"], 1)
+        self.assertEqual(payload["c108_boundary_identity_record_count"], 1)
+        self.assertEqual(payload["c108_boundary_transition_kind_counts"]["subtitle_to_subtitle"], 1)
+        self.assertEqual(payload["c108_boundary_nearby_counts"]["publish_budget"], 1)
+        self.assertEqual(payload["c108_boundary_nearby_ratios"]["frame_drop_evidence"], 1.0)
+        self.assertEqual(payload["c108_boundary_missing_nearby_counts"]["tick_budget"], 0)
+        self.assertEqual(payload["c108_boundary_cpu_nearby_p95_percent"], 42.0)
+        self.assertEqual(payload["c108_boundary_tick_skip_nearby_max"], 2.0)
+        self.assertEqual(payload["c108_boundary_swiftui_publish_nearby_max"], 0.0)
+        self.assertEqual(payload["c108_boundary_playback_position_publish_nearby_max"], 1.0)
+        self.assertEqual(payload["c108_boundary_dropped_video_frames_nearby_total"], 0.0)
+
+    def test_c108_evidence_gate_rejects_no_drop_run_missing_boundary_ui_budget(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108-missing",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108-missing",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108-missing",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108-missing",
+                        "is_playing": True,
+                        "process_cpu_percent": 42.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=70)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108-missing",
+                        "timeline_playback_tick_skip_count": 12,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=80)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c108-missing",
+                        "swiftui_publish_event_count": 3,
+                        "playback_position_publish_count": 5,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c108-evidence",
+                "--max-frame-drop-count",
+                "0",
+                "--max-c108-boundary-tick-skip-count",
+                "4",
+                "--max-c108-boundary-swiftui-publish-events",
+                "0",
+                "--max-c108-boundary-playback-position-publishes",
+                "2",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C108 boundary-adjacent playhead_widget evidence", result.stdout)
+        self.assertIn("missing C108 boundary-adjacent render_packet evidence", result.stdout)
+        self.assertIn("C108 boundary correlation coverage too low", result.stdout)
+        self.assertIn("C108 boundary tick skips too high value=12.0 max=4.0", result.stdout)
+        self.assertIn("C108 boundary SwiftUI publish events too high value=3.0 max=0.0", result.stdout)
+        self.assertIn("C108 boundary playback position publishes too high value=5.0 max=2.0", result.stdout)
+
     def test_c105_evidence_gate_rejects_inactive_reuse_marker(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

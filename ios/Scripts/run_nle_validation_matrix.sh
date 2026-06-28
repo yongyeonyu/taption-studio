@@ -22,8 +22,9 @@ C105_ANALYZER_REQUIREMENT="--require-c105-text-layout-measurement-evidence"
 C106_ANALYZER_REQUIREMENT="--require-c106-overlay-ownership-evidence"
 C107_ANALYZER_REQUIREMENT="--require-c107-diagnostics-io-budget-evidence"
 C107B_ANALYZER_REQUIREMENT="--require-c107b-publish-coalescing-evidence --max-c107-records-per-second 15 --max-c107-hot-event-rate 15 --max-c107b-playhead-widget-rate 15 --max-c107b-active-subtitle-sync-rate 6"
-EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.20}"
-EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-76}"
+C108_ANALYZER_REQUIREMENT="--require-c108-boundary-transaction-evidence --c108-boundary-window-ms 1000 --min-c108-boundary-correlation-ratio 0.6 --max-c108-boundary-swiftui-publish-events 0"
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.21}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-77}"
 
 mkdir -p "$REPORT_ROOT" "$LOG_DIR"
 
@@ -116,7 +117,7 @@ run_beta_plan() {
       "DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT"
       "BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT"
       "ANALYZE_NLE_TIMELINE_LOG=1"
-      "NLE_ANALYZER_ARGS=--require-fresh --expected-version $EXPECTED_APP_VERSION --expected-build $EXPECTED_APP_BUILD --require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS ${expected_magnetic_snapping_args[*]} --min-playback-samples 1 --min-render-packet-samples 1 --min-display-fps 119 --require-observer-source-bound --require-display-observer-decoupled --require-codec-route --require-frame-drop-evidence --max-frame-drop-count 0 --require-cache-rebuild-counter-evidence --max-cache-rebuild-events 1 --max-playback-cache-rebuild-events 0 --require-swiftui-publish-counter-evidence --max-swiftui-publish-events 0 $C103_ANALYZER_REQUIREMENT $C104_ANALYZER_REQUIREMENT $C105_ANALYZER_REQUIREMENT $C106_ANALYZER_REQUIREMENT $C107_ANALYZER_REQUIREMENT $C107B_ANALYZER_REQUIREMENT"
+      "NLE_ANALYZER_ARGS=--require-fresh --expected-version $EXPECTED_APP_VERSION --expected-build $EXPECTED_APP_BUILD --require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS ${expected_magnetic_snapping_args[*]} --min-playback-samples 1 --min-render-packet-samples 1 --min-display-fps 119 --require-observer-source-bound --require-display-observer-decoupled --require-codec-route --require-frame-drop-evidence --max-frame-drop-count 0 --require-cache-rebuild-counter-evidence --max-cache-rebuild-events 1 --max-playback-cache-rebuild-events 0 --require-swiftui-publish-counter-evidence --max-swiftui-publish-events 0 $C103_ANALYZER_REQUIREMENT $C104_ANALYZER_REQUIREMENT $C105_ANALYZER_REQUIREMENT $C106_ANALYZER_REQUIREMENT $C107_ANALYZER_REQUIREMENT $C107B_ANALYZER_REQUIREMENT $C108_ANALYZER_REQUIREMENT"
     )
   fi
   if [[ "$plan" == "speech_recognition" || "$plan" == "stt_menu_actions" ]]; then
@@ -180,8 +181,8 @@ else
     fi
     record_command "device:$plan" "0" "skipped" "" "$skipped_env $ROOT_DIR/Scripts/run_beta_device_test.sh"
   done
-  record_command "device:nle_playback_snap_on" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=1 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 1 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS $C103_ANALYZER_REQUIREMENT $C104_ANALYZER_REQUIREMENT $C105_ANALYZER_REQUIREMENT $C106_ANALYZER_REQUIREMENT $C107_ANALYZER_REQUIREMENT $C107B_ANALYZER_REQUIREMENT $ROOT_DIR/Scripts/run_beta_device_test.sh"
-  record_command "device:nle_playback_snap_off" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=0 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 0 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS $C103_ANALYZER_REQUIREMENT $C104_ANALYZER_REQUIREMENT $C105_ANALYZER_REQUIREMENT $C106_ANALYZER_REQUIREMENT $C107_ANALYZER_REQUIREMENT $C107B_ANALYZER_REQUIREMENT $ROOT_DIR/Scripts/run_beta_device_test.sh"
+  record_command "device:nle_playback_snap_on" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=1 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 1 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS $C103_ANALYZER_REQUIREMENT $C104_ANALYZER_REQUIREMENT $C105_ANALYZER_REQUIREMENT $C106_ANALYZER_REQUIREMENT $C107_ANALYZER_REQUIREMENT $C107B_ANALYZER_REQUIREMENT $C108_ANALYZER_REQUIREMENT $ROOT_DIR/Scripts/run_beta_device_test.sh"
+  record_command "device:nle_playback_snap_off" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=0 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 0 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS $C103_ANALYZER_REQUIREMENT $C104_ANALYZER_REQUIREMENT $C105_ANALYZER_REQUIREMENT $C106_ANALYZER_REQUIREMENT $C107_ANALYZER_REQUIREMENT $C107B_ANALYZER_REQUIREMENT $C108_ANALYZER_REQUIREMENT $ROOT_DIR/Scripts/run_beta_device_test.sh"
 fi
 
 if [[ "$RUN_AV1_DEVICE_VALIDATION" == "1" ]]; then

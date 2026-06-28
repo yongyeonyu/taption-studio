@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.20 (76)`
+- latest local/device behavior checkpoint: `01.00.21 (77)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,7 +42,7 @@
 - remaining live action item count: `24`
 - current active order: `2 / 24`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C107b publish coalescing` closeout.
+- current batch slice: `C108 boundary transaction proof` closeout.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -201,12 +201,27 @@
     playhead widget placement diagnostics to about `0.44-0.49/sec`; CPU p95
     improved to `91.3` snap-on and `90.3` snap-off but is still high enough that
     the next NLE owner remains open.
+  - C108 boundary transaction proof landed in `01.00.21 (77)`. Connected-iPad
+    changed-feature proof
+    `ios/Reports/BetaDeviceTest/c108-boundary-transaction-pass-20260629T0136Z/`
+    passed `basic_features` and dense snap-on `nle_playback`; dense snap-off
+    proof
+    `ios/Reports/BetaDeviceTest/c108-boundary-transaction-snap-off-20260629T0139Z/`
+    also passed. Both NLE analyzer runs recorded failures `[]`, display
+    `120.0`, source/observer `30.0`, frame drops `0`, playback cache rebuilds
+    `0`, render packet samples `17`, SwiftUI publish events `0`, C108 boundary
+    transaction identities `70/70`, and visual snapshots captured. Boundary
+    evidence showed active sync, render packet, tick budget, publish budget, and
+    frame-drop counter coverage at `1.0`; playhead widget coverage was about
+    `0.63` because C107b keeps that stream intentionally low-rate. CPU p95
+    remained high (`94.7` snap-on, `94.5` snap-off), so the next reducer is
+    boundary-near playback position publish/tick-skip burst reduction.
 - Next implementation slices:
-  1. C105b wider-text measurement timing: only if a wider zoom/text-visible
+  1. Boundary transaction reducer: reduce boundary-near playback position
+     publishes and tick-skip bursts while preserving C108 identity proof,
+     C107b low-rate diagnostics, and `display_fps=120`.
+  2. C105b wider-text measurement timing: only if a wider zoom/text-visible
      fixture shows nonzero C105 text measurement counts during playback.
-  2. Boundary transaction proof: correlate boundary crossings with active
-     subtitle sync, widget placement, CPU, tick skips, and frame-drop evidence
-     before choosing the next reducer.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
   - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
@@ -230,23 +245,27 @@
     `ios/Reports/BetaDeviceTest/c106-changed-feature-fix-20260628T1449Z-nle_playback/nle-device-timeline-analysis-strict.txt`
     and
     `ios/Reports/BetaDeviceTest/c106-dense-snap-off-20260628T1450Z/nle-device-timeline-analysis.txt`.
-  - Snap-on and snap-off both crossed `70` subtitle boundaries with
-    `frame_drop_count=0`, `display_fps_max=120.0`, `source_fps_max=30.0`,
-    and `observer_fps_max=30.0`, so the current hitch is not proven as an
-    AVPlayer/video-frame drop.
-  - The same runs still show CPU saturation: snap-on `cpu_p95_percent=97.2`,
-    snap-off `cpu_p95_percent=100.1`, `visible_subtitle_render_node_count_p95=96`,
-    C106 dynamic overlays up to `6`, and playback tick coalescing skips around
-    `31` per budget sample.
-  - Boundary-adjacent active/selected sync is still noisy:
-    `playback_active_subtitle_sync_event_count=71`,
-    `input_editor_selected_subtitle_change_count=67`, and
-    `playback_batched_selected_subtitle_change_count=66`.
-  - Current cause hypothesis: dense boundary crossings trigger active-subtitle
-    sync, frame/time widget placement, dynamic overlay/tail updates, and render
-    packet sampling while the main playback lane is already CPU-bound. The
-    visible "멈칫" is therefore likely UI/update-budget starvation at subtitle
-    boundaries, not magnetic snapping alone.
+  - Latest C108 current-code proof:
+    `ios/Reports/BetaDeviceTest/c108-boundary-transaction-pass-20260629T0136Z/`
+    and
+    `ios/Reports/BetaDeviceTest/c108-boundary-transaction-snap-off-20260629T0139Z/`.
+  - Snap-on and snap-off both crossed `70` subtitle boundaries with C108
+    transaction identity records `70/70`, `frame_drop_count=0`,
+    `display_fps_max=120.0`, `source_fps_max=30.0`, and
+    `observer_fps_max=30.0`, so the current hitch is not proven as an
+    AVPlayer/video-frame drop or magnetic snap-only failure.
+  - Boundary-adjacent evidence coverage is now gated: active sync, render packet,
+    tick budget, publish budget, and frame-drop counter coverage were `1.0`;
+    playhead widget coverage was about `0.63` because C107b keeps that stream
+    intentionally low-rate.
+  - The same runs still show CPU saturation and boundary update bursts:
+    CPU p95 `94.7` snap-on / `94.5` snap-off, boundary-near tick-skip max
+    `38` / `41`, boundary-near playback position publish max `49`, and
+    boundary-near SwiftUI publish max `0`.
+  - Current cause hypothesis: dense boundary crossings no longer point to AV
+    frame drops, render cache rebuilds, or selected-subtitle SwiftUI publishes.
+    The next reducer should batch the boundary transaction's playback position
+    publish/tick budget burst into one visual transaction.
 - Remaining actions:
   1. Keep proving snap on/off separately with dense subtitles before blaming snap.
   2. Consume stable timeline projections during playback instead of recomputing
@@ -256,10 +275,11 @@
   4. Keep logs for boundary crossing timestamps, frame/time widget updates,
      dropped-frame/stall samples, cache rebuild count, render packet samples, and
      active-subtitle index changes.
-  5. Add an analyzer gate that correlates each boundary crossing with nearby
-     `playback_active_subtitle_synced`, `timeline_render_packet_sample`,
-     `playhead_time_widget_placement_sample`, CPU, tick-skip, and frame-drop
-     samples so a "no dropped frames" run can still fail on boundary UI hitch.
+  5. Keep the C108 analyzer gate that correlates each boundary crossing with
+     nearby `playback_active_subtitle_synced`, `timeline_render_packet_sample`,
+     `playhead_time_widget_placement_sample`, CPU, tick-skip, publish budget,
+     and frame-drop samples so a "no dropped frames" run can still fail on
+     boundary UI hitch.
   6. Add a boundary-stress proof that passes only when CPU p95 drops below the
      current saturated range and tick-skip bursts are bounded while preserving
      `display_fps=120`.

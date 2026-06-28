@@ -396,6 +396,52 @@ def parse_args() -> argparse.Namespace:
         type=float,
         help="Fail when playback_active_subtitle_synced/sec exceeds this threshold.",
     )
+    parser.add_argument(
+        "--require-c108-boundary-transaction-evidence",
+        "--require-c108-evidence",
+        dest="require_c108_boundary_transaction_evidence",
+        action="store_true",
+        help=(
+            "Fail unless subtitle boundary crossings have nearby C108 UI/update "
+            "budget evidence: active sync, playhead widget, render packet, CPU, "
+            "tick budget, publish budget, and frame-drop counter records."
+        ),
+    )
+    parser.add_argument(
+        "--c108-boundary-window-ms",
+        type=float,
+        default=250.0,
+        help="Time window around each boundary crossing used for C108 correlation.",
+    )
+    parser.add_argument(
+        "--min-c108-boundary-correlation-ratio",
+        type=float,
+        default=1.0,
+        help=(
+            "Fail when any C108 nearby evidence stream covers less than this "
+            "fraction of boundary crossings."
+        ),
+    )
+    parser.add_argument(
+        "--max-c108-boundary-tick-skip-count",
+        type=float,
+        help="Fail when C108 boundary-nearby tick skip count exceeds this threshold.",
+    )
+    parser.add_argument(
+        "--max-c108-boundary-swiftui-publish-events",
+        type=float,
+        help="Fail when C108 boundary-nearby SwiftUI publish events exceed this threshold.",
+    )
+    parser.add_argument(
+        "--max-c108-boundary-playback-position-publishes",
+        type=float,
+        help="Fail when C108 boundary-nearby playback position publishes exceed this threshold.",
+    )
+    parser.add_argument(
+        "--max-c108-boundary-cpu-p95",
+        type=float,
+        help="Fail when C108 boundary-nearby CPU p95 exceeds this threshold.",
+    )
     return parser.parse_args()
 
 
@@ -518,6 +564,47 @@ def rounded_rate(count: int, duration_seconds: float | None) -> float | None:
     if duration_seconds is None or duration_seconds <= 0:
         return None
     return round(count / duration_seconds, 3)
+
+
+def has_nearby_timestamp(
+    timestamp: dt.datetime,
+    candidates: list[dt.datetime],
+    window_ms: float,
+) -> bool:
+    window_seconds = max(0.0, window_ms) / 1000.0
+    return any(abs((candidate - timestamp).total_seconds()) <= window_seconds for candidate in candidates)
+
+
+def nearby_count(
+    source_timestamps: list[dt.datetime],
+    candidate_timestamps: list[dt.datetime],
+    window_ms: float,
+) -> int:
+    return sum(
+        1
+        for timestamp in source_timestamps
+        if has_nearby_timestamp(timestamp, candidate_timestamps, window_ms)
+    )
+
+
+def nearby_ratio(count: int, total: int) -> float | None:
+    if total <= 0:
+        return None
+    return round(count / total, 3)
+
+
+def nearby_values(
+    source_timestamps: list[dt.datetime],
+    samples: list[tuple[dt.datetime, float]],
+    window_ms: float,
+) -> list[float]:
+    window_seconds = max(0.0, window_ms) / 1000.0
+    values: list[float] = []
+    for source_timestamp in source_timestamps:
+        for sample_timestamp, value in samples:
+            if abs((sample_timestamp - source_timestamp).total_seconds()) <= window_seconds:
+                values.append(value)
+    return values
 
 
 def c107_session_scope(
@@ -680,6 +767,21 @@ def main() -> int:
     timeline_playback_display_tick_skip_count = 0
     timeline_playback_display_tick_dispatch_count = 0
     timeline_playback_source_sync_skip_count = 0
+    c108_boundary_timestamps: list[dt.datetime] = []
+    c108_active_sync_timestamps: list[dt.datetime] = []
+    c108_playhead_widget_timestamps: list[dt.datetime] = []
+    c108_render_packet_timestamps: list[dt.datetime] = []
+    c108_cpu_samples: list[tuple[dt.datetime, float]] = []
+    c108_tick_budget_timestamps: list[dt.datetime] = []
+    c108_tick_skip_samples: list[tuple[dt.datetime, float]] = []
+    c108_display_tick_skip_samples: list[tuple[dt.datetime, float]] = []
+    c108_frame_drop_evidence_timestamps: list[dt.datetime] = []
+    c108_dropped_video_frame_samples: list[tuple[dt.datetime, float]] = []
+    c108_publish_budget_timestamps: list[dt.datetime] = []
+    c108_swiftui_publish_samples: list[tuple[dt.datetime, float]] = []
+    c108_playback_position_publish_samples: list[tuple[dt.datetime, float]] = []
+    c108_boundary_identity_record_count = 0
+    c108_transition_kind_counts: Counter[str] = Counter()
     playback_samples = 0
     render_packet_samples = 0
     c103_required_field_counts: Counter[str] = Counter()
@@ -815,6 +917,8 @@ def main() -> int:
 
         if record.get("event") == "timeline_playback_render_frame_drop":
             frame_drop_evidence_records += 1
+            if session_matches(record, session_id) and record_timestamp is not None:
+                c108_frame_drop_evidence_timestamps.append(record_timestamp)
             value = numeric(record, "frame_drop_ms")
             if value is not None:
                 drop_values.append(value)
@@ -823,6 +927,9 @@ def main() -> int:
         dropped_video_frames = numeric(record, "dropped_video_frames")
         if dropped_video_frames is not None:
             frame_drop_evidence_records += 1
+            if session_matches(record, session_id) and record_timestamp is not None:
+                c108_frame_drop_evidence_timestamps.append(record_timestamp)
+                c108_dropped_video_frame_samples.append((record_timestamp, dropped_video_frames))
             dropped_video_frame_values.append(dropped_video_frames)
             if dropped_video_frames > 0:
                 drop_values.extend([0] * int(math.ceil(dropped_video_frames)))
@@ -833,12 +940,16 @@ def main() -> int:
                 cpu = numeric(record, "process_cpu_percent")
                 if cpu is not None:
                     cpu_values.append(cpu)
+                    if session_matches(record, session_id) and record_timestamp is not None:
+                        c108_cpu_samples.append((record_timestamp, cpu))
 
         if record.get("event") == "timeline_render_packet_sample":
             render_packet_samples += 1
             visible = numeric(record, "visible_segment_count")
             if visible is not None:
                 visible_counts.append(visible)
+            if session_matches(record, session_id) and record_timestamp is not None:
+                c108_render_packet_timestamps.append(record_timestamp)
 
         if session_matches(record, session_id):
             c103_active = bool_value(record, "is_c103_visible_range_filtering_active")
@@ -1016,6 +1127,8 @@ def main() -> int:
                 c106_overlay_ownership_event_counts[event_key] += 1
             if event_name == "playhead_time_widget_placement_sample":
                 playhead_time_widget_placement_samples += 1
+                if record_timestamp is not None:
+                    c108_playhead_widget_timestamps.append(record_timestamp)
                 if "c107b_playhead_widget_diagnostic_policy" in record:
                     c107b_playhead_widget_diagnostic_records += 1
                     policy = record.get("c107b_playhead_widget_diagnostic_policy")
@@ -1064,6 +1177,13 @@ def main() -> int:
 
         if record.get("event") == "playback_active_subtitle_synced":
             playback_active_subtitle_sync_events += 1
+            if session_matches(record, session_id) and record_timestamp is not None:
+                c108_active_sync_timestamps.append(record_timestamp)
+                if numeric(record, "c108_boundary_crossing_index") is not None:
+                    c108_boundary_identity_record_count += 1
+                    transition_kind = record.get("c108_transition_kind")
+                    if isinstance(transition_kind, str) and transition_kind:
+                        c108_transition_kind_counts[transition_kind] += 1
             policy = record.get("c107b_selection_sync_policy")
             if isinstance(policy, str) and policy:
                 c107b_selection_sync_policy_counts[policy] += 1
@@ -1077,6 +1197,8 @@ def main() -> int:
                     and record.get("is_playing") is not False
                 ):
                     playback_subtitle_boundary_crossings += 1
+                    if session_matches(record, session_id) and record_timestamp is not None:
+                        c108_boundary_timestamps.append(record_timestamp)
                 previous_playback_segment_id = segment_id
 
         if has_full_codec_route(record):
@@ -1131,15 +1253,21 @@ def main() -> int:
                 playback_cache_rebuild_events += 1
         if "swiftui_publish_event_count" in record:
             swiftui_publish_counter_records += 1
+            if session_matches(record, session_id) and record_timestamp is not None:
+                c108_publish_budget_timestamps.append(record_timestamp)
             value = numeric(record, "swiftui_publish_event_count")
             if value is not None:
                 swiftui_publish_events += int(value)
+                if session_matches(record, session_id) and record_timestamp is not None:
+                    c108_swiftui_publish_samples.append((record_timestamp, value))
             value = numeric(record, "active_subtitle_projection_reuse_count")
             if value is not None:
                 active_subtitle_projection_reuse_count += int(value)
             value = numeric(record, "playback_position_publish_count")
             if value is not None:
                 playback_position_publish_count += int(value)
+                if session_matches(record, session_id) and record_timestamp is not None:
+                    c108_playback_position_publish_samples.append((record_timestamp, value))
             value = numeric(record, "playback_position_publish_skip_count")
             if value is not None:
                 playback_position_publish_skip_count += int(value)
@@ -1156,15 +1284,21 @@ def main() -> int:
                 debug_av_only_cpu_probe_tick_count += int(value)
         elif record.get("event") == "timeline_playback_tick_coalescing_budget":
             timeline_playback_tick_coalescing_budget_records += 1
+            if session_matches(record, session_id) and record_timestamp is not None:
+                c108_tick_budget_timestamps.append(record_timestamp)
             value = numeric(record, "timeline_playback_tick_skip_count")
             if value is not None:
                 timeline_playback_tick_skip_count += int(value)
+                if session_matches(record, session_id) and record_timestamp is not None:
+                    c108_tick_skip_samples.append((record_timestamp, value))
             value = numeric(record, "timeline_playback_tick_dispatch_count")
             if value is not None:
                 timeline_playback_tick_dispatch_count += int(value)
             value = numeric(record, "timeline_playback_display_tick_skip_count")
             if value is not None:
                 timeline_playback_display_tick_skip_count += int(value)
+                if session_matches(record, session_id) and record_timestamp is not None:
+                    c108_display_tick_skip_samples.append((record_timestamp, value))
             value = numeric(record, "timeline_playback_display_tick_dispatch_count")
             if value is not None:
                 timeline_playback_display_tick_dispatch_count += int(value)
@@ -1473,6 +1607,187 @@ def main() -> int:
             "C107b active subtitle sync rate too high "
             f"value={c107b_active_subtitle_sync_rate} "
             f"max={args.max_c107b_active_subtitle_sync_rate}"
+        )
+    c108_boundary_count = len(c108_boundary_timestamps)
+    c108_window_ms = max(0.0, args.c108_boundary_window_ms)
+    c108_active_sync_nearby_count = nearby_count(
+        c108_boundary_timestamps,
+        c108_active_sync_timestamps,
+        c108_window_ms,
+    )
+    c108_playhead_widget_nearby_count = nearby_count(
+        c108_boundary_timestamps,
+        c108_playhead_widget_timestamps,
+        c108_window_ms,
+    )
+    c108_render_packet_nearby_count = nearby_count(
+        c108_boundary_timestamps,
+        c108_render_packet_timestamps,
+        c108_window_ms,
+    )
+    c108_cpu_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c108_cpu_samples,
+        c108_window_ms,
+    )
+    c108_cpu_nearby_count = nearby_count(
+        c108_boundary_timestamps,
+        [timestamp for timestamp, _ in c108_cpu_samples],
+        c108_window_ms,
+    )
+    c108_tick_budget_nearby_count = nearby_count(
+        c108_boundary_timestamps,
+        c108_tick_budget_timestamps,
+        c108_window_ms,
+    )
+    c108_publish_budget_nearby_count = nearby_count(
+        c108_boundary_timestamps,
+        c108_publish_budget_timestamps,
+        c108_window_ms,
+    )
+    c108_frame_drop_evidence_nearby_count = nearby_count(
+        c108_boundary_timestamps,
+        c108_frame_drop_evidence_timestamps,
+        c108_window_ms,
+    )
+    c108_tick_skip_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c108_tick_skip_samples,
+        c108_window_ms,
+    )
+    c108_display_tick_skip_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c108_display_tick_skip_samples,
+        c108_window_ms,
+    )
+    c108_swiftui_publish_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c108_swiftui_publish_samples,
+        c108_window_ms,
+    )
+    c108_playback_position_publish_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c108_playback_position_publish_samples,
+        c108_window_ms,
+    )
+    c108_dropped_video_frame_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c108_dropped_video_frame_samples,
+        c108_window_ms,
+    )
+    c108_nearby_counts = {
+        "active_sync": c108_active_sync_nearby_count,
+        "playhead_widget": c108_playhead_widget_nearby_count,
+        "render_packet": c108_render_packet_nearby_count,
+        "cpu": c108_cpu_nearby_count,
+        "tick_budget": c108_tick_budget_nearby_count,
+        "publish_budget": c108_publish_budget_nearby_count,
+        "frame_drop_evidence": c108_frame_drop_evidence_nearby_count,
+    }
+    c108_missing_nearby_counts = {
+        key: max(0, c108_boundary_count - count)
+        for key, count in c108_nearby_counts.items()
+    }
+    c108_nearby_ratios = {
+        key: ratio
+        for key, count in c108_nearby_counts.items()
+        if (ratio := nearby_ratio(count, c108_boundary_count)) is not None
+    }
+    c108_boundary_cpu_nearby_p95 = percentile(c108_cpu_nearby_values, 95)
+    c108_boundary_tick_skip_nearby_max = (
+        max(c108_tick_skip_nearby_values)
+        if c108_tick_skip_nearby_values
+        else None
+    )
+    c108_boundary_swiftui_publish_nearby_max = (
+        max(c108_swiftui_publish_nearby_values)
+        if c108_swiftui_publish_nearby_values
+        else None
+    )
+    c108_boundary_playback_position_publish_nearby_max = (
+        max(c108_playback_position_publish_nearby_values)
+        if c108_playback_position_publish_nearby_values
+        else None
+    )
+    if args.require_c108_boundary_transaction_evidence:
+        if c108_boundary_count == 0:
+            failures.append("missing C108 boundary crossing timestamp evidence")
+        if c108_boundary_count > 0 and c108_boundary_identity_record_count == 0:
+            failures.append("missing C108 boundary transaction identity evidence")
+        for key, count in c108_nearby_counts.items():
+            if c108_boundary_count > 0 and count == 0:
+                failures.append(f"missing C108 boundary-adjacent {key} evidence")
+        if c108_boundary_count > 0:
+            low_coverage = {
+                key: ratio
+                for key, ratio in c108_nearby_ratios.items()
+                if ratio < args.min_c108_boundary_correlation_ratio
+            }
+            if low_coverage:
+                failures.append(
+                    "C108 boundary correlation coverage too low "
+                    f"min={args.min_c108_boundary_correlation_ratio} "
+                    f"ratios={low_coverage}"
+                )
+    if (
+        args.max_c108_boundary_tick_skip_count is not None
+        and c108_boundary_tick_skip_nearby_max is None
+    ):
+        failures.append("missing C108 boundary tick-skip evidence for threshold")
+    if (
+        args.max_c108_boundary_tick_skip_count is not None
+        and c108_boundary_tick_skip_nearby_max is not None
+        and c108_boundary_tick_skip_nearby_max > args.max_c108_boundary_tick_skip_count
+    ):
+        failures.append(
+            "C108 boundary tick skips too high "
+            f"value={c108_boundary_tick_skip_nearby_max} "
+            f"max={args.max_c108_boundary_tick_skip_count}"
+        )
+    if (
+        args.max_c108_boundary_swiftui_publish_events is not None
+        and c108_boundary_swiftui_publish_nearby_max is None
+    ):
+        failures.append("missing C108 boundary SwiftUI publish evidence for threshold")
+    if (
+        args.max_c108_boundary_swiftui_publish_events is not None
+        and c108_boundary_swiftui_publish_nearby_max is not None
+        and c108_boundary_swiftui_publish_nearby_max > args.max_c108_boundary_swiftui_publish_events
+    ):
+        failures.append(
+            "C108 boundary SwiftUI publish events too high "
+            f"value={c108_boundary_swiftui_publish_nearby_max} "
+            f"max={args.max_c108_boundary_swiftui_publish_events}"
+        )
+    if (
+        args.max_c108_boundary_playback_position_publishes is not None
+        and c108_boundary_playback_position_publish_nearby_max is None
+    ):
+        failures.append("missing C108 boundary playback position publish evidence for threshold")
+    if (
+        args.max_c108_boundary_playback_position_publishes is not None
+        and c108_boundary_playback_position_publish_nearby_max is not None
+        and c108_boundary_playback_position_publish_nearby_max > args.max_c108_boundary_playback_position_publishes
+    ):
+        failures.append(
+            "C108 boundary playback position publishes too high "
+            f"value={c108_boundary_playback_position_publish_nearby_max} "
+            f"max={args.max_c108_boundary_playback_position_publishes}"
+        )
+    if (
+        args.max_c108_boundary_cpu_p95 is not None
+        and c108_boundary_cpu_nearby_p95 is None
+    ):
+        failures.append("missing C108 boundary CPU evidence for threshold")
+    if (
+        args.max_c108_boundary_cpu_p95 is not None
+        and c108_boundary_cpu_nearby_p95 is not None
+        and c108_boundary_cpu_nearby_p95 > args.max_c108_boundary_cpu_p95
+    ):
+        failures.append(
+            "C108 boundary CPU p95 too high "
+            f"value={c108_boundary_cpu_nearby_p95} "
+            f"max={args.max_c108_boundary_cpu_p95}"
         )
     if playhead_time_widget_out_of_bounds_count > 0:
         failures.append(
@@ -2138,6 +2453,31 @@ def main() -> int:
         "c107b_selected_subtitle_publish_count": c107b_selected_subtitle_publish_count,
         "c107b_pending_deferred_selected_subtitle_record_count": (
             c107b_pending_deferred_selected_subtitle_record_count
+        ),
+        "c108_boundary_transaction_window_ms": c108_window_ms,
+        "c108_boundary_transaction_count": c108_boundary_count,
+        "c108_boundary_identity_record_count": c108_boundary_identity_record_count,
+        "c108_boundary_transition_kind_counts": dict(c108_transition_kind_counts),
+        "c108_boundary_nearby_counts": c108_nearby_counts,
+        "c108_boundary_nearby_ratios": c108_nearby_ratios,
+        "c108_boundary_missing_nearby_counts": c108_missing_nearby_counts,
+        "c108_boundary_cpu_nearby_p95_percent": c108_boundary_cpu_nearby_p95,
+        "c108_boundary_tick_skip_nearby_max": c108_boundary_tick_skip_nearby_max,
+        "c108_boundary_display_tick_skip_nearby_max": (
+            max(c108_display_tick_skip_nearby_values)
+            if c108_display_tick_skip_nearby_values
+            else None
+        ),
+        "c108_boundary_swiftui_publish_nearby_max": (
+            c108_boundary_swiftui_publish_nearby_max
+        ),
+        "c108_boundary_playback_position_publish_nearby_max": (
+            c108_boundary_playback_position_publish_nearby_max
+        ),
+        "c108_boundary_dropped_video_frames_nearby_total": (
+            sum(c108_dropped_video_frame_nearby_values)
+            if c108_dropped_video_frame_nearby_values
+            else None
         ),
         "debug_av_only_cpu_probe_tick_count": debug_av_only_cpu_probe_tick_count,
         "timeline_playback_tick_coalescing_budget_record_count": timeline_playback_tick_coalescing_budget_records,

@@ -515,6 +515,46 @@ extension ContentViewModelTests {
         #expect(model.playbackActiveSubtitleProjectionReuseCount == 0)
     }
 
+    @Test func playbackBoundarySyncLogsC108TransactionContext() {
+        var syncedEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "playback_active_subtitle_synced" {
+                syncedEvents.append(fields)
+            }
+        })
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-c108-boundary.mp4"
+        )
+        model.subtitles = [first, second]
+        model.isPlaying = true
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75) == true)
+
+        #expect(syncedEvents.count == 2)
+        let boundaryFields = syncedEvents[1]
+        #expect(boundaryFields["c108_boundary_crossing_index"] == .int(1))
+        #expect(boundaryFields["c108_boundary_frame"] == .int(60))
+        #expect(boundaryFields["c108_boundary_delta_frames"] == .int(15))
+        #expect(boundaryFields["c108_previous_index"] == .int(1))
+        #expect(boundaryFields["c108_previous_start_frame"] == .int(0))
+        #expect(boundaryFields["c108_previous_end_frame"] == .int(30))
+        #expect(boundaryFields["c108_previous_is_gap"] == .bool(false))
+        #expect(boundaryFields["c108_next_index"] == .int(2))
+        #expect(boundaryFields["c108_next_start_frame"] == .int(60))
+        #expect(boundaryFields["c108_next_end_frame"] == .int(90))
+        #expect(boundaryFields["c108_next_is_gap"] == .bool(false))
+        #expect(boundaryFields["c108_transition_kind"] == .string("subtitle_to_subtitle"))
+    }
+
     @Test func playbackDeferredSelectionFlushesOnceWhenPlaybackStops() {
         var flushEvents: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -2129,6 +2169,7 @@ extension ContentViewModelTests {
             #expect(publishedPositions.map { $0.currentFrame } == [30, 31])
             #expect(model.silentVideoState.currentFrame == 31)
             #expect(model.videoState.currentFrame == 0)
+            #expect(budgetEvents.last?["current_frame"] == .int(31))
             #expect(budgetEvents.last?["playback_position_publish_count"] == .int(2))
             #expect(budgetEvents.last?["playback_position_publish_skip_count"] == .int(1))
         }

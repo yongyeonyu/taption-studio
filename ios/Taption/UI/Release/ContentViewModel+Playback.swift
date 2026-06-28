@@ -162,6 +162,7 @@ extension ContentViewModel {
         videoState = .empty
         lastPlaybackActiveSubtitleID = nil
         pendingPlaybackSelectionSyncID = nil
+        playbackBoundaryTransactionIndex = 0
         metadataRequestID = UUID()
         waveformRequestID = UUID()
         isImportPickerPresented = false
@@ -211,6 +212,7 @@ extension ContentViewModel {
         lastPlaybackActiveSubtitleID = nil
         pendingPlaybackSelectionOverride = nil
         pendingPlaybackSelectionSyncID = nil
+        playbackBoundaryTransactionIndex = 0
         timelineDragSession = nil
         whisperProgressiveProtectedRanges = [:]
         pendingWhisperProgressiveSnapshot = nil
@@ -273,6 +275,7 @@ extension ContentViewModel {
         pendingPlaybackSelectionOverride = nil
         lastPlaybackActiveSubtitleID = nil
         pendingPlaybackSelectionSyncID = nil
+        playbackBoundaryTransactionIndex = 0
         selectedSubtitleLoopSegmentID = nil
         selectedSubtitleLoopTimeRange = nil
         isSelectedSubtitleLoopPlaybackActive = false
@@ -516,6 +519,7 @@ extension ContentViewModel {
     @discardableResult
     func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
         let selectionIndex = timelineSubtitleFrameIndex
+        let previousProjection = lastPlaybackActiveSubtitleProjection
         if let projection = lastPlaybackActiveSubtitleProjection,
            timelineDragSession == nil,
            pendingPlaybackSelectionOverride == nil,
@@ -565,8 +569,58 @@ extension ContentViewModel {
             fields["start_frame"] = .int(projection.lowerBound)
             fields["end_frame"] = .int(projection.upperBound)
         }
+        if previousID != nil, previousID != nextID {
+            playbackBoundaryTransactionIndex += 1
+            fields["c108_boundary_crossing_index"] = .int(playbackBoundaryTransactionIndex)
+            fields["c108_boundary_transaction_id"] = .string(
+                "\(playbackBoundaryTransactionIndex):\(previousID?.uuidString ?? "none"):\(nextID?.uuidString ?? "none")"
+            )
+            fields["c108_boundary_frame"] = .int(projection?.lowerBound ?? currentFrame)
+            if let lowerBound = projection?.lowerBound {
+                fields["c108_boundary_delta_frames"] = .int(currentFrame - lowerBound)
+            }
+            if let previousProjection {
+                fields["c108_previous_index"] = .int(previousProjection.segment.index)
+                fields["c108_previous_start_frame"] = .int(previousProjection.lowerBound)
+                fields["c108_previous_end_frame"] = .int(previousProjection.upperBound)
+                fields["c108_previous_is_gap"] = .bool(previousProjection.segment.isGap)
+            }
+            if let projection {
+                fields["c108_next_index"] = .int(projection.segment.index)
+                fields["c108_next_start_frame"] = .int(projection.lowerBound)
+                fields["c108_next_end_frame"] = .int(projection.upperBound)
+                fields["c108_next_is_gap"] = .bool(projection.segment.isGap)
+            }
+            fields["c108_transition_kind"] = .string(
+                c108BoundaryTransitionKind(previous: previousProjection, next: projection)
+            )
+        }
         logAutomation("playback_active_subtitle_synced", fields: fields)
         return true
+    }
+
+    func c108BoundaryTransitionKind(
+        previous: FrameClockSegmentProjection?,
+        next: FrameClockSegmentProjection?
+    ) -> String {
+        switch (previous?.segment.isGap, next?.segment.isGap) {
+        case (.some(true), .some(true)):
+            return "gap_to_gap"
+        case (.some(true), .some(false)):
+            return "gap_to_subtitle"
+        case (.some(false), .some(true)):
+            return "subtitle_to_gap"
+        case (.some(false), .some(false)):
+            return "subtitle_to_subtitle"
+        case (.some(_), .none):
+            return "segment_to_none"
+        case (.none, .some(true)):
+            return "none_to_gap"
+        case (.none, .some(false)):
+            return "none_to_subtitle"
+        case (.none, .none):
+            return "none_to_none"
+        }
     }
 
     var playbackSelectionSyncReferenceID: UUID? {
@@ -835,6 +889,7 @@ extension ContentViewModel {
 
     func logPlaybackSwiftUIPublishBudgetSample() {
         var fields: [String: AutomationLogValue] = [
+            "current_frame": .int(silentVideoState.currentFrame),
             "swiftui_publish_event_count": .int(max(0, playbackSwiftUIPublishEventCount)),
             "active_subtitle_projection_reuse_count": .int(max(0, playbackActiveSubtitleProjectionReuseCount)),
             "playback_position_publish_count": .int(max(0, playbackPositionPublishCount)),
