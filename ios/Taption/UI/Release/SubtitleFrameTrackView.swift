@@ -441,6 +441,7 @@ struct SubtitleFrameTrackView: View {
                     )
                 )
             }
+            let textLayoutDiagnostics = textLayoutDiagnostics(for: visibleBlockLayouts)
             let staticRenderSignature = SegmentTimelineStaticRenderSignature.make(
                 renderBlocks: visibleRenderBlocks,
                 activeSubtitleID: context.activeSubtitleID,
@@ -975,6 +976,7 @@ struct SubtitleFrameTrackView: View {
                     retainedRenderWindowState: retainedRenderWindow.cacheState,
                     retainedRenderWindowCacheHit: retainedRenderWindow.cacheHit,
                     staticRenderSignature: staticRenderSignature,
+                    textLayoutDiagnostics: textLayoutDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1025,6 +1027,7 @@ struct SubtitleFrameTrackView: View {
                     retainedRenderWindowState: retainedRenderWindow.cacheState,
                     retainedRenderWindowCacheHit: retainedRenderWindow.cacheHit,
                     staticRenderSignature: staticRenderSignature,
+                    textLayoutDiagnostics: textLayoutDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1114,6 +1117,7 @@ struct SubtitleFrameTrackView: View {
         retainedRenderWindowState: String,
         retainedRenderWindowCacheHit: Bool,
         staticRenderSignature: SegmentTimelineStaticRenderSignature,
+        textLayoutDiagnostics: SegmentTimelineTextLayoutDiagnostics,
         contentWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
@@ -1152,9 +1156,56 @@ struct SubtitleFrameTrackView: View {
                 retainedRenderWindowState: retainedRenderWindowState,
                 retainedRenderWindowCacheHit: retainedRenderWindowCacheHit,
                 staticRenderSignatureID: staticRenderSignature.c104StableDiagnosticsID,
+                textLayoutDiagnostics: textLayoutDiagnostics,
                 surfaceRole: "subtitle_frame_track"
             )
         )
+    }
+
+    private func textLayoutDiagnostics(
+        for visibleBlockLayouts: [VisibleBlockLayout]
+    ) -> SegmentTimelineTextLayoutDiagnostics {
+        var staticTextBlockCount = 0
+        var editingTextBlockCount = 0
+        var visibleTextLineCount = 0
+        var visibleTextCharacterCount = 0
+
+        for blockLayout in visibleBlockLayouts {
+            let segment = blockLayout.block.segment
+            let displayWidth = segment.isGap ? blockLayout.width : blockLayout.visualWidth
+            let isTextEditing = context.editingSubtitleID == segment.id
+            let shouldRenderText = TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
+                blockDisplayWidth: Double(displayWidth),
+                isTextEditing: isTextEditing,
+                usesAggressivePhoneSegmentSimplification: usesAggressivePhoneSegmentSimplification(
+                    displayWidth: displayWidth
+                )
+            )
+            guard shouldRenderText else { continue }
+
+            if isTextEditing {
+                editingTextBlockCount += 1
+                continue
+            }
+            guard !segment.isGap else { continue }
+
+            staticTextBlockCount += 1
+            let displayLines = SubtitleLineDisplayPolicy.displayLines(for: segment.text)
+            visibleTextLineCount += displayLines.count
+            visibleTextCharacterCount += displayLines.reduce(0) { $0 + $1.count }
+        }
+
+        return SegmentTimelineTextLayoutDiagnostics(
+            staticTextBlockCount: staticTextBlockCount,
+            editingTextBlockCount: editingTextBlockCount,
+            visibleTextLineCount: visibleTextLineCount,
+            visibleTextCharacterCount: visibleTextCharacterCount,
+            usesEquatableStaticTextReuse: true
+        )
+    }
+
+    private func usesAggressivePhoneSegmentSimplification(displayWidth: CGFloat) -> Bool {
+        UIDevice.current.userInterfaceIdiom == .phone && displayWidth < 88
     }
 }
 

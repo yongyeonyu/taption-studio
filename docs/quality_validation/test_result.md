@@ -12,7 +12,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
 - latest release note: `docs/release_notes/RELEASE_v01.00.19.md`
-- latest NLE snapshot token: C104 retained render packet diagnostics is the
+- latest NLE snapshot token: C105 static text reuse diagnostics is the
   latest code/proof checkpoint.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
@@ -39,6 +39,19 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `0`, and CPU p95 `95.6`. The next NLE owner is off-main text measurement,
     overlay layer invalidation, or diagnostics I/O rather than retained
     render-window churn.
+  - C105 connected-iPad changed-feature proof passed `basic_features` and
+    `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c105-changed-feature-20260628T2326Z/`.
+  - C105 dense snap-on/off proof passed:
+    `ios/Reports/BetaDeviceTest/c105-dense-snap-on-20260628T2328Z/` and
+    `ios/Reports/BetaDeviceTest/c105-dense-snap-off-20260628T2330Z/`.
+    Both runs recorded display `120.0`, source/observer `30.0`, frame drops `0`,
+    playback cache rebuilds `0`, render packet samples `17`, C103/C104/C105
+    fields present, and visual snapshots captured. CPU p95 remained high
+    (`96.3` snap-on, `94.9` snap-off), while C105 text measurement counts were
+    `0` in the dense viewport, so the next NLE owner is overlay layer
+    invalidation or diagnostics I/O unless a wider text-visible fixture proves a
+    text-measurement cost.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -52,6 +65,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - focused `TimelineRenderSurfaceStaticCacheTests`
   - generic iOS build
   - connected-iPad changed-feature proof
+  - connected-iPad dense NLE snap-on/snap-off proof
 - release-vs-behavior note: archive/export/upload and TestFlight VALID are
   delivery proof, not current connected-iPad behavior proof.
 

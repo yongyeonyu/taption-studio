@@ -42,6 +42,14 @@ C104_RETAINED_RENDER_PACKET_EVIDENCE_FIELDS = (
     "c104_static_render_signature_id",
     "c104_render_packet_stability_key",
 )
+C105_TEXT_LAYOUT_MEASUREMENT_EVIDENCE_FIELDS = (
+    "c105_text_measurement_static_block_count",
+    "c105_text_measurement_editing_block_count",
+    "c105_text_measurement_line_count",
+    "c105_text_measurement_character_count",
+    "c105_static_text_equatable_reuse_active",
+    "c105_measurement_separated_from_packet_reuse",
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -306,6 +314,17 @@ def parse_args() -> argparse.Namespace:
             "retained render-window and stable packet signature evidence fields."
         ),
     )
+    parser.add_argument(
+        "--require-c105-text-layout-measurement-evidence",
+        "--require-c105-evidence",
+        dest="require_c105_text_layout_measurement_evidence",
+        action="store_true",
+        help=(
+            "Fail unless current-session logs include the C105 text/layout "
+            "measurement evidence fields emitted by render packet or adjacent "
+            "automation events."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -526,6 +545,16 @@ def main() -> int:
     c104_render_packet_stability_keys: list[str] = []
     c104_playback_stability_key_change_count = 0
     previous_c104_playback_stability_key: str | None = None
+    c105_required_field_counts: Counter[str] = Counter()
+    c105_text_layout_measurement_event_counts: Counter[str] = Counter()
+    c105_text_layout_measurement_record_count = 0
+    c105_text_layout_measurement_playback_record_count = 0
+    c105_static_text_equatable_reuse_active_count = 0
+    c105_measurement_separated_from_packet_reuse_count = 0
+    c105_text_measurement_static_block_count_values: list[float] = []
+    c105_text_measurement_editing_block_count_values: list[float] = []
+    c105_text_measurement_line_count_values: list[float] = []
+    c105_text_measurement_character_count_values: list[float] = []
     playhead_time_widget_placement_samples = 0
     playhead_time_widget_side_counts: Counter[str] = Counter()
     playhead_time_widget_out_of_bounds_count = 0
@@ -706,6 +735,76 @@ def main() -> int:
                         ):
                             c104_playback_stability_key_change_count += 1
                         previous_c104_playback_stability_key = stability_key
+            c105_record_has_measurement = False
+            static_text_blocks = numeric(
+                record,
+                "c105_text_measurement_static_block_count",
+            )
+            if static_text_blocks is not None:
+                c105_required_field_counts[
+                    "c105_text_measurement_static_block_count"
+                ] += 1
+                c105_text_measurement_static_block_count_values.append(
+                    static_text_blocks
+                )
+                c105_record_has_measurement = True
+            editing_text_blocks = numeric(
+                record,
+                "c105_text_measurement_editing_block_count",
+            )
+            if editing_text_blocks is not None:
+                c105_required_field_counts[
+                    "c105_text_measurement_editing_block_count"
+                ] += 1
+                c105_text_measurement_editing_block_count_values.append(
+                    editing_text_blocks
+                )
+                c105_record_has_measurement = True
+            line_count = numeric(record, "c105_text_measurement_line_count")
+            if line_count is not None:
+                c105_required_field_counts[
+                    "c105_text_measurement_line_count"
+                ] += 1
+                c105_text_measurement_line_count_values.append(line_count)
+                c105_record_has_measurement = True
+            character_count = numeric(
+                record,
+                "c105_text_measurement_character_count",
+            )
+            if character_count is not None:
+                c105_required_field_counts[
+                    "c105_text_measurement_character_count"
+                ] += 1
+                c105_text_measurement_character_count_values.append(character_count)
+                c105_record_has_measurement = True
+            equatable_reuse = bool_value(
+                record,
+                "c105_static_text_equatable_reuse_active",
+            )
+            if equatable_reuse is not None:
+                c105_required_field_counts[
+                    "c105_static_text_equatable_reuse_active"
+                ] += 1
+                if equatable_reuse:
+                    c105_static_text_equatable_reuse_active_count += 1
+                c105_record_has_measurement = True
+            separated_from_packet_reuse = bool_value(
+                record,
+                "c105_measurement_separated_from_packet_reuse",
+            )
+            if separated_from_packet_reuse is not None:
+                c105_required_field_counts[
+                    "c105_measurement_separated_from_packet_reuse"
+                ] += 1
+                if separated_from_packet_reuse:
+                    c105_measurement_separated_from_packet_reuse_count += 1
+                c105_record_has_measurement = True
+            if c105_record_has_measurement:
+                c105_text_layout_measurement_record_count += 1
+                if record.get("is_playing") is True or record.get("reason") == "playback_tick":
+                    c105_text_layout_measurement_playback_record_count += 1
+                event_key = event_name if isinstance(event_name, str) and event_name else "unknown"
+                c105_text_layout_measurement_event_counts[event_key] += 1
             if event_name == "playhead_time_widget_placement_sample":
                 playhead_time_widget_placement_samples += 1
                 side = record.get("playhead_time_widget_placement_side")
@@ -978,6 +1077,25 @@ def main() -> int:
         for field_name in C104_RETAINED_RENDER_PACKET_EVIDENCE_FIELDS:
             if c104_required_field_counts[field_name] == 0:
                 failures.append(f"missing C104 evidence field {field_name}")
+    if args.require_c105_text_layout_measurement_evidence:
+        if c105_text_layout_measurement_record_count == 0:
+            failures.append("missing C105 text/layout measurement evidence")
+        for field_name in C105_TEXT_LAYOUT_MEASUREMENT_EVIDENCE_FIELDS:
+            if c105_required_field_counts[field_name] == 0:
+                failures.append(f"missing C105 evidence field {field_name}")
+        if (
+            c105_required_field_counts["c105_static_text_equatable_reuse_active"] > 0
+            and c105_static_text_equatable_reuse_active_count == 0
+        ):
+            failures.append("C105 static text equatable reuse never active")
+        if (
+            c105_required_field_counts[
+                "c105_measurement_separated_from_packet_reuse"
+            ]
+            > 0
+            and c105_measurement_separated_from_packet_reuse_count == 0
+        ):
+            failures.append("C105 text measurement never separated from packet reuse")
     if playhead_time_widget_out_of_bounds_count > 0:
         failures.append(
             "playhead_time_widget_out_of_bounds "
@@ -1480,6 +1598,58 @@ def main() -> int:
         ),
         "c104_playback_stability_key_change_count": (
             c104_playback_stability_key_change_count
+        ),
+        "c105_required_field_counts": dict(c105_required_field_counts),
+        "c105_text_layout_measurement_record_count": (
+            c105_text_layout_measurement_record_count
+        ),
+        "c105_text_layout_measurement_playback_record_count": (
+            c105_text_layout_measurement_playback_record_count
+        ),
+        "c105_text_layout_measurement_event_counts": dict(
+            c105_text_layout_measurement_event_counts
+        ),
+        "c105_text_measurement_static_block_count_p95": percentile(
+            c105_text_measurement_static_block_count_values,
+            95,
+        ),
+        "c105_text_measurement_static_block_count_max": (
+            max(c105_text_measurement_static_block_count_values)
+            if c105_text_measurement_static_block_count_values
+            else None
+        ),
+        "c105_text_measurement_editing_block_count_p95": percentile(
+            c105_text_measurement_editing_block_count_values,
+            95,
+        ),
+        "c105_text_measurement_editing_block_count_max": (
+            max(c105_text_measurement_editing_block_count_values)
+            if c105_text_measurement_editing_block_count_values
+            else None
+        ),
+        "c105_text_measurement_line_count_p95": percentile(
+            c105_text_measurement_line_count_values,
+            95,
+        ),
+        "c105_text_measurement_line_count_max": (
+            max(c105_text_measurement_line_count_values)
+            if c105_text_measurement_line_count_values
+            else None
+        ),
+        "c105_text_measurement_character_count_p95": percentile(
+            c105_text_measurement_character_count_values,
+            95,
+        ),
+        "c105_text_measurement_character_count_max": (
+            max(c105_text_measurement_character_count_values)
+            if c105_text_measurement_character_count_values
+            else None
+        ),
+        "c105_static_text_equatable_reuse_active_record_count": (
+            c105_static_text_equatable_reuse_active_count
+        ),
+        "c105_measurement_separated_from_packet_reuse_record_count": (
+            c105_measurement_separated_from_packet_reuse_count
         ),
         "playhead_time_widget_placement_sample_count": playhead_time_widget_placement_samples,
         "playhead_time_widget_placement_side_counts": dict(playhead_time_widget_side_counts),

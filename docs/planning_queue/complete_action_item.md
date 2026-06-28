@@ -102,6 +102,42 @@
     position이 freeze될 UI 위험이 있으므로, C104 device proof 결과에 따라
     다음 owner를 C105/C106/C107로 넘긴다.
 
+- `C105 static text reuse diagnostics and paid-first bundle audit`
+  - 완료: timeline subtitle text body를 equatable static wrapper로 감싸 playback
+    tick churn과 static text reuse path를 분리하고, render packet sample에 C105
+    text measurement evidence fields를 추가했다.
+  - 완료: analyzer/runner가 `--require-c105-text-layout-measurement-evidence`
+    gate를 사용하도록 확장했고, changed-feature routing에
+    `SegmentTimelineBlockView.swift`와 `Info.plist` owner mapping을 추가했다.
+  - 완료: paid-upfront/no-ads public runtime audit 결과 production AdMob app/ad-unit
+    IDs와 SKAdNetwork metadata를 public bundle surface에서 제거했다. Google
+    Mobile Ads SDK가 아직 링크된 상태라 bootstrap crash 방지를 위해 sample
+    `GADApplicationIdentifier`는 남겼다.
+  - connected-iPad proof:
+    - changed-feature:
+      `ios/Reports/BetaDeviceTest/c105-changed-feature-20260628T2326Z/`
+      with `basic_features` and `nle_playback` passed.
+    - dense snap-on:
+      `ios/Reports/BetaDeviceTest/c105-dense-snap-on-20260628T2328Z/`
+    - dense snap-off:
+      `ios/Reports/BetaDeviceTest/c105-dense-snap-off-20260628T2330Z/`
+  - 핵심 fields:
+    - snap-on/snap-off: `display_fps_max=120.0`, `source_fps_max=30.0`,
+      `observer_fps_max=30.0`, `frame_drop_count=0`,
+      `playback_cache_rebuild_event_count=0`, `render_packet_sample_count=17`,
+      C103/C104/C105 required fields recorded `17` times, failures `[]`.
+    - CPU p95: snap-on `96.3`, snap-off `94.9`.
+    - C105 text measurement counts were `0` in dense playback because the current
+      viewport collapsed timeline text; this rules out visible text measurement
+      as the current dense CPU owner.
+  - Jammini / subagent handoff 판정: 수정채택. Runtime paid-first direction and
+    missing text-measurement proof concerns were useful, but speculative
+    main-thread stall fields were rejected until Swift emits such timing evidence.
+  - residual risk: GoogleMobileAds/UMP remain linked in the release target, and
+    dormant premium/ad code remains hidden by policy gates. Final App Review
+    privacy closeout should either remove the linked SDK path or keep proving it
+    never starts in public runtime.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤

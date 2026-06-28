@@ -1,6 +1,24 @@
 import SwiftUI
 import Combine
 
+private struct SegmentTimelineStaticTextBody: View, Equatable {
+    let text: String
+    let hasUnsavedTextChange: Bool
+    let hasRecognizedVoiceInputText: Bool
+    let edgeInset: CGFloat
+    let editorInterfaceSettings: EditorInterfaceSettings
+
+    var body: some View {
+        TimelineSubtitleSegmentTextContentView(
+            text: text,
+            hasUnsavedTextChange: hasUnsavedTextChange,
+            hasRecognizedVoiceInputText: hasRecognizedVoiceInputText,
+            edgeInset: edgeInset
+        )
+        .environment(\.editorInterfaceSettings, editorInterfaceSettings)
+    }
+}
+
 struct SegmentTimelineBlockView: View {
     let block: SegmentTimelineBlock
     let isActive: Bool
@@ -500,12 +518,14 @@ struct SegmentTimelineBlockView: View {
                         .accessibilityLabel("Subtitle segment text")
                         .accessibilityIdentifier("field.subtitle_timeline_text.\(segment.index)")
                 } else {
-                    TimelineSubtitleSegmentTextContentView(
+                    SegmentTimelineStaticTextBody(
                         text: segment.text,
                         hasUnsavedTextChange: hasUnsavedTextChange,
                         hasRecognizedVoiceInputText: hasRecognizedVoiceInputText,
-                        edgeInset: edgeInset
+                        edgeInset: edgeInset,
+                        editorInterfaceSettings: editorInterfaceSettings
                     )
+                    .equatable()
                 }
             }
             .frame(

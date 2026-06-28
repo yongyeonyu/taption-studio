@@ -108,14 +108,24 @@
     `miss` for 0 playback samples, playback stability key changes were `0`, and
     playback cache rebuilds stayed `0`. CPU p95 remained high at `95.6`, so the
     next owner is not retained render-window churn.
+  - C105 static text reuse diagnostics landed after C104. Connected-iPad
+    changed-feature proof `c105-changed-feature-20260628T2326Z` passed
+    `basic_features` and `nle_playback`; dense snap-on proof
+    `c105-dense-snap-on-20260628T2328Z` and snap-off proof
+    `c105-dense-snap-off-20260628T2330Z` both passed with display `120.0`,
+    observer/source `30.0`, frame drops `0`, playback cache rebuilds `0`,
+    render packet samples `17`, and C103/C104/C105 fields present. C105 text
+    measurement counts were `0` in the dense viewport because timeline text was
+    collapsed, while CPU p95 stayed high (`96.3` snap-on, `94.9` snap-off). The
+    current CPU owner is therefore still outside visible text measurement.
 - Next implementation slices:
-  1. C105 off-main text measurement: separate text/layout measurement cost from
-     playback tick dispatch and render packet reuse.
-  2. C106 timeline overlay layer ownership: keep playhead, active highlight,
+  1. C106 timeline overlay layer ownership: keep playhead, active highlight,
      frame/time widget, subtitle tail, and waveform overlays from invalidating
      subtitle segment nodes on each display tick.
-  3. C107 diagnostics I/O budget: prove whether compact logging still causes
+  2. C107 diagnostics I/O budget: prove whether compact logging still causes
      playback CPU pressure, then throttle or batch only after measurement.
+  3. C105b wider-text measurement timing: only if a wider zoom/text-visible
+     fixture shows nonzero C105 text measurement counts during playback.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
   - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`

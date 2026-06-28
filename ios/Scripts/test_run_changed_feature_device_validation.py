@@ -94,6 +94,54 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--require-c103-visible-range-filtering-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c104-retained-render-packet-evidence", commands["device:nle_playback"])
+        self.assertIn("--require-c105-text-layout-measurement-evidence", commands["device:nle_playback"])
+
+    def test_c105_text_layout_owner_maps_to_nle_playback(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UI/Release/StyledSubtitleTextView.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], ["basic_features", "nle_playback"])
+        commands = {command["name"]: command["command"] for command in payload["commands"]}
+        self.assertIn("--require-c105-text-layout-measurement-evidence", commands["device:nle_playback"])
+
+    def test_segment_block_owner_maps_to_nle_playback(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UI/Release/SegmentTimelineBlockView.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], ["basic_features", "nle_playback"])
+
+    def test_info_plist_runtime_config_maps_to_basic_features(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/Info.plist",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], ["basic_features"])
 
     def test_playhead_visual_state_owner_uses_common_path(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

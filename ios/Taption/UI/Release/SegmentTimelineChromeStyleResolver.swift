@@ -163,6 +163,22 @@ nonisolated enum SegmentTimelineStaticRenderDiagnostics {
     }
 }
 
+nonisolated struct SegmentTimelineTextLayoutDiagnostics: Equatable {
+    static let zero = SegmentTimelineTextLayoutDiagnostics(
+        staticTextBlockCount: 0,
+        editingTextBlockCount: 0,
+        visibleTextLineCount: 0,
+        visibleTextCharacterCount: 0,
+        usesEquatableStaticTextReuse: false
+    )
+
+    let staticTextBlockCount: Int
+    let editingTextBlockCount: Int
+    let visibleTextLineCount: Int
+    let visibleTextCharacterCount: Int
+    let usesEquatableStaticTextReuse: Bool
+}
+
 nonisolated enum SegmentTimelineRenderPacketDiagnostics {
     static func fields(
         reason: String,
@@ -184,6 +200,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         retainedRenderWindowState: String = "unknown",
         retainedRenderWindowCacheHit: Bool = false,
         staticRenderSignatureID: String? = nil,
+        textLayoutDiagnostics: SegmentTimelineTextLayoutDiagnostics = .zero,
         surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         let windowLower = max(0, renderFrameRange?.lowerBound ?? 0)
@@ -223,6 +240,12 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "c104_retained_render_window_cache_hit": .bool(retainedRenderWindowCacheHit),
             "c104_static_render_signature_id": .string(stableSignatureID),
             "c104_render_packet_stability_key": .string(stableKey),
+            "c105_text_measurement_static_block_count": .int(max(0, textLayoutDiagnostics.staticTextBlockCount)),
+            "c105_text_measurement_editing_block_count": .int(max(0, textLayoutDiagnostics.editingTextBlockCount)),
+            "c105_text_measurement_line_count": .int(max(0, textLayoutDiagnostics.visibleTextLineCount)),
+            "c105_text_measurement_character_count": .int(max(0, textLayoutDiagnostics.visibleTextCharacterCount)),
+            "c105_static_text_equatable_reuse_active": .bool(textLayoutDiagnostics.usesEquatableStaticTextReuse),
+            "c105_measurement_separated_from_packet_reuse": .bool(textLayoutDiagnostics.usesEquatableStaticTextReuse),
             "status": .string("ok")
         ]
     }

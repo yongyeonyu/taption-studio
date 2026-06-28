@@ -29,6 +29,7 @@ DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
 C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
 C104_ANALYZER_REQUIREMENT = "--require-c104-retained-render-packet-evidence"
+C105_ANALYZER_REQUIREMENT = "--require-c105-text-layout-measurement-evidence"
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,8 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/TimelinePlayheadView.swift",
             "ios/Taption/UI/Release/VideoTimelinePanels.swift",
             "ios/Taption/UI/Release/SubtitleFrameTrackView.swift",
+            "ios/Taption/UI/Release/StyledSubtitleTextView.swift",
+            "ios/Taption/UI/Release/SegmentTimelineBlockView.swift",
             "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift",
             "ios/Taption/UI/Release/SubtitleSegmentRenderWindow.swift",
             "ios/Taption/UI/Release/ContentViewModel+Playback.swift",
@@ -76,6 +79,14 @@ OWNER_RULES = [
         ),
         plans=("nle_playback", "basic_features"),
         notes=("Playback-visible changes require frame/time/playhead proof.",),
+    ),
+    OwnerRule(
+        group="app_runtime_config",
+        patterns=(
+            "ios/Taption/Info.plist",
+        ),
+        plans=("basic_features",),
+        notes=("Bundle/runtime configuration changes need install/launch and basic surface proof.",),
     ),
     OwnerRule(
         group="touch_input",
@@ -364,7 +375,8 @@ def command_for_plan(
             "--expected-magnetic-snapping 1 "
             f"--min-boundary-crossings {MIN_NLE_BOUNDARY_CROSSINGS} "
             f"{C103_ANALYZER_REQUIREMENT} "
-            f"{C104_ANALYZER_REQUIREMENT}"
+            f"{C104_ANALYZER_REQUIREMENT} "
+            f"{C105_ANALYZER_REQUIREMENT}"
         )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path

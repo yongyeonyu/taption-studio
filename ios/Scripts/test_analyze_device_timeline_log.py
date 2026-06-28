@@ -551,6 +551,151 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"c104_render_window_lower_frame_min": 0.0', result.stdout)
         self.assertIn('"c104_render_window_lower_frame_max": 300.0', result.stdout)
 
+    def test_c105_evidence_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c105-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c105-missing",
+                        "visible_segment_count": 8,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c105-text-layout-measurement-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C105 text/layout measurement evidence", result.stdout)
+        self.assertIn(
+            "missing C105 evidence field c105_text_measurement_static_block_count",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C105 evidence field c105_text_measurement_editing_block_count",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C105 evidence field c105_static_text_equatable_reuse_active",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C105 evidence field c105_measurement_separated_from_packet_reuse",
+            result.stdout,
+        )
+
+    def test_c105_evidence_gate_summarizes_render_packet_text_counts(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c105",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c105",
+                        "reason": "playback_tick",
+                        "c105_text_measurement_static_block_count": 2,
+                        "c105_text_measurement_editing_block_count": 0,
+                        "c105_text_measurement_line_count": 4,
+                        "c105_text_measurement_character_count": 24,
+                        "c105_static_text_equatable_reuse_active": True,
+                        "c105_measurement_separated_from_packet_reuse": True,
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c105",
+                        "is_playing": True,
+                        "c105_text_measurement_static_block_count": 3,
+                        "c105_text_measurement_editing_block_count": 1,
+                        "c105_text_measurement_line_count": 5,
+                        "c105_text_measurement_character_count": 31,
+                        "c105_static_text_equatable_reuse_active": True,
+                        "c105_measurement_separated_from_packet_reuse": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c105-evidence",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"c105_text_layout_measurement_record_count": 2', result.stdout)
+        self.assertIn('"c105_text_layout_measurement_playback_record_count": 2', result.stdout)
+        self.assertIn('"timeline_render_packet_sample": 2', result.stdout)
+        self.assertIn('"c105_text_measurement_static_block_count": 2', result.stdout)
+        self.assertIn('"c105_text_measurement_editing_block_count": 2', result.stdout)
+        self.assertIn('"c105_static_text_equatable_reuse_active": 2', result.stdout)
+        self.assertIn('"c105_measurement_separated_from_packet_reuse": 2', result.stdout)
+        self.assertIn('"c105_text_measurement_static_block_count_max": 3.0', result.stdout)
+        self.assertIn('"c105_text_measurement_editing_block_count_max": 1.0', result.stdout)
+        self.assertIn('"c105_text_measurement_line_count_max": 5.0', result.stdout)
+        self.assertIn('"c105_text_measurement_character_count_max": 31.0', result.stdout)
+        self.assertIn('"c105_static_text_equatable_reuse_active_record_count": 2', result.stdout)
+        self.assertIn('"c105_measurement_separated_from_packet_reuse_record_count": 2', result.stdout)
+
+    def test_c105_evidence_gate_rejects_inactive_reuse_marker(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c105-stall",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c105-stall",
+                        "c105_text_measurement_static_block_count": 4,
+                        "c105_text_measurement_editing_block_count": 0,
+                        "c105_text_measurement_line_count": 6,
+                        "c105_text_measurement_character_count": 40,
+                        "c105_static_text_equatable_reuse_active": False,
+                        "c105_measurement_separated_from_packet_reuse": False,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c105-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("C105 static text equatable reuse never active", result.stdout)
+        self.assertIn("C105 text measurement never separated from packet reuse", result.stdout)
+
     def test_playhead_time_widget_placement_failure_rejects_log(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

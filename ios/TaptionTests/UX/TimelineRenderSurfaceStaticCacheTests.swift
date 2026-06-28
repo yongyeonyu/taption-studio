@@ -225,7 +225,14 @@ struct TimelineRenderSurfaceStaticCacheTests {
             renderFrameRange: 100...220,
             retainedRenderWindowState: "hit",
             retainedRenderWindowCacheHit: true,
-            staticRenderSignatureID: signatureID
+            staticRenderSignatureID: signatureID,
+            textLayoutDiagnostics: SegmentTimelineTextLayoutDiagnostics(
+                staticTextBlockCount: 1,
+                editingTextBlockCount: 0,
+                visibleTextLineCount: 2,
+                visibleTextCharacterCount: 11,
+                usesEquatableStaticTextReuse: true
+            )
         )
 
         #expect(fields["reason"] == .string("playback_tick"))
@@ -254,6 +261,12 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c104_retained_render_window_cache_hit"] == .bool(true))
         #expect(fields["c104_static_render_signature_id"] == .string(signatureID))
         #expect(fields["c104_render_packet_stability_key"] == .string("100:220:1:457:\(signatureID)"))
+        #expect(fields["c105_text_measurement_static_block_count"] == .int(1))
+        #expect(fields["c105_text_measurement_editing_block_count"] == .int(0))
+        #expect(fields["c105_text_measurement_line_count"] == .int(2))
+        #expect(fields["c105_text_measurement_character_count"] == .int(11))
+        #expect(fields["c105_static_text_equatable_reuse_active"] == .bool(true))
+        #expect(fields["c105_measurement_separated_from_packet_reuse"] == .bool(true))
         #expect(fields["status"] == .string("ok"))
     }
 
