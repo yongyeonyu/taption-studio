@@ -111,6 +111,65 @@
 - Normal special playback and repeat playback routes completed.
 - Layout visual probe snapshot was captured.
 
+## STT Medium Force Delete and Start Progress Proof (2026-06-28)
+
+- Report: `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/`
+- Analyzer: `beta-device-test-analysis.json` reports `assertion_count=16`,
+  `assertion_failure_count=0`, `blank_state_required_passed=true`, and
+  `failures=[]`.
+- Medium unavailable/delete proof: `stt_menu_model_force_delete_medium_multilingual_aliases`
+  reports `extra_delete_candidate_count=3` and `extra_remaining_file_count=0`.
+- STT start proof: `whisper_recognition_started` reports
+  `progress_fraction=0.08`, `progress_visible=true`,
+  `whisper_parallel_worker_count=4`, `whisper_compute_mel=cpu_and_gpu`,
+  `whisper_compute_audio_encoder=cpu_and_neural_engine`, and
+  `whisper_compute_text_decoder=cpu_and_neural_engine`.
+- Boundary: this proof uses the STT menu automation marker model path; the fully
+  installed Small prewarm/cache-hit proof remains a separate required proof.
+
+## Silence Segment Add/Edit/Delete Real-Device Validation (2026-06-28)
+
+- Source Handoff: `docs/agent_communication/sentinel/handoffs/review_silence_real_device_validation_20260628.md`
+
+### 1. 검증 흐름 및 검증 포인트
+- **Silence Gap -> Add -> Edit Text**:
+  - `addSubtitleFromSilenceSegment(gapSegment)` 후 `selectedSubtitleID`가 신규 생성 ID와 일치하며 `isGap == false` 인지 확인. 기본 텍스트가 `AppUIStrings.newSubtitleText`이고 전체 자막 수가 1 증가하며 기존 Gap 범위와 프레임이 일치하는지 검증.
+- **Silence Row Delete**:
+  - `deleteSilenceSegment(gapSegment)` 후 Gap 소멸 확인. 인접 좌우 자막의 경계가 중간 지점으로 밀착 연장되었는지와 `selectedSubtitleID`가 `nil`로 초기화되었는지 검증.
+
+### 2. 최소 로깅 필드
+- `surface` (normal_timeline_silence_plus_to_subtitle_editor 등), `action` (add, delete 등), `created_segment_id`/`deleted_segment_id`, `count_before_add`/`count_after_add`/`remaining_gap_count`, `text_matches_expected`, `start_frame`/`end_frame`, `selected_subtitle_cleared` 등.
+
+### 3. False-Confidence Risks
+- **Undo/Redo 시점 포커스/키보드 꼬임**: Silence 추가/삭제 후 연속 Undo/Redo 시 텍스트 포커스 바인딩 및 키보드 상태가 유지되는지 검증 필요.
+- **아바타/화자 레이아웃 Fallback**: 생성된 자막이 `source/speaker == nil`일 때 아바타 및 화자 영역 레이아웃이 정상 렌더링되는지 검증.
+- **1프레임 겹침 오차(Boundary Overlap)**: 삭제 후 인접 확장 연산에서 반올림 오차로 1프레임이 겹치거나 지터가 발생하는지 유닛 테스트 가드 필요.
+
+## Taption Goal Proof Split Analysis (2026-06-28)
+
+- Source Handoff: `docs/agent_communication/sentinel/handoffs/review_taption_goal_proof_split_20260628_0335.md`
+
+### 1. False-Confidence Risks
+- **BM/광고 설정 혼재**: Paid-first 유료화 출시 기조에 구 Banner/Remove Ads UI가 혼재해 있을 때, 빌드 성공에만 의존하여 릴리즈 정렬 상태를 신뢰하는 리스크.
+- **WhisperKit 로컬 자원 증명**: 다운로드된 모델이 로컬 리소스임을 App Store 심사단에 정확히 기술/증명하지 못해 리젝당할 리스크.
+- **Clear Voice 클리핑 가드**: 오디오 전처리 리미터 가드(-1 dBFS)의 정상 작동 여부를 정량적 비교 없이 신뢰하는 리스크.
+- **재생 지연 및 웜업**: NLE 재생 성능이 120Hz를 유지하는지 드롭 프레임 실측 없이 신뢰하는 리스크.
+
+### 2. 변경사항별 최소 iPad Proof 매핑
+- **STT/WhisperKit API/모델 변경**: `run_whisper_progressive_device_proof.sh`를 구동해 HeyDealer 180s 클립 실기기 메트릭 수집.
+- **BM 및 유료화 카피 변경**: 디바이스 visual 스냅샷을 통한 광고 노출 부재 및 UI 레이아웃 충돌 무결성 입증.
+- **NLE 타임라인/제스처 변경**: basic/full 실기기 자동화 테스트를 수행하여 모든 어설션 통과 입증.
+
+### 3. STT 전체 테스트 성공 조건
+- 배터리 30% 이하 경고, 저전력 모드 감지, 임계 thermal state 도달 시 안전 취소 및 기존 자막 보존.
+- STT 연동 중 사용자가 수동 편집한 자막(`user_edited` 상태) 덮어쓰기 방지 검증.
+- 완료/취소/실패 시 생성된 임시 PCM 파일 및 중간 후보 SRT/JSON 파일(`STT1.srt`, `STT2.srt` 등) 정상 클린업 검증.
+
+### 4. 로그/트레이스 최소 추가 기준
+- 빌드/테스트 성공 시 출력을 억제하여 토큰 최소화 유지.
+- `beta-device-test.jsonl`에 명시적인 세션 기동 앵커를 심어 파서 연동 보장.
+- timing 보고서에서 오디오/자막 원본 텍스트를 배제하고 메타데이터만 로깅하여 보안 강화.
+
 ## 2026-06-28 01.00.19 P0 Basic/Full Clean Proof
 
 - Device: `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` (`iPad Pro (12.9-inch) (6th generation)`)

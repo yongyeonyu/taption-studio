@@ -108,6 +108,101 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertEqual(payload["subtitle_count_max"], 4)
         self.assertIn("subtitle_count_below_min_max_4_min_36", payload["failures"])
 
+    def test_whisper_menu_prepare_prewarm_reuse_gate_passes_matching_record(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_menu_actions",
+                    "status": "started",
+                },
+                {
+                    "assertion": "stt_menu_pair_subtitles_closed_before_generation",
+                    "blank_state_status": "blank_state_ready",
+                    "close_required": True,
+                    "event": "beta_device_test_assertion",
+                    "status": "ok",
+                    "subtitle_count_after_close": 0,
+                    "subtitle_count_before_close": 4,
+                    "used_paired_subtitle": True,
+                    "video_still_loaded": True,
+                },
+                {
+                    "event": "whisper_menu_model_recognition_prepare_completed",
+                    "model_id": "small_multilingual",
+                    "recognition_prepare_source": "prewarm_task",
+                    "recognition_prepare_cache_hit": True,
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-whisper-menu-prepare-proof",
+            "--expected-whisper-menu-prepare-source",
+            "prewarm_task",
+            "--require-whisper-menu-prepare-cache-hit",
+            "--expected-whisper-menu-prepare-model-id",
+            "small_multilingual",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["whisper_menu_prepare_record_count"], 1)
+        self.assertEqual(payload["matching_whisper_menu_prepare_record_count"], 1)
+        self.assertEqual(payload["whisper_menu_prepare_cache_hit_count"], 1)
+        self.assertEqual(payload["whisper_menu_prepare_sources"], ["prewarm_task"])
+
+    def test_whisper_menu_prepare_prewarm_reuse_gate_rejects_direct_prepare(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_menu_actions",
+                    "status": "started",
+                },
+                {
+                    "assertion": "stt_menu_pair_subtitles_closed_before_generation",
+                    "blank_state_status": "blank_state_ready",
+                    "close_required": True,
+                    "event": "beta_device_test_assertion",
+                    "status": "ok",
+                    "subtitle_count_after_close": 0,
+                    "subtitle_count_before_close": 4,
+                    "used_paired_subtitle": True,
+                    "video_still_loaded": True,
+                },
+                {
+                    "event": "whisper_menu_model_recognition_prepare_completed",
+                    "model_id": "small_multilingual",
+                    "recognition_prepare_source": "direct_prepare",
+                    "recognition_prepare_cache_hit": False,
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-whisper-menu-prepare-proof",
+            "--expected-whisper-menu-prepare-source",
+            "prewarm_task",
+            "--require-whisper-menu-prepare-cache-hit",
+            "--expected-whisper-menu-prepare-model-id",
+            "small_multilingual",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["whisper_menu_prepare_record_count"], 1)
+        self.assertEqual(payload["matching_whisper_menu_prepare_record_count"], 0)
+        self.assertEqual(payload["required_whisper_menu_prepare_source"], "prewarm_task")
+        self.assertIn(
+            "missing_whisper_menu_model_recognition_prepare_completed",
+            payload["failures"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

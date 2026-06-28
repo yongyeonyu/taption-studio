@@ -1,4 +1,5 @@
 import Foundation
+import CoreML
 @preconcurrency import WhisperKit
 
 nonisolated struct WhisperKitRecognitionPreparationResult: Equatable, Sendable {
@@ -6,10 +7,22 @@ nonisolated struct WhisperKitRecognitionPreparationResult: Equatable, Sendable {
     let cacheHit: Bool
 }
 
+nonisolated struct WhisperKitRecognitionComputePolicy: Equatable, Sendable {
+    let melCompute: String
+    let audioEncoderCompute: String
+    let textDecoderCompute: String
+}
+
 actor WhisperKitRecognitionRuntime {
     private let store: WhisperRecognitionModelStore
     private var cachedModelFolderPath: String?
     private var cachedWhisperKit: WhisperKit?
+
+    nonisolated static let acceleratedComputePolicy = WhisperKitRecognitionComputePolicy(
+        melCompute: "cpu_and_gpu",
+        audioEncoderCompute: "cpu_and_neural_engine",
+        textDecoderCompute: "cpu_and_neural_engine"
+    )
 
     init(store: WhisperRecognitionModelStore = WhisperRecognitionModelStore()) {
         self.store = store
@@ -257,7 +270,7 @@ actor WhisperKitRecognitionRuntime {
     private func makeWhisperKit(modelFolder: URL) async throws -> WhisperKit {
         let config = WhisperKitConfig(
             modelFolder: modelFolder.path,
-            computeOptions: ModelComputeOptions(),
+            computeOptions: Self.acceleratedComputeOptions(),
             verbose: false,
             logLevel: .error,
             prewarm: false,
@@ -266,6 +279,14 @@ actor WhisperKitRecognitionRuntime {
             useBackgroundDownloadSession: false
         )
         return try await WhisperKit(config)
+    }
+
+    private nonisolated static func acceleratedComputeOptions() -> ModelComputeOptions {
+        ModelComputeOptions(
+            melCompute: .cpuAndGPU,
+            audioEncoderCompute: .cpuAndNeuralEngine,
+            textDecoderCompute: .cpuAndNeuralEngine
+        )
     }
 
     private nonisolated func removeTemporaryRecognitionAudio(

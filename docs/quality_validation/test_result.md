@@ -23,6 +23,9 @@
   `full` silence-segment UI validation plus dense NLE snap on/off direct beta
   proof from `2026-06-28`; see `docs/real_device_testing/debug.md` and the
   dense NLE section below.
+- latest connected-iPad STT menu proof is
+  `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/`
+  with `assertion_failure_count=0`.
 
 ## 2026-06-28 NLE Dense Boundary Snap Proof Harness
 
@@ -76,11 +79,25 @@
   - both snap states preserve cadence/frame-drop gates, but the high CPU p95
     keeps the boundary/hot-path performance item open.
 
-## 2026-06-28 STT Recognition Prepare Reuse Log
+## 2026-06-28 STT Recognition Menu and Prepare Proof
 
 - Source of truth:
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
+  - `ios/Taption/Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift`
+  - `ios/Taption/test/BetaDeviceTestRunner.swift`
+  - `ios/Scripts/analyze_beta_device_test.py`
+  - `ios/Scripts/test_analyze_beta_device_test.py`
 - Change:
+  - Start Recognition now moves the STT menu to `recognizing` with
+    `progress_fraction=0.08` and `progress_visible=true` immediately.
+  - Start/complete/cancel/fail logs now include requested Core ML compute policy:
+    mel `cpu_and_gpu`, audio encoder `cpu_and_neural_engine`, text decoder
+    `cpu_and_neural_engine`, plus the Whisper parallel worker count.
+  - Medium Multilingual remains runtime-download unavailable in this build, but
+    Delete now force-removes runtime, display-name, raw-id, and partial alias
+    directories so unavailable model debris can be cleared from the device.
+  - Progressive recognizing rows are published into the editor before final
+    completion and user edits are protected from later machine snapshots.
   - Start Recognition now logs `whisper_menu_model_recognition_prepare_completed`.
   - when Start reuses the popup prewarm task, the event reports
     `recognition_prepare_source=prewarm_task` and
@@ -88,9 +105,31 @@
     had `whisperkit_cache_hit=false`.
   - direct prepare still logs the same event with
     `recognition_prepare_source=direct_prepare`.
+  - beta-device proof analysis now has opt-in gates for a fully installed Small
+    prewarm run:
+    `--require-whisper-menu-prepare-proof`,
+    `--expected-whisper-menu-prepare-source prewarm_task`,
+    `--require-whisper-menu-prepare-cache-hit`, and
+    `--expected-whisper-menu-prepare-model-id small_multilingual`.
 - Validation:
-  - covered by the generic iOS build listed in the NLE harness section.
+  - focused Swift tests:
+    `whisperProgressiveRecognizingRowsCanBeEditedBeforeFinalSnapshot`,
+    `whisperMenuStartShowsProgressAndVADOnImmediately`,
+    `whisperMenuDeleteAllowsUnsupportedMediumRuntimeArtifacts`, and adjacent STT
+    menu tests.
+  - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py`
+  - `python3 -m py_compile ios/Scripts/analyze_beta_device_test.py`
 - Device proof status:
+  - connected iPad `stt_menu_actions` passed:
+    `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/beta-device-test-analysis.json`
+    reports `assertion_count=16`, `assertion_failure_count=0`,
+    `blank_state_required_passed=true`, and `failures=[]`.
+  - proof log includes `stt_menu_model_force_delete_medium_multilingual_aliases`
+    with `extra_delete_candidate_count=3` and `extra_remaining_file_count=0`.
+  - proof log includes `whisper_recognition_started` with
+    `progress_fraction=0.08`, `progress_visible=true`,
+    `whisper_parallel_worker_count=4`, and the Core ML accelerated compute policy
+    fields listed above.
   - connected-iPad fully installed Small cache-hit proof remains pending.
   - if the run starts from a video+subtitle pair, it must close subtitles with
     `[x]`, verify a blank subtitle state while video remains loaded, and then

@@ -205,6 +205,7 @@
 - 잼민이(서린)가 실기기 자동화 테스트 진행과 1차 검사 owner다.
 - Future `full` runs should still follow a passing `basic` gate unless explicitly
   overridden for exploratory evidence.
+- 잼민이(서린)가 분석한 실기기 P0/P1 리스크, 로그 최소화 기준 및 침묵(Silence) 세그먼트 검증 흐름 분석은 `docs/real_device_testing/debug.md`에 반영되었습니다.
 - Required evidence:
   - proof JSONL copied from app container
   - `automation-latest.jsonl`
@@ -291,6 +292,11 @@
   - keep this item live because dense-boundary snap on/off proof preserves
     cadence/frame-drop gates but still shows high CPU p95, so the remaining work
     is hot-path NLE optimization rather than snap-toggle diagnosis.
+  - Jammini/Seryn 2026-06-28 follow-up: next smallest safe NLE patch candidates
+    are (1) a precomputed snap-candidate cache before snap calculation enters the
+    touch/playback hot path, (2) a throttled/coalesced playhead state publisher for
+    scrubbing/playback UI updates, and (3) a touch-widget gesture deferring
+    interceptor that avoids re-arbitrating intent on every move.
 - Required proof:
   - connected iPad playback proof over clips with dense subtitle boundaries.
   - 120Hz visual cadence / observer-source decoupling remains intact.
@@ -367,6 +373,12 @@
   - Still missing for final Procreate-class proof: true per-move
     `touch_move_to_visual_ms`, sample-rate Hz, model commit count, snap lookup
     time, and render rebuild count per drag.
+  - Jammini/Seryn 2026-06-28 false-confidence note: current STT/device proof is
+    useful but does not prove the final installed Small prewarm/cache-hit path or
+    multi-runtime STT2/VAD edit-protection timing. Keep touch/NLE proof minimal
+    and focused on `touch_move_to_visual_ms`, `model_commit_count_per_drag`,
+    `snap_candidate_lookup_ms`, and `render_packet_rebuild_count` before claiming
+    Procreate-class responsiveness.
 - Required proof:
   - connected iPad drag/scrub proof on touch widget, playhead, subtitle boundary
     handles, red slice handle, and global canvas movement.
@@ -452,6 +464,15 @@
   with `recognition_prepare_source` and `recognition_prepare_cache_hit`, so the
   next fully installed Small proof can distinguish popup prewarm reuse from a
   direct prepare.
+- `analyze_beta_device_test.py` now has an opt-in installed-model prewarm gate:
+  use `BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-source prewarm_task --require-whisper-menu-prepare-cache-hit --expected-whisper-menu-prepare-model-id small_multilingual"`
+  for the next real Small `stt_menu_actions` proof.
+- Current connected-iPad `stt_menu_actions` proof:
+  `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/`
+  passes `assertion_failure_count=0`, proves Medium force-delete aliases with
+  `extra_remaining_file_count=0`, and proves Start Recognition immediately logs
+  `progress_fraction=0.08`, `progress_visible=true`, Core ML accelerated compute
+  policy fields, and `whisper_parallel_worker_count=4`.
 - English connected-iPad proof is blocked until an accepted Taption-owned English
   STT fixture is added; dependency audio and Taption Encoder codec samples are
   not accepted release proof fixtures.

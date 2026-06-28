@@ -259,6 +259,39 @@ struct ContentViewModelTests {
         #expect(reviewFields.last?["visible_generated_row_count"] == .int(1))
     }
 
+    @Test func whisperProgressiveRecognizingRowsCanBeEditedBeforeFinalSnapshot() {
+        let model = ContentViewModel(previewMode: false)
+        let rowID = UUID()
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "live draft",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        model.updateSubtitleText(for: rowID, to: "test입니다")
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 0.2,
+                end: 1.8,
+                text: "late machine overwrite",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ], sequence: 2))
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == rowID)
+        #expect(model.subtitles[0].text == "test입니다")
+        #expect(model.whisperProgressiveProtectedRanges[rowID] == RecognitionTimeRange(start: 0, end: 2))
+    }
+
     @Test func whisperProgressiveProofMetricPolicyCountsVisibleDraftProofFields() {
         let clean = SubtitleSegment(index: 1, start: 0, end: 1, text: "single line")
         let multiline = SubtitleSegment(index: 2, start: 1, end: 2, text: "two\nlines")
@@ -515,12 +548,18 @@ struct ContentViewModelTests {
         defer { model.stopWhisperRecognition() }
 
         #expect(model.whisperRecognitionMenuState.phase == .recognizing)
-        #expect(model.whisperRecognitionMenuState.progressFraction >= 0.02)
+        #expect(model.whisperRecognitionMenuState.progressFraction >= 0.08)
+        #expect(model.statusMessage == "Auto Caption starting")
         #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 running · STT2 off · VAD on")
         #expect(startedFields.last?["progress_visible"] == .bool(true))
         #expect(startedFields.last?["duration_sec"] == .double(420))
         #expect(startedFields.last?["duration_policy"] == .string("full_video"))
         #expect(startedFields.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
+        #expect(startedFields.last?["whisper_compute_mel"] == .string("cpu_and_gpu"))
+        #expect(startedFields.last?["whisper_compute_audio_encoder"] == .string("cpu_and_neural_engine"))
+        #expect(startedFields.last?["whisper_compute_text_decoder"] == .string("cpu_and_neural_engine"))
+        #expect(startedFields.last?["whisper_parallel_worker_count"] != nil)
+        #expect(startedFields.last?["whisper_compute_policy_status"] == .string("coreml_accelerated_requested"))
         #expect(startedFields.last?["stt2_candidate_enabled"] == .bool(false))
         #expect(startedFields.last?["stt2_runtime_status"] == .string("not_run"))
         #expect(startedFields.last?["vad_status"] == .string("on"))
@@ -722,10 +761,21 @@ struct ContentViewModelTests {
         let menuBaseURL = applicationSupportURL
             .appendingPathComponent("WhisperModels", isDirectory: true)
             .appendingPathComponent("Menu", isDirectory: true)
-        let mediumURL = menuBaseURL.appendingPathComponent("openai_whisper-medium", isDirectory: true)
+        let smallURL = menuBaseURL.appendingPathComponent("openai_whisper-small", isDirectory: true)
+        let largeURL = menuBaseURL.appendingPathComponent("openai_whisper-large-v3-v20240930_626MB", isDirectory: true)
+        let mediumURLs = [
+            menuBaseURL.appendingPathComponent("openai_whisper-medium", isDirectory: true),
+            menuBaseURL.appendingPathComponent("Medium Multilingual", isDirectory: true),
+            menuBaseURL.appendingPathComponent("medium_multilingual", isDirectory: true),
+            menuBaseURL.appendingPathComponent("openai-whisper-medium-partial", isDirectory: true)
+        ]
 
         try? fileManager.removeItem(at: menuBaseURL)
-        try fileManager.createDirectory(at: mediumURL, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: smallURL, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: largeURL, withIntermediateDirectories: true)
+        for mediumURL in mediumURLs {
+            try fileManager.createDirectory(at: mediumURL, withIntermediateDirectories: true)
+        }
         defer { try? fileManager.removeItem(at: menuBaseURL) }
 
         var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
@@ -743,12 +793,16 @@ struct ContentViewModelTests {
         model.deleteSelectedWhisperRecognitionModel()
         try await Task.sleep(nanoseconds: 50_000_000)
 
-        #expect(!fileManager.fileExists(atPath: mediumURL.path))
+        for mediumURL in mediumURLs {
+            #expect(!fileManager.fileExists(atPath: mediumURL.path))
+        }
+        #expect(fileManager.fileExists(atPath: smallURL.path))
+        #expect(fileManager.fileExists(atPath: largeURL.path))
         #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.mediumMultilingual))
         #expect(model.whisperRecognitionMenuState.phase == .idle)
         #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual deleted")
         #expect(fieldsByEvent["whisper_menu_model_delete_started"]?.last?["runtime_download_supported"] == .bool(false))
-        #expect(fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["deleted_artifact_count"] == .int(1))
+        #expect(fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["deleted_artifact_count"] == .int(mediumURLs.count))
     }
 
     @Test func whisperMenuDownloadRejectsUnsupportedMediumVariantBeforeRuntimeDownload() {

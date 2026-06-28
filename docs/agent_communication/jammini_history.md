@@ -8,6 +8,33 @@
 
 ---
 
+## 🔍 119. Taption Antigravity 통신 route 재확인 및 STT/NLE 후속 위임 (2026-06-28)
+- **내용**: 사용자가 지정한 Antigravity의 Taption 최신 채팅 기준으로 잼민이 통신 경로를 재확인했습니다.
+- **확인 결과**:
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --status --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+    기준 `active_conversation_id`와 `canonical_conversation_id`가 모두
+    `c5922db1-bee7-4d52-a83e-96320d0d5058`입니다.
+  - `jammini_team_conversation_id`와 `worker_handoff_conversation_id`는 비어
+    있으므로 현재 운영 기준은 root conversation + 물리 파일 handoff입니다.
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --handoff-probe --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058 --timeout-seconds 45`
+    결과, `handoff_file_visible=yes`, `handoff_marker_visible=yes`,
+    `handoff_index_visible=yes`로 확인됐습니다.
+  - 물리 산출물: [docs/agent_communication/sentinel/handoffs/20260628-120518-watchdog-handoff-probe.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260628-120518-watchdog-handoff-probe.md)
+- **덱스 판정**: 채택. chat ACK는 참고용으로 두고, 최신 Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058`에 bounded support packet을 계속 발급합니다.
+- **후속 위임**: 같은 conversation으로 `서린` 역할의
+  `Taption STT proof + NLE/touch next-action false-confidence audit` packet을
+  발급했습니다. 요청 산출물은
+  `docs/agent_communication/sentinel/handoffs/review_stt_nle_touch_next_20260628.md`입니다.
+- **회수 결과**: 잼민이가 해당 handoff를 제출했습니다. Medium force-delete와
+  Start 즉시 progress proof는 채택하되, marker-model 기반 proof와 실제 installed Small
+  prewarm/cache-hit proof를 분리해야 한다는 리스크를 반영했습니다.
+- **덱스 판정**: 수정채택. NLE/터치 다음 후보인 snap-candidate cache,
+  playhead publisher throttling/coalescing, touch gesture deferring interceptor와
+  최소 trace 필드를 `ACTION_ITEMS.md`에 반영했습니다.
+
+---
+
 ## 🔍 118. Whisper C07 speaker recognition UI mapping QA slice 검토 (2026-06-27)
 - **내용**: Recognition local speaker id를 기존 icon/avatar/emoji/prefix/color presentation에 매핑할 때의 speaker override 유실, fallback layout, late-binding identity split 위험을 `유진` 관점으로 검토했습니다.
 - **조치 결과**:

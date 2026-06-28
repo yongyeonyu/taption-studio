@@ -4,7 +4,7 @@ import UIKit
 extension ContentViewModel {
     nonisolated static let whisperProgressiveRecognitionSourceLabel = "WhisperKit Progressive Draft"
     nonisolated private static let whisperMenuInitialDownloadProgress = 0.02
-    nonisolated private static let whisperMenuInitialRecognitionProgress = 0.02
+    nonisolated private static let whisperMenuInitialRecognitionProgress = 0.08
 
     nonisolated static func whisperMenuRecognitionDuration(
         videoDuration: TimeInterval,
@@ -437,6 +437,9 @@ extension ContentViewModel {
 
     func deleteSelectedWhisperRecognitionModel() {
         let modelID = whisperRecognitionMenuState.selectedModelID
+        if whisperModelDownloadTask != nil {
+            cancelWhisperRecognitionModelDownload()
+        }
         if whisperRecognitionMenuState.isRecognitionRunning {
             stopWhisperRecognition()
         }
@@ -490,6 +493,7 @@ extension ContentViewModel {
             detailText: "Auto Caption starting",
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .on)
         )
+        statusMessage = "Auto Caption starting"
         var fields: [String: AutomationLogValue] = [
             "model_id": .string(modelID.rawValue),
             "media_filename": .string(mediaURL.lastPathComponent),
@@ -507,6 +511,10 @@ extension ContentViewModel {
                 stt2CandidateEnabled: stt2CandidateEnabled,
                 resourceProfile: resourceProfile
             ),
+            uniquingKeysWith: { _, new in new }
+        )
+        fields.merge(
+            Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
             uniquingKeysWith: { _, new in new }
         )
         logAutomation("whisper_menu_recognition_started", fields: fields)
@@ -1100,6 +1108,10 @@ extension ContentViewModel {
                 ),
                 uniquingKeysWith: { _, new in new }
             )
+            fields.merge(
+                Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
+                uniquingKeysWith: { _, new in new }
+            )
             if let lastPacket {
                 fields["window_strategy"] = .string(lastPacket.windowStrategyID.rawValue)
                 fields["planned_window_count"] = .int(lastPacket.plannedWindowCount)
@@ -1132,6 +1144,10 @@ extension ContentViewModel {
                 ),
                 uniquingKeysWith: { _, new in new }
             )
+            fields.merge(
+                Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
+                uniquingKeysWith: { _, new in new }
+            )
             logAutomation(
                 "whisper_menu_recognition_cancelled",
                 fields: fields
@@ -1155,6 +1171,10 @@ extension ContentViewModel {
                     stt2CandidateEnabled: stt2CandidateEnabled,
                     resourceProfile: DeviceResourceManager.currentProfile()
                 ),
+                uniquingKeysWith: { _, new in new }
+            )
+            fields.merge(
+                Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
                 uniquingKeysWith: { _, new in new }
             )
             logAutomation("whisper_menu_recognition_failed", fields: fields)
@@ -1370,6 +1390,19 @@ extension ContentViewModel {
         return fields
     }
 
+    nonisolated static func whisperMenuRecognitionComputeFields(
+        workerCount: Int
+    ) -> [String: AutomationLogValue] {
+        let policy = WhisperKitRecognitionRuntime.acceleratedComputePolicy
+        return [
+            "whisper_compute_mel": .string(policy.melCompute),
+            "whisper_compute_audio_encoder": .string(policy.audioEncoderCompute),
+            "whisper_compute_text_decoder": .string(policy.textDecoderCompute),
+            "whisper_parallel_worker_count": .int(workerCount),
+            "whisper_compute_policy_status": .string("coreml_accelerated_requested")
+        ]
+    }
+
     private static func whisperMenuRuntimeContextFields(
         resourceProfile: DeviceResourceProfile
     ) -> [String: AutomationLogValue] {
@@ -1491,10 +1524,27 @@ extension ContentViewModel {
         fileManager: FileManager
     ) -> [URL] {
         let baseURL = whisperMenuModelBaseURL(fileManager: fileManager).standardizedFileURL
-        let candidates = [
+        let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
+        var candidates = [
             recordedURL,
-            whisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager)
+            whisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager),
+            baseURL.appendingPathComponent(modelID.rawValue, isDirectory: true)
         ].compactMap { $0?.standardizedFileURL }
+        if let descriptor {
+            candidates.append(baseURL.appendingPathComponent(descriptor.runtimeVariant, isDirectory: true))
+            candidates.append(baseURL.appendingPathComponent(descriptor.displayName, isDirectory: true))
+        }
+
+        let deletionTokens = whisperMenuModelDeletionTokens(for: modelID)
+        if let children = try? fileManager.contentsOfDirectory(
+            at: baseURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) {
+            for child in children where whisperMenuModelDeleteCandidateMatches(child, tokens: deletionTokens) {
+                candidates.append(child.standardizedFileURL)
+            }
+        }
 
         var seen: Set<String> = []
         return candidates.filter { candidate in
@@ -1504,5 +1554,36 @@ extension ContentViewModel {
             seen.insert(candidate.path)
             return true
         }
+    }
+
+    private static func whisperMenuModelDeletionTokens(for modelID: WhisperRecognitionModelID) -> Set<String> {
+        var rawTokens = [modelID.rawValue]
+        if let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID) {
+            rawTokens.append(descriptor.runtimeVariant)
+            rawTokens.append(descriptor.displayName)
+        }
+        switch modelID {
+        case .smallMultilingual:
+            rawTokens.append("small")
+        case .mediumMultilingual:
+            rawTokens.append("medium")
+        case .largeMultilingual:
+            rawTokens.append("large")
+        }
+        return Set(rawTokens.map(whisperMenuModelDeletionToken).filter { $0.count >= 5 })
+    }
+
+    private static func whisperMenuModelDeleteCandidateMatches(_ url: URL, tokens: Set<String>) -> Bool {
+        let candidate = whisperMenuModelDeletionToken(url.lastPathComponent)
+        guard !candidate.isEmpty else { return false }
+        return tokens.contains { token in
+            candidate.contains(token) || token.contains(candidate)
+        }
+    }
+
+    private static func whisperMenuModelDeletionToken(_ value: String) -> String {
+        value
+            .lowercased()
+            .filter { $0.isLetter || $0.isNumber }
     }
 }

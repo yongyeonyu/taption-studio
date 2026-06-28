@@ -80,6 +80,13 @@ def main() -> int:
     parser.add_argument("--summary", type=Path)
     parser.add_argument("--require-ok", action="store_true")
     parser.add_argument("--min-subtitle-count", type=int, default=0)
+    parser.add_argument("--require-whisper-menu-prepare-proof", action="store_true")
+    parser.add_argument(
+        "--expected-whisper-menu-prepare-source",
+        choices=("direct_prepare", "prewarm_task"),
+    )
+    parser.add_argument("--require-whisper-menu-prepare-cache-hit", action="store_true")
+    parser.add_argument("--expected-whisper-menu-prepare-model-id")
     args = parser.parse_args()
 
     records = list(iter_records(args.log))
@@ -105,6 +112,27 @@ def main() -> int:
         if str(field(record, "event", "")).startswith("beta_device_test_")
         and str(field(record, "event", "")).endswith("_completed")
     ]
+    whisper_menu_prepare_records = [
+        record
+        for _, record in records
+        if field(record, "event") == "whisper_menu_model_recognition_prepare_completed"
+    ]
+    matching_whisper_menu_prepare_records = list(whisper_menu_prepare_records)
+    if args.expected_whisper_menu_prepare_model_id:
+        matching_whisper_menu_prepare_records = [
+            record for record in matching_whisper_menu_prepare_records
+            if field(record, "model_id") == args.expected_whisper_menu_prepare_model_id
+        ]
+    if args.expected_whisper_menu_prepare_source:
+        matching_whisper_menu_prepare_records = [
+            record for record in matching_whisper_menu_prepare_records
+            if field(record, "recognition_prepare_source") == args.expected_whisper_menu_prepare_source
+        ]
+    if args.require_whisper_menu_prepare_cache_hit:
+        matching_whisper_menu_prepare_records = [
+            record for record in matching_whisper_menu_prepare_records
+            if field(record, "recognition_prepare_cache_hit") is True
+        ]
 
     failures: list[str] = []
     if not completed:
@@ -143,6 +171,8 @@ def main() -> int:
         failures.append(
             f"subtitle_count_below_min_max_{subtitle_count_max}_min_{args.min_subtitle_count}"
         )
+    if args.require_whisper_menu_prepare_proof and not matching_whisper_menu_prepare_records:
+        failures.append("missing_whisper_menu_model_recognition_prepare_completed")
 
     required_blank_state_assertions: list[str] = []
     if test_plan == "speech_recognition":
@@ -171,6 +201,20 @@ def main() -> int:
         "visual_snapshot_count": len(snapshots),
         "visual_snapshot_failure_count": len(snapshot_failures),
         "missing_snapshot_files": missing_snapshot_files,
+        "whisper_menu_prepare_record_count": len(whisper_menu_prepare_records),
+        "matching_whisper_menu_prepare_record_count": len(matching_whisper_menu_prepare_records),
+        "whisper_menu_prepare_sources": sorted({
+            str(field(record, "recognition_prepare_source"))
+            for record in whisper_menu_prepare_records
+            if field(record, "recognition_prepare_source") not in (None, "")
+        }),
+        "whisper_menu_prepare_cache_hit_count": sum(
+            1 for record in whisper_menu_prepare_records
+            if field(record, "recognition_prepare_cache_hit") is True
+        ),
+        "required_whisper_menu_prepare_source": args.expected_whisper_menu_prepare_source or "",
+        "required_whisper_menu_prepare_model_id": args.expected_whisper_menu_prepare_model_id or "",
+        "whisper_menu_prepare_cache_hit_required": args.require_whisper_menu_prepare_cache_hit,
         "required_blank_state_assertions": required_blank_state_assertions,
         "blank_state_required_passed": blank_state_required_passed,
         "failures": failures,

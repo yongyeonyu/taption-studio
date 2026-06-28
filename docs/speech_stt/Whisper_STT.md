@@ -41,8 +41,20 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   `recognition_prepare_source=direct_prepare`. A prewarm-task reuse reports
   `recognition_prepare_cache_hit=true` even when the original cold prewarm had
   `whisperkit_cache_hit=false`.
+- The beta-device proof analyzer can now require that evidence with
+  `--require-whisper-menu-prepare-proof`,
+  `--expected-whisper-menu-prepare-source prewarm_task`,
+  `--require-whisper-menu-prepare-cache-hit`, and
+  `--expected-whisper-menu-prepare-model-id small_multilingual`.
+- Start Recognition now shows menu progress immediately at `0.08`, logs
+  `progress_visible=true`, and records the requested Core ML compute policy
+  (`cpu_and_gpu` mel, `cpu_and_neural_engine` encoder/decoder) plus parallel
+  worker count.
+- Medium Multilingual remains runtime-download unavailable until manifest and
+  checksum proof exist, but Delete is a force-delete path and clears medium
+  runtime/display/raw-id/partial artifact aliases.
 - Latest connected-iPad STT menu proof:
-  `ios/Reports/BetaDeviceTest/current-stt2-proof-fields-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
+  `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/beta-device-test-stt_menu_actions.jsonl`
 - Latest blank-state hard-gate proof:
   `ios/Reports/BetaDeviceTest/stt-blank-state-speech-hard-gate-speech_recognition/beta-device-test-analysis.json`
   and
@@ -491,6 +503,14 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
     `whisper_menu_model_recognition_prepare_completed` with
     `recognition_prepare_source=prewarm_task` and
     `recognition_prepare_cache_hit=true`
+  - recommended beta analyzer gate:
+    `BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-source prewarm_task --require-whisper-menu-prepare-cache-hit --expected-whisper-menu-prepare-model-id small_multilingual"`
+  - STT menu start proof must include `whisper_recognition_started` with
+    `progress_visible=true`, `progress_fraction>=0.08`, compute policy fields,
+    and `whisper_parallel_worker_count`
+  - Medium unavailable/delete proof must include
+    `stt_menu_model_force_delete_medium_multilingual_aliases` with
+    `extra_remaining_file_count=0`
   - screenshot/video of progressive recognition review
   - Progressive iPad proof helper: `DEVICE_ID=<iPad-id> ios/Scripts/run_whisper_progressive_device_proof.sh`
   - screenshot/video of compact STT1/STT2/VAD status indicators

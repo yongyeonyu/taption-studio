@@ -1928,10 +1928,20 @@ extension ContentViewModel {
                 for: descriptor.id,
                 fileManager: fileManager
             )
+            let extraDeleteURLs = Self.betaDeviceTestExtraWhisperDeleteURLs(
+                for: descriptor.id,
+                fileManager: fileManager
+            )
             try? fileManager.removeItem(at: modelURL)
             try? fileManager.createDirectory(at: modelURL, withIntermediateDirectories: true)
             let markerURL = modelURL.appendingPathComponent("beta-stt-installed.marker", isDirectory: false)
             try? Data("installed:\(descriptor.id.rawValue)".utf8).write(to: markerURL, options: .atomic)
+            for extraURL in extraDeleteURLs {
+                try? fileManager.removeItem(at: extraURL)
+                try? fileManager.createDirectory(at: extraURL, withIntermediateDirectories: true)
+                let extraMarkerURL = extraURL.appendingPathComponent("beta-stt-installed-alias.marker", isDirectory: false)
+                try? Data("installed-alias:\(descriptor.id.rawValue)".utf8).write(to: extraMarkerURL, options: .atomic)
+            }
             let beforeStats = Self.betaDeviceTestDirectoryStats(modelURL, fileManager: fileManager)
             whisperMenuModelURLsByID[descriptor.id] = modelURL
             whisperRecognitionMenuState = WhisperRecognitionMenuState(
@@ -1945,9 +1955,14 @@ extension ContentViewModel {
             deleteSelectedWhisperRecognitionModel()
             await waitForBetaDeviceTestMenuPhaseToLeave(.deleting, timeout: 2)
             let afterStats = Self.betaDeviceTestDirectoryStats(modelURL, fileManager: fileManager)
+            let extraDeletePassed = extraDeleteURLs.allSatisfy { !fileManager.fileExists(atPath: $0.path) }
+            let extraRemainingFileCount = extraDeleteURLs.reduce(0) { total, url in
+                total + Self.betaDeviceTestDirectoryStats(url, fileManager: fileManager).fileCount
+            }
             let deletePassed = !fileManager.fileExists(atPath: modelURL.path)
                 && !whisperRecognitionMenuState.installedModelIDs.contains(descriptor.id)
                 && whisperRecognitionMenuState.phase != .deleting
+                && extraDeletePassed
             if deletePassed {
                 deleteCount += 1
             }
@@ -1957,7 +1972,9 @@ extension ContentViewModel {
                 status: deletePassed ? "success" : "failed",
                 fields: [
                     "workflow": .string("stt_menu_actions"),
-                    "deleted_artifact_count": .int(max(0, beforeStats.fileCount - afterStats.fileCount))
+                    "deleted_artifact_count": .int(max(0, beforeStats.fileCount - afterStats.fileCount)),
+                    "extra_delete_candidate_count": .int(extraDeleteURLs.count),
+                    "extra_remaining_file_count": .int(extraRemainingFileCount)
                 ],
                 proofLogger: proofLogger
             )
@@ -1975,9 +1992,26 @@ extension ContentViewModel {
                     "workflow": .string("stt_menu_actions"),
                     "model_id": .string(descriptor.id.rawValue),
                     "remaining_file_count": .int(afterStats.fileCount),
+                    "extra_delete_candidate_count": .int(extraDeleteURLs.count),
+                    "extra_remaining_file_count": .int(extraRemainingFileCount),
                     "phase": .string(whisperRecognitionMenuState.phase.rawValue)
                 ]
             )
+            if descriptor.id == .mediumMultilingual {
+                recordAssertion(
+                    "stt_menu_model_force_delete_medium_multilingual_aliases",
+                    passed: extraDeletePassed,
+                    fields: [
+                        "workflow": .string("stt_menu_actions"),
+                        "model_id": .string(descriptor.id.rawValue),
+                        "extra_delete_candidate_count": .int(extraDeleteURLs.count),
+                        "extra_remaining_file_count": .int(extraRemainingFileCount)
+                    ]
+                )
+            }
+            for extraURL in extraDeleteURLs where fileManager.fileExists(atPath: extraURL.path) {
+                try? fileManager.removeItem(at: extraURL)
+            }
         }
 
         let recognitionModelID = WhisperRecognitionModelCatalog.firstProofModel.id
@@ -2017,8 +2051,12 @@ extension ContentViewModel {
         let resourceProfile = DeviceResourceManager.currentProfile()
         let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
         startWhisperRecognition()
+        let recognitionStartProgress = whisperRecognitionMenuState.progressFraction
+        let recognitionProgressVisible = recognitionStartProgress >= 0.08
+            && recognitionStartProgress <= 1
         let recognitionStarted = whisperRecognitionMenuState.phase == .recognizing
             && whisperUserRecognitionTask != nil
+            && recognitionProgressVisible
         var recognitionStartedFields: [String: AutomationLogValue] = [
             "workflow": .string("stt_menu_actions"),
             "model_id": .string(recognitionModelID.rawValue),
@@ -2026,12 +2064,17 @@ extension ContentViewModel {
             "worker_count": .int(performanceProfile.transcriptionWorkerCount),
             "status": .string(recognitionStarted ? "success" : "failed")
         ]
-        recognitionStartedFields["progress_fraction"] = .double(whisperRecognitionMenuState.progressFraction)
+        recognitionStartedFields["progress_fraction"] = .double(recognitionStartProgress)
+        recognitionStartedFields["progress_visible"] = .bool(recognitionProgressVisible)
         recognitionStartedFields.merge(
             betaDeviceTestWhisperSTT2CandidateProofFields(
                 enabled: whisperRecognitionMenuState.usesSTT2Candidate,
                 runtimeStatus: "not_run"
             ),
+            uniquingKeysWith: { _, new in new }
+        )
+        recognitionStartedFields.merge(
+            Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
             uniquingKeysWith: { _, new in new }
         )
         recognitionStartedFields["recognition_runtime_mode"] = .string("single_whisperkit_progressive")
@@ -2057,6 +2100,8 @@ extension ContentViewModel {
                 "model_id": .string(recognitionModelID.rawValue),
                 "recognition_started": .bool(recognitionStarted),
                 "recognition_stopped": .bool(recognitionStopped),
+                "progress_visible": .bool(recognitionProgressVisible),
+                "progress_fraction": .double(recognitionStartProgress),
                 "phase": .string(whisperRecognitionMenuState.phase.rawValue)
             ]
         )
@@ -2784,6 +2829,19 @@ extension ContentViewModel {
         let folderName = descriptor?.runtimeVariant ?? modelID.rawValue
         return betaDeviceTestWhisperMenuModelBaseURL(fileManager: fileManager)
             .appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    private static func betaDeviceTestExtraWhisperDeleteURLs(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager
+    ) -> [URL] {
+        guard modelID == .mediumMultilingual else { return [] }
+        let baseURL = betaDeviceTestWhisperMenuModelBaseURL(fileManager: fileManager)
+        return [
+            baseURL.appendingPathComponent("Medium Multilingual", isDirectory: true),
+            baseURL.appendingPathComponent("medium_multilingual", isDirectory: true),
+            baseURL.appendingPathComponent("openai-whisper-medium-partial", isDirectory: true)
+        ]
     }
 
     private static func betaDeviceTestDirectoryStats(
