@@ -8,6 +8,47 @@
 
 ---
 
+## 🔍 125. Taption 최신 Antigravity 통신 확인 및 NLE C91 Proof 위임 (2026-06-28)
+- **내용**: 사용자가 지정한 Antigravity의 `taption` 폴더 최신 채팅 기준으로
+  잼민이 통신 상태를 다시 확인하고, NLE C91 boundary recomputation summary
+  patch proof checklist를 새 support task로 위임했습니다.
+- **통신 확인**:
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --status --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+    기준 `canonical_conversation_id=c5922db1-bee7-4d52-a83e-96320d0d5058`,
+    `resolution_reason=recent_root`입니다.
+  - `worker_handoff_conversation_id`는 계속 비어 있습니다. 따라서 이번에도
+    root conversation chat ACK가 아니라
+    `docs/agent_communication/sentinel/handoffs/*.md` 물리 handoff 파일을
+    source of truth로 사용했습니다.
+- **회수 결과**:
+  - 14:00 latest handoff 두 건을 회수했습니다:
+    [docs/agent_communication/sentinel/handoffs/review_taption_nle_adjustment_summary_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_nle_adjustment_summary_20260628.md),
+    [docs/agent_communication/sentinel/handoffs/review_nle_boundary_recomputation_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_nle_boundary_recomputation_20260628.md)
+  - 새 support task 결과로
+    [docs/agent_communication/sentinel/handoffs/review_taption_nle_recomputation_summary_patch_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_nle_recomputation_summary_patch_20260628.md)
+    가 도착했습니다.
+  - 후속 touch/STT conflict audit handoff도 도착했습니다:
+    [docs/agent_communication/sentinel/handoffs/review_taption_touch_stt_drag_conflict_next_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_touch_stt_drag_conflict_next_20260628.md)
+- **덱스 판정**: 수정채택. 잼민이가 제안한 일부 placeholder 명령
+  (`dense-nle-snap`, `--require-boundary-recomputation-proof`)은 현재 repo
+  스크립트와 이름이 맞지 않아 그대로 채택하지 않았고, 실제 owner 경로인
+  `TEST_PLAN=editor_workflow`, `--require-boundary-recomputation-summary-evidence`,
+  `--max-boundary-recomputation-ms`로 변환했습니다.
+- **적용 결과**: C91은 connected iPad
+  `ios/Reports/BetaDeviceTest/20260628T-c91-boundary-recomputation-editor/`
+  proof에서 `nle_boundary_recomputation_summary_record_count=1`,
+  `boundary_recomputation_max_ms=0.08570833597332239`, beta analyzer
+  `failures=[]`, timeline analyzer `failures=[]`로 통과했습니다.
+- **후속 위임**: 같은 root conversation에 `서린` 역할로
+  `Taption touch real-drag proof and STT boundary-drag conflict audit`를 추가
+  발급했고, handoff file delivery까지 회수했습니다. 해당 handoff의
+  `--require-drag-summary-proof`, `--assert-no-per-move-logs` 같은 placeholder
+  analyzer 이름은 그대로 채택하지 않고, 다음 덱스 검토에서 실제
+  `analyze_device_timeline_log.py` 인자인
+  `--require-touch-drag-summary-evidence` 기준으로 변환해야 합니다.
+
+---
+
 ## 🔍 124. STT Exact Edit Hash Proof 및 NLE/Touch 후속 분할 (2026-06-28)
 - **내용**: active goal을 다시 STT exact edit hash, NLE adjustment recomputation
   measurement, Touch drag-summary proof로 나누고, 서브에이전트 3명과 잼민이에게

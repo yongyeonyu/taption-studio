@@ -42,13 +42,49 @@
     `later_edited_text_hash_match_count=3`,
     `final_snapshot_edited_text_hash_matched=true`, and
     `completed_edited_text_hash_matched=true`.
-  - latest connected-iPad NLE changed-feature proof is C90:
+  - latest connected-iPad NLE changed-feature proof is C91:
+    `ios/Reports/BetaDeviceTest/20260628T-c91-boundary-recomputation-editor/`,
+    with `nle_boundary_recomputation_summary_record_count=1`,
+    `boundary_adjustment_update_total=1`, `boundary_adjusted_rows_total=1`,
+    `boundary_recomputation_max_ms=0.08570833597332239`, display `120.0`,
+    observer `30.0`, SwiftUI publish events `0`, beta `assertion_failure_count=0`,
+    and timeline analyzer `failures=[]`.
+  - latest connected-iPad dense NLE playback proof remains C90:
     `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-basic/`,
     `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-nle-snap-on/`, and
     `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-nle-snap-off/`, with
     dense paired SRT `48`, boundary crossings `70`, display `120.0`, observer
     `30.0`, frame drops `0`, playback cache rebuilds `0`, SwiftUI publish
     events `0`, and `failures=[]`.
+
+## 2026-06-28 NLE C91 Boundary Recompute Summary
+
+- Source of truth:
+  - `docs/nle_engine/NLE_C91_BOUNDARY_RECOMPUTATION_SUMMARY_CHECKPOINT_20260628.md`
+  - `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager.swift`
+  - `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager+Drag.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
+  - `ios/Scripts/analyze_device_timeline_log.py`
+- Change:
+  - boundary drag/recompute paths now emit one
+    `nle_boundary_recomputation_summary` record per drag/session.
+  - analyzer gate added:
+    `--require-boundary-recomputation-summary-evidence` and
+    `--max-boundary-recomputation-ms`.
+- Validation:
+  - `python3 -m py_compile ios/Scripts/analyze_device_timeline_log.py ios/Scripts/test_analyze_device_timeline_log.py`
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py`
+    passed with `35` tests.
+  - focused Swift boundary tests passed on iPad Air 11-inch (M4) simulator.
+  - connected iPad `editor_workflow` proof passed at
+    `ios/Reports/BetaDeviceTest/20260628T-c91-boundary-recomputation-editor/`
+    with beta analyzer `failures=[]`, `assertion_failure_count=0`, and visual
+    snapshots `3`.
+  - same report's NLE analyzer passed with
+    `--require-boundary-recomputation-summary-evidence`
+    `--max-boundary-recomputation-ms 1.5`, `failures=[]`,
+    `boundary_recomputation_max_ms=0.08570833597332239`, and
+    `swiftui_publish_event_count=0`.
 
 ## 2026-06-28 NLE Dense Boundary Snap Proof Harness
 

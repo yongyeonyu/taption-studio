@@ -332,6 +332,7 @@ final class ContentViewModel: ObservableObject {
     var lumaProjectPreparationID: UUID?
     var lumaPreparedDirectoryURL: URL?
     var timelineDragSession: TimelineDragSession?
+    var boundaryDragAdjustmentSummary: SubtitleBoundaryDragAdjustmentSummary?
     var lastPlaybackActiveSubtitleID: UUID?
     var pendingPlaybackSelectionOverride: PendingPlaybackSelectionOverride?
     let playbackController = VideoPlaybackUXController()

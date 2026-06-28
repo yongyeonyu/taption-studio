@@ -16,6 +16,133 @@ struct SubtitleFrameTrackGestureCallbacks {
     let onUserNavigationStarted: () -> Void
 }
 
+struct SubtitleBoundaryDragAdjustmentSummary {
+    let segmentID: UUID
+    let edge: SubtitleBoundaryEdge
+    let behavior: SubtitleBoundaryDragBehavior
+    let sourceCount: Int
+    let sourceRealCount: Int
+    let sourceGapCount: Int
+    let fps: Double
+    let totalFrames: Int
+    var enableMagnetSnapping: Bool
+    var updateCount = 0
+    var adjustedFrameRangesCount = 0
+    var adjustedFrameRangesTotalMS: Double = 0
+    var adjustedFrameRangesMaxMS: Double = 0
+    var adjustedRowsCount = 0
+    var adjustedRowsTotalMS: Double = 0
+    var adjustedRowsMaxMS: Double = 0
+    var frameRangesByIDCount = 0
+    var frameRangesByIDTotalMS: Double = 0
+    var baseBoundaryFieldsCount = 0
+    var baseBoundaryFieldsTotalMS: Double = 0
+    var singleGapAttachmentLookupCount = 0
+    var singleGapAttachmentLookupMS: Double = 0
+    var wholeSegmentCursorLookupCount = 0
+    var wholeSegmentCursorLookupMS: Double = 0
+    var previewFrameRangesChangedCount = 0
+    var dragPreviewScheduleCount = 0
+
+    init(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        source: [SubtitleSegment],
+        fps: Double,
+        totalFrames: Int,
+        enableMagnetSnapping: Bool
+    ) {
+        self.segmentID = segmentID
+        self.edge = edge
+        self.behavior = behavior
+        self.sourceCount = source.count
+        self.sourceRealCount = source.filter { !$0.isGap }.count
+        self.sourceGapCount = source.filter(\.isGap).count
+        self.fps = fps
+        self.totalFrames = totalFrames
+        self.enableMagnetSnapping = enableMagnetSnapping
+    }
+
+    mutating func recordUpdate(enableMagnetSnapping: Bool) {
+        self.enableMagnetSnapping = enableMagnetSnapping
+        updateCount += 1
+    }
+
+    mutating func recordAdjustedFrameRanges(elapsedMS: Double) {
+        adjustedFrameRangesCount += 1
+        adjustedFrameRangesTotalMS += elapsedMS
+        adjustedFrameRangesMaxMS = max(adjustedFrameRangesMaxMS, elapsedMS)
+    }
+
+    mutating func recordAdjustedRows(elapsedMS: Double) {
+        adjustedRowsCount += 1
+        adjustedRowsTotalMS += elapsedMS
+        adjustedRowsMaxMS = max(adjustedRowsMaxMS, elapsedMS)
+    }
+
+    mutating func recordFrameRangesByID(elapsedMS: Double) {
+        frameRangesByIDCount += 1
+        frameRangesByIDTotalMS += elapsedMS
+    }
+
+    mutating func recordBaseBoundaryFields(elapsedMS: Double) {
+        baseBoundaryFieldsCount += 1
+        baseBoundaryFieldsTotalMS += elapsedMS
+    }
+
+    mutating func recordSingleGapAttachmentLookup(elapsedMS: Double) {
+        singleGapAttachmentLookupCount += 1
+        singleGapAttachmentLookupMS += elapsedMS
+    }
+
+    mutating func recordWholeSegmentCursorLookup(elapsedMS: Double) {
+        wholeSegmentCursorLookupCount += 1
+        wholeSegmentCursorLookupMS += elapsedMS
+    }
+
+    mutating func recordPreviewFrameRangesChanged() {
+        previewFrameRangesChangedCount += 1
+    }
+
+    mutating func recordDragPreviewSchedule() {
+        dragPreviewScheduleCount += 1
+    }
+
+    func fields(status: String) -> [String: AutomationLogValue] {
+        [
+            "segment_id": .string(segmentID.uuidString),
+            "edge": .string(edge.rawValue),
+            "behavior": .string(behavior.rawValue),
+            "source_count": .int(sourceCount),
+            "source_real_count": .int(sourceRealCount),
+            "source_gap_count": .int(sourceGapCount),
+            "fps": .double(fps),
+            "total_frames": .int(totalFrames),
+            "enable_magnet_snapping": .bool(enableMagnetSnapping),
+            "boundary_drag_update_count": .int(updateCount),
+            "adjusted_frame_ranges_count": .int(adjustedFrameRangesCount),
+            "adjusted_frame_ranges_total_ms": .double(adjustedFrameRangesTotalMS),
+            "adjusted_frame_ranges_max_ms": .double(adjustedFrameRangesMaxMS),
+            "adjusted_rows_count": .int(adjustedRowsCount),
+            "adjusted_rows_total_ms": .double(adjustedRowsTotalMS),
+            "adjusted_rows_max_ms": .double(adjustedRowsMaxMS),
+            "frame_ranges_by_id_count": .int(frameRangesByIDCount),
+            "frame_ranges_by_id_total_ms": .double(frameRangesByIDTotalMS),
+            "base_boundary_fields_count": .int(baseBoundaryFieldsCount),
+            "base_boundary_fields_total_ms": .double(baseBoundaryFieldsTotalMS),
+            "single_gap_attachment_lookup_count": .int(singleGapAttachmentLookupCount),
+            "single_gap_attachment_lookup_ms": .double(singleGapAttachmentLookupMS),
+            "whole_segment_cursor_lookup_count": .int(wholeSegmentCursorLookupCount),
+            "whole_segment_cursor_lookup_ms": .double(wholeSegmentCursorLookupMS),
+            "preview_frame_ranges_changed_count": .int(previewFrameRangesChangedCount),
+            "drag_preview_schedule_count": .int(dragPreviewScheduleCount),
+            "current_session_marker": .bool(true),
+            "status": .string(status)
+        ]
+    }
+}
+
 @MainActor
 final class SubtitleFrameTrackGestureManager: ObservableObject {
     // Callbacks
@@ -33,6 +160,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var boundaryMergePauseFrame: Int?
     @Published var boundaryMergePauseUntil: Date?
     var lastBoundaryDragDiagnosticSignature: String?
+    var boundaryDragAdjustmentSummary: SubtitleBoundaryDragAdjustmentSummary?
 
     // Segment Move
     @Published var activeSegmentMoveDragKey: String?

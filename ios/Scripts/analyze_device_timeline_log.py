@@ -177,6 +177,20 @@ def parse_args() -> argparse.Namespace:
         help="Fail unless input logs include a current-session touch drag summary.",
     )
     parser.add_argument(
+        "--require-boundary-recomputation-summary-evidence",
+        "--require-boundary-adjustment-summary-evidence",
+        dest="require_boundary_recomputation_summary_evidence",
+        action="store_true",
+        help="Fail unless latest logs include a boundary-drag recomputation summary.",
+    )
+    parser.add_argument(
+        "--max-boundary-recomputation-ms",
+        "--max-recomputation-latency-ms",
+        dest="max_boundary_recomputation_ms",
+        type=float,
+        help="Fail when boundary recomputation summary max latency exceeds this threshold.",
+    )
+    parser.add_argument(
         "--max-touch-first-preview-p95-ms",
         "--max-trackpad-first-preview-p95-ms",
         dest="max_touch_first_preview_p95_ms",
@@ -397,6 +411,18 @@ def main() -> int:
     playback_active_subtitle_sync_events = 0
     playback_subtitle_boundary_crossings = 0
     previous_playback_segment_id: str | None = None
+    boundary_adjustment_summary_records = 0
+    boundary_adjustment_update_total = 0
+    boundary_adjusted_frame_ranges_total = 0
+    boundary_adjusted_frame_ranges_total_ms = 0.0
+    boundary_adjusted_frame_ranges_max_ms_values: list[float] = []
+    boundary_adjusted_rows_total = 0
+    boundary_adjusted_rows_total_ms = 0.0
+    boundary_adjusted_rows_max_ms_values: list[float] = []
+    boundary_frame_ranges_by_id_total = 0
+    boundary_base_fields_total = 0
+    boundary_preview_changed_total = 0
+    boundary_preview_schedule_total = 0
 
     for record in scoped_records:
         backend = record.get("render_backend") or record.get("timeline_render_backend")
@@ -477,6 +503,27 @@ def main() -> int:
 
         if has_full_codec_route(record):
             codec_route_records += 1
+
+        if record.get("event") in {
+            "nle_boundary_recomputation_summary",
+            "subtitle_boundary_drag_adjustment_summary",
+        }:
+            boundary_adjustment_summary_records += 1
+            boundary_adjustment_update_total += int(numeric(record, "boundary_drag_update_count") or 0)
+            boundary_adjusted_frame_ranges_total += int(numeric(record, "adjusted_frame_ranges_count") or 0)
+            boundary_adjusted_frame_ranges_total_ms += numeric(record, "adjusted_frame_ranges_total_ms") or 0
+            max_ms = numeric(record, "adjusted_frame_ranges_max_ms")
+            if max_ms is not None:
+                boundary_adjusted_frame_ranges_max_ms_values.append(max_ms)
+            boundary_adjusted_rows_total += int(numeric(record, "adjusted_rows_count") or 0)
+            boundary_adjusted_rows_total_ms += numeric(record, "adjusted_rows_total_ms") or 0
+            rows_max_ms = numeric(record, "adjusted_rows_max_ms")
+            if rows_max_ms is not None:
+                boundary_adjusted_rows_max_ms_values.append(rows_max_ms)
+            boundary_frame_ranges_by_id_total += int(numeric(record, "frame_ranges_by_id_count") or 0)
+            boundary_base_fields_total += int(numeric(record, "base_boundary_fields_count") or 0)
+            boundary_preview_changed_total += int(numeric(record, "preview_frame_ranges_changed_count") or 0)
+            boundary_preview_schedule_total += int(numeric(record, "drag_preview_schedule_count") or 0)
 
         if "dynamic_selection_excluded_from_static_signature" in record:
             static_dynamic_render_records += 1
@@ -687,6 +734,34 @@ def main() -> int:
         )
     if args.require_swiftui_publish_counter_evidence and swiftui_publish_counter_records == 0:
         failures.append("missing SwiftUI publish counter evidence")
+    if args.require_boundary_recomputation_summary_evidence:
+        if boundary_adjustment_summary_records == 0:
+            failures.append("missing boundary recomputation summary evidence")
+        if boundary_adjustment_summary_records > 0 and boundary_adjustment_update_total == 0:
+            failures.append("boundary recomputation summary missing update count")
+        if (
+            boundary_adjustment_summary_records > 0
+            and boundary_adjusted_frame_ranges_total == 0
+            and boundary_adjusted_rows_total == 0
+        ):
+            failures.append("boundary recomputation summary missing adjusted range/row count")
+    boundary_recomputation_max_ms_values = (
+        boundary_adjusted_frame_ranges_max_ms_values + boundary_adjusted_rows_max_ms_values
+    )
+    boundary_recomputation_max_ms = (
+        max(boundary_recomputation_max_ms_values)
+        if boundary_recomputation_max_ms_values
+        else None
+    )
+    if args.max_boundary_recomputation_ms is not None and (
+        boundary_recomputation_max_ms is None
+        or boundary_recomputation_max_ms > args.max_boundary_recomputation_ms
+    ):
+        failures.append(
+            "boundary_recomputation_max_ms too high "
+            f"value={boundary_recomputation_max_ms} "
+            f"max={args.max_boundary_recomputation_ms}"
+        )
 
     input_sessions: Counter[str] = Counter()
     touch_latency_values: list[float] = []
@@ -992,6 +1067,29 @@ def main() -> int:
         "playback_batched_selected_subtitle_change_count": (
             playback_batched_selected_subtitle_change_count
         ),
+        "boundary_adjustment_summary_record_count": boundary_adjustment_summary_records,
+        "nle_boundary_recomputation_summary_record_count": boundary_adjustment_summary_records,
+        "subtitle_boundary_drag_adjustment_summary_record_count": boundary_adjustment_summary_records,
+        "boundary_adjustment_update_total": boundary_adjustment_update_total,
+        "boundary_adjusted_frame_ranges_total": boundary_adjusted_frame_ranges_total,
+        "boundary_adjusted_frame_ranges_total_ms": boundary_adjusted_frame_ranges_total_ms,
+        "boundary_adjusted_frame_ranges_max_ms": (
+            max(boundary_adjusted_frame_ranges_max_ms_values)
+            if boundary_adjusted_frame_ranges_max_ms_values
+            else None
+        ),
+        "boundary_adjusted_rows_total": boundary_adjusted_rows_total,
+        "boundary_adjusted_rows_total_ms": boundary_adjusted_rows_total_ms,
+        "boundary_adjusted_rows_max_ms": (
+            max(boundary_adjusted_rows_max_ms_values)
+            if boundary_adjusted_rows_max_ms_values
+            else None
+        ),
+        "boundary_recomputation_max_ms": boundary_recomputation_max_ms,
+        "boundary_frame_ranges_by_id_total": boundary_frame_ranges_by_id_total,
+        "boundary_base_fields_total": boundary_base_fields_total,
+        "boundary_preview_changed_total": boundary_preview_changed_total,
+        "boundary_preview_schedule_total": boundary_preview_schedule_total,
         "stale_touch_latency_record_count": stale_touch_latency_records,
         "stale_touch_drag_summary_record_count": stale_touch_drag_summary_records,
         "session_mismatch_touch_latency_record_count": session_mismatch_touch_latency_records,

@@ -31,6 +31,15 @@ extension ContentViewModel {
             originalSubtitles: dragSource,
             dragContext: dragContext
         ))
+        boundaryDragAdjustmentSummary = SubtitleBoundaryDragAdjustmentSummary(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            source: dragSource,
+            fps: videoState.normalizedFPS,
+            totalFrames: editableTimelineTotalFrames,
+            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping
+        )
         let segment = dragSource.first(where: { $0.id == segmentID })
         logAutomation(
             "subtitle_boundary_drag_started",
@@ -191,6 +200,8 @@ extension ContentViewModel {
         targetFrame: Int
     ) {
         let before = subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: behavior)
+        recordContentBoundarySummaryUpdate(enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
+        let singleGapStarted = ProcessInfo.processInfo.systemUptime
         let adjustedTargetFrame = singleGapCloseAdjustedTargetFrame(
             from: before,
             segmentID: segmentID,
@@ -198,6 +209,8 @@ extension ContentViewModel {
             behavior: behavior,
             targetFrame: targetFrame
         )
+        recordContentBoundarySingleGapAttachmentLookup(startedAt: singleGapStarted)
+        let adjustedRowsStarted = ProcessInfo.processInfo.systemUptime
         let rows = adjustedSubtitleRows(
             from: before,
             segmentID: segmentID,
@@ -205,10 +218,12 @@ extension ContentViewModel {
             behavior: behavior,
             targetFrame: adjustedTargetFrame
         )
+        recordContentBoundaryAdjustedRows(startedAt: adjustedRowsStarted)
         timelineDragSession = nil
         selectedSubtitleID = segmentID
         guard rows != before else {
             subtitles = before
+            emitContentBoundaryAdjustmentSummary(status: "unchanged")
             return
         }
         subtitles = rows
@@ -231,11 +246,13 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+        emitContentBoundaryAdjustmentSummary(status: "finished")
     }
 
     func cancelSubtitleBoundaryDrag() {
         timelineDragSession = nil
         logAutomation("subtitle_boundary_drag_cancelled", fields: ["status": .string("ok")])
+        emitContentBoundaryAdjustmentSummary(status: "cancelled")
     }
 
     @discardableResult
@@ -265,6 +282,7 @@ extension ContentViewModel {
             preserveDetachedGapOverflowContract
                 ? false
                 : editorInterfaceSettings.enableMagnetSnapping
+        let singleGapStarted = ProcessInfo.processInfo.systemUptime
         let singleGapAttachmentFrame = SubtitleFrameTrackGestureManager.singleGapAttachmentFrameIfNearOneGapClose(
             source: source,
             segmentID: segmentID,
@@ -273,10 +291,12 @@ extension ContentViewModel {
             fps: fps,
             enableMagnetSnapping: true
         )
+        recordContentBoundarySingleGapAttachmentLookup(startedAt: singleGapStarted)
         let adjustedTargetFrame = singleGapAttachmentFrame ?? targetFrame
         let adjustmentUsesMagnetSnapping = singleGapAttachmentFrame == nil
             ? proposalUsesMagnetSnapping
             : true
+        recordContentBoundarySummaryUpdate(enableMagnetSnapping: adjustmentUsesMagnetSnapping)
 
         if singleGapAttachmentFrame == nil,
            let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
@@ -301,10 +321,12 @@ extension ContentViewModel {
             fields["is_overwrite_triggered"] = .bool(proposal.allowsOverwrite)
             fields["overwritten_segment_ids"] = .string(AutomationLogger.idList(proposal.coveredSegmentIDs))
             logAutomation("subtitle_boundary_adjustment_requested_merge_popup", fields: fields)
+            emitContentBoundaryAdjustmentSummary(status: "merge_proposal_requested")
             return proposal
         }
 
         let before = subtitles
+        let adjustedRowsStarted = ProcessInfo.processInfo.systemUptime
         let rows = SubtitleBoundaryAdjustment.adjustedRows(
             from: source,
             segmentID: segmentID,
@@ -318,6 +340,7 @@ extension ContentViewModel {
             enableMagnetSnapping: adjustmentUsesMagnetSnapping,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
+        recordContentBoundaryAdjustedRows(startedAt: adjustedRowsStarted)
         guard rows != before else { return nil }
         subtitles = rows
         selectedSubtitleID = segmentID
@@ -716,5 +739,32 @@ extension ContentViewModel {
             adjustSubtitleBoundary(segmentID: targetSegmentID, edge: targetEdge, behavior: .singleEdge, targetFrame: playheadFrame)
             return nil
         }
+    }
+}
+
+private extension ContentViewModel {
+    func recordContentBoundarySummaryUpdate(enableMagnetSnapping: Bool) {
+        boundaryDragAdjustmentSummary?.recordUpdate(enableMagnetSnapping: enableMagnetSnapping)
+    }
+
+    func recordContentBoundaryAdjustedRows(startedAt: TimeInterval) {
+        boundaryDragAdjustmentSummary?.recordAdjustedRows(
+            elapsedMS: (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+        )
+    }
+
+    func recordContentBoundarySingleGapAttachmentLookup(startedAt: TimeInterval) {
+        boundaryDragAdjustmentSummary?.recordSingleGapAttachmentLookup(
+            elapsedMS: (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+        )
+    }
+
+    func emitContentBoundaryAdjustmentSummary(status: String) {
+        guard let summary = boundaryDragAdjustmentSummary else { return }
+        boundaryDragAdjustmentSummary = nil
+        logAutomation(
+            "nle_boundary_recomputation_summary",
+            fields: summary.fields(status: status)
+        )
     }
 }

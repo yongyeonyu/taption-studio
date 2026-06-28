@@ -1036,6 +1036,163 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"touch_drag_summary_render_rebuild_total": 2', result.stdout)
         self.assertIn('"touch_drag_summary_swiftui_publish_total": 5', result.stdout)
 
+    def test_boundary_recomputation_summary_fields_are_reported(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-boundary-summary",
+                    },
+                    {
+                        "event": "nle_boundary_recomputation_summary",
+                        "timestamp": now,
+                        "automation_session_id": "session-boundary-summary",
+                        "current_session_marker": True,
+                        "segment_id": "11111111-1111-1111-1111-111111111111",
+                        "edge": "end",
+                        "behavior": "pairedBoundary",
+                        "boundary_drag_update_count": 3,
+                        "adjusted_frame_ranges_count": 3,
+                        "adjusted_frame_ranges_total_ms": 1.2,
+                        "adjusted_frame_ranges_max_ms": 0.6,
+                        "frame_ranges_by_id_count": 4,
+                        "base_boundary_fields_count": 5,
+                        "preview_frame_ranges_changed_count": 2,
+                        "drag_preview_schedule_count": 2,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-boundary-recomputation-summary-evidence",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"nle_boundary_recomputation_summary_record_count": 1', result.stdout)
+        self.assertIn('"boundary_adjustment_update_total": 3', result.stdout)
+        self.assertIn('"boundary_adjusted_frame_ranges_total": 3', result.stdout)
+        self.assertIn('"boundary_adjusted_frame_ranges_total_ms": 1.2', result.stdout)
+        self.assertIn('"boundary_adjusted_frame_ranges_max_ms": 0.6', result.stdout)
+        self.assertIn('"boundary_frame_ranges_by_id_total": 4', result.stdout)
+        self.assertIn('"boundary_base_fields_total": 5', result.stdout)
+        self.assertIn('"boundary_preview_schedule_total": 2', result.stdout)
+
+    def test_boundary_recomputation_summary_accepts_adjusted_rows(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-boundary-summary-rows",
+                    },
+                    {
+                        "event": "nle_boundary_recomputation_summary",
+                        "timestamp": now,
+                        "automation_session_id": "session-boundary-summary-rows",
+                        "current_session_marker": True,
+                        "segment_id": "11111111-1111-1111-1111-111111111111",
+                        "edge": "end",
+                        "behavior": "singleEdge",
+                        "boundary_drag_update_count": 1,
+                        "adjusted_rows_count": 1,
+                        "adjusted_rows_total_ms": 0.25,
+                        "adjusted_rows_max_ms": 0.25,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-boundary-recomputation-summary-evidence",
+                "--max-boundary-recomputation-ms",
+                "1.5",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"boundary_adjusted_rows_total": 1', result.stdout)
+        self.assertIn('"boundary_adjusted_rows_total_ms": 0.25', result.stdout)
+        self.assertIn('"boundary_recomputation_max_ms": 0.25', result.stdout)
+
+    def test_boundary_recomputation_summary_rejects_slow_max(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-boundary-summary-slow",
+                    },
+                    {
+                        "event": "nle_boundary_recomputation_summary",
+                        "timestamp": now,
+                        "automation_session_id": "session-boundary-summary-slow",
+                        "current_session_marker": True,
+                        "boundary_drag_update_count": 1,
+                        "adjusted_rows_count": 1,
+                        "adjusted_rows_max_ms": 2.0,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-boundary-recomputation-summary-evidence",
+                "--max-boundary-recomputation-ms",
+                "1.5",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("boundary_recomputation_max_ms too high", result.stdout)
+
+    def test_boundary_recomputation_summary_gate_rejects_missing_evidence(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-no-boundary-summary",
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-boundary-recomputation-summary-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing boundary recomputation summary evidence", result.stdout)
+        self.assertIn('"nle_boundary_recomputation_summary_record_count": 0', result.stdout)
+
     def test_touch_latency_missing_required_evidence_fails(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         stale = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat().replace("+00:00", "Z")

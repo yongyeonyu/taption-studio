@@ -29,6 +29,15 @@ extension SubtitleFrameTrackGestureManager {
         boundaryDragOriginalSubtitles = originalSubtitles
         boundaryDragPreviewFrameRanges = previewFrameRanges
         lastBoundaryDragDiagnosticSignature = nil
+        boundaryDragAdjustmentSummary = SubtitleBoundaryDragAdjustmentSummary(
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            source: originalSubtitles,
+            fps: videoState.normalizedFPS,
+            totalFrames: videoState.totalFrames,
+            enableMagnetSnapping: true
+        )
         dragPreviewClock.beginInteraction()
         var routeFields = baseBoundaryDragFields(
             segmentID: segmentID,
@@ -75,6 +84,7 @@ extension SubtitleFrameTrackGestureManager {
         let smoothedTargetFrame = boundaryDragFrameSmoother.filteredFrame(targetFrame)
         let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: totalFrames)
         let source = boundaryDragOriginalSubtitles ?? subtitles
+        recordBoundaryAdjustmentUpdate(enableMagnetSnapping: enableMagnetSnapping)
         if behavior == .pairedBoundary,
            !SubtitleBoundaryAdjustment.isAttachedBoundary(
                 from: source,
@@ -161,6 +171,7 @@ extension SubtitleFrameTrackGestureManager {
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         let adjustedTargetFrame = resolvedSnapFeedback?.snapFrame ?? effectiveTargetFrame
+        let singleGapLookupStarted = ProcessInfo.processInfo.systemUptime
         let singleGapAttachmentFrame = Self.singleGapAttachmentFrameIfNearOneGapClose(
             source: source,
             segmentID: segmentID,
@@ -169,6 +180,7 @@ extension SubtitleFrameTrackGestureManager {
             fps: videoState.normalizedFPS,
             enableMagnetSnapping: enableMagnetSnapping
         )
+        recordBoundarySingleGapAttachmentLookup(startedAt: singleGapLookupStarted)
         let previewTargetFrame = singleGapAttachmentFrame ?? adjustedTargetFrame
         activeBoundaryDragFrame = previewTargetFrame
         // Deletion/overwrite popups are only for real overwritten subtitle
@@ -186,25 +198,29 @@ extension SubtitleFrameTrackGestureManager {
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
             : nil
+        let adjustedFrameRangesStarted = ProcessInfo.processInfo.systemUptime
+        let adjustedFrameRanges = SubtitleBoundaryAdjustment.adjustedFrameRanges(
+            from: source,
+            segmentID: segmentID,
+            edge: edge,
+            targetFrame: previewTargetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames,
+            playheadFrame: playheadFrame,
+            behavior: behavior,
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
+        recordBoundaryAdjustedFrameRanges(startedAt: adjustedFrameRangesStarted)
         let previewFrameRanges = SubtitleSegmentMergeProposal.previewFrameRangesRestoringCoveredSegment(
             proposal: proposal,
-            previewFrameRanges: SubtitleBoundaryAdjustment.adjustedFrameRanges(
-                from: source,
-                segmentID: segmentID,
-                edge: edge,
-                targetFrame: previewTargetFrame,
-                fps: videoState.normalizedFPS,
-                totalFrames: totalFrames,
-                playheadFrame: playheadFrame,
-                behavior: behavior,
-                enableMagnetSnapping: enableMagnetSnapping,
-                magnetSnappingStrengthStep: magnetSnappingStrengthStep
-            ),
+            previewFrameRanges: adjustedFrameRanges,
             from: source,
             fps: videoState.normalizedFPS
         )
         if behavior == .singleEdgeMove {
             let previewRange = previewFrameRanges[segmentID]
+            let wholeSegmentCursorStarted = ProcessInfo.processInfo.systemUptime
             let insertionCursorPreview = wholeSegmentInsertionCursorPreview(
                 previewRange: previewRange,
                 snappedFrame: resolvedSnapFeedback?.snapFrame,
@@ -217,6 +233,7 @@ extension SubtitleFrameTrackGestureManager {
                 totalFrames: totalFrames,
                 enableMagnetSnapping: enableMagnetSnapping
             )
+            recordBoundaryWholeSegmentCursorLookup(startedAt: wholeSegmentCursorStarted)
             activeBoundaryDragFrame = insertionCursorPreview.frame
             applySegmentMoveInsertionCursorFrame(insertionCursorPreview.frame)
             applySegmentMoveInsertionCursorRange(insertionCursorPreview.range)
@@ -302,6 +319,8 @@ extension SubtitleFrameTrackGestureManager {
         }
         guard behavior != .singleEdgeMove else { return }
         guard previewFrameRanges != boundaryDragPreviewFrameRanges else { return }
+        recordBoundaryPreviewFrameRangesChanged()
+        recordBoundaryDragPreviewSchedule()
         dragPreviewClock.scheduleBoundaryFrameRanges(previewFrameRanges)
     }
 
@@ -494,12 +513,14 @@ extension SubtitleFrameTrackGestureManager {
         if let proposal = releaseProposal {
             callbacks?.onCancelSubtitleBoundaryDrag()
             activeBoundaryDragFrame = nil
+            emitBoundaryAdjustmentSummary(status: "merge_proposal_requested")
             clearBoundaryDragPreview()
             callbacks?.onRequestSubtitleMergeProposal(proposal)
             return
         }
         callbacks?.onFinishSubtitleBoundaryDrag(segmentID, edge, behavior, finalTargetFrame)
         activeBoundaryDragFrame = nil
+        emitBoundaryAdjustmentSummary(status: "finished")
         clearBoundaryDragPreview()
     }
 
@@ -534,6 +555,7 @@ extension SubtitleFrameTrackGestureManager {
         dragPreviewClock.endInteraction()
         boundaryDragFrameSmoother.reset()
         guard hadPreviewState else { return }
+        emitBoundaryAdjustmentSummary(status: "cleared")
         AutomationLogger.shared.log(
             "subtitle_boundary_drag_preview_cleared",
             fields: [
@@ -674,6 +696,7 @@ extension SubtitleFrameTrackGestureManager {
         )
         callbacks?.onCancelSubtitleBoundaryDrag()
         activeBoundaryDragFrame = nil
+        emitBoundaryAdjustmentSummary(status: "cancelled")
         clearBoundaryDragPreview()
     }
 
@@ -883,9 +906,12 @@ private extension SubtitleFrameTrackGestureManager {
         fps: Double,
         totalFrames: Int
     ) -> [String: AutomationLogValue] {
+        let startedAt = ProcessInfo.processInfo.systemUptime
         let segment = source.first(where: { $0.id == segmentID })
         let rows = SubtitleTimelineRows.renumber(source)
+        let frameRangesStarted = ProcessInfo.processInfo.systemUptime
         let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: fps)
+        recordBoundaryFrameRangesByID(startedAt: frameRangesStarted)
         var fields: [String: AutomationLogValue] = [
             "segment_id": .string(segmentID.uuidString),
             "edge": .string(edge.rawValue),
@@ -911,7 +937,59 @@ private extension SubtitleFrameTrackGestureManager {
             AutomationLogger.rangeFields(prefix: "source_range", range: ranges[segmentID]),
             uniquingKeysWith: { _, new in new }
         )
+        recordBoundaryBaseBoundaryFields(startedAt: startedAt)
         return fields
+    }
+
+    func recordBoundaryAdjustmentUpdate(enableMagnetSnapping: Bool) {
+        boundaryDragAdjustmentSummary?.recordUpdate(enableMagnetSnapping: enableMagnetSnapping)
+    }
+
+    func recordBoundaryAdjustedFrameRanges(startedAt: TimeInterval) {
+        boundaryDragAdjustmentSummary?.recordAdjustedFrameRanges(
+            elapsedMS: (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+        )
+    }
+
+    func recordBoundaryFrameRangesByID(startedAt: TimeInterval) {
+        boundaryDragAdjustmentSummary?.recordFrameRangesByID(
+            elapsedMS: (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+        )
+    }
+
+    func recordBoundaryBaseBoundaryFields(startedAt: TimeInterval) {
+        boundaryDragAdjustmentSummary?.recordBaseBoundaryFields(
+            elapsedMS: (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+        )
+    }
+
+    func recordBoundarySingleGapAttachmentLookup(startedAt: TimeInterval) {
+        boundaryDragAdjustmentSummary?.recordSingleGapAttachmentLookup(
+            elapsedMS: (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+        )
+    }
+
+    func recordBoundaryWholeSegmentCursorLookup(startedAt: TimeInterval) {
+        boundaryDragAdjustmentSummary?.recordWholeSegmentCursorLookup(
+            elapsedMS: (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000
+        )
+    }
+
+    func recordBoundaryPreviewFrameRangesChanged() {
+        boundaryDragAdjustmentSummary?.recordPreviewFrameRangesChanged()
+    }
+
+    func recordBoundaryDragPreviewSchedule() {
+        boundaryDragAdjustmentSummary?.recordDragPreviewSchedule()
+    }
+
+    func emitBoundaryAdjustmentSummary(status: String) {
+        guard let summary = boundaryDragAdjustmentSummary else { return }
+        boundaryDragAdjustmentSummary = nil
+        AutomationLogger.shared.log(
+            "nle_boundary_recomputation_summary",
+            fields: summary.fields(status: status)
+        )
     }
 
     func logBoundaryDragDecision(

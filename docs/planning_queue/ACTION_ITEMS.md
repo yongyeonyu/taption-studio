@@ -316,6 +316,21 @@
     C90. The next NLE implementation slice should target the remaining
     adjustment-frame recomputation or a publisher/coalescing owner rather than
     treating SnapCandidateCache as the full hitch fix.
+  - C91 adds the boundary recomputation summary proof gate. Boundary drag and
+    direct editor boundary recomputation now emit one
+    `nle_boundary_recomputation_summary` per drag/session, and the NLE analyzer
+    can require `--require-boundary-recomputation-summary-evidence` plus
+    `--max-boundary-recomputation-ms`.
+  - C91 connected-iPad editor workflow proof passed at
+    `ios/Reports/BetaDeviceTest/20260628T-c91-boundary-recomputation-editor/`
+    with `nle_boundary_recomputation_summary_record_count=1`,
+    `boundary_adjusted_rows_total=1`,
+    `boundary_recomputation_max_ms=0.08570833597332239`, `display_fps_max=120.0`,
+    `observer_fps_max=30.0`, `swiftui_publish_event_count=0`, and
+    `failures=[]`.
+  - Keep this item live after C91 because the summary/gate path is proved, but
+    the dense-boundary playback CPU p95 and touch/publisher coalescing owners
+    still need measured hot-path optimization.
 - Required proof:
   - connected iPad playback proof over clips with dense subtitle boundaries.
   - 120Hz visual cadence / observer-source decoupling remains intact.
@@ -407,6 +422,14 @@
     with touch move-to-visual latency, sample rate, coalesced/predicted totals,
     model commit count, snap lookup time, render rebuild count, and SwiftUI
     publish count.
+  - Jammini/Seryn 2026-06-28 touch/STT conflict audit was received at
+    `docs/agent_communication/sentinel/handoffs/review_taption_touch_stt_drag_conflict_next_20260628.md`.
+    Treat its `--require-drag-summary-proof` / `--assert-no-per-move-logs`
+    wording as placeholder only; the current repo analyzer owner is
+    `--require-touch-drag-summary-evidence` plus the existing touch p95 gates.
+  - Next STT/touch conflict slice should prove whether progressive ASR subtitle
+    snapshot application is safely deferred, merged, or rejected while
+    `timelineDragSession != nil`, without adding per-move logs.
 - Required proof:
   - connected iPad drag/scrub proof on touch widget, playhead, subtitle boundary
     handles, red slice handle, and global canvas movement.
