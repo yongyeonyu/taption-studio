@@ -49,7 +49,7 @@ ANALYZE_NLE_TIMELINE_LOG="${ANALYZE_NLE_TIMELINE_LOG:-0}"
 TERMINATE_AFTER_TEST="${TERMINATE_AFTER_TEST:-1}"
 
 if [[ "$TEST_PLAN" == "stt_installed_small_prewarm" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
-  BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-source prewarm_task --require-whisper-menu-prepare-cache-hit --expected-whisper-menu-prepare-model-id small_multilingual --max-whisper-menu-prepare-wait-sec 0.5 --require-whisper-menu-recognition-progress-visible"
+  BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-source prewarm_task --require-whisper-menu-prepare-cache-hit --expected-whisper-menu-prepare-model-id small_multilingual --max-whisper-menu-prepare-wait-sec 0.5 --require-whisper-menu-recognition-progress-visible --require-whisper-menu-prewarm-ui-responsiveness --max-whisper-menu-prewarm-heartbeat-p95-ms 50 --max-whisper-menu-prewarm-heartbeat-max-ms 120"
 fi
 
 if [[ "$STAGE_DENSE_SUBTITLE" == "1" ]]; then

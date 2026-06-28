@@ -8,6 +8,46 @@
 
 ---
 
+## 🔍 132. STT Prewarm Heartbeat Gate 및 Touch-Overlap 후속 분리 (2026-06-28)
+- **내용**: active Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 잼민이와 3개 보조
+  에이전트에 STT prewarm 중 UI/touch responsiveness proof slice를 나눠
+  위임했습니다. Copernicus는 accepted English STT fixture가 아직 없다고
+  확인했고, Pauli/Chandrasekhar는 prewarm proof와 touch drag proof가 아직
+  같은 run에서 겹치지 않는다고 정리했습니다.
+- **회수 결과**:
+  - [docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_touch_latency_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_touch_latency_20260628.md)
+- **덱스 판정**: 수정채택/부분폐기. prewarm lifecycle와 touch responsiveness를
+  같은 증거면으로 묶어야 한다는 방향, MainActor stall 계량 필요성, English
+  fixture 부재 판정은 채택했습니다. handoff 안의 `TEST_PLAN=prewarm-with-drag`,
+  `testWhisperModelPrewarmConcurrency`, `average_latency_ms/max_latency_ms` 같은
+  현재 repo에 없는 명령/필드 제안은 폐기하고, 실제 owner인
+  `stt_installed_small_prewarm` beta plan과 `analyze_beta_device_test.py`에
+  먼저 lightweight heartbeat gate를 추가했습니다.
+- **적용 결과**:
+  - `BetaDeviceTestRunner.swift`가 prewarm task가 살아 있는 동안
+    `stt_installed_small_prewarm_ui_responsiveness` assertion을 기록합니다.
+  - `analyze_beta_device_test.py`가
+    `--require-whisper-menu-prewarm-ui-responsiveness`,
+    `--max-whisper-menu-prewarm-heartbeat-p95-ms`, and
+    `--max-whisper-menu-prewarm-heartbeat-max-ms`를 지원합니다.
+  - `run_stt_installed_small_prewarm_beta_plan.sh`와 fallback
+    `run_beta_device_test.sh`의 기본 gate가 heartbeat p95/max 증거를 요구합니다.
+- **검증**:
+  - `python3 -m unittest Scripts/test_analyze_beta_device_test.py`
+  - generic iOS build
+  - connected iPad proof
+    `ios/Reports/BetaDeviceTest/stt-prewarm-heartbeat-current-20260628T1609Z/`:
+    analyzer `failures=[]`, `assertion_count=7`,
+    `matching_whisper_menu_prewarm_ui_responsiveness_record_count=1`,
+    `main_actor_heartbeat_p95_ms_max=17.308`,
+    `main_actor_heartbeat_max_ms_max=17.352`.
+- **남은 후속**: final touch-performance gate는 아직 닫지 않았습니다. 다음
+  slice는 prewarm lifecycle과 current-session `input_touch_trackpad_drag_summary`
+  를 같은 report에서 겹치게 만드는 combined runner/plan입니다.
+
+---
+
 ## 🔍 131. STT First-Visible Latency Handoff 및 통신 Probe 확인 (2026-06-28)
 - **내용**: 사용자가 지정한 Antigravity `taption` 최신 채팅 기준으로 잼민이
   통신을 다시 확인했습니다. watchdog status에서

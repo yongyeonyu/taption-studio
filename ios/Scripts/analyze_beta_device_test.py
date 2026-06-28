@@ -99,6 +99,9 @@ def main() -> int:
     parser.add_argument("--max-whisper-menu-prepare-wait-sec", type=float)
     parser.add_argument("--require-whisper-menu-recognition-progress-visible", action="store_true")
     parser.add_argument("--min-whisper-menu-recognition-progress-fraction", type=float, default=0.08)
+    parser.add_argument("--require-whisper-menu-prewarm-ui-responsiveness", action="store_true")
+    parser.add_argument("--max-whisper-menu-prewarm-heartbeat-p95-ms", type=float)
+    parser.add_argument("--max-whisper-menu-prewarm-heartbeat-max-ms", type=float)
     args = parser.parse_args()
 
     records = list(iter_records(args.log))
@@ -166,6 +169,31 @@ def main() -> int:
         and (numeric_float(record, "progress_fraction") or 0) >= args.min_whisper_menu_recognition_progress_fraction
         and (numeric_float(record, "progress_fraction") or 0) <= 1
     ]
+    prewarm_ui_responsiveness_records = [
+        record
+        for record in assertions
+        if field(record, "assertion") == "stt_installed_small_prewarm_ui_responsiveness"
+    ]
+    matching_prewarm_ui_responsiveness_records = [
+        record
+        for record in prewarm_ui_responsiveness_records
+        if field(record, "status") == "ok"
+        and (numeric_int(record, "main_actor_heartbeat_sample_count") or 0) > 0
+    ]
+    prewarm_heartbeat_p95_values = [
+        value
+        for record in matching_prewarm_ui_responsiveness_records
+        for value in (numeric_float(record, "main_actor_heartbeat_p95_ms"),)
+        if value is not None
+    ]
+    prewarm_heartbeat_max_values = [
+        value
+        for record in matching_prewarm_ui_responsiveness_records
+        for value in (numeric_float(record, "main_actor_heartbeat_max_ms"),)
+        if value is not None
+    ]
+    prewarm_heartbeat_p95_max = max(prewarm_heartbeat_p95_values) if prewarm_heartbeat_p95_values else None
+    prewarm_heartbeat_max_max = max(prewarm_heartbeat_max_values) if prewarm_heartbeat_max_values else None
 
     failures: list[str] = []
     if not completed:
@@ -224,6 +252,26 @@ def main() -> int:
         )
     if args.require_whisper_menu_recognition_progress_visible and not progress_visible_records:
         failures.append("missing_whisper_menu_recognition_started_progress_visible")
+    if args.require_whisper_menu_prewarm_ui_responsiveness and not matching_prewarm_ui_responsiveness_records:
+        failures.append("missing_stt_installed_small_prewarm_ui_responsiveness")
+    if args.max_whisper_menu_prewarm_heartbeat_p95_ms is not None and (
+        prewarm_heartbeat_p95_max is None
+        or prewarm_heartbeat_p95_max > args.max_whisper_menu_prewarm_heartbeat_p95_ms
+    ):
+        failures.append(
+            "main_actor_heartbeat_p95_ms too high "
+            f"value={prewarm_heartbeat_p95_max} "
+            f"max={args.max_whisper_menu_prewarm_heartbeat_p95_ms}"
+        )
+    if args.max_whisper_menu_prewarm_heartbeat_max_ms is not None and (
+        prewarm_heartbeat_max_max is None
+        or prewarm_heartbeat_max_max > args.max_whisper_menu_prewarm_heartbeat_max_ms
+    ):
+        failures.append(
+            "main_actor_heartbeat_max_ms too high "
+            f"value={prewarm_heartbeat_max_max} "
+            f"max={args.max_whisper_menu_prewarm_heartbeat_max_ms}"
+        )
 
     required_blank_state_assertions: list[str] = []
     if test_plan == "speech_recognition":
@@ -276,6 +324,18 @@ def main() -> int:
         "required_whisper_menu_recognition_progress_fraction": (
             args.min_whisper_menu_recognition_progress_fraction
             if args.require_whisper_menu_recognition_progress_visible else None
+        ),
+        "whisper_menu_prewarm_ui_responsiveness_record_count": len(prewarm_ui_responsiveness_records),
+        "matching_whisper_menu_prewarm_ui_responsiveness_record_count": (
+            len(matching_prewarm_ui_responsiveness_records)
+        ),
+        "main_actor_heartbeat_p95_ms_max": prewarm_heartbeat_p95_max,
+        "main_actor_heartbeat_p95_ms_required_max": (
+            args.max_whisper_menu_prewarm_heartbeat_p95_ms
+        ),
+        "main_actor_heartbeat_max_ms_max": prewarm_heartbeat_max_max,
+        "main_actor_heartbeat_max_ms_required_max": (
+            args.max_whisper_menu_prewarm_heartbeat_max_ms
         ),
         "required_blank_state_assertions": required_blank_state_assertions,
         "blank_state_required_passed": blank_state_required_passed,

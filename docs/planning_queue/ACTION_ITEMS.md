@@ -74,10 +74,15 @@
     publish; keep cold latency visible as a UX/prewarm risk instead of hiding it
     behind the warm metric.
   - installed-Small menu proof
-    `stt-menu-prewarm-start-current-20260628T064442Z` proves the Start button
+    `stt-prewarm-heartbeat-current-20260628T1609Z` proves the Start button
     shows Recognition progress immediately at `progress_fraction=0.08` and
     reuses `recognition_prepare_source=prewarm_task` with
     `recognition_prepare_cache_hit=true`.
+  - installed-Small prewarm proof now also hard-gates lightweight UI
+    responsiveness during prewarm: the connected-iPad run reports
+    `main_actor_heartbeat_p95_ms=17.308`,
+    `main_actor_heartbeat_max_ms=17.352`, and analyzer `failures=[]` under
+    `--require-whisper-menu-prewarm-ui-responsiveness`.
   - C10 drag guard now defers progressive Whisper snapshots while
     `timelineDragSession` is active, retains only the latest pending packet, and
     flushes it after boundary drag finish/cancel once protected ranges are
@@ -121,10 +126,11 @@
     cancellation behavior.
   - connected iPad proof verifies Korean and English clips, progressive visibility,
     one-line generated rows, playback/edit responsiveness, and clean model delete.
-  - current Korean warm-start proof passes the fast first-visible gate; remaining
-    gates are accepted English fixture proof, cold/prewarm lifecycle wording, and
-    prewarm-while-editing touch/frame latency proof, plus final release
-    privacy/App Review review for the fixed STT2 candidate.
+  - current Korean warm-start proof passes the fast first-visible gate and the
+    installed-Small prewarm heartbeat gate passes; remaining gates are accepted
+    English fixture proof, cold/prewarm lifecycle wording, a combined
+    prewarm-plus-current-drag overlap proof using `input_touch_trackpad_drag_summary`,
+    plus final release privacy/App Review review for the fixed STT2 candidate.
 - Likely owner files:
   - `ios/Taption/Core/Release/Speech/*`
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
@@ -572,17 +578,17 @@
   mixed silence/dialogue, medium, and long clips.
 - Generated Recognition subtitles must remain one-line rows and visibly appear
   progressively during Recognition, not only after completion.
-- Current Korean iPad proof shows progressive updates and one-line rows.
-  Recognition after model prepare now publishes the first visible row in about
-  `0.343s`, but cold WhisperKit prepare still keeps proof-start first visible
-  latency around `29.4s`. Treat prewarm/start-latency UX as open work.
+- Current Korean iPad warm-start proof shows progressive updates and one-line
+  rows. Recognition after model prepare now publishes the first visible row in
+  about `0.350s`, while cold WhisperKit prepare remains measured separately as
+  an open UX/prewarm lifecycle risk.
 - Start Recognition now logs `whisper_menu_model_recognition_prepare_completed`
   with `recognition_prepare_source` and `recognition_prepare_cache_hit`, so the
   next fully installed Small proof can distinguish popup prewarm reuse from a
   direct prepare.
-- `analyze_beta_device_test.py` now has an opt-in installed-model prewarm gate:
-  use `BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-source prewarm_task --require-whisper-menu-prepare-cache-hit --expected-whisper-menu-prepare-model-id small_multilingual"`
-  for the next real Small `stt_menu_actions` proof.
+- `analyze_beta_device_test.py` now has an installed-model prewarm gate covering
+  prewarm reuse, immediate Recognition progress, and lightweight MainActor
+  heartbeat responsiveness during prewarm.
 - Current connected-iPad `stt_menu_actions` proof:
   `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/`
   passes `assertion_failure_count=0`, proves Medium force-delete aliases with
@@ -596,12 +602,13 @@
   tap subtitle editor `[x]`, assert a blank subtitle state while the video stays
   loaded, and only then start fresh generation.
 - Current connected-iPad installed-Small proof:
-  `ios/Reports/BetaDeviceTest/20260628T-stt-installed-small-prewarm-url-resolution/`
+  `ios/Reports/BetaDeviceTest/stt-prewarm-heartbeat-current-20260628T1609Z/`
   passes `assertion_failure_count=0`, resolves the app-recorded installed model
   URL before prewarm, proves `recognition_prepare_source=prewarm_task`,
   `recognition_prepare_cache_hit=true`,
-  `recognition_prepare_wait_elapsed_sec=0.0000010417`, and proves immediate
-  Recognition progress visibility with `progress_fraction=0.08`.
+  `recognition_prepare_wait_elapsed_sec=0.0000012083`, proves immediate
+  Recognition progress visibility with `progress_fraction=0.08`, and passes
+  MainActor heartbeat gates with `p95=17.308ms`, `max=17.352ms`.
 - Remaining STT quality work is no longer the installed-Small prewarm handoff
   itself. The next proof gate now has
   `ios/Scripts/analyze_whisper_progressive_proof.py`, which fails the
@@ -613,8 +620,8 @@
   `failures=[]`, `later_edited_text_hash_match_count=3`,
   `final_snapshot_edited_text_hash_matched=true`, and
   `completed_edited_text_hash_matched=true`. Continue with broader quality clips,
-  long-clip responsiveness, accepted English fixture proof, and faster prewarm
-  start latency.
+  long-clip responsiveness, accepted English fixture proof, cold/prewarm
+  lifecycle wording, and combined prewarm-plus-current-drag overlap proof.
 - Required evidence:
   - real iPad/iPhone logs, not simulator performance
   - subtitle count and duration distribution

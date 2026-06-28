@@ -274,6 +274,14 @@ private struct BetaDeviceTestPreparedMediaSummary {
     let subtitleSource: String
 }
 
+private struct BetaDeviceTestMainActorHeartbeatSummary {
+    let sampleCount: Int
+    let intervalMs: Double
+    let p50Ms: Double
+    let p95Ms: Double
+    let maxMs: Double
+}
+
 extension ContentViewModel {
     private static var didStartBetaDeviceTest = false
 
@@ -2353,6 +2361,25 @@ extension ContentViewModel {
                     "prewarm_task_present": .bool(whisperModelPrewarmTask != nil)
                 ]
             )
+            let prewarmHeartbeatStartedWithTask = whisperModelPrewarmTask != nil
+            let prewarmHeartbeat = await measureBetaDeviceTestMainActorHeartbeat()
+            recordAssertion(
+                "stt_installed_small_prewarm_ui_responsiveness",
+                passed: prewarmStarted && prewarmHeartbeat.sampleCount > 0,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "prewarm_model_id": .string(whisperModelPrewarmModelID?.rawValue ?? ""),
+                    "prewarm_task_present_at_sample_start": .bool(prewarmHeartbeatStartedWithTask),
+                    "prewarm_task_present_at_sample_end": .bool(whisperModelPrewarmTask != nil),
+                    "main_actor_heartbeat_sample_count": .int(prewarmHeartbeat.sampleCount),
+                    "main_actor_heartbeat_interval_ms": .double(prewarmHeartbeat.intervalMs),
+                    "main_actor_heartbeat_p50_ms": .double(prewarmHeartbeat.p50Ms),
+                    "main_actor_heartbeat_p95_ms": .double(prewarmHeartbeat.p95Ms),
+                    "main_actor_heartbeat_max_ms": .double(prewarmHeartbeat.maxMs),
+                    "ui_responsiveness_probe": .string("main_actor_heartbeat_during_prewarm")
+                ]
+            )
             let prewarmPrepared = await waitForBetaDeviceTestWhisperPrewarmPrepared(
                 modelID: modelID,
                 timeout: 120
@@ -3097,6 +3124,29 @@ extension ContentViewModel {
             : whisperMenuLastRecognitionPrepareProofFields
     }
 
+    private func measureBetaDeviceTestMainActorHeartbeat(
+        sampleCount: Int = 12,
+        intervalNanoseconds: UInt64 = 16_000_000
+    ) async -> BetaDeviceTestMainActorHeartbeatSummary {
+        let boundedSampleCount = max(1, sampleCount)
+        let intervalMs = Double(intervalNanoseconds) / 1_000_000
+        var elapsedValues: [Double] = []
+        elapsedValues.reserveCapacity(boundedSampleCount)
+        for _ in 0..<boundedSampleCount {
+            let started = ProcessInfo.processInfo.systemUptime
+            try? await Task.sleep(nanoseconds: intervalNanoseconds)
+            let elapsed = max(0, (ProcessInfo.processInfo.systemUptime - started) * 1_000)
+            elapsedValues.append(elapsed)
+        }
+        return BetaDeviceTestMainActorHeartbeatSummary(
+            sampleCount: elapsedValues.count,
+            intervalMs: intervalMs,
+            p50Ms: Self.betaDeviceTestPercentile(elapsedValues, percentile: 50),
+            p95Ms: Self.betaDeviceTestPercentile(elapsedValues, percentile: 95),
+            maxMs: elapsedValues.max() ?? 0
+        )
+    }
+
     private func waitForBetaDeviceTestWhisperModelInstall(
         modelID: WhisperRecognitionModelID,
         modelURL: URL,
@@ -3190,6 +3240,20 @@ extension ContentViewModel {
         default:
             return nil
         }
+    }
+
+    private static func betaDeviceTestPercentile(_ values: [Double], percentile: Double) -> Double {
+        guard !values.isEmpty else { return 0 }
+        let sorted = values.sorted()
+        let clamped = min(max(percentile, 0), 100)
+        let rank = (clamped / 100) * Double(sorted.count - 1)
+        let lower = Int(floor(rank))
+        let upper = Int(ceil(rank))
+        if lower == upper {
+            return sorted[lower]
+        }
+        let weight = rank - Double(lower)
+        return sorted[lower] + ((sorted[upper] - sorted[lower]) * weight)
     }
 
     private func logBetaDeviceTestWhisperModelAction(

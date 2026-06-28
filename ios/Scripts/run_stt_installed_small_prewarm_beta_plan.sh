@@ -18,6 +18,9 @@ DEFAULT_BETA_ANALYZER_ARGS=(
   --expected-whisper-menu-prepare-model-id small_multilingual
   --max-whisper-menu-prepare-wait-sec 0.5
   --require-whisper-menu-recognition-progress-visible
+  --require-whisper-menu-prewarm-ui-responsiveness
+  --max-whisper-menu-prewarm-heartbeat-p95-ms 50
+  --max-whisper-menu-prewarm-heartbeat-max-ms 120
 )
 
 if [[ -n "${BETA_ANALYZER_ARGS:-}" ]]; then

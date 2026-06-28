@@ -73,13 +73,22 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
 - Current implementation starts a background prewarm when the STT/Auto Caption
   popup opens and the selected model is already installed. Latest connected-iPad
   installed-Small proof:
-  `ios/Reports/BetaDeviceTest/stt-menu-prewarm-start-current-20260628T064442Z/`
+  `ios/Reports/BetaDeviceTest/stt-prewarm-heartbeat-current-20260628T1609Z/`
   completed with `assertion_failure_count=0`,
   `recognition_prepare_source=prewarm_task`,
   `recognition_prepare_cache_hit=true`,
-  `recognition_prepare_wait_elapsed_sec=0.0000014167`,
+  `recognition_prepare_wait_elapsed_sec=0.0000012083`,
   immediate `progress_fraction=0.08`, and
   `whisper_parallel_worker_count=4`.
+- The installed-Small prewarm proof now also records a lightweight MainActor
+  heartbeat during prewarm so the UI/debug gate can catch obvious prewarm stalls
+  without adding a heavy trace. Latest connected-iPad proof reports
+  `main_actor_heartbeat_p95_ms=17.308` and
+  `main_actor_heartbeat_max_ms=17.352`, passing analyzer gates
+  `p95 <= 50ms` and `max <= 120ms`. This is not yet the final combined
+  prewarm-plus-drag overlap proof; that still requires a runner that overlaps
+  `whisper_menu_model_prewarm_started/completed` with current-session
+  `input_touch_trackpad_drag_summary` evidence.
 - Start Recognition now emits `whisper_menu_model_recognition_prepare_completed`
   so proof can distinguish `recognition_prepare_source=prewarm_task` from
   `recognition_prepare_source=direct_prepare`. A prewarm-task reuse reports
@@ -91,7 +100,8 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   `--require-whisper-menu-prepare-cache-hit`, and
   `--expected-whisper-menu-prepare-model-id small_multilingual`. The dedicated
   installed-Small wrapper is `ios/Scripts/run_stt_installed_small_prewarm_beta_plan.sh`;
-  it also requires immediate Recognition progress visibility.
+  it also requires immediate Recognition progress visibility and MainActor
+  heartbeat responsiveness during prewarm.
 - The installed-Small beta runner resolves the app's actual recorded model URL
   before prewarm/start proof, so a completed WhisperKit download no longer stalls
   on a stale expected folder path.

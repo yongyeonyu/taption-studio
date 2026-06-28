@@ -305,6 +305,138 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertEqual(payload["test_plan"], "stt_installed_small_prewarm")
         self.assertEqual(payload["whisper_menu_recognition_progress_visible_count"], 1)
 
+    def test_installed_small_prewarm_gate_requires_ui_responsiveness(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_installed_small_prewarm",
+                    "status": "started",
+                },
+                {
+                    "assertion": "stt_menu_pair_subtitles_closed_before_generation",
+                    "blank_state_status": "blank_state_ready",
+                    "close_required": True,
+                    "event": "beta_device_test_assertion",
+                    "status": "ok",
+                    "subtitle_count_after_close": 0,
+                    "subtitle_count_before_close": 4,
+                    "used_paired_subtitle": True,
+                    "video_still_loaded": True,
+                },
+                {
+                    "assertion": "stt_installed_small_prewarm_ui_responsiveness",
+                    "event": "beta_device_test_assertion",
+                    "main_actor_heartbeat_max_ms": 24.0,
+                    "main_actor_heartbeat_p95_ms": 18.5,
+                    "main_actor_heartbeat_sample_count": 12,
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-whisper-menu-prewarm-ui-responsiveness",
+            "--max-whisper-menu-prewarm-heartbeat-p95-ms",
+            "50",
+            "--max-whisper-menu-prewarm-heartbeat-max-ms",
+            "120",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["whisper_menu_prewarm_ui_responsiveness_record_count"], 1)
+        self.assertEqual(payload["matching_whisper_menu_prewarm_ui_responsiveness_record_count"], 1)
+        self.assertEqual(payload["main_actor_heartbeat_p95_ms_max"], 18.5)
+        self.assertEqual(payload["main_actor_heartbeat_max_ms_max"], 24.0)
+
+    def test_installed_small_prewarm_gate_rejects_slow_ui_responsiveness(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_installed_small_prewarm",
+                    "status": "started",
+                },
+                {
+                    "assertion": "stt_menu_pair_subtitles_closed_before_generation",
+                    "blank_state_status": "blank_state_ready",
+                    "close_required": True,
+                    "event": "beta_device_test_assertion",
+                    "status": "ok",
+                    "subtitle_count_after_close": 0,
+                    "subtitle_count_before_close": 4,
+                    "used_paired_subtitle": True,
+                    "video_still_loaded": True,
+                },
+                {
+                    "assertion": "stt_installed_small_prewarm_ui_responsiveness",
+                    "event": "beta_device_test_assertion",
+                    "main_actor_heartbeat_max_ms": 140.0,
+                    "main_actor_heartbeat_p95_ms": 72.0,
+                    "main_actor_heartbeat_sample_count": 12,
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-whisper-menu-prewarm-ui-responsiveness",
+            "--max-whisper-menu-prewarm-heartbeat-p95-ms",
+            "50",
+            "--max-whisper-menu-prewarm-heartbeat-max-ms",
+            "120",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["main_actor_heartbeat_p95_ms_max"], 72.0)
+        self.assertEqual(payload["main_actor_heartbeat_max_ms_max"], 140.0)
+        self.assertIn(
+            "main_actor_heartbeat_p95_ms too high value=72.0 max=50.0",
+            payload["failures"],
+        )
+        self.assertIn(
+            "main_actor_heartbeat_max_ms too high value=140.0 max=120.0",
+            payload["failures"],
+        )
+
+    def test_installed_small_prewarm_gate_rejects_missing_ui_responsiveness(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_installed_small_prewarm",
+                    "status": "started",
+                },
+                {
+                    "assertion": "stt_menu_pair_subtitles_closed_before_generation",
+                    "blank_state_status": "blank_state_ready",
+                    "close_required": True,
+                    "event": "beta_device_test_assertion",
+                    "status": "ok",
+                    "subtitle_count_after_close": 0,
+                    "subtitle_count_before_close": 4,
+                    "used_paired_subtitle": True,
+                    "video_still_loaded": True,
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-whisper-menu-prewarm-ui-responsiveness",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "missing_stt_installed_small_prewarm_ui_responsiveness",
+            payload["failures"],
+        )
+
     def test_installed_small_prewarm_gate_rejects_hidden_recognition_progress(self) -> None:
         result = self.run_analyzer(
             [

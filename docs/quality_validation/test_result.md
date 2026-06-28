@@ -28,12 +28,14 @@
     `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/`
     with `assertion_failure_count=0`.
   - latest connected-iPad installed-Small prewarm proof is
-    `ios/Reports/BetaDeviceTest/stt-menu-prewarm-start-current-20260628T064442Z/`
-    with `assertion_failure_count=0`, `record_count=12`,
+    `ios/Reports/BetaDeviceTest/stt-prewarm-heartbeat-current-20260628T1609Z/`
+    with `assertion_failure_count=0`, `record_count=13`,
     `recognition_prepare_source=prewarm_task`,
     `recognition_prepare_cache_hit=true`,
-    `recognition_prepare_wait_elapsed_sec=0.0000014167`,
-    `progress_fraction=0.08`, and `whisper_parallel_worker_count=4`.
+    `recognition_prepare_wait_elapsed_sec=0.0000012083`,
+    `progress_fraction=0.08`, `whisper_parallel_worker_count=4`,
+    `main_actor_heartbeat_p95_ms=17.308`, and
+    `main_actor_heartbeat_max_ms=17.352`.
   - latest connected-iPad progressive STT proof is
     `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/`
     and now runs through `analyze_whisper_progressive_proof.py` inside
@@ -66,6 +68,41 @@
     `30.0`, frame drops `0`, playback cache rebuilds `0`, SwiftUI publish
     events `0`, and `failures=[]`.
 
+## 2026-06-28 STT Prewarm Heartbeat Gate
+
+- Source of truth:
+  - `ios/Taption/test/BetaDeviceTestRunner.swift`
+  - `ios/Scripts/analyze_beta_device_test.py`
+  - `ios/Scripts/test_analyze_beta_device_test.py`
+  - `ios/Scripts/run_stt_installed_small_prewarm_beta_plan.sh`
+- Change:
+  - `stt_installed_small_prewarm` now records
+    `stt_installed_small_prewarm_ui_responsiveness` with a lightweight
+    MainActor heartbeat sampled while the prewarm task is active.
+  - beta analyzer can require
+    `--require-whisper-menu-prewarm-ui-responsiveness` and gate heartbeat
+    `p95` / `max` thresholds.
+  - the dedicated installed-Small wrapper now requires that heartbeat evidence
+    together with prewarm reuse and immediate Recognition progress.
+- Validation:
+  - `git diff --check` passed.
+  - `python3 -m unittest Scripts/test_analyze_beta_device_test.py` passed from
+    `ios/`.
+  - generic iOS build passed with
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - connected-iPad proof passed at
+    `ios/Reports/BetaDeviceTest/stt-prewarm-heartbeat-current-20260628T1609Z/`
+    with analyzer `failures=[]`, `assertion_count=7`,
+    `matching_whisper_menu_prewarm_ui_responsiveness_record_count=1`,
+    `main_actor_heartbeat_p95_ms_max=17.308`, and
+    `main_actor_heartbeat_max_ms_max=17.352`.
+- Residual risk:
+  - this proves a cheap UI-stall heartbeat during prewarm, not the final
+    combined proof where prewarm overlaps an actual touch drag in the same
+    report. The next combined runner must correlate prewarm lifecycle events
+    with current-session `input_touch_trackpad_drag_summary` and run the
+    existing touch analyzer gates.
+
 ## 2026-06-28 STT First-Visible Warm Gate Proof
 
 - Source of truth:
@@ -96,11 +133,11 @@
     `one_line_violation_count=0`, `progressive_update_count=2`, and
     generated subtitle count `26`.
   - current connected-iPad menu prewarm/start proof passed at
-    `ios/Reports/BetaDeviceTest/stt-menu-prewarm-start-current-20260628T064442Z/`
+    `ios/Reports/BetaDeviceTest/stt-prewarm-heartbeat-current-20260628T1609Z/`
     with `assertion_failure_count=0`,
     `recognition_prepare_source=prewarm_task`,
     `recognition_prepare_cache_hit=true`, immediate `progress_fraction=0.08`,
-    and `whisper_parallel_worker_count=4`.
+    `whisper_parallel_worker_count=4`, and heartbeat responsiveness proof.
 
 ## 2026-06-28 Touch C92 Drag Summary Proof
 
