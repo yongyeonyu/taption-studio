@@ -27,7 +27,7 @@ Taption implements the harness through existing repo files:
 | Harness layer | Taption source of truth | What it controls |
 | --- | --- | --- |
 | Project memory | `AGENTS.md`, `docs/README.md`, `docs/project_reference/PROJECT_STRUCTURE.md`, `docs/project_reference/CODEMAP.md`, `docs/project_reference/term_mapping.md`, `docs/planning_queue/lesson_n_learned.md` | Bootstrap state, owner maps, naming, recurring mistakes |
-| Planning | `docs/nle_engine/optimize.md`, `docs/nle_engine/NLE_GOAL_PROTOCOL.md`, `docs/nle_engine/NLE_EXECUTION_PROTOCOL.md`, `docs/planning_queue/ACTION_ITEMS.md`, `docs/agent_communication/sentinel/handoffs/*.md` | NLE plan context, goal/execution protocol, live queue, Jammini support packets |
+| Planning | `docs/planning_queue/ACTION_ITEMS.md`, `docs/nle_engine/NLE_GOAL_PROTOCOL.md`, `docs/nle_engine/NLE_EXECUTION_PROTOCOL.md`, `docs/nle_engine/optimize.md`, `docs/agent_communication/sentinel/handoffs/*.md` | Live queue, NLE goal/execution protocol, archived NLE proof context, Jammini support packets |
 | Execution | Owner source files, focused scripts under `ios/Scripts/`, dirty-worktree rules in `AGENTS.md` | Small scoped changes that preserve unrelated work |
 | Review | Jammini physical handoffs plus Dex adoption decision | Support review, risk notes, defer/accept calls |
 | Verified completion | `docs/quality_validation/VALIDATION.md`, `docs/quality_validation/test_case.md`, `docs/quality_validation/test_result.md`, `ios/Reports/` | Focused tests, builds, logs, snapshots, skipped-proof disclosure |
@@ -88,7 +88,7 @@ rejected before using it.
 ### Single Owner Patch
 
 - Read only the closest owner files.
-- Add a short active handoff or `docs/nle_engine/optimize.md` checkpoint entry if code or durable docs will change.
+- Add a short active handoff or update `docs/planning_queue/ACTION_ITEMS.md` if code or durable docs will change.
 - Run `git diff --check` and the smallest relevant focused proof.
 
 ### Unknown-Cause Bug
@@ -100,8 +100,8 @@ rejected before using it.
 
 ### Multi-Track Or Long-Running Work
 
-- Maintain NLE plan context in `docs/nle_engine/optimize.md` and live action items in
-  `docs/planning_queue/ACTION_ITEMS.md`.
+- Maintain live action items in `docs/planning_queue/ACTION_ITEMS.md`. Keep
+  `docs/nle_engine/optimize.md` as historical proof/design context only.
 - For complete NLE work, also maintain the goal/phase/evidence rules from
   `docs/nle_engine/NLE_GOAL_PROTOCOL.md`.
 - Delegate a bounded review or research slice to Jammini when useful.

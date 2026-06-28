@@ -10,7 +10,9 @@
 - `sentinel/`: root workspace physical handoff index, role briefs, handoff files.
 - `ios-sentinel/`: older iOS-local sentinel handoff channel kept for reference.
 - `cooperation.md`: Dex/Jammini collaboration contract.
-- `jammini_history*.md`: collaboration history and archive.
+- `jammini_history.md`: compact latest collaboration history.
+- historical `jammini_history_complete.md` / `jammini_history_old.md` ledgers
+  live under `../archive_legacy/history_ledgers_20260628/`.
 - `runtime/`: ignored local watchdog state/log output.
 
 ## Current Entry Points
@@ -36,4 +38,11 @@ The index file is:
 
 ```text
 docs/agent_communication/sentinel/handoff.md
+```
+
+Keep the active index compact. Historical packet files and the pre-compaction
+full index are archived under:
+
+```text
+docs/archive_legacy/handoff_packets_20260628/
 ```

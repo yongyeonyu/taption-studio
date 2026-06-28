@@ -1,6 +1,6 @@
 # 개발계획.md
 
-이 문서는 장기 방향만 남기는 축약 문서다. 현재 실행 기준은 아래 세 문서를 본다.
+이 문서는 장기 방향만 남기는 축약 문서다. 현재 실행 기준은 아래 문서를 본다.
 
 - 현재 상태 / 새 채팅 부트스트랩: `AGENTS.md`
 - 완전 NLE 전환 goal protocol: `docs/nle_engine/NLE_GOAL_PROTOCOL.md`
@@ -10,6 +10,9 @@
 
 ## 현재 방향
 - iPad 편집 UX 안정화가 TestFlight 준비보다 먼저다
+- 첫 공개 릴리즈는 paid-upfront / no-ads 앱이다. on-device Auto Caption /
+  Recognition은 paid v1의 핵심 가치로 포함하고, 광고/Remove Ads 중심
+  monetization은 public v1 방향에서 제외한다
 - 데스크탑 parity는 유지하되 모바일 터치 UX에 맞게 조정한다
 - 앱 사용자 표시 문구는 영어로 유지한다
 - Taption의 장기 구조는 Final Cut Pro, LumaFusion, CapCut, VLLO 같은

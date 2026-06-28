@@ -17,6 +17,87 @@ struct PlayheadSubtitleMeasurementPolicy {
     }
 }
 
+struct PlayheadUnifiedOverlayPlacement: Equatable {
+    let timeX: CGFloat
+    let subtitleX: CGFloat
+    let timeWidth: CGFloat
+    let subtitleWidth: CGFloat
+}
+
+enum PlayheadUnifiedOverlayPlacementPolicy {
+    static let sideInset: CGFloat = 4
+    static let playheadGap: CGFloat = 2
+    static let widgetGap: CGFloat = 4
+    static let minimumWidgetWidth: CGFloat = 8
+
+    static func resolve(
+        showTime: Bool,
+        showSubtitle: Bool,
+        playheadX: CGFloat,
+        viewportWidth: CGFloat,
+        measuredTimeWidth: CGFloat,
+        measuredSubtitleWidth: CGFloat
+    ) -> PlayheadUnifiedOverlayPlacement {
+        let width = max(0, viewportWidth)
+        let x = min(max(0, playheadX), width)
+        let timeWidth = sanitizedWidth(measuredTimeWidth, viewportWidth: width)
+        let subtitleWidth = sanitizedWidth(measuredSubtitleWidth, viewportWidth: width)
+
+        var timeX: CGFloat = 0
+        var subtitleX: CGFloat = 0
+
+        if showTime && showSubtitle {
+            let leftLimit = timeWidth + playheadGap + sideInset
+            let rightLimit = width - subtitleWidth - playheadGap - sideInset
+
+            if leftLimit >= rightLimit {
+                timeX = clampedOrigin(x - playheadGap - timeWidth, widgetWidth: timeWidth, viewportWidth: width)
+                subtitleX = clampedOrigin(timeX + timeWidth + widgetGap, widgetWidth: subtitleWidth, viewportWidth: width)
+                if subtitleX < timeX + timeWidth + widgetGap {
+                    timeX = clampedOrigin(subtitleX - widgetGap - timeWidth, widgetWidth: timeWidth, viewportWidth: width)
+                }
+            } else if x < leftLimit {
+                timeX = sideInset
+                subtitleX = clampedOrigin(timeX + timeWidth + widgetGap, widgetWidth: subtitleWidth, viewportWidth: width)
+            } else if x > rightLimit {
+                subtitleX = clampedOrigin(width - sideInset - subtitleWidth, widgetWidth: subtitleWidth, viewportWidth: width)
+                timeX = clampedOrigin(subtitleX - widgetGap - timeWidth, widgetWidth: timeWidth, viewportWidth: width)
+            } else {
+                timeX = clampedOrigin(x - playheadGap - timeWidth, widgetWidth: timeWidth, viewportWidth: width)
+                subtitleX = clampedOrigin(x + playheadGap, widgetWidth: subtitleWidth, viewportWidth: width)
+            }
+        } else if showTime {
+            timeX = clampedOrigin(x - playheadGap - timeWidth, widgetWidth: timeWidth, viewportWidth: width)
+        } else if showSubtitle {
+            subtitleX = clampedOrigin(x + playheadGap, widgetWidth: subtitleWidth, viewportWidth: width)
+        }
+
+        return PlayheadUnifiedOverlayPlacement(
+            timeX: timeX,
+            subtitleX: subtitleX,
+            timeWidth: timeWidth,
+            subtitleWidth: subtitleWidth
+        )
+    }
+
+    private static func sanitizedWidth(_ measuredWidth: CGFloat, viewportWidth: CGFloat) -> CGFloat {
+        let maximumWidth = max(minimumWidgetWidth, viewportWidth - sideInset * 2)
+        guard measuredWidth.isFinite, measuredWidth > 0 else {
+            return minimumWidgetWidth
+        }
+        return min(max(minimumWidgetWidth, measuredWidth), maximumWidth)
+    }
+
+    private static func clampedOrigin(
+        _ origin: CGFloat,
+        widgetWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> CGFloat {
+        let maxOrigin = max(sideInset, viewportWidth - sideInset - widgetWidth)
+        return min(max(sideInset, origin), maxOrigin)
+    }
+}
+
 // Decoupled Time/Frame Widget (placed on the left of tail line)
 struct PlayheadTimeFrameWidget: View {
     let timeText: String
@@ -119,44 +200,14 @@ struct PlayheadUnifiedOverlayView: View {
     var body: some View {
         let showTime = settings.showsTimeFrameWidget
         let showSub = settings.showsSubtitlePreviewWidget
-
-        let X = clampedXPosition
-        let W = viewportWidth
-        let TW = measuredTimeWidth
-        let SW = measuredSubtitleWidth
-
-        let timeX: CGFloat
-        let subtitleX: CGFloat
-
-        if showTime && showSub {
-            let leftLimit = TW + 2 + 4
-            let rightLimit = W - SW - 2 - 4
-
-            if leftLimit >= rightLimit {
-                timeX = 4
-                subtitleX = 4 + TW + 4
-            } else if X < leftLimit {
-                timeX = 4
-                subtitleX = 4 + TW + 4
-            } else if X > rightLimit {
-                subtitleX = W - 4 - SW
-                timeX = subtitleX - 4 - TW
-            } else {
-                timeX = X - 2 - TW
-                subtitleX = X + 2
-            }
-        } else if showTime {
-            let limit = W - 4 - TW
-            timeX = min(max(4, X - 2 - TW), limit)
-            subtitleX = 0
-        } else if showSub {
-            let limit = W - 4 - SW
-            subtitleX = min(max(4, X + 2), limit)
-            timeX = 0
-        } else {
-            timeX = 0
-            subtitleX = 0
-        }
+        let placement = PlayheadUnifiedOverlayPlacementPolicy.resolve(
+            showTime: showTime,
+            showSubtitle: showSub,
+            playheadX: clampedXPosition,
+            viewportWidth: viewportWidth,
+            measuredTimeWidth: measuredTimeWidth,
+            measuredSubtitleWidth: measuredSubtitleWidth
+        )
 
         return Group {
             if showTime || showSub {
@@ -165,16 +216,18 @@ struct PlayheadUnifiedOverlayView: View {
                         PlayheadTimeFrameWidget(timeText: timeText, frameText: frameText, onTap: onTapTimeFrame) { width in
                             measuredTimeWidth = width
                         }
+                        .frame(width: placement.timeWidth)
                         .frame(height: rulerHeight, alignment: .center)
-                        .offset(x: timeX)
+                        .offset(x: placement.timeX)
                     }
 
                     if showSub {
                         PlayheadSubtitleWidget(activeSubtitleText: activeSubtitleText, isPlaying: isPlaying) { width in
                             measuredSubtitleWidth = width
                         }
+                        .frame(width: placement.subtitleWidth)
                         .frame(minHeight: rulerHeight, alignment: .center)
-                        .offset(x: subtitleX)
+                        .offset(x: placement.subtitleX)
                     }
                 }
                 .frame(minHeight: rulerHeight)

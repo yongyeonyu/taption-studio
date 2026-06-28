@@ -24,6 +24,51 @@ struct PlayheadVisualStateTests {
         #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(.nan, isPlaying: false))
     }
 
+    @Test func timeFrameWidgetPlacementStaysLeftOfPlayheadWhenSpaceAllows() {
+        let placement = PlayheadUnifiedOverlayPlacementPolicy.resolve(
+            showTime: true,
+            showSubtitle: false,
+            playheadX: 220,
+            viewportWidth: 640,
+            measuredTimeWidth: 92,
+            measuredSubtitleWidth: 80
+        )
+
+        #expect(placement.timeX == 126)
+        #expect(placement.timeX + placement.timeWidth <= 220)
+    }
+
+    @Test func timeFrameWidgetPlacementClampsInvalidWideMeasurementInsideViewport() {
+        let placement = PlayheadUnifiedOverlayPlacementPolicy.resolve(
+            showTime: true,
+            showSubtitle: false,
+            playheadX: 300,
+            viewportWidth: 320,
+            measuredTimeWidth: 900,
+            measuredSubtitleWidth: 80
+        )
+
+        #expect(placement.timeX == PlayheadUnifiedOverlayPlacementPolicy.sideInset)
+        #expect(placement.timeWidth == 312)
+        #expect(placement.timeX + placement.timeWidth <= 320 - PlayheadUnifiedOverlayPlacementPolicy.sideInset)
+    }
+
+    @Test func pairedPlayheadWidgetsStayInsideNarrowViewport() {
+        let placement = PlayheadUnifiedOverlayPlacementPolicy.resolve(
+            showTime: true,
+            showSubtitle: true,
+            playheadX: 78,
+            viewportWidth: 120,
+            measuredTimeWidth: 88,
+            measuredSubtitleWidth: 160
+        )
+
+        #expect(placement.timeX >= PlayheadUnifiedOverlayPlacementPolicy.sideInset)
+        #expect(placement.subtitleX >= PlayheadUnifiedOverlayPlacementPolicy.sideInset)
+        #expect(placement.timeX + placement.timeWidth <= 120 - PlayheadUnifiedOverlayPlacementPolicy.sideInset)
+        #expect(placement.subtitleX + placement.subtitleWidth <= 120 - PlayheadUnifiedOverlayPlacementPolicy.sideInset)
+    }
+
     @Test func subtitleTrackPlayheadRestsAboveDiamondVisual() {
         #expect(PlayheadVisualState.subtitleTrackRestingY == 8.0)
         #expect(abs(PlayheadVisualState.playheadHandleWidth - 11.2) < 0.0001)

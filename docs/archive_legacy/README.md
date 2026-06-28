@@ -12,6 +12,20 @@
 - 최신 문서로 통합되고 역할이 끝난 보조 브리프
 - current repo truth와 어긋나는 legacy architecture / feature registry / project state 문서
 - `root_docs_20260628/`: 루트와 `ios/` 루트에 남아 있던 `implementation_plan.md`, `ORIGINAL_REQUEST.md` 계열 파일을 보존 이동한 묶음. 현재 작업 기준으로는 active source가 아니다.
+- `live_doc_full_snapshots_20260628/`: `test_result.md`, `jammini_history.md`,
+  `MOBILE_RELEASE_ROADMAP.md`, `Whisper_STT.md`, `optimize.md`,
+  `NLE_GOAL_PROTOCOL.md`, `NLE_EXECUTION_PROTOCOL.md`, `lesson_n_learned.md`,
+  `HANDOFF.md`, `cooperation.md`의 긴 원본 보관본. 현재 active 경로에는
+  축약본만 남긴다.
+- `nle_checkpoints_20260628/`: active audit/evidence가 직접 요구하지 않는
+  과거 NLE checkpoint 문서.
+- `release_notes_before_v01_00_19_20260628/`: `01.00.19` 이전 release notes.
+- `history_ledgers_20260628/`: 오래된 완료 큐와 Jammini history ledgers.
+- `handoff_packets_20260628/`: 오래된 Jammini physical handoff packet과
+  compact 전 전체 handoff index. Active channel에는 최신/직접 참조 packet만
+  남긴다.
+- `whisper_checkpoints_20260628/`: compact `docs/speech_stt/Whisper_STT.md`와
+  `docs/planning_queue/ACTION_ITEMS.md`로 흡수된 과거 `WHISPER_C*` checkpoint.
 
 ## 사용 규칙
 

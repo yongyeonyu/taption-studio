@@ -1,3 +1,7 @@
 # Release Notes
 
-버전별 릴리즈 노트를 시간순으로 보관합니다.
+현재 릴리즈 노트만 이 폴더에 둡니다.
+
+- current: `RELEASE_v01.00.19.md`
+- older release notes:
+  `../archive_legacy/release_notes_before_v01_00_19_20260628/`

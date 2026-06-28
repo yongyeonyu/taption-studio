@@ -25,6 +25,7 @@
 | :--- | :--- | :--- |
 | **터치패드 / 타임라인 트랙패드 / 터치 위젯** | [TimelineTrackpadView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TimelineTrackpadView.swift) | 자막 타임라인 트랙패드 스크롤 및 제스처 감지 영역 |
 | **플레이헤드** | [TimelinePlayheadView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TimelinePlayheadView.swift) | 현재 재생 시점을 나타내는 세로 기준 지시선. |
+| **타임위젯 / 프레임/시간 팝업 / 플레이헤드 시간 위젯** | `PlayheadTimeFrameWidget` / `PlayheadUnifiedOverlayPlacementPolicy` / [TimelinePlayheadView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TimelinePlayheadView.swift) | 플레이헤드 왼쪽에 붙는 시간/프레임 표시 팝업. 줌, viewport 폭, 측정 width가 흔들려도 `PlayheadUnifiedOverlayPlacementPolicy`가 뷰포트 내부로 clamp해야 하며, 오른쪽으로 날아가는 UI 깨짐은 이 owner부터 확인합니다. |
 | **룰러 / 타임라인 룰러 / 시간 자** | [TimelineRulerView.swift](file:///Users/u_mo_c/Documents/taption/ios/Taption/UI/Release/TimelineRulerView.swift) | 타임라인 및 웨이브폼 최상단에 눈금과 시/분/초 단위를 시각화하여 현재 시간대를 한눈에 파악하게 돕는 눈금자 컴포넌트. |
 | **플레이헤드 핸들 / 마커** | `showsMarker` / `RoundedRectangle` | 플레이헤드를 드래그하여 이동할 수 있게 해 주는 타원/둥근 직사각형 핸들. 웨이브폼 룰러 바로 아래에 배치됩니다. |
 | **플레이헤드 꼬리 / 세로선** | `showsLine` / `resolvedLineHeight` | 플레이헤드를 나타내는 세로 실선 전체 범위 (위에서 아래까지 관통하는 붉은색/녹색 지시선 자체를 의미함). |

@@ -12,7 +12,7 @@ Taption 개발 문서 허브입니다. 루트에는 이 네비게이션 파일�
 - Latest release note: [RELEASE_v01.00.19.md](release_notes/RELEASE_v01.00.19.md)
 - Latest verification snapshot: [test_result.md](quality_validation/test_result.md)
 - Current live queue: [ACTION_ITEMS.md](planning_queue/ACTION_ITEMS.md)
-- Active NLE plan folder: [nle_engine/](nle_engine/)
+- NLE reference/proof folder: [nle_engine/](nle_engine/)
 - Real-device validation: [real_device_testing/](real_device_testing/)
 - Jammini communication pack: [agent_communication/](agent_communication/)
 - Active NLE goal protocol: [NLE_GOAL_PROTOCOL.md](nle_engine/NLE_GOAL_PROTOCOL.md)
@@ -20,18 +20,33 @@ Taption 개발 문서 허브입니다. 루트에는 이 네비게이션 파일�
 
 ---
 
+## Active Reading Order
+
+1. [AGENTS.md](../AGENTS.md)
+2. [ACTION_ITEMS.md](planning_queue/ACTION_ITEMS.md)
+3. [term_mapping.md](project_reference/term_mapping.md)
+4. [CODEMAP.md](project_reference/CODEMAP.md)
+5. [VALIDATION.md](quality_validation/VALIDATION.md)
+6. [test_result.md](quality_validation/test_result.md)
+7. [HANDOFF.md](workflow_operations/HANDOFF.md)
+
+Agent workflow detail lives in [AGENT_HARNESS.md](workflow_operations/AGENT_HARNESS.md).
+
+Everything else is reference, proof, policy, or archive. Do not read broad
+history before identifying the current owner path.
+
 ## Folder Map
 
 | Folder | Purpose |
 | --- | --- |
-| [planning_queue/](planning_queue/) | Live queue, roadmap, completed items, lessons, and rejected experiments. |
+| [planning_queue/](planning_queue/) | Live queue, compact roadmap, completed items, lessons, and rejected experiments. |
 | [workflow_operations/](workflow_operations/) | Agent harness, handoff workflow, automation logging, local LLM workflow, and templates. |
 | [project_reference/](project_reference/) | Project structure, code map, device compatibility, terminology, branding, and versioning. |
 | [quality_validation/](quality_validation/) | Validation policy, test cases, test results, fixtures, and focused QA checklists. |
 | [real_device_testing/](real_device_testing/) | Debug/Beta-only connected-device validation script, logs, snapshots, and checklist. |
 | [product_behavior/](product_behavior/) | UX, monetization, backup/recovery, subtitle behavior, export design, and licensing policy. |
-| [nle_engine/](nle_engine/) | NLE migration protocols, optimization plan, and checkpoint ledger. |
-| [speech_stt/](speech_stt/) | Whisper/STT implementation notes and checkpoint documents. |
+| [nle_engine/](nle_engine/) | Compact NLE protocols plus archived/reference checkpoint ledgers. |
+| [speech_stt/](speech_stt/) | Compact Recognition/STT reference plus archived/reference checkpoint documents. |
 | [validation_evidence/](validation_evidence/) | JSON proof packets, release-gate evidence, and validation matrix artifacts. |
 | [agent_communication/](agent_communication/) | Dex/Jammini scripts, handoffs, role cards, routing rules, and history. |
 | [release_notes/](release_notes/) | Versioned release notes. |
@@ -40,25 +55,12 @@ Taption 개발 문서 허브입니다. 루트에는 이 네비게이션 파일�
 
 ---
 
-## Start Here
-
-1. [AGENTS.md](../AGENTS.md)
-2. [AGENT_HARNESS.md](workflow_operations/AGENT_HARNESS.md)
-3. [ACTION_ITEMS.md](planning_queue/ACTION_ITEMS.md)
-4. [PROJECT_STRUCTURE.md](project_reference/PROJECT_STRUCTURE.md)
-5. [CODEMAP.md](project_reference/CODEMAP.md)
-6. [term_mapping.md](project_reference/term_mapping.md)
-7. [VALIDATION.md](quality_validation/VALIDATION.md)
-8. [test_result.md](quality_validation/test_result.md)
-9. [HANDOFF.md](workflow_operations/HANDOFF.md)
-10. [NLE_GOAL_PROTOCOL.md](nle_engine/NLE_GOAL_PROTOCOL.md)
-
----
-
 ## Common Routes
 
 - Current backlog: [planning_queue/ACTION_ITEMS.md](planning_queue/ACTION_ITEMS.md)
-- Current NLE optimization plan: [nle_engine/optimize.md](nle_engine/optimize.md)
+- Current NLE/Whisper/action queue: [planning_queue/ACTION_ITEMS.md](planning_queue/ACTION_ITEMS.md)
+- Historical full-doc snapshots: [archive_legacy/live_doc_full_snapshots_20260628/](archive_legacy/live_doc_full_snapshots_20260628/)
+- Historical Jammini handoff packets: [archive_legacy/handoff_packets_20260628/](archive_legacy/handoff_packets_20260628/)
 - Jammini routing status: [agent_communication/scripts/jammini_watchdog.sh](agent_communication/scripts/jammini_watchdog.sh)
 - Next chat prompt: [workflow_operations/NEXT_CHAT_PROMPT_20260628_v01_00_19.md](workflow_operations/NEXT_CHAT_PROMPT_20260628_v01_00_19.md)
 - Device support truth: [project_reference/COMPATIBLE_DEVICES.md](project_reference/COMPATIBLE_DEVICES.md)

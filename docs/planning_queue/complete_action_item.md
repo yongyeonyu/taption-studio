@@ -4,10 +4,14 @@
 - `ACTION_ITEMS.md`에서 완료된 항목만 분리해 보관하는 참고용 아카이브다.
 - 현재 실행 큐는 항상 `ACTION_ITEMS.md`만 본다.
 - 이 파일은 최신 릴리즈(v01.00.19) 관련 hotfix 및 6월 하순 이후의 완료 이력만 유지한다.
-- 더 오래된 완료 이력은 [complete_action_item_complete.md](complete_action_item_complete.md)로 이관하여 보존한다.
+- 더 오래된 완료 이력은
+  [history_ledgers_20260628/complete_action_item_complete.md](../archive_legacy/history_ledgers_20260628/complete_action_item_complete.md)로
+  이관하여 보존한다.
 
 ## 이관 메모
-- 2026-06-27 기준으로 `01.00.18 (74)` 이전 완료 항목들을 `complete_action_item_complete.md`로 분리 이관했다.
+- 2026-06-27 기준으로 `01.00.18 (74)` 이전 완료 항목들을
+  `docs/archive_legacy/history_ledgers_20260628/complete_action_item_complete.md`로
+  분리 이관했다.
 
 ## 2026-06-27
 
@@ -26,13 +30,69 @@
 
 ## 2026-06-28
 
+- `STT medium force-delete and immediate progress visibility`
+  - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
+    force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤
+    bottom-menu `progress.stt_recognition` progress bar가 render turn 안에 보이도록
+    연결했다.
+  - commit: `d59beb02 Fix STT medium deletion and progress visibility`
+  - proof:
+    `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
+  - 핵심 fields: `progress_fraction=0.12`, `progress_visible=true`,
+    `tap_to_progress_elapsed_sec=0.0280945`, Core ML accelerated compute policy,
+    `whisper_parallel_worker_count=4`.
+
+- `Action queue consolidation and paid-first direction reset`
+  - 완료: 남은 NLE/Whisper/STT/real-device/release/post-release 작업을
+    `docs/planning_queue/ACTION_ITEMS.md` 하나로 그룹화했다. 기존
+    `docs/nle_engine/optimize.md`와 `docs/speech_stt/Whisper_STT.md`는 live queue
+    역할을 제거하고 reference/archive context로 고정했다.
+  - 완료: public v1 방향을 paid-upfront/no-ads로 정리하고, Auto Caption /
+    Recognition을 paid v1 included value로 명시했다. AdMob/Remove Ads 중심
+    monetization은 public first-release 방향에서 제외하고 Debug/Beta legacy
+    regression context로만 남겼다.
+  - owner docs:
+    - `docs/planning_queue/ACTION_ITEMS.md`
+    - `docs/planning_queue/MOBILE_RELEASE_ROADMAP.md`
+    - `docs/planning_queue/development_plan.md`
+    - `AGENTS.md`
+    - `docs/README.md`
+    - `docs/workflow_operations/AGENT_HARNESS.md`
+    - `docs/agent_communication/cooperation.md`
+    - `docs/nle_engine/README.md`
+    - `docs/speech_stt/README.md`
+
+- `Playhead time/frame widget placement guard`
+  - 완료: 플레이헤드 왼쪽의 frame/time popup이 줌/viewport 측정 레이스 중
+    오른쪽으로 날아가지 않도록 `PlayheadUnifiedOverlayPlacementPolicy`를 추가해
+    widget width와 origin을 viewport 안으로 clamp했다.
+  - 완료: UI 깨짐 재발을 잡기 위해 narrow viewport, oversized measurement,
+    left-of-playhead placement focused tests를 추가했고, 용어 사전에
+    `타임위젯 / 프레임/시간 팝업` owner mapping을 추가했다.
+  - owner files:
+    - `ios/Taption/UI/Release/TimelinePlayheadView.swift`
+    - `ios/TaptionTests/UX/PlayheadVisualStateTests.swift`
+    - `docs/project_reference/term_mapping.md`
+  - Jammini handoff 판정: 수정채택. dynamic bounds clamp와 false-confidence
+    gate 제안은 채택했고, 최종 owner는 `TimelinePlayheadView.swift` /
+    `PlayheadUnifiedOverlayPlacementPolicy`로 보정했다.
+  - 검증:
+    - `git diff --check`
+    - `ios/Scripts/check_agent_harness.sh`
+    - `python3 ios/Scripts/test_audit_nle_goal_completion.py`
+    - `python3 ios/Scripts/test_audit_nle_validation_matrix.py`
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath build/FocusedTestDerivedData-playhead-widget -parallel-testing-enabled NO -only-testing:TaptionTests/PlayheadVisualStateTests -quiet`
+    - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-action-consolidation build -quiet`
+  - note: focused test/build still emit existing GoogleMobileAds umbrella header
+    warnings. Public no-ads release cleanup remains in `ACTION_ITEMS.md`.
+
 - `Whisper C11 full-replacement drag guard`
   - 완료: `applySpeechAutoCaptionSegments(_:sourceLabel:)` full-replacement STT
     path가 active timeline drag 중 `subtitles`를 즉시 덮지 않도록
     latest-only defer guard를 추가했다. Drag finish는 방금 확정된 사용자 edit을
     보호하고, drag cancel은 latest replacement를 적용한다.
   - source of truth:
-    `docs/speech_stt/WHISPER_C11_FULL_REPLACEMENT_DRAG_GUARD_CHECKPOINT_20260628.md`
+    `docs/archive_legacy/whisper_checkpoints_20260628/WHISPER_C11_FULL_REPLACEMENT_DRAG_GUARD_CHECKPOINT_20260628.md`
   - 검증:
     - focused simulator tests:
       `speechAutoCaptionReplacementDefersWhileBoundaryDragIsActive`,
@@ -224,7 +284,7 @@
   - 대표 proof:
     - `docs/nle_engine/NLE_C71_RUNTIME_HOT_PATH_FINAL_GATE_CHECKPOINT_20260627.md`
     - `docs/nle_engine/NLE_C85_VALIDATION_MATRIX_REAL_DEVICE_PROOF_CHECKPOINT_20260627.md`
-    - `docs/nle_engine/NLE_C88_SOFTWARE_CODEC_RELEASE_GATE_APPROVAL_20260627.md`
+    - `docs/archive_legacy/nle_checkpoints_20260628/NLE_C88_SOFTWARE_CODEC_RELEASE_GATE_APPROVAL_20260627.md`
     - `docs/validation_evidence/nle_validation_matrix_real_device_proof.json`
     - `docs/validation_evidence/software_codec_release_gate.json`
 
@@ -233,6 +293,6 @@
     model management proof, generated subtitle fluorescent-cyan style proof를 완료
     증거로 보존했다.
   - 대표 proof:
-    - `docs/speech_stt/WHISPER_C09_POST_V1_CORRECTION_CHECKPOINT_20260627.md`
+    - `docs/archive_legacy/whisper_checkpoints_20260628/WHISPER_C09_POST_V1_CORRECTION_CHECKPOINT_20260627.md`
     - `ios/Reports/WhisperProgressiveProof/20260627T-final-whisper-progressive/whisper-progressive-proof-20260627T-final-whisper-progressive.jsonl`
     - `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/beta-device-test.jsonl`
