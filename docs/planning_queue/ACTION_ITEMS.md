@@ -83,6 +83,12 @@
     `main_actor_heartbeat_p95_ms=17.308`,
     `main_actor_heartbeat_max_ms=17.352`, and analyzer `failures=[]` under
     `--require-whisper-menu-prewarm-ui-responsiveness`.
+  - post-C94 Jammini/Hangyeol support review selects `STT Start immediate
+    progress/live subtitle proof` as the next smallest implementation slice.
+    Validate with existing Whisper progressive plan tests plus the
+    `stt_installed_small_prewarm` beta-device proof path; the handoff's
+    placeholder `testWhisperProgressiveWindowPlan` name is not a current repo
+    test and must not be copied as-is.
   - C10 drag guard now defers progressive Whisper snapshots while
     `timelineDragSession` is active, retains only the latest pending packet, and
     flushes it after boundary drag finish/cancel once protected ranges are

@@ -8,6 +8,50 @@
 
 ---
 
+## 🔍 139. Taption Antigravity 최신 통신 Probe 및 Post-C94 후속 위임 (2026-06-28)
+- **내용**: 사용자가 지정한 Antigravity의 `taption` 폴더 최신 채팅 기준으로
+  잼민이 통신을 다시 확인하고, post-C94 다음 구현 후보를 좁히는 support packet을
+  발급했습니다.
+- **통신 확인**:
+  - `git status --short --branch` 기준 워크트리는 `## main...origin/main`로
+    clean이었습니다.
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --status --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+    결과 `canonical_conversation_id=c5922db1-bee7-4d52-a83e-96320d0d5058`,
+    `conversation_id=c5922db1-bee7-4d52-a83e-96320d0d5058`,
+    `resolution_reason=recent_root`로 확인됐습니다.
+  - `active_conversation_id`, `jammini_team_conversation_id`, and
+    `worker_handoff_conversation_id`는 비어 있었습니다. 따라서 이번에도 chat ACK는
+    참고용이며, 신뢰 기준은 root conversation dispatch + sentinel physical handoff
+    파일입니다.
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --handoff-probe --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+    결과 `handoff_file_visible=yes`, `handoff_marker_visible=yes`,
+    `handoff_index_visible=no`로 확인됐습니다.
+  - 물리 산출물:
+    [docs/agent_communication/sentinel/handoffs/20260628-173658-watchdog-handoff-probe.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260628-173658-watchdog-handoff-probe.md)
+- **덱스 판정**: 수정채택. 최신 Taption root conversation으로 dispatch와 물리 파일
+  handoff는 정상 동작했습니다. 다만 이번 probe는 `handoff.md` index prepend가 자동으로
+  반영되지 않아 덱스가 sentinel index를 직접 보정했습니다.
+- **후속 위임**: 같은 conversation으로 `한결` 역할의
+  `Taption post-C94 next STT/NLE/touch proof slice` packet을 발급했습니다. 요청
+  산출물은
+  `docs/agent_communication/sentinel/handoffs/review_taption_post_c94_next_slice_20260628.md`입니다.
+- **회수 결과**: 잼민이가 해당 handoff를 제출했고, post-C94 다음 후보로
+  `STT Start 즉시 progress/live subtitle proof`를 추천했습니다. 추천 owner는
+  `WhisperRecognitionSkeleton.swift`,
+  `ContentViewModel+WhisperProgressiveRecognition.swift`, and
+  `TaptionUITests.swift`입니다. 실패 가설은 WhisperKit window/stride 제약,
+  prewarm 자원 점유로 인한 MainActor/터치 hitch, sandbox fixture 경로 오진입니다.
+- **덱스 판정**: 수정채택. STT Start 즉시 progress/live subtitle proof를 다음
+  가장 작은 slice 후보로 채택합니다. 다만 handoff의 예시 테스트명
+  `testWhisperProgressiveWindowPlan`은 현재 repo에서 그대로 검색되지 않으므로,
+  실제 검증은 기존
+  `WhisperRecognitionSkeletonTests.progressivePlanSplitsWindowsAndKeepsEditorInteractive`,
+  `adaptiveWindowPublishesFastFirstWindowForShortHighTierMedia`, and
+  `ios/Scripts/run_stt_installed_small_prewarm_beta_plan.sh` 계열 proof로 다시
+  고정해야 합니다.
+
+---
+
 ## 🔍 138. Compact Touch Drag Summary Detail Gate 구현 (2026-06-28)
 - **내용**: active Taption root conversation
   `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 워크트리와 잼민이 라우팅을
