@@ -333,6 +333,20 @@
   - `model_commit_count_per_drag`
   - `snap_candidate_lookup_ms`
   - `render_packet_rebuild_count`
+- Current implementation status:
+  - `analyze_device_timeline_log.py` now summarizes existing
+    `input_touch_trackpad_latency` records from `automation-input.jsonl` without
+    adding noisy per-move app logs.
+  - Optional analyzer gates are available:
+    `--require-touch-latency-evidence`,
+    `--max-touch-first-preview-p95-ms`, and
+    `--max-touch-mode-lock-p95-ms`.
+  - Current analyzer evidence covers `touch_down_elapsed_ms` by `latency_kind`,
+    derived first-preview p50/p95/max, gesture intent lock p50/p95/max, and
+    trackpad coalesced/predicted touch count summaries.
+  - Still missing for final Procreate-class proof: true per-move
+    `touch_move_to_visual_ms`, sample-rate Hz, model commit count, snap lookup
+    time, and render rebuild count per drag.
 - Required proof:
   - connected iPad drag/scrub proof on touch widget, playhead, subtitle boundary
     handles, red slice handle, and global canvas movement.

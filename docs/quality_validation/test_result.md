@@ -23,6 +23,29 @@
   silence-segment UI validation from `2026-06-28`; see
   `docs/real_device_testing/debug.md`.
 
+## 2026-06-28 Touch Latency Analyzer Gates
+
+- Source of truth:
+  - `ios/Scripts/analyze_device_timeline_log.py`
+  - `ios/Scripts/test_analyze_device_timeline_log.py`
+- Change:
+  - the NLE/device timeline analyzer now summarizes existing
+    `input_touch_trackpad_latency` records from `automation-input.jsonl`.
+  - new optional gates:
+    `--require-touch-latency-evidence`,
+    `--max-touch-first-preview-p95-ms`, and
+    `--max-touch-mode-lock-p95-ms`.
+  - summary fields now include latency counts by `latency_kind`,
+    first-preview p50/p95/max, gesture-intent-lock p50/p95/max, and
+    coalesced/predicted touch count totals.
+- Validation:
+  - `python3 ios/Scripts/test_analyze_device_timeline_log.py`
+- Device proof status:
+  - analyzer-only proof is complete.
+  - next connected-iPad touch proof should run with `--input` and the new gates
+    once acceptable p95 thresholds are chosen for touch-widget/playhead/boundary
+    drags.
+
 ## 2026-06-28 STT Popup Model Prewarm
 
 - Source of truth:

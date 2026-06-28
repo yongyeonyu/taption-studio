@@ -166,6 +166,25 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Fail unless playback SwiftUI publish budget diagnostics are present.",
     )
+    parser.add_argument(
+        "--require-touch-latency-evidence",
+        action="store_true",
+        help="Fail unless input logs include touch latency diagnostics.",
+    )
+    parser.add_argument(
+        "--max-touch-first-preview-p95-ms",
+        "--max-trackpad-first-preview-p95-ms",
+        dest="max_touch_first_preview_p95_ms",
+        type=float,
+        help="Fail when touch-down to first preview p95 exceeds this threshold.",
+    )
+    parser.add_argument(
+        "--max-touch-mode-lock-p95-ms",
+        "--max-trackpad-first-mode-lock-p95-ms",
+        dest="max_touch_mode_lock_p95_ms",
+        type=float,
+        help="Fail when touch-down to gesture intent lock p95 exceeds this threshold.",
+    )
     return parser.parse_args()
 
 
@@ -542,11 +561,45 @@ def main() -> int:
         failures.append("missing SwiftUI publish counter evidence")
 
     input_sessions: Counter[str] = Counter()
+    touch_latency_values: list[float] = []
+    touch_first_preview_values: list[float] = []
+    touch_mode_lock_values: list[float] = []
+    touch_latency_kind_counts: Counter[str] = Counter()
+    touch_trackpad_samples = 0
+    touch_coalesced_count_sum = 0
+    touch_predicted_count_sum = 0
+    touch_coalesced_count_max = 0
+    touch_predicted_count_max = 0
     if input_path and input_path.exists():
         for record in records_after_launch(load_jsonl(input_path), launch_timestamp):
             value = record.get("automation_session_id")
             if isinstance(value, str) and value:
                 input_sessions[value] += 1
+            if isinstance(session_id, str) and value not in (None, "", session_id):
+                continue
+            if record.get("event") == "input_touch_trackpad":
+                touch_trackpad_samples += 1
+                coalesced = numeric(record, "coalesced_touch_count")
+                if coalesced is not None:
+                    touch_coalesced_count_sum += int(coalesced)
+                    touch_coalesced_count_max = max(touch_coalesced_count_max, int(coalesced))
+                predicted = numeric(record, "predicted_touch_count")
+                if predicted is not None:
+                    touch_predicted_count_sum += int(predicted)
+                    touch_predicted_count_max = max(touch_predicted_count_max, int(predicted))
+            if record.get("event") == "input_touch_trackpad_latency":
+                elapsed = numeric(record, "touch_down_elapsed_ms")
+                if elapsed is None:
+                    continue
+                kind = record.get("latency_kind")
+                if not isinstance(kind, str) or not kind:
+                    kind = "unknown"
+                touch_latency_kind_counts[kind] += 1
+                touch_latency_values.append(elapsed)
+                if kind.startswith("first_preview_"):
+                    touch_first_preview_values.append(elapsed)
+                if kind == "first_mode_lock":
+                    touch_mode_lock_values.append(elapsed)
         input_mismatches = {
             key: value for key, value in input_sessions.items()
             if isinstance(session_id, str) and key != session_id
@@ -556,6 +609,29 @@ def main() -> int:
                 f"input session mismatch expected={session_id} "
                 f"actual={dict(input_mismatches)}"
             )
+
+    touch_first_preview_p95 = percentile(touch_first_preview_values, 95)
+    touch_mode_lock_p95 = percentile(touch_mode_lock_values, 95)
+    if args.require_touch_latency_evidence and not touch_latency_values:
+        failures.append("missing touch latency evidence")
+    if args.max_touch_first_preview_p95_ms is not None and (
+        touch_first_preview_p95 is None
+        or touch_first_preview_p95 > args.max_touch_first_preview_p95_ms
+    ):
+        failures.append(
+            "touch_first_preview_p95_ms too high "
+            f"value={touch_first_preview_p95} "
+            f"max={args.max_touch_first_preview_p95_ms}"
+        )
+    if args.max_touch_mode_lock_p95_ms is not None and (
+        touch_mode_lock_p95 is None
+        or touch_mode_lock_p95 > args.max_touch_mode_lock_p95_ms
+    ):
+        failures.append(
+            "touch_mode_lock_p95_ms too high "
+            f"value={touch_mode_lock_p95} "
+            f"max={args.max_touch_mode_lock_p95_ms}"
+        )
 
     summary = {
         "latest_path": str(latest_path),
@@ -597,6 +673,32 @@ def main() -> int:
         "swiftui_publish_event_count": swiftui_publish_events,
         "swiftui_publish_counter_record_count": swiftui_publish_counter_records,
         "input_session_counts": dict(input_sessions),
+        "touch_latency_record_count": len(touch_latency_values),
+        "input_touch_trackpad_latency_record_count": len(touch_latency_values),
+        "touch_latency_kind_counts": dict(touch_latency_kind_counts),
+        "input_touch_trackpad_latency_counts_by_kind": dict(touch_latency_kind_counts),
+        "touch_latency_p50_ms": percentile(touch_latency_values, 50),
+        "touch_latency_p95_ms": percentile(touch_latency_values, 95),
+        "touch_latency_max_ms": max(touch_latency_values) if touch_latency_values else None,
+        "touch_down_to_first_preview_p50_ms": percentile(touch_first_preview_values, 50),
+        "touch_down_to_first_preview_p95_ms": touch_first_preview_p95,
+        "touch_down_to_first_preview_max_ms": max(touch_first_preview_values) if touch_first_preview_values else None,
+        "input_touch_trackpad_first_preview_count": len(touch_first_preview_values),
+        "input_touch_trackpad_first_preview_p50_ms": percentile(touch_first_preview_values, 50),
+        "input_touch_trackpad_first_preview_p95_ms": touch_first_preview_p95,
+        "input_touch_trackpad_first_preview_max_ms": max(touch_first_preview_values) if touch_first_preview_values else None,
+        "input_touch_trackpad_first_mode_lock_count": len(touch_mode_lock_values),
+        "input_touch_trackpad_first_mode_lock_p50_ms": percentile(touch_mode_lock_values, 50),
+        "input_touch_trackpad_first_mode_lock_p95_ms": touch_mode_lock_p95,
+        "input_touch_trackpad_first_mode_lock_max_ms": max(touch_mode_lock_values) if touch_mode_lock_values else None,
+        "gesture_intent_lock_p50_ms": percentile(touch_mode_lock_values, 50),
+        "gesture_intent_lock_p95_ms": touch_mode_lock_p95,
+        "gesture_intent_lock_max_ms": max(touch_mode_lock_values) if touch_mode_lock_values else None,
+        "touch_trackpad_sample_count": touch_trackpad_samples,
+        "touch_coalesced_count_sum": touch_coalesced_count_sum,
+        "touch_coalesced_count_max": touch_coalesced_count_max,
+        "touch_predicted_count_sum": touch_predicted_count_sum,
+        "touch_predicted_count_max": touch_predicted_count_max,
         "failures": failures,
     }
 

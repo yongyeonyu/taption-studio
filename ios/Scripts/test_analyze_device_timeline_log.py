@@ -906,6 +906,171 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(result.returncode, 5)
         self.assertIn("input session mismatch", result.stdout)
 
+    def test_touch_latency_summary_and_gates_pass(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-touch",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad",
+                        "timestamp": now,
+                        "automation_session_id": "session-touch",
+                        "coalesced_touch_count": 2,
+                        "predicted_touch_count": 1,
+                    },
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": now,
+                        "automation_session_id": "session-touch",
+                        "latency_kind": "first_mode_lock",
+                        "touch_down_elapsed_ms": 10,
+                    },
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": now,
+                        "automation_session_id": "session-touch",
+                        "latency_kind": "first_preview_pan_initial",
+                        "touch_down_elapsed_ms": 20,
+                    },
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": now,
+                        "automation_session_id": "session-touch",
+                        "latency_kind": "first_preview_pan_changed",
+                        "touch_down_elapsed_ms": 24,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-latency-evidence",
+                "--max-trackpad-first-preview-p95-ms",
+                "24",
+                "--max-trackpad-first-mode-lock-p95-ms",
+                "10",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"touch_latency_record_count": 3', result.stdout)
+        self.assertIn('"input_touch_trackpad_latency_record_count": 3', result.stdout)
+        self.assertIn('"first_mode_lock": 1', result.stdout)
+        self.assertIn('"input_touch_trackpad_first_preview_count": 2', result.stdout)
+        self.assertIn('"touch_down_to_first_preview_p95_ms": 24.0', result.stdout)
+        self.assertIn('"gesture_intent_lock_p95_ms": 10.0', result.stdout)
+        self.assertIn('"touch_coalesced_count_sum": 2', result.stdout)
+        self.assertIn('"touch_predicted_count_max": 1', result.stdout)
+
+    def test_touch_latency_missing_required_evidence_fails(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-touch-missing",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad",
+                        "timestamp": now,
+                        "automation_session_id": "session-touch-missing",
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-latency-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing touch latency evidence", result.stdout)
+
+    def test_touch_latency_threshold_failures_are_reported(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-touch-slow",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": now,
+                        "automation_session_id": "session-touch-slow",
+                        "latency_kind": "first_mode_lock",
+                        "touch_down_elapsed_ms": 18,
+                    },
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": now,
+                        "automation_session_id": "session-touch-slow",
+                        "latency_kind": "first_preview_playhead_drag_changed",
+                        "touch_down_elapsed_ms": 42,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-latency-evidence",
+                "--max-touch-first-preview-p95-ms",
+                "30",
+                "--max-touch-mode-lock-p95-ms",
+                "12",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("touch_first_preview_p95_ms too high value=42.0 max=30.0", result.stdout)
+        self.assertIn("touch_mode_lock_p95_ms too high value=18.0 max=12.0", result.stdout)
+
     def test_stale_input_sessions_before_launch_are_ignored(self) -> None:
         now_dt = datetime.now(timezone.utc)
         stale = (now_dt - timedelta(days=1)).isoformat().replace("+00:00", "Z")
