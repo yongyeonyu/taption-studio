@@ -101,6 +101,7 @@ extension ContentViewModel {
         guard rows != before else {
             subtitles = before
             flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "segment_move_unchanged")
+            flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "segment_move_unchanged")
             return
         }
         subtitles = rows
@@ -125,6 +126,10 @@ extension ContentViewModel {
             ]
         )
         flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "segment_move_finished")
+        flushPendingSpeechAutoCaptionSegmentsAfterDrag(
+            reason: "segment_move_finished",
+            preservingSegmentIDs: Self.changedSubtitleIDs(before: before, after: rows)
+        )
     }
 
     func beginSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState) {
@@ -172,6 +177,7 @@ extension ContentViewModel {
         guard rows != before else {
             subtitles = before
             flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "selection_move_unchanged")
+            flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "selection_move_unchanged")
             return
         }
         subtitles = rows
@@ -195,6 +201,10 @@ extension ContentViewModel {
             ]
         )
         flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "selection_move_finished")
+        flushPendingSpeechAutoCaptionSegmentsAfterDrag(
+            reason: "selection_move_finished",
+            preservingSegmentIDs: Self.changedSubtitleIDs(before: before, after: rows)
+        )
     }
 
     func finishSubtitleBoundaryDrag(
@@ -229,6 +239,7 @@ extension ContentViewModel {
             subtitles = before
             emitContentBoundaryAdjustmentSummary(status: "unchanged")
             flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "boundary_drag_unchanged")
+            flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "boundary_drag_unchanged")
             return
         }
         subtitles = rows
@@ -253,6 +264,10 @@ extension ContentViewModel {
         )
         emitContentBoundaryAdjustmentSummary(status: "finished")
         flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "boundary_drag_finished")
+        flushPendingSpeechAutoCaptionSegmentsAfterDrag(
+            reason: "boundary_drag_finished",
+            preservingSegmentIDs: Self.changedSubtitleIDs(before: before, after: rows)
+        )
     }
 
     func cancelSubtitleBoundaryDrag() {
@@ -260,6 +275,7 @@ extension ContentViewModel {
         logAutomation("subtitle_boundary_drag_cancelled", fields: ["status": .string("ok")])
         emitContentBoundaryAdjustmentSummary(status: "cancelled")
         flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "boundary_drag_cancelled")
+        flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "boundary_drag_cancelled")
     }
 
     @discardableResult

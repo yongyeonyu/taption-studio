@@ -26,6 +26,20 @@
 
 ## 2026-06-28
 
+- `Whisper C11 full-replacement drag guard`
+  - 완료: `applySpeechAutoCaptionSegments(_:sourceLabel:)` full-replacement STT
+    path가 active timeline drag 중 `subtitles`를 즉시 덮지 않도록
+    latest-only defer guard를 추가했다. Drag finish는 방금 확정된 사용자 edit을
+    보호하고, drag cancel은 latest replacement를 적용한다.
+  - source of truth:
+    `docs/speech_stt/WHISPER_C11_FULL_REPLACEMENT_DRAG_GUARD_CHECKPOINT_20260628.md`
+  - 검증:
+    - focused simulator tests:
+      `speechAutoCaptionReplacementDefersWhileBoundaryDragIsActive`,
+      `finishingBoundaryDragFlushesDeferredSpeechAutoCaptionWithoutOverwritingDragEdit`,
+      `cancellingBoundaryDragFlushesDeferredSpeechAutoCaptionReplacement`
+    - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+
 - `Exit red-box visual cleanup`
   - 완료: compact overflow Exit button의 destructive role source를 제거하고,
     shared bottom-menu presentation에 neutral exit chrome policy를 명시했다.

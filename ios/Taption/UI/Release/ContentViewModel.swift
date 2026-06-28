@@ -413,6 +413,10 @@ final class ContentViewModel: ObservableObject {
         packet: WhisperRecognitionProgressiveSnapshotPacket,
         sourceLabel: String
     )?
+    var pendingSpeechAutoCaptionReplacement: (
+        segments: [SubtitleSegment],
+        sourceLabel: String
+    )?
     var whisperProgressiveProofTask: Task<Void, Never>?
     var whisperUserRecognitionTask: Task<Void, Never>?
     var whisperModelDownloadTask: Task<Void, Never>?
@@ -1139,8 +1143,148 @@ final class ContentViewModel: ObservableObject {
     }
 
     func applySpeechAutoCaptionSegments(_ segments: [SubtitleSegment], sourceLabel: String) {
+        if let dragSession = timelineDragSession {
+            let replacedPending = pendingSpeechAutoCaptionReplacement != nil
+            pendingSpeechAutoCaptionReplacement = (segments: segments, sourceLabel: sourceLabel)
+            statusMessage = "Auto Caption waiting for edit to finish"
+            logAutomation(
+                "speech_auto_caption_deferred_for_drag",
+                fields: [
+                    "source": .string(sourceLabel),
+                    "segment_count": .int(segments.count),
+                    "active_drag_session": .string(Self.speechAutoCaptionDragSessionName(dragSession)),
+                    "replaced_pending_replacement": .bool(replacedPending),
+                    "subtitle_count": .int(subtitles.count),
+                    "status": .string("deferred")
+                ]
+            )
+            return
+        }
+        applySpeechAutoCaptionSegmentsImmediately(segments, sourceLabel: sourceLabel)
+    }
+
+    private func applySpeechAutoCaptionSegmentsImmediately(
+        _ segments: [SubtitleSegment],
+        sourceLabel: String,
+        preservingSegmentIDs: Set<UUID> = []
+    ) {
         flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
-        let normalizedSegments = SubtitleTimelineRows.renumber(
+        let normalizedSegments = Self.normalizedSpeechAutoCaptionSegments(
+            segments,
+            sourceLabel: sourceLabel
+        )
+
+        guard !normalizedSegments.isEmpty else {
+            statusMessage = AppUIStrings.autoCaptionImportFailedMessage
+            logAutomation(
+                "speech_auto_caption_applied",
+                fields: [
+                    "source": .string(sourceLabel),
+                    "segment_count": .int(0),
+                    "status": .string("ignored_empty")
+                ]
+            )
+            return
+        }
+
+        let selectedBefore = selectedSubtitleID
+        let protectedSegments = subtitles.filter {
+            preservingSegmentIDs.contains($0.id) && !$0.isGap
+        }
+        let protectedRanges = protectedSegments.map {
+            RecognitionTimeRange(start: $0.start, end: $0.end)
+        }
+        let replacementSegments = protectedRanges.isEmpty
+            ? normalizedSegments
+            : normalizedSegments.filter { segment in
+                !protectedRanges.contains { Self.speechAutoCaptionRangesOverlap(segment, $0) }
+            }
+        let mergedSegments = SubtitleTimelineRows.renumber(
+            (replacementSegments + protectedSegments).sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.end != rhs.end { return lhs.end < rhs.end }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+        )
+
+        clearSelectedSrtURL()
+        subtitles = speakerPreviewSegmentsIfNeeded(
+            trimmedSegmentsForAutomationIfNeeded(mergedSegments)
+        )
+        applyFrameQuantizationOverlapCorrectionIfNeeded(context: "speech_auto_caption")
+        projectReferenceTracks = []
+        loadedAISSProjectURL = nil
+        projectEditableFinalTrackURL = nil
+        if let selectedBefore,
+           subtitles.contains(where: { $0.id == selectedBefore }) {
+            selectedSubtitleID = selectedBefore
+        } else {
+            selectedSubtitleID = nil
+        }
+        lastPlaybackActiveSubtitleID = nil
+        if preservingSegmentIDs.isEmpty {
+            resetSubtitleEditHistory()
+            resetSubtitleSaveBaseline()
+        } else {
+            refreshSubtitleUnsavedChanges()
+        }
+        statusMessage = AppUIStrings.autoCaptionImportedMessage(subtitles.count)
+        logAutomation(
+            "speech_auto_caption_applied",
+            fields: [
+                "source": .string(sourceLabel),
+                "segment_count": .int(subtitles.count),
+                "first_start": .double(subtitles.first?.start ?? 0),
+                "last_end": .double(subtitles.last?.end ?? 0),
+                "protected_row_count": .int(protectedSegments.count),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    func flushPendingSpeechAutoCaptionSegmentsAfterDrag(
+        reason: String,
+        preservingSegmentIDs: Set<UUID> = []
+    ) {
+        guard timelineDragSession == nil,
+              let pending = pendingSpeechAutoCaptionReplacement
+        else {
+            return
+        }
+        pendingSpeechAutoCaptionReplacement = nil
+        logAutomation(
+            "speech_auto_caption_deferred_applied",
+            fields: [
+                "source": .string(pending.sourceLabel),
+                "segment_count": .int(pending.segments.count),
+                "reason": .string(reason),
+                "protected_row_count": .int(preservingSegmentIDs.count),
+                "subtitle_count_before_apply": .int(subtitles.count),
+                "status": .string("applied")
+            ]
+        )
+        applySpeechAutoCaptionSegmentsImmediately(
+            pending.segments,
+            sourceLabel: pending.sourceLabel,
+            preservingSegmentIDs: preservingSegmentIDs
+        )
+    }
+
+    static func changedSubtitleIDs(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment]
+    ) -> Set<UUID> {
+        let beforeByID = Dictionary(uniqueKeysWithValues: before.map { ($0.id, $0) })
+        return Set(after.compactMap { segment in
+            beforeByID[segment.id] == segment ? nil : segment.id
+        })
+    }
+
+    private static func normalizedSpeechAutoCaptionSegments(
+        _ segments: [SubtitleSegment],
+        sourceLabel: String
+    ) -> [SubtitleSegment] {
+        SubtitleTimelineRows.renumber(
             segments
                 .filter { !$0.isGap }
                 .sorted { lhs, rhs in
@@ -1162,43 +1306,24 @@ final class ContentViewModel: ObservableObject {
                     )
                 }
         )
+    }
 
-        guard !normalizedSegments.isEmpty else {
-            statusMessage = AppUIStrings.autoCaptionImportFailedMessage
-            logAutomation(
-                "speech_auto_caption_applied",
-                fields: [
-                    "source": .string(sourceLabel),
-                    "segment_count": .int(0),
-                    "status": .string("ignored_empty")
-                ]
-            )
-            return
+    private static func speechAutoCaptionRangesOverlap(
+        _ segment: SubtitleSegment,
+        _ range: RecognitionTimeRange
+    ) -> Bool {
+        segment.end > range.start && segment.start < range.end
+    }
+
+    private static func speechAutoCaptionDragSessionName(_ session: TimelineDragSession) -> String {
+        switch session {
+        case .boundary:
+            return "boundary"
+        case .segmentMove:
+            return "segment_move"
+        case .selectionMove:
+            return "selection_move"
         }
-
-        clearSelectedSrtURL()
-        subtitles = speakerPreviewSegmentsIfNeeded(
-            trimmedSegmentsForAutomationIfNeeded(normalizedSegments)
-        )
-        applyFrameQuantizationOverlapCorrectionIfNeeded(context: "speech_auto_caption")
-        projectReferenceTracks = []
-        loadedAISSProjectURL = nil
-        projectEditableFinalTrackURL = nil
-        selectedSubtitleID = nil
-        lastPlaybackActiveSubtitleID = nil
-        resetSubtitleEditHistory()
-        resetSubtitleSaveBaseline()
-        statusMessage = AppUIStrings.autoCaptionImportedMessage(subtitles.count)
-        logAutomation(
-            "speech_auto_caption_applied",
-            fields: [
-                "source": .string(sourceLabel),
-                "segment_count": .int(subtitles.count),
-                "first_start": .double(subtitles.first?.start ?? 0),
-                "last_end": .double(subtitles.last?.end ?? 0),
-                "status": .string("ok")
-            ]
-        )
     }
 
     func refreshTemporaryWorkspaceUsage() {

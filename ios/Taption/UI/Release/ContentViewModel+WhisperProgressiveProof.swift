@@ -194,6 +194,7 @@ extension ContentViewModel {
         )
         whisperProgressiveProtectedRanges.removeAll()
         pendingWhisperProgressiveSnapshot = nil
+        pendingSpeechAutoCaptionReplacement = nil
         prepareWhisperProgressiveProofMediaPreview(mediaURL: mediaURL, duration: duration)
 
         var startedFields: [String: AutomationLogValue] = [

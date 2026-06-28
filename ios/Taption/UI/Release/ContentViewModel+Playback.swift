@@ -168,6 +168,7 @@ extension ContentViewModel {
         srtExportStatusBeforeRequest = nil
         timelineDragSession = nil
         pendingWhisperProgressiveSnapshot = nil
+        pendingSpeechAutoCaptionReplacement = nil
         setPlaybackActive(false)
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
@@ -203,6 +204,7 @@ extension ContentViewModel {
         timelineDragSession = nil
         whisperProgressiveProtectedRanges = [:]
         pendingWhisperProgressiveSnapshot = nil
+        pendingSpeechAutoCaptionReplacement = nil
         selectedSubtitleLoopSegmentID = nil
         selectedSubtitleLoopTimeRange = nil
         isSelectedSubtitleLoopPlaybackActive = false
@@ -241,6 +243,8 @@ extension ContentViewModel {
         metadataLoadTask?.cancel()
         metadataLoadTask = nil
         cancelBackgroundCutBoundaryDetection(reason: "close_current_video")
+        pendingWhisperProgressiveSnapshot = nil
+        pendingSpeechAutoCaptionReplacement = nil
         cancelWaveformLoad(resetState: true)
         playbackController.clear()
         selectedVideoURL?.stopAccessingSecurityScopedResource()

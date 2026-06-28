@@ -434,15 +434,15 @@
   - Next STT/touch conflict slice should prove whether progressive ASR subtitle
     snapshot application is safely deferred, merged, or rejected while
     `timelineDragSession != nil`, without adding per-move logs.
-  - C10 STT drag guard covers the progressive Whisper snapshot path. A separate
-    follow-up remains for `applySpeechAutoCaptionSegments(...)` if that older
-    full-replacement backend can run while a drag transaction is active.
-  - Jammini/Hangyeol 2026-06-28 follow-up confirmed this is the next smallest
-    STT guard candidate: inspect and, if still reachable, defer
-    `applySpeechAutoCaptionSegments(_:sourceLabel:)` during
-    `timelineDragSession != nil` with a latest-only policy matching the
-    progressive Whisper guard. Do not reuse the handoff's placeholder analyzer
-    flags or queue names verbatim.
+  - C10 STT drag guard covers the progressive Whisper snapshot path.
+  - C11 closes the older full-replacement STT path:
+    `applySpeechAutoCaptionSegments(_:sourceLabel:)` now defers the latest
+    replacement during `timelineDragSession != nil`. Drag finish protects the
+    just-committed user edit before applying pending replacement rows; drag
+    cancel applies the latest pending replacement. Source of truth:
+    `docs/speech_stt/WHISPER_C11_FULL_REPLACEMENT_DRAG_GUARD_CHECKPOINT_20260628.md`.
+    Do not reuse Jammini handoff placeholder analyzer flags or queue names
+    verbatim.
   - C92 closes the first touch drag-summary proof slice. UI-test diagnostics now
     persist under repo-local `ios/Reports/Automation/UITests/...` even when
     `TAPTION_UI_TEST_LOG_ROOT` is not forwarded into the XCUITest runner. Forced

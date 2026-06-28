@@ -8,6 +8,32 @@
 
 ---
 
+## 🔍 129. C11 Full-Replacement STT Drag Guard 구현 및 Handoff 판정 (2026-06-28)
+- **내용**: `applySpeechAutoCaptionSegments(_:sourceLabel:)` full-replacement
+  STT path가 active drag edit을 덮을 수 있는지 서브에이전트 3명과 잼민이에게
+  나누어 확인시켰고, C11 guard를 구현했습니다.
+- **회수 결과**:
+  - Gauss는 `applySpeechAutoCaptionSegments(_:sourceLabel:)`가
+    `timelineDragSession`을 확인하지 않고 `subtitles`를 full-replace한다고
+    확인했습니다.
+  - Carver는 C10 progressive guard tests 옆에 full-replacement defer/finish/cancel
+    tests를 추가하는 것이 최소 proof라고 판정했습니다.
+  - Hypatia는 first code closeout에는 focused `ContentViewModelTests`와 generic
+    iOS build가 충분하며, plain connected-iPad install/log는 이 race를 직접
+    증명하지 않는다고 정리했습니다.
+  - 잼민이 handoff:
+    [docs/agent_communication/sentinel/handoffs/review_taption_stt_drag_guard_c11_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_drag_guard_c11_20260628.md)
+- **덱스 판정**: 수정채택. guard 방향은 채택했고, 존재하지 않는
+  `testFullReplacementSTTDeferredDuringDrag`, `dense-nle-snap` device proof,
+  `/tmp/taption-automation-logs/latest.jsonl`, placeholder analyzer flag 제안은
+  현재 repo owner 명령이 아니므로 폐기했습니다.
+- **적용 결과**: `pendingSpeechAutoCaptionReplacement` latest-only defer를
+  추가했습니다. Drag finish는 just-committed edit을 보호한 뒤 pending replacement
+  rows를 적용하고, drag cancel은 committed edit이 없으므로 latest replacement를
+  적용합니다. Focused simulator tests와 generic iOS build가 통과했습니다.
+
+---
+
 ## 🔍 128. C10/C92 후속 Handoff 회수 및 Full-Replacement STT Guard 후보 (2026-06-28)
 - **내용**: C92 proof 완료 후 같은 root conversation에 `한결` 역할로
   `applySpeechAutoCaptionSegments(...)` full-replacement STT overwrite risk와

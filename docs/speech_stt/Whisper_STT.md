@@ -55,6 +55,14 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   finish/cancel once boundary edits have refreshed protected ranges. Focused
   simulator proof covers boundary defer, finish flush, cancel flush, and existing
   user-edit protection.
+- C11 full-replacement drag guard is implemented in
+  `docs/speech_stt/WHISPER_C11_FULL_REPLACEMENT_DRAG_GUARD_CHECKPOINT_20260628.md`:
+  `applySpeechAutoCaptionSegments(_:sourceLabel:)` now defers the latest full
+  replacement while `timelineDragSession` is active. Drag finish protects the
+  just-committed user edit before applying pending replacement rows; drag cancel
+  applies the latest pending full replacement because no drag edit was committed.
+  Focused simulator proof covers defer, finish protection, and cancel latest-wins
+  behavior.
 - Current implementation starts a background prewarm when the STT/Auto Caption
   popup opens and the selected model is already installed. Latest connected-iPad
   installed-Small proof:

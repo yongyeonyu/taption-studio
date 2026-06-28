@@ -445,6 +445,122 @@ struct ContentViewModelTests {
         #expect(model.subtitles[0].text == "latest pending")
     }
 
+    @Test func speechAutoCaptionReplacementDefersWhileBoundaryDragIsActive() {
+        var events: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            events.append(event)
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "stt-full-replacement-drag.mp4"
+        )
+        let rowID = UUID()
+        model.subtitles = [
+            SubtitleSegment(id: rowID, index: 1, start: 0, end: 2, text: "owner row")
+        ]
+
+        model.beginSubtitleBoundaryDrag(segmentID: rowID, edge: .end, behavior: .singleEdge)
+        model.applySpeechAutoCaptionSegments([
+            SubtitleSegment(index: 1, start: 0.1, end: 1.8, text: "full replacement")
+        ], sourceLabel: "Full STT")
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == rowID)
+        #expect(model.subtitles[0].text == "owner row")
+        #expect(model.pendingSpeechAutoCaptionReplacement?.sourceLabel == "Full STT")
+        #expect(model.pendingSpeechAutoCaptionReplacement?.segments.count == 1)
+        #expect(events.contains("speech_auto_caption_deferred_for_drag"))
+        #expect(!events.contains("speech_auto_caption_applied"))
+    }
+
+    @Test func finishingBoundaryDragFlushesDeferredSpeechAutoCaptionWithoutOverwritingDragEdit() {
+        var events: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            events.append(event)
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "stt-full-replacement-finish.mp4"
+        )
+        let rowID = UUID()
+        model.subtitles = [
+            SubtitleSegment(id: rowID, index: 1, start: 0, end: 2, text: "owner row")
+        ]
+
+        model.beginSubtitleBoundaryDrag(segmentID: rowID, edge: .end, behavior: .singleEdge)
+        model.applySpeechAutoCaptionSegments([
+            SubtitleSegment(index: 1, start: 0.1, end: 1.8, text: "older replacement")
+        ], sourceLabel: "Older STT")
+        model.applySpeechAutoCaptionSegments([
+            SubtitleSegment(index: 1, start: 0.2, end: 1.9, text: "latest replacement")
+        ], sourceLabel: "Latest STT")
+        model.finishSubtitleBoundaryDrag(
+            segmentID: rowID,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 75
+        )
+
+        #expect(model.pendingSpeechAutoCaptionReplacement == nil)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == rowID)
+        #expect(model.subtitles[0].text == "owner row")
+        #expect(model.subtitles[0].end == 2.5)
+        #expect(model.canUndoSubtitleEdit)
+        #expect(model.undoSubtitleEdit())
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == rowID)
+        #expect(model.subtitles[0].text == "owner row")
+        #expect(model.subtitles[0].end == 2)
+        #expect(events.filter { $0 == "speech_auto_caption_deferred_for_drag" }.count == 2)
+        #expect(events.contains("speech_auto_caption_deferred_applied"))
+        #expect(events.contains("speech_auto_caption_applied"))
+    }
+
+    @Test func cancellingBoundaryDragFlushesDeferredSpeechAutoCaptionReplacement() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "stt-full-replacement-cancel.mp4"
+        )
+        let rowID = UUID()
+        model.subtitles = [
+            SubtitleSegment(id: rowID, index: 1, start: 0, end: 2, text: "owner row")
+        ]
+
+        model.beginSubtitleBoundaryDrag(segmentID: rowID, edge: .end, behavior: .singleEdge)
+        model.applySpeechAutoCaptionSegments([
+            SubtitleSegment(index: 1, start: 0.1, end: 2.1, text: "older replacement")
+        ], sourceLabel: "Older Cancel STT")
+        model.applySpeechAutoCaptionSegments([
+            SubtitleSegment(index: 1, start: 0.5, end: 2.5, text: "replacement after cancel")
+        ], sourceLabel: "Cancel STT")
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == rowID)
+        #expect(model.subtitles[0].text == "owner row")
+        model.cancelSubtitleBoundaryDrag()
+
+        #expect(model.pendingSpeechAutoCaptionReplacement == nil)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].text == "replacement after cancel")
+        #expect(model.subtitles[0].source == "Cancel STT")
+    }
+
     @Test func whisperProgressiveProofMetricPolicyCountsVisibleDraftProofFields() {
         let clean = SubtitleSegment(index: 1, start: 0, end: 1, text: "single line")
         let multiline = SubtitleSegment(index: 2, start: 1, end: 2, text: "two\nlines")

@@ -43,11 +43,9 @@
     `later_edited_text_hash_match_count=3`,
     `final_snapshot_edited_text_hash_matched=true`, and
     `completed_edited_text_hash_matched=true`.
-  - latest STT implementation checkpoint is C10 drag guard:
-    `docs/speech_stt/WHISPER_C10_DRAG_GUARD_CHECKPOINT_20260628.md`.
-    Focused simulator tests prove progressive snapshots defer during active
-    boundary drag and flush after finish/cancel without overwriting protected
-    drag edits.
+  - latest STT implementation checkpoint is C11 full-replacement drag guard:
+    `docs/speech_stt/WHISPER_C11_FULL_REPLACEMENT_DRAG_GUARD_CHECKPOINT_20260628.md`.
+    C10 remains the progressive snapshot guard checkpoint.
   - latest connected-iPad NLE changed-feature proof is C91:
     `ios/Reports/BetaDeviceTest/20260628T-c91-boundary-recomputation-editor/`,
     with `nle_boundary_recomputation_summary_record_count=1`,
@@ -92,6 +90,48 @@
     `input_touch_trackpad_first_preview_p95_ms=6.678458419628441`,
     `input_touch_trackpad_first_mode_lock_p95_ms=5.728375050239265`,
     and `touch_move_to_visual_p95_ms=3.8291249657049775`.
+
+## 2026-06-28 Whisper C11 Full-Replacement Drag Guard
+
+- Source of truth:
+  - `docs/speech_stt/WHISPER_C11_FULL_REPLACEMENT_DRAG_GUARD_CHECKPOINT_20260628.md`
+  - `ios/Taption/UI/Release/ContentViewModel.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
+  - `ios/TaptionTests/UI/ContentViewModelTests.swift`
+- Change:
+  - full-replacement STT results from
+    `applySpeechAutoCaptionSegments(_:sourceLabel:)` are deferred while a
+    timeline drag transaction is active.
+  - only the latest pending full replacement is retained.
+  - drag finish protects the just-committed user edit before applying pending
+    replacement rows; drag cancel applies the latest pending replacement because
+    no drag edit was committed.
+  - editor/video/subtitle close paths and Recognition start/stop clear pending
+    full-replacement state.
+- Validation:
+  - focused simulator tests passed:
+    `speechAutoCaptionReplacementDefersWhileBoundaryDragIsActive`,
+    `finishingBoundaryDragFlushesDeferredSpeechAutoCaptionWithoutOverwritingDragEdit`,
+    and `cancellingBoundaryDragFlushesDeferredSpeechAutoCaptionReplacement`.
+  - command:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/ContentViewModelTests/speechAutoCaptionReplacementDefersWhileBoundaryDragIsActive -only-testing:TaptionTests/ContentViewModelTests/finishingBoundaryDragFlushesDeferredSpeechAutoCaptionWithoutOverwritingDragEdit -only-testing:TaptionTests/ContentViewModelTests/cancellingBoundaryDragFlushesDeferredSpeechAutoCaptionReplacement -quiet`
+  - generic iOS build passed:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - broader `TaptionTests/ContentViewModelTests` was attempted twice and did not
+    pass as a whole suite in this run. The repeated failure list was
+    `togglePlaybackClearsStaleScrubPreviewSoObservedPlaybackTimeCanAdvancePlayhead`,
+    mixed-media recent-project tests,
+    `autosaveBackupMarksRecentProjectWithTemporarySaveWithoutRecoveryPrompt`,
+    and `whisperProgressiveSplitProtectsDerivedRows`. The same failure subset
+    passed when rerun directly, and
+    `whisperProgressiveSplitProtectsDerivedRows` also passed standalone, so this
+    is recorded as a broad-suite/order-state residual rather than C11 proof.
+    A later sequence run hit simulator `Busy` preflight before launching the
+    test runner.
+  - connected-iPad install/log collection is not counted as proof for this race
+    unless a device run explicitly triggers full replacement during active drag
+    and records both `speech_auto_caption_deferred_for_drag` and
+    `speech_auto_caption_deferred_applied`.
 
 ## 2026-06-28 Whisper C10 Drag Guard
 

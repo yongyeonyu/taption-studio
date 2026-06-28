@@ -574,6 +574,7 @@ extension ContentViewModel {
         )
         logAutomation("whisper_menu_recognition_started", fields: fields)
         pendingWhisperProgressiveSnapshot = nil
+        pendingSpeechAutoCaptionReplacement = nil
 
         whisperUserRecognitionTask = Task { @MainActor [weak self] in
             await self?.performWhisperMenuRecognition(
@@ -587,6 +588,8 @@ extension ContentViewModel {
 
     func stopWhisperRecognition() {
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = whisperRecognitionMenuState.usesSTT2Candidate ? .on : .off
+        pendingWhisperProgressiveSnapshot = nil
+        pendingSpeechAutoCaptionReplacement = nil
         guard let task = whisperUserRecognitionTask else {
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
