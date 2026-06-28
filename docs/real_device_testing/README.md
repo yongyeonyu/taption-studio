@@ -61,6 +61,21 @@ If `SUBTITLE_PATH` is not provided, the script stages a small same-basename SRT 
 
 For dense NLE playback proof, use `TEST_PLAN=nle_playback`, `STAGE_DENSE_SUBTITLE=1`, and run separate `FORCE_MAGNET_SNAPPING=1` / `FORCE_MAGNET_SNAPPING=0` passes with analyzer gates for dense paired subtitles and boundary crossings.
 
+STT prewarm plus real touch-overlap proof:
+
+```bash
+cd ios
+DEVICE_ID=<device-id> Scripts/run_stt_prewarm_touch_overlap_xcui_device_test.sh
+```
+
+This runner stages media/SRT into appDataContainer `Documents/test`, runs the
+physical-device XCUITest
+`TaptionUITests/TaptionUITests/testPhysicalDeviceSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag`,
+pulls `latest.jsonl` / `input.jsonl`, then requires both beta STT analyzer
+success and `analyze_device_timeline_log.py --require-stt-prewarm-touch-overlap`
+success. The app launch must not receive Mac-local `AISS_PRELOAD_*` or
+`AISS_*_LOG_PATH` values in this physical lane.
+
 ## Basic Validation Order
 
 The `basic` mode runs these checkpoints in order:

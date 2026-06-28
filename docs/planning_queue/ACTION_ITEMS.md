@@ -149,32 +149,27 @@
   - connected iPad proof verifies Korean and English clips, progressive visibility,
     one-line generated rows, playback/edit responsiveness, and clean model delete.
   - current Korean warm-start proof passes the fast first-visible gate and the
-    installed-Small prewarm heartbeat gate passes; remaining gates are accepted
-    English fixture proof, cold/prewarm lifecycle wording, connected-iPad XCUI
-    prewarm-plus-current-drag overlap proof, plus final release privacy/App Review
-    review for the fixed STT2 candidate. The analyzer support for that overlap
-    proof exists in `ios/Scripts/analyze_device_timeline_log.py` via
-    `--require-stt-prewarm-touch-overlap` /
-    `--require-stt-prewarm-touch-drag-overlap`: it correlates prewarm lifecycle or
-    `recognition_prepare_source=prewarm_task` windows with current-session
-    `input_touch_trackpad_drag_summary` windows derived from `touch_down_elapsed_ms`,
-    and rejects direct-prepare or non-touch/synthetic drag records. Simulator
-    same-launch proof now passes in
-    `TaptionUITests/TaptionUITests/testSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag`
-    with `stt_prewarm_touch_overlap_max_ms=17.0`; final iPad XCUITest proof is
-    still separate because recent connected-iPad XCUITest runner startup timed out
-    and the current UITest preload helper injects Mac-local
-    `AISS_PRELOAD_VIDEO_PATH` / `AISS_PRELOAD_SRT_PATH` values plus Mac-local
-    `AISS_AUTOMATION_LOG_PATH` / `AISS_INTERACTION_LOG_PATH` values that a
-    physical iPad app sandbox cannot read/write. Jammini/Hangyeol/Seryn
-    2026-06-28 connected-iPad handoffs are modified-adopted for that fixture/log
-    warning and same-launch direction; placeholder `pull_device_diagnostics.*`,
-    `copy-to`, and direct `/var/mobile/Containers/...` commands are rejected in
-    favor of the actual repo paths `ios/Scripts/collect_device_automation_log.sh`
-    and `ios/Scripts/run_beta_device_test.sh` `Documents/test` appDataContainer
-    staging/copy logic. Next code slice should be a separate physical-device
-    XCUITest helper/runner that avoids Mac-local fixture/log overrides and treats
-    overlap pass/fail as post-run app-container log analysis.
+    installed-Small prewarm heartbeat gate passes. The connected-iPad physical
+    XCUI prewarm-plus-current-drag overlap proof is now covered by
+    `ios/Scripts/run_stt_prewarm_touch_overlap_xcui_device_test.sh`, which stages
+    media/SRT into appDataContainer `Documents/test`, launches
+    `TaptionUITests/TaptionUITests/testPhysicalDeviceSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag`
+    without Mac-local preload/log overrides, collects app-container
+    `latest.jsonl` / `input.jsonl`, and requires both beta STT proof analysis
+    and `analyze_device_timeline_log.py --require-stt-prewarm-touch-overlap`.
+    Latest connected-iPad run
+    `ios/Reports/BetaDeviceTest/stt-prewarm-touch-overlap-xcui-20260628-r3/`
+    passed with `xcui_status=0`, `beta_analysis_status=0`,
+    `stt_touch_analysis_status=0`, beta `failures=[]`, timeline `failures=[]`,
+    `recognition_prepare_source=prewarm_task`,
+    `recognition_prepare_cache_hit=true`,
+    `input_touch_trackpad_drag_summary_record_count=1`,
+    `input_touch_trackpad_first_preview_p95_ms=8.183791665942408`,
+    `input_touch_trackpad_first_mode_lock_p95_ms=5.329416671884246`,
+    `stt_prewarm_touch_overlap_count=2`, and
+    `stt_prewarm_touch_overlap_max_ms=37.0`. Remaining gates are accepted English
+    fixture proof, cold/prewarm lifecycle wording, and final release privacy/App
+    Review review for the fixed STT2 candidate.
   - Jammini/Seryn follow-up
     `docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_runner_gap_20260628.md`
     is modified-adopted for the proof-runner false-confidence risks: prewarm can
@@ -184,6 +179,13 @@
     sketch is not accepted as-is; keep the implementation on the repo-owned
     `run_beta_device_test.sh` appDataContainer staging and
     `collect_device_automation_log.sh` collection path.
+  - Jammini/Seryn implementation follow-up
+    `docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_runner_impl_20260628.md`
+    is modified-adopted for the physical XCUI runner direction. Its direct target
+    app `FileManager.documentDirectory` suggestion is not accepted because the UI
+    test runner sandbox is not the target app sandbox; the landed path keeps
+    target-app fixture staging in the shell runner and uses app-container log pull
+    plus analyzer replay as the proof gate.
 - Likely owner files:
   - `ios/Taption/Core/Release/Speech/*`
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
@@ -603,12 +605,10 @@
     `input_touch_trackpad_first_preview_p95_ms=6.678458419628441`,
     `input_touch_trackpad_first_mode_lock_p95_ms=5.728375050239265`, and
     `touch_move_to_visual_p95_ms=3.8291249657049775`.
-  - Arendt 2026-06-28 touch review: the next smallest touch slice should wire a
-    proof-runner for same-launch STT/prewarm plus real `trackpad.timeline` drag
-    overlap, using existing `input_touch_trackpad_drag_summary` fields and
-    `--require-stt-prewarm-touch-overlap`. Do not add a new per-move log stream;
-    the current gap is current-session proof composition, not missing hot-path
-    trace fields.
+  - C98 closes the same-launch STT/prewarm plus real `trackpad.timeline` drag
+    overlap proof-runner gap for physical iPad. It uses existing
+    `input_touch_trackpad_drag_summary` fields and
+    `--require-stt-prewarm-touch-overlap`; no per-move log stream was added.
 - Required proof:
   - connected iPad drag/scrub proof on touch widget, playhead, subtitle boundary
     handles, red slice handle, and global canvas movement.

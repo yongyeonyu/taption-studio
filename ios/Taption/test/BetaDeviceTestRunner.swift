@@ -2361,6 +2361,7 @@ extension ContentViewModel {
                     "reason": .string("same_launch_xcui_touch_overlap_probe"),
                     "status": .string("started")
                 ]
+                betaDeviceTestAccessibilityStatus = "stt_prewarm_start_delay_started"
                 logAutomation("stt_installed_small_prewarm_start_delay", fields: delayFields)
                 proofLogger.log("stt_installed_small_prewarm_start_delay", fields: delayFields)
                 try? await Task.sleep(

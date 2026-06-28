@@ -93,6 +93,54 @@ final class TaptionUITests: XCTestCase {
         return app
     }
 
+    private func launchAppWithStagedBetaDeviceFixture(
+        extraEnvironment: [String: String] = [:]
+    ) -> XCUIApplication {
+        let app = XCUIApplication()
+        currentDiagnosticsRootURL = nil
+        app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
+        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST"] = "1"
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_PLAN"] = "stt_installed_small_prewarm"
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME"] = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_MEDIA_FILENAME",
+            defaultValue: "taption-heydealer-first180s.mp4"
+        )
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME"] = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_SUBTITLE_FILENAME",
+            defaultValue: "taption-heydealer-first180s.srt"
+        )
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_LOG_FILENAME"] = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_PROOF_LOG_FILENAME",
+            defaultValue: "beta-device-test-stt_installed_small_prewarm.jsonl"
+        )
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_STT_PREWARM_DELAY_SECONDS"] = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STT_PREWARM_DELAY_SECONDS",
+            defaultValue: "4.0"
+        )
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS"] = "0"
+        for (key, value) in extraEnvironment {
+            app.launchEnvironment[key] = value
+        }
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
+        app.launch()
+        return app
+    }
+
+    private func physicalDeviceStagedEnvironmentValue(_ key: String, defaultValue: String) -> String {
+        if let value = ProcessInfo.processInfo.environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !value.isEmpty {
+            return value
+        }
+        return defaultValue
+    }
+
     private func uiTestDiagnosticsBaseRoot() -> URL {
         if let containerPath = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_LOG_ROOT"],
            !containerPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -4160,6 +4208,65 @@ final class TaptionUITests: XCTestCase {
 
         let attachment = XCTAttachment(string: "stt_prewarm_touch_overlap_ms=\(overlapMs)")
         attachment.name = "stt-prewarm-touch-overlap-summary"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    func testPhysicalDeviceSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag() throws {
+        let app = launchAppWithStagedBetaDeviceFixture(
+            extraEnvironment: ["AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1"]
+        )
+
+        let showFocusedScaleButton = app.descendants(matching: .any)["button.trackpad.one_frame_scale"]
+        XCTAssertTrue(
+            showFocusedScaleButton.waitForExistence(timeout: 60),
+            "Missing trackpad focused-scale zoom button for staged physical-device fixture"
+        )
+        showFocusedScaleButton.tap()
+
+        let trackpad = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@", "trackpad.timeline", "Timeline Trackpad"))
+            .firstMatch
+        XCTAssertTrue(
+            trackpad.waitForExistence(timeout: 20),
+            "Missing trackpad.timeline for staged physical-device fixture"
+        )
+
+        let markerTimeoutSeconds = Double(physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STT_PREWARM_MARKER_TIMEOUT_SECONDS",
+            defaultValue: "600"
+        )) ?? 600
+        let betaStatus = app.descendants(matching: .any)["status.beta_device_test"]
+        XCTAssertTrue(
+            betaStatus.waitForExistence(timeout: markerTimeoutSeconds),
+            "Missing beta-device STT prewarm delay status marker before physical-device drag"
+        )
+        XCTAssertEqual(
+            betaStatus.value as? String,
+            "stt_prewarm_start_delay_started",
+            "Physical-device drag should start only after STT prewarm delay marker is active"
+        )
+
+        let settleSeconds = Double(physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STT_TOUCH_DRAG_SETTLE_SECONDS",
+            defaultValue: "0.1"
+        )) ?? 0.1
+        let holdSeconds = Double(physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STT_TOUCH_DRAG_HOLD_SECONDS",
+            defaultValue: "5.0"
+        )) ?? 5.0
+        RunLoop.current.run(until: Date().addingTimeInterval(max(0, settleSeconds)))
+
+        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5))
+        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
+        dragStart.press(forDuration: max(0.1, holdSeconds), thenDragTo: dragEnd)
+
+        XCTAssertTrue(app.exists, "App should remain alive after physical-device STT/touch overlap drag")
+        let attachment = XCTAttachment(
+            string: "physical_device_stt_touch_drag_hold_sec=\(holdSeconds), settle_sec=\(settleSeconds)"
+        )
+        attachment.name = "physical-device-stt-prewarm-touch-drag"
         attachment.lifetime = .keepAlways
         add(attachment)
     }

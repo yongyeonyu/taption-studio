@@ -260,6 +260,7 @@ final class ContentViewModel: ObservableObject {
     @Published var betaDeviceTestVideoInfoProbeRequestID: UUID? = nil
     @Published var betaDeviceTestVideoInfoProbeStatus: String = "idle"
     @Published var betaDeviceTestVideoInfoProbeSurface: String = ""
+    @Published var betaDeviceTestAccessibilityStatus: String = ""
     @Published var temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     @Published var av1TranscodingPrompt: AV1TranscodingAlertPromptState? = nil
     @Published var isAV1TranscodingInProgress = false

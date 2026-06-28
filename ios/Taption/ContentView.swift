@@ -71,6 +71,19 @@ struct ContentView: View {
     }
 
     @ViewBuilder
+    private var betaDeviceTestAccessibilityOverlay: some View {
+        #if DEBUG
+        if !model.betaDeviceTestAccessibilityStatus.isEmpty {
+            Color.clear
+                .frame(width: 1, height: 1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityIdentifier("status.beta_device_test")
+                .accessibilityValue(model.betaDeviceTestAccessibilityStatus)
+        }
+        #endif
+    }
+
+    @ViewBuilder
     private var helpScreenCover: some View {
         HelpScreenView(
             language: currentAppLanguage,
@@ -194,6 +207,7 @@ struct ContentView: View {
                 .toolbar(.hidden, for: .navigationBar)
                 .background(Color.black)
                 .overlay { launchOverlay }
+                .overlay(alignment: .topLeading) { betaDeviceTestAccessibilityOverlay }
                 .fullScreenCover(isPresented: $isHelpPresented) {
                     helpScreenCover
                 }

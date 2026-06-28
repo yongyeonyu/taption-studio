@@ -8,6 +8,65 @@
 
 ---
 
+## 🔍 145. Physical iPad STT prewarm touch-overlap runner C98 구현 (2026-06-28)
+- **내용**: C98로 physical iPad에서 installed-Small STT prewarm과 실제
+  `trackpad.timeline` touch drag가 같은 launch에서 겹치는지 검증하는
+  proof-runner를 구현했습니다. 세 개 보조 에이전트는 UITest fixture/log path,
+  device staging/collection runner, analyzer/proof gate를 읽기 전용으로 검토했고,
+  잼민이는 Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058`에 implementation review packet으로
+  위임했습니다.
+- **회수 결과**:
+  - Ramanujan: 기존 `launchAppWithLocalFixture`는 Mac-local path 전용으로
+    유지하고 physical lane은 별도 staged launcher로 분리해야 한다고 확인했습니다.
+    또한 fixed sleep이 아니라 app-side prewarm-delay marker를 기다려야 한다는
+    지적을 채택했습니다.
+  - Erdos: 새 shell runner가 appDataContainer `Documents/test` staging,
+    physical `test-without-building`, proof-log copy, `collect_device_automation_log.sh`,
+    beta analyzer, and timeline analyzer를 묶는 방향이 맞다고 확인했습니다. 다만
+    installed/cache-hit prewarm overlap은 실제 proof에서 수십 ms window라
+    `1000ms` 기본 min 제안은 채택하지 않고 positive overlap `>=1ms`로 수정했습니다.
+  - Ohm: completion evidence는 physical XCUITest pass만으로 부족하며 beta analyzer와
+    `analyze_device_timeline_log.py --require-stt-prewarm-touch-overlap`가 모두
+    `failures=[]`여야 한다고 확인했습니다. 이 기준을 runner exit gate로 반영했습니다.
+  - Jammini/Seryn:
+    [docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_runner_impl_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_runner_impl_20260628.md)
+    를 회수했습니다. physical-device runner 방향은 채택했고, UI test runner의
+    `FileManager.documentDirectory`가 target app sandbox라고 보는 제안은 폐기했습니다.
+- **적용 결과**:
+  - `ContentView`는 DEBUG에서만 `status.beta_device_test` 접근성 marker를 노출합니다.
+  - `BetaDeviceTestRunner`는 `stt_installed_small_prewarm_start_delay` 시점에
+    marker 값을 세팅합니다.
+  - `TaptionUITests`에
+    `testPhysicalDeviceSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag`를 추가해
+    Mac-local preload/log overrides 없이 staged beta-device fixture로 앱을 launch하고,
+    marker를 기다린 뒤 실제 trackpad drag를 수행합니다.
+  - `ios/Scripts/run_stt_prewarm_touch_overlap_xcui_device_test.sh`를 추가해
+    appDataContainer staging, physical XCUITest, proof-log/log collection, beta
+    analyzer, timeline analyzer를 한 번에 실행합니다.
+  - `Scripts/lib/xcode_logging.sh`의 manifest helper를 Python 3.9 호환 문법으로
+    좁게 수정해 새 runner와 기존 xcode logging wrapper가 현재 `python3`에서도
+    동작하게 했습니다.
+- **검증**:
+  - `bash -n ios/Scripts/lib/xcode_logging.sh`
+  - `bash -n ios/Scripts/run_stt_prewarm_touch_overlap_xcui_device_test.sh`
+  - `git diff --check`
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_analyze_beta_device_test.py` (`56` tests)
+  - generic iOS `build-for-testing`
+  - connected iPad:
+    `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=stt-prewarm-touch-overlap-xcui-20260628-r3 Scripts/run_stt_prewarm_touch_overlap_xcui_device_test.sh`
+    passed with `xcui_status=0`, `beta_analysis_status=0`,
+    `stt_touch_analysis_status=0`, beta `failures=[]`, timeline `failures=[]`,
+    `recognition_prepare_source=prewarm_task`,
+    `recognition_prepare_cache_hit=true`,
+    `input_touch_trackpad_drag_summary_record_count=1`,
+    `input_touch_trackpad_first_preview_p95_ms=8.183791665942408`,
+    `input_touch_trackpad_first_mode_lock_p95_ms=5.329416671884246`,
+    `stt_prewarm_touch_overlap_count=2`, and
+    `stt_prewarm_touch_overlap_max_ms=37.0`.
+
+---
+
 ## 🔍 144. Jammini 통신 재확인 및 STT touch proof-runner 후속 위임 (2026-06-28)
 - **내용**: Antigravity의 최신 Taption root conversation 기준으로 잼민이
   통신 상태를 다시 확인하고, chat ACK 대신 sentinel physical handoff를 신뢰 기준으로

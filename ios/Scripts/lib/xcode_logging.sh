@@ -36,7 +36,7 @@ end_epoch = int(sys.argv[5])
 git_sha = sys.argv[6]
 args = sys.argv[7:]
 
-def arg_after(flag: str) -> str | None:
+def arg_after(flag):
     try:
         index = args.index(flag)
     except ValueError:
