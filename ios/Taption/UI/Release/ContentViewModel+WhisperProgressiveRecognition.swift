@@ -29,6 +29,27 @@ extension ContentViewModel {
         _ packet: WhisperRecognitionProgressiveSnapshotPacket,
         sourceLabel: String = ContentViewModel.whisperProgressiveRecognitionSourceLabel
     ) {
+        if let dragSession = timelineDragSession {
+            let replacedPending = pendingWhisperProgressiveSnapshot != nil
+            pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
+            statusMessage = "Auto Caption waiting for edit to finish"
+            logAutomation(
+                "whisper_progressive_snapshot_deferred_for_drag",
+                fields: [
+                    "window_sequence": .int(packet.sequence),
+                    "window_start": .double(packet.windowRange.start),
+                    "window_end": .double(packet.windowRange.end),
+                    "is_final": .bool(packet.isFinal),
+                    "progress_fraction": .double(packet.progress.fraction),
+                    "active_drag_session": .string(Self.whisperProgressiveDragSessionName(dragSession)),
+                    "replaced_pending_snapshot": .bool(replacedPending),
+                    "subtitle_count": .int(subtitles.count),
+                    "status": .string("deferred")
+                ]
+            )
+            return
+        }
+
         let selectedBefore = selectedSubtitleID
         let playheadFrameBefore = videoState.currentFrame
         let protectedSegments = subtitles.filter { segment in
@@ -100,6 +121,29 @@ extension ContentViewModel {
             fields.merge(Self.whisperProgressiveRuntimeFields(metrics), uniquingKeysWith: { _, new in new })
         }
         logAutomation("whisper_progressive_review_snapshot", fields: fields)
+    }
+
+    func flushPendingWhisperProgressiveSnapshotAfterDrag(reason: String) {
+        guard timelineDragSession == nil,
+              let pending = pendingWhisperProgressiveSnapshot
+        else {
+            return
+        }
+        pendingWhisperProgressiveSnapshot = nil
+        logAutomation(
+            "whisper_progressive_snapshot_deferred_applied",
+            fields: [
+                "window_sequence": .int(pending.packet.sequence),
+                "window_start": .double(pending.packet.windowRange.start),
+                "window_end": .double(pending.packet.windowRange.end),
+                "is_final": .bool(pending.packet.isFinal),
+                "reason": .string(reason),
+                "protected_row_count": .int(whisperProgressiveProtectedRanges.count),
+                "subtitle_count_before_apply": .int(subtitles.count),
+                "status": .string("applied")
+            ]
+        )
+        applyWhisperProgressiveSnapshot(pending.packet, sourceLabel: pending.sourceLabel)
     }
 
     func markWhisperProgressiveSegmentEditedIfNeeded(segmentID: UUID) {
@@ -210,6 +254,17 @@ extension ContentViewModel {
         _ range: RecognitionTimeRange
     ) -> Bool {
         segment.end > range.start && segment.start < range.end
+    }
+
+    private static func whisperProgressiveDragSessionName(_ session: TimelineDragSession) -> String {
+        switch session {
+        case .boundary:
+            return "boundary"
+        case .segmentMove:
+            return "segment_move"
+        case .selectionMove:
+            return "selection_move"
+        }
     }
 
     static func whisperAudioPreprocessingFields(
@@ -518,6 +573,7 @@ extension ContentViewModel {
             uniquingKeysWith: { _, new in new }
         )
         logAutomation("whisper_menu_recognition_started", fields: fields)
+        pendingWhisperProgressiveSnapshot = nil
 
         whisperUserRecognitionTask = Task { @MainActor [weak self] in
             await self?.performWhisperMenuRecognition(

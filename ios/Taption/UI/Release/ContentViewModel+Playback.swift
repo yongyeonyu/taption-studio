@@ -167,6 +167,7 @@ extension ContentViewModel {
         pendingSRTExportAdRequest = nil
         srtExportStatusBeforeRequest = nil
         timelineDragSession = nil
+        pendingWhisperProgressiveSnapshot = nil
         setPlaybackActive(false)
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
@@ -201,6 +202,7 @@ extension ContentViewModel {
         pendingPlaybackSelectionOverride = nil
         timelineDragSession = nil
         whisperProgressiveProtectedRanges = [:]
+        pendingWhisperProgressiveSnapshot = nil
         selectedSubtitleLoopSegmentID = nil
         selectedSubtitleLoopTimeRange = nil
         isSelectedSubtitleLoopPlaybackActive = false

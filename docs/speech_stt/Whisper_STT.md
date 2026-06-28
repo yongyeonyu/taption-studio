@@ -48,6 +48,13 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   `later_edited_text_hash_match_count=3`,
   `final_snapshot_edited_text_hash_matched=true`, and
   `completed_edited_text_hash_matched=true`.
+- C10 drag guard is implemented in
+  `docs/speech_stt/WHISPER_C10_DRAG_GUARD_CHECKPOINT_20260628.md`: progressive
+  Whisper snapshots are deferred while `timelineDragSession` is active, only the
+  latest pending packet is retained, and the packet flushes after drag
+  finish/cancel once boundary edits have refreshed protected ranges. Focused
+  simulator proof covers boundary defer, finish flush, cancel flush, and existing
+  user-edit protection.
 - Current implementation starts a background prewarm when the STT/Auto Caption
   popup opens and the selected model is already installed. Latest connected-iPad
   installed-Small proof:

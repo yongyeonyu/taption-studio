@@ -100,6 +100,7 @@ extension ContentViewModel {
         selectedSubtitleID = segmentID
         guard rows != before else {
             subtitles = before
+            flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "segment_move_unchanged")
             return
         }
         subtitles = rows
@@ -123,6 +124,7 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+        flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "segment_move_finished")
     }
 
     func beginSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState) {
@@ -169,6 +171,7 @@ extension ContentViewModel {
         selectedSubtitleID = selection.anchorSegmentID
         guard rows != before else {
             subtitles = before
+            flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "selection_move_unchanged")
             return
         }
         subtitles = rows
@@ -191,6 +194,7 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+        flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "selection_move_finished")
     }
 
     func finishSubtitleBoundaryDrag(
@@ -224,6 +228,7 @@ extension ContentViewModel {
         guard rows != before else {
             subtitles = before
             emitContentBoundaryAdjustmentSummary(status: "unchanged")
+            flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "boundary_drag_unchanged")
             return
         }
         subtitles = rows
@@ -247,12 +252,14 @@ extension ContentViewModel {
             ]
         )
         emitContentBoundaryAdjustmentSummary(status: "finished")
+        flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "boundary_drag_finished")
     }
 
     func cancelSubtitleBoundaryDrag() {
         timelineDragSession = nil
         logAutomation("subtitle_boundary_drag_cancelled", fields: ["status": .string("ok")])
         emitContentBoundaryAdjustmentSummary(status: "cancelled")
+        flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "boundary_drag_cancelled")
     }
 
     @discardableResult

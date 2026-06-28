@@ -409,6 +409,10 @@ final class ContentViewModel: ObservableObject {
     var subtitleAutosaveTask: Task<Void, Never>?
     var subtitleVideoExportTask: Task<Void, Never>?
     var whisperProgressiveProtectedRanges: [UUID: RecognitionTimeRange] = [:]
+    var pendingWhisperProgressiveSnapshot: (
+        packet: WhisperRecognitionProgressiveSnapshotPacket,
+        sourceLabel: String
+    )?
     var whisperProgressiveProofTask: Task<Void, Never>?
     var whisperUserRecognitionTask: Task<Void, Never>?
     var whisperModelDownloadTask: Task<Void, Never>?

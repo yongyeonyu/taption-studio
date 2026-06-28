@@ -292,6 +292,159 @@ struct ContentViewModelTests {
         #expect(model.whisperProgressiveProtectedRanges[rowID] == RecognitionTimeRange(start: 0, end: 2))
     }
 
+    @Test func whisperProgressiveSnapshotDefersWhileBoundaryDragIsActive() {
+        var events: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            events.append(event)
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "stt-drag-conflict.mp4"
+        )
+        let rowID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "owner row",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        model.beginSubtitleBoundaryDrag(segmentID: rowID, edge: .end, behavior: .singleEdge)
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 0.1,
+                end: 1.9,
+                text: "late machine row",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ], sequence: 2))
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == rowID)
+        #expect(model.subtitles[0].text == "owner row")
+        #expect(model.pendingWhisperProgressiveSnapshot?.packet.sequence == 2)
+        #expect(events.contains("whisper_progressive_snapshot_deferred_for_drag"))
+    }
+
+    @Test func finishingBoundaryDragFlushesDeferredWhisperSnapshotWithoutOverwritingDragEdit() {
+        var events: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            events.append(event)
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "stt-drag-conflict.mp4"
+        )
+        let rowID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "owner row",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        model.beginSubtitleBoundaryDrag(segmentID: rowID, edge: .end, behavior: .singleEdge)
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 0.1,
+                end: 1.9,
+                text: "late machine row",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ], sequence: 2))
+        model.finishSubtitleBoundaryDrag(
+            segmentID: rowID,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 75
+        )
+
+        #expect(model.pendingWhisperProgressiveSnapshot == nil)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].id == rowID)
+        #expect(model.subtitles[0].text == "owner row")
+        #expect(model.subtitles[0].end == 2.5)
+        #expect(model.whisperProgressiveProtectedRanges[rowID] == RecognitionTimeRange(start: 0, end: 2.5))
+        #expect(events.contains("whisper_progressive_snapshot_deferred_applied"))
+        #expect(events.filter { $0 == "whisper_progressive_review_snapshot" }.count == 2)
+    }
+
+    @Test func cancellingBoundaryDragFlushesLatestDeferredWhisperSnapshot() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 640, height: 360),
+            sourceName: "stt-drag-cancel.mp4"
+        )
+        let rowID = UUID()
+        let latestID = UUID()
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "before cancel",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        model.beginSubtitleBoundaryDrag(segmentID: rowID, edge: .end, behavior: .singleEdge)
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 0,
+                end: 2,
+                text: "older pending",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ], sequence: 2))
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: latestID,
+                start: 0,
+                end: 2,
+                text: "latest pending",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ], sequence: 3))
+
+        #expect(model.pendingWhisperProgressiveSnapshot?.packet.sequence == 3)
+        model.cancelSubtitleBoundaryDrag()
+
+        #expect(model.pendingWhisperProgressiveSnapshot == nil)
+        #expect(model.subtitles.map(\.id) == [latestID])
+        #expect(model.subtitles[0].text == "latest pending")
+    }
+
     @Test func whisperProgressiveProofMetricPolicyCountsVisibleDraftProofFields() {
         let clean = SubtitleSegment(index: 1, start: 0, end: 1, text: "single line")
         let multiline = SubtitleSegment(index: 2, start: 1, end: 2, text: "two\nlines")

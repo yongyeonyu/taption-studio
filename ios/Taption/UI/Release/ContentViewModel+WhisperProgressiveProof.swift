@@ -193,6 +193,7 @@ extension ContentViewModel {
             localeIdentifier: locale
         )
         whisperProgressiveProtectedRanges.removeAll()
+        pendingWhisperProgressiveSnapshot = nil
         prepareWhisperProgressiveProofMediaPreview(mediaURL: mediaURL, duration: duration)
 
         var startedFields: [String: AutomationLogValue] = [

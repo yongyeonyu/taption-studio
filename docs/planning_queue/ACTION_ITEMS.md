@@ -59,6 +59,10 @@
     `stt-progressive-locale-ko-20260628` now records Korean clip identity fields:
     `locale=ko-KR`, `language_code=ko`, `clip_id=heydealer-ko-first180s`,
     `media_sha256`, `media_byte_count`, and `proof_run_id`.
+  - C10 drag guard now defers progressive Whisper snapshots while
+    `timelineDragSession` is active, retains only the latest pending packet, and
+    flushes it after boundary drag finish/cancel once protected ranges are
+    refreshed. Focused simulator tests cover boundary defer/finish/cancel.
   - keep this item live for separate English connected-iPad clip proof, faster
     first visible draft latency, and any final VAD lifecycle wording/proof beyond
     the current visible `VAD on` state.
@@ -430,6 +434,9 @@
   - Next STT/touch conflict slice should prove whether progressive ASR subtitle
     snapshot application is safely deferred, merged, or rejected while
     `timelineDragSession != nil`, without adding per-move logs.
+  - C10 STT drag guard covers the progressive Whisper snapshot path. A separate
+    follow-up remains for `applySpeechAutoCaptionSegments(...)` if that older
+    full-replacement backend can run while a drag transaction is active.
 - Required proof:
   - connected iPad drag/scrub proof on touch widget, playhead, subtitle boundary
     handles, red slice handle, and global canvas movement.

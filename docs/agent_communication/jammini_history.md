@@ -8,6 +8,39 @@
 
 ---
 
+## 🔍 126. STT Drag Guard 및 C92 Touch Proof 후보 분리 (2026-06-28)
+- **내용**: active goal을 이어서 STT drag conflict guard, touch drag-summary
+  proof command, NLE/touch next slice로 나누고 서브에이전트 3명을 새로
+  발급했습니다. 잼민이에도 Taption 프로젝트명을 명시해 같은 범위의
+  support audit을 보냈습니다.
+- **회수 결과**:
+  - STT explorer는 `applyWhisperProgressiveSnapshot(...)`가
+    `timelineDragSession != nil` 중에도 `subtitles = merged`를 실행할 수
+    있다고 확인했습니다.
+  - Touch explorer는 실제 analyzer flag가
+    `--require-touch-latency-evidence`,
+    `--require-touch-drag-summary-evidence`,
+    `--max-touch-first-preview-p95-ms`,
+    `--max-touch-mode-lock-p95-ms`임을 확인했고, placeholder flag
+    `--require-drag-summary-proof`, `--max-touch-latency-ms`,
+    `--assert-no-per-move-logs`는 폐기해야 한다고 판정했습니다.
+  - NLE/touch explorer는 C91 이후 다음 가장 작은 slice가 C92
+    current-session touch-drag proof gate라고 판정했습니다.
+  - 잼민이 handoff:
+    [docs/agent_communication/sentinel/handoffs/review_taption_stt_drag_guard_next_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_drag_guard_next_20260628.md)
+- **덱스 판정**: 수정채택. 잼민이의 queue 설계는 unbounded
+  `incomingASRQueue` 대신 latest snapshot only로 줄였고, C92 touch latency
+  proof는 이번 STT guard 커밋과 분리했습니다.
+- **적용 결과**: C10 drag guard를 구현했습니다.
+  `applyWhisperProgressiveSnapshot(...)`은 active drag 중 자막을 즉시
+  교체하지 않고 최신 packet만 보류하며, boundary/segment/selection drag 종료
+  뒤 flush합니다. Focused simulator tests가 defer/finish/cancel 경로를
+  통과했습니다.
+- **남은 후속**: C92는 touch drag-summary current-session proof gate입니다.
+  실제 flag는 `--require-touch-drag-summary-evidence`입니다.
+
+---
+
 ## 🔍 125. Taption 최신 Antigravity 통신 확인 및 NLE C91 Proof 위임 (2026-06-28)
 - **내용**: 사용자가 지정한 Antigravity의 `taption` 폴더 최신 채팅 기준으로
   잼민이 통신 상태를 다시 확인하고, NLE C91 boundary recomputation summary

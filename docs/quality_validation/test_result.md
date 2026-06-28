@@ -15,8 +15,8 @@
 - current TestFlight build number: `75`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `7919fed2-fa94-433b-8ee8-44d4b6384376`
-- latest NLE checkpoint reference: NLE C90 snap candidate cache checkpoint is the
-  current hot-path ledger head.
+- latest NLE checkpoint reference: NLE C91 boundary recomputation summary is the
+  current hot-path ledger head; dense playback proof remains C90.
 - latest release package proof is `01.00.19 (75)` archive/export/upload. This
   is delivery proof, not a substitute for current connected-iPad behavior proof.
 - latest connected-iPad behavior proof includes the P0 real-device `basic` then
@@ -42,6 +42,11 @@
     `later_edited_text_hash_match_count=3`,
     `final_snapshot_edited_text_hash_matched=true`, and
     `completed_edited_text_hash_matched=true`.
+  - latest STT implementation checkpoint is C10 drag guard:
+    `docs/speech_stt/WHISPER_C10_DRAG_GUARD_CHECKPOINT_20260628.md`.
+    Focused simulator tests prove progressive snapshots defer during active
+    boundary drag and flush after finish/cancel without overwriting protected
+    drag edits.
   - latest connected-iPad NLE changed-feature proof is C91:
     `ios/Reports/BetaDeviceTest/20260628T-c91-boundary-recomputation-editor/`,
     with `nle_boundary_recomputation_summary_record_count=1`,
@@ -56,6 +61,28 @@
     dense paired SRT `48`, boundary crossings `70`, display `120.0`, observer
     `30.0`, frame drops `0`, playback cache rebuilds `0`, SwiftUI publish
     events `0`, and `failures=[]`.
+
+## 2026-06-28 Whisper C10 Drag Guard
+
+- Source of truth:
+  - `docs/speech_stt/WHISPER_C10_DRAG_GUARD_CHECKPOINT_20260628.md`
+  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift`
+  - `ios/TaptionTests/UI/ContentViewModelTests.swift`
+- Change:
+  - progressive Whisper snapshots are deferred while a timeline drag transaction
+    is active.
+  - only the latest pending snapshot is retained, preventing an unbounded queue.
+  - drag finish/cancel flushes the pending snapshot after protected ranges are
+    refreshed.
+- Validation:
+  - focused simulator tests passed for boundary defer, boundary finish flush,
+    cancel flush, and existing active-stream user-edit protection.
+  - generic iOS build passed.
+  - connected iPad install/launch passed on
+    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`; logs:
+    `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
+    and `ios/Reports/Logs/device-launch.log`.
 
 ## 2026-06-28 NLE C91 Boundary Recompute Summary
 
