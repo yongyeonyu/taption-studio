@@ -75,6 +75,32 @@
     `30.0`, frame drops `0`, playback cache rebuilds `0`, SwiftUI publish
     events `0`, and `failures=[]`.
 
+## 2026-06-28 Timeline Navigation Selection Publish Guard
+
+- Source of truth:
+  - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
+  - `ios/TaptionTests/UI/ContentViewModelTests+Edit.swift`
+- Change:
+  - `syncTimelineNavigationSelection(targetFrame:allowEdgeFallback:)` now avoids
+    reassigning `selectedSubtitleID` when the focused timeline row ID is already
+    selected, reducing redundant `@Published` pressure during repeated timeline
+    navigation inside the same subtitle/gap row.
+  - The guard does not suppress same-ID assignment while selected-subtitle loop
+    playback is active, because `selectedSubtitleID.didSet` refreshes
+    `selectedSubtitleLoopTimeRange` for that mode.
+- Validation:
+  - focused simulator tests passed:
+    `timelineNavigationSelectionDoesNotRepublishSameFocusedSubtitle`,
+    `timelineNavigationSelectionPublishesOnceWhenFocusedSubtitleChanges`,
+    `timelineNavigationSelectionRefreshesLoopRangeForSameFocusedSubtitle`,
+    `playbackTickDoesNotRepublishUnchangedPlayheadSnapState`, and
+    `timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation`.
+  - `git diff --check`
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- Scope note:
+  - this is a focused publish-pressure proof, not a connected-iPad runtime
+    touch-latency improvement claim.
+
 ## 2026-06-28 STT Prewarm Heartbeat Gate
 
 - Source of truth:

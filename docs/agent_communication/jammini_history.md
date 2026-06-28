@@ -8,6 +8,50 @@
 
 ---
 
+## 🔍 137. Timeline Navigation Selection Publish Guard 구현 (2026-06-28)
+- **내용**: active Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 워크트리와 잼민이 라우팅을
+  재확인하고, touch/NLE publish-pressure의 다음 최소 slice로
+  `syncTimelineNavigationSelection(...)` same-ID no-op guard를 구현했습니다.
+- **회수 결과**:
+  - Fermat: `timelineSubtitles`는 silence/gap row ID를 포함할 수 있으므로 gap은
+    단순 `nil`이 아니라 row ID transition일 수 있고,
+    `selectedSubtitleID.didSet`은 selected-subtitle loop playback active 상태에서
+    loop range를 refresh하는 side effect가 있다고 확인했습니다.
+  - Faraday: 테스트는 `ContentViewModelTests+Edit.swift`의 timeline navigation
+    cluster 근처에 두고, `$selectedSubtitleID.dropFirst().sink` +
+    `withExtendedLifetime` 패턴을 쓰는 것이 가장 좁다고 확인했습니다.
+  - Mill: 이 slice는 connected-iPad install/launch가 필수인 runtime proof가 아니라
+    focused unit/build proof로 충분하며, device proof는 touch latency 개선 claim을
+    할 때 별도 수집해야 한다고 확인했습니다.
+  - Jammini/Seryn:
+    [docs/agent_communication/sentinel/handoffs/review_taption_selection_noop_guard_impl_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_selection_noop_guard_impl_20260628.md)
+    를 회수했습니다. Optional same-ID guard의 transition safety는 채택했습니다. 다만
+    `timelineDragSession == nil` guard가 "필수"라는 제안은 이번 slice에서 보류했고,
+    existing drag/focus 계약을 바꾸지 않는 좁은 same-ID publish guard만 적용했습니다.
+- **적용 결과**:
+  - `ContentViewModel+Playback.swift`의
+    `syncTimelineNavigationSelection(targetFrame:allowEdgeFallback:)`가 focused row ID를
+    먼저 계산하고, 기존 `selectedSubtitleID`와 같으면 재할당하지 않습니다.
+  - selected-subtitle loop playback이 active일 때는 같은 ID라도 기존 `didSet` side
+    effect를 유지해 `selectedSubtitleLoopTimeRange`가 최신 segment timing으로
+    refresh됩니다.
+- **검증**:
+  - focused simulator tests:
+    `timelineNavigationSelectionDoesNotRepublishSameFocusedSubtitle`,
+    `timelineNavigationSelectionPublishesOnceWhenFocusedSubtitleChanges`,
+    `timelineNavigationSelectionRefreshesLoopRangeForSameFocusedSubtitle`,
+    `playbackTickDoesNotRepublishUnchangedPlayheadSnapState`, and
+    `timelineDragSkimmingLogsPreviewAndSeekWithoutDocumentMutation`.
+  - `git diff --check`
+  - generic iOS build:
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- **남은 후속**: 이 patch는 same-ID selection publish pressure 감소만 증명합니다.
+  Procreate-class touch latency나 connected-iPad runtime 성능 개선 claim은 별도
+  app-container/input-log proof가 필요합니다.
+
+---
+
 ## 🔍 136. Connected-iPad XCUI Handoff 회수 및 통신 재확인 (2026-06-28)
 - **내용**: 사용자가 지정한 Antigravity `taption` 최신 채팅/폴더 맥락을 기준으로
   active Taption root conversation

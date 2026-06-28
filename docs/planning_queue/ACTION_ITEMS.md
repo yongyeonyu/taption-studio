@@ -494,17 +494,19 @@
     with touch move-to-visual latency, sample rate, coalesced/predicted totals,
     model commit count, snap lookup time, render rebuild count, and SwiftUI
     publish count.
-  - Nietzsche + Jammini/Hangyeol 2026-06-28 follow-up: next smallest code slice
-    candidate after the current proof/docs pass is a same-ID no-op guard in
-    `ContentViewModel+Playback.swift` `syncTimelineNavigationSelection(...)`, so
-    repeated timeline navigation inside the same focused subtitle does not
-    reassign `selectedSubtitleID` and create redundant `@Published` pressure.
-    Do not overclaim this as a full Procreate-class touch fix; Dex must first
-    verify focus/voice-script side effects and add focused tests showing same-ID
-    navigation emits no extra selection publish while crossing into another
-    segment still emits once. Jammini's extra `timelineDragSession == nil` and
-    history-hash guard suggestions are review inputs only, not accepted design,
-    until the current drag/focus and undo/redo contracts are checked in code.
+  - C93 closes the first same-ID timeline-navigation publish-pressure slice:
+    `ContentViewModel+Playback.swift` `syncTimelineNavigationSelection(...)`
+    now computes the focused timeline row first and returns without reassigning
+    `selectedSubtitleID` when the focused ID is unchanged. The guard deliberately
+    stays open while selected-subtitle loop playback is active, preserving the
+    existing `selectedSubtitleID.didSet` loop-range refresh side effect. Focused
+    tests prove same-ID navigation emits no extra `$selectedSubtitleID` publish,
+    crossing into another segment emits once, and loop-active same-ID navigation
+    still refreshes `selectedSubtitleLoopTimeRange`. This is a publish-pressure
+    reduction only, not a full Procreate-class touch fix or connected-iPad
+    runtime performance proof. Jammini's extra `timelineDragSession == nil` and
+    history-hash guard suggestions remain review inputs only, not accepted
+    design.
   - Jammini/Seryn 2026-06-28 touch/STT conflict audit was received at
     `docs/agent_communication/sentinel/handoffs/review_taption_touch_stt_drag_conflict_next_20260628.md`.
     Treat its `--require-drag-summary-proof` / `--assert-no-per-move-logs`

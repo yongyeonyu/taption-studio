@@ -383,6 +383,111 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == expectedGapID)
     }
 
+    @Test func timelineNavigationSelectionDoesNotRepublishSameFocusedSubtitle() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "navigation-selection.mp4"
+        )
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+        var publishedIDs: [UUID?] = []
+        let cancellable = model.$selectedSubtitleID
+            .dropFirst()
+            .sink { publishedIDs.append($0) }
+
+        model.syncTimelineNavigationSelection(targetFrame: 15)
+
+        withExtendedLifetime(cancellable) {
+            #expect(publishedIDs.isEmpty)
+            #expect(model.selectedSubtitleID == first.id)
+        }
+    }
+
+    @Test func timelineNavigationSelectionPublishesOnceWhenFocusedSubtitleChanges() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "navigation-selection.mp4"
+        )
+        model.subtitles = [first, second]
+        model.selectedSubtitleID = first.id
+        var publishedIDs: [UUID?] = []
+        let cancellable = model.$selectedSubtitleID
+            .dropFirst()
+            .sink { publishedIDs.append($0) }
+
+        model.syncTimelineNavigationSelection(targetFrame: 75)
+        model.syncTimelineNavigationSelection(targetFrame: 75)
+
+        withExtendedLifetime(cancellable) {
+            #expect(publishedIDs == [second.id])
+            #expect(model.selectedSubtitleID == second.id)
+        }
+    }
+
+    @Test func timelineNavigationSelectionRefreshesLoopRangeForSameFocusedSubtitle() {
+        let model = ContentViewModel(previewMode: false)
+        let segmentID = UUID()
+        let original = SubtitleSegment(
+            id: segmentID,
+            index: 1,
+            start: 1,
+            end: 2,
+            text: "Loop"
+        )
+        let updated = SubtitleSegment(
+            id: segmentID,
+            index: 1,
+            start: 1.5,
+            end: 2.5,
+            text: "Loop"
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "navigation-loop.mp4"
+        )
+        model.subtitles = [original]
+        model.selectedSubtitleID = segmentID
+        model.selectedSubtitleLoopSegmentID = segmentID
+        model.selectedSubtitleLoopTimeRange = original.start...original.end
+        model.isSelectedSubtitleLoopPlaybackActive = true
+        model.subtitles = [updated]
+        var publishedIDs: [UUID?] = []
+        let cancellable = model.$selectedSubtitleID
+            .dropFirst()
+            .sink { publishedIDs.append($0) }
+
+        model.syncTimelineNavigationSelection(targetFrame: 60)
+
+        withExtendedLifetime(cancellable) {
+            #expect(publishedIDs == [segmentID])
+            #expect(model.selectedSubtitleID == segmentID)
+            #expect(model.selectedSubtitleLoopSegmentID == segmentID)
+            #expect(model.selectedSubtitleLoopTimeRange?.lowerBound == updated.start)
+            #expect(model.selectedSubtitleLoopTimeRange?.upperBound == updated.end)
+        }
+    }
+
     @Test func trackpadViewportFocusMovesEditorSelectionAndSyncsPlayheadToSegmentStart() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")

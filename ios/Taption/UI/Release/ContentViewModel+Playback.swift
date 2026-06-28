@@ -577,12 +577,16 @@ extension ContentViewModel {
     }
 
     func syncTimelineNavigationSelection(targetFrame: Int, allowEdgeFallback: Bool = true) {
-        selectedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
+        let focusedSubtitleID = SubtitleTimelineNavigationFocus.focusedSubtitleID(
             in: timelineSubtitles,
             frame: targetFrame,
             fps: videoState.normalizedFPS,
             allowEdgeFallback: allowEdgeFallback
         )
+        guard selectedSubtitleID != focusedSubtitleID || isSelectedSubtitleLoopPlaybackActive else {
+            return
+        }
+        selectedSubtitleID = focusedSubtitleID
     }
 
     func previewTimelinePosition(toFrame frame: Int) {
