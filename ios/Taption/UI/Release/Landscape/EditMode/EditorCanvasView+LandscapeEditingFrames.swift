@@ -611,6 +611,7 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
         weak var coordinator: Coordinator?
         private var didLogReady = false
         private var didLogPointInside = false
+        private var didLogWindowGestureRejected = false
         private var touchStartX: CGFloat?
         private var windowPanGR: UIPanGestureRecognizer?
         private var isWindowPanningHandle = false
@@ -705,6 +706,29 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
             return bounds.contains(localPoint)
         }
 
+        private func isWindowPointOwnedByHandle(_ windowPoint: CGPoint) -> Bool {
+            guard let window,
+                  isWindowPointInsideHandle(windowPoint),
+                  let hitView = window.hitTest(windowPoint, with: nil)
+            else { return false }
+            return hitView === self || hitView.isDescendant(of: self)
+        }
+
+        private func logWindowGestureRejected(reason: String) {
+            guard !didLogWindowGestureRejected else { return }
+            didLogWindowGestureRejected = true
+            AutomationLogger.shared.log(
+                "editor_layout_l_handle_window_gesture_rejected",
+                fields: [
+                    "mode": .string("landscape_editing"),
+                    "hit_target": .string("video_bottom_left_resize"),
+                    "reason": .string(reason),
+                    "topmost_z_index": .double(EditorLayoutLHandleTouchTarget.topmostZIndex),
+                    "hit_test_priority": .string("frontmost_l_handle")
+                ]
+            )
+        }
+
         private func localPoint(fromWindowPoint windowPoint: CGPoint) -> CGPoint {
             convert(windowPoint, from: window)
         }
@@ -747,7 +771,15 @@ private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
 
         override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             if gestureRecognizer === windowPanGR {
-                return isWindowPointInsideHandle(gestureRecognizer.location(in: window))
+                let windowPoint = gestureRecognizer.location(in: window)
+                guard isWindowPointInsideHandle(windowPoint) else {
+                    return false
+                }
+                guard isWindowPointOwnedByHandle(windowPoint) else {
+                    logWindowGestureRejected(reason: "frontmost_view_mismatch")
+                    return false
+                }
+                return true
             }
             return true
         }

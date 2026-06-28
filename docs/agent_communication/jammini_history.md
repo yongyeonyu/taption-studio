@@ -8,6 +8,46 @@
 
 ---
 
+## 🔍 130. L-Handle Topmost Hit-Test Guard 및 잼민이 후속 위임 (2026-06-28)
+- **내용**: 사용자가 지정한 Antigravity `taption` 최신 채팅 기준으로 잼민이
+  통신을 재확인했습니다. `canonical_conversation_id`와
+  `active_conversation_id`가 모두 `c5922db1-bee7-4d52-a83e-96320d0d5058`로
+  일치했고, chat worker ACK는 비어 있었지만 물리 handoff 파일이 갱신되어
+  파일 handoff를 source of truth로 채택했습니다.
+- **회수 결과**:
+  - [docs/agent_communication/sentinel/handoffs/review_taption_video_l_handle_touch_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_video_l_handle_touch_20260628.md)
+  - [docs/agent_communication/sentinel/handoffs/review_taption_l_handle_hit_test_guard_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_l_handle_hit_test_guard_20260628.md)
+- **덱스 판정**: 수정채택. 첫 handoff의 `FrontmostLHandleHitView` /
+  window-level pan 구조 감사와 popup/modal hijack 위험 지적은 채택했고,
+  edit-mode window pan 시작 전에 `window.hitTest` 소유권을 확인하는 guard로
+  반영했습니다. 두 번째 handoff의 guard 방향 검토는 채택했지만,
+  placeholder proof command와 일부 부정확한 proof wording은 폐기하고 실제
+  Taption 검증 명령/산출물 기준으로 문서화했습니다.
+- **적용 결과**: `handle.video.bottom_left_resize` window pan은 같은 좌표가
+  L-handle hit view 또는 그 하위 view의 소유일 때만 시작합니다. 팝업/모달이
+  같은 좌표를 덮으면 gesture가 시작되지 않고
+  `editor_layout_l_handle_window_gesture_rejected`로 최소 로그를 남길 수 있게
+  했습니다.
+- **검증**:
+  - `git diff --check`
+  - `python3 -m unittest discover ios/Scripts -p 'test_run_changed_feature_device_validation.py'`
+  - focused simulator layout tests:
+    `TaptionTests/EditorFrameLayoutTests`,
+    `TaptionTests/EditorWidgetLayoutTests`
+  - focused simulator UI tests:
+    `testLHandleNormalActualDragAndNoStealProof`,
+    `testLHandleLandscapeEditingActualDragAndNoStealProof`
+  - generic iOS build
+  - connected iPad changed-feature run
+    `current-l-handle-hit-test-guard-device-20260628T062623Z`:
+    `basic_features` and `editor_workflow` both completed with
+    `assertion_failure_count=0`.
+- **후속 위임**: 같은 Taption conversation에 `서린` 역할로 hit-test guard
+  follow-up review를 발급했습니다. 앞으로도 route/plan, beta model assertion,
+  literal coordinate topmost drag proof를 분리해서 회수합니다.
+
+---
+
 ## 🔍 129. C11 Full-Replacement STT Drag Guard 구현 및 Handoff 판정 (2026-06-28)
 - **내용**: `applySpeechAutoCaptionSegments(_:sourceLabel:)` full-replacement
   STT path가 active drag edit을 덮을 수 있는지 서브에이전트 3명과 잼민이에게

@@ -470,17 +470,50 @@
   - added lightweight UI trace events for window-gesture installation,
     hit-surface readiness/point-inside checks, and the resulting
     `editor_layout_l_handle_drag` owner event with `hit_surface=window_pan_overlay`.
+  - follow-up guard: the window-level pan recognizer now checks the current
+    `window.hitTest` owner before beginning, so a popup/modal covering the same
+    screen coordinates can keep ownership instead of being bypassed by the
+    L-handle window gesture.
   - UITest L-handle failure messages now include a short diagnostics tail for
     faster hit-test debugging.
 - Validation:
+  - `git diff --check`
+  - `cd ios && python3 -m unittest discover Scripts -p 'test_run_changed_feature_device_validation.py'`
   - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
   - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/EditorFrameLayoutTests -only-testing:TaptionTests/EditorWidgetLayoutTests -quiet`
   - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=7D0B504B-79C5-47AA-BD20-00E0CD68E5D9' -parallel-testing-enabled NO -only-testing:TaptionUITests/TaptionUITests/testLHandleLandscapeEditingActualDragAndNoStealProof -quiet`
   - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'id=7D0B504B-79C5-47AA-BD20-00E0CD68E5D9' -parallel-testing-enabled NO -only-testing:TaptionUITests/TaptionUITests/testLHandleNormalActualDragAndNoStealProof -quiet`
+  - `python3 ios/Scripts/run_changed_feature_device_validation.py --repo-root . --run-id current-l-handle-hit-test-guard-device-20260628T062623Z --device-id 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E --changed-file ios/Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift --changed-file ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift --changed-file ios/Taption/UX/Common/EditorWidgetLayout.swift`
+- Connected iPad proof split:
+  - Route/plan: changed-feature routing selected and ran `basic_features` plus
+    `editor_workflow` for the L-handle owner files.
+  - Beta model assertions:
+    `ios/Reports/BetaDeviceTest/current-l-handle-hit-test-guard-device-20260628T062623Z-basic_features/beta-device-test-analysis.json`
+    reported `completed_status=ok`, `assertion_count=21`,
+    `assertion_failure_count=0`; the matching `editor_workflow` analysis
+    reported `completed_status=ok`, `assertion_count=11`,
+    `assertion_failure_count=0`.
+  - L-handle evidence:
+    `collected/beta-device-test-*.jsonl` recorded
+    `l_handle_topmost_touch_target`,
+    `l_handle_editing_vertical_stroke_drag_delta`,
+    `l_handle_editing_horizontal_stroke_drag_delta`,
+    `l_handle_editing_corner_drag_delta`, and
+    `l_handle_editing_nearby_no_steal` with
+    `hit_test_priority=frontmost_l_handle`, `topmost_z_index=10000`,
+    `handle.video.bottom_left_resize`, and a 96x96 edit target.
+  - Runtime diagnostics:
+    `automation-latest.jsonl` recorded
+    `editor_layout_l_handle_window_gesture_installed` and
+    `editor_layout_l_handle_hit_surface_ready`; no
+    `editor_layout_l_handle_window_gesture_rejected` event appeared in this
+    model run.
 - Blocked proof:
   - connected iPad focused UITest attempts still fail before test body with
     `Timed out while enabling automation mode`, so the literal edit-mode
     coordinate hard gate is simulator-proved but not yet connected-iPad-proved.
+  - The changed-feature beta model proof above is not a substitute for the
+    connected-iPad literal coordinate XCTest hard gate.
 
 ## 2026-06-28 STT Progressive Warm Cache Proof
 

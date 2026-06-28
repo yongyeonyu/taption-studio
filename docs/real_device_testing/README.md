@@ -82,6 +82,12 @@ The `basic` mode runs these checkpoints in order:
 
 The runner logs `ui_current_frame`, `ui_current_time_sec`, `ui_selected_subtitle_id`, `ui_active_subtitle_id`, `ui_timeline_zoom_scale`, player readiness, edit-mode probe surface, video-info probe surface, and status message for each step.
 
+For L-handle/topmost touch regressions, keep the proof surfaces separate:
+basic/full visual probes and beta-model assertions can prove presence, target
+size, route selection, drag-delta model behavior, and no-steal model assertions,
+but they do not replace literal connected-iPad coordinate XCTest proof for the
+actual `handle.video.bottom_left_resize` topmost drag capture.
+
 ## Full Validation Order
 
 The `full` mode runs `basic` first, then validates subtitle segment operations:

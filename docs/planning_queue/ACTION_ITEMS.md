@@ -141,10 +141,30 @@
     the touch owner, and logs `editor_layout_l_handle_window_gesture_installed`,
     hit-surface diagnostics, and `editor_layout_l_handle_drag` with
     `hit_surface=window_pan_overlay`.
+  - 2026-06-28 follow-up guard: the edit-mode window pan now starts only when
+    the current `window.hitTest` owner is the L-handle hit view. This keeps the
+    frontmost L-handle route intact while preventing warning popups/modals from
+    being bypassed by the window-level pan recognizer.
+  - Jammini/Yujin handoff
+    `docs/agent_communication/sentinel/handoffs/review_taption_video_l_handle_touch_20260628.md`
+    was 수정채택: the topmost/window overlay audit was useful, and the popup
+    hijack risk became the hit-test owner guard. Jammini/Seryn follow-up
+    `docs/agent_communication/sentinel/handoffs/review_taption_l_handle_hit_test_guard_20260628.md`
+    was also 수정채택; placeholder proof wording was replaced with current
+    Taption commands/artifacts below.
   - connected iPad changed-feature proof `current-l-handle-drag-proof-device`
     passed `basic_features`, `editor_workflow`, and `device_regression` with
     model-level drag-delta/no-steal assertions for normal and edit vertical
     stroke, horizontal stroke, and corner probes.
+  - connected iPad changed-feature proof
+    `current-l-handle-hit-test-guard-device-20260628T062623Z` passed
+    `basic_features` and `editor_workflow`: analysis JSON reported
+    `completed_status=ok`, `assertion_failure_count=0`, and L-handle model
+    assertions confirmed `handle.video.bottom_left_resize`, 96x96 edit target,
+    `hit_test_priority=frontmost_l_handle`, `topmost_z_index=10000`, edit
+    vertical/horizontal/corner drag deltas, and nearby no-steal. Automation logs
+    recorded window gesture install/hit-surface readiness and no
+    `editor_layout_l_handle_window_gesture_rejected` event during the model run.
   - normal-mode actual XCUI coordinate drag/no-steal proof passes in
     `testLHandleNormalActualDragAndNoStealProof`.
   - simulator actual XCUI coordinate drag/no-steal proof now passes for edit mode
