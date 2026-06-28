@@ -7,12 +7,12 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.21 (77)`
+- app version/build: `01.00.22 (78)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.21.md`
-- latest NLE snapshot token: C108 boundary transaction proof is the latest
+- latest release note: `docs/release_notes/RELEASE_v01.00.22.md`
+- latest NLE snapshot token: C109 boundary reducer is the latest
   connected-iPad runtime behavior proof.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
@@ -108,6 +108,20 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     remained high (`94.7` snap-on, `94.5` snap-off), so the next reducer should
     target boundary-near playback position publishes and tick-skip bursts rather
     than AV frame drops or magnetic snap alone.
+  - C109 boundary reducer landed in `01.00.22 (78)`. Connected-iPad
+    changed-feature proof passed `basic_features` and dense snap-on
+    `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c109-boundary-reducer-final-20260629T0210Z/`.
+  - C109 dense snap-off proof passed:
+    `ios/Reports/BetaDeviceTest/c109-boundary-reducer-final-snap-off-20260629T0212Z/`.
+    Both current-code NLE runs recorded failures `[]`, display `120.0`,
+    source/observer `30.0`, frame drops `0`, playback cache rebuilds `0`,
+    render packet samples `16`, SwiftUI publish events `0`, C108 boundary
+    transaction identities `70/70`, and C109 boundary position coalescing
+    `70/70`. Boundary-near playback position publish max dropped from C108 `49`
+    to `20` on both snap modes; boundary-near tick-skip max dropped from
+    `38/41` to `33/32`. CPU p95 improved to `89.0` snap-on and `92.3`
+    snap-off, but the NLE CPU owner is still open.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -121,12 +135,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - `cd ios && Scripts/validate_version.sh`
   - generic iOS build:
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
-  - connected-iPad focused C108 XCTest:
-    `Test-Taption-2026.06.29_01-28-25-+0900.xcresult`, passed `3`, failed `0`.
+  - connected-iPad focused C109 XCTest:
+    `Test-Taption-2026.06.29_02-08-54-+0900.xcresult`, requested `5` focused
+    tests and exited `0`.
   - connected-iPad changed-feature proof:
-    `c108-boundary-transaction-pass-20260629T0136Z`.
+    `c109-boundary-reducer-final-20260629T0210Z`.
   - connected-iPad dense snap-off proof:
-    `c108-boundary-transaction-snap-off-20260629T0139Z`.
+    `c109-boundary-reducer-final-snap-off-20260629T0212Z`.
 - release-vs-behavior note: archive/export/upload and TestFlight VALID are
   delivery proof, not current connected-iPad behavior proof.
 

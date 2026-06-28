@@ -27,8 +27,8 @@ BETA_PLAN_ORDER = [
 DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
-EXPECTED_APP_VERSION = "01.00.21"
-EXPECTED_APP_BUILD = "77"
+EXPECTED_APP_VERSION = "01.00.22"
+EXPECTED_APP_BUILD = "78"
 C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
 C104_ANALYZER_REQUIREMENT = "--require-c104-retained-render-packet-evidence"
 C105_ANALYZER_REQUIREMENT = "--require-c105-text-layout-measurement-evidence"
@@ -46,6 +46,11 @@ C108_ANALYZER_REQUIREMENT = (
     "--c108-boundary-window-ms 1000 "
     "--min-c108-boundary-correlation-ratio 0.6 "
     "--max-c108-boundary-swiftui-publish-events 0"
+)
+C109_ANALYZER_REQUIREMENT = (
+    "--require-c109-boundary-reducer-evidence "
+    "--max-c109-boundary-playback-position-publish-count 32 "
+    "--max-c109-boundary-tick-skip-burst 36"
 )
 
 
@@ -417,7 +422,8 @@ def command_for_plan(
             f"{C106_ANALYZER_REQUIREMENT} "
             f"{C107_ANALYZER_REQUIREMENT} "
             f"{C107B_ANALYZER_REQUIREMENT} "
-            f"{C108_ANALYZER_REQUIREMENT}"
+            f"{C108_ANALYZER_REQUIREMENT} "
+            f"{C109_ANALYZER_REQUIREMENT}"
         )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path

@@ -101,8 +101,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.21", commands["device:nle_playback"])
-        self.assertIn("--expected-build 77", commands["device:nle_playback"])
+        self.assertIn("--expected-version 01.00.22", commands["device:nle_playback"])
+        self.assertIn("--expected-build 78", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])
@@ -123,6 +123,9 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--c108-boundary-window-ms 1000", commands["device:nle_playback"])
         self.assertIn("--min-c108-boundary-correlation-ratio 0.6", commands["device:nle_playback"])
         self.assertIn("--max-c108-boundary-swiftui-publish-events 0", commands["device:nle_playback"])
+        self.assertIn("--require-c109-boundary-reducer-evidence", commands["device:nle_playback"])
+        self.assertIn("--max-c109-boundary-playback-position-publish-count 32", commands["device:nle_playback"])
+        self.assertIn("--max-c109-boundary-tick-skip-burst 36", commands["device:nle_playback"])
 
     def test_c105_text_layout_owner_maps_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -144,6 +147,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--require-c107-diagnostics-io-budget-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c107b-publish-coalescing-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c108-boundary-transaction-evidence", commands["device:nle_playback"])
+        self.assertIn("--require-c109-boundary-reducer-evidence", commands["device:nle_playback"])
 
     def test_boundary_and_playback_sync_owners_map_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -165,6 +169,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("nle_playback", payload["selected_plans"])
         commands = {command["name"]: command["command"] for command in payload["commands"]}
         self.assertIn("--require-c108-boundary-transaction-evidence", commands["device:nle_playback"])
+        self.assertIn("--require-c109-boundary-reducer-evidence", commands["device:nle_playback"])
 
     def test_segment_block_owner_maps_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

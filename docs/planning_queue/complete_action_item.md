@@ -311,6 +311,55 @@
     position publishes and tick-skip bursts while preserving C108 identity proof
     and `display_fps=120`.
 
+- `C109 boundary reducer`
+  - 완료: ordinary playback live-position anchors are coalesced to a model-update
+    cadence while the 120 Hz display-link render path remains untouched.
+    Boundary live-position publishes are coalesced into the same tick's full
+    boundary videoState transaction, and timeline drag/scrub/loop paths bypass
+    the reducer.
+  - 완료: analyzer/runner gates now require C109 playback-position coalescing
+    evidence and fail when boundary-near playback position publish or tick-skip
+    bursts exceed the configured budget.
+  - connected-iPad proof:
+    - changed-feature:
+      `ios/Reports/BetaDeviceTest/c109-boundary-reducer-final-20260629T0210Z/`
+      with `basic_features` and dense snap-on `nle_playback` passed.
+    - dense snap-off:
+      `ios/Reports/BetaDeviceTest/c109-boundary-reducer-final-snap-off-20260629T0212Z/`.
+  - 핵심 fields:
+    - snap-on: `app_version=01.00.22`, `app_build=78`, failures `[]`,
+      `display_fps_max=120.0`, `source_fps_max=30.0`, `observer_fps_max=30.0`,
+      `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`,
+      `render_packet_sample_count=16`, `swiftui_publish_event_count=0`,
+      `c108_boundary_transaction_count=70`,
+      `c108_boundary_identity_record_count=70`,
+      `c109_boundary_playback_position_publish_count_max=20`,
+      `c109_boundary_tick_skip_burst_max=33`,
+      `c109_playback_position_publish_coalesced_count=241`,
+      `c109_boundary_position_publish_coalesced_count=70`, CPU p95 `89.0`.
+    - snap-off: `app_version=01.00.22`, `app_build=78`, failures `[]`,
+      `display_fps_max=120.0`, `source_fps_max=30.0`, `observer_fps_max=30.0`,
+      `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`,
+      `render_packet_sample_count=16`, `swiftui_publish_event_count=0`,
+      `c108_boundary_transaction_count=70`,
+      `c108_boundary_identity_record_count=70`,
+      `c109_boundary_playback_position_publish_count_max=20`,
+      `c109_boundary_tick_skip_burst_max=32`,
+      `c109_playback_position_publish_coalesced_count=244`,
+      `c109_boundary_position_publish_coalesced_count=70`, CPU p95 `92.3`.
+  - iPad focused XCTest:
+    `Test-Taption-2026.06.29_02-08-54-+0900.xcresult` was run with five focused
+    C109/C108/version tests and xcodebuild exited `0`.
+  - subagent/Jammini 판정: Hubble 수정채택 for Swift reducer direction, Dirac
+    수정채택 for analyzer gate, Euler 채택 for validation checklist. Jammini
+    handoff `review_taption_c109_boundary_reducer_20260629.md` is 수정채택:
+    the reducer preserves `display_fps=120`, keeps C108 identity, and now
+    bypasses timeline drag/scrub/loop paths.
+  - residual risk: CPU p95 improved but remains around `89-92`. The next owner
+    is C110 localized boundary visual transaction: reduce whole-surface
+    videoState invalidation around active subtitle changes while preserving C108
+    identity, C109 coalescing, and 120 Hz display cadence.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤

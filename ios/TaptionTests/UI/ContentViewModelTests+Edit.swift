@@ -2163,15 +2163,112 @@ extension ContentViewModelTests {
         model.syncPlaybackState(currentTime: 1)
         model.syncPlaybackState(currentTime: 1.01)
         model.syncPlaybackState(currentTime: 1.02)
+        model.syncPlaybackState(currentTime: 1.08)
         model.logPlaybackSwiftUIPublishBudgetSample()
 
         withExtendedLifetime(cancellable) {
-            #expect(publishedPositions.map { $0.currentFrame } == [30, 31])
-            #expect(model.silentVideoState.currentFrame == 31)
+            #expect(publishedPositions.map { $0.currentFrame } == [30, 32])
+            #expect(model.silentVideoState.currentFrame == 32)
             #expect(model.videoState.currentFrame == 0)
-            #expect(budgetEvents.last?["current_frame"] == .int(31))
+            #expect(budgetEvents.last?["current_frame"] == .int(32))
             #expect(budgetEvents.last?["playback_position_publish_count"] == .int(2))
             #expect(budgetEvents.last?["playback_position_publish_skip_count"] == .int(1))
+            #expect(budgetEvents.last?["is_c109_playback_position_coalescing_active"] == .bool(true))
+            #expect(budgetEvents.last?["c109_playback_position_publish_coalesced_count"] == .int(1))
+            #expect(budgetEvents.last?["c109_boundary_position_publish_coalesced_count"] == .int(0))
+        }
+    }
+
+    @Test func playbackBoundaryTransactionCoalescesLivePositionIntoVideoStatePublish() {
+        var budgetEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "swiftui_playback_publish_budget" {
+                budgetEvents.append(fields)
+            }
+        })
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-c109-boundary.mp4"
+        )
+        model.silentVideoState = model.videoState
+        model.subtitles = [first, second]
+        model.isPlaying = true
+        var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
+        let cancellable = model.playTimePublisher
+            .sink { publishedPositions.append($0) }
+
+        model.syncPlaybackState(currentTime: 0.5)
+        model.syncPlaybackState(currentTime: 1.5)
+        model.logPlaybackSwiftUIPublishBudgetSample()
+
+        withExtendedLifetime(cancellable) {
+            #expect(publishedPositions.map { $0.currentFrame } == [15])
+            #expect(model.silentVideoState.currentFrame == 45)
+            #expect(model.videoState.currentFrame == 45)
+            #expect(budgetEvents.last?["playback_position_publish_count"] == .int(1))
+            #expect(budgetEvents.last?["c109_playback_position_publish_coalesced_count"] == .int(1))
+            #expect(budgetEvents.last?["c109_boundary_position_publish_coalesced_count"] == .int(1))
+        }
+    }
+
+    @Test func playbackBoundaryReducerBypassesDuringTimelineDragSession() {
+        var budgetEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "swiftui_playback_publish_budget" {
+                budgetEvents.append(fields)
+            }
+        })
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-c109-drag-bypass.mp4"
+        )
+        model.silentVideoState = model.videoState
+        model.subtitles = [first, second]
+        model.timelineDragSession = .boundary(
+            SubtitleBoundaryDragSession(
+                segmentID: first.id,
+                edge: .end,
+                behavior: .pairedBoundary,
+                originalSubtitles: [first, second],
+                dragContext: SubtitleBoundaryDragContext(
+                    rows: [first, second],
+                    ranges: [
+                        first.id: SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 30),
+                        second.id: SubtitleBoundaryFrameRange(startFrame: 60, endFrame: 90)
+                    ],
+                    normalizedFPS: 30,
+                    totalFrames: 120
+                )
+            )
+        )
+        model.isPlaying = true
+        var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
+        let cancellable = model.playTimePublisher
+            .sink { publishedPositions.append($0) }
+
+        model.syncPlaybackState(currentTime: 0.5)
+        model.syncPlaybackState(currentTime: 1.5)
+        model.logPlaybackSwiftUIPublishBudgetSample()
+
+        withExtendedLifetime(cancellable) {
+            #expect(publishedPositions.map { $0.currentFrame } == [15, 45])
+            #expect(budgetEvents.last?["playback_position_publish_count"] == .int(2))
+            #expect(budgetEvents.last?["c109_playback_position_publish_coalesced_count"] == .int(0))
+            #expect(budgetEvents.last?["c109_boundary_position_publish_coalesced_count"] == .int(0))
         }
     }
 

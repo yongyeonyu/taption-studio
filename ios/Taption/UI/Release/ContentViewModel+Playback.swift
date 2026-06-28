@@ -5,6 +5,8 @@ import Photos
 
 // MARK: - Playback Extension
 extension ContentViewModel {
+    static let playbackPositionPublishMinimumInterval: TimeInterval = 1.0 / 15.0
+
     func prepareForBackgroundEnergySaving() {
         flushAutosaveBackupIfNeeded()
         pausePlaybackForEnergySavingIfNeeded(reason: "background")
@@ -427,7 +429,7 @@ extension ContentViewModel {
             )
             silentVideoState = previewState
             if isPlaying {
-                publishPlaybackPositionIfNeeded(previewState)
+                publishPlaybackPositionIfNeeded(previewState, activeSubtitleChanged: activeSubtitleChanged)
                 if activeSubtitleChanged {
                     publishPlaybackVideoState(previewState, activeSubtitleChanged: activeSubtitleChanged)
                 }
@@ -449,7 +451,7 @@ extension ContentViewModel {
             )
             silentVideoState = loopState
             if isPlaying {
-                publishPlaybackPositionIfNeeded(loopState)
+                publishPlaybackPositionIfNeeded(loopState, activeSubtitleChanged: activeSubtitleChanged)
                 if activeSubtitleChanged {
                     publishPlaybackVideoState(loopState, activeSubtitleChanged: activeSubtitleChanged)
                 }
@@ -482,7 +484,7 @@ extension ContentViewModel {
         )
         silentVideoState = nextState
         if isPlaying {
-            publishPlaybackPositionIfNeeded(nextState)
+            publishPlaybackPositionIfNeeded(nextState, activeSubtitleChanged: activeSubtitleChanged)
             if activeSubtitleChanged {
                 publishPlaybackVideoState(nextState, activeSubtitleChanged: activeSubtitleChanged)
             }
@@ -501,19 +503,62 @@ extension ContentViewModel {
         videoState = state
     }
 
-    func publishPlaybackPositionIfNeeded(_ state: VideoPresentationState) {
+    func publishPlaybackPositionIfNeeded(
+        _ state: VideoPresentationState,
+        activeSubtitleChanged: Bool = false
+    ) {
         let frame = max(0, state.currentFrame)
         guard lastPlaybackPositionPublishFrame != frame else {
             playbackPositionPublishSkipCount += 1
+            playbackLastSyncWasBoundaryTransaction = false
+            return
+        }
+        let isBoundaryTransaction = playbackLastSyncWasBoundaryTransaction
+        if shouldCoalescePlaybackPositionPublish(
+            state,
+            activeSubtitleChanged: activeSubtitleChanged,
+            isBoundaryTransaction: isBoundaryTransaction
+        ) {
+            playbackPositionPublishCoalescedCount += 1
+            if isBoundaryTransaction {
+                playbackBoundaryPositionPublishCoalescedCount += 1
+            }
+            playbackLastSyncWasBoundaryTransaction = false
             return
         }
         lastPlaybackPositionPublishFrame = frame
+        lastPlaybackPositionPublishTime = state.currentTime
+        playbackLastSyncWasBoundaryTransaction = false
         playbackPositionPublishCount += 1
         playTimePublisher.send((currentTime: state.currentTime, currentFrame: frame))
     }
 
+    func shouldCoalescePlaybackPositionPublish(
+        _ state: VideoPresentationState,
+        activeSubtitleChanged: Bool,
+        isBoundaryTransaction: Bool
+    ) -> Bool {
+        guard isPlaying,
+              activeTimelineScrubPreviewFrame == nil,
+              timelineDragSession == nil,
+              !isSelectedSubtitleLoopPlaybackActive else {
+            return false
+        }
+        if activeSubtitleChanged && isBoundaryTransaction {
+            return true
+        }
+        guard let lastPlaybackPositionPublishTime,
+              state.currentTime.isFinite else {
+            return false
+        }
+        return abs(state.currentTime - lastPlaybackPositionPublishTime) <
+            Self.playbackPositionPublishMinimumInterval
+    }
+
     func resetPlaybackPositionPublisher() {
         lastPlaybackPositionPublishFrame = nil
+        lastPlaybackPositionPublishTime = nil
+        playbackLastSyncWasBoundaryTransaction = false
     }
 
     @discardableResult
@@ -527,6 +572,7 @@ extension ContentViewModel {
            playbackSelectionSyncReferenceID == projection.id,
            lastPlaybackActiveSubtitleID == projection.id {
             playbackActiveSubtitleProjectionReuseCount += 1
+            playbackLastSyncWasBoundaryTransaction = false
             return false
         }
 
@@ -543,10 +589,13 @@ extension ContentViewModel {
         let previousID = lastPlaybackActiveSubtitleID
         guard nextID != lastPlaybackActiveSubtitleID else {
             lastPlaybackActiveSubtitleProjection = projection
+            playbackLastSyncWasBoundaryTransaction = false
             return false
         }
         lastPlaybackActiveSubtitleID = nextID
         lastPlaybackActiveSubtitleProjection = projection
+        let isBoundaryTransaction = previousID != nil && previousID != nextID
+        playbackLastSyncWasBoundaryTransaction = isBoundaryTransaction
         var fields: [String: AutomationLogValue] = [
             "current_frame": .int(currentFrame),
             "is_playing": .bool(isPlaying),
@@ -569,7 +618,7 @@ extension ContentViewModel {
             fields["start_frame"] = .int(projection.lowerBound)
             fields["end_frame"] = .int(projection.upperBound)
         }
-        if previousID != nil, previousID != nextID {
+        if isBoundaryTransaction {
             playbackBoundaryTransactionIndex += 1
             fields["c108_boundary_crossing_index"] = .int(playbackBoundaryTransactionIndex)
             fields["c108_boundary_transaction_id"] = .string(
@@ -894,6 +943,10 @@ extension ContentViewModel {
             "active_subtitle_projection_reuse_count": .int(max(0, playbackActiveSubtitleProjectionReuseCount)),
             "playback_position_publish_count": .int(max(0, playbackPositionPublishCount)),
             "playback_position_publish_skip_count": .int(max(0, playbackPositionPublishSkipCount)),
+            "is_c109_playback_position_coalescing_active": .bool(true),
+            "c109_playback_position_publish_interval_ms": .double(Self.playbackPositionPublishMinimumInterval * 1_000),
+            "c109_playback_position_publish_coalesced_count": .int(max(0, playbackPositionPublishCoalescedCount)),
+            "c109_boundary_position_publish_coalesced_count": .int(max(0, playbackBoundaryPositionPublishCoalescedCount)),
             "c107b_deferred_selected_subtitle_change_count": .int(max(0, playbackDeferredSelectedSubtitleChangeCount)),
             "c107b_selected_subtitle_publish_count": .int(max(0, playbackSelectedSubtitlePublishCount)),
             "c107b_has_pending_deferred_selected_subtitle": .bool(pendingPlaybackSelectionSyncID != nil),
@@ -908,6 +961,8 @@ extension ContentViewModel {
         playbackActiveSubtitleProjectionReuseCount = 0
         playbackPositionPublishCount = 0
         playbackPositionPublishSkipCount = 0
+        playbackPositionPublishCoalescedCount = 0
+        playbackBoundaryPositionPublishCoalescedCount = 0
         playbackDeferredSelectedSubtitleChangeCount = 0
         playbackSelectedSubtitlePublishCount = 0
         #if DEBUG

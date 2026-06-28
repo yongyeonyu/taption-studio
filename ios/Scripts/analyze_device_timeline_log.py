@@ -442,6 +442,33 @@ def parse_args() -> argparse.Namespace:
         type=float,
         help="Fail when C108 boundary-nearby CPU p95 exceeds this threshold.",
     )
+    parser.add_argument(
+        "--require-c109-boundary-reducer-evidence",
+        "--require-c109-evidence",
+        dest="require_c109_boundary_reducer_evidence",
+        action="store_true",
+        help=(
+            "Fail unless C108-correlated boundary windows include the C109 "
+            "reducer budget streams for playback position publishes and "
+            "timeline tick-skip bursts."
+        ),
+    )
+    parser.add_argument(
+        "--max-c109-boundary-playback-position-publish-count",
+        type=float,
+        help=(
+            "Fail when C109 boundary-near playback_position_publish_count "
+            "exceeds this threshold."
+        ),
+    )
+    parser.add_argument(
+        "--max-c109-boundary-tick-skip-burst",
+        type=float,
+        help=(
+            "Fail when C109 boundary-near timeline_playback_tick_skip_count "
+            "burst exceeds this threshold."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -760,6 +787,10 @@ def main() -> int:
     c107b_pending_deferred_selected_subtitle_record_count = 0
     c107b_playback_active_sync_deferred_count = 0
     c107b_selection_sync_policy_counts: Counter[str] = Counter()
+    c109_playback_position_coalescing_active_records = 0
+    c109_playback_position_publish_coalesced_count = 0
+    c109_boundary_position_publish_coalesced_count = 0
+    c109_playback_position_publish_interval_ms_values: list[float] = []
     debug_av_only_cpu_probe_tick_count = 0
     timeline_playback_tick_coalescing_budget_records = 0
     timeline_playback_tick_skip_count = 0
@@ -1271,6 +1302,17 @@ def main() -> int:
             value = numeric(record, "playback_position_publish_skip_count")
             if value is not None:
                 playback_position_publish_skip_count += int(value)
+            if bool_value(record, "is_c109_playback_position_coalescing_active") is True:
+                c109_playback_position_coalescing_active_records += 1
+            value = numeric(record, "c109_playback_position_publish_interval_ms")
+            if value is not None:
+                c109_playback_position_publish_interval_ms_values.append(value)
+            value = numeric(record, "c109_playback_position_publish_coalesced_count")
+            if value is not None:
+                c109_playback_position_publish_coalesced_count += int(value)
+            value = numeric(record, "c109_boundary_position_publish_coalesced_count")
+            if value is not None:
+                c109_boundary_position_publish_coalesced_count += int(value)
             value = numeric(record, "c107b_deferred_selected_subtitle_change_count")
             if value is not None:
                 c107b_deferred_selected_subtitle_change_count += int(value)
@@ -1709,7 +1751,22 @@ def main() -> int:
         if c108_playback_position_publish_nearby_values
         else None
     )
-    if args.require_c108_boundary_transaction_evidence:
+    c109_boundary_playback_position_publish_count_max = (
+        c108_boundary_playback_position_publish_nearby_max
+    )
+    c109_boundary_playback_position_publish_count_p95 = percentile(
+        c108_playback_position_publish_nearby_values,
+        95,
+    )
+    c109_boundary_tick_skip_burst_max = c108_boundary_tick_skip_nearby_max
+    c109_boundary_tick_skip_burst_p95 = percentile(
+        c108_tick_skip_nearby_values,
+        95,
+    )
+    if (
+        args.require_c108_boundary_transaction_evidence
+        or args.require_c109_boundary_reducer_evidence
+    ):
         if c108_boundary_count == 0:
             failures.append("missing C108 boundary crossing timestamp evidence")
         if c108_boundary_count > 0 and c108_boundary_identity_record_count == 0:
@@ -1729,6 +1786,17 @@ def main() -> int:
                     f"min={args.min_c108_boundary_correlation_ratio} "
                     f"ratios={low_coverage}"
                 )
+    if args.require_c109_boundary_reducer_evidence:
+        if c109_playback_position_coalescing_active_records == 0:
+            failures.append("missing C109 playback position coalescing active evidence")
+        if c109_playback_position_publish_coalesced_count == 0:
+            failures.append("missing C109 playback position coalesced count evidence")
+        if c108_boundary_count > 0 and c109_boundary_position_publish_coalesced_count == 0:
+            failures.append("missing C109 boundary position coalesced count evidence")
+        if c109_boundary_playback_position_publish_count_max is None:
+            failures.append("missing C109 boundary reducer playback_position_publish_count evidence")
+        if c109_boundary_tick_skip_burst_max is None:
+            failures.append("missing C109 boundary reducer tick-skip evidence")
     if (
         args.max_c108_boundary_tick_skip_count is not None
         and c108_boundary_tick_skip_nearby_max is None
@@ -1788,6 +1856,42 @@ def main() -> int:
             "C108 boundary CPU p95 too high "
             f"value={c108_boundary_cpu_nearby_p95} "
             f"max={args.max_c108_boundary_cpu_p95}"
+        )
+    if (
+        args.max_c109_boundary_playback_position_publish_count is not None
+        and c109_boundary_playback_position_publish_count_max is None
+    ):
+        failures.append(
+            "missing C109 boundary reducer playback_position_publish_count "
+            "evidence for threshold"
+        )
+    if (
+        args.max_c109_boundary_playback_position_publish_count is not None
+        and c109_boundary_playback_position_publish_count_max is not None
+        and c109_boundary_playback_position_publish_count_max
+        > args.max_c109_boundary_playback_position_publish_count
+    ):
+        failures.append(
+            "C109 boundary reducer playback_position_publish_count burst too high "
+            f"value={c109_boundary_playback_position_publish_count_max} "
+            f"max={args.max_c109_boundary_playback_position_publish_count}"
+        )
+    if (
+        args.max_c109_boundary_tick_skip_burst is not None
+        and c109_boundary_tick_skip_burst_max is None
+    ):
+        failures.append(
+            "missing C109 boundary reducer tick-skip evidence for threshold"
+        )
+    if (
+        args.max_c109_boundary_tick_skip_burst is not None
+        and c109_boundary_tick_skip_burst_max is not None
+        and c109_boundary_tick_skip_burst_max > args.max_c109_boundary_tick_skip_burst
+    ):
+        failures.append(
+            "C109 boundary reducer tick-skip burst too high "
+            f"value={c109_boundary_tick_skip_burst_max} "
+            f"max={args.max_c109_boundary_tick_skip_burst}"
         )
     if playhead_time_widget_out_of_bounds_count > 0:
         failures.append(
@@ -2479,6 +2583,29 @@ def main() -> int:
             if c108_dropped_video_frame_nearby_values
             else None
         ),
+        "c109_boundary_reducer_window_ms": c108_window_ms,
+        "c109_boundary_reducer_transaction_count": c108_boundary_count,
+        "c109_playback_position_coalescing_active_record_count": (
+            c109_playback_position_coalescing_active_records
+        ),
+        "c109_playback_position_publish_interval_ms_p95": percentile(
+            c109_playback_position_publish_interval_ms_values,
+            95,
+        ),
+        "c109_playback_position_publish_coalesced_count": (
+            c109_playback_position_publish_coalesced_count
+        ),
+        "c109_boundary_position_publish_coalesced_count": (
+            c109_boundary_position_publish_coalesced_count
+        ),
+        "c109_boundary_playback_position_publish_count_max": (
+            c109_boundary_playback_position_publish_count_max
+        ),
+        "c109_boundary_playback_position_publish_count_p95": (
+            c109_boundary_playback_position_publish_count_p95
+        ),
+        "c109_boundary_tick_skip_burst_max": c109_boundary_tick_skip_burst_max,
+        "c109_boundary_tick_skip_burst_p95": c109_boundary_tick_skip_burst_p95,
         "debug_av_only_cpu_probe_tick_count": debug_av_only_cpu_probe_tick_count,
         "timeline_playback_tick_coalescing_budget_record_count": timeline_playback_tick_coalescing_budget_records,
         "timeline_playback_tick_skip_count": timeline_playback_tick_skip_count,

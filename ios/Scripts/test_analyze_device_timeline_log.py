@@ -1350,6 +1350,194 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn("C108 boundary SwiftUI publish events too high value=3.0 max=0.0", result.stdout)
         self.assertIn("C108 boundary playback position publishes too high value=5.0 max=2.0", result.stdout)
 
+    def test_c109_boundary_reducer_gate_passes_bounded_publish_and_tick_bursts(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-pass",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-pass",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-pass",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                        "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                        "c108_transition_kind": "subtitle_to_subtitle",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=40)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-pass",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-pass",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-pass",
+                        "is_playing": True,
+                        "process_cpu_percent": 44.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=70)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-pass",
+                        "timeline_playback_tick_skip_count": 3,
+                        "timeline_playback_display_tick_skip_count": 1,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=80)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-pass",
+                        "swiftui_publish_event_count": 0,
+                        "playback_position_publish_count": 2,
+                        "is_c109_playback_position_coalescing_active": True,
+                        "c109_playback_position_publish_interval_ms": 66.6667,
+                        "c109_playback_position_publish_coalesced_count": 4,
+                        "c109_boundary_position_publish_coalesced_count": 1,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c109-evidence",
+                "--max-c109-boundary-playback-position-publish-count",
+                "2",
+                "--max-c109-boundary-tick-skip-burst",
+                "4",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c108_boundary_nearby_ratios"]["publish_budget"], 1.0)
+        self.assertEqual(payload["c109_boundary_reducer_window_ms"], 250.0)
+        self.assertEqual(payload["c109_boundary_reducer_transaction_count"], 1)
+        self.assertEqual(payload["c109_playback_position_coalescing_active_record_count"], 1)
+        self.assertEqual(payload["c109_playback_position_publish_coalesced_count"], 4)
+        self.assertEqual(payload["c109_boundary_position_publish_coalesced_count"], 1)
+        self.assertEqual(payload["c109_boundary_playback_position_publish_count_max"], 2.0)
+        self.assertEqual(payload["c109_boundary_playback_position_publish_count_p95"], 2.0)
+        self.assertEqual(payload["c109_boundary_tick_skip_burst_max"], 3.0)
+        self.assertEqual(payload["c109_boundary_tick_skip_burst_p95"], 3.0)
+
+    def test_c109_boundary_reducer_gate_rejects_no_drop_publish_and_tick_bursts(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-burst",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-burst",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-burst",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                        "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                        "c108_transition_kind": "subtitle_to_subtitle",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=40)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-burst",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-burst",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-burst",
+                        "is_playing": True,
+                        "process_cpu_percent": 44.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=70)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-burst",
+                        "timeline_playback_tick_skip_count": 8,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=80)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c109-burst",
+                        "swiftui_publish_event_count": 0,
+                        "playback_position_publish_count": 7,
+                        "is_c109_playback_position_coalescing_active": True,
+                        "c109_playback_position_publish_interval_ms": 66.6667,
+                        "c109_playback_position_publish_coalesced_count": 1,
+                        "c109_boundary_position_publish_coalesced_count": 1,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c108-evidence",
+                "--require-c109-evidence",
+                "--max-frame-drop-count",
+                "0",
+                "--max-c109-boundary-playback-position-publish-count",
+                "2",
+                "--max-c109-boundary-tick-skip-burst",
+                "4",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn('"frame_drop_count": 0', result.stdout)
+        self.assertIn('"c108_boundary_nearby_ratios":', result.stdout)
+        self.assertIn(
+            "C109 boundary reducer playback_position_publish_count burst too high "
+            "value=7.0 max=2.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C109 boundary reducer tick-skip burst too high value=8.0 max=4.0",
+            result.stdout,
+        )
+
     def test_c105_evidence_gate_rejects_inactive_reuse_marker(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

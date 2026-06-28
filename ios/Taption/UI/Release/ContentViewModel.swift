@@ -341,8 +341,12 @@ final class ContentViewModel: ObservableObject {
     var lastPlaybackActiveSubtitleProjection: FrameClockSegmentProjection?
     var playbackActiveSubtitleProjectionReuseCount = 0
     var lastPlaybackPositionPublishFrame: Int?
+    var lastPlaybackPositionPublishTime: TimeInterval?
     var playbackPositionPublishCount = 0
     var playbackPositionPublishSkipCount = 0
+    var playbackPositionPublishCoalescedCount = 0
+    var playbackBoundaryPositionPublishCoalescedCount = 0
+    var playbackLastSyncWasBoundaryTransaction = false
     var pendingPlaybackSelectionSyncID: UUID?
     var playbackDeferredSelectedSubtitleChangeCount = 0
     var playbackSelectedSubtitlePublishCount = 0
