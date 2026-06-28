@@ -8,6 +8,54 @@
 
 ---
 
+## 🔍 148. Taption Antigravity 최신 화면 확인, handoff route probe, C100 위임 (2026-06-28)
+- **내용**: 사용자가 요청한 잼민이 통신 상태를 다시 확인했습니다. Chronicle 최신
+  화면은 2026-06-28 19:32 KST 기준 Antigravity 창이 열려 있었지만 오른쪽 패널은
+  `ai_subtitle_studio / Reading Agents Document`가 선택된 상태였고, 프로젝트 목록에
+  `Taption`이 같이 보였습니다. 그래서 Taption 작업의 신뢰 기준은 화면 채팅 ACK가
+  아니라 repo-local watchdog + sentinel physical handoff 파일로 유지했습니다.
+- **통신 확인**:
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --status --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+    결과 `canonical_conversation_id`와 `conversation_id`는
+    `c5922db1-bee7-4d52-a83e-96320d0d5058`로 유지됐습니다.
+    `active_conversation_id`, `jammini_team_conversation_id`,
+    `worker_handoff_conversation_id`는 비어 있으므로 chat ACK/WORKING은 계속 참고용입니다.
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --handoff-probe`
+    결과 probe `20260628-193757`이
+    [docs/agent_communication/sentinel/handoffs/20260628-193757-watchdog-handoff-probe.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260628-193757-watchdog-handoff-probe.md)
+    로 회수됐고, `handoff_file_visible=yes`, `handoff_first_line=DEX_REVIEW_READY`,
+    `handoff_marker_visible=yes`, `handoff_index_visible=yes`였습니다.
+- **후속 위임**: 같은 Taption conversation으로 `서린` 역할의
+  `Taption C100 changed-files proof review` packet을 새로 발급했습니다. 범위는
+  STT VAD lifecycle, STT2 busy-toggle not-run diagnostics, C100 AV-only CPU probe,
+  touch viewport write guard의 false-confidence/device-proof gap 검토로 제한했습니다.
+- **회수 결과 및 덱스 판정**:
+  - [docs/agent_communication/sentinel/handoffs/review_taption_c100_changed_files_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_c100_changed_files_20260628.md)
+    는 정상 회수됐지만, 실제 requested changed files 대부분을 읽지 않았고 존재하지
+    않는 테스트/필드(`testSTT2BusyToggleInterlock`, `playback_active_probe_active`,
+    lock 기반 hot-swap 등)를 제안했습니다. 통신 성공 evidence로만 채택하고,
+    기술 내용은 폐기 또는 보류합니다.
+  - 앞선 STT handoffs
+    `review_taption_stt_p0_vad_stt2_gap_20260628.md` /
+    `review_taption_stt2_gap_20260628.md`도 수정채택입니다. STT2/VAD not-run
+    diagnostics 강화 방향만 채택하고, UserDefaults default-off, SpeechAnalyzer
+    engine hot-swap, placeholder test command 주장은 현재 코드와 맞지 않아 폐기했습니다.
+- **C100 적용 요약**: VAD는 Start/active Recognition에서 `running`, 성공 completion에서
+  `complete`로 보이도록 조정했고, busy STT2 toggle ignored log는 fixed-candidate
+  metadata와 not-run runtime/resource fields를 남깁니다. Playback에는
+  `TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE=1` DEBUG probe와 analyzer counter를 추가했고,
+  touch viewport duplicate-write guard는 policy helper + focused test로 고정했습니다.
+- **검증 상태**: `git diff --check`, analyzer unit test, focused simulator tests,
+  generic iOS build가 통과했습니다. 연결 iPad `c100-vad-stt2-touch-overlap` proof도
+  `xcui_status=0`, `beta_analysis_status=0`, `stt_touch_analysis_status=0`,
+  `failures=[]`로 통과했고, current-session logs에서 Start
+  `vad_status=running`, completion `vad_status=complete`, live snapshot
+  `0.5169933333381778s`, one-line violation `0`, touch overlap max `31.0ms`를
+  확인했습니다. AV-only CPU probe는 runner launch-env passthrough가 아직 없어
+  instrumentation landed / connected-device probe pending 상태입니다.
+
+---
+
 ## 🔍 147. C99 playback/touch coalescing 적용 및 dense CPU gate 결과 (2026-06-28)
 - **내용**: C97 이후 남은 dense subtitle boundary playback CPU p95 문제에
   대해 C99 local slice를 적용했습니다. 내부 보조 에이전트 세 개는 각각

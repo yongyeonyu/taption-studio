@@ -450,6 +450,7 @@ def main() -> int:
     active_subtitle_projection_reuse_count = 0
     playback_position_publish_count = 0
     playback_position_publish_skip_count = 0
+    debug_av_only_cpu_probe_tick_count = 0
     playback_samples = 0
     render_packet_samples = 0
     subtitle_count_values: list[float] = []
@@ -665,6 +666,9 @@ def main() -> int:
             value = numeric(record, "playback_position_publish_skip_count")
             if value is not None:
                 playback_position_publish_skip_count += int(value)
+            value = numeric(record, "debug_av_only_cpu_probe_tick_count")
+            if value is not None:
+                debug_av_only_cpu_probe_tick_count += int(value)
         elif "swiftui" in text and "publish" in text:
             swiftui_publish_counter_records += 1
             swiftui_publish_events += 1
@@ -1185,6 +1189,7 @@ def main() -> int:
         "active_subtitle_projection_reuse_count": active_subtitle_projection_reuse_count,
         "playback_position_publish_count": playback_position_publish_count,
         "playback_position_publish_skip_count": playback_position_publish_skip_count,
+        "debug_av_only_cpu_probe_tick_count": debug_av_only_cpu_probe_tick_count,
         "stt_prewarm_started_count": stt_prewarm_started_count,
         "stt_prewarm_completed_count": stt_prewarm_completed_count,
         "stt_prewarm_window_count": len(stt_prewarm_windows),

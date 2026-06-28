@@ -50,6 +50,14 @@ extension ContentViewModel {
         return preferredLang.hasPrefix("ko")
     }
 
+    #if DEBUG
+    nonisolated static func shouldRunDebugAVOnlyCPUProbe(
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> Bool {
+        environment["TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE"] == "1"
+    }
+    #endif
+
     static func initialEditorInterfaceSettings(
         using store: EditorInterfaceSettingsStore
     ) -> EditorInterfaceSettings {
@@ -450,6 +458,17 @@ extension ContentViewModel {
             currentTime: currentTime,
             preservingScrubPreviewFrame: activeTimelineScrubPreviewFrame
         )
+        #if DEBUG
+        if Self.shouldRunDebugAVOnlyCPUProbe() {
+            playbackDebugAVOnlyCPUProbeTickCount += 1
+            samplePlaybackPerformanceIfNeeded(
+                for: nextState,
+                activeSubtitleChanged: false
+            )
+            silentVideoState = nextState
+            return
+        }
+        #endif
         let activeSubtitleChanged = syncPlaybackActiveSubtitleIfNeeded(currentFrame: nextState.currentFrame)
         samplePlaybackPerformanceIfNeeded(
             for: nextState,
@@ -753,21 +772,25 @@ extension ContentViewModel {
     }
 
     func logPlaybackSwiftUIPublishBudgetSample() {
-        logAutomation(
-            "swiftui_playback_publish_budget",
-            fields: [
-                "swiftui_publish_event_count": .int(max(0, playbackSwiftUIPublishEventCount)),
-                "active_subtitle_projection_reuse_count": .int(max(0, playbackActiveSubtitleProjectionReuseCount)),
-                "playback_position_publish_count": .int(max(0, playbackPositionPublishCount)),
-                "playback_position_publish_skip_count": .int(max(0, playbackPositionPublishSkipCount)),
-                "is_playing": .bool(isPlaying),
-                "status": .string("ok")
-            ]
-        )
+        var fields: [String: AutomationLogValue] = [
+            "swiftui_publish_event_count": .int(max(0, playbackSwiftUIPublishEventCount)),
+            "active_subtitle_projection_reuse_count": .int(max(0, playbackActiveSubtitleProjectionReuseCount)),
+            "playback_position_publish_count": .int(max(0, playbackPositionPublishCount)),
+            "playback_position_publish_skip_count": .int(max(0, playbackPositionPublishSkipCount)),
+            "is_playing": .bool(isPlaying),
+            "status": .string("ok")
+        ]
+        #if DEBUG
+        fields["debug_av_only_cpu_probe_tick_count"] = .int(max(0, playbackDebugAVOnlyCPUProbeTickCount))
+        #endif
+        logAutomation("swiftui_playback_publish_budget", fields: fields)
         playbackSwiftUIPublishEventCount = 0
         playbackActiveSubtitleProjectionReuseCount = 0
         playbackPositionPublishCount = 0
         playbackPositionPublishSkipCount = 0
+        #if DEBUG
+        playbackDebugAVOnlyCPUProbeTickCount = 0
+        #endif
     }
 
     func logPlaybackDiagnosticEvent(_ event: VideoPlaybackDiagnosticEvent) {

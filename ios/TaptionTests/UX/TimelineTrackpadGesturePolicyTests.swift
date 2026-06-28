@@ -231,6 +231,37 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(isEditingSubtitle: false))
     }
 
+    @Test func trackpadFocusFrameViewportWritesSkipOnlyDuplicateUnfinishedFrames() {
+        #expect(
+            TimelineTrackpadGesturePolicy.shouldWriteViewportForTrackpadFocusFrame(
+                lastNotifiedFrame: nil,
+                targetFrame: 42,
+                finished: false
+            )
+        )
+        #expect(
+            !TimelineTrackpadGesturePolicy.shouldWriteViewportForTrackpadFocusFrame(
+                lastNotifiedFrame: 42,
+                targetFrame: 42,
+                finished: false
+            )
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.shouldWriteViewportForTrackpadFocusFrame(
+                lastNotifiedFrame: 42,
+                targetFrame: 42,
+                finished: true
+            )
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.shouldWriteViewportForTrackpadFocusFrame(
+                lastNotifiedFrame: 42,
+                targetFrame: 43,
+                finished: false
+            )
+        )
+    }
+
     @Test func twoFingerPinchStillWorksWhenSliceIsDisabled() {
         let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
             startCentroid: CGPoint(x: 120, y: 40),

@@ -340,6 +340,9 @@ final class ContentViewModel: ObservableObject {
     var lastPlaybackPositionPublishFrame: Int?
     var playbackPositionPublishCount = 0
     var playbackPositionPublishSkipCount = 0
+    #if DEBUG
+    var playbackDebugAVOnlyCPUProbeTickCount = 0
+    #endif
     var pendingPlaybackSelectionOverride: PendingPlaybackSelectionOverride?
     let playbackController = VideoPlaybackUXController()
     let waveformLoader: @MainActor @Sendable (WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never>

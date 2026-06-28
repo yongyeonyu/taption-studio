@@ -451,13 +451,21 @@ extension ContentViewModel {
 
     func setWhisperRecognitionSTT2CandidateEnabled(_ enabled: Bool) {
         guard !whisperRecognitionMenuState.phase.isBusy else {
+            var fields = Self.whisperMenuSTT2CandidateFields(
+                enabled: whisperRecognitionMenuState.usesSTT2Candidate,
+                runtimeStatus: "not_run"
+            )
+            fields.merge(
+                Self.whisperMenuRuntimeContextFields(resourceProfile: DeviceResourceManager.currentProfile()),
+                uniquingKeysWith: { _, new in new }
+            )
+            fields["requested_stt2_candidate_enabled"] = .bool(enabled)
+            fields["current_stt2_candidate_enabled"] = .bool(whisperRecognitionMenuState.usesSTT2Candidate)
+            fields["phase"] = .string(whisperRecognitionMenuState.phase.rawValue)
+            fields["reason"] = .string("busy")
             logAutomation(
                 "whisper_menu_stt2_candidate_toggle_ignored",
-                fields: [
-                    "enabled": .bool(enabled),
-                    "phase": .string(whisperRecognitionMenuState.phase.rawValue),
-                    "reason": .string("busy")
-                ]
+                fields: fields
             )
             return
         }
@@ -604,7 +612,7 @@ extension ContentViewModel {
             phase: .recognizing,
             progressFraction: Self.whisperMenuInitialRecognitionProgress,
             detailText: "Auto Caption starting",
-            ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .on)
+            ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .running)
         )
         statusMessage = "Auto Caption starting"
         var fields: [String: AutomationLogValue] = [
@@ -618,7 +626,7 @@ extension ContentViewModel {
             "progress_visible": .bool(true),
             "status": .string("started")
         ]
-        fields.merge(Self.whisperMenuEnsembleFields(stt1: .running, stt2: stt2Status, vad: .on), uniquingKeysWith: { _, new in new })
+        fields.merge(Self.whisperMenuEnsembleFields(stt1: .running, stt2: stt2Status, vad: .running), uniquingKeysWith: { _, new in new })
         fields.merge(
             Self.whisperMenuRecognitionRuntimeFields(
                 stt2CandidateEnabled: stt2CandidateEnabled,
@@ -1181,7 +1189,7 @@ extension ContentViewModel {
                     Self.whisperMenuInitialRecognitionProgress
                 ),
                 detailText: "Auto Caption running",
-                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .on)
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .running)
             )
 
             let whisperKitPrepare = try await prepareWhisperMenuModelForRecognition(
@@ -1224,7 +1232,7 @@ extension ContentViewModel {
                 phase: .installed,
                 progressFraction: 1,
                 detailText: "Auto Caption complete",
-                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .complete, stt2: stt2Status, vad: .on)
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .complete, stt2: stt2Status, vad: .complete)
             )
             statusMessage = "Auto Caption complete · \(subtitles.count) draft rows"
             var fields: [String: AutomationLogValue] = [
@@ -1236,7 +1244,7 @@ extension ContentViewModel {
                 "model_prepare_includes_whisperkit_load": .bool(true),
                 "status": .string("ok")
             ]
-            fields.merge(Self.whisperMenuEnsembleFields(stt1: .complete, stt2: stt2Status, vad: .on), uniquingKeysWith: { _, new in new })
+            fields.merge(Self.whisperMenuEnsembleFields(stt1: .complete, stt2: stt2Status, vad: .complete), uniquingKeysWith: { _, new in new })
             fields.merge(
                 Self.whisperMenuRecognitionRuntimeFields(
                     stt2CandidateEnabled: stt2CandidateEnabled,

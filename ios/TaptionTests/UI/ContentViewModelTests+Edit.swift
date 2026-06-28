@@ -2059,6 +2059,28 @@ extension ContentViewModelTests {
         }
     }
 
+    #if DEBUG
+    @Test func debugAVOnlyCPUProbeFlagReadsEnvironment() {
+        #expect(ContentViewModel.shouldRunDebugAVOnlyCPUProbe(environment: ["TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE": "1"]))
+        #expect(!ContentViewModel.shouldRunDebugAVOnlyCPUProbe(environment: [:]))
+    }
+
+    @Test func playbackBudgetLogsDebugAVOnlyCPUProbeTicks() {
+        var budgetEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "swiftui_playback_publish_budget" {
+                budgetEvents.append(fields)
+            }
+        })
+        model.playbackDebugAVOnlyCPUProbeTickCount = 3
+
+        model.logPlaybackSwiftUIPublishBudgetSample()
+
+        #expect(budgetEvents.last?["debug_av_only_cpu_probe_tick_count"] == .int(3))
+        #expect(model.playbackDebugAVOnlyCPUProbeTickCount == 0)
+    }
+    #endif
+
     @Test func playbackTickClearsActivePlayheadSnapOnce() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(

@@ -403,7 +403,11 @@ struct TimelineTrackpadView: View {
                 * zoomSensitivityMultiplier,
             surface: .widgetPlayheadDrag
         )
-        guard finished || lastNotifiedFocusFrame != targetFrame else {
+        guard TimelineTrackpadGesturePolicy.shouldWriteViewportForTrackpadFocusFrame(
+            lastNotifiedFrame: lastNotifiedFocusFrame,
+            targetFrame: targetFrame,
+            finished: finished
+        ) else {
             return
         }
         viewportState.centerOnFrame(

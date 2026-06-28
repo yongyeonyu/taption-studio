@@ -62,6 +62,14 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         !isEditingSubtitle
     }
 
+    static func shouldWriteViewportForTrackpadFocusFrame(
+        lastNotifiedFrame: Int?,
+        targetFrame: Int,
+        finished: Bool
+    ) -> Bool {
+        finished || lastNotifiedFrame != targetFrame
+    }
+
     static func singleFingerDecision(
         startPoint: CGPoint,
         currentPoint: CGPoint,

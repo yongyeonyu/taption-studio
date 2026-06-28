@@ -84,6 +84,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "active_subtitle_projection_reuse_count": 7,
                         "playback_position_publish_count": 9,
                         "playback_position_publish_skip_count": 3,
+                        "debug_av_only_cpu_probe_tick_count": 2,
                         "status": "ok",
                     },
                     {
@@ -170,6 +171,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"active_subtitle_projection_reuse_count": 7', result.stdout)
         self.assertIn('"playback_position_publish_count": 9', result.stdout)
         self.assertIn('"playback_position_publish_skip_count": 3', result.stdout)
+        self.assertIn('"debug_av_only_cpu_probe_tick_count": 2', result.stdout)
         self.assertIn('"display_observer_decoupled": true', result.stdout)
 
     def test_expected_version_and_build_reject_stale_app_log(self) -> None:

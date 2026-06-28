@@ -100,6 +100,23 @@ write coalescing을 적용했지만, connected-iPad dense snap on/off CPU proof�
     preview p95 `7.870624991483055ms`, mode-lock p95 `5.199749997700565ms`,
     touch move-to-visual p95 `7.610833330545574ms`, sample rate
     `120.39061763620113Hz`, and STT/touch overlap max `32.0ms`.
+  - C100 adds a DEBUG-only AV-only CPU probe for the next dense-device experiment:
+    `TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE=1`. The probe samples playback
+    performance after the AV playback state is computed, updates only the silent
+    video state, and returns before active-subtitle sync, timeline publish, and
+    frame/time publisher fan-out. The analyzer now summarizes
+    `debug_av_only_cpu_probe_tick_count` from the existing
+    `swiftui_playback_publish_budget` event. This is a diagnostic split, not a
+    CPU fix; the current beta runner still needs explicit launch-env passthrough
+    for this DEBUG flag before the connected-iPad AV-only CPU probe can be run.
+    The dense CPU p95 gate remains open until that probe proves whether the
+    remaining cost is AV/baseline or Taption UI fan-out.
+  - C100 STT/touch connected-iPad regression
+    `c100-vad-stt2-touch-overlap` passed with `failures=[]`, display `120.0`,
+    observer/source `30.0`, frame drops `0`, first preview p95
+    `6.819916670792736ms`, touch move-to-visual p95 `8.281166665256023ms`, and
+    STT/touch overlap max `31.0ms`. This validates the adjacent touch guard path
+    but is not a dense playback CPU closeout.
   - `display_observer_decoupled=true` on C71 analyzer; post-commit analyzer
     keeps display `120.0` and observer/source `30.0` with strict
     `failures=[]`

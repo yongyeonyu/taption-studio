@@ -58,19 +58,23 @@
     `whisper_progressive_one_line_violation_count_max=0`, and
     `matching_whisper_progressive_live_editable_record_count=1`.
   - latest connected-iPad physical STT prewarm + real touch overlap proof is
-    `ios/Reports/BetaDeviceTest/stt-prewarm-touch-overlap-xcui-20260628-r3/`.
+    `ios/Reports/BetaDeviceTest/c100-vad-stt2-touch-overlap/`.
     `Scripts/run_stt_prewarm_touch_overlap_xcui_device_test.sh` passed with
     `xcui_status=0`, `beta_analysis_status=0`, `stt_touch_analysis_status=0`,
     beta analyzer `failures=[]`, timeline analyzer `failures=[]`,
     `recognition_prepare_source=prewarm_task`,
     `recognition_prepare_cache_hit=true`,
-    `whisper_progressive_live_snapshot_elapsed_sec_min=0.5177744166721823`,
+    Start `vad_status=running`, completion `vad_status=complete`,
+    `vad_runtime_status=not_run`, `stt2_runtime_status=not_run`,
+    `whisper_progressive_live_snapshot_elapsed_sec_min=0.5169933333381778`,
     `whisper_progressive_one_line_violation_count_max=0`,
     `input_touch_trackpad_drag_summary_record_count=1`,
-    `input_touch_trackpad_first_preview_p95_ms=8.183791665942408`,
-    `input_touch_trackpad_first_mode_lock_p95_ms=5.329416671884246`,
+    `input_touch_trackpad_first_preview_p95_ms=6.819916670792736`,
+    `input_touch_trackpad_first_mode_lock_p95_ms=4.424291677423753`,
     `stt_prewarm_touch_overlap_count=2`, and
-    `stt_prewarm_touch_overlap_max_ms=37.0`.
+    `stt_prewarm_touch_overlap_max_ms=31.0`. Previous run
+    `ios/Reports/BetaDeviceTest/stt-prewarm-touch-overlap-xcui-20260628-r3/`
+    remains the C98 proof reference.
   - latest connected-iPad progressive STT proof is
     `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/`
     and now runs through `analyze_whisper_progressive_proof.py` inside

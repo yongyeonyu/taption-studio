@@ -110,6 +110,21 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   `candidate_recognizing_row_count`, `removed_row_count`,
   `preserved_protected_row_count`, `active_drag_session`,
   `pending_snapshot_cleared`, and remaining `subtitle_count`.
+- C100 local slice updates the menu indicator lifecycle so Start/active
+  Recognition shows `STT1 running ... VAD running` immediately and successful
+  completion shows VAD `complete`. Runtime diagnostics remain honest:
+  `stt2_runtime_status=not_run` and `vad_runtime_status=not_run` stay in the logs
+  until a real second STT/VAD runtime is benchmarked and enabled. The busy
+  `Use STT2` toggle ignored path now records requested/current toggle state,
+  fixed candidate metadata, not-run runtime fields, and battery/thermal/resource
+  context instead of silently dropping the interaction. Focused simulator tests
+  cover immediate VAD running, fixed STT2 start metadata, and busy-toggle not-run
+  diagnostics. Connected-iPad proof
+  `ios/Reports/BetaDeviceTest/c100-vad-stt2-touch-overlap/` passed with
+  `xcui_status=0`, `beta_analysis_status=0`, `stt_touch_analysis_status=0`, beta
+  and timeline `failures=[]`; current-session app-container logs show Start
+  `vad_status=running`, completion `vad_status=complete`, both with
+  `vad_runtime_status=not_run` and `stt2_runtime_status=not_run`.
 - The NLE/touch analyzer now has an opt-in combined false-confidence gate:
   `ios/Scripts/analyze_device_timeline_log.py --require-stt-prewarm-touch-overlap`
   (alias: `--require-stt-prewarm-touch-drag-overlap`). It derives STT prewarm

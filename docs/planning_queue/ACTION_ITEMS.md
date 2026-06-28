@@ -109,9 +109,31 @@
     `timelineDragSession` is active, retains only the latest pending packet, and
     flushes it after boundary drag finish/cancel once protected ranges are
     refreshed. Focused simulator tests cover boundary defer/finish/cancel.
+  - C100 local slice changes the visible VAD lifecycle from the static `VAD on`
+    state to `VAD running` during Start/active Recognition and `VAD complete` on
+    successful completion, while keeping the runtime truth fields honest as
+    `vad_runtime_status=not_run` until a real VAD runtime is enabled. The
+    immediate Start log now records `vad_status=running`; completion records
+    `vad_status=complete`.
+  - C100 also hardens the busy `Use STT2` toggle path. If Recognition is already
+    busy, the ignored-toggle log now includes requested/current STT2 state, the
+    fixed candidate metadata, `stt2_runtime_status=not_run`, VAD not-run fields,
+    and battery/thermal/resource context without starting or cancelling any
+    second runtime.
+  - Jammini handoffs
+    `review_taption_stt_p0_vad_stt2_gap_20260628.md` and
+    `review_taption_stt2_gap_20260628.md` are only partially adopted. The
+    direction to keep STT2/VAD not-run diagnostics visible is accepted, but the
+    UserDefaults-default-off, SpeechAnalyzer hot-swap, and placeholder test
+    claims are rejected because the current shipped path is fixed-candidate
+    metadata on top of `single_whisperkit_progressive`, not a second engine.
   - keep this item live for separate English connected-iPad clip proof, faster
-    first visible draft latency, and any final VAD lifecycle wording/proof beyond
-    the current visible `VAD on` state.
+    first visible draft latency, and final release privacy/App Review review for
+    the fixed STT2 candidate. The C100 connected-iPad proof
+    `ios/Reports/BetaDeviceTest/c100-vad-stt2-touch-overlap/` verifies the new
+    VAD wording in current-session app-container logs: Start has
+    `vad_status=running`, completion has `vad_status=complete`, and both keep
+    `vad_runtime_status=not_run` / `stt2_runtime_status=not_run`.
 - Current first candidate for STT2:
   - `openai/whisper-large-v3-turbo` is the source-model family candidate because
     the official model card lists `license: mit`, it is multilingual, and it is the
@@ -485,6 +507,26 @@
     touch move-to-visual p95 was `7.610833330545574ms`, sample rate was
     `120.39061763620113Hz`, render rebuild and snap lookup totals were `0`,
     STT/touch overlap count was `2`, and overlap max was `32.0ms`.
+  - C100 adds a DEBUG-only AV-only CPU probe gate,
+    `TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE=1`, inside the playback sync path. When
+    enabled it samples playback performance and updates only the silent video
+    state before returning, so the next dense-device experiment can distinguish
+    AV/baseline CPU from active-subtitle, timeline, and frame/time publisher
+    fan-out. The existing `swiftui_playback_publish_budget` record now exposes
+    `debug_av_only_cpu_probe_tick_count`, and the analyzer summarizes it. This is
+    instrumentation only; it has not closed the dense CPU p95 gate yet.
+  - C100 also extracts the trackpad duplicate-frame viewport write decision into
+    `TimelineTrackpadGesturePolicy.shouldWriteViewportForTrackpadFocusFrame(...)`
+    and adds focused coverage for nil, duplicate-unfinished, duplicate-finished,
+    and different-frame cases.
+  - C100 connected-iPad STT/touch regression passed at
+    `c100-vad-stt2-touch-overlap`: `xcui_status=0`, `beta_analysis_status=0`,
+    `stt_touch_analysis_status=0`, beta and timeline `failures=[]`, Start
+    progress `0.08`, live snapshot elapsed `0.5169933333381778s`,
+    `whisper_progressive_one_line_violation_count_max=0`, first preview p95
+    `6.819916670792736ms`, mode-lock p95 `4.424291677423753ms`,
+    touch move-to-visual p95 `8.281166665256023ms`, sample rate
+    `120.34462591586691Hz`, STT/touch overlap count `2`, and overlap max `31.0ms`.
 - Required proof:
   - connected iPad playback proof over clips with dense subtitle boundaries.
   - 120Hz visual cadence / observer-source decoupling remains intact.
