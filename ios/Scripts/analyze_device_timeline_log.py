@@ -56,6 +56,16 @@ C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_dynamic_overlay_separated_from_static_signature",
     "c106_static_packet_ignores_dynamic_overlay_position",
 )
+C110_LOCALIZED_BOUNDARY_VISUAL_TRANSACTION_EVIDENCE_FIELDS = (
+    "is_c110_localized_boundary_visual_transaction_active",
+    "c110_boundary_visual_transaction_id",
+    "c110_boundary_visual_transaction_kind",
+    "c110_boundary_visual_transaction_cell_update_count",
+    "c110_active_highlight_localized_update_count",
+    "c110_active_highlight_previous_subtitle_id",
+    "c110_active_highlight_next_subtitle_id",
+    "c110_video_state_whole_surface_invalidation_count",
+)
 C107_HOT_EVENT_NAMES = (
     "playhead_time_widget_placement_sample",
     "playback_active_subtitle_synced",
@@ -469,6 +479,42 @@ def parse_args() -> argparse.Namespace:
             "burst exceeds this threshold."
         ),
     )
+    parser.add_argument(
+        "--require-c110-localized-boundary-visual-transaction-evidence",
+        "--require-c110-evidence",
+        dest="require_c110_localized_boundary_visual_transaction_evidence",
+        action="store_true",
+        help=(
+            "Fail unless C108-correlated boundary windows include C110 "
+            "localized active-highlight visual transaction evidence and "
+            "whole-surface videoState invalidation counters."
+        ),
+    )
+    parser.add_argument(
+        "--min-c110-boundary-localized-transaction-ratio",
+        type=float,
+        default=1.0,
+        help=(
+            "Fail when C110 localized visual transaction evidence covers less "
+            "than this fraction of boundary crossings."
+        ),
+    )
+    parser.add_argument(
+        "--max-c110-boundary-whole-surface-invalidation-count",
+        type=float,
+        help=(
+            "Fail when C110 boundary-near whole-surface videoState invalidation "
+            "count exceeds this threshold."
+        ),
+    )
+    parser.add_argument(
+        "--max-c110-boundary-localized-cell-update-count",
+        type=float,
+        help=(
+            "Fail when C110 boundary-near localized active-highlight cell update "
+            "count exceeds this threshold."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -791,6 +837,18 @@ def main() -> int:
     c109_playback_position_publish_coalesced_count = 0
     c109_boundary_position_publish_coalesced_count = 0
     c109_playback_position_publish_interval_ms_values: list[float] = []
+    c110_required_field_counts: Counter[str] = Counter()
+    c110_localized_visual_transaction_record_count = 0
+    c110_localized_visual_transaction_active_count = 0
+    c110_localized_visual_transaction_timestamps: list[dt.datetime] = []
+    c110_boundary_visual_transaction_kind_counts: Counter[str] = Counter()
+    c110_previous_next_cell_identity_record_count = 0
+    c110_active_highlight_localized_update_count_values: list[float] = []
+    c110_boundary_visual_transaction_cell_update_count_values: list[float] = []
+    c110_video_state_whole_surface_invalidation_count_values: list[float] = []
+    c110_active_highlight_localized_update_count_samples: list[tuple[dt.datetime, float]] = []
+    c110_boundary_visual_transaction_cell_update_count_samples: list[tuple[dt.datetime, float]] = []
+    c110_video_state_whole_surface_invalidation_count_samples: list[tuple[dt.datetime, float]] = []
     debug_av_only_cpu_probe_tick_count = 0
     timeline_playback_tick_coalescing_budget_records = 0
     timeline_playback_tick_skip_count = 0
@@ -1156,6 +1214,98 @@ def main() -> int:
                     c106_overlay_ownership_playback_record_count += 1
                 event_key = event_name if isinstance(event_name, str) and event_name else "unknown"
                 c106_overlay_ownership_event_counts[event_key] += 1
+            c110_record_has_evidence = False
+            c110_active = bool_value(
+                record,
+                "is_c110_localized_boundary_visual_transaction_active",
+            )
+            if c110_active is not None:
+                c110_required_field_counts[
+                    "is_c110_localized_boundary_visual_transaction_active"
+                ] += 1
+                if c110_active:
+                    c110_localized_visual_transaction_active_count += 1
+                c110_record_has_evidence = True
+            transaction_id = record.get("c110_boundary_visual_transaction_id")
+            if isinstance(transaction_id, str) and transaction_id:
+                c110_required_field_counts["c110_boundary_visual_transaction_id"] += 1
+                c110_record_has_evidence = True
+            transaction_kind = record.get("c110_boundary_visual_transaction_kind")
+            if isinstance(transaction_kind, str) and transaction_kind:
+                c110_required_field_counts["c110_boundary_visual_transaction_kind"] += 1
+                c110_boundary_visual_transaction_kind_counts[transaction_kind] += 1
+                c110_record_has_evidence = True
+            cell_update_count = numeric(
+                record,
+                "c110_boundary_visual_transaction_cell_update_count",
+            )
+            if cell_update_count is not None:
+                c110_required_field_counts[
+                    "c110_boundary_visual_transaction_cell_update_count"
+                ] += 1
+                c110_boundary_visual_transaction_cell_update_count_values.append(
+                    cell_update_count
+                )
+                if record_timestamp is not None:
+                    c110_boundary_visual_transaction_cell_update_count_samples.append(
+                        (record_timestamp, cell_update_count)
+                    )
+                c110_record_has_evidence = True
+            highlight_update_count = numeric(
+                record,
+                "c110_active_highlight_localized_update_count",
+            )
+            if highlight_update_count is not None:
+                c110_required_field_counts[
+                    "c110_active_highlight_localized_update_count"
+                ] += 1
+                c110_active_highlight_localized_update_count_values.append(
+                    highlight_update_count
+                )
+                if record_timestamp is not None:
+                    c110_active_highlight_localized_update_count_samples.append(
+                        (record_timestamp, highlight_update_count)
+                    )
+                c110_record_has_evidence = True
+            previous_subtitle_id = record.get("c110_active_highlight_previous_subtitle_id")
+            next_subtitle_id = record.get("c110_active_highlight_next_subtitle_id")
+            if isinstance(previous_subtitle_id, str) and previous_subtitle_id:
+                c110_required_field_counts[
+                    "c110_active_highlight_previous_subtitle_id"
+                ] += 1
+                c110_record_has_evidence = True
+            if isinstance(next_subtitle_id, str) and next_subtitle_id:
+                c110_required_field_counts[
+                    "c110_active_highlight_next_subtitle_id"
+                ] += 1
+                c110_record_has_evidence = True
+            if (
+                isinstance(previous_subtitle_id, str)
+                and previous_subtitle_id
+                and isinstance(next_subtitle_id, str)
+                and next_subtitle_id
+            ):
+                c110_previous_next_cell_identity_record_count += 1
+            whole_surface_invalidation_count = numeric(
+                record,
+                "c110_video_state_whole_surface_invalidation_count",
+            )
+            if whole_surface_invalidation_count is not None:
+                c110_required_field_counts[
+                    "c110_video_state_whole_surface_invalidation_count"
+                ] += 1
+                c110_video_state_whole_surface_invalidation_count_values.append(
+                    whole_surface_invalidation_count
+                )
+                if record_timestamp is not None:
+                    c110_video_state_whole_surface_invalidation_count_samples.append(
+                        (record_timestamp, whole_surface_invalidation_count)
+                    )
+                c110_record_has_evidence = True
+            if c110_record_has_evidence:
+                c110_localized_visual_transaction_record_count += 1
+                if record_timestamp is not None:
+                    c110_localized_visual_transaction_timestamps.append(record_timestamp)
             if event_name == "playhead_time_widget_placement_sample":
                 playhead_time_widget_placement_samples += 1
                 if record_timestamp is not None:
@@ -1763,9 +1913,49 @@ def main() -> int:
         c108_tick_skip_nearby_values,
         95,
     )
+    c110_boundary_localized_visual_transaction_nearby_count = nearby_count(
+        c108_boundary_timestamps,
+        c110_localized_visual_transaction_timestamps,
+        c108_window_ms,
+    )
+    c110_boundary_localized_visual_transaction_nearby_ratio = nearby_ratio(
+        c110_boundary_localized_visual_transaction_nearby_count,
+        c108_boundary_count,
+    )
+    c110_boundary_active_highlight_localized_update_values = nearby_values(
+        c108_boundary_timestamps,
+        c110_active_highlight_localized_update_count_samples,
+        c108_window_ms,
+    )
+    c110_boundary_localized_cell_update_values = nearby_values(
+        c108_boundary_timestamps,
+        c110_boundary_visual_transaction_cell_update_count_samples,
+        c108_window_ms,
+    )
+    c110_boundary_whole_surface_invalidation_values = nearby_values(
+        c108_boundary_timestamps,
+        c110_video_state_whole_surface_invalidation_count_samples,
+        c108_window_ms,
+    )
+    c110_boundary_active_highlight_localized_update_count_max = (
+        max(c110_boundary_active_highlight_localized_update_values)
+        if c110_boundary_active_highlight_localized_update_values
+        else None
+    )
+    c110_boundary_localized_cell_update_count_max = (
+        max(c110_boundary_localized_cell_update_values)
+        if c110_boundary_localized_cell_update_values
+        else None
+    )
+    c110_boundary_whole_surface_invalidation_count_max = (
+        max(c110_boundary_whole_surface_invalidation_values)
+        if c110_boundary_whole_surface_invalidation_values
+        else None
+    )
     if (
         args.require_c108_boundary_transaction_evidence
         or args.require_c109_boundary_reducer_evidence
+        or args.require_c110_localized_boundary_visual_transaction_evidence
     ):
         if c108_boundary_count == 0:
             failures.append("missing C108 boundary crossing timestamp evidence")
@@ -1797,6 +1987,40 @@ def main() -> int:
             failures.append("missing C109 boundary reducer playback_position_publish_count evidence")
         if c109_boundary_tick_skip_burst_max is None:
             failures.append("missing C109 boundary reducer tick-skip evidence")
+    if args.require_c110_localized_boundary_visual_transaction_evidence:
+        if c110_localized_visual_transaction_record_count == 0:
+            failures.append("missing C110 localized boundary visual transaction evidence")
+        for field_name in C110_LOCALIZED_BOUNDARY_VISUAL_TRANSACTION_EVIDENCE_FIELDS:
+            if c110_required_field_counts[field_name] == 0:
+                failures.append(f"missing C110 evidence field {field_name}")
+        if (
+            c110_required_field_counts[
+                "is_c110_localized_boundary_visual_transaction_active"
+            ]
+            > 0
+            and c110_localized_visual_transaction_active_count == 0
+        ):
+            failures.append("C110 localized boundary visual transaction never active")
+        if (
+            c110_active_highlight_localized_update_count_values
+            and max(c110_active_highlight_localized_update_count_values) <= 0
+        ):
+            failures.append("missing C110 active-highlight localized update evidence")
+        if c110_previous_next_cell_identity_record_count == 0:
+            failures.append("missing C110 previous/next active-highlight cell identity evidence")
+        if c108_boundary_count > 0 and c110_boundary_localized_visual_transaction_nearby_count == 0:
+            failures.append("missing C110 boundary-adjacent localized visual transaction evidence")
+        if (
+            c108_boundary_count > 0
+            and c110_boundary_localized_visual_transaction_nearby_ratio is not None
+            and c110_boundary_localized_visual_transaction_nearby_ratio
+            < args.min_c110_boundary_localized_transaction_ratio
+        ):
+            failures.append(
+                "C110 boundary localized visual transaction coverage too low "
+                f"min={args.min_c110_boundary_localized_transaction_ratio} "
+                f"ratio={c110_boundary_localized_visual_transaction_nearby_ratio}"
+            )
     if (
         args.max_c108_boundary_tick_skip_count is not None
         and c108_boundary_tick_skip_nearby_max is None
@@ -1892,6 +2116,43 @@ def main() -> int:
             "C109 boundary reducer tick-skip burst too high "
             f"value={c109_boundary_tick_skip_burst_max} "
             f"max={args.max_c109_boundary_tick_skip_burst}"
+        )
+    if (
+        args.max_c110_boundary_whole_surface_invalidation_count is not None
+        and c110_boundary_whole_surface_invalidation_count_max is None
+    ):
+        failures.append(
+            "missing C110 boundary whole-surface videoState invalidation "
+            "evidence for threshold"
+        )
+    if (
+        args.max_c110_boundary_whole_surface_invalidation_count is not None
+        and c110_boundary_whole_surface_invalidation_count_max is not None
+        and c110_boundary_whole_surface_invalidation_count_max
+        > args.max_c110_boundary_whole_surface_invalidation_count
+    ):
+        failures.append(
+            "C110 boundary whole-surface videoState invalidation count too high "
+            f"value={c110_boundary_whole_surface_invalidation_count_max} "
+            f"max={args.max_c110_boundary_whole_surface_invalidation_count}"
+        )
+    if (
+        args.max_c110_boundary_localized_cell_update_count is not None
+        and c110_boundary_localized_cell_update_count_max is None
+    ):
+        failures.append(
+            "missing C110 boundary localized cell update evidence for threshold"
+        )
+    if (
+        args.max_c110_boundary_localized_cell_update_count is not None
+        and c110_boundary_localized_cell_update_count_max is not None
+        and c110_boundary_localized_cell_update_count_max
+        > args.max_c110_boundary_localized_cell_update_count
+    ):
+        failures.append(
+            "C110 boundary localized cell update count too high "
+            f"value={c110_boundary_localized_cell_update_count_max} "
+            f"max={args.max_c110_boundary_localized_cell_update_count}"
         )
     if playhead_time_widget_out_of_bounds_count > 0:
         failures.append(
@@ -2606,6 +2867,59 @@ def main() -> int:
         ),
         "c109_boundary_tick_skip_burst_max": c109_boundary_tick_skip_burst_max,
         "c109_boundary_tick_skip_burst_p95": c109_boundary_tick_skip_burst_p95,
+        "c110_required_field_counts": dict(c110_required_field_counts),
+        "c110_localized_boundary_visual_transaction_record_count": (
+            c110_localized_visual_transaction_record_count
+        ),
+        "c110_localized_boundary_visual_transaction_active_record_count": (
+            c110_localized_visual_transaction_active_count
+        ),
+        "c110_boundary_visual_transaction_kind_counts": dict(
+            c110_boundary_visual_transaction_kind_counts
+        ),
+        "c110_active_highlight_previous_next_cell_identity_record_count": (
+            c110_previous_next_cell_identity_record_count
+        ),
+        "c110_active_highlight_localized_update_count_sum": int(
+            sum(c110_active_highlight_localized_update_count_values)
+        ),
+        "c110_active_highlight_localized_update_count_max": (
+            max(c110_active_highlight_localized_update_count_values)
+            if c110_active_highlight_localized_update_count_values
+            else None
+        ),
+        "c110_boundary_visual_transaction_cell_update_count_p95": percentile(
+            c110_boundary_visual_transaction_cell_update_count_values,
+            95,
+        ),
+        "c110_boundary_visual_transaction_cell_update_count_max": (
+            max(c110_boundary_visual_transaction_cell_update_count_values)
+            if c110_boundary_visual_transaction_cell_update_count_values
+            else None
+        ),
+        "c110_video_state_whole_surface_invalidation_count_sum": int(
+            sum(c110_video_state_whole_surface_invalidation_count_values)
+        ),
+        "c110_video_state_whole_surface_invalidation_count_max": (
+            max(c110_video_state_whole_surface_invalidation_count_values)
+            if c110_video_state_whole_surface_invalidation_count_values
+            else None
+        ),
+        "c110_boundary_localized_visual_transaction_nearby_count": (
+            c110_boundary_localized_visual_transaction_nearby_count
+        ),
+        "c110_boundary_localized_visual_transaction_nearby_ratio": (
+            c110_boundary_localized_visual_transaction_nearby_ratio
+        ),
+        "c110_boundary_active_highlight_localized_update_count_max": (
+            c110_boundary_active_highlight_localized_update_count_max
+        ),
+        "c110_boundary_localized_cell_update_count_max": (
+            c110_boundary_localized_cell_update_count_max
+        ),
+        "c110_boundary_whole_surface_video_state_invalidation_count_max": (
+            c110_boundary_whole_surface_invalidation_count_max
+        ),
         "debug_av_only_cpu_probe_tick_count": debug_av_only_cpu_probe_tick_count,
         "timeline_playback_tick_coalescing_budget_record_count": timeline_playback_tick_coalescing_budget_records,
         "timeline_playback_tick_skip_count": timeline_playback_tick_skip_count,

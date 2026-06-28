@@ -94,6 +94,98 @@ private struct SubtitleFrameTrackDynamicOverlayLayer: View {
     }
 }
 
+private struct SubtitleFrameTrackLocalizedPlaybackVisualPrimitive: Identifiable, Equatable {
+    let id: UUID
+    let segment: SubtitleSegment
+    let rect: CGRect
+}
+
+private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
+    let primitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive]
+    let sourceName: String
+    let initialActiveSubtitleID: UUID?
+    let isEnabled: Bool
+    let overlappingSubtitleIDs: Set<UUID>
+    let boundaryDragAdjustedSegmentIDs: Set<UUID>
+    let longPressSelectedSegmentIDs: Set<UUID>
+    let mergePreviewCandidateSegmentIDs: Set<UUID>
+
+    @State private var activeSubtitleID: UUID?
+
+    init(
+        primitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive],
+        sourceName: String,
+        initialActiveSubtitleID: UUID?,
+        isEnabled: Bool,
+        overlappingSubtitleIDs: Set<UUID>,
+        boundaryDragAdjustedSegmentIDs: Set<UUID>,
+        longPressSelectedSegmentIDs: Set<UUID>,
+        mergePreviewCandidateSegmentIDs: Set<UUID>
+    ) {
+        self.primitives = primitives
+        self.sourceName = sourceName
+        self.initialActiveSubtitleID = initialActiveSubtitleID
+        self.isEnabled = isEnabled
+        self.overlappingSubtitleIDs = overlappingSubtitleIDs
+        self.boundaryDragAdjustedSegmentIDs = boundaryDragAdjustedSegmentIDs
+        self.longPressSelectedSegmentIDs = longPressSelectedSegmentIDs
+        self.mergePreviewCandidateSegmentIDs = mergePreviewCandidateSegmentIDs
+        _activeSubtitleID = State(initialValue: initialActiveSubtitleID)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(activePrimitives) { primitive in
+                ZStack {
+                    SegmentTimelineDynamicFillOverlayView(
+                        segment: primitive.segment,
+                        activeSubtitleID: activeSubtitleID,
+                        selectedSubtitleID: nil,
+                        editingSubtitleID: nil,
+                        mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
+                    )
+                    SegmentTimelineChromeOverlayView(
+                        segment: primitive.segment,
+                        activeSubtitleID: activeSubtitleID,
+                        selectedSubtitleID: nil,
+                        editingSubtitleID: nil,
+                        overlappingSubtitleIDs: overlappingSubtitleIDs,
+                        boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+                        longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+                        mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
+                    )
+                }
+                .frame(width: primitive.rect.width, height: primitive.rect.height)
+                .position(x: primitive.rect.midX, y: primitive.rect.midY)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
+            guard isEnabled, transaction.sourceName == sourceName else { return }
+            activeSubtitleID = transaction.activeSubtitleID
+        }
+        .onChange(of: initialActiveSubtitleID) { _, newValue in
+            if !isEnabled {
+                activeSubtitleID = newValue
+            }
+        }
+        .onChange(of: sourceName) { _, _ in
+            activeSubtitleID = initialActiveSubtitleID
+        }
+        .onChange(of: isEnabled) { _, enabled in
+            if !enabled {
+                activeSubtitleID = initialActiveSubtitleID
+            }
+        }
+    }
+
+    private var activePrimitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive] {
+        guard isEnabled, let activeSubtitleID else { return [] }
+        return primitives.filter { $0.id == activeSubtitleID }
+    }
+}
+
 struct SubtitleFrameTrackView: View {
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
@@ -339,6 +431,14 @@ struct SubtitleFrameTrackView: View {
                 (gestureManager.activeBoundaryMergePreview?.coveredSegmentIDs ?? []) +
                 (context.subtitleMergeProposal?.coveredSegmentIDs ?? [])
             )
+            let usesLocalizedPlaybackVisualTransaction = context.isPlaying &&
+                !context.isSelectedSubtitleLoopPlaybackActive &&
+                context.editingSubtitleID == nil &&
+                gestureManager.activeBoundaryDragKey == nil &&
+                gestureManager.activeSegmentMoveDragKey == nil &&
+                gestureManager.activeSelectionMoveDragKey == nil
+            let renderedActiveSubtitleID = usesLocalizedPlaybackVisualTransaction ? nil : context.activeSubtitleID
+            let renderedSelectedSubtitleID = usesLocalizedPlaybackVisualTransaction ? nil : context.selectedSubtitleID
             let isSingleSegmentMoveActive = gestureManager.activeSegmentMoveDragKey != nil
             let isGapCandidateInSegmentMove = isSingleSegmentMoveActive
                 && gestureManager.segmentMoveSuppressesGapCandidateAttachment
@@ -485,12 +585,26 @@ struct SubtitleFrameTrackView: View {
             let textLayoutDiagnostics = textLayoutDiagnostics(for: visibleBlockLayouts)
             let staticRenderSignature = SegmentTimelineStaticRenderSignature.make(
                 renderBlocks: visibleRenderBlocks,
-                activeSubtitleID: context.activeSubtitleID,
-                selectedSubtitleID: context.selectedSubtitleID,
+                activeSubtitleID: renderedActiveSubtitleID,
+                selectedSubtitleID: renderedSelectedSubtitleID,
                 editingSubtitleID: context.editingSubtitleID,
                 mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                 usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
             )
+            let localizedPlaybackVisualPrimitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive] = visibleBlockLayouts.map { blockLayout in
+                let rect = SegmentTimelineDynamicFillOverlayPolicy.pixelAlignedOverlayRect(
+                    x: blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX,
+                    centerY: segmentCenterY,
+                    width: blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth,
+                    height: segmentBlockHeight,
+                    displayScale: displayScale
+                )
+                return SubtitleFrameTrackLocalizedPlaybackVisualPrimitive(
+                    id: blockLayout.id,
+                    segment: blockLayout.block.segment,
+                    rect: rect
+                )
+            }
             let playheadTailPrimitives: [SubtitleTrackPlayheadTailPrimitive] = context.showsPlayheadLine
                 ? visibleBlockLayouts.compactMap { blockLayout in
                     let segmentStartX = blockLayout.block.segment.isGap
@@ -512,8 +626,8 @@ struct SubtitleFrameTrackView: View {
             let dynamicFillOverlayPrimitives: [SubtitleFrameTrackDynamicFillOverlayPrimitive] = visibleBlockLayouts.compactMap { blockLayout in
                 guard SegmentTimelineDynamicFillOverlayPolicy.shouldDrawDynamicFill(
                     segment: blockLayout.block.segment,
-                    activeSubtitleID: context.activeSubtitleID,
-                    selectedSubtitleID: context.selectedSubtitleID,
+                    activeSubtitleID: renderedActiveSubtitleID,
+                    selectedSubtitleID: renderedSelectedSubtitleID,
                     editingSubtitleID: context.editingSubtitleID,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
                 ) else { return nil }
@@ -543,8 +657,8 @@ struct SubtitleFrameTrackView: View {
                 Rectangle().fill(Color.clear)
                 SubtitleSegmentTrackCanvasLayer(
                     renderBlocks: visibleRenderBlocks,
-                    activeSubtitleID: context.activeSubtitleID,
-                    selectedSubtitleID: context.selectedSubtitleID,
+                    activeSubtitleID: renderedActiveSubtitleID,
+                    selectedSubtitleID: renderedSelectedSubtitleID,
                     editingSubtitleID: context.editingSubtitleID,
                     overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                     boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
@@ -554,11 +668,22 @@ struct SubtitleFrameTrackView: View {
                 )
                 .equatable()
                 .frame(width: layout.contentWidth, height: size.height)
+                SubtitleFrameTrackLocalizedPlaybackVisualLayer(
+                    primitives: localizedPlaybackVisualPrimitives,
+                    sourceName: context.videoState.sourceName,
+                    initialActiveSubtitleID: context.activeSubtitleID,
+                    isEnabled: usesLocalizedPlaybackVisualTransaction,
+                    overlappingSubtitleIDs: renderedOverlapSegmentIDs,
+                    boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                    longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
+                )
+                .frame(width: layout.contentWidth, height: size.height)
                 SubtitleFrameTrackDynamicOverlayLayer(
                     dynamicFillPrimitives: dynamicFillOverlayPrimitives,
                     playheadTailPrimitives: playheadTailPrimitives,
-                    activeSubtitleID: context.activeSubtitleID,
-                    selectedSubtitleID: context.selectedSubtitleID,
+                    activeSubtitleID: renderedActiveSubtitleID,
+                    selectedSubtitleID: renderedSelectedSubtitleID,
                     editingSubtitleID: context.editingSubtitleID,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
                     playheadVisualState: context.playheadVisualState,
@@ -578,7 +703,7 @@ struct SubtitleFrameTrackView: View {
                     let displayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
                     let contentStartX = blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX
                     let isSliceDeleteActive = {
-                        guard let selectedSubtitleID = context.selectedSubtitleID, selectedSubtitleID == segmentID else { return false }
+                        guard let selectedSubtitleID = renderedSelectedSubtitleID, selectedSubtitleID == segmentID else { return false }
                         let playheadFrame = context.videoState.currentFrame
                         let fps = context.videoState.normalizedFPS
                         let startFrame = FrameClockSync.frame(for: block.segment.start, fps: fps)
@@ -593,8 +718,8 @@ struct SubtitleFrameTrackView: View {
                         callbacks.onSelectSubtitleSegment(selectedSegmentID, preferredFrame)
                     }
 
-                    let isActiveBlock = segmentID == context.activeSubtitleID || segmentID == context.selectedSubtitleID
-                    let isSelectedBlock = segmentID == context.selectedSubtitleID
+                    let isActiveBlock = segmentID == renderedActiveSubtitleID || segmentID == renderedSelectedSubtitleID
+                    let isSelectedBlock = segmentID == renderedSelectedSubtitleID
                     let isTextEditingBlock = context.editingSubtitleID == segmentID
                     let hasUnsavedTextChangeBlock = context.unsavedSubtitleChanges.hasTextChange(for: segmentID)
                     let isLongPressSelectedBlock = renderedLongPressSelectionIDs.contains(segmentID)
@@ -665,8 +790,8 @@ struct SubtitleFrameTrackView: View {
                 ForEach(visibleBlockLayouts) { blockLayout in
                     SegmentTimelineChromeOverlayView(
                         segment: blockLayout.block.segment,
-                        activeSubtitleID: context.activeSubtitleID,
-                        selectedSubtitleID: context.selectedSubtitleID,
+                        activeSubtitleID: renderedActiveSubtitleID,
+                        selectedSubtitleID: renderedSelectedSubtitleID,
                         editingSubtitleID: context.editingSubtitleID,
                         overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                         boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
@@ -784,7 +909,7 @@ struct SubtitleFrameTrackView: View {
                             DiamondHandleView(
                                 segmentID: block.segment.id,
                                 edge: .start,
-                                isSelectedSegment: block.segment.id == context.selectedSubtitleID,
+                                isSelectedSegment: block.segment.id == renderedSelectedSubtitleID,
                                 isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                                 originX: startSnapBoundaryX,
                                 contentWidth: layout.contentWidth,
@@ -804,7 +929,7 @@ struct SubtitleFrameTrackView: View {
                              )
                             .id("\(block.segment.id)-start-diamond-above")
                             .position(x: startDiamondCenterX, y: segmentTopY)
-                            .zIndex(block.segment.id == context.selectedSubtitleID ? 27 : 26)
+                            .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
                         }
                         if showsDiamondHandlesBelow {
                             DiamondGuideLineView()
@@ -813,7 +938,7 @@ struct SubtitleFrameTrackView: View {
                             DiamondHandleView(
                                 segmentID: block.segment.id,
                                 edge: .start,
-                                isSelectedSegment: block.segment.id == context.selectedSubtitleID,
+                                isSelectedSegment: block.segment.id == renderedSelectedSubtitleID,
                                 isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                                 originX: startSnapBoundaryX,
                                 contentWidth: layout.contentWidth,
@@ -833,7 +958,7 @@ struct SubtitleFrameTrackView: View {
                             )
                             .id("\(block.segment.id)-start-diamond-below")
                             .position(x: startDiamondCenterX, y: segmentBottomY)
-                            .zIndex(block.segment.id == context.selectedSubtitleID ? 27 : 26)
+                            .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
                         }
                     }
 
@@ -894,7 +1019,7 @@ struct SubtitleFrameTrackView: View {
                             DiamondHandleView(
                                 segmentID: block.segment.id,
                                 edge: .end,
-                                isSelectedSegment: block.segment.id == context.selectedSubtitleID,
+                                isSelectedSegment: block.segment.id == renderedSelectedSubtitleID,
                                 isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                                 originX: endSnapBoundaryX,
                                 contentWidth: layout.contentWidth,
@@ -914,7 +1039,7 @@ struct SubtitleFrameTrackView: View {
                             )
                             .id("\(block.segment.id)-end-diamond-above")
                             .position(x: endDiamondCenterX, y: segmentTopY)
-                            .zIndex(block.segment.id == context.selectedSubtitleID ? 27 : 26)
+                            .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
                         }
                         if showsDiamondHandlesBelow {
                             DiamondGuideLineView()
@@ -923,7 +1048,7 @@ struct SubtitleFrameTrackView: View {
                             DiamondHandleView(
                                 segmentID: block.segment.id,
                                 edge: .end,
-                                isSelectedSegment: block.segment.id == context.selectedSubtitleID,
+                                isSelectedSegment: block.segment.id == renderedSelectedSubtitleID,
                                 isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                                 originX: endSnapBoundaryX,
                                 contentWidth: layout.contentWidth,
@@ -943,7 +1068,7 @@ struct SubtitleFrameTrackView: View {
                             )
                             .id("\(block.segment.id)-end-diamond-below")
                             .position(x: endDiamondCenterX, y: segmentBottomY)
-                            .zIndex(block.segment.id == context.selectedSubtitleID ? 27 : 26)
+                            .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
                         }
                     }
                     if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(

@@ -65,6 +65,9 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         self.assertNotIn("--require-c109-boundary-reducer-evidence", commands["device:basic_features"])
         self.assertNotIn("--require-c109-boundary-reducer-evidence", commands["device:speech_recognition"])
         self.assertNotIn("--require-c109-boundary-reducer-evidence", commands["device:stt_menu_actions"])
+        self.assertNotIn("--require-c110-localized-boundary-visual-transaction-evidence", commands["device:basic_features"])
+        self.assertNotIn("--require-c110-localized-boundary-visual-transaction-evidence", commands["device:speech_recognition"])
+        self.assertNotIn("--require-c110-localized-boundary-visual-transaction-evidence", commands["device:stt_menu_actions"])
         self.assertIn("device:nle_playback_snap_on", commands)
         self.assertIn("device:nle_playback_snap_off", commands)
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback_snap_on"])
@@ -131,6 +134,22 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
+            "--require-c110-localized-boundary-visual-transaction-evidence",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--min-c110-boundary-localized-transaction-ratio 0.6",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-c110-boundary-whole-surface-invalidation-count 0",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-c110-boundary-localized-cell-update-count 2",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
             "--require-c103-visible-range-filtering-evidence",
             commands["device:nle_playback_snap_off"],
         )
@@ -160,6 +179,10 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         )
         self.assertIn(
             "--require-c109-boundary-reducer-evidence",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--require-c110-localized-boundary-visual-transaction-evidence",
             commands["device:nle_playback_snap_off"],
         )
 

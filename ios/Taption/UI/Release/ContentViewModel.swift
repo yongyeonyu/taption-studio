@@ -164,6 +164,8 @@ final class ContentViewModel: ObservableObject {
     @Published var statusMessage: String
     @Published var isPlaying = false
     @Published var isSelectedSubtitleLoopPlaybackActive = false
+    @Published var playbackVisualActiveSubtitleID: UUID?
+    var hasPlaybackVisualActiveSubtitleState = false
     var silentVideoState: VideoPresentationState
     var playbackSwiftUIPublishEventCount = 0
     @Published var videoState: VideoPresentationState {
@@ -347,6 +349,11 @@ final class ContentViewModel: ObservableObject {
     var playbackPositionPublishCoalescedCount = 0
     var playbackBoundaryPositionPublishCoalescedCount = 0
     var playbackLastSyncWasBoundaryTransaction = false
+    var playbackVisualActiveSubtitlePublishCount = 0
+    var playbackLocalizedBoundaryVisualTransactionCount = 0
+    var playbackBoundaryVideoStatePublishCount = 0
+    var playbackBoundaryVideoStatePublishElidedCount = 0
+    var playbackLocalizedBoundarySegmentCountMax = 0
     var pendingPlaybackSelectionSyncID: UUID?
     var playbackDeferredSelectedSubtitleChangeCount = 0
     var playbackSelectedSubtitlePublishCount = 0
@@ -719,6 +726,7 @@ final class ContentViewModel: ObservableObject {
         lastPlaybackActiveSubtitleProjection = nil
         pendingPlaybackSelectionSyncID = nil
         playbackActiveSubtitleProjectionReuseCount = 0
+        resetPlaybackVisualActiveSubtitleState()
     }
 
     private func invalidatePlayheadSnapCandidateCache() {
@@ -920,7 +928,10 @@ final class ContentViewModel: ObservableObject {
     }
 
     var activeSubtitleID: UUID? {
-        PlaybackSubtitleSync.resolvedActiveSubtitleID(
+        if isPlaying && hasPlaybackVisualActiveSubtitleState {
+            return playbackVisualActiveSubtitleID
+        }
+        return PlaybackSubtitleSync.resolvedActiveSubtitleID(
             in: displayedSubtitleFrameIndex,
             currentFrame: videoState.currentFrame,
             selectedSubtitleID: selectedSubtitleID,

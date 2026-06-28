@@ -3,6 +3,24 @@ import Combine
 import AVFoundation
 import Photos
 
+struct PlaybackActiveSubtitleVisualTransaction {
+    let currentFrame: Int
+    let sourceName: String
+    let previousSubtitleID: UUID?
+    let activeSubtitleID: UUID?
+    let activeSubtitleText: String
+    let activeSubtitleSegment: SubtitleSegment?
+    let isBoundaryTransaction: Bool
+}
+
+enum PlaybackActiveSubtitleVisualTransactionBus {
+    static let publisher = PassthroughSubject<PlaybackActiveSubtitleVisualTransaction, Never>()
+
+    static func publish(_ transaction: PlaybackActiveSubtitleVisualTransaction) {
+        publisher.send(transaction)
+    }
+}
+
 // MARK: - Playback Extension
 extension ContentViewModel {
     static let playbackPositionPublishMinimumInterval: TimeInterval = 1.0 / 15.0
@@ -429,9 +447,18 @@ extension ContentViewModel {
             )
             silentVideoState = previewState
             if isPlaying {
+                let localizesBoundaryVisualTransaction = shouldLocalizePlaybackBoundaryVisualTransaction(
+                    activeSubtitleChanged: activeSubtitleChanged
+                )
+                let isBoundaryTransaction = playbackLastSyncWasBoundaryTransaction
                 publishPlaybackPositionIfNeeded(previewState, activeSubtitleChanged: activeSubtitleChanged)
                 if activeSubtitleChanged {
-                    publishPlaybackVideoState(previewState, activeSubtitleChanged: activeSubtitleChanged)
+                    publishPlaybackVideoStateIfNeeded(
+                        previewState,
+                        activeSubtitleChanged: activeSubtitleChanged,
+                        isBoundaryTransaction: isBoundaryTransaction,
+                        localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction
+                    )
                 }
             } else {
                 videoState = previewState
@@ -451,9 +478,18 @@ extension ContentViewModel {
             )
             silentVideoState = loopState
             if isPlaying {
+                let localizesBoundaryVisualTransaction = shouldLocalizePlaybackBoundaryVisualTransaction(
+                    activeSubtitleChanged: activeSubtitleChanged
+                )
+                let isBoundaryTransaction = playbackLastSyncWasBoundaryTransaction
                 publishPlaybackPositionIfNeeded(loopState, activeSubtitleChanged: activeSubtitleChanged)
                 if activeSubtitleChanged {
-                    publishPlaybackVideoState(loopState, activeSubtitleChanged: activeSubtitleChanged)
+                    publishPlaybackVideoStateIfNeeded(
+                        loopState,
+                        activeSubtitleChanged: activeSubtitleChanged,
+                        isBoundaryTransaction: isBoundaryTransaction,
+                        localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction
+                    )
                 }
             } else {
                 videoState = loopState
@@ -484,9 +520,18 @@ extension ContentViewModel {
         )
         silentVideoState = nextState
         if isPlaying {
+            let localizesBoundaryVisualTransaction = shouldLocalizePlaybackBoundaryVisualTransaction(
+                activeSubtitleChanged: activeSubtitleChanged
+            )
+            let isBoundaryTransaction = playbackLastSyncWasBoundaryTransaction
             publishPlaybackPositionIfNeeded(nextState, activeSubtitleChanged: activeSubtitleChanged)
             if activeSubtitleChanged {
-                publishPlaybackVideoState(nextState, activeSubtitleChanged: activeSubtitleChanged)
+                publishPlaybackVideoStateIfNeeded(
+                    nextState,
+                    activeSubtitleChanged: activeSubtitleChanged,
+                    isBoundaryTransaction: isBoundaryTransaction,
+                    localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction
+                )
             }
         } else {
             videoState = nextState
@@ -501,6 +546,34 @@ extension ContentViewModel {
             playbackSwiftUIPublishEventCount += 1
         }
         videoState = state
+    }
+
+    func publishPlaybackVideoStateIfNeeded(
+        _ state: VideoPresentationState,
+        activeSubtitleChanged: Bool,
+        isBoundaryTransaction: Bool,
+        localizesBoundaryVisualTransaction: Bool
+    ) {
+        if localizesBoundaryVisualTransaction {
+            playbackBoundaryVideoStatePublishElidedCount += 1
+            return
+        }
+        if activeSubtitleChanged && isBoundaryTransaction {
+            playbackBoundaryVideoStatePublishCount += 1
+        }
+        publishPlaybackVideoState(state, activeSubtitleChanged: activeSubtitleChanged)
+    }
+
+    func shouldLocalizePlaybackBoundaryVisualTransaction(activeSubtitleChanged: Bool) -> Bool {
+        guard activeSubtitleChanged,
+              playbackLastSyncWasBoundaryTransaction,
+              isPlaying,
+              activeTimelineScrubPreviewFrame == nil,
+              timelineDragSession == nil,
+              !isSelectedSubtitleLoopPlaybackActive else {
+            return false
+        }
+        return true
     }
 
     func publishPlaybackPositionIfNeeded(
@@ -561,6 +634,51 @@ extension ContentViewModel {
         playbackLastSyncWasBoundaryTransaction = false
     }
 
+    func resetPlaybackVisualActiveSubtitleState() {
+        hasPlaybackVisualActiveSubtitleState = false
+        if playbackVisualActiveSubtitleID != nil {
+            playbackVisualActiveSubtitleID = nil
+        }
+    }
+
+    @discardableResult
+    func publishPlaybackVisualActiveSubtitleIfNeeded(
+        _ nextID: UUID?,
+        previousID: UUID?,
+        projection: FrameClockSegmentProjection?,
+        currentFrame: Int,
+        isBoundaryTransaction: Bool,
+        localizesBoundaryVisualTransaction: Bool
+    ) -> Bool {
+        hasPlaybackVisualActiveSubtitleState = true
+        if localizesBoundaryVisualTransaction {
+            playbackVisualActiveSubtitleID = nextID
+            let activeSegment = projection?.id == nextID
+                ? projection?.segment
+                : nextID.flatMap { timelineSubtitleFrameIndex.segment(id: $0) }
+            PlaybackActiveSubtitleVisualTransactionBus.publish(
+                PlaybackActiveSubtitleVisualTransaction(
+                    currentFrame: currentFrame,
+                    sourceName: silentVideoState.sourceName,
+                    previousSubtitleID: previousID,
+                    activeSubtitleID: nextID,
+                    activeSubtitleText: PlaybackSubtitleSync.activeSubtitleText(
+                        in: timelineSubtitleFrameIndex,
+                        activeSubtitleID: nextID
+                    ),
+                    activeSubtitleSegment: activeSegment,
+                    isBoundaryTransaction: isBoundaryTransaction
+                )
+            )
+            playbackVisualActiveSubtitlePublishCount += 1
+            return true
+        }
+        guard playbackVisualActiveSubtitleID != nextID else { return false }
+        playbackVisualActiveSubtitleID = nextID
+        playbackVisualActiveSubtitlePublishCount += 1
+        return true
+    }
+
     @discardableResult
     func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
         let selectionIndex = timelineSubtitleFrameIndex
@@ -596,6 +714,35 @@ extension ContentViewModel {
         lastPlaybackActiveSubtitleProjection = projection
         let isBoundaryTransaction = previousID != nil && previousID != nextID
         playbackLastSyncWasBoundaryTransaction = isBoundaryTransaction
+        let localizesBoundaryVisualTransaction = shouldLocalizePlaybackBoundaryVisualTransaction(
+            activeSubtitleChanged: true
+        )
+        let visualActiveSubtitlePublished = isPlaying
+            ? publishPlaybackVisualActiveSubtitleIfNeeded(
+                nextID,
+                previousID: previousID,
+                projection: projection,
+                currentFrame: currentFrame,
+                isBoundaryTransaction: isBoundaryTransaction,
+                localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction
+            )
+            : false
+        let localizedBoundarySegmentCount = Set([previousID, nextID].compactMap { $0 }).count
+        let boundaryTransactionOrdinal = isBoundaryTransaction
+            ? playbackBoundaryTransactionIndex + 1
+            : playbackBoundaryTransactionIndex
+        let boundaryTransactionID = "\(boundaryTransactionOrdinal):\(previousID?.uuidString ?? "none"):\(nextID?.uuidString ?? "none")"
+        let boundaryTransactionKind = c108BoundaryTransitionKind(
+            previous: previousProjection,
+            next: projection
+        )
+        if localizesBoundaryVisualTransaction {
+            playbackLocalizedBoundaryVisualTransactionCount += 1
+            playbackLocalizedBoundarySegmentCountMax = max(
+                playbackLocalizedBoundarySegmentCountMax,
+                localizedBoundarySegmentCount
+            )
+        }
         var fields: [String: AutomationLogValue] = [
             "current_frame": .int(currentFrame),
             "is_playing": .bool(isPlaying),
@@ -603,8 +750,21 @@ extension ContentViewModel {
             "effective_magnet_snapping_strength_step": .int(editorInterfaceSettings.magnetSnappingStrengthStep),
             "c107b_selection_sync_policy": .string(selectionSyncPolicy),
             "c107b_selected_subtitle_publish_deferred": .bool(selectionSyncPolicy == "deferred_playback"),
+            "is_c110_localized_boundary_visual_transaction_active": .bool(localizesBoundaryVisualTransaction),
+            "c110_visual_active_subtitle_published": .bool(visualActiveSubtitlePublished),
+            "c110_localized_boundary_segment_count": .int(localizesBoundaryVisualTransaction ? localizedBoundarySegmentCount : 0),
+            "c110_boundary_video_state_publish_elided": .bool(localizesBoundaryVisualTransaction),
+            "c110_video_state_whole_surface_invalidation_count": .int(localizesBoundaryVisualTransaction ? 0 : (isBoundaryTransaction ? 1 : 0)),
             "status": .string(nextID == nil ? "none" : "ok")
         ]
+        if localizesBoundaryVisualTransaction {
+            fields["c110_boundary_visual_transaction_id"] = .string(boundaryTransactionID)
+            fields["c110_boundary_visual_transaction_kind"] = .string(boundaryTransactionKind)
+            fields["c110_boundary_visual_transaction_cell_update_count"] = .int(localizedBoundarySegmentCount)
+            fields["c110_active_highlight_localized_update_count"] = .int(localizedBoundarySegmentCount)
+            fields["c110_active_highlight_previous_subtitle_id"] = .string(previousID?.uuidString ?? "")
+            fields["c110_active_highlight_next_subtitle_id"] = .string(nextID?.uuidString ?? "")
+        }
         if let previousID {
             fields["previous_segment_id"] = .string(previousID.uuidString)
         }
@@ -621,9 +781,7 @@ extension ContentViewModel {
         if isBoundaryTransaction {
             playbackBoundaryTransactionIndex += 1
             fields["c108_boundary_crossing_index"] = .int(playbackBoundaryTransactionIndex)
-            fields["c108_boundary_transaction_id"] = .string(
-                "\(playbackBoundaryTransactionIndex):\(previousID?.uuidString ?? "none"):\(nextID?.uuidString ?? "none")"
-            )
+            fields["c108_boundary_transaction_id"] = .string(boundaryTransactionID)
             fields["c108_boundary_frame"] = .int(projection?.lowerBound ?? currentFrame)
             if let lowerBound = projection?.lowerBound {
                 fields["c108_boundary_delta_frames"] = .int(currentFrame - lowerBound)
@@ -640,9 +798,7 @@ extension ContentViewModel {
                 fields["c108_next_end_frame"] = .int(projection.upperBound)
                 fields["c108_next_is_gap"] = .bool(projection.segment.isGap)
             }
-            fields["c108_transition_kind"] = .string(
-                c108BoundaryTransitionKind(previous: previousProjection, next: projection)
-            )
+            fields["c108_transition_kind"] = .string(boundaryTransactionKind)
         }
         logAutomation("playback_active_subtitle_synced", fields: fields)
         return true
@@ -823,6 +979,7 @@ extension ContentViewModel {
         resetPlaybackPositionPublisher()
         isPlaying = playing
         if !playing {
+            resetPlaybackVisualActiveSubtitleState()
             videoState = silentVideoState
             flushDeferredPlaybackSelectionSyncIfNeeded(reason: "playback_stopped")
         }
@@ -947,6 +1104,12 @@ extension ContentViewModel {
             "c109_playback_position_publish_interval_ms": .double(Self.playbackPositionPublishMinimumInterval * 1_000),
             "c109_playback_position_publish_coalesced_count": .int(max(0, playbackPositionPublishCoalescedCount)),
             "c109_boundary_position_publish_coalesced_count": .int(max(0, playbackBoundaryPositionPublishCoalescedCount)),
+            "is_c110_localized_boundary_visual_transaction_active": .bool(true),
+            "c110_visual_active_subtitle_publish_count": .int(max(0, playbackVisualActiveSubtitlePublishCount)),
+            "c110_localized_boundary_visual_transaction_count": .int(max(0, playbackLocalizedBoundaryVisualTransactionCount)),
+            "c110_boundary_video_state_publish_count": .int(max(0, playbackBoundaryVideoStatePublishCount)),
+            "c110_boundary_video_state_publish_elided_count": .int(max(0, playbackBoundaryVideoStatePublishElidedCount)),
+            "c110_localized_boundary_segment_count_max": .int(max(0, playbackLocalizedBoundarySegmentCountMax)),
             "c107b_deferred_selected_subtitle_change_count": .int(max(0, playbackDeferredSelectedSubtitleChangeCount)),
             "c107b_selected_subtitle_publish_count": .int(max(0, playbackSelectedSubtitlePublishCount)),
             "c107b_has_pending_deferred_selected_subtitle": .bool(pendingPlaybackSelectionSyncID != nil),
@@ -963,6 +1126,11 @@ extension ContentViewModel {
         playbackPositionPublishSkipCount = 0
         playbackPositionPublishCoalescedCount = 0
         playbackBoundaryPositionPublishCoalescedCount = 0
+        playbackVisualActiveSubtitlePublishCount = 0
+        playbackLocalizedBoundaryVisualTransactionCount = 0
+        playbackBoundaryVideoStatePublishCount = 0
+        playbackBoundaryVideoStatePublishElidedCount = 0
+        playbackLocalizedBoundarySegmentCountMax = 0
         playbackDeferredSelectedSubtitleChangeCount = 0
         playbackSelectedSubtitlePublishCount = 0
         #if DEBUG

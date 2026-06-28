@@ -737,6 +737,7 @@ struct TimelineViewportCanvas<Content: View>: View {
 
     @State private var isPlayheadScrubbing = false
     @State private var localPlayheadFrame: Double = 0
+    @State private var localizedActiveSubtitleText: String?
     @StateObject private var playbackRenderClock = TimelinePlaybackRenderClock()
     @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -830,6 +831,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 displayScale: displayScale,
                 frameXCache: frameXCache
             )
+            let displayedActiveSubtitleText = localizedActiveSubtitleText ?? activeSubtitleText
 
             ZStack(alignment: .topLeading) {
                 content(layout, proxy.size)
@@ -847,7 +849,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                         isPlayheadSnapped: isPlayheadSnapped,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
                         videoState: videoState,
-                        activeSubtitleText: activeSubtitleText
+                        activeSubtitleText: displayedActiveSubtitleText
                     )
                     .zIndex(100)
                 }
@@ -905,6 +907,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                 }
             }
             .onChange(of: followsPlaybackCentered) { _, followsPlayback in
+                if !followsPlayback {
+                    localizedActiveSubtitleText = nil
+                }
                 playbackRenderClock.sync(
                     videoState: videoState,
                     totalFrames: totalFrames,
@@ -961,6 +966,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                 configurePlaybackRenderClock(viewportWidth: proxy.size.width)
             }
             .onChange(of: videoState.sourceName) { _, newName in
+                localizedActiveSubtitleText = nil
                 guard !newName.isEmpty else { return }
                 playbackRenderClock.sync(
                     videoState: videoState,
@@ -993,6 +999,13 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     isPlaying: isInterpolatingPlayback
                 )
+            }
+            .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
+                guard followsPlaybackCentered,
+                      transaction.sourceName == videoState.sourceName else {
+                    return
+                }
+                localizedActiveSubtitleText = transaction.activeSubtitleText
             }
         }
     }

@@ -164,11 +164,13 @@ struct TimelinePlayheadOverlayView: View {
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
+    @State private var localizedActiveSubtitleText: String?
     @State private var lastDetachmentDiagnosticSignature: String?
 
     var body: some View {
         GeometryReader { proxy in
             let positionState = playbackPositionState
+            let displayedActiveSubtitleText = localizedActiveSubtitleText ?? activeSubtitleText
             let positionBridge = playbackPlayheadBridge(for: positionState)
             let detachmentDiagnostic = PlayheadOverlayDetachmentDiagnostic(
                 baseX: playheadBridge.xPosition,
@@ -197,7 +199,7 @@ struct TimelinePlayheadOverlayView: View {
                     PlayheadUnifiedOverlayView(
                         timeText: positionState.timeText,
                         frameText: positionState.frameText,
-                        activeSubtitleText: activeSubtitleText,
+                        activeSubtitleText: displayedActiveSubtitleText,
                         clampedXPosition: positionBridge.xPosition,
                         viewportWidth: proxy.size.width,
                         rulerHeight: TimelineWaveformPlayheadMetrics.scaledRulerHeight(
@@ -221,13 +223,26 @@ struct TimelinePlayheadOverlayView: View {
         .onReceive(playTimePublisher) { position in
             livePlaybackPosition = position
         }
+        .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
+            guard isPlaying, transaction.sourceName == videoState.sourceName else { return }
+            localizedActiveSubtitleText = transaction.activeSubtitleText
+        }
         .onChange(of: videoState.currentFrame) { _, newFrame in
             if livePlaybackPosition?.currentFrame != newFrame {
                 livePlaybackPosition = nil
             }
+            if !isPlaying {
+                localizedActiveSubtitleText = nil
+            }
         }
         .onChange(of: videoState.sourceName) { _, _ in
             livePlaybackPosition = nil
+            localizedActiveSubtitleText = nil
+        }
+        .onChange(of: isPlaying) { _, isPlaying in
+            if !isPlaying {
+                localizedActiveSubtitleText = nil
+            }
         }
     }
 

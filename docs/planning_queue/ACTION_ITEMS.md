@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.22 (78)`
+- latest local/device behavior checkpoint: `01.00.23 (79)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,7 +42,7 @@
 - remaining live action item count: `24`
 - current active order: `2 / 24`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C109 boundary reducer` closeout.
+- current batch slice: `C110 localized boundary visual transaction` closeout.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -230,12 +230,26 @@
     dropped from C108 `49` to `20` on both snap modes; boundary-near tick-skip
     max dropped from `38/41` to `33/32`; CPU p95 improved to `89.0` snap-on and
     `92.3` snap-off.
+  - C110 localized boundary visual transaction landed in `01.00.23 (79)`.
+    Connected-iPad changed-feature proof
+    `ios/Reports/BetaDeviceTest/c110-localized-visual-transaction-20260628T173734Z/`
+    passed `basic_features`, `editor_workflow`, and dense snap-on
+    `nle_playback`; dense snap-off proof
+    `ios/Reports/BetaDeviceTest/c110-localized-visual-transaction-snap-off-20260628T174322Z/`
+    also passed. Both NLE analyzer runs recorded failures `[]`, display
+    `120.0`, source/observer `30.0`, frame drops `0`, playback cache rebuilds
+    `0`, render packet samples `16`, SwiftUI publish events `0`, C108 boundary
+    transaction identities `70/70`, C109 boundary position coalescing `70/70`,
+    C110 localized boundary ratio `1.0`, affected cell max `2`, whole-surface
+    videoState invalidation max `0`, and visual snapshots captured. Boundary
+    playback position publish max stayed bounded at `19` on both snap modes;
+    tick-skip max was `30` snap-on / `27` snap-off; CPU p95 was `91.0` snap-on
+    and `85.7` snap-off.
 - Next implementation slices:
-  1. C110 localized boundary visual transaction: keep the C109 low-rate
-     playback-position anchor, but avoid whole-surface videoState invalidation
-     at dense subtitle boundaries by localizing active-highlight updates to the
-     previous/next subtitle cells while preserving C108 identity proof and
-     `display_fps=120`.
+  1. C111 snap-on CPU root-cause reducer: use the new C110 proof to isolate why
+     snap-on CPU p95 remains around `91` despite whole-surface videoState
+     invalidation being `0`; likely owners are localized overlay layer body
+     fan-out, visible density, snap-state diagnostics, or tick-budget pressure.
   2. C105b wider-text measurement timing: only if a wider zoom/text-visible
      fixture shows nonzero C105 text measurement counts during playback.
 - Owner files:
@@ -261,10 +275,10 @@
     `ios/Reports/BetaDeviceTest/c106-changed-feature-fix-20260628T1449Z-nle_playback/nle-device-timeline-analysis-strict.txt`
     and
     `ios/Reports/BetaDeviceTest/c106-dense-snap-off-20260628T1450Z/nle-device-timeline-analysis.txt`.
-  - Latest C109 current-code proof:
-    `ios/Reports/BetaDeviceTest/c109-boundary-reducer-final-20260629T0210Z/`
+  - Latest C110 current-code proof:
+    `ios/Reports/BetaDeviceTest/c110-localized-visual-transaction-20260628T173734Z/`
     and
-    `ios/Reports/BetaDeviceTest/c109-boundary-reducer-final-snap-off-20260629T0212Z/`.
+    `ios/Reports/BetaDeviceTest/c110-localized-visual-transaction-snap-off-20260628T174322Z/`.
   - Snap-on and snap-off both crossed `70` subtitle boundaries with C108
     transaction identity records `70/70`, `frame_drop_count=0`,
     `display_fps_max=120.0`, `source_fps_max=30.0`, and
@@ -274,16 +288,19 @@
     tick budget, publish budget, and frame-drop counter coverage were `1.0`;
     playhead widget coverage was about `0.63` because C107b keeps that stream
     intentionally low-rate.
-  - C109 reduced the boundary update burst without lowering display cadence:
-    CPU p95 `89.0` snap-on / `92.3` snap-off, boundary-near tick-skip max
-    `33` / `32`, boundary-near playback position publish max `20` / `20`,
-    C109 playback-position coalesced counts `241` / `244`, and C109 boundary
-    coalesced counts `70` / `70`.
+  - C110 localized the boundary visual transaction without lowering display
+    cadence: CPU p95 `91.0` snap-on / `85.7` snap-off, boundary-near tick-skip
+    max `30` / `27`, boundary-near playback position publish max `19` / `19`,
+    C109 playback-position coalesced counts `248` / `244`, C109 boundary
+    coalesced counts `70` / `70`, C110 localized boundary ratio `1.0` / `1.0`,
+    affected cell max `2` / `2`, and whole-surface videoState invalidation max
+    `0` / `0`.
   - Current cause hypothesis: dense boundary crossings no longer point to AV
     frame drops, render cache rebuilds, or selected-subtitle SwiftUI publishes.
-    C109 proves that batching playback-position anchors helps. The next reducer
-    should avoid whole-surface boundary videoState invalidation and localize the
-    active-highlight visual transaction to the previous/next cells.
+    C109 proves that batching playback-position anchors helps, and C110 proves
+    whole-surface boundary videoState invalidation is no longer the owner. The
+    next reducer should isolate snap-on-specific CPU pressure in localized
+    overlay body fan-out, visible density, snap diagnostics, or tick budget.
 - Remaining actions:
   1. Keep proving snap on/off separately with dense subtitles before blaming snap.
   2. Consume stable timeline projections during playback instead of recomputing

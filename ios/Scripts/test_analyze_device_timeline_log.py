@@ -1538,6 +1538,294 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             result.stdout,
         )
 
+    def test_c110_localized_boundary_visual_transaction_gate_passes(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-pass",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-pass",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-pass",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                        "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                        "c108_transition_kind": "subtitle_to_subtitle",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=35)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-pass",
+                    },
+                    {
+                        "event": "timeline_boundary_visual_transaction_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=45)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-pass",
+                        "is_c110_localized_boundary_visual_transaction_active": True,
+                        "c110_boundary_visual_transaction_id": "1:segment-a:segment-b",
+                        "c110_boundary_visual_transaction_kind": "active_highlight",
+                        "c110_boundary_visual_transaction_cell_update_count": 2,
+                        "c110_active_highlight_localized_update_count": 2,
+                        "c110_active_highlight_previous_subtitle_id": "segment-a",
+                        "c110_active_highlight_next_subtitle_id": "segment-b",
+                        "c110_video_state_whole_surface_invalidation_count": 0,
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-pass",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-pass",
+                        "is_playing": True,
+                        "process_cpu_percent": 44.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=70)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-pass",
+                        "timeline_playback_tick_skip_count": 3,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=80)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-pass",
+                        "swiftui_publish_event_count": 0,
+                        "playback_position_publish_count": 2,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c110-evidence",
+                "--max-c110-boundary-whole-surface-invalidation-count",
+                "0",
+                "--max-c110-boundary-localized-cell-update-count",
+                "2",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c110_localized_boundary_visual_transaction_record_count"], 1)
+        self.assertEqual(payload["c110_localized_boundary_visual_transaction_active_record_count"], 1)
+        self.assertEqual(payload["c110_boundary_visual_transaction_kind_counts"]["active_highlight"], 1)
+        self.assertEqual(payload["c110_active_highlight_previous_next_cell_identity_record_count"], 1)
+        self.assertEqual(payload["c110_active_highlight_localized_update_count_sum"], 2)
+        self.assertEqual(payload["c110_boundary_localized_visual_transaction_nearby_count"], 1)
+        self.assertEqual(payload["c110_boundary_localized_visual_transaction_nearby_ratio"], 1.0)
+        self.assertEqual(payload["c110_boundary_active_highlight_localized_update_count_max"], 2.0)
+        self.assertEqual(payload["c110_boundary_localized_cell_update_count_max"], 2.0)
+        self.assertEqual(payload["c110_boundary_whole_surface_video_state_invalidation_count_max"], 0.0)
+
+    def test_c110_gate_rejects_missing_localized_visual_transaction_fields(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-missing",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-missing",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-missing",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                        "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=35)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-missing",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-missing",
+                        "is_playing": True,
+                        "process_cpu_percent": 44.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=70)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-missing",
+                        "timeline_playback_tick_skip_count": 3,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=80)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-missing",
+                        "swiftui_publish_event_count": 0,
+                        "playback_position_publish_count": 2,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c110-evidence",
+                "--max-c110-boundary-whole-surface-invalidation-count",
+                "0",
+                "--max-c110-boundary-localized-cell-update-count",
+                "2",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C110 localized boundary visual transaction evidence", result.stdout)
+        self.assertIn(
+            "missing C110 evidence field is_c110_localized_boundary_visual_transaction_active",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C110 boundary-adjacent localized visual transaction evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C110 boundary whole-surface videoState invalidation evidence for threshold",
+            result.stdout,
+        )
+
+    def test_c110_gate_rejects_whole_surface_invalidation_and_cell_fanout(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-fanout",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-fanout",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-fanout",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                        "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=35)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-fanout",
+                    },
+                    {
+                        "event": "timeline_boundary_visual_transaction_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=45)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-fanout",
+                        "is_c110_localized_boundary_visual_transaction_active": True,
+                        "c110_boundary_visual_transaction_id": "1:segment-a:segment-b",
+                        "c110_boundary_visual_transaction_kind": "active_highlight",
+                        "c110_boundary_visual_transaction_cell_update_count": 5,
+                        "c110_active_highlight_localized_update_count": 5,
+                        "c110_active_highlight_previous_subtitle_id": "segment-a",
+                        "c110_active_highlight_next_subtitle_id": "segment-b",
+                        "c110_video_state_whole_surface_invalidation_count": 1,
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-fanout",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-fanout",
+                        "is_playing": True,
+                        "process_cpu_percent": 44.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=70)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-fanout",
+                        "timeline_playback_tick_skip_count": 3,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=80)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c110-fanout",
+                        "swiftui_publish_event_count": 0,
+                        "playback_position_publish_count": 2,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c110-evidence",
+                "--max-c110-boundary-whole-surface-invalidation-count",
+                "0",
+                "--max-c110-boundary-localized-cell-update-count",
+                "2",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C110 boundary whole-surface videoState invalidation count too high "
+            "value=1.0 max=0.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C110 boundary localized cell update count too high value=5.0 max=2.0",
+            result.stdout,
+        )
+
     def test_c105_evidence_gate_rejects_inactive_reuse_marker(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

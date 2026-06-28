@@ -2179,15 +2179,19 @@ extension ContentViewModelTests {
         }
     }
 
-    @Test func playbackBoundaryTransactionCoalescesLivePositionIntoVideoStatePublish() {
+    @Test func playbackBoundaryTransactionLocalizesVisualActiveSubtitleWithoutVideoStatePublish() {
         var budgetEvents: [[String: AutomationLogValue]] = []
+        var syncEvents: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             if event == "swiftui_playback_publish_budget" {
                 budgetEvents.append(fields)
             }
+            if event == "playback_active_subtitle_synced" {
+                syncEvents.append(fields)
+            }
         })
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
-        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Second")
         model.videoState = VideoPresentationState(
             currentTime: 0,
             duration: 4,
@@ -2211,10 +2215,24 @@ extension ContentViewModelTests {
         withExtendedLifetime(cancellable) {
             #expect(publishedPositions.map { $0.currentFrame } == [15])
             #expect(model.silentVideoState.currentFrame == 45)
-            #expect(model.videoState.currentFrame == 45)
+            #expect(model.videoState.currentFrame == 0)
+            #expect(model.activeSubtitleID == second.id)
+            #expect(syncEvents.last?["is_c110_localized_boundary_visual_transaction_active"] == .bool(true))
+            #expect(syncEvents.last?["c110_boundary_visual_transaction_kind"] == .string("subtitle_to_subtitle"))
+            #expect(syncEvents.last?["c110_boundary_visual_transaction_cell_update_count"] == .int(2))
+            #expect(syncEvents.last?["c110_active_highlight_localized_update_count"] == .int(2))
+            #expect(syncEvents.last?["c110_active_highlight_previous_subtitle_id"] == .string(first.id.uuidString))
+            #expect(syncEvents.last?["c110_active_highlight_next_subtitle_id"] == .string(second.id.uuidString))
+            #expect(syncEvents.last?["c110_video_state_whole_surface_invalidation_count"] == .int(0))
             #expect(budgetEvents.last?["playback_position_publish_count"] == .int(1))
             #expect(budgetEvents.last?["c109_playback_position_publish_coalesced_count"] == .int(1))
             #expect(budgetEvents.last?["c109_boundary_position_publish_coalesced_count"] == .int(1))
+            #expect(budgetEvents.last?["is_c110_localized_boundary_visual_transaction_active"] == .bool(true))
+            #expect(budgetEvents.last?["c110_visual_active_subtitle_publish_count"] == .int(2))
+            #expect(budgetEvents.last?["c110_localized_boundary_visual_transaction_count"] == .int(1))
+            #expect(budgetEvents.last?["c110_boundary_video_state_publish_count"] == .int(0))
+            #expect(budgetEvents.last?["c110_boundary_video_state_publish_elided_count"] == .int(1))
+            #expect(budgetEvents.last?["c110_localized_boundary_segment_count_max"] == .int(2))
         }
     }
 
@@ -2226,7 +2244,7 @@ extension ContentViewModelTests {
             }
         })
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
-        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Second")
         model.videoState = VideoPresentationState(
             currentTime: 0,
             duration: 4,
@@ -2269,6 +2287,9 @@ extension ContentViewModelTests {
             #expect(budgetEvents.last?["playback_position_publish_count"] == .int(2))
             #expect(budgetEvents.last?["c109_playback_position_publish_coalesced_count"] == .int(0))
             #expect(budgetEvents.last?["c109_boundary_position_publish_coalesced_count"] == .int(0))
+            #expect(budgetEvents.last?["c110_localized_boundary_visual_transaction_count"] == .int(0))
+            #expect(budgetEvents.last?["c110_boundary_video_state_publish_count"] == .int(1))
+            #expect(budgetEvents.last?["c110_boundary_video_state_publish_elided_count"] == .int(0))
         }
     }
 

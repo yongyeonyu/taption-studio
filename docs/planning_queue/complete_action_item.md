@@ -360,6 +360,69 @@
     videoState invalidation around active subtitle changes while preserving C108
     identity, C109 coalescing, and 120 Hz display cadence.
 
+- `C110 localized boundary visual transaction`
+  - 완료: ordinary playback subtitle-boundary active-highlight updates no longer
+    require a whole-surface `videoState` publish. The model keeps C109
+    playback-position coalescing, then sends a localized previous/next subtitle
+    visual transaction for playback highlight and video subtitle overlay updates.
+  - 완료: scrub preview, timeline drag, and selected-subtitle loop playback stay
+    on the existing immediate publish path so editing precision and loop
+    behavior bypass the reducer.
+  - 완료: analyzer/runner gates now require C110 localized boundary visual
+    transaction evidence, previous/next cell identity, affected cell counts, and
+    whole-surface videoState invalidation counts.
+  - connected-iPad proof:
+    - changed-feature:
+      `ios/Reports/BetaDeviceTest/c110-localized-visual-transaction-20260628T173734Z/`
+      with `basic_features`, `editor_workflow`, and dense snap-on
+      `nle_playback` passed.
+    - dense snap-off:
+      `ios/Reports/BetaDeviceTest/c110-localized-visual-transaction-snap-off-20260628T174322Z/`.
+  - 핵심 fields:
+    - snap-on: `app_version=01.00.23`, `app_build=79`, failures `[]`,
+      `display_fps_max=120.0`, `source_fps_max=30.0`, `observer_fps_max=30.0`,
+      `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`,
+      `render_packet_sample_count=16`, `swiftui_publish_event_count=0`,
+      `c108_boundary_transaction_count=70`,
+      `c108_boundary_identity_record_count=70`,
+      `c109_boundary_playback_position_publish_count_max=19`,
+      `c109_boundary_tick_skip_burst_max=30`,
+      `c109_playback_position_publish_coalesced_count=248`,
+      `c109_boundary_position_publish_coalesced_count=70`,
+      `c110_boundary_localized_visual_transaction_nearby_ratio=1.0`,
+      `c110_boundary_localized_cell_update_count_max=2`,
+      `c110_boundary_whole_surface_video_state_invalidation_count_max=0`,
+      `c110_active_highlight_previous_next_cell_identity_record_count=70`,
+      CPU p95 `91.0`.
+    - snap-off: `app_version=01.00.23`, `app_build=79`, failures `[]`,
+      `display_fps_max=120.0`, `source_fps_max=30.0`, `observer_fps_max=30.0`,
+      `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`,
+      `render_packet_sample_count=16`, `swiftui_publish_event_count=0`,
+      `c108_boundary_transaction_count=70`,
+      `c108_boundary_identity_record_count=70`,
+      `c109_boundary_playback_position_publish_count_max=19`,
+      `c109_boundary_tick_skip_burst_max=27`,
+      `c109_playback_position_publish_coalesced_count=244`,
+      `c109_boundary_position_publish_coalesced_count=70`,
+      `c110_boundary_localized_visual_transaction_nearby_ratio=1.0`,
+      `c110_boundary_localized_cell_update_count_max=2`,
+      `c110_boundary_whole_surface_video_state_invalidation_count_max=0`,
+      `c110_active_highlight_previous_next_cell_identity_record_count=70`,
+      CPU p95 `85.7`.
+  - iPad focused XCTest:
+    `Test-Taption-2026.06.29_02-32-48-+0900.xcresult` was run with five focused
+    C110/C109/C108/version tests and xcodebuild exited `0`.
+  - subagent/Jammini 판정: Chandrasekhar 수정채택 for Swift localized
+    transaction implementation, Parfit 채택 for fail-closed analyzer gate,
+    Lovelace 수정채택 for commercial-NLE invariant review. Jammini handoff
+    `review_taption_c110_localized_visual_transaction_20260629.md` is
+    수정채택: C110 proof must preserve `display_fps=120`, C108/C109 evidence,
+    two-cell localization, and snap-on/off iPad proof.
+  - residual risk: C110 proves whole-surface `videoState` invalidation is not
+    the remaining boundary owner, but snap-on CPU p95 is still `91.0`. The next
+    owner is C111 snap-on CPU root-cause isolation across localized overlay body
+    fan-out, visible density, snap diagnostics, and tick-budget pressure.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤

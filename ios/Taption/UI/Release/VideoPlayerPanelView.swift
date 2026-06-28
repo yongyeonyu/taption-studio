@@ -36,6 +36,8 @@ struct VideoPlayerPanelView: View {
     @State private var isVolumeInteracting = false
     @State private var isKeyboardPreservingTouchActive = false
     @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
+    @State private var localizedActiveSubtitleText: String?
+    @State private var localizedActiveSubtitleSegment: SubtitleSegment?
     private let volumeSliderInteractionWidth: CGFloat = 132
 
     var body: some View {
@@ -49,6 +51,8 @@ struct VideoPlayerPanelView: View {
                     contentSize: videoState.resolution,
                     in: CGRect(origin: .zero, size: proxy.size)
                 )
+                let displayedActiveSubtitleText = localizedActiveSubtitleText ?? activeSubtitleText
+                let displayedActiveSubtitleSegment = localizedActiveSubtitleSegment ?? activeSubtitleSegment
 
                 ZStack {
                     VideoWidgetEditingDismissOverlay(
@@ -76,7 +80,7 @@ struct VideoPlayerPanelView: View {
                             .foregroundStyle(chromeStyle.secondaryText)
                     }
 
-                    if !activeSubtitleText.isEmpty,
+                    if !displayedActiveSubtitleText.isEmpty,
                        videoContentRect.width > 0,
                        videoContentRect.height > 0 {
                         let subtitleHorizontalInset = SubtitleOverlayPresentationMetrics.outerHorizontalInset(
@@ -90,11 +94,11 @@ struct VideoPlayerPanelView: View {
                         VStack {
                             Spacer()
                             StyledSubtitleTextView(
-                                text: activeSubtitleText,
+                                text: displayedActiveSubtitleText,
                                 settings: subtitleStyleSettings,
                                 compact: compactOverlay,
-                                speaker: activeSubtitleSegment?.speaker,
-                                speakerLineAssignments: activeSubtitleSegment?.speakerLineAssignments,
+                                speaker: displayedActiveSubtitleSegment?.speaker,
+                                speakerLineAssignments: displayedActiveSubtitleSegment?.speakerLineAssignments,
                                 isPremiumActive: isPremiumActive,
                                 backgroundFitReferenceWidth: max(0, videoContentRect.width - (subtitleHorizontalInset * 2)),
                                 presentationContainerWidth: videoContentRect.width,
@@ -306,13 +310,25 @@ struct VideoPlayerPanelView: View {
         .onReceive(playTimePublisher) { position in
             livePlaybackPosition = position
         }
+        .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
+            guard isPlaying, transaction.sourceName == videoState.sourceName else { return }
+            localizedActiveSubtitleText = transaction.activeSubtitleText
+            localizedActiveSubtitleSegment = transaction.activeSubtitleSegment
+        }
         .onChange(of: videoState.currentFrame) { _, _ in
             if !isPlaying {
                 livePlaybackPosition = nil
+                resetLocalizedActiveSubtitle()
             }
         }
         .onChange(of: videoState.sourceName) { _, _ in
             livePlaybackPosition = nil
+            resetLocalizedActiveSubtitle()
+        }
+        .onChange(of: isPlaying) { _, isPlaying in
+            if !isPlaying {
+                resetLocalizedActiveSubtitle()
+            }
         }
     }
 
@@ -326,6 +342,11 @@ struct VideoPlayerPanelView: View {
 
     private var compactOverlay: Bool {
         UIScreen.main.bounds.width < 760
+    }
+
+    private func resetLocalizedActiveSubtitle() {
+        localizedActiveSubtitleText = nil
+        localizedActiveSubtitleSegment = nil
     }
 
     private var keyboardPreservingTouchGesture: some Gesture {
