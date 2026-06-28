@@ -2023,6 +2023,42 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func playbackTickCoalescesDuplicateLivePositionFramePublisher() {
+        var budgetEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "swiftui_playback_publish_budget" {
+                budgetEvents.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.silentVideoState = model.videoState
+        model.isPlaying = true
+        var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
+        let cancellable = model.playTimePublisher
+            .sink { publishedPositions.append($0) }
+
+        model.syncPlaybackState(currentTime: 1)
+        model.syncPlaybackState(currentTime: 1.01)
+        model.syncPlaybackState(currentTime: 1.02)
+        model.logPlaybackSwiftUIPublishBudgetSample()
+
+        withExtendedLifetime(cancellable) {
+            #expect(publishedPositions.map { $0.currentFrame } == [30, 31])
+            #expect(model.silentVideoState.currentFrame == 31)
+            #expect(model.videoState.currentFrame == 0)
+            #expect(budgetEvents.last?["playback_position_publish_count"] == .int(2))
+            #expect(budgetEvents.last?["playback_position_publish_skip_count"] == .int(1))
+        }
+    }
+
     @Test func playbackTickClearsActivePlayheadSnapOnce() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(

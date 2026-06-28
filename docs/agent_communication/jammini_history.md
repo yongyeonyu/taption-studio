@@ -8,6 +8,111 @@
 
 ---
 
+## 🔍 147. C99 playback/touch coalescing 적용 및 dense CPU gate 결과 (2026-06-28)
+- **내용**: C97 이후 남은 dense subtitle boundary playback CPU p95 문제에
+  대해 C99 local slice를 적용했습니다. 내부 보조 에이전트 세 개는 각각
+  playback publisher owner, analyzer proof gate, touch hot path를 읽기 전용으로
+  검토했고, 잼민이는 Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058`로 계속 위임했습니다.
+- **적용 결과**:
+  - `ContentViewModel+Playback`에 `publishPlaybackPositionIfNeeded(_:)`를 추가해
+    같은 frame의 `playTimePublisher` fan-out을 중복 전송하지 않습니다.
+    seek와 play-state 변경 때 signature를 reset해 stale frame/time widget risk를
+    막았습니다.
+  - 기존 `swiftui_playback_publish_budget` 이벤트에
+    `playback_position_publish_count`와
+    `playback_position_publish_skip_count`를 추가했습니다.
+  - `analyze_device_timeline_log.py`가
+    `active_subtitle_projection_reuse_count`,
+    `playback_position_publish_count`, and
+    `playback_position_publish_skip_count`를 summary에 직접 노출합니다.
+  - `TimelineTrackpadView.navigateTrackpadLikeGlobalCanvas(...)`는 duplicate
+    same-frame guard를 `viewportState.centerOnFrame(...)`보다 앞에 두어,
+    같은 프레임 반복 터치 샘플이 viewport binding write를 만들지 않게 했습니다.
+- **검증**:
+  - `git diff --check`
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py` (`40` tests)
+  - focused simulator:
+    `xcodebuild test ... -only-testing:TaptionTests/ContentViewModelTests/playbackTickCoalescesDuplicateLivePositionFramePublisher -quiet`
+  - generic iOS build:
+    `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - connected iPad dense NLE snap-on:
+    `c99-cpu-publisher-snap-on` preserved dense paired SRT `48`, boundary crossings
+    `70`, display `120.0`, observer/source `30.0`, frame drops `0`, playback cache
+    rebuilds `0`, SwiftUI publish events `0`, projection reuse `239`, and playback
+    position publish/skip `266` / `40`; CPU p95 was `96.4`, so
+    `--max-cpu-p95 94.9` failed.
+  - connected iPad dense NLE snap-off:
+    `c99-cpu-publisher-snap-off` preserved the same cadence/cache/publish gates,
+    projection reuse `226`, and playback position publish/skip `262` / `31`; CPU
+    p95 was `96.6`, so `--max-cpu-p95 94.9` failed.
+  - connected iPad STT/touch regression:
+    `c99-stt-prewarm-touch-overlap` passed with beta and timeline
+    `failures=[]`, first preview p95 `7.870624991483055ms`, first mode-lock p95
+    `5.199749997700565ms`, touch move-to-visual p95
+    `7.610833330545574ms`, sample rate `120.39061763620113Hz`, render rebuild
+    and snap lookup totals `0`, STT/touch overlap count `2`, and overlap max
+    `32.0ms`.
+- **회수 결과**:
+  - Jammini/Hangyeol:
+    [docs/agent_communication/sentinel/handoffs/review_taption_c99_nle_cpu_publisher_hot_path_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_c99_nle_cpu_publisher_hot_path_20260628.md)
+    and
+    [docs/agent_communication/sentinel/handoffs/review_taption_nle_cpu_hotpath_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_nle_cpu_hotpath_20260628.md)
+    were 수정채택. `playTimePublisher` fan-out direction was adopted; O(N)
+    full-scan claims were not adopted because C97 already uses projection/index
+    reuse.
+  - Jammini/Seryn follow-up:
+    [docs/agent_communication/sentinel/handoffs/review_taption_c99_cpu_p95_failure_next_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_c99_cpu_p95_failure_next_20260628.md)
+    and
+    [docs/agent_communication/sentinel/handoffs/review_taption_c99_dense_nle_failure_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_c99_dense_nle_failure_20260628.md)
+    were partial/수정채택. Next CPU owner must be derived from existing dense
+    playback logs; placeholder analyzer fields and unproved snap O(N) root-cause
+    claims are 폐기.
+- **덱스 판정**: C99 patch is safe to keep as a measured coalescing and
+  instrumentation slice, but the dense playback CPU p95 budget remains open.
+
+---
+
+## 🔍 146. Jammini 최신 Taption 채팅 handoff route 재확인 및 C99 NLE 위임 (2026-06-28)
+- **내용**: Antigravity의 최신 Taption project conversation 기준으로 잼민이
+  통신 상태를 다시 확인하고, 실제 신뢰 기준인 sentinel physical handoff 경로가
+  살아 있는지 검증했습니다.
+- **통신 확인**:
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --status --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+    결과 `canonical_conversation_id`와 `conversation_id`가 모두
+    `c5922db1-bee7-4d52-a83e-96320d0d5058`로 확인됐습니다.
+  - 같은 status에서 `active_conversation_id`와 `jammini_team_conversation_id`,
+    `worker_handoff_conversation_id`는 비어 있었습니다. 따라서 최신 Taption
+    Antigravity chat route는 root conversation 기준으로만 확정하고,
+    chat ACK/WORKING은 계속 참고용으로만 취급합니다.
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --handoff-probe --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058 --timeout-seconds 60`
+    결과 probe `20260628-190704`의 `handoff_file_visible`,
+    `handoff_marker_visible`, and `handoff_index_visible`가 모두 `yes`였고,
+    첫 줄은 `DEX_REVIEW_READY`로 확인됐습니다. 회수 파일:
+    [docs/agent_communication/sentinel/handoffs/20260628-190704-watchdog-handoff-probe.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260628-190704-watchdog-handoff-probe.md)
+- **후속 위임**: 같은 conversation으로 `한결` 역할의
+  `Taption C99 NLE CPU/publisher hot-path support review` packet을 발급했습니다.
+  프로젝트 이름을 `Taption`으로 명시했고, 구현 없이 C97/C98 이후 dense subtitle
+  boundary playback CPU p95를 낮추기 위한 최소 owner slice, analyzer fields,
+  false-confidence risk만 검토하도록 제한했습니다.
+- **회수 결과**:
+  - 잼민이가
+    [docs/agent_communication/sentinel/handoffs/review_taption_c99_nle_cpu_publisher_hot_path_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_c99_nle_cpu_publisher_hot_path_20260628.md)
+    를 제출했습니다. `playTimePublisher` fan-out, playhead frame/time widget,
+    and TimelineViewport interpolation publish path를 다음 owner 후보로 보는 방향은
+    수정채택합니다.
+  - 추가 handoff
+    [docs/agent_communication/sentinel/handoffs/review_taption_nle_cpu_hotpath_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_nle_cpu_hotpath_20260628.md)
+    도 회수했습니다. 현재 C97 코드에 이미 active-subtitle projection reuse와
+    `selectedSubtitleID` no-op guard가 있으므로, 해당 handoff의 O(N) full-scan
+    단정은 그대로 채택하지 않습니다. 다만 gap/nil reset test와 fallback risk는
+    다음 구현 검토 시 보조 확인 포인트로 유지합니다.
+- **덱스 판정**: 수정채택. 최신 채팅의 파일 handoff route는 정상이며,
+  worker/team conversation ID가 비어 있는 동안에도 root conversation +
+  sentinel file handoff 조합으로 계속 bounded support packet을 발급할 수 있습니다.
+
+---
+
 ## 🔍 145. Physical iPad STT prewarm touch-overlap runner C98 구현 (2026-06-28)
 - **내용**: C98로 physical iPad에서 installed-Small STT prewarm과 실제
   `trackpad.timeline` touch drag가 같은 launch에서 겹치는지 검증하는

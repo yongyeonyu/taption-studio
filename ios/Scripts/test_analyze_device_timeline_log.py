@@ -81,6 +81,9 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "timestamp": now,
                         "automation_session_id": "session-1",
                         "swiftui_publish_event_count": 0,
+                        "active_subtitle_projection_reuse_count": 7,
+                        "playback_position_publish_count": 9,
+                        "playback_position_publish_skip_count": 3,
                         "status": "ok",
                     },
                     {
@@ -164,6 +167,9 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"static_dynamic_render_record_count": 1', result.stdout)
         self.assertIn('"frame_drop_evidence_record_count": 1', result.stdout)
         self.assertIn('"swiftui_publish_counter_record_count": 1', result.stdout)
+        self.assertIn('"active_subtitle_projection_reuse_count": 7', result.stdout)
+        self.assertIn('"playback_position_publish_count": 9', result.stdout)
+        self.assertIn('"playback_position_publish_skip_count": 3', result.stdout)
         self.assertIn('"display_observer_decoupled": true', result.stdout)
 
     def test_expected_version_and_build_reject_stale_app_log(self) -> None:

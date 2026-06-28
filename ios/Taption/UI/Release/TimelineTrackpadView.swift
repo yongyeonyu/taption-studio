@@ -403,16 +403,15 @@ struct TimelineTrackpadView: View {
                 * zoomSensitivityMultiplier,
             surface: .widgetPlayheadDrag
         )
+        guard finished || lastNotifiedFocusFrame != targetFrame else {
+            return
+        }
         viewportState.centerOnFrame(
             targetFrame,
             totalFrames: resolvedTotalFrames,
             viewportWidth: layout.viewportWidth,
             contentWidth: layout.contentWidth
         )
-
-        guard finished || lastNotifiedFocusFrame != targetFrame else {
-            return
-        }
         lastNotifiedFocusFrame = targetFrame
         onTrackpadFocusFrameChanged(targetFrame, finished)
         if finished {

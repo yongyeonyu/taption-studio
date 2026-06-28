@@ -413,7 +413,7 @@ extension ContentViewModel {
             )
             silentVideoState = previewState
             if isPlaying {
-                playTimePublisher.send((currentTime: previewState.currentTime, currentFrame: previewState.currentFrame))
+                publishPlaybackPositionIfNeeded(previewState)
                 if activeSubtitleChanged {
                     publishPlaybackVideoState(previewState, activeSubtitleChanged: activeSubtitleChanged)
                 }
@@ -435,7 +435,7 @@ extension ContentViewModel {
             )
             silentVideoState = loopState
             if isPlaying {
-                playTimePublisher.send((currentTime: loopState.currentTime, currentFrame: loopState.currentFrame))
+                publishPlaybackPositionIfNeeded(loopState)
                 if activeSubtitleChanged {
                     publishPlaybackVideoState(loopState, activeSubtitleChanged: activeSubtitleChanged)
                 }
@@ -457,7 +457,7 @@ extension ContentViewModel {
         )
         silentVideoState = nextState
         if isPlaying {
-            playTimePublisher.send((currentTime: nextState.currentTime, currentFrame: nextState.currentFrame))
+            publishPlaybackPositionIfNeeded(nextState)
             if activeSubtitleChanged {
                 publishPlaybackVideoState(nextState, activeSubtitleChanged: activeSubtitleChanged)
             }
@@ -474,6 +474,21 @@ extension ContentViewModel {
             playbackSwiftUIPublishEventCount += 1
         }
         videoState = state
+    }
+
+    func publishPlaybackPositionIfNeeded(_ state: VideoPresentationState) {
+        let frame = max(0, state.currentFrame)
+        guard lastPlaybackPositionPublishFrame != frame else {
+            playbackPositionPublishSkipCount += 1
+            return
+        }
+        lastPlaybackPositionPublishFrame = frame
+        playbackPositionPublishCount += 1
+        playTimePublisher.send((currentTime: state.currentTime, currentFrame: frame))
+    }
+
+    func resetPlaybackPositionPublisher() {
+        lastPlaybackPositionPublishFrame = nil
     }
 
     @discardableResult
@@ -584,6 +599,7 @@ extension ContentViewModel {
         let cmTime = FrameClockSync.cmTime(for: targetState.currentFrame, fps: targetState.fps)
         let tolerance = PlaybackSeekPolicy.tolerance(exact: exact, fps: videoState.fps)
         playbackController.seek(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
+        resetPlaybackPositionPublisher()
         setPlaybackActive(playbackController.isPlaying)
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
         videoState = targetState
@@ -621,6 +637,7 @@ extension ContentViewModel {
         let event = playing
             ? playbackPerformanceMonitor.start(now: now, context: context, resource: resource)
             : playbackPerformanceMonitor.stop(now: now, context: context, resource: resource)
+        resetPlaybackPositionPublisher()
         isPlaying = playing
         if !playing {
             videoState = silentVideoState
@@ -741,12 +758,16 @@ extension ContentViewModel {
             fields: [
                 "swiftui_publish_event_count": .int(max(0, playbackSwiftUIPublishEventCount)),
                 "active_subtitle_projection_reuse_count": .int(max(0, playbackActiveSubtitleProjectionReuseCount)),
+                "playback_position_publish_count": .int(max(0, playbackPositionPublishCount)),
+                "playback_position_publish_skip_count": .int(max(0, playbackPositionPublishSkipCount)),
                 "is_playing": .bool(isPlaying),
                 "status": .string("ok")
             ]
         )
         playbackSwiftUIPublishEventCount = 0
         playbackActiveSubtitleProjectionReuseCount = 0
+        playbackPositionPublishCount = 0
+        playbackPositionPublishSkipCount = 0
     }
 
     func logPlaybackDiagnosticEvent(_ event: VideoPlaybackDiagnosticEvent) {

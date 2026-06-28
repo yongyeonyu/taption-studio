@@ -458,6 +458,33 @@
     playback cache rebuilds `0`, SwiftUI publish events `0`, and current-session
     projection reuse summaries `236` / `239`. CPU p95 remains high (`95.1` /
     `95.0`), so final CPU budget remains open.
+  - C99 starts the next publisher/touch coalescing slice. Playback now routes
+    live frame/time fan-out through `publishPlaybackPositionIfNeeded(_:)`, drops
+    duplicate same-frame `playTimePublisher` sends, resets the signature on seek
+    and play-state changes, and records `playback_position_publish_count` /
+    `playback_position_publish_skip_count` inside the existing
+    `swiftui_playback_publish_budget` event. The NLE analyzer now summarizes
+    those counters plus `active_subtitle_projection_reuse_count` directly.
+    Touch-widget global-canvas navigation also skips duplicate same-frame
+    `viewportState.centerOnFrame(...)` writes before mutating viewport state while
+    preserving final `finished` delivery. Local proof covers analyzer parsing and
+    duplicate playback-position coalescing; connected-iPad dense snap on/off CPU
+    proof did not close the CPU budget:
+    `c99-cpu-publisher-snap-on` preserved dense paired SRT `48`, boundary
+    crossings `70`, display `120.0`, observer/source `30.0`, frame drops `0`,
+    playback cache rebuilds `0`, SwiftUI publish events `0`, projection reuse
+    `239`, and playback position publish/skip `266` / `40`, but failed
+    `--max-cpu-p95 94.9` with CPU p95 `96.4`.
+    `c99-cpu-publisher-snap-off` preserved the same cadence/cache/publish gates
+    with projection reuse `226` and playback position publish/skip `262` / `31`,
+    but failed CPU p95 at `96.6`. Keep the CPU p95 budget open.
+  - C99 touch/STT regression passed on connected iPad at
+    `c99-stt-prewarm-touch-overlap`: beta and timeline analyzers had
+    `failures=[]`, installed-Small prewarm cache hit was true, first preview p95
+    was `7.870624991483055ms`, first mode-lock p95 was `5.199749997700565ms`,
+    touch move-to-visual p95 was `7.610833330545574ms`, sample rate was
+    `120.39061763620113Hz`, render rebuild and snap lookup totals were `0`,
+    STT/touch overlap count was `2`, and overlap max was `32.0ms`.
 - Required proof:
   - connected iPad playback proof over clips with dense subtitle boundaries.
   - 120Hz visual cadence / observer-source decoupling remains intact.

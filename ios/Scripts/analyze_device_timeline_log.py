@@ -447,6 +447,9 @@ def main() -> int:
     playback_cache_rebuild_events = 0
     cache_rebuild_events_by_surface: Counter[str] = Counter()
     swiftui_publish_events = 0
+    active_subtitle_projection_reuse_count = 0
+    playback_position_publish_count = 0
+    playback_position_publish_skip_count = 0
     playback_samples = 0
     render_packet_samples = 0
     subtitle_count_values: list[float] = []
@@ -653,6 +656,15 @@ def main() -> int:
             value = numeric(record, "swiftui_publish_event_count")
             if value is not None:
                 swiftui_publish_events += int(value)
+            value = numeric(record, "active_subtitle_projection_reuse_count")
+            if value is not None:
+                active_subtitle_projection_reuse_count += int(value)
+            value = numeric(record, "playback_position_publish_count")
+            if value is not None:
+                playback_position_publish_count += int(value)
+            value = numeric(record, "playback_position_publish_skip_count")
+            if value is not None:
+                playback_position_publish_skip_count += int(value)
         elif "swiftui" in text and "publish" in text:
             swiftui_publish_counter_records += 1
             swiftui_publish_events += 1
@@ -1170,6 +1182,9 @@ def main() -> int:
         "playback_cache_rebuild_event_count": playback_cache_rebuild_events,
         "swiftui_publish_event_count": swiftui_publish_events,
         "swiftui_publish_counter_record_count": swiftui_publish_counter_records,
+        "active_subtitle_projection_reuse_count": active_subtitle_projection_reuse_count,
+        "playback_position_publish_count": playback_position_publish_count,
+        "playback_position_publish_skip_count": playback_position_publish_skip_count,
         "stt_prewarm_started_count": stt_prewarm_started_count,
         "stt_prewarm_completed_count": stt_prewarm_completed_count,
         "stt_prewarm_window_count": len(stt_prewarm_windows),

@@ -24,7 +24,10 @@ refresh는 C97 playback projection reuse checkpoint다. C90은 local/focused
 proof와 connected-iPad basic + dense NLE snap on/off proof까지 통과했고,
 C91은 connected-iPad editor workflow에서 boundary recomputation summary
 gate를 통과했다. C97은 dense playback snap on/off에서 active subtitle
-projection reuse와 기존 cadence/cache/publish gates를 통과했다.
+projection reuse와 기존 cadence/cache/publish gates를 통과했다. C99 local
+slice는 duplicate same-frame playback position fan-out and touch viewport
+write coalescing을 적용했지만, connected-iPad dense snap on/off CPU proof는
+아직 남아 있다.
 
 - source:
   - `docs/nle_engine/NLE_C97_PLAYBACK_PROJECTION_REUSE_CHECKPOINT_20260628.md`
@@ -83,6 +86,20 @@ projection reuse와 기존 cadence/cache/publish gates를 통과했다.
     `failures=[]`. Current-session projection reuse summaries were `236` for
     snap on and `239` for snap off. CPU p95 remains high at `95.1` / `95.0`,
     so the final CPU budget remains open.
+  - C99 local patch coalesces duplicate same-frame `playTimePublisher` fan-out,
+    adds budget counters for sent/skipped playback position publishes, exposes
+    those counters in `analyze_device_timeline_log.py`, and moves the
+    touch-widget duplicate-frame guard ahead of `viewportState.centerOnFrame(...)`.
+    Connected-iPad dense proof preserved cadence/cache/publish/frame-drop gates
+    but did not close CPU p95: `c99-cpu-publisher-snap-on` recorded CPU p95
+    `96.4`, projection reuse `239`, and playback position publish/skip `266` /
+    `40`; `c99-cpu-publisher-snap-off` recorded CPU p95 `96.6`, projection reuse
+    `226`, and playback position publish/skip `262` / `31`. Both failed
+    `--max-cpu-p95 94.9`, so the CPU budget remains open. STT/touch regression
+    `c99-stt-prewarm-touch-overlap` passed with analyzer `failures=[]`, first
+    preview p95 `7.870624991483055ms`, mode-lock p95 `5.199749997700565ms`,
+    touch move-to-visual p95 `7.610833330545574ms`, sample rate
+    `120.39061763620113Hz`, and STT/touch overlap max `32.0ms`.
   - `display_observer_decoupled=true` on C71 analyzer; post-commit analyzer
     keeps display `120.0` and observer/source `30.0` with strict
     `failures=[]`
