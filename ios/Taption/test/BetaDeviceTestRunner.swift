@@ -14,6 +14,7 @@ private enum BetaDeviceTestPlan: String {
     case nlePlayback = "nle_playback"
     case speechRecognition = "speech_recognition"
     case sttMenuActions = "stt_menu_actions"
+    case sttInstalledSmallPrewarm = "stt_installed_small_prewarm"
     case av1Route = "av1_route"
     case av1CancelCleanup = "av1_cancel_cleanup"
 }
@@ -405,6 +406,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger,
                 emitsCompletion: true
+            )
+        case .sttInstalledSmallPrewarm:
+            await performSTTInstalledSmallPrewarmBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
             )
         case .av1Route:
             await performAV1RouteBetaDeviceTest(
@@ -2196,6 +2202,270 @@ extension ContentViewModel {
         }
     }
 
+    private func performSTTInstalledSmallPrewarmBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let fileManager = FileManager.default
+        let workflow = "stt_installed_small_prewarm"
+        let modelID = WhisperRecognitionModelCatalog.firstProofModel.id
+        let modelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+            for: modelID,
+            fileManager: fileManager
+        )
+        var assertionFailureCount = 0
+        func recordAssertion(
+            _ assertion: String,
+            passed: Bool,
+            fields: [String: AutomationLogValue]
+        ) {
+            if !passed {
+                assertionFailureCount += 1
+            }
+            logBetaDeviceTestAssertion(
+                assertion,
+                passed: passed,
+                fields: fields,
+                proofLogger: proofLogger
+            )
+        }
+
+        var startFields = betaDeviceTestFields(configuration: configuration)
+        startFields["workflow"] = .string(workflow)
+        startFields["model_id"] = .string(modelID.rawValue)
+        startFields["model_folder"] = .string(modelURL.lastPathComponent)
+        logAutomation("beta_device_test_stt_installed_small_prewarm_started", fields: startFields)
+        proofLogger.log("beta_device_test_stt_installed_small_prewarm_started", fields: startFields)
+
+        let preparedMedia = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: configuration.duration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        let subtitleCountBeforeBlankState = subtitles.count
+        let blankStateCloseRequired = preparedMedia.usedPairedSubtitle && subtitleCountBeforeBlankState > 0
+        if blankStateCloseRequired {
+            closeCurrentSubtitlesForRegeneration(source: "subtitle_editor_x_before_auto_caption")
+        }
+        let blankStatePassed = !blankStateCloseRequired
+            || (subtitles.isEmpty && isVideoLoaded && selectedVideoURL == configuration.mediaURL)
+        recordAssertion(
+            "stt_menu_pair_subtitles_closed_before_generation",
+            passed: blankStatePassed,
+            fields: [
+                "workflow": .string(workflow),
+                "close_required": .bool(blankStateCloseRequired),
+                "paired_subtitle_exists": .bool(preparedMedia.pairedSubtitleExists),
+                "used_paired_subtitle": .bool(preparedMedia.usedPairedSubtitle),
+                "required_close_control": .string("subtitle_editor_x"),
+                "required_stt_precondition": .string("blank_subtitle_state_before_auto_caption"),
+                "subtitle_count_before_close": .int(subtitleCountBeforeBlankState),
+                "subtitle_count_after_close": .int(subtitles.count),
+                "video_still_loaded": .bool(isVideoLoaded),
+                "blank_state_status": .string(blankStatePassed ? "blank_state_ready" : "blank_state_failed")
+            ]
+        )
+
+        let modelWasInstalled = betaDeviceTestWhisperMenuModelIsUsable(
+            modelID: modelID,
+            fallbackURL: modelURL,
+            fileManager: fileManager
+        )
+        if !modelWasInstalled {
+            if fileManager.fileExists(atPath: modelURL.path) {
+                try? fileManager.removeItem(at: modelURL)
+            }
+            whisperMenuModelURLsByID[modelID] = nil
+            whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                selectedModelID: modelID,
+                installedModelIDs: [],
+                phase: .idle,
+                progressFraction: 0,
+                detailText: "Small Multilingual selected"
+            )
+            downloadSelectedWhisperRecognitionModel()
+            let installCompleted = await waitForBetaDeviceTestWhisperModelInstall(
+                modelID: modelID,
+                modelURL: modelURL,
+                timeout: 600
+            )
+            if !installCompleted {
+                cancelWhisperRecognitionModelDownload()
+            }
+        }
+        let installedModelURL = betaDeviceTestResolvedWhisperMenuModelURL(
+            for: modelID,
+            fallbackURL: modelURL,
+            fileManager: fileManager
+        )
+        let modelInstalled = betaDeviceTestWhisperMenuModelIsUsable(
+            modelID: modelID,
+            fallbackURL: modelURL,
+            fileManager: fileManager
+        )
+        let modelDirectoryComplete = Self.betaDeviceTestWhisperMenuModelDirectoryIsComplete(
+            installedModelURL,
+            fileManager: fileManager
+        )
+        recordAssertion(
+            "stt_installed_small_model_available",
+            passed: modelInstalled,
+            fields: [
+                "workflow": .string(workflow),
+                "model_id": .string(modelID.rawValue),
+                "model_folder": .string(installedModelURL.lastPathComponent),
+                "required_artifact": .string("MelSpectrogram.mlmodelc"),
+                "installed_before_test": .bool(modelWasInstalled),
+                "install_attempted": .bool(!modelWasInstalled),
+                "model_directory_complete": .bool(modelDirectoryComplete),
+                "menu_state_installed": .bool(whisperRecognitionMenuState.installedModelIDs.contains(modelID)),
+                "model_url_recorded": .bool(whisperMenuModelURLsByID[modelID] != nil),
+                "model_directory_exists": .bool(fileManager.fileExists(atPath: installedModelURL.path))
+            ]
+        )
+
+        if modelInstalled {
+            whisperMenuModelURLsByID[modelID] = installedModelURL
+            whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                selectedModelID: modelID,
+                installedModelIDs: [modelID],
+                phase: .idle,
+                progressFraction: 1,
+                detailText: "Small Multilingual ready"
+            )
+            whisperMenuLastRecognitionPrepareProofFields = [:]
+
+            prewarmSelectedWhisperRecognitionModelForMenu()
+            let prewarmStarted = await waitForBetaDeviceTestWhisperPrewarmTask(
+                modelID: modelID,
+                shouldExist: true,
+                timeout: 2
+            )
+            recordAssertion(
+                "stt_installed_small_prewarm_task_started",
+                passed: prewarmStarted,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "prewarm_model_id": .string(whisperModelPrewarmModelID?.rawValue ?? ""),
+                    "prewarm_task_present": .bool(whisperModelPrewarmTask != nil)
+                ]
+            )
+            let prewarmPrepared = await waitForBetaDeviceTestWhisperPrewarmPrepared(
+                modelID: modelID,
+                timeout: 120
+            )
+            recordAssertion(
+                "stt_installed_small_prewarm_task_completed_before_start",
+                passed: prewarmPrepared,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "prewarm_model_id": .string(whisperModelPrewarmModelID?.rawValue ?? ""),
+                    "prewarm_task_present": .bool(whisperModelPrewarmTask != nil)
+                ]
+            )
+
+            let resourceProfile = DeviceResourceManager.currentProfile()
+            let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
+            startWhisperRecognition()
+            let recognitionStartProgress = whisperRecognitionMenuState.progressFraction
+            let recognitionProgressVisible = recognitionStartProgress >= 0.08
+                && recognitionStartProgress <= 1
+            let recognitionStarted = whisperRecognitionMenuState.phase == .recognizing
+                && whisperUserRecognitionTask != nil
+                && recognitionProgressVisible
+            var recognitionStartedFields: [String: AutomationLogValue] = [
+                "workflow": .string(workflow),
+                "model_id": .string(modelID.rawValue),
+                "media_duration_sec": .double(videoState.duration),
+                "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+                "progress_fraction": .double(recognitionStartProgress),
+                "progress_visible": .bool(recognitionProgressVisible),
+                "recognition_runtime_mode": .string("single_whisperkit_progressive"),
+                "status": .string(recognitionStarted ? "success" : "failed")
+            ]
+            recognitionStartedFields.merge(
+                Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
+                uniquingKeysWith: { _, new in new }
+            )
+            logAutomation("whisper_recognition_started", fields: recognitionStartedFields)
+            proofLogger.log("whisper_recognition_started", fields: recognitionStartedFields)
+            recordAssertion(
+                "stt_installed_small_start_progress_visible",
+                passed: recognitionStarted,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "recognition_started": .bool(recognitionStarted),
+                    "progress_visible": .bool(recognitionProgressVisible),
+                    "progress_fraction": .double(recognitionStartProgress),
+                    "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+                ]
+            )
+
+            let prepareProof = await waitForBetaDeviceTestWhisperRecognitionPrepareProof(
+                timeout: 120
+            )
+            var mirroredPrepareFields = prepareProof ?? [:]
+            mirroredPrepareFields["workflow"] = .string(workflow)
+            proofLogger.log(
+                "whisper_menu_model_recognition_prepare_completed",
+                fields: mirroredPrepareFields
+            )
+            let prepareSourcePassed = Self.betaDeviceTestStringValue(
+                prepareProof?["recognition_prepare_source"]
+            ) == "prewarm_task"
+            let prepareCacheHitPassed = Self.betaDeviceTestBoolValue(
+                prepareProof?["recognition_prepare_cache_hit"]
+            ) == true
+            let prepareModelPassed = Self.betaDeviceTestStringValue(
+                prepareProof?["model_id"]
+            ) == modelID.rawValue
+            let prepareWaitElapsed = Self.betaDeviceTestDoubleValue(
+                prepareProof?["recognition_prepare_wait_elapsed_sec"]
+            )
+            let prepareWaitPassed = prepareWaitElapsed.map { $0 <= 0.5 } ?? false
+            recordAssertion(
+                "stt_installed_small_prewarm_prepare_reused",
+                passed: prepareSourcePassed && prepareCacheHitPassed && prepareModelPassed && prepareWaitPassed,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "prepare_record_found": .bool(prepareProof != nil),
+                    "recognition_prepare_source": .string(
+                        Self.betaDeviceTestStringValue(prepareProof?["recognition_prepare_source"]) ?? ""
+                    ),
+                    "recognition_prepare_cache_hit": .bool(prepareCacheHitPassed),
+                    "recognition_prepare_wait_elapsed_sec": .double(prepareWaitElapsed ?? -1),
+                    "recognition_prepare_wait_max_sec": .double(0.5),
+                    "prepare_model_id": .string(Self.betaDeviceTestStringValue(prepareProof?["model_id"]) ?? "")
+                ]
+            )
+
+            stopWhisperRecognition()
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        let passed = assertionFailureCount == 0 && anomalies.isEmpty
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields["workflow"] = .string(workflow)
+        completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        completedFields["model_id"] = .string(modelID.rawValue)
+        completedFields["model_folder"] = .string(installedModelURL.lastPathComponent)
+        completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+        completedFields["anomaly_count"] = .int(anomalies.count)
+        completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
+        completedFields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation("beta_device_test_stt_installed_small_prewarm_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_stt_installed_small_prewarm_completed", fields: completedFields)
+        logAutomation("beta_device_test_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
     private func performNLEPlaybackBetaDeviceTest(
         configuration: BetaDeviceTestConfiguration,
         proofLogger: BetaDeviceTestFileEventLogger
@@ -2777,6 +3047,148 @@ extension ContentViewModel {
         while whisperRecognitionMenuState.phase == phase
             && ProcessInfo.processInfo.systemUptime < deadline {
             try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+    }
+
+    private func waitForBetaDeviceTestWhisperPrewarmTask(
+        modelID: WhisperRecognitionModelID,
+        shouldExist: Bool,
+        timeout: TimeInterval
+    ) async -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + max(0, timeout)
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            let matches = whisperModelPrewarmModelID == modelID && whisperModelPrewarmTask != nil
+            if matches == shouldExist {
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        return (whisperModelPrewarmModelID == modelID && whisperModelPrewarmTask != nil) == shouldExist
+    }
+
+    private func waitForBetaDeviceTestWhisperPrewarmPrepared(
+        modelID: WhisperRecognitionModelID,
+        timeout: TimeInterval
+    ) async -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + max(0, timeout)
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            guard whisperModelPrewarmModelID == modelID,
+                  let task = whisperModelPrewarmTask else {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                continue
+            }
+            return await task.value != nil
+        }
+        return false
+    }
+
+    private func waitForBetaDeviceTestWhisperRecognitionPrepareProof(
+        timeout: TimeInterval
+    ) async -> [String: AutomationLogValue]? {
+        let deadline = ProcessInfo.processInfo.systemUptime + max(0, timeout)
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if !whisperMenuLastRecognitionPrepareProofFields.isEmpty {
+                return whisperMenuLastRecognitionPrepareProofFields
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return whisperMenuLastRecognitionPrepareProofFields.isEmpty
+            ? nil
+            : whisperMenuLastRecognitionPrepareProofFields
+    }
+
+    private func waitForBetaDeviceTestWhisperModelInstall(
+        modelID: WhisperRecognitionModelID,
+        modelURL: URL,
+        timeout: TimeInterval,
+        fileManager: FileManager = .default
+    ) async -> Bool {
+        let deadline = ProcessInfo.processInfo.systemUptime + max(0, timeout)
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            let installed = betaDeviceTestWhisperMenuModelIsUsable(
+                modelID: modelID,
+                fallbackURL: modelURL,
+                fileManager: fileManager
+            )
+            if installed && whisperModelDownloadTask == nil {
+                return true
+            }
+            if whisperModelDownloadTask == nil && whisperRecognitionMenuState.phase == .failed {
+                return false
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        return betaDeviceTestWhisperMenuModelIsUsable(
+            modelID: modelID,
+            fallbackURL: modelURL,
+            fileManager: fileManager
+        )
+    }
+
+    private func betaDeviceTestResolvedWhisperMenuModelURL(
+        for modelID: WhisperRecognitionModelID,
+        fallbackURL: URL,
+        fileManager: FileManager = .default
+    ) -> URL {
+        let candidates = [
+            whisperMenuModelURLsByID[modelID],
+            fallbackURL
+        ].compactMap { $0?.standardizedFileURL }
+        var seen: Set<String> = []
+        for candidate in candidates where !seen.contains(candidate.path) {
+            seen.insert(candidate.path)
+            if fileManager.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+        }
+        return fallbackURL.standardizedFileURL
+    }
+
+    private func betaDeviceTestWhisperMenuModelIsUsable(
+        modelID: WhisperRecognitionModelID,
+        fallbackURL: URL,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        let modelURL = betaDeviceTestResolvedWhisperMenuModelURL(
+            for: modelID,
+            fallbackURL: fallbackURL,
+            fileManager: fileManager
+        )
+        if Self.betaDeviceTestWhisperMenuModelDirectoryIsComplete(modelURL, fileManager: fileManager) {
+            return true
+        }
+        return fileManager.fileExists(atPath: modelURL.path)
+            && whisperMenuModelURLsByID[modelID] != nil
+            && whisperRecognitionMenuState.installedModelIDs.contains(modelID)
+    }
+
+    private static func betaDeviceTestWhisperMenuModelDirectoryIsComplete(
+        _ modelURL: URL,
+        fileManager: FileManager
+    ) -> Bool {
+        guard fileManager.fileExists(atPath: modelURL.path) else { return false }
+        let requiredArtifactURL = modelURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true)
+        return fileManager.fileExists(atPath: requiredArtifactURL.path)
+    }
+
+    private static func betaDeviceTestStringValue(_ value: AutomationLogValue?) -> String? {
+        guard case let .string(text) = value else { return nil }
+        return text
+    }
+
+    private static func betaDeviceTestBoolValue(_ value: AutomationLogValue?) -> Bool? {
+        guard case let .bool(flag) = value else { return nil }
+        return flag
+    }
+
+    private static func betaDeviceTestDoubleValue(_ value: AutomationLogValue?) -> Double? {
+        switch value {
+        case .double(let number):
+            return number
+        case .int(let number):
+            return Double(number)
+        default:
+            return nil
         }
     }
 

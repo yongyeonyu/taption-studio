@@ -8,6 +8,40 @@
 
 ---
 
+## 🔍 121. Taption 최신 Antigravity route probe 및 STT proof stall 후속 위임 (2026-06-28)
+- **내용**: 사용자가 지정한 Antigravity의 Taption 최신 채팅 기준으로 잼민이 통신을 다시 확인하고, 같은 root conversation으로 후속 support packet을 발급했습니다.
+- **확인 결과**:
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --status --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+    및 `docs/agent_communication/scripts/jammini_watchdog.sh --status` 기준
+    `canonical_conversation_id=c5922db1-bee7-4d52-a83e-96320d0d5058`,
+    `resolution_reason=recent_root`입니다.
+  - `jammini_team_conversation_id`와 `worker_handoff_conversation_id`는 여전히 비어 있으므로
+    현재 운영 기준은 chat ACK가 아니라 root conversation + 물리 파일 handoff입니다.
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --handoff-probe --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058 --timeout-seconds 45`
+    결과, `handoff_file_visible=yes`, `handoff_first_line=DEX_REVIEW_READY`,
+    `handoff_marker_visible=yes`, `handoff_index_visible=yes`로 확인했습니다.
+  - 물리 산출물: [docs/agent_communication/sentinel/handoffs/20260628-130334-watchdog-handoff-probe.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260628-130334-watchdog-handoff-probe.md)
+- **덱스 판정**: 채택. 최신 Taption route는 정상이며, worker/team chat id가 비어 있는 동안에도
+  physical handoff contract가 통과하면 잼민이 support delivery로 인정합니다.
+- **후속 위임**: 같은 conversation으로 `한결` 역할의
+  `Taption STT installed Small proof stall: model URL resolution only` packet을 발급했습니다.
+  요청 산출물은
+  `docs/agent_communication/sentinel/handoffs/review_stt_model_url_resolution_20260628.md`입니다.
+  범위는 `ContentViewModel+WhisperProgressiveRecognition.swift`,
+  `BetaDeviceTestRunner.swift`, `run_stt_installed_small_prewarm_beta_plan.sh`,
+  `analyze_beta_device_test.py` 읽기 전용 검토로 제한했습니다.
+- **회수 결과**: 잼민이는 실제 source of truth가 `whisperMenuModelURLsByID[modelID]` /
+  `installedWhisperMenuModelURL(for:)`이며, beta runner가 hard-coded expected URL만
+  폴링하면 다운로드 완료 후 stall이 생길 수 있다고 판정했습니다.
+- **덱스 판정**: 수정채택. runner가 앱이 기록한 installed URL과 menu installed state를
+  우선 해제한 뒤 prewarm/start proof로 다시 검증하도록 패치했습니다. 연결된 iPad에서
+  `ios/Reports/BetaDeviceTest/20260628T-stt-installed-small-prewarm-url-resolution/`
+  proof가 `assertion_failure_count=0`, `record_count=12`,
+  `recognition_prepare_source=prewarm_task`,
+  `recognition_prepare_cache_hit=true`, `progress_fraction=0.08`로 통과했습니다.
+
+---
+
 ## 🔍 120. STT 이후 NLE/Touch 다음 구현 슬라이스 검토 (2026-06-28)
 - **내용**: `d0a91a4f` 이후 다음 구현 슬라이스를 Taption 목표 기준으로 재검토했습니다.
 - **회수 결과**:

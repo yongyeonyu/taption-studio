@@ -493,12 +493,16 @@
 - All STT/Auto Caption tests that begin from a loaded video+subtitle pair must
   tap subtitle editor `[x]`, assert a blank subtitle state while the video stays
   loaded, and only then start fresh generation.
-- Pasteur 2026-06-28 follow-up: the next STT implementation/proof slice should be
-  a dedicated `stt_installed_small_prewarm` beta plan that installs real
-  `small_multilingual`, opens/prewarms the STT popup, starts recognition, and
-  requires `whisper_menu_model_recognition_prepare_completed` with
-  `recognition_prepare_source=prewarm_task` and
-  `recognition_prepare_cache_hit=true`.
+- Current connected-iPad installed-Small proof:
+  `ios/Reports/BetaDeviceTest/20260628T-stt-installed-small-prewarm-url-resolution/`
+  passes `assertion_failure_count=0`, resolves the app-recorded installed model
+  URL before prewarm, proves `recognition_prepare_source=prewarm_task`,
+  `recognition_prepare_cache_hit=true`,
+  `recognition_prepare_wait_elapsed_sec=0.0000010417`, and proves immediate
+  Recognition progress visibility with `progress_fraction=0.08`.
+- Remaining STT quality work is no longer the installed-Small prewarm handoff
+  itself; continue with broader quality clips, user-edited draft overwrite
+  protection, long-clip responsiveness, and accepted English fixture proof.
 - Required evidence:
   - real iPad/iPhone logs, not simulator performance
   - subtitle count and duration distribution

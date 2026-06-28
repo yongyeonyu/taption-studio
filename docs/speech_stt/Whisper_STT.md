@@ -34,8 +34,15 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   total proof-start latency. English connected-iPad proof remains blocked until
   an accepted Taption-owned English STT fixture exists.
 - Current implementation starts a background prewarm when the STT/Auto Caption
-  popup opens and the selected model is already installed. The next connected
-  iPad STT proof must confirm the prewarm/cache-hit effect in app logs.
+  popup opens and the selected model is already installed. Latest connected-iPad
+  installed-Small proof:
+  `ios/Reports/BetaDeviceTest/20260628T-stt-installed-small-prewarm-url-resolution/`
+  completed with `assertion_failure_count=0`, `record_count=12`,
+  `recognition_prepare_source=prewarm_task`,
+  `recognition_prepare_cache_hit=true`,
+  `recognition_prepare_wait_elapsed_sec=0.0000010417`,
+  immediate `progress_fraction=0.08`, and
+  `whisper_parallel_worker_count=4`.
 - Start Recognition now emits `whisper_menu_model_recognition_prepare_completed`
   so proof can distinguish `recognition_prepare_source=prewarm_task` from
   `recognition_prepare_source=direct_prepare`. A prewarm-task reuse reports
@@ -45,7 +52,12 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   `--require-whisper-menu-prepare-proof`,
   `--expected-whisper-menu-prepare-source prewarm_task`,
   `--require-whisper-menu-prepare-cache-hit`, and
-  `--expected-whisper-menu-prepare-model-id small_multilingual`.
+  `--expected-whisper-menu-prepare-model-id small_multilingual`. The dedicated
+  installed-Small wrapper is `ios/Scripts/run_stt_installed_small_prewarm_beta_plan.sh`;
+  it also requires immediate Recognition progress visibility.
+- The installed-Small beta runner resolves the app's actual recorded model URL
+  before prewarm/start proof, so a completed WhisperKit download no longer stalls
+  on a stale expected folder path.
 - Start Recognition now shows menu progress immediately at `0.08`, logs
   `progress_visible=true`, and records the requested Core ML compute policy
   (`cpu_and_gpu` mel, `cpu_and_neural_engine` encoder/decoder) plus parallel
@@ -503,8 +515,10 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
     `whisper_menu_model_recognition_prepare_completed` with
     `recognition_prepare_source=prewarm_task` and
     `recognition_prepare_cache_hit=true`
+  - dedicated installed-Small command:
+    `DEVICE_ID=<device-id> ios/Scripts/run_stt_installed_small_prewarm_beta_plan.sh`
   - recommended beta analyzer gate:
-    `BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-source prewarm_task --require-whisper-menu-prepare-cache-hit --expected-whisper-menu-prepare-model-id small_multilingual"`
+    `BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-source prewarm_task --require-whisper-menu-prepare-cache-hit --expected-whisper-menu-prepare-model-id small_multilingual --require-whisper-menu-recognition-progress-visible"`
   - STT menu start proof must include `whisper_recognition_started` with
     `progress_visible=true`, `progress_fraction>=0.08`, compute policy fields,
     and `whisper_parallel_worker_count`

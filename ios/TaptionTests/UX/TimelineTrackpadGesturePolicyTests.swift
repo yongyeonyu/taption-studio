@@ -1,8 +1,70 @@
+import Foundation
 import CoreGraphics
 import Testing
 @testable import Taption
 
 struct TimelineTrackpadGesturePolicyTests {
+    @Test func touchDragSummaryFieldsStayCompactAndSessionMarked() {
+        var diagnostic = TimelineTrackpadDragSummaryDiagnostic(
+            sequenceID: 42,
+            beganUptime: 100
+        )
+
+        diagnostic.recordMove(
+            changedTouchCount: 1,
+            coalescedTouchCount: 2,
+            predictedTouchCount: 3,
+            at: 100.010
+        )
+        diagnostic.recordVisualCallback(
+            mode: "pan",
+            moveBeganUptime: 100.010,
+            callbackCompletedUptime: 100.018,
+            countsAsModelCommit: true
+        )
+        diagnostic.recordMove(
+            changedTouchCount: 1,
+            coalescedTouchCount: 1,
+            predictedTouchCount: 0,
+            at: 100.030
+        )
+        diagnostic.recordVisualCallback(
+            mode: "pan",
+            moveBeganUptime: 100.030,
+            callbackCompletedUptime: 100.036,
+            countsAsModelCommit: true
+        )
+        diagnostic.recordModelCommit(mode: "pan")
+        diagnostic.recordSwiftUIPublish()
+
+        let fields = diagnostic.fields(
+            endedUptime: 100.050,
+            phase: "ended",
+            touchCount: 0,
+            mode: "pan",
+            inputKind: "touch",
+            screenMode: "editor",
+            location: CGPoint(x: 12, y: 8),
+            allowsTwoFingerSlice: true,
+            preservesKeyboard: false
+        )
+
+        #expect(fields["touch_sequence_id"] == .int(42))
+        #expect(fields["current_session_marker"] == .bool(true))
+        #expect(fields["has_current_session_marker"] == .bool(true))
+        #expect(fields["touch_move_event_count"] == .int(2))
+        #expect(fields["touch_sample_count"] == .int(5))
+        #expect(fields["coalesced_touch_count"] == .int(3))
+        #expect(fields["predicted_touch_count"] == .int(3))
+        #expect(fields["visual_callback_count_per_drag"] == .int(2))
+        #expect(fields["model_commit_count_per_drag"] == .int(3))
+        #expect(fields["snap_candidate_lookup_count"] == .int(0))
+        #expect(fields["render_packet_rebuild_count"] == .int(0))
+        #expect(fields["swiftui_publish_count_per_drag"] == .int(1))
+        #expect(Self.doubleValue(fields["touch_move_to_visual_ms"]) ?? 0 > 7.9)
+        #expect(Self.doubleValue(fields["touch_sample_rate_hz"]) ?? 0 > 249)
+    }
+
     @Test func touchLatencyDiagnosticFieldsExposeTimingAndPredictionCounters() {
         let fields = TimelineTrackpadLatencyDiagnostic.fields(
             sequenceID: 7,
@@ -27,6 +89,11 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(fields["coalesced_touch_count"] == .int(2))
         #expect(fields["predicted_touch_count"] == .int(3))
         #expect(fields["latency_kind"] == .string("first_preview_pan_changed"))
+    }
+
+    private static func doubleValue(_ value: AutomationLogValue?) -> Double? {
+        guard case .double(let number) = value else { return nil }
+        return number
     }
 
     @Test func singleFingerHoldArmsPlayheadDragAfterDelay() {

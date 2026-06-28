@@ -26,6 +26,13 @@
   - latest connected-iPad STT menu proof is
     `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/`
     with `assertion_failure_count=0`.
+  - latest connected-iPad installed-Small prewarm proof is
+    `ios/Reports/BetaDeviceTest/20260628T-stt-installed-small-prewarm-url-resolution/`
+    with `assertion_failure_count=0`, `record_count=12`,
+    `recognition_prepare_source=prewarm_task`,
+    `recognition_prepare_cache_hit=true`,
+    `recognition_prepare_wait_elapsed_sec_max=0.0000010417`,
+    `progress_fraction=0.08`, and `whisper_parallel_worker_count=4`.
   - latest connected-iPad NLE changed-feature proof is the playback selection
     diagnostic batching run under
     `ios/Reports/BetaDeviceTest/20260628T0317-batched-selection-snap-on/` and

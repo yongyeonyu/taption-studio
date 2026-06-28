@@ -85,6 +85,52 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         ])
         self.assertTrue(payload["blank_state_required_passed"])
 
+    def test_installed_small_prewarm_plan_requires_blank_subtitle_assertion(self) -> None:
+        result = self.run_analyzer([
+            {
+                "event": "beta_device_test_requested",
+                "test_plan": "stt_installed_small_prewarm",
+                "status": "started",
+            },
+            {
+                "assertion": "stt_menu_pair_subtitles_closed_before_generation",
+                "blank_state_status": "blank_state_ready",
+                "close_required": True,
+                "event": "beta_device_test_assertion",
+                "status": "ok",
+                "subtitle_count_after_close": 0,
+                "subtitle_count_before_close": 4,
+                "used_paired_subtitle": True,
+                "video_still_loaded": True,
+            },
+            {
+                "event": "whisper_menu_model_recognition_prepare_completed",
+                "model_id": "small_multilingual",
+                "recognition_prepare_source": "prewarm_task",
+                "recognition_prepare_cache_hit": True,
+                "status": "ok",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-whisper-menu-prepare-proof",
+            "--expected-whisper-menu-prepare-source",
+            "prewarm_task",
+            "--require-whisper-menu-prepare-cache-hit",
+            "--expected-whisper-menu-prepare-model-id",
+            "small_multilingual",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["required_blank_state_assertions"], [
+            "stt_menu_pair_subtitles_closed_before_generation",
+        ])
+        self.assertEqual(payload["matching_whisper_menu_prepare_record_count"], 1)
+        self.assertTrue(payload["blank_state_required_passed"])
+
     def test_min_subtitle_count_rejects_sparse_nle_playback(self) -> None:
         result = self.run_analyzer(
             [
@@ -130,6 +176,7 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
                 {
                     "event": "whisper_menu_model_recognition_prepare_completed",
                     "model_id": "small_multilingual",
+                    "recognition_prepare_wait_elapsed_sec": 0.12,
                     "recognition_prepare_source": "prewarm_task",
                     "recognition_prepare_cache_hit": True,
                     "status": "ok",
@@ -200,6 +247,174 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertEqual(payload["required_whisper_menu_prepare_source"], "prewarm_task")
         self.assertIn(
             "missing_whisper_menu_model_recognition_prepare_completed",
+            payload["failures"],
+        )
+
+    def test_installed_small_prewarm_gate_requires_visible_recognition_progress(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_installed_small_prewarm",
+                    "status": "started",
+                },
+                {
+                    "assertion": "stt_menu_pair_subtitles_closed_before_generation",
+                    "blank_state_status": "blank_state_ready",
+                    "close_required": True,
+                    "event": "beta_device_test_assertion",
+                    "status": "ok",
+                    "subtitle_count_after_close": 0,
+                    "subtitle_count_before_close": 4,
+                    "used_paired_subtitle": True,
+                    "video_still_loaded": True,
+                },
+                {
+                    "event": "whisper_recognition_started",
+                    "model_id": "small_multilingual",
+                    "progress_fraction": 0.08,
+                    "progress_visible": True,
+                    "status": "success",
+                },
+                {
+                    "event": "whisper_menu_model_recognition_prepare_completed",
+                    "model_id": "small_multilingual",
+                    "recognition_prepare_wait_elapsed_sec": 0.12,
+                    "recognition_prepare_source": "prewarm_task",
+                    "recognition_prepare_cache_hit": True,
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-whisper-menu-prepare-proof",
+            "--expected-whisper-menu-prepare-source",
+            "prewarm_task",
+            "--require-whisper-menu-prepare-cache-hit",
+            "--expected-whisper-menu-prepare-model-id",
+            "small_multilingual",
+            "--max-whisper-menu-prepare-wait-sec",
+            "0.5",
+            "--require-whisper-menu-recognition-progress-visible",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["test_plan"], "stt_installed_small_prewarm")
+        self.assertEqual(payload["whisper_menu_recognition_progress_visible_count"], 1)
+
+    def test_installed_small_prewarm_gate_rejects_hidden_recognition_progress(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_installed_small_prewarm",
+                    "status": "started",
+                },
+                {
+                    "assertion": "stt_menu_pair_subtitles_closed_before_generation",
+                    "blank_state_status": "blank_state_ready",
+                    "close_required": True,
+                    "event": "beta_device_test_assertion",
+                    "status": "ok",
+                    "subtitle_count_after_close": 0,
+                    "subtitle_count_before_close": 4,
+                    "used_paired_subtitle": True,
+                    "video_still_loaded": True,
+                },
+                {
+                    "event": "whisper_recognition_started",
+                    "model_id": "small_multilingual",
+                    "progress_fraction": 0.0,
+                    "progress_visible": False,
+                    "status": "success",
+                },
+                {
+                    "event": "whisper_menu_model_recognition_prepare_completed",
+                    "model_id": "small_multilingual",
+                    "recognition_prepare_wait_elapsed_sec": 0.12,
+                    "recognition_prepare_source": "prewarm_task",
+                    "recognition_prepare_cache_hit": True,
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-whisper-menu-prepare-proof",
+            "--expected-whisper-menu-prepare-source",
+            "prewarm_task",
+            "--require-whisper-menu-prepare-cache-hit",
+            "--expected-whisper-menu-prepare-model-id",
+            "small_multilingual",
+            "--require-whisper-menu-recognition-progress-visible",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "missing_whisper_menu_recognition_started_progress_visible",
+            payload["failures"],
+        )
+
+    def test_installed_small_prewarm_gate_rejects_slow_prepare_wait(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_installed_small_prewarm",
+                    "status": "started",
+                },
+                {
+                    "assertion": "stt_menu_pair_subtitles_closed_before_generation",
+                    "blank_state_status": "blank_state_ready",
+                    "close_required": True,
+                    "event": "beta_device_test_assertion",
+                    "status": "ok",
+                    "subtitle_count_after_close": 0,
+                    "subtitle_count_before_close": 4,
+                    "used_paired_subtitle": True,
+                    "video_still_loaded": True,
+                },
+                {
+                    "event": "whisper_recognition_started",
+                    "model_id": "small_multilingual",
+                    "progress_fraction": 0.08,
+                    "progress_visible": True,
+                    "status": "success",
+                },
+                {
+                    "event": "whisper_menu_model_recognition_prepare_completed",
+                    "model_id": "small_multilingual",
+                    "recognition_prepare_wait_elapsed_sec": 1.25,
+                    "recognition_prepare_source": "prewarm_task",
+                    "recognition_prepare_cache_hit": True,
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-whisper-menu-prepare-proof",
+            "--expected-whisper-menu-prepare-source",
+            "prewarm_task",
+            "--require-whisper-menu-prepare-cache-hit",
+            "--expected-whisper-menu-prepare-model-id",
+            "small_multilingual",
+            "--max-whisper-menu-prepare-wait-sec",
+            "0.5",
+            "--require-whisper-menu-recognition-progress-visible",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["whisper_menu_prepare_wait_elapsed_sec_max"], 1.25)
+        self.assertIn(
+            "whisper_menu_prepare_wait_elapsed_sec too high value=1.25 max=0.5",
             payload["failures"],
         )
 

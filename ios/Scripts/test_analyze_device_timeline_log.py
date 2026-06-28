@@ -979,6 +979,63 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"touch_coalesced_count_sum": 2', result.stdout)
         self.assertIn('"touch_predicted_count_max": 1', result.stdout)
 
+    def test_touch_drag_summary_fields_use_current_input_session(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-drag",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": now,
+                        "automation_session_id": "session-drag",
+                        "current_session_marker": True,
+                        "touch_move_to_visual_ms": 9,
+                        "touch_sample_rate_hz": 120,
+                        "coalesced_touch_total": 4,
+                        "predicted_touch_total": 2,
+                        "model_commit_count_per_drag": 3,
+                        "snap_lookup_count": 1,
+                        "snap_candidate_lookup_ms": 0.4,
+                        "render_packet_rebuild_count": 2,
+                        "swiftui_publish_count_per_drag": 5,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"input_touch_trackpad_drag_summary_record_count": 1', result.stdout)
+        self.assertIn('"touch_move_to_visual_p95_ms": 9.0', result.stdout)
+        self.assertIn('"touch_drag_summary_sample_rate_p50_hz": 120.0', result.stdout)
+        self.assertIn('"touch_drag_summary_coalesced_touch_total": 4', result.stdout)
+        self.assertIn('"touch_drag_summary_predicted_touch_total": 2', result.stdout)
+        self.assertIn('"touch_drag_summary_model_commit_total": 3', result.stdout)
+        self.assertIn('"touch_drag_summary_snap_lookup_total": 1', result.stdout)
+        self.assertIn('"touch_drag_summary_snap_lookup_ms_max": 0.4', result.stdout)
+        self.assertIn('"touch_drag_summary_render_rebuild_total": 2', result.stdout)
+        self.assertIn('"touch_drag_summary_swiftui_publish_total": 5', result.stdout)
+
     def test_touch_latency_missing_required_evidence_fails(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         stale = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat().replace("+00:00", "Z")
@@ -1035,6 +1092,61 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"stale_touch_latency_record_count": 1', result.stdout)
         self.assertIn('"session_mismatch_touch_latency_record_count": 1', result.stdout)
         self.assertIn('"excluded_touch_latency_record_count": 2', result.stdout)
+
+    def test_touch_drag_summary_stale_mismatch_and_missing_marker_are_reported(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        stale = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-drag-marker",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": stale,
+                        "automation_session_id": "old-session",
+                        "current_session_marker": True,
+                    },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": now,
+                        "automation_session_id": "other-session",
+                        "current_session_marker": True,
+                    },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": now,
+                        "automation_session_id": "session-drag-marker",
+                        "touch_move_to_visual_ms": 11,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("touch drag summary missing current-session marker count=1", result.stdout)
+        self.assertIn('"stale_touch_drag_summary_record_count": 1', result.stdout)
+        self.assertIn('"session_mismatch_touch_drag_summary_record_count": 1', result.stdout)
+        self.assertIn('"excluded_touch_drag_summary_record_count": 2', result.stdout)
 
     def test_touch_latency_threshold_failures_are_reported(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

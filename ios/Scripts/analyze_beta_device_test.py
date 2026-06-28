@@ -45,6 +45,15 @@ def numeric_int(record, name) -> int | None:
     return None
 
 
+def numeric_float(record, name) -> float | None:
+    value = field(record, name)
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    return None
+
+
 def first_assertion(assertions: list[dict], name: str) -> dict | None:
     return next((record for record in assertions if field(record, "assertion") == name), None)
 
@@ -87,6 +96,9 @@ def main() -> int:
     )
     parser.add_argument("--require-whisper-menu-prepare-cache-hit", action="store_true")
     parser.add_argument("--expected-whisper-menu-prepare-model-id")
+    parser.add_argument("--max-whisper-menu-prepare-wait-sec", type=float)
+    parser.add_argument("--require-whisper-menu-recognition-progress-visible", action="store_true")
+    parser.add_argument("--min-whisper-menu-recognition-progress-fraction", type=float, default=0.08)
     args = parser.parse_args()
 
     records = list(iter_records(args.log))
@@ -133,6 +145,27 @@ def main() -> int:
             record for record in matching_whisper_menu_prepare_records
             if field(record, "recognition_prepare_cache_hit") is True
         ]
+    whisper_menu_recognition_started_records = [
+        record
+        for _, record in records
+        if field(record, "event") in (
+            "whisper_menu_recognition_started",
+            "whisper_recognition_started",
+        )
+    ]
+    matching_whisper_menu_recognition_started_records = list(whisper_menu_recognition_started_records)
+    if args.expected_whisper_menu_prepare_model_id:
+        matching_whisper_menu_recognition_started_records = [
+            record for record in matching_whisper_menu_recognition_started_records
+            if field(record, "model_id") == args.expected_whisper_menu_prepare_model_id
+        ]
+    progress_visible_records = [
+        record
+        for record in matching_whisper_menu_recognition_started_records
+        if field(record, "progress_visible") is True
+        and (numeric_float(record, "progress_fraction") or 0) >= args.min_whisper_menu_recognition_progress_fraction
+        and (numeric_float(record, "progress_fraction") or 0) <= 1
+    ]
 
     failures: list[str] = []
     if not completed:
@@ -173,11 +206,29 @@ def main() -> int:
         )
     if args.require_whisper_menu_prepare_proof and not matching_whisper_menu_prepare_records:
         failures.append("missing_whisper_menu_model_recognition_prepare_completed")
+    whisper_menu_prepare_wait_values = [
+        value
+        for record in matching_whisper_menu_prepare_records
+        for value in (numeric_float(record, "recognition_prepare_wait_elapsed_sec"),)
+        if value is not None
+    ]
+    whisper_menu_prepare_wait_max = max(whisper_menu_prepare_wait_values) if whisper_menu_prepare_wait_values else None
+    if args.max_whisper_menu_prepare_wait_sec is not None and (
+        whisper_menu_prepare_wait_max is None
+        or whisper_menu_prepare_wait_max > args.max_whisper_menu_prepare_wait_sec
+    ):
+        failures.append(
+            "whisper_menu_prepare_wait_elapsed_sec too high "
+            f"value={whisper_menu_prepare_wait_max} "
+            f"max={args.max_whisper_menu_prepare_wait_sec}"
+        )
+    if args.require_whisper_menu_recognition_progress_visible and not progress_visible_records:
+        failures.append("missing_whisper_menu_recognition_started_progress_visible")
 
     required_blank_state_assertions: list[str] = []
     if test_plan == "speech_recognition":
         required_blank_state_assertions.append("speech_recognition_blank_subtitle_state_before_generation")
-    elif test_plan == "stt_menu_actions":
+    elif test_plan in ("stt_menu_actions", "stt_installed_small_prewarm"):
         required_blank_state_assertions.append("stt_menu_pair_subtitles_closed_before_generation")
 
     blank_state_failures_before = len(failures)
@@ -215,6 +266,17 @@ def main() -> int:
         "required_whisper_menu_prepare_source": args.expected_whisper_menu_prepare_source or "",
         "required_whisper_menu_prepare_model_id": args.expected_whisper_menu_prepare_model_id or "",
         "whisper_menu_prepare_cache_hit_required": args.require_whisper_menu_prepare_cache_hit,
+        "whisper_menu_prepare_wait_elapsed_sec_max": whisper_menu_prepare_wait_max,
+        "whisper_menu_prepare_wait_elapsed_sec_required_max": (
+            args.max_whisper_menu_prepare_wait_sec
+        ),
+        "whisper_menu_recognition_started_count": len(whisper_menu_recognition_started_records),
+        "matching_whisper_menu_recognition_started_count": len(matching_whisper_menu_recognition_started_records),
+        "whisper_menu_recognition_progress_visible_count": len(progress_visible_records),
+        "required_whisper_menu_recognition_progress_fraction": (
+            args.min_whisper_menu_recognition_progress_fraction
+            if args.require_whisper_menu_recognition_progress_visible else None
+        ),
         "required_blank_state_assertions": required_blank_state_assertions,
         "blank_state_required_passed": blank_state_required_passed,
         "failures": failures,

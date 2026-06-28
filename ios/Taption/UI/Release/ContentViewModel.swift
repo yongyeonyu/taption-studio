@@ -416,6 +416,7 @@ final class ContentViewModel: ObservableObject {
     var whisperModelPrewarmModelID: WhisperRecognitionModelID?
     var whisperModelPrewarmModelPath: String?
     var whisperMenuModelURLsByID: [WhisperRecognitionModelID: URL] = [:]
+    var whisperMenuLastRecognitionPrepareProofFields: [String: AutomationLogValue] = [:]
     let whisperRecognitionRuntime = WhisperKitRecognitionRuntime()
     let srtSaveAdRandomValueProvider: @MainActor () -> Double
     let srtSaveAdIgnoreTestDefault: Bool

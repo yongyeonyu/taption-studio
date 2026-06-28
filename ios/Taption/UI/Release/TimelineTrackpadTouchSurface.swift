@@ -129,6 +129,148 @@ nonisolated enum TimelineTrackpadLatencyDiagnostic {
     }
 }
 
+nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
+    let sequenceID: Int
+    let beganUptime: CFTimeInterval
+    var latestMode = "none"
+    var moveEventCount = 0
+    var changedTouchCount = 0
+    var touchSampleCount = 0
+    var coalescedTouchCount = 0
+    var predictedTouchCount = 0
+    var visualCallbackCount = 0
+    var modelCommitCount = 0
+    var swiftUIPublishCount = 0
+    private var visualLatencyValues: [Double] = []
+    private var firstMoveUptime: CFTimeInterval?
+    private var lastMoveUptime: CFTimeInterval?
+
+    init(sequenceID: Int, beganUptime: CFTimeInterval) {
+        self.sequenceID = sequenceID
+        self.beganUptime = beganUptime
+    }
+
+    mutating func recordMove(
+        changedTouchCount: Int,
+        coalescedTouchCount: Int,
+        predictedTouchCount: Int,
+        at uptime: CFTimeInterval
+    ) {
+        moveEventCount += 1
+        self.changedTouchCount += changedTouchCount
+        self.coalescedTouchCount += coalescedTouchCount
+        self.predictedTouchCount += predictedTouchCount
+        touchSampleCount += max(0, changedTouchCount) + max(0, coalescedTouchCount)
+        if firstMoveUptime == nil {
+            firstMoveUptime = uptime
+        }
+        lastMoveUptime = uptime
+    }
+
+    mutating func recordVisualCallback(
+        mode: String,
+        moveBeganUptime: CFTimeInterval?,
+        callbackCompletedUptime: CFTimeInterval,
+        countsAsModelCommit: Bool
+    ) {
+        latestMode = mode
+        visualCallbackCount += 1
+        if countsAsModelCommit {
+            modelCommitCount += 1
+        }
+        guard let moveBeganUptime else { return }
+        visualLatencyValues.append(max(0, (callbackCompletedUptime - moveBeganUptime) * 1_000))
+    }
+
+    mutating func recordModelCommit(mode: String) {
+        latestMode = mode
+        modelCommitCount += 1
+    }
+
+    mutating func recordSwiftUIPublish() {
+        swiftUIPublishCount += 1
+    }
+
+    var shouldEmit: Bool {
+        moveEventCount > 0 || visualCallbackCount > 0 || modelCommitCount > 0
+    }
+
+    func fields(
+        endedUptime: CFTimeInterval,
+        phase: String,
+        touchCount: Int,
+        mode: String,
+        inputKind: String,
+        screenMode: String,
+        location: CGPoint,
+        allowsTwoFingerSlice: Bool,
+        preservesKeyboard: Bool
+    ) -> [String: AutomationLogValue] {
+        let duration = max(0, endedUptime - beganUptime)
+        let rawMoveDuration = max(0, (lastMoveUptime ?? endedUptime) - (firstMoveUptime ?? beganUptime))
+        let fallbackMoveDuration = max(0, endedUptime - (firstMoveUptime ?? beganUptime))
+        let moveDuration = rawMoveDuration > 0 ? rawMoveDuration : fallbackMoveDuration
+        let sampleRate = moveDuration > 0 ? Double(touchSampleCount) / moveDuration : 0
+        let maxMoveToVisual = visualLatencyValues.max() ?? -1
+        return [
+            "touch_sequence_id": .int(sequenceID),
+            "phase": .string(phase),
+            "screen": .string("editor"),
+            "screen_mode": .string(screenMode),
+            "input_kind": .string(inputKind),
+            "touch_count": .int(touchCount),
+            "mode": .string(mode),
+            "drag_mode": .string(latestMode),
+            "current_session_marker": .bool(true),
+            "has_current_session_marker": .bool(true),
+            "touch_down_elapsed_ms": .double(max(0, duration * 1_000)),
+            "touch_move_to_visual_ms": .double(maxMoveToVisual),
+            "touch_move_to_visual_max_ms": .double(maxMoveToVisual),
+            "touch_move_to_visual_p50_ms": .double(percentile(50) ?? -1),
+            "touch_move_to_visual_p95_ms": .double(percentile(95) ?? -1),
+            "touch_sample_rate_hz": .double(sampleRate),
+            "touch_sample_count": .int(touchSampleCount),
+            "touch_move_event_count": .int(moveEventCount),
+            "changed_touch_count": .int(changedTouchCount),
+            "coalesced_touch_count": .int(coalescedTouchCount),
+            "coalesced_touch_total": .int(coalescedTouchCount),
+            "predicted_touch_count": .int(predictedTouchCount),
+            "predicted_touch_total": .int(predictedTouchCount),
+            "visual_callback_count_per_drag": .int(visualCallbackCount),
+            "model_commit_count_per_drag": .int(modelCommitCount),
+            "model_commit_count_source": .string("trackpad_visual_callbacks"),
+            "snap_lookup_count": .int(0),
+            "snap_candidate_lookup_count": .int(0),
+            "snap_candidate_lookup_ms": .double(0),
+            "snap_lookup_count_source": .string("trackpad_touch_surface_no_snap_lookup"),
+            "render_packet_rebuild_count": .int(0),
+            "render_packet_rebuild_count_source": .string("not_observed_by_touch_surface"),
+            "swiftui_publish_count_per_drag": .int(swiftUIPublishCount),
+            "swiftui_publish_count_source": .string("trackpad_touch_point_state_updates"),
+            "x": .double(Double(location.x)),
+            "y": .double(Double(location.y)),
+            "allows_two_finger_slice": .bool(allowsTwoFingerSlice),
+            "is_text_editing": .bool(preservesKeyboard),
+            "preserves_keyboard": .bool(preservesKeyboard)
+        ]
+    }
+
+    private func percentile(_ target: Double) -> Double? {
+        guard !visualLatencyValues.isEmpty else { return nil }
+        let sorted = visualLatencyValues.sorted()
+        guard sorted.count > 1 else { return sorted[0] }
+        let clamped = max(0, min(100, target))
+        let rank = (clamped / 100) * Double(sorted.count - 1)
+        let lower = Int(floor(rank))
+        let upper = Int(ceil(rank))
+        if lower == upper {
+            return sorted[lower]
+        }
+        let fraction = rank - Double(lower)
+        return sorted[lower] + (sorted[upper] - sorted[lower]) * fraction
+    }
+}
+
 struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     @Binding var touchPoints: [TimelineTrackpadTouchPoint]
     let accessibilityLabel: String
@@ -268,6 +410,8 @@ final class TimelineTrackpadUIView: UIView {
     private var touchSequenceBeganUptime: CFTimeInterval?
     private var didLogFirstModeLockLatency = false
     private var didLogFirstPreviewLatency = false
+    private var dragSummaryDiagnostic: TimelineTrackpadDragSummaryDiagnostic?
+    private var currentMoveBeganUptime: CFTimeInterval?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -317,6 +461,9 @@ final class TimelineTrackpadUIView: UIView {
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard suppressedTouchSequence == .none else { return }
+        let moveBeganUptime = CACurrentMediaTime()
+        currentMoveBeganUptime = moveBeganUptime
+        recordDragMove(touches: touches, event: event, at: moveBeganUptime)
         for touch in touches {
             activeTouches[touch] = touch.location(in: self)
         }
@@ -326,6 +473,7 @@ final class TimelineTrackpadUIView: UIView {
         } else if activeTouches.count == 1 {
             handleSingleFingerMove()
         }
+        currentMoveBeganUptime = nil
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -423,6 +571,7 @@ final class TimelineTrackpadUIView: UIView {
         onPinchBegan()
         logFirstPreviewLatencyIfNeeded(kind: "pinch_initial")
         onPinchChanged(lastPinchMagnification)
+        recordVisualDragCallback()
     }
 
     private func beginPanFromSingleFingerPending() {
@@ -444,6 +593,7 @@ final class TimelineTrackpadUIView: UIView {
         onPanBegan(lastPanLocation)
         logFirstPreviewLatencyIfNeeded(kind: "pan_initial")
         onPanChanged(lastPanTranslationX, lastPanLocation)
+        recordVisualDragCallback()
     }
 
     private func beginPlayheadDragFromSingleFingerPending(at point: CGPoint, emitCurrentLocation: Bool) {
@@ -459,6 +609,7 @@ final class TimelineTrackpadUIView: UIView {
             didEmitPlayheadDragChange = true
             logFirstPreviewLatencyIfNeeded(kind: "playhead_drag_initial")
             onPlayheadDragChanged(point)
+            recordVisualDragCallback()
         }
     }
 
@@ -470,12 +621,14 @@ final class TimelineTrackpadUIView: UIView {
             lastPanLocation = currentSingleTouchPoint() ?? lastPanLocation
             logFirstPreviewLatencyIfNeeded(kind: "pan_changed")
             onPanChanged(translation, lastPanLocation)
+            recordVisualDragCallback()
         case .singleFingerPlayheadDrag:
             guard let point = currentSingleTouchPoint() else { return }
             lastPlayheadDragLocation = point
             didEmitPlayheadDragChange = true
             logFirstPreviewLatencyIfNeeded(kind: "playhead_drag_changed")
             onPlayheadDragChanged(point)
+            recordVisualDragCallback()
         case .singleFingerPending:
             guard let startPoint = currentSingleTouchStartPoint(),
                   let point = currentSingleTouchPoint() else {
@@ -487,6 +640,7 @@ final class TimelineTrackpadUIView: UIView {
                 didEmitPlayheadDragChange = true
                 logFirstPreviewLatencyIfNeeded(kind: "forced_playhead_drag_changed")
                 onPlayheadDragChanged(point)
+                recordVisualDragCallback()
                 return
             }
             let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
@@ -515,6 +669,7 @@ final class TimelineTrackpadUIView: UIView {
             lastPinchMagnification = magnification
             logFirstPreviewLatencyIfNeeded(kind: "pinch_changed")
             onPinchChanged(magnification)
+            recordVisualDragCallback()
         case .twoFingerSlice:
             twoFingerLatestCentroid = currentTouchCentroid()
             emitTwoFingerSliceVisualOffset()
@@ -568,7 +723,7 @@ final class TimelineTrackpadUIView: UIView {
             lastPanTranslationX = 0
             lastPinchMagnification = 1
             setPlayheadMovementModeActive(false)
-            finishTouchLatencySequence()
+            finishTouchLatencySequence(phase: phase)
             return
         }
         mode = .none
@@ -690,14 +845,17 @@ final class TimelineTrackpadUIView: UIView {
         switch mode {
         case .pan:
             onPanEnded(lastPanTranslationX, currentSingleTouchPoint() ?? lastPanLocation)
+            recordModelCommitCallback()
             panTranslationCarryoverX = 0
         case .singleFingerPlayheadDrag:
             if didEmitPlayheadDragChange {
                 onPlayheadDragEnded(lastPlayheadDragLocation)
+                recordModelCommitCallback()
             }
             setPlayheadMovementModeActive(false)
         case .pinch:
             onPinchEnded(lastPinchMagnification)
+            recordModelCommitCallback()
             setPlayheadMovementModeActive(false)
         case .twoFingerSlice:
             let translation = CGSize(
@@ -711,6 +869,7 @@ final class TimelineTrackpadUIView: UIView {
                 segmentTopY: twoFingerStartCentroid.y
             ) || SubtitleSegmentSliceGesture.isCommittedPlayheadDeleteSlice(translation: translation) {
                 onTwoFingerSliceTriggered()
+                recordModelCommitCallback()
             }
             resetTwoFingerSliceVisualOffset()
             setPlayheadMovementModeActive(false)
@@ -731,6 +890,7 @@ final class TimelineTrackpadUIView: UIView {
                 currentCentroid: twoFingerLatestCentroid
             )
         )
+        recordVisualDragCallback(countsAsModelCommit: false)
     }
 
     private func resetTwoFingerSliceVisualOffset() {
@@ -840,20 +1000,75 @@ final class TimelineTrackpadUIView: UIView {
     private func publishPendingTouchPoints() {
         guard pendingTouchPoints != lastPublishedTouchPoints else { return }
         lastPublishedTouchPoints = pendingTouchPoints
+        dragSummaryDiagnostic?.recordSwiftUIPublish()
         onTouchPointsChanged(pendingTouchPoints)
     }
 
     private func beginTouchLatencySequence() {
         touchLatencySequenceID += 1
-        touchSequenceBeganUptime = CACurrentMediaTime()
+        let beganUptime = CACurrentMediaTime()
+        touchSequenceBeganUptime = beganUptime
+        dragSummaryDiagnostic = TimelineTrackpadDragSummaryDiagnostic(
+            sequenceID: touchLatencySequenceID,
+            beganUptime: beganUptime
+        )
         didLogFirstModeLockLatency = false
         didLogFirstPreviewLatency = false
     }
 
-    private func finishTouchLatencySequence() {
+    private func finishTouchLatencySequence(phase: String) {
+        logTouchDragSummaryIfNeeded(phase: phase)
         touchSequenceBeganUptime = nil
+        dragSummaryDiagnostic = nil
+        currentMoveBeganUptime = nil
         didLogFirstModeLockLatency = false
         didLogFirstPreviewLatency = false
+    }
+
+    private func recordDragMove(touches: Set<UITouch>, event: UIEvent?, at uptime: CFTimeInterval) {
+        dragSummaryDiagnostic?.recordMove(
+            changedTouchCount: touches.count,
+            coalescedTouchCount: coalescedTouchCount(for: touches, event: event),
+            predictedTouchCount: predictedTouchCount(for: touches, event: event),
+            at: uptime
+        )
+    }
+
+    private func recordVisualDragCallback(
+        countsAsModelCommit: Bool = true,
+        completedUptime: CFTimeInterval = CACurrentMediaTime()
+    ) {
+        dragSummaryDiagnostic?.recordVisualCallback(
+            mode: String(describing: mode),
+            moveBeganUptime: currentMoveBeganUptime,
+            callbackCompletedUptime: completedUptime,
+            countsAsModelCommit: countsAsModelCommit
+        )
+    }
+
+    private func recordModelCommitCallback() {
+        dragSummaryDiagnostic?.recordModelCommit(mode: String(describing: mode))
+    }
+
+    private func logTouchDragSummaryIfNeeded(phase: String) {
+        guard let diagnostic = dragSummaryDiagnostic,
+              diagnostic.shouldEmit
+        else { return }
+        InteractionDiagnosticsLogger.shared.log(
+            "input_touch_trackpad_drag_summary",
+            fields: diagnostic.fields(
+                endedUptime: CACurrentMediaTime(),
+                phase: phase,
+                touchCount: activeTouches.count,
+                mode: String(describing: mode),
+                inputKind: activeTouches.count >= 2 ? "multi_touch" : "touch",
+                screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
+                location: diagnosticTouchLocation(),
+                allowsTwoFingerSlice: allowsTwoFingerSlice,
+                preservesKeyboard: preservesKeyboardOnTouch
+            ),
+            flush: true
+        )
     }
 
     private func logTouchInput(

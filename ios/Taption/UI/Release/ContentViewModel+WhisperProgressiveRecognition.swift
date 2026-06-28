@@ -725,7 +725,7 @@ extension ContentViewModel {
         if whisperModelPrewarmModelID == modelID,
            whisperModelPrewarmModelPath == modelPath,
            let prewarmTask = whisperModelPrewarmTask {
-            logAutomation(
+           logAutomation(
                 "whisper_menu_model_prewarm_await_started",
                 fields: [
                     "model_id": .string(modelID.rawValue),
@@ -733,7 +733,12 @@ extension ContentViewModel {
                     "status": .string("started")
                 ]
             )
+            let recognitionPrepareAwaitStarted = ProcessInfo.processInfo.systemUptime
             let prewarmResult = await prewarmTask.value
+            let recognitionPrepareWaitElapsed = max(
+                0,
+                ProcessInfo.processInfo.systemUptime - recognitionPrepareAwaitStarted
+            )
             if whisperModelPrewarmModelID == modelID,
                whisperModelPrewarmModelPath == modelPath {
                 whisperModelPrewarmTask = nil
@@ -741,6 +746,17 @@ extension ContentViewModel {
                 whisperModelPrewarmModelPath = nil
             }
             if let prewarmResult {
+                let prepareFields: [String: AutomationLogValue] = [
+                    "model_id": .string(modelID.rawValue),
+                    "model_folder": .string(modelURL.lastPathComponent),
+                    "recognition_prepare_source": .string("prewarm_task"),
+                    "recognition_prepare_cache_hit": .bool(true),
+                    "recognition_prepare_wait_elapsed_sec": .double(recognitionPrepareWaitElapsed),
+                    "whisperkit_prepare_elapsed_sec": .double(prewarmResult.elapsed),
+                    "whisperkit_cache_hit": .bool(prewarmResult.cacheHit),
+                    "status": .string("ok")
+                ]
+                whisperMenuLastRecognitionPrepareProofFields = prepareFields
                 logAutomation(
                     "whisper_menu_model_prewarm_await_completed",
                     fields: [
@@ -753,15 +769,7 @@ extension ContentViewModel {
                 )
                 logAutomation(
                     "whisper_menu_model_recognition_prepare_completed",
-                    fields: [
-                        "model_id": .string(modelID.rawValue),
-                        "model_folder": .string(modelURL.lastPathComponent),
-                        "recognition_prepare_source": .string("prewarm_task"),
-                        "recognition_prepare_cache_hit": .bool(true),
-                        "whisperkit_prepare_elapsed_sec": .double(prewarmResult.elapsed),
-                        "whisperkit_cache_hit": .bool(prewarmResult.cacheHit),
-                        "status": .string("ok")
-                    ]
+                    fields: prepareFields
                 )
                 return prewarmResult
             }
@@ -775,18 +783,26 @@ extension ContentViewModel {
             )
         }
 
+        let recognitionPrepareStarted = ProcessInfo.processInfo.systemUptime
         let result = try await whisperRecognitionRuntime.prepareSmallModel(from: modelURL)
+        let recognitionPrepareWaitElapsed = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - recognitionPrepareStarted
+        )
+        let prepareFields: [String: AutomationLogValue] = [
+            "model_id": .string(modelID.rawValue),
+            "model_folder": .string(modelURL.lastPathComponent),
+            "recognition_prepare_source": .string("direct_prepare"),
+            "recognition_prepare_cache_hit": .bool(result.cacheHit),
+            "recognition_prepare_wait_elapsed_sec": .double(recognitionPrepareWaitElapsed),
+            "whisperkit_prepare_elapsed_sec": .double(result.elapsed),
+            "whisperkit_cache_hit": .bool(result.cacheHit),
+            "status": .string("ok")
+        ]
+        whisperMenuLastRecognitionPrepareProofFields = prepareFields
         logAutomation(
             "whisper_menu_model_recognition_prepare_completed",
-            fields: [
-                "model_id": .string(modelID.rawValue),
-                "model_folder": .string(modelURL.lastPathComponent),
-                "recognition_prepare_source": .string("direct_prepare"),
-                "recognition_prepare_cache_hit": .bool(result.cacheHit),
-                "whisperkit_prepare_elapsed_sec": .double(result.elapsed),
-                "whisperkit_cache_hit": .bool(result.cacheHit),
-                "status": .string("ok")
-            ]
+            fields: prepareFields
         )
         return result
     }

@@ -693,24 +693,44 @@ def main() -> int:
     touch_predicted_count_sum = 0
     touch_coalesced_count_max = 0
     touch_predicted_count_max = 0
+    touch_drag_summary_move_to_visual_values: list[float] = []
+    touch_drag_summary_sample_rate_values: list[float] = []
+    touch_drag_summary_records = 0
+    touch_drag_summary_coalesced_total = 0
+    touch_drag_summary_predicted_total = 0
+    touch_drag_summary_model_commit_total = 0
+    touch_drag_summary_model_commit_max = 0
+    touch_drag_summary_snap_lookup_total = 0
+    touch_drag_summary_snap_lookup_ms_values: list[float] = []
+    touch_drag_summary_render_rebuild_total = 0
+    touch_drag_summary_swiftui_publish_total = 0
+    touch_drag_summary_missing_current_session_marker = 0
     editor_selected_subtitle_change_count = 0
     editor_selected_subtitle_change_source_counts: Counter[str] = Counter()
     editor_selected_subtitle_change_phase_counts: Counter[str] = Counter()
     editor_selected_subtitle_change_flush_policy_counts: Counter[str] = Counter()
     playback_batched_selected_subtitle_change_count = 0
     stale_touch_latency_records = 0
+    stale_touch_drag_summary_records = 0
     session_mismatch_touch_latency_records = 0
+    session_mismatch_touch_drag_summary_records = 0
     if input_path and input_path.exists():
         for record in load_jsonl(input_path):
             event_name = record.get("event")
             timestamp = parse_timestamp(record.get("timestamp"))
             if (
-                event_name == "input_touch_trackpad_latency"
+                event_name in {
+                    "input_touch_trackpad_latency",
+                    "input_touch_trackpad_drag_summary",
+                }
                 and launch_timestamp is not None
                 and timestamp is not None
                 and timestamp < launch_timestamp
             ):
-                stale_touch_latency_records += 1
+                if event_name == "input_touch_trackpad_latency":
+                    stale_touch_latency_records += 1
+                else:
+                    stale_touch_drag_summary_records += 1
                 continue
             if launch_timestamp is not None and timestamp is not None and timestamp < launch_timestamp:
                 continue
@@ -720,6 +740,8 @@ def main() -> int:
             if isinstance(session_id, str) and value not in (None, "", session_id):
                 if event_name == "input_touch_trackpad_latency":
                     session_mismatch_touch_latency_records += 1
+                if event_name == "input_touch_trackpad_drag_summary":
+                    session_mismatch_touch_drag_summary_records += 1
                 continue
             if (
                 event_name == "input_editor_trace"
@@ -763,6 +785,44 @@ def main() -> int:
                     touch_first_preview_values.append(elapsed)
                 if kind == "first_mode_lock":
                     touch_mode_lock_values.append(elapsed)
+            if event_name == "input_touch_trackpad_drag_summary":
+                touch_drag_summary_records += 1
+                if (
+                    record.get("current_session_marker") is not True
+                    and record.get("has_current_session_marker") is not True
+                ):
+                    touch_drag_summary_missing_current_session_marker += 1
+                move_to_visual = numeric(record, "touch_move_to_visual_ms")
+                if move_to_visual is not None and move_to_visual >= 0:
+                    touch_drag_summary_move_to_visual_values.append(move_to_visual)
+                sample_rate = numeric(record, "touch_sample_rate_hz")
+                if sample_rate is not None and sample_rate >= 0:
+                    touch_drag_summary_sample_rate_values.append(sample_rate)
+                coalesced_total = numeric(record, "coalesced_touch_total", "coalesced_touch_count")
+                if coalesced_total is not None:
+                    touch_drag_summary_coalesced_total += int(coalesced_total)
+                predicted_total = numeric(record, "predicted_touch_total", "predicted_touch_count")
+                if predicted_total is not None:
+                    touch_drag_summary_predicted_total += int(predicted_total)
+                model_commits = numeric(record, "model_commit_count_per_drag")
+                if model_commits is not None:
+                    touch_drag_summary_model_commit_total += int(model_commits)
+                    touch_drag_summary_model_commit_max = max(
+                        touch_drag_summary_model_commit_max,
+                        int(model_commits),
+                    )
+                snap_lookup = numeric(record, "snap_lookup_count", "snap_candidate_lookup_count")
+                if snap_lookup is not None:
+                    touch_drag_summary_snap_lookup_total += int(snap_lookup)
+                snap_lookup_ms = numeric(record, "snap_candidate_lookup_ms", "snap_lookup_ms")
+                if snap_lookup_ms is not None:
+                    touch_drag_summary_snap_lookup_ms_values.append(snap_lookup_ms)
+                render_rebuilds = numeric(record, "render_packet_rebuild_count")
+                if render_rebuilds is not None:
+                    touch_drag_summary_render_rebuild_total += int(render_rebuilds)
+                swiftui_publishes = numeric(record, "swiftui_publish_count_per_drag")
+                if swiftui_publishes is not None:
+                    touch_drag_summary_swiftui_publish_total += int(swiftui_publishes)
         input_mismatches = {
             key: value for key, value in input_sessions.items()
             if isinstance(session_id, str) and key != session_id
@@ -771,6 +831,11 @@ def main() -> int:
             failures.append(
                 f"input session mismatch expected={session_id} "
                 f"actual={dict(input_mismatches)}"
+            )
+        if touch_drag_summary_missing_current_session_marker > 0:
+            failures.append(
+                "touch drag summary missing current-session marker "
+                f"count={touch_drag_summary_missing_current_session_marker}"
             )
 
     touch_first_preview_p95 = percentile(touch_first_preview_values, 95)
@@ -869,6 +934,44 @@ def main() -> int:
         "touch_coalesced_count_max": touch_coalesced_count_max,
         "touch_predicted_count_sum": touch_predicted_count_sum,
         "touch_predicted_count_max": touch_predicted_count_max,
+        "input_touch_trackpad_drag_summary_record_count": touch_drag_summary_records,
+        "touch_drag_summary_record_count": touch_drag_summary_records,
+        "touch_move_to_visual_p50_ms": percentile(
+            touch_drag_summary_move_to_visual_values,
+            50,
+        ),
+        "touch_move_to_visual_p95_ms": percentile(
+            touch_drag_summary_move_to_visual_values,
+            95,
+        ),
+        "touch_move_to_visual_max_ms": (
+            max(touch_drag_summary_move_to_visual_values)
+            if touch_drag_summary_move_to_visual_values
+            else None
+        ),
+        "touch_drag_summary_sample_rate_p50_hz": percentile(
+            touch_drag_summary_sample_rate_values,
+            50,
+        ),
+        "touch_drag_summary_sample_rate_p95_hz": percentile(
+            touch_drag_summary_sample_rate_values,
+            95,
+        ),
+        "touch_drag_summary_coalesced_touch_total": touch_drag_summary_coalesced_total,
+        "touch_drag_summary_predicted_touch_total": touch_drag_summary_predicted_total,
+        "touch_drag_summary_model_commit_total": touch_drag_summary_model_commit_total,
+        "touch_drag_summary_model_commit_max": touch_drag_summary_model_commit_max,
+        "touch_drag_summary_snap_lookup_total": touch_drag_summary_snap_lookup_total,
+        "touch_drag_summary_snap_lookup_ms_max": (
+            max(touch_drag_summary_snap_lookup_ms_values)
+            if touch_drag_summary_snap_lookup_ms_values
+            else None
+        ),
+        "touch_drag_summary_render_rebuild_total": touch_drag_summary_render_rebuild_total,
+        "touch_drag_summary_swiftui_publish_total": touch_drag_summary_swiftui_publish_total,
+        "touch_drag_summary_missing_current_session_marker_count": (
+            touch_drag_summary_missing_current_session_marker
+        ),
         "input_editor_selected_subtitle_change_count": editor_selected_subtitle_change_count,
         "input_editor_selected_subtitle_change_source_counts": dict(
             editor_selected_subtitle_change_source_counts
@@ -883,9 +986,16 @@ def main() -> int:
             playback_batched_selected_subtitle_change_count
         ),
         "stale_touch_latency_record_count": stale_touch_latency_records,
+        "stale_touch_drag_summary_record_count": stale_touch_drag_summary_records,
         "session_mismatch_touch_latency_record_count": session_mismatch_touch_latency_records,
+        "session_mismatch_touch_drag_summary_record_count": (
+            session_mismatch_touch_drag_summary_records
+        ),
         "excluded_touch_latency_record_count": (
             stale_touch_latency_records + session_mismatch_touch_latency_records
+        ),
+        "excluded_touch_drag_summary_record_count": (
+            stale_touch_drag_summary_records + session_mismatch_touch_drag_summary_records
         ),
         "failures": failures,
     }
