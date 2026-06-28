@@ -53,6 +53,47 @@ private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
     }
 }
 
+private struct SubtitleFrameTrackDynamicFillOverlayPrimitive: Identifiable, Equatable {
+    let id: UUID
+    let segment: SubtitleSegment
+    let rect: CGRect
+}
+
+private struct SubtitleFrameTrackDynamicOverlayLayer: View {
+    let dynamicFillPrimitives: [SubtitleFrameTrackDynamicFillOverlayPrimitive]
+    let playheadTailPrimitives: [SubtitleTrackPlayheadTailPrimitive]
+    let activeSubtitleID: UUID?
+    let selectedSubtitleID: UUID?
+    let editingSubtitleID: UUID?
+    let mergePreviewCandidateSegmentIDs: Set<UUID>
+    let playheadVisualState: PlayheadVisualState
+    let whiteModeEnabled: Bool
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(dynamicFillPrimitives) { primitive in
+                SegmentTimelineDynamicFillOverlayView(
+                    segment: primitive.segment,
+                    activeSubtitleID: activeSubtitleID,
+                    selectedSubtitleID: selectedSubtitleID,
+                    editingSubtitleID: editingSubtitleID,
+                    mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
+                )
+                .frame(width: primitive.rect.width, height: primitive.rect.height)
+                .position(x: primitive.rect.midX, y: primitive.rect.midY)
+            }
+
+            SubtitleTrackPlayheadTailOverlay(
+                primitives: playheadTailPrimitives,
+                visualState: playheadVisualState,
+                whiteModeEnabled: whiteModeEnabled
+            )
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct SubtitleFrameTrackView: View {
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
@@ -468,15 +509,36 @@ struct SubtitleFrameTrackView: View {
                     )
                 }
                 : []
-            let dynamicFillBlockLayouts = visibleBlockLayouts.filter { blockLayout in
-                SegmentTimelineDynamicFillOverlayPolicy.shouldDrawDynamicFill(
+            let dynamicFillOverlayPrimitives: [SubtitleFrameTrackDynamicFillOverlayPrimitive] = visibleBlockLayouts.compactMap { blockLayout in
+                guard SegmentTimelineDynamicFillOverlayPolicy.shouldDrawDynamicFill(
                     segment: blockLayout.block.segment,
                     activeSubtitleID: context.activeSubtitleID,
                     selectedSubtitleID: context.selectedSubtitleID,
                     editingSubtitleID: context.editingSubtitleID,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
+                ) else { return nil }
+                let overlayX = blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX
+                let overlayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
+                let overlayRect = SegmentTimelineDynamicFillOverlayPolicy.pixelAlignedOverlayRect(
+                    x: overlayX,
+                    centerY: segmentCenterY,
+                    width: overlayWidth,
+                    height: segmentBlockHeight,
+                    displayScale: displayScale
+                )
+                return SubtitleFrameTrackDynamicFillOverlayPrimitive(
+                    id: blockLayout.id,
+                    segment: blockLayout.block.segment,
+                    rect: overlayRect
                 )
             }
+            let dynamicOverlayDiagnostics = SegmentTimelineDynamicOverlayDiagnostics(
+                dynamicFillOverlayCount: dynamicFillOverlayPrimitives.count,
+                subtitleTailOverlayCount: playheadTailPrimitives.count,
+                playheadOverlayCount: context.showsPlayheadLine ? 1 : 0,
+                frameTimeWidgetOverlayCount: context.showsPlayheadLine && editorInterfaceSettings.showsTimeFrameWidget ? 1 : 0,
+                subtitlePreviewWidgetOverlayCount: context.showsPlayheadLine && editorInterfaceSettings.showsSubtitlePreviewWidget ? 1 : 0
+            )
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)
                 SubtitleSegmentTrackCanvasLayer(
@@ -492,32 +554,14 @@ struct SubtitleFrameTrackView: View {
                 )
                 .equatable()
                 .frame(width: layout.contentWidth, height: size.height)
-                ForEach(dynamicFillBlockLayouts) { blockLayout in
-                    let overlayX = blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX
-                    let overlayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
-                    let overlayRect = SegmentTimelineDynamicFillOverlayPolicy.pixelAlignedOverlayRect(
-                        x: overlayX,
-                        centerY: segmentCenterY,
-                        width: overlayWidth,
-                        height: segmentBlockHeight,
-                        displayScale: displayScale
-                    )
-                    SegmentTimelineDynamicFillOverlayView(
-                        segment: blockLayout.block.segment,
-                        activeSubtitleID: context.activeSubtitleID,
-                        selectedSubtitleID: context.selectedSubtitleID,
-                        editingSubtitleID: context.editingSubtitleID,
-                        mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
-                    )
-                    .frame(
-                        width: overlayRect.width,
-                        height: overlayRect.height
-                    )
-                    .position(x: overlayRect.midX, y: overlayRect.midY)
-                }
-                SubtitleTrackPlayheadTailOverlay(
-                    primitives: playheadTailPrimitives,
-                    visualState: context.playheadVisualState,
+                SubtitleFrameTrackDynamicOverlayLayer(
+                    dynamicFillPrimitives: dynamicFillOverlayPrimitives,
+                    playheadTailPrimitives: playheadTailPrimitives,
+                    activeSubtitleID: context.activeSubtitleID,
+                    selectedSubtitleID: context.selectedSubtitleID,
+                    editingSubtitleID: context.editingSubtitleID,
+                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                    playheadVisualState: context.playheadVisualState,
                     whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
                 )
                 .frame(width: layout.contentWidth, height: size.height)
@@ -977,6 +1021,7 @@ struct SubtitleFrameTrackView: View {
                     retainedRenderWindowCacheHit: retainedRenderWindow.cacheHit,
                     staticRenderSignature: staticRenderSignature,
                     textLayoutDiagnostics: textLayoutDiagnostics,
+                    dynamicOverlayDiagnostics: dynamicOverlayDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1028,6 +1073,7 @@ struct SubtitleFrameTrackView: View {
                     retainedRenderWindowCacheHit: retainedRenderWindow.cacheHit,
                     staticRenderSignature: staticRenderSignature,
                     textLayoutDiagnostics: textLayoutDiagnostics,
+                    dynamicOverlayDiagnostics: dynamicOverlayDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1118,6 +1164,7 @@ struct SubtitleFrameTrackView: View {
         retainedRenderWindowCacheHit: Bool,
         staticRenderSignature: SegmentTimelineStaticRenderSignature,
         textLayoutDiagnostics: SegmentTimelineTextLayoutDiagnostics,
+        dynamicOverlayDiagnostics: SegmentTimelineDynamicOverlayDiagnostics,
         contentWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
@@ -1157,6 +1204,7 @@ struct SubtitleFrameTrackView: View {
                 retainedRenderWindowCacheHit: retainedRenderWindowCacheHit,
                 staticRenderSignatureID: staticRenderSignature.c104StableDiagnosticsID,
                 textLayoutDiagnostics: textLayoutDiagnostics,
+                dynamicOverlayDiagnostics: dynamicOverlayDiagnostics,
                 surfaceRole: "subtitle_frame_track"
             )
         )

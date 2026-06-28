@@ -138,6 +138,38 @@
     privacy closeout should either remove the linked SDK path or keep proving it
     never starts in public runtime.
 
+- `C106 overlay layer ownership diagnostics`
+  - 완료: subtitle frame track의 dynamic fill overlays와 subtitle playhead tail
+    primitives를 `SubtitleFrameTrackDynamicOverlayLayer` owner로 묶고, static
+    subtitle canvas는 기존 `SubtitleSegmentTrackCanvasLayer(...).equatable()` 경로에
+    유지했다.
+  - 완료: render packet sample에 C106 overlay ownership fields를 추가하고,
+    analyzer/runner가 `--require-c106-overlay-ownership-evidence` gate를 snap-on /
+    snap-off NLE proof에 포함하도록 확장했다.
+  - connected-iPad proof:
+    - changed-feature snap-on:
+      `ios/Reports/BetaDeviceTest/c106-changed-feature-fix-20260628T1449Z/`
+      with `basic_features` and `nle_playback` passed.
+    - strict snap-on reanalysis:
+      `ios/Reports/BetaDeviceTest/c106-changed-feature-fix-20260628T1449Z-nle_playback/nle-device-timeline-analysis-strict.txt`
+    - dense snap-off:
+      `ios/Reports/BetaDeviceTest/c106-dense-snap-off-20260628T1450Z/`
+  - 핵심 fields:
+    - snap-on/snap-off: `display_fps_max=120.0`, `source_fps_max=30.0`,
+      `observer_fps_max=30.0`, `frame_drop_count=0`,
+      `playback_cache_rebuild_event_count=0`, `render_packet_sample_count=17`,
+      C103/C104/C105/C106 required fields recorded `17` times, failures `[]`.
+    - C106: `c106_overlay_ownership_record_count=17`,
+      `c106_dynamic_overlay_count_max=6.0`,
+      `c106_playback_overlay_packet_stability_key_change_count=0`.
+    - CPU p95: snap-on `97.2`, snap-off `100.1`.
+  - Jammini / subagent handoff 판정: 수정채택. QA packet의 false-confidence
+    warning은 채택했지만, actual body reevaluation count를 새로 주장하지 않고
+    static packet / dynamic overlay owner separation evidence로 범위를 좁혔다.
+  - residual risk: C106 proves overlay ownership evidence and analyzer gates, but
+    the dense playback CPU owner remains unresolved. Next owner is C107 diagnostics
+    I/O rate measurement before any logging throttle or batching experiment.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤

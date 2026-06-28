@@ -75,6 +75,10 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
+            "--require-c106-overlay-ownership-evidence",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
             "--require-c103-visible-range-filtering-evidence",
             commands["device:nle_playback_snap_off"],
         )
@@ -84,6 +88,10 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         )
         self.assertIn(
             "--require-c105-text-layout-measurement-evidence",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--require-c106-overlay-ownership-evidence",
             commands["device:nle_playback_snap_off"],
         )
 

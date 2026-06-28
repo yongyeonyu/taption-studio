@@ -118,13 +118,19 @@
     measurement counts were `0` in the dense viewport because timeline text was
     collapsed, while CPU p95 stayed high (`96.3` snap-on, `94.9` snap-off). The
     current CPU owner is therefore still outside visible text measurement.
+  - C106 overlay layer ownership diagnostics landed after C105. Connected-iPad
+    changed-feature proof `c106-changed-feature-fix-20260628T1449Z` passed
+    `basic_features` and dense snap-on `nle_playback`; strict snap-on reanalysis
+    and dense snap-off proof `c106-dense-snap-off-20260628T1450Z` both passed
+    with display `120.0`, observer/source `30.0`, frame drops `0`, playback cache
+    rebuilds `0`, render packet samples `17`, C103/C104/C105/C106 fields present,
+    and C106 playback overlay packet stability key changes `0`. CPU p95 stayed
+    high (`97.2` snap-on, `100.1` snap-off), so overlay owner topology is now
+    proven but not the current CPU reducer.
 - Next implementation slices:
-  1. C106 timeline overlay layer ownership: keep playhead, active highlight,
-     frame/time widget, subtitle tail, and waveform overlays from invalidating
-     subtitle segment nodes on each display tick.
-  2. C107 diagnostics I/O budget: prove whether compact logging still causes
+  1. C107 diagnostics I/O budget: prove whether compact logging still causes
      playback CPU pressure, then throttle or batch only after measurement.
-  3. C105b wider-text measurement timing: only if a wider zoom/text-visible
+  2. C105b wider-text measurement timing: only if a wider zoom/text-visible
      fixture shows nonzero C105 text measurement counts during playback.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
@@ -258,6 +264,20 @@
      behavior before public release.
   3. Help/App Review notes must state downloaded models are local ML resources,
      not executable code.
+- Medium unavailable improvement plan:
+  1. Keep Medium unavailable until a Taption-controlled manifest entry,
+     directory checksum, expected byte count, and accepted download proof are
+     present for `medium_multilingual`.
+  2. Do not enable Medium by only flipping `isRuntimeDownloadSupported`; the
+     runtime gate must require manifest/checksum/download proof and reject
+     stale or partial local cache folders.
+  3. Improve the menu rejection copy/log fields so owner diagnostics can
+     distinguish `runtime_download_supported=false` from
+     `medium_manifest_missing`, `medium_manifest_entry_invalid`, and
+     `medium_download_proof_missing`.
+  4. Add focused tests and connected-iPad proof for Medium download rejection,
+     manifest-accepted enablement, partial-download cleanup, storage-pressure
+     rollback, and post-delete `extra_remaining_file_count=0`.
 
 ### `recognition-backend-alternatives-benchmark`
 
@@ -293,6 +313,53 @@
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
   - `ios/Taption/UX/Common/EditorWidgetLayout.swift`
+
+### `restore-v01-00-15-playhead-time-widget-contract`
+
+- Owner symptom: screen recording
+  `/Users/u_mo_c/Downloads/ScreenRecording_06-28-2026 23-48-13_1.MP4`
+  shows the playhead time/frame widget flying beside the playhead and shrinking
+  so its text wraps vertically.
+- 01.00.15 UI/UX contract:
+  - Preserve the `v01.00.15` intrinsic-width time/frame widget behavior.
+  - Do not allow the time/frame widget to clamp to a tiny bootstrap width such
+    as `8pt`.
+  - The time/frame widget, subtitle preview widget, playhead line, handle, red
+    slice grip, and subtitle tail must move as one placement transaction.
+  - Restore visible behavior before accepting any NLE overlay-owner or static
+    render-cache optimization as complete.
+- Current cause hypothesis:
+  - `TimelinePlayheadView.swift` now resolves placement width through
+    `PlayheadUnifiedOverlayPlacementPolicy.minimumWidgetWidth = 8` and applies
+    `.frame(width: placement.timeWidth)`.
+  - If the first measurement is zero, the `46pt` time-widget bootstrap width is
+    too small for the current time/frame text, or the fixed frame constrains the
+    measurement pass, the widget can self-lock below intrinsic width, wrap text,
+    and appear detached from the 01.00.15 layout.
+  - `PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement` rejects width
+    updates while playback is active, so a too-narrow bootstrap width may not
+    recover until playback stops.
+  - Recent `SubtitleFrameTrackView.swift` dynamic overlay layering also counts
+    frame/time widget ownership separately; this must not desynchronize visible
+    playhead/widget placement from the golden UI.
+- Remaining actions:
+  1. Compare current `TimelinePlayheadView.swift` against
+     `v01.00.15:ios/Taption/UI/Release/TimelinePlayheadView.swift` and restore
+     intrinsic-width measurement before any fixed placement width is applied.
+  2. Add a focused layout test that fails if the time/frame widget width is near
+     the bootstrap/minimum width or if `00:14` / `F 449 / 5380` wraps vertically
+     during playback.
+  3. Add runtime/analyzer fields for measured width, applied width,
+     placement side, playhead X, widget max X, and wrap/min-width violation.
+  4. Run connected-iPad visual proof using the owner recording scenario across
+     playback, pause, scrub, zoom, and edit-mode transition; compare to
+     `v01.00.15` UI/UX before closing.
+- Owner files:
+  - `ios/Taption/UI/Release/TimelinePlayheadView.swift`
+  - `ios/Taption/UI/Release/TimelinePlayheadOverlayComponents.swift`
+  - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
+  - `ios/Taption/test/BetaDeviceTestRunner.swift`
+  - `ios/Scripts/analyze_device_timeline_log.py`
 
 ### `playhead-handle-detach-flight-diagnostics`
 

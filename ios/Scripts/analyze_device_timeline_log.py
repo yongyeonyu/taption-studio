@@ -50,6 +50,12 @@ C105_TEXT_LAYOUT_MEASUREMENT_EVIDENCE_FIELDS = (
     "c105_static_text_equatable_reuse_active",
     "c105_measurement_separated_from_packet_reuse",
 )
+C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
+    "c106_overlay_packet_stability_key",
+    "c106_dynamic_overlay_count",
+    "c106_dynamic_overlay_separated_from_static_signature",
+    "c106_static_packet_ignores_dynamic_overlay_position",
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -325,6 +331,16 @@ def parse_args() -> argparse.Namespace:
             "automation events."
         ),
     )
+    parser.add_argument(
+        "--require-c106-overlay-ownership-evidence",
+        "--require-c106-evidence",
+        dest="require_c106_overlay_ownership_evidence",
+        action="store_true",
+        help=(
+            "Fail unless current-session render packet or adjacent overlay "
+            "sample events include the C106 overlay ownership evidence fields."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -555,6 +571,16 @@ def main() -> int:
     c105_text_measurement_editing_block_count_values: list[float] = []
     c105_text_measurement_line_count_values: list[float] = []
     c105_text_measurement_character_count_values: list[float] = []
+    c106_required_field_counts: Counter[str] = Counter()
+    c106_overlay_ownership_event_counts: Counter[str] = Counter()
+    c106_overlay_ownership_record_count = 0
+    c106_overlay_ownership_playback_record_count = 0
+    c106_overlay_packet_stability_keys: list[str] = []
+    c106_playback_overlay_packet_stability_key_change_count = 0
+    previous_c106_playback_overlay_packet_stability_key: str | None = None
+    c106_dynamic_overlay_count_values: list[float] = []
+    c106_dynamic_overlay_separated_from_static_signature_count = 0
+    c106_static_packet_ignores_dynamic_overlay_position_count = 0
     playhead_time_widget_placement_samples = 0
     playhead_time_widget_side_counts: Counter[str] = Counter()
     playhead_time_widget_out_of_bounds_count = 0
@@ -805,6 +831,52 @@ def main() -> int:
                     c105_text_layout_measurement_playback_record_count += 1
                 event_key = event_name if isinstance(event_name, str) and event_name else "unknown"
                 c105_text_layout_measurement_event_counts[event_key] += 1
+            c106_record_has_ownership = False
+            overlay_packet_key = record.get("c106_overlay_packet_stability_key")
+            if isinstance(overlay_packet_key, str) and overlay_packet_key:
+                c106_required_field_counts["c106_overlay_packet_stability_key"] += 1
+                c106_overlay_packet_stability_keys.append(overlay_packet_key)
+                c106_record_has_ownership = True
+                if record.get("is_playing") is True or record.get("reason") == "playback_tick":
+                    if (
+                        previous_c106_playback_overlay_packet_stability_key is not None
+                        and previous_c106_playback_overlay_packet_stability_key != overlay_packet_key
+                    ):
+                        c106_playback_overlay_packet_stability_key_change_count += 1
+                    previous_c106_playback_overlay_packet_stability_key = overlay_packet_key
+            dynamic_overlay_count = numeric(record, "c106_dynamic_overlay_count")
+            if dynamic_overlay_count is not None:
+                c106_required_field_counts["c106_dynamic_overlay_count"] += 1
+                c106_dynamic_overlay_count_values.append(dynamic_overlay_count)
+                c106_record_has_ownership = True
+            dynamic_overlay_separated = bool_value(
+                record,
+                "c106_dynamic_overlay_separated_from_static_signature",
+            )
+            if dynamic_overlay_separated is not None:
+                c106_required_field_counts[
+                    "c106_dynamic_overlay_separated_from_static_signature"
+                ] += 1
+                if dynamic_overlay_separated:
+                    c106_dynamic_overlay_separated_from_static_signature_count += 1
+                c106_record_has_ownership = True
+            static_packet_ignores_dynamic = bool_value(
+                record,
+                "c106_static_packet_ignores_dynamic_overlay_position",
+            )
+            if static_packet_ignores_dynamic is not None:
+                c106_required_field_counts[
+                    "c106_static_packet_ignores_dynamic_overlay_position"
+                ] += 1
+                if static_packet_ignores_dynamic:
+                    c106_static_packet_ignores_dynamic_overlay_position_count += 1
+                c106_record_has_ownership = True
+            if c106_record_has_ownership:
+                c106_overlay_ownership_record_count += 1
+                if record.get("is_playing") is True or record.get("reason") == "playback_tick":
+                    c106_overlay_ownership_playback_record_count += 1
+                event_key = event_name if isinstance(event_name, str) and event_name else "unknown"
+                c106_overlay_ownership_event_counts[event_key] += 1
             if event_name == "playhead_time_widget_placement_sample":
                 playhead_time_widget_placement_samples += 1
                 side = record.get("playhead_time_widget_placement_side")
@@ -1096,6 +1168,38 @@ def main() -> int:
             and c105_measurement_separated_from_packet_reuse_count == 0
         ):
             failures.append("C105 text measurement never separated from packet reuse")
+    if args.require_c106_overlay_ownership_evidence:
+        if c106_overlay_ownership_record_count == 0:
+            failures.append("missing C106 overlay ownership evidence")
+        for field_name in C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS:
+            if c106_required_field_counts[field_name] == 0:
+                failures.append(f"missing C106 evidence field {field_name}")
+        if (
+            c106_required_field_counts["c106_dynamic_overlay_count"] > 0
+            and max(c106_dynamic_overlay_count_values, default=0) <= 0
+        ):
+            failures.append("C106 dynamic overlay count never nonzero")
+        if (
+            c106_required_field_counts[
+                "c106_dynamic_overlay_separated_from_static_signature"
+            ]
+            > 0
+            and c106_dynamic_overlay_separated_from_static_signature_count == 0
+        ):
+            failures.append("C106 dynamic overlay never separated from static signature")
+        if (
+            c106_required_field_counts[
+                "c106_static_packet_ignores_dynamic_overlay_position"
+            ]
+            > 0
+            and c106_static_packet_ignores_dynamic_overlay_position_count == 0
+        ):
+            failures.append("C106 static packet never ignores dynamic overlay position")
+        if c106_playback_overlay_packet_stability_key_change_count > 0:
+            failures.append(
+                "C106 overlay packet stability key changed during playback "
+                f"count={c106_playback_overlay_packet_stability_key_change_count}"
+            )
     if playhead_time_widget_out_of_bounds_count > 0:
         failures.append(
             "playhead_time_widget_out_of_bounds "
@@ -1650,6 +1754,35 @@ def main() -> int:
         ),
         "c105_measurement_separated_from_packet_reuse_record_count": (
             c105_measurement_separated_from_packet_reuse_count
+        ),
+        "c106_required_field_counts": dict(c106_required_field_counts),
+        "c106_overlay_ownership_record_count": c106_overlay_ownership_record_count,
+        "c106_overlay_ownership_playback_record_count": (
+            c106_overlay_ownership_playback_record_count
+        ),
+        "c106_overlay_ownership_event_counts": dict(
+            c106_overlay_ownership_event_counts
+        ),
+        "c106_overlay_packet_stability_key_unique_count": len(
+            set(c106_overlay_packet_stability_keys)
+        ),
+        "c106_playback_overlay_packet_stability_key_change_count": (
+            c106_playback_overlay_packet_stability_key_change_count
+        ),
+        "c106_dynamic_overlay_count_p95": percentile(
+            c106_dynamic_overlay_count_values,
+            95,
+        ),
+        "c106_dynamic_overlay_count_max": (
+            max(c106_dynamic_overlay_count_values)
+            if c106_dynamic_overlay_count_values
+            else None
+        ),
+        "c106_dynamic_overlay_separated_from_static_signature_record_count": (
+            c106_dynamic_overlay_separated_from_static_signature_count
+        ),
+        "c106_static_packet_ignores_dynamic_overlay_position_record_count": (
+            c106_static_packet_ignores_dynamic_overlay_position_count
         ),
         "playhead_time_widget_placement_sample_count": playhead_time_widget_placement_samples,
         "playhead_time_widget_placement_side_counts": dict(playhead_time_widget_side_counts),

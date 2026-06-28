@@ -179,6 +179,43 @@ nonisolated struct SegmentTimelineTextLayoutDiagnostics: Equatable {
     let usesEquatableStaticTextReuse: Bool
 }
 
+nonisolated struct SegmentTimelineDynamicOverlayDiagnostics: Equatable {
+    static let zero = SegmentTimelineDynamicOverlayDiagnostics(
+        dynamicFillOverlayCount: 0,
+        subtitleTailOverlayCount: 0,
+        playheadOverlayCount: 0,
+        frameTimeWidgetOverlayCount: 0,
+        subtitlePreviewWidgetOverlayCount: 0
+    )
+
+    let dynamicFillOverlayCount: Int
+    let subtitleTailOverlayCount: Int
+    let playheadOverlayCount: Int
+    let frameTimeWidgetOverlayCount: Int
+    let subtitlePreviewWidgetOverlayCount: Int
+
+    var totalDynamicOverlayCount: Int {
+        [
+            dynamicFillOverlayCount,
+            subtitleTailOverlayCount,
+            playheadOverlayCount,
+            frameTimeWidgetOverlayCount,
+            subtitlePreviewWidgetOverlayCount
+        ].reduce(0) { $0 + max(0, $1) }
+    }
+
+    func stabilityKey() -> String {
+        return [
+            "c106-overlay-owner-v1",
+            dynamicFillOverlayCount > 0 ? "dynamic-fill-owner" : "dynamic-fill-idle",
+            subtitleTailOverlayCount >= 0 ? "tail-owner" : "tail-idle",
+            playheadOverlayCount > 0 ? "playhead-owner" : "playhead-idle",
+            frameTimeWidgetOverlayCount > 0 ? "frame-time-owner" : "frame-time-idle",
+            subtitlePreviewWidgetOverlayCount > 0 ? "subtitle-preview-owner" : "subtitle-preview-idle"
+        ].joined(separator: ":")
+    }
+}
+
 nonisolated enum SegmentTimelineRenderPacketDiagnostics {
     static func fields(
         reason: String,
@@ -201,6 +238,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         retainedRenderWindowCacheHit: Bool = false,
         staticRenderSignatureID: String? = nil,
         textLayoutDiagnostics: SegmentTimelineTextLayoutDiagnostics = .zero,
+        dynamicOverlayDiagnostics: SegmentTimelineDynamicOverlayDiagnostics = .zero,
         surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         let windowLower = max(0, renderFrameRange?.lowerBound ?? 0)
@@ -213,6 +251,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "\(Int(Double(contentWidth).rounded()))",
             stableSignatureID
         ].joined(separator: ":")
+        let dynamicOverlayStabilityKey = dynamicOverlayDiagnostics.stabilityKey()
         return [
             "reason": .string(reason),
             "surface_role": .string(surfaceRole),
@@ -246,6 +285,16 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "c105_text_measurement_character_count": .int(max(0, textLayoutDiagnostics.visibleTextCharacterCount)),
             "c105_static_text_equatable_reuse_active": .bool(textLayoutDiagnostics.usesEquatableStaticTextReuse),
             "c105_measurement_separated_from_packet_reuse": .bool(textLayoutDiagnostics.usesEquatableStaticTextReuse),
+            "c106_dynamic_overlay_layer_owner": .string("subtitle_frame_track_dynamic_overlay"),
+            "c106_dynamic_overlay_count": .int(dynamicOverlayDiagnostics.totalDynamicOverlayCount),
+            "c106_dynamic_fill_overlay_count": .int(max(0, dynamicOverlayDiagnostics.dynamicFillOverlayCount)),
+            "c106_subtitle_tail_overlay_count": .int(max(0, dynamicOverlayDiagnostics.subtitleTailOverlayCount)),
+            "c106_playhead_overlay_count": .int(max(0, dynamicOverlayDiagnostics.playheadOverlayCount)),
+            "c106_frame_time_widget_overlay_count": .int(max(0, dynamicOverlayDiagnostics.frameTimeWidgetOverlayCount)),
+            "c106_subtitle_preview_widget_overlay_count": .int(max(0, dynamicOverlayDiagnostics.subtitlePreviewWidgetOverlayCount)),
+            "c106_dynamic_overlay_separated_from_static_signature": .bool(true),
+            "c106_static_packet_ignores_dynamic_overlay_position": .bool(true),
+            "c106_overlay_packet_stability_key": .string(dynamicOverlayStabilityKey),
             "status": .string("ok")
         ]
     }

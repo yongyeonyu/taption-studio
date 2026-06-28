@@ -60,6 +60,10 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "render_backend": "swiftui",
                         "display_hz": 120,
                         "visible_segment_count": 12,
+                        "c106_overlay_packet_stability_key": "overlay-layers:v1",
+                        "c106_dynamic_overlay_count": 5,
+                        "c106_dynamic_overlay_separated_from_static_signature": True,
+                        "c106_static_packet_ignores_dynamic_overlay_position": True,
                     },
                     {
                         "event": "subtitle_static_render_surface_rebuilt",
@@ -164,6 +168,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                 "--require-swiftui-publish-counter-evidence",
                 "--require-debug-av-only-cpu-probe",
                 "--require-timeline-playback-tick-coalescing",
+                "--require-c106-overlay-ownership-evidence",
                 "--max-swiftui-publish-events",
                 "0",
                 "--max-keyboard-hide-events",
@@ -192,6 +197,12 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"timeline_playback_display_tick_skip_count": 8', result.stdout)
         self.assertIn('"timeline_playback_display_tick_dispatch_count": 4', result.stdout)
         self.assertIn('"timeline_playback_source_sync_skip_count": 4', result.stdout)
+        self.assertIn('"c106_overlay_ownership_record_count": 1', result.stdout)
+        self.assertIn('"c106_dynamic_overlay_count_max": 5.0', result.stdout)
+        self.assertIn(
+            '"c106_static_packet_ignores_dynamic_overlay_position_record_count": 1',
+            result.stdout,
+        )
         self.assertIn('"display_observer_decoupled": true', result.stdout)
 
     def test_debug_av_only_cpu_probe_requirement_rejects_missing_tick(self) -> None:
@@ -658,6 +669,166 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"c105_text_measurement_character_count_max": 31.0', result.stdout)
         self.assertIn('"c105_static_text_equatable_reuse_active_record_count": 2', result.stdout)
         self.assertIn('"c105_measurement_separated_from_packet_reuse_record_count": 2', result.stdout)
+
+    def test_c106_evidence_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c106-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c106-missing",
+                        "visible_segment_count": 8,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c106-overlay-ownership-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C106 overlay ownership evidence", result.stdout)
+        self.assertIn(
+            "missing C106 evidence field c106_overlay_packet_stability_key",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C106 evidence field c106_dynamic_overlay_count",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C106 evidence field c106_dynamic_overlay_separated_from_static_signature",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C106 evidence field c106_static_packet_ignores_dynamic_overlay_position",
+            result.stdout,
+        )
+
+    def test_c106_evidence_gate_summarizes_overlay_ownership(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c106",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c106",
+                        "is_playing": True,
+                        "c106_overlay_packet_stability_key": "overlay-layers:v1",
+                        "c106_dynamic_overlay_count": 5,
+                        "c106_dynamic_overlay_separated_from_static_signature": True,
+                        "c106_static_packet_ignores_dynamic_overlay_position": True,
+                    },
+                    {
+                        "event": "timeline_overlay_ownership_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c106",
+                        "reason": "playback_tick",
+                        "c106_overlay_packet_stability_key": "overlay-layers:v1",
+                        "c106_dynamic_overlay_count": 5,
+                        "c106_dynamic_overlay_separated_from_static_signature": True,
+                        "c106_static_packet_ignores_dynamic_overlay_position": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c106-evidence",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"c106_overlay_ownership_record_count": 2', result.stdout)
+        self.assertIn('"c106_overlay_ownership_playback_record_count": 2', result.stdout)
+        self.assertIn('"timeline_render_packet_sample": 1', result.stdout)
+        self.assertIn('"timeline_overlay_ownership_sample": 1', result.stdout)
+        self.assertIn('"c106_overlay_packet_stability_key": 2', result.stdout)
+        self.assertIn('"c106_dynamic_overlay_count": 2', result.stdout)
+        self.assertIn('"c106_dynamic_overlay_separated_from_static_signature": 2', result.stdout)
+        self.assertIn('"c106_static_packet_ignores_dynamic_overlay_position": 2', result.stdout)
+        self.assertIn('"c106_overlay_packet_stability_key_unique_count": 1', result.stdout)
+        self.assertIn('"c106_playback_overlay_packet_stability_key_change_count": 0', result.stdout)
+        self.assertIn('"c106_dynamic_overlay_count_max": 5.0', result.stdout)
+        self.assertIn(
+            '"c106_dynamic_overlay_separated_from_static_signature_record_count": 2',
+            result.stdout,
+        )
+        self.assertIn(
+            '"c106_static_packet_ignores_dynamic_overlay_position_record_count": 2',
+            result.stdout,
+        )
+
+    def test_c106_evidence_gate_rejects_overlay_churn_and_missing_separation(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c106-churn",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c106-churn",
+                        "is_playing": True,
+                        "c106_overlay_packet_stability_key": "overlay-layers:v1",
+                        "c106_dynamic_overlay_count": 5,
+                        "c106_dynamic_overlay_separated_from_static_signature": False,
+                        "c106_static_packet_ignores_dynamic_overlay_position": False,
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c106-churn",
+                        "is_playing": True,
+                        "c106_overlay_packet_stability_key": "overlay-layers:v2",
+                        "c106_dynamic_overlay_count": 5,
+                        "c106_dynamic_overlay_separated_from_static_signature": False,
+                        "c106_static_packet_ignores_dynamic_overlay_position": False,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c106-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("C106 dynamic overlay never separated from static signature", result.stdout)
+        self.assertIn("C106 static packet never ignores dynamic overlay position", result.stdout)
+        self.assertIn(
+            "C106 overlay packet stability key changed during playback count=1",
+            result.stdout,
+        )
 
     def test_c105_evidence_gate_rejects_inactive_reuse_marker(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

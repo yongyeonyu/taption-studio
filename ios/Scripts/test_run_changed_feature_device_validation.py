@@ -95,6 +95,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--require-c103-visible-range-filtering-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c104-retained-render-packet-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c105-text-layout-measurement-evidence", commands["device:nle_playback"])
+        self.assertIn("--require-c106-overlay-ownership-evidence", commands["device:nle_playback"])
 
     def test_c105_text_layout_owner_maps_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -112,6 +113,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertEqual(payload["selected_plans"], ["basic_features", "nle_playback"])
         commands = {command["name"]: command["command"] for command in payload["commands"]}
         self.assertIn("--require-c105-text-layout-measurement-evidence", commands["device:nle_playback"])
+        self.assertIn("--require-c106-overlay-ownership-evidence", commands["device:nle_playback"])
 
     def test_segment_block_owner_maps_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

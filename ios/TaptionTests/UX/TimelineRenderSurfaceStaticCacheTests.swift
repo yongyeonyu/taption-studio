@@ -232,6 +232,13 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 visibleTextLineCount: 2,
                 visibleTextCharacterCount: 11,
                 usesEquatableStaticTextReuse: true
+            ),
+            dynamicOverlayDiagnostics: SegmentTimelineDynamicOverlayDiagnostics(
+                dynamicFillOverlayCount: 1,
+                subtitleTailOverlayCount: 2,
+                playheadOverlayCount: 1,
+                frameTimeWidgetOverlayCount: 1,
+                subtitlePreviewWidgetOverlayCount: 1
             )
         )
 
@@ -267,7 +274,130 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c105_text_measurement_character_count"] == .int(11))
         #expect(fields["c105_static_text_equatable_reuse_active"] == .bool(true))
         #expect(fields["c105_measurement_separated_from_packet_reuse"] == .bool(true))
+        #expect(fields["c106_dynamic_overlay_layer_owner"] == .string("subtitle_frame_track_dynamic_overlay"))
+        #expect(fields["c106_dynamic_overlay_count"] == .int(6))
+        #expect(fields["c106_dynamic_fill_overlay_count"] == .int(1))
+        #expect(fields["c106_subtitle_tail_overlay_count"] == .int(2))
+        #expect(fields["c106_playhead_overlay_count"] == .int(1))
+        #expect(fields["c106_frame_time_widget_overlay_count"] == .int(1))
+        #expect(fields["c106_subtitle_preview_widget_overlay_count"] == .int(1))
+        #expect(fields["c106_dynamic_overlay_separated_from_static_signature"] == .bool(true))
+        #expect(fields["c106_static_packet_ignores_dynamic_overlay_position"] == .bool(true))
+        #expect(
+            fields["c106_overlay_packet_stability_key"] ==
+                .string("c106-overlay-owner-v1:dynamic-fill-owner:tail-owner:playhead-owner:frame-time-owner:subtitle-preview-owner")
+        )
         #expect(fields["status"] == .string("ok"))
+    }
+
+    @Test func c106OverlayPacketStabilityKeyIgnoresPlaybackFramePosition() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let renderBlocks = [renderBlock(for: segment, x: 20)]
+        let signatureID = staticSignature(renderBlocks: renderBlocks).c104StableDiagnosticsID
+        let dynamicOverlayDiagnostics = SegmentTimelineDynamicOverlayDiagnostics(
+            dynamicFillOverlayCount: 1,
+            subtitleTailOverlayCount: 1,
+            playheadOverlayCount: 1,
+            frameTimeWidgetOverlayCount: 1,
+            subtitlePreviewWidgetOverlayCount: 0
+        )
+
+        let frame42Fields = SegmentTimelineRenderPacketDiagnostics.fields(
+            reason: "playback_tick",
+            sampleIndex: 1,
+            renderBlocks: renderBlocks,
+            contentWidth: 456.789,
+            currentFrame: 42,
+            totalFrames: 900,
+            sourceFPS: 29.97,
+            observerFPS: 30,
+            displayFPS: 120,
+            isPlaying: true,
+            retainedPlaybackWindow: true,
+            renderFrameRange: 100...220,
+            staticRenderSignatureID: signatureID,
+            dynamicOverlayDiagnostics: dynamicOverlayDiagnostics
+        )
+        let frame43Fields = SegmentTimelineRenderPacketDiagnostics.fields(
+            reason: "playback_tick",
+            sampleIndex: 2,
+            renderBlocks: renderBlocks,
+            contentWidth: 456.789,
+            currentFrame: 43,
+            totalFrames: 900,
+            sourceFPS: 29.97,
+            observerFPS: 30,
+            displayFPS: 120,
+            isPlaying: true,
+            retainedPlaybackWindow: true,
+            renderFrameRange: 100...220,
+            staticRenderSignatureID: signatureID,
+            dynamicOverlayDiagnostics: dynamicOverlayDiagnostics
+        )
+
+        #expect(frame42Fields["c104_render_packet_stability_key"] == frame43Fields["c104_render_packet_stability_key"])
+        #expect(frame42Fields["c106_overlay_packet_stability_key"] == frame43Fields["c106_overlay_packet_stability_key"])
+        #expect(frame42Fields["current_frame"] != frame43Fields["current_frame"])
+    }
+
+    @Test func c106OverlayPacketStabilityKeyTracksLayerOwnershipNotPrimitiveCount() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let renderBlocks = [renderBlock(for: segment, x: 20)]
+        let signatureID = staticSignature(renderBlocks: renderBlocks).c104StableDiagnosticsID
+        let singleTailOverlay = SegmentTimelineDynamicOverlayDiagnostics(
+            dynamicFillOverlayCount: 1,
+            subtitleTailOverlayCount: 1,
+            playheadOverlayCount: 1,
+            frameTimeWidgetOverlayCount: 1,
+            subtitlePreviewWidgetOverlayCount: 1
+        )
+        let doubleTailOverlay = SegmentTimelineDynamicOverlayDiagnostics(
+            dynamicFillOverlayCount: 1,
+            subtitleTailOverlayCount: 2,
+            playheadOverlayCount: 1,
+            frameTimeWidgetOverlayCount: 1,
+            subtitlePreviewWidgetOverlayCount: 1
+        )
+
+        let singleTailFields = SegmentTimelineRenderPacketDiagnostics.fields(
+            reason: "playback_tick",
+            sampleIndex: 1,
+            renderBlocks: renderBlocks,
+            contentWidth: 456.789,
+            currentFrame: 126,
+            totalFrames: 900,
+            sourceFPS: 29.97,
+            observerFPS: 30,
+            displayFPS: 120,
+            isPlaying: true,
+            retainedPlaybackWindow: true,
+            renderFrameRange: 100...220,
+            staticRenderSignatureID: signatureID,
+            dynamicOverlayDiagnostics: singleTailOverlay
+        )
+        let doubleTailFields = SegmentTimelineRenderPacketDiagnostics.fields(
+            reason: "playback_tick",
+            sampleIndex: 2,
+            renderBlocks: renderBlocks,
+            contentWidth: 456.789,
+            currentFrame: 342,
+            totalFrames: 900,
+            sourceFPS: 29.97,
+            observerFPS: 30,
+            displayFPS: 120,
+            isPlaying: true,
+            retainedPlaybackWindow: true,
+            renderFrameRange: 100...220,
+            staticRenderSignatureID: signatureID,
+            dynamicOverlayDiagnostics: doubleTailOverlay
+        )
+
+        #expect(singleTailFields["c106_dynamic_overlay_count"] == .int(5))
+        #expect(doubleTailFields["c106_dynamic_overlay_count"] == .int(6))
+        #expect(
+            singleTailFields["c106_overlay_packet_stability_key"] ==
+                doubleTailFields["c106_overlay_packet_stability_key"]
+        )
     }
 
     private func staticSignature(

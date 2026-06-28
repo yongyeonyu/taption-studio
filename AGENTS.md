@@ -49,7 +49,7 @@
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
   - `01.00.19 (75)`는 docs/action queue cleanup, Debug/Beta real-device validation harness, and TestFlight closeout checkpoint다.
   - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
-  - 최신 실기기 runtime truth는 C65 app-container negative proof다: display 120Hz / observer-source 30fps decoupling은 확인됐지만 CPU p95 99.1, cache rebuild 493, render packet sample 0, frame-drop/codec/session evidence 누락으로 final gate는 실패 상태다.
+  - 최신 실기기 runtime truth는 C106 overlay layer ownership proof다: changed-feature `c106-changed-feature-fix-20260628T1449Z`와 dense snap-off `c106-dense-snap-off-20260628T1450Z`에서 display 120Hz / observer-source 30fps decoupling, frame drops 0, playback cache rebuilds 0, render packet samples 17, C103/C104/C105/C106 fields present를 확인했다. CPU p95는 여전히 높아 다음 owner는 C107 diagnostics I/O budget이다.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 
