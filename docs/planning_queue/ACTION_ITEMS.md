@@ -127,9 +127,28 @@
     and C106 playback overlay packet stability key changes `0`. CPU p95 stayed
     high (`97.2` snap-on, `100.1` snap-off), so overlay owner topology is now
     proven but not the current CPU reducer.
+  - C107 diagnostics I/O budget analyzer gate landed as a measurement-only
+    checkpoint. Reanalysis files:
+    `ios/Reports/BetaDeviceTest/c106-changed-feature-fix-20260628T1449Z-nle_playback/nle-device-timeline-analysis-c107.txt`
+    and
+    `ios/Reports/BetaDeviceTest/c106-dense-snap-off-20260628T1450Z/nle-device-timeline-analysis-c107.txt`.
+    Both passed with failures `[]`, display `120.0`, observer/source `30.0`,
+    frame drops `0`, playback cache rebuilds `0`, render packet samples `17`,
+    C103/C104/C105/C106/C107 gates present, and strict C107 session scoping
+    (`c107_unscoped_record_count=0`, `c107_session_mismatch_record_count=0`).
+  - C107 measured current-session automation rate at `13.810/sec` snap-on and
+    `13.508/sec` snap-off. `timeline_render_packet_sample` was only about
+    `0.75/sec`, while `playhead_time_widget_placement_sample` was about
+    `6.44/sec` snap-on / `6.18/sec` snap-off and
+    `playback_active_subtitle_synced` was about `3.13/sec` / `3.11/sec`.
+    Do not throttle away render packet proof first; the next CPU owner is
+    high-frequency playhead widget placement and active-subtitle sync publish
+    coalescing.
 - Next implementation slices:
-  1. C107 diagnostics I/O budget: prove whether compact logging still causes
-     playback CPU pressure, then throttle or batch only after measurement.
+  1. C107b publish coalescing: reduce high-frequency playhead time-widget
+     placement and playback active-subtitle sync commits while preserving
+     `display_fps=120`, render packet proof, and user-visible frame/time widget
+     placement.
   2. C105b wider-text measurement timing: only if a wider zoom/text-visible
      fixture shows nonzero C105 text measurement counts during playback.
 - Owner files:
@@ -146,6 +165,32 @@
 
 - Symptom: playback briefly hesitates at subtitle boundaries even with magnetic
   snap on or off.
+- Latest real-device log read:
+  - User-visible recording:
+    `/Users/u_mo_c/Downloads/ScreenRecording_06-28-2026 23-48-13_1.MP4`.
+  - No fresh iCloud `TaptionLogs` file was found under
+    `$HOME/Library/Mobile Documents`; use the app-container logs collected
+    immediately after the recording:
+    `ios/Reports/BetaDeviceTest/c106-changed-feature-fix-20260628T1449Z-nle_playback/nle-device-timeline-analysis-strict.txt`
+    and
+    `ios/Reports/BetaDeviceTest/c106-dense-snap-off-20260628T1450Z/nle-device-timeline-analysis.txt`.
+  - Snap-on and snap-off both crossed `70` subtitle boundaries with
+    `frame_drop_count=0`, `display_fps_max=120.0`, `source_fps_max=30.0`,
+    and `observer_fps_max=30.0`, so the current hitch is not proven as an
+    AVPlayer/video-frame drop.
+  - The same runs still show CPU saturation: snap-on `cpu_p95_percent=97.2`,
+    snap-off `cpu_p95_percent=100.1`, `visible_subtitle_render_node_count_p95=96`,
+    C106 dynamic overlays up to `6`, and playback tick coalescing skips around
+    `31` per budget sample.
+  - Boundary-adjacent active/selected sync is still noisy:
+    `playback_active_subtitle_sync_event_count=71`,
+    `input_editor_selected_subtitle_change_count=67`, and
+    `playback_batched_selected_subtitle_change_count=66`.
+  - Current cause hypothesis: dense boundary crossings trigger active-subtitle
+    sync, frame/time widget placement, dynamic overlay/tail updates, and render
+    packet sampling while the main playback lane is already CPU-bound. The
+    visible "멈칫" is therefore likely UI/update-budget starvation at subtitle
+    boundaries, not magnetic snapping alone.
 - Remaining actions:
   1. Keep proving snap on/off separately with dense subtitles before blaming snap.
   2. Consume stable timeline projections during playback instead of recomputing
@@ -155,11 +200,29 @@
   4. Keep logs for boundary crossing timestamps, frame/time widget updates,
      dropped-frame/stall samples, cache rebuild count, render packet samples, and
      active-subtitle index changes.
+  5. Add an analyzer gate that correlates each boundary crossing with nearby
+     `playback_active_subtitle_synced`, `timeline_render_packet_sample`,
+     `playhead_time_widget_placement_sample`, CPU, tick-skip, and frame-drop
+     samples so a "no dropped frames" run can still fail on boundary UI hitch.
+  6. Add a boundary-stress proof that passes only when CPU p95 drops below the
+     current saturated range and tick-skip bursts are bounded while preserving
+     `display_fps=120`.
+  7. Move boundary-time active subtitle lookup, tail/widget placement, and
+     diagnostics emission onto precomputed/coalesced snapshots so boundary
+     crossing commits one visual transaction instead of several hot-path updates.
+  8. During playback, update the active subtitle ID needed for visible playback
+     highlight but defer heavyweight `selectedSubtitleID` / `editingSubtitleID`
+     focus rebuilds until pause, scrub, or explicit edit intent.
+  9. Localize boundary invalidation to the previous and next active subtitle
+     cells instead of invalidating the whole visible subtitle track.
 - Owner files:
   - `ios/Taption/UX/Release/SubtitleBoundarySnapping.swift`
   - `ios/Taption/UX/Release/SubtitleBoundaryAdjustment+Common.swift`
   - `ios/Taption/UX/Common/PlaybackSync/PlaybackSubtitleSync.swift`
   - `ios/Taption/UX/Release/FrameClockSync.swift`
+  - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
+  - `ios/Taption/UI/Release/TimelinePlayheadView.swift`
+  - `ios/Scripts/analyze_device_timeline_log.py`
 
 ### `touch-latency-procreate-class-input-pipeline`
 

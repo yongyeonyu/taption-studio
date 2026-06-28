@@ -56,6 +56,13 @@ C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_dynamic_overlay_separated_from_static_signature",
     "c106_static_packet_ignores_dynamic_overlay_position",
 )
+C107_HOT_EVENT_NAMES = (
+    "playhead_time_widget_placement_sample",
+    "playback_active_subtitle_synced",
+    "timeline_playback_tick_coalescing_budget",
+    "timeline_render_packet_sample",
+    "playback_performance_sample",
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -341,6 +348,34 @@ def parse_args() -> argparse.Namespace:
             "sample events include the C106 overlay ownership evidence fields."
         ),
     )
+    parser.add_argument(
+        "--require-c107-diagnostics-io-budget-evidence",
+        "--require-c107-evidence",
+        dest="require_c107_diagnostics_io_budget_evidence",
+        action="store_true",
+        help=(
+            "Fail unless current-session logs can summarize C107 diagnostics "
+            "I/O event rate, file size, and hot-event counts."
+        ),
+    )
+    parser.add_argument(
+        "--max-c107-records-per-second",
+        type=float,
+        help="Fail when current-session automation records/sec exceeds this threshold.",
+    )
+    parser.add_argument(
+        "--max-c107-latest-file-bytes",
+        type=int,
+        help="Fail when the automation latest.jsonl file exceeds this byte size.",
+    )
+    parser.add_argument(
+        "--max-c107-hot-event-rate",
+        type=float,
+        help=(
+            "Fail when any C107 hot automation event exceeds this per-second "
+            "current-session rate."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -459,6 +494,36 @@ def token(record: dict[str, Any]) -> str:
     return " ".join(str(piece) for piece in pieces if piece is not None).lower()
 
 
+def rounded_rate(count: int, duration_seconds: float | None) -> float | None:
+    if duration_seconds is None or duration_seconds <= 0:
+        return None
+    return round(count / duration_seconds, 3)
+
+
+def c107_session_scope(
+    records: list[dict[str, Any]],
+    session_id: Any,
+) -> tuple[list[dict[str, Any]], int, int]:
+    if not isinstance(session_id, str) or not session_id:
+        unscoped_count = sum(
+            1 for record in records if record.get("automation_session_id") in (None, "")
+        )
+        mismatch_count = len(records) - unscoped_count
+        return [], unscoped_count, mismatch_count
+    session_records: list[dict[str, Any]] = []
+    unscoped_count = 0
+    mismatch_count = 0
+    for record in records:
+        value = record.get("automation_session_id")
+        if value == session_id:
+            session_records.append(record)
+        elif value in (None, ""):
+            unscoped_count += 1
+        else:
+            mismatch_count += 1
+    return session_records, unscoped_count, mismatch_count
+
+
 def has_full_codec_route(record: dict[str, Any]) -> bool:
     return all(record.get(key) not in (None, "") for key in CODEC_ROUTE_KEYS)
 
@@ -512,6 +577,50 @@ def main() -> int:
             )
 
     scoped_records = records_after_launch(records, launch_timestamp)
+    latest_file_bytes = latest_path.stat().st_size if latest_path.exists() else 0
+    (
+        c107_session_records,
+        c107_unscoped_record_count,
+        c107_session_mismatch_record_count,
+    ) = c107_session_scope(scoped_records, session_id)
+    c107_session_timestamps = [
+        timestamp
+        for timestamp in (
+            parse_timestamp(record.get("timestamp")) for record in c107_session_records
+        )
+        if timestamp is not None
+    ]
+    c107_session_duration_seconds: float | None = None
+    if len(c107_session_timestamps) >= 2:
+        c107_session_duration_seconds = max(
+            0.0,
+            (
+                max(c107_session_timestamps) - min(c107_session_timestamps)
+            ).total_seconds(),
+        )
+    c107_event_counts: Counter[str] = Counter(
+        str(record.get("event") or "unknown") for record in c107_session_records
+    )
+    c107_top_event_counts = dict(c107_event_counts.most_common(8))
+    c107_top_event_rates = {
+        event: rate
+        for event, count in c107_top_event_counts.items()
+        if (rate := rounded_rate(count, c107_session_duration_seconds)) is not None
+    }
+    c107_hot_event_counts = {
+        event: c107_event_counts[event]
+        for event in C107_HOT_EVENT_NAMES
+        if c107_event_counts[event] > 0
+    }
+    c107_hot_event_rates = {
+        event: rate
+        for event, count in c107_hot_event_counts.items()
+        if (rate := rounded_rate(count, c107_session_duration_seconds)) is not None
+    }
+    c107_records_per_second = rounded_rate(
+        len(c107_session_records),
+        c107_session_duration_seconds,
+    )
 
     backend_counts: Counter[str] = Counter()
     display_values: list[float] = []
@@ -1200,6 +1309,72 @@ def main() -> int:
                 "C106 overlay packet stability key changed during playback "
                 f"count={c106_playback_overlay_packet_stability_key_change_count}"
             )
+    if args.require_c107_diagnostics_io_budget_evidence:
+        if not c107_session_records:
+            failures.append("missing C107 diagnostics I/O current-session records")
+        if c107_session_duration_seconds is None or c107_session_duration_seconds <= 0:
+            failures.append("missing C107 diagnostics I/O duration evidence")
+        if c107_records_per_second is None:
+            failures.append("missing C107 diagnostics I/O records/sec evidence")
+        if latest_file_bytes <= 0:
+            failures.append("missing C107 diagnostics I/O latest file size evidence")
+        if not c107_top_event_counts:
+            failures.append("missing C107 diagnostics I/O event count evidence")
+        if c107_unscoped_record_count > 0:
+            failures.append(
+                "C107 diagnostics I/O unscoped records present "
+                f"count={c107_unscoped_record_count}"
+            )
+        if c107_session_mismatch_record_count > 0:
+            failures.append(
+                "C107 diagnostics I/O session mismatch records present "
+                f"count={c107_session_mismatch_record_count}"
+            )
+    if (
+        args.max_c107_records_per_second is not None
+        and c107_records_per_second is None
+    ):
+        failures.append(
+            "missing C107 diagnostics I/O records/sec evidence for threshold"
+        )
+    if (
+        args.max_c107_records_per_second is not None
+        and c107_records_per_second is not None
+        and c107_records_per_second > args.max_c107_records_per_second
+    ):
+        failures.append(
+            "C107 automation records/sec too high "
+            f"value={c107_records_per_second} "
+            f"max={args.max_c107_records_per_second}"
+        )
+    if (
+        args.max_c107_latest_file_bytes is not None
+        and latest_file_bytes > args.max_c107_latest_file_bytes
+    ):
+        failures.append(
+            "C107 latest automation log file too large "
+            f"bytes={latest_file_bytes} "
+            f"max={args.max_c107_latest_file_bytes}"
+        )
+    if args.max_c107_hot_event_rate is not None:
+        if (
+            c107_session_duration_seconds is None
+            or c107_session_duration_seconds <= 0
+        ):
+            failures.append(
+                "missing C107 diagnostics I/O hot-event rate evidence for threshold"
+            )
+        hot_over_budget = {
+            event: rate
+            for event, rate in c107_hot_event_rates.items()
+            if rate > args.max_c107_hot_event_rate
+        }
+        if hot_over_budget:
+            failures.append(
+                "C107 hot automation event rate too high "
+                f"max={args.max_c107_hot_event_rate} "
+                f"events={hot_over_budget}"
+            )
     if playhead_time_widget_out_of_bounds_count > 0:
         failures.append(
             "playhead_time_widget_out_of_bounds "
@@ -1582,6 +1757,20 @@ def main() -> int:
         "app_build": launch.get("build") if launch else None,
         "age_seconds": age_seconds,
         "record_count_after_launch": len(scoped_records),
+        "c107_latest_file_bytes": latest_file_bytes,
+        "c107_session_record_count": len(c107_session_records),
+        "c107_unscoped_record_count": c107_unscoped_record_count,
+        "c107_session_mismatch_record_count": c107_session_mismatch_record_count,
+        "c107_session_duration_seconds": (
+            round(c107_session_duration_seconds, 3)
+            if c107_session_duration_seconds is not None
+            else None
+        ),
+        "c107_records_per_second": c107_records_per_second,
+        "c107_top_event_counts": c107_top_event_counts,
+        "c107_top_event_rates_per_second": c107_top_event_rates,
+        "c107_hot_event_counts": c107_hot_event_counts,
+        "c107_hot_event_rates_per_second": c107_hot_event_rates,
         "backend_counts": dict(backend_counts),
         "display_fps_max": max(display_values) if display_values else None,
         "display_fps_counts": dict(Counter(str(value) for value in display_values)),

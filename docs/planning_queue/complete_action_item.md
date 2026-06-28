@@ -170,6 +170,52 @@
     the dense playback CPU owner remains unresolved. Next owner is C107 diagnostics
     I/O rate measurement before any logging throttle or batching experiment.
 
+- `C107 diagnostics I/O budget measurement gate`
+  - 완료: `analyze_device_timeline_log.py` now summarizes current-session
+    diagnostics I/O evidence: latest file bytes, session record count, session
+    duration, records/sec, top event counts/rates, and hot-event counts/rates.
+  - 완료: analyzer gates now fail when C107 evidence is missing or when optional
+    records/sec, latest-file-bytes, or hot-event-rate thresholds are exceeded.
+    C107 session scoping is strict: post-launch unscoped or mismatched session
+    records are reported and fail the C107 gate.
+  - 완료: changed-feature and NLE validation matrix runners now require
+    `--require-c107-diagnostics-io-budget-evidence` for dense `nle_playback`
+    proof.
+  - proof:
+    - focused Python tests:
+      `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_changed_feature_device_validation.py`
+      passed `75` tests.
+    - `git diff --check` passed.
+    - C106 snap-on reanalysis:
+      `ios/Reports/BetaDeviceTest/c106-changed-feature-fix-20260628T1449Z-nle_playback/nle-device-timeline-analysis-c107.txt`.
+    - C106 snap-off reanalysis:
+      `ios/Reports/BetaDeviceTest/c106-dense-snap-off-20260628T1450Z/nle-device-timeline-analysis-c107.txt`.
+  - 핵심 fields:
+    - snap-on: failures `[]`, `c107_records_per_second=13.810`,
+      `c107_latest_file_bytes=18997589`, `c107_unscoped_record_count=0`,
+      `c107_session_mismatch_record_count=0`, `timeline_render_packet_sample`
+      rate `0.750/sec`, `playhead_time_widget_placement_sample` rate
+      `6.442/sec`, `playback_active_subtitle_synced` rate `3.133/sec`,
+      CPU p95 `97.2`.
+    - snap-off: failures `[]`, `c107_records_per_second=13.508`,
+      `c107_latest_file_bytes=19198658`, `c107_unscoped_record_count=0`,
+      `c107_session_mismatch_record_count=0`, `timeline_render_packet_sample`
+      rate `0.746/sec`, `playhead_time_widget_placement_sample` rate
+      `6.184/sec`, `playback_active_subtitle_synced` rate `3.114/sec`,
+      CPU p95 `100.1`.
+  - subagent 판정: Agent 1/Bohr 수정채택. Strict C107 session scoping and
+    threshold-missing-evidence failures were added. Agent 2/Descartes 채택:
+    C107 runner scope is NLE-only, with negative tests for non-NLE commands.
+    Agent 3/Faraday 채택: analyzer-only C107 does not trigger STT/full
+    validation, App Store pricing, or generic iOS build.
+  - Jammini handoff 판정: 수정채택. `render_packet_sample` is already low-rate
+    proof and should not be the first throttling target; the next optimization
+    owner is high-frequency playhead widget placement and active-subtitle sync
+    publish coalescing.
+  - residual risk: This checkpoint measures and gates diagnostics I/O evidence
+    but does not reduce CPU by itself. A fresh connected-iPad run is required
+    after C107b publish coalescing changes.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤

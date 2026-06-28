@@ -31,6 +31,7 @@ C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
 C104_ANALYZER_REQUIREMENT = "--require-c104-retained-render-packet-evidence"
 C105_ANALYZER_REQUIREMENT = "--require-c105-text-layout-measurement-evidence"
 C106_ANALYZER_REQUIREMENT = "--require-c106-overlay-ownership-evidence"
+C107_ANALYZER_REQUIREMENT = "--require-c107-diagnostics-io-budget-evidence"
 
 
 @dataclass(frozen=True)
@@ -378,7 +379,8 @@ def command_for_plan(
             f"{C103_ANALYZER_REQUIREMENT} "
             f"{C104_ANALYZER_REQUIREMENT} "
             f"{C105_ANALYZER_REQUIREMENT} "
-            f"{C106_ANALYZER_REQUIREMENT}"
+            f"{C106_ANALYZER_REQUIREMENT} "
+            f"{C107_ANALYZER_REQUIREMENT}"
         )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path

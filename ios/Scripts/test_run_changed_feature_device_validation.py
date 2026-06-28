@@ -52,6 +52,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         commands = {command["name"]: command["command"] for command in payload["commands"]}
         self.assertIn("STAGE_PAIRED_SUBTITLE=1", commands["device:speech_recognition"])
         self.assertIn("STAGE_PAIRED_SUBTITLE=1", commands["device:stt_menu_actions"])
+        self.assertNotIn("--require-c107-diagnostics-io-budget-evidence", commands["device:speech_recognition"])
+        self.assertNotIn("--require-c107-diagnostics-io-budget-evidence", commands["device:stt_menu_actions"])
 
     def test_l_handle_change_selects_basic_and_editor_workflow(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -87,6 +89,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             payload = json.loads(manifest.read_text(encoding="utf-8"))
         self.assertEqual(payload["selected_plans"], ["basic_features", "nle_playback"])
         commands = {command["name"]: command["command"] for command in payload["commands"]}
+        self.assertNotIn("--require-c107-diagnostics-io-budget-evidence", commands["device:basic_features"])
         self.assertIn("STAGE_DENSE_SUBTITLE=1", commands["device:nle_playback"])
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
@@ -96,6 +99,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--require-c104-retained-render-packet-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c105-text-layout-measurement-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c106-overlay-ownership-evidence", commands["device:nle_playback"])
+        self.assertIn("--require-c107-diagnostics-io-budget-evidence", commands["device:nle_playback"])
 
     def test_c105_text_layout_owner_maps_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -114,6 +118,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         commands = {command["name"]: command["command"] for command in payload["commands"]}
         self.assertIn("--require-c105-text-layout-measurement-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c106-overlay-ownership-evidence", commands["device:nle_playback"])
+        self.assertIn("--require-c107-diagnostics-io-budget-evidence", commands["device:nle_playback"])
 
     def test_segment_block_owner_maps_to_nle_playback(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

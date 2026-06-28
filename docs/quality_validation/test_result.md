@@ -12,8 +12,9 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
 - latest release note: `docs/release_notes/RELEASE_v01.00.19.md`
-- latest NLE snapshot token: C106 overlay layer ownership diagnostics is the
-  latest code/proof checkpoint.
+- latest NLE snapshot token: C107 diagnostics I/O budget measurement gate is
+  the latest validation checkpoint; C106 remains the latest runtime behavior
+  proof because C107 only reanalyzed the same connected-iPad logs.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -64,6 +65,21 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     and visual snapshots captured. CPU p95 remained high (`97.2` snap-on,
     `100.1` snap-off), so the next NLE owner is diagnostics I/O rate measurement
     before any throttle/batching experiment.
+  - C107 analyzer-only reanalysis passed over the same C106 snap-on/snap-off
+    logs:
+    `ios/Reports/BetaDeviceTest/c106-changed-feature-fix-20260628T1449Z-nle_playback/nle-device-timeline-analysis-c107.txt`
+    and
+    `ios/Reports/BetaDeviceTest/c106-dense-snap-off-20260628T1450Z/nle-device-timeline-analysis-c107.txt`.
+    Both had failures `[]`, display `120.0`, observer/source `30.0`, frame drops
+    `0`, playback cache rebuilds `0`, render packet samples `17`, and C107
+    summary fields present. Strict C107 session scoping found
+    `c107_unscoped_record_count=0` and
+    `c107_session_mismatch_record_count=0`. Measured records/sec were `13.810`
+    snap-on and
+    `13.508` snap-off. Render packet samples were low-rate at about `0.75/sec`;
+    the hotter streams were playhead time-widget placement at about `6.2-6.4/sec`
+    and active subtitle sync at about `3.1/sec`. The next CPU reducer should
+    target those high-frequency publish streams, not remove render packet proof.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`

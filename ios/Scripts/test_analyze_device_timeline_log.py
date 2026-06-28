@@ -26,6 +26,9 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             capture_output=True,
         )
 
+    def parse_summary(self, stdout: str) -> dict:
+        return json.JSONDecoder().raw_decode(stdout)[0]
+
     def test_current_nle_device_log_passes_full_gate(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:
@@ -829,6 +832,232 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             "C106 overlay packet stability key changed during playback count=1",
             result.stdout,
         )
+
+    def test_c107_evidence_gate_summarizes_diagnostics_io_budget(self) -> None:
+        start = datetime.now(timezone.utc)
+        mid = start + timedelta(seconds=5)
+        end = start + timedelta(seconds=10)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": mid.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c107-evidence",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertGreater(payload["c107_latest_file_bytes"], 0)
+        self.assertEqual(payload["c107_session_record_count"], 4)
+        self.assertEqual(payload["c107_unscoped_record_count"], 0)
+        self.assertEqual(payload["c107_session_mismatch_record_count"], 0)
+        self.assertEqual(payload["c107_session_duration_seconds"], 10.0)
+        self.assertEqual(payload["c107_records_per_second"], 0.4)
+        self.assertEqual(
+            payload["c107_hot_event_counts"]["playhead_time_widget_placement_sample"],
+            2,
+        )
+        self.assertEqual(
+            payload["c107_hot_event_rates_per_second"]["playhead_time_widget_placement_sample"],
+            0.2,
+        )
+        self.assertEqual(
+            payload["c107_hot_event_counts"]["playback_active_subtitle_synced"],
+            1,
+        )
+        self.assertEqual(
+            payload["c107_top_event_counts"]["app_launched"],
+            1,
+        )
+
+    def test_c107_evidence_gate_rejects_missing_duration(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c107-missing-duration",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c107-diagnostics-io-budget-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C107 diagnostics I/O duration evidence", result.stdout)
+        self.assertIn("missing C107 diagnostics I/O records/sec evidence", result.stdout)
+
+    def test_c107_evidence_gate_rejects_unscoped_records(self) -> None:
+        start = datetime.now(timezone.utc)
+        end = start + timedelta(seconds=10)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107-strict",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107-strict",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "other-session",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c107-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c107_session_record_count"], 2)
+        self.assertEqual(payload["c107_unscoped_record_count"], 1)
+        self.assertEqual(payload["c107_session_mismatch_record_count"], 1)
+        self.assertIn(
+            "C107 diagnostics I/O unscoped records present count=1",
+            result.stdout,
+        )
+        self.assertIn(
+            "C107 diagnostics I/O session mismatch records present count=1",
+            result.stdout,
+        )
+
+    def test_c107_thresholds_require_rate_evidence_without_gate(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c107-threshold-missing",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--max-c107-records-per-second",
+                "1",
+                "--max-c107-hot-event-rate",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "missing C107 diagnostics I/O records/sec evidence for threshold",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C107 diagnostics I/O hot-event rate evidence for threshold",
+            result.stdout,
+        )
+
+    def test_c107_thresholds_reject_over_budget_logs(self) -> None:
+        start = datetime.now(timezone.utc)
+        end = start + timedelta(seconds=10)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107-threshold",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107-threshold",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107-threshold",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107-threshold",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c107-evidence",
+                "--max-c107-records-per-second",
+                "0.1",
+                "--max-c107-latest-file-bytes",
+                "1",
+                "--max-c107-hot-event-rate",
+                "0.1",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("C107 automation records/sec too high value=0.4 max=0.1", result.stdout)
+        self.assertIn("C107 latest automation log file too large", result.stdout)
+        self.assertIn("C107 hot automation event rate too high", result.stdout)
+        self.assertIn("playhead_time_widget_placement_sample", result.stdout)
 
     def test_c105_evidence_gate_rejects_inactive_reuse_marker(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
