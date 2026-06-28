@@ -1005,6 +1005,9 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "current_session_marker": True,
                         "touch_move_to_visual_ms": 9,
                         "touch_sample_rate_hz": 120,
+                        "touch_sample_count": 24,
+                        "touch_move_event_count": 12,
+                        "gesture_intent_lock_ms": 6,
                         "coalesced_touch_total": 4,
                         "predicted_touch_total": 2,
                         "model_commit_count_per_drag": 3,
@@ -1022,6 +1025,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                 "--input",
                 str(input_log),
                 "--require-fresh",
+                "--require-touch-drag-summary-detail-fields",
             )
 
         self.assertEqual(result.returncode, 0, result.stdout)
@@ -1035,6 +1039,52 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"touch_drag_summary_snap_lookup_ms_max": 0.4', result.stdout)
         self.assertIn('"touch_drag_summary_render_rebuild_total": 2', result.stdout)
         self.assertIn('"touch_drag_summary_swiftui_publish_total": 5', result.stdout)
+        self.assertIn('"touch_sample_count": 1', result.stdout)
+        self.assertIn('"touch_move_event_count": 1', result.stdout)
+        self.assertIn('"gesture_intent_lock_ms": 1', result.stdout)
+
+    def test_touch_drag_summary_detail_field_gate_rejects_incomplete_summary(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-drag-details",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": now,
+                        "automation_session_id": "session-drag-details",
+                        "current_session_marker": True,
+                        "touch_down_elapsed_ms": 250,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-drag-summary-detail-fields",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing touch drag summary detail field touch_move_to_visual_ms", result.stdout)
+        self.assertIn("missing touch drag summary detail field model_commit_count_per_drag", result.stdout)
+        self.assertIn("missing touch drag summary detail field swiftui_publish_count_per_drag", result.stdout)
 
     def test_stt_prewarm_touch_overlap_gate_accepts_overlapping_drag_window(self) -> None:
         base = datetime.now(timezone.utc).replace(microsecond=0)

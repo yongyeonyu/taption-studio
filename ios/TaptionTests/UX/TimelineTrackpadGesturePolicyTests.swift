@@ -16,6 +16,7 @@ struct TimelineTrackpadGesturePolicyTests {
             predictedTouchCount: 3,
             at: 100.010
         )
+        diagnostic.recordGestureIntentLock(lockedUptime: 100.012)
         diagnostic.recordVisualCallback(
             mode: "pan",
             moveBeganUptime: 100.010,
@@ -61,6 +62,7 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(fields["snap_candidate_lookup_count"] == .int(0))
         #expect(fields["render_packet_rebuild_count"] == .int(0))
         #expect(fields["swiftui_publish_count_per_drag"] == .int(1))
+        #expect(Self.doubleValue(fields["gesture_intent_lock_ms"]) == 12.0)
         #expect(Self.doubleValue(fields["touch_move_to_visual_ms"]) ?? 0 > 7.9)
         #expect(Self.doubleValue(fields["touch_sample_rate_hz"]) ?? 0 > 249)
     }

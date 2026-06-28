@@ -141,6 +141,7 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     var visualCallbackCount = 0
     var modelCommitCount = 0
     var swiftUIPublishCount = 0
+    private var gestureIntentLockMilliseconds: Double?
     private var visualLatencyValues: [Double] = []
     private var firstMoveUptime: CFTimeInterval?
     private var lastMoveUptime: CFTimeInterval?
@@ -191,6 +192,11 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         swiftUIPublishCount += 1
     }
 
+    mutating func recordGestureIntentLock(lockedUptime: CFTimeInterval) {
+        guard gestureIntentLockMilliseconds == nil else { return }
+        gestureIntentLockMilliseconds = max(0, (lockedUptime - beganUptime) * 1_000)
+    }
+
     var shouldEmit: Bool {
         moveEventCount > 0 || visualCallbackCount > 0 || modelCommitCount > 0
     }
@@ -231,6 +237,7 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             "touch_sample_rate_hz": .double(sampleRate),
             "touch_sample_count": .int(touchSampleCount),
             "touch_move_event_count": .int(moveEventCount),
+            "gesture_intent_lock_ms": .double(gestureIntentLockMilliseconds ?? -1),
             "changed_touch_count": .int(changedTouchCount),
             "coalesced_touch_count": .int(coalescedTouchCount),
             "coalesced_touch_total": .int(coalescedTouchCount),
@@ -1143,7 +1150,9 @@ final class TimelineTrackpadUIView: UIView {
               !modeName.contains("pending")
         else { return }
         didLogFirstModeLockLatency = true
-        logTouchLatency(kind: "first_mode_lock", modeName: modeName)
+        let now = CACurrentMediaTime()
+        dragSummaryDiagnostic?.recordGestureIntentLock(lockedUptime: now)
+        logTouchLatency(kind: "first_mode_lock", modeName: modeName, now: now)
     }
 
     private func logFirstPreviewLatencyIfNeeded(kind: String) {
@@ -1152,14 +1161,18 @@ final class TimelineTrackpadUIView: UIView {
         logTouchLatency(kind: "first_preview_\(kind)", modeName: String(describing: mode))
     }
 
-    private func logTouchLatency(kind: String, modeName: String) {
+    private func logTouchLatency(
+        kind: String,
+        modeName: String,
+        now: CFTimeInterval = CACurrentMediaTime()
+    ) {
         let location = diagnosticTouchLocation()
         InteractionDiagnosticsLogger.shared.log(
             "input_touch_trackpad_latency",
             fields: TimelineTrackpadLatencyDiagnostic.fields(
                 sequenceID: touchLatencySequenceID,
                 beganUptime: touchSequenceBeganUptime,
-                now: CACurrentMediaTime(),
+                now: now,
                 phase: "latency",
                 touchCount: activeTouches.count,
                 changedTouchCount: 0,

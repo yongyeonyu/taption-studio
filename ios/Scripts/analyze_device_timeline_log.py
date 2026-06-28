@@ -177,6 +177,16 @@ def parse_args() -> argparse.Namespace:
         help="Fail unless input logs include a current-session touch drag summary.",
     )
     parser.add_argument(
+        "--require-touch-drag-summary-detail-fields",
+        "--require-compact-touch-drag-summary-fields",
+        dest="require_touch_drag_summary_detail_fields",
+        action="store_true",
+        help=(
+            "Fail unless current-session touch drag summaries include the compact "
+            "diagnostic fields needed for UI latency triage."
+        ),
+    )
+    parser.add_argument(
         "--require-stt-prewarm-touch-overlap",
         "--require-stt-prewarm-touch-drag-overlap",
         "--require-prewarm-drag-overlap",
@@ -871,6 +881,7 @@ def main() -> int:
     touch_drag_summary_snap_lookup_ms_values: list[float] = []
     touch_drag_summary_render_rebuild_total = 0
     touch_drag_summary_swiftui_publish_total = 0
+    touch_drag_summary_detail_field_counts: Counter[str] = Counter()
     touch_drag_summary_missing_current_session_marker = 0
     touch_drag_summary_windows: list[tuple[dt.datetime, dt.datetime]] = []
     touch_drag_summary_missing_window_duration = 0
@@ -977,18 +988,32 @@ def main() -> int:
                     touch_drag_summary_missing_window_duration += 1
                 move_to_visual = numeric(record, "touch_move_to_visual_ms")
                 if move_to_visual is not None and move_to_visual >= 0:
+                    touch_drag_summary_detail_field_counts["touch_move_to_visual_ms"] += 1
                     touch_drag_summary_move_to_visual_values.append(move_to_visual)
                 sample_rate = numeric(record, "touch_sample_rate_hz")
                 if sample_rate is not None and sample_rate >= 0:
+                    touch_drag_summary_detail_field_counts["touch_sample_rate_hz"] += 1
                     touch_drag_summary_sample_rate_values.append(sample_rate)
+                touch_sample_count = numeric(record, "touch_sample_count")
+                if touch_sample_count is not None:
+                    touch_drag_summary_detail_field_counts["touch_sample_count"] += 1
+                touch_move_event_count = numeric(record, "touch_move_event_count")
+                if touch_move_event_count is not None:
+                    touch_drag_summary_detail_field_counts["touch_move_event_count"] += 1
+                gesture_intent_lock = numeric(record, "gesture_intent_lock_ms")
+                if gesture_intent_lock is not None and gesture_intent_lock >= 0:
+                    touch_drag_summary_detail_field_counts["gesture_intent_lock_ms"] += 1
                 coalesced_total = numeric(record, "coalesced_touch_total", "coalesced_touch_count")
                 if coalesced_total is not None:
+                    touch_drag_summary_detail_field_counts["coalesced_touch_total"] += 1
                     touch_drag_summary_coalesced_total += int(coalesced_total)
                 predicted_total = numeric(record, "predicted_touch_total", "predicted_touch_count")
                 if predicted_total is not None:
+                    touch_drag_summary_detail_field_counts["predicted_touch_total"] += 1
                     touch_drag_summary_predicted_total += int(predicted_total)
                 model_commits = numeric(record, "model_commit_count_per_drag")
                 if model_commits is not None:
+                    touch_drag_summary_detail_field_counts["model_commit_count_per_drag"] += 1
                     touch_drag_summary_model_commit_total += int(model_commits)
                     touch_drag_summary_model_commit_max = max(
                         touch_drag_summary_model_commit_max,
@@ -996,15 +1021,19 @@ def main() -> int:
                     )
                 snap_lookup = numeric(record, "snap_lookup_count", "snap_candidate_lookup_count")
                 if snap_lookup is not None:
+                    touch_drag_summary_detail_field_counts["snap_lookup_count"] += 1
                     touch_drag_summary_snap_lookup_total += int(snap_lookup)
                 snap_lookup_ms = numeric(record, "snap_candidate_lookup_ms", "snap_lookup_ms")
                 if snap_lookup_ms is not None:
+                    touch_drag_summary_detail_field_counts["snap_candidate_lookup_ms"] += 1
                     touch_drag_summary_snap_lookup_ms_values.append(snap_lookup_ms)
                 render_rebuilds = numeric(record, "render_packet_rebuild_count")
                 if render_rebuilds is not None:
+                    touch_drag_summary_detail_field_counts["render_packet_rebuild_count"] += 1
                     touch_drag_summary_render_rebuild_total += int(render_rebuilds)
                 swiftui_publishes = numeric(record, "swiftui_publish_count_per_drag")
                 if swiftui_publishes is not None:
+                    touch_drag_summary_detail_field_counts["swiftui_publish_count_per_drag"] += 1
                     touch_drag_summary_swiftui_publish_total += int(swiftui_publishes)
         input_mismatches = {
             key: value for key, value in input_sessions.items()
@@ -1027,6 +1056,26 @@ def main() -> int:
         failures.append("missing touch latency evidence")
     if args.require_touch_drag_summary_evidence and touch_drag_summary_records == 0:
         failures.append("missing touch drag summary evidence")
+    if args.require_touch_drag_summary_detail_fields:
+        if touch_drag_summary_records == 0 and not args.require_touch_drag_summary_evidence:
+            failures.append("missing touch drag summary evidence")
+        required_touch_drag_summary_fields = [
+            "touch_move_to_visual_ms",
+            "touch_sample_rate_hz",
+            "touch_sample_count",
+            "touch_move_event_count",
+            "gesture_intent_lock_ms",
+            "coalesced_touch_total",
+            "predicted_touch_total",
+            "model_commit_count_per_drag",
+            "snap_lookup_count",
+            "snap_candidate_lookup_ms",
+            "render_packet_rebuild_count",
+            "swiftui_publish_count_per_drag",
+        ]
+        for field_name in required_touch_drag_summary_fields:
+            if touch_drag_summary_records > 0 and touch_drag_summary_detail_field_counts[field_name] == 0:
+                failures.append(f"missing touch drag summary detail field {field_name}")
     stt_prewarm_touch_overlap_values = [
         overlap
         for prewarm_window in stt_prewarm_windows
@@ -1190,6 +1239,7 @@ def main() -> int:
         ),
         "touch_drag_summary_render_rebuild_total": touch_drag_summary_render_rebuild_total,
         "touch_drag_summary_swiftui_publish_total": touch_drag_summary_swiftui_publish_total,
+        "touch_drag_summary_detail_field_counts": dict(touch_drag_summary_detail_field_counts),
         "touch_drag_summary_missing_current_session_marker_count": (
             touch_drag_summary_missing_current_session_marker
         ),

@@ -101,6 +101,44 @@
   - this is a focused publish-pressure proof, not a connected-iPad runtime
     touch-latency improvement claim.
 
+## 2026-06-28 Compact Touch Drag Summary Detail Gate
+
+- Source of truth:
+  - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
+  - `ios/TaptionTests/UX/TimelineTrackpadGesturePolicyTests.swift`
+  - `ios/Scripts/analyze_device_timeline_log.py`
+  - `ios/Scripts/test_analyze_device_timeline_log.py`
+- Change:
+  - `input_touch_trackpad_drag_summary` now includes
+    `gesture_intent_lock_ms` so one compact summary record can show
+    touch-down-to-intent-lock, move-to-visual latency, sample rate, move/sample
+    counts, coalesced/predicted totals, model commit count, snap lookup fields,
+    render rebuild count, and SwiftUI publish count without per-move log spam.
+  - `analyze_device_timeline_log.py` adds opt-in
+    `--require-touch-drag-summary-detail-fields` /
+    `--require-compact-touch-drag-summary-fields` to hard-gate those compact
+    diagnostics while preserving old-log compatibility unless the new flag is
+    requested.
+- Validation:
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py`
+    passed `40` tests.
+  - focused Swift unit
+    `TaptionTests/TimelineTrackpadGesturePolicyTests/touchDragSummaryFieldsStayCompactAndSessionMarked`
+    passed.
+  - focused simulator UITest
+    `TaptionUITests/TaptionUITests/testTrackpadDragKeepsMovedFrameAfterRelease`
+    passed on retry after an initial simulator-runner Busy preflight failure.
+  - analyzer on paired UITest logs passed with:
+    `--require-fresh --require-touch-latency-evidence --require-touch-drag-summary-evidence --require-touch-drag-summary-detail-fields --max-touch-first-preview-p95-ms 8.3 --max-touch-mode-lock-p95-ms 8.3`.
+    Result: `failures=[]`, all required `touch_drag_summary_detail_field_counts`
+    present, `gesture_intent_lock_p95_ms=4.701`,
+    `touch_down_to_first_preview_p95_ms=5.663`,
+    `touch_move_to_visual_p95_ms=2.744`, and
+    `input_touch_trackpad_drag_summary_record_count=1`.
+- Scope note:
+  - this proves compact diagnostics and simulator touch latency gates. It does
+    not replace connected-iPad runtime responsiveness proof.
+
 ## 2026-06-28 STT Prewarm Heartbeat Gate
 
 - Source of truth:

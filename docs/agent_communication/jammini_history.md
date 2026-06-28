@@ -8,6 +8,60 @@
 
 ---
 
+## 🔍 138. Compact Touch Drag Summary Detail Gate 구현 (2026-06-28)
+- **내용**: active Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 워크트리와 잼민이 라우팅을
+  재확인한 뒤, Procreate-class touch debugging을 위한 compact
+  `input_touch_trackpad_drag_summary` detail gate를 구현했습니다. 목표는 per-move
+  로그를 늘리지 않고 한 줄 summary로 touch intent-lock, move-to-visual, sample,
+  model-commit, snap/render/publish fields를 검증하는 것입니다.
+- **회수 결과**:
+  - Pascal: producer owner는 `TimelineTrackpadTouchSurface.swift`의
+    `TimelineTrackpadDragSummaryDiagnostic`이며, 가장 작은 추가 field는
+    `gesture_intent_lock_ms`라고 확인했습니다. per-move I/O나 배열/정렬 추가는
+    hot-path risk로 보류했습니다.
+  - Einstein: analyzer는 이미 compact fields 대부분을 optional summary로 읽고
+    있으며, 새 hard gate는 `--require-touch-drag-summary-evidence`에 섞지 말고
+    opt-in flag로 둬야 한다고 확인했습니다.
+  - Hume: focused simulator proof는
+    `TaptionUITests/TaptionUITests/testTrackpadDragKeepsMovedFrameAfterRelease` +
+    analyzer paired logs이며, connected-iPad proof는 runtime responsiveness claim을
+    할 때 별도로 필요하다고 확인했습니다.
+  - Jammini/Seryn:
+    [docs/agent_communication/sentinel/handoffs/review_taption_touch_drag_summary_c94_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_touch_drag_summary_c94_20260628.md)
+    를 회수했습니다. Summary-once 방향과 hot-path I/O 금지 원칙은 채택했습니다.
+    다만 제안 field 이름 `drag_duration_ms` / `move_count`는 현재 repo 계약의
+    `touch_down_elapsed_ms` / `touch_move_event_count`와 달라 그대로 채택하지
+    않았습니다.
+- **적용 결과**:
+  - `TimelineTrackpadTouchSurface.swift` summary producer가 first non-pending mode
+    lock 시점에 `gesture_intent_lock_ms`를 scalar로 기록하고, drag end에 기존
+    `input_touch_trackpad_drag_summary` 한 줄로 emit합니다.
+  - `analyze_device_timeline_log.py`에 opt-in
+    `--require-touch-drag-summary-detail-fields` /
+    `--require-compact-touch-drag-summary-fields`를 추가했습니다. 이 gate는 old logs
+    기본 호환은 유지하면서, 요청 시 compact summary detail fields 누락을 실패로
+    만듭니다.
+- **검증**:
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py`
+    (`40` tests passed)
+  - focused Swift unit:
+    `TaptionTests/TimelineTrackpadGesturePolicyTests/touchDragSummaryFieldsStayCompactAndSessionMarked`
+  - focused simulator UITest:
+    `TaptionUITests/TaptionUITests/testTrackpadDragKeepsMovedFrameAfterRelease`
+    (첫 시도는 simulator runner Busy preflight로 실패, 순차 재시도 통과)
+  - paired-log analyzer:
+    `--require-touch-latency-evidence --require-touch-drag-summary-evidence --require-touch-drag-summary-detail-fields --max-touch-first-preview-p95-ms 8.3 --max-touch-mode-lock-p95-ms 8.3`
+    결과 `failures=[]`, required detail fields present,
+    `gesture_intent_lock_p95_ms=4.701`,
+    `touch_down_to_first_preview_p95_ms=5.663`, and
+    `touch_move_to_visual_p95_ms=2.744`.
+- **남은 후속**: 이 patch는 diagnostics/proof infrastructure입니다. connected-iPad
+  runtime touch responsiveness, dense NLE CPU p95, and Procreate-class feel
+  개선 claim은 별도 기기 proof가 필요합니다.
+
+---
+
 ## 🔍 137. Timeline Navigation Selection Publish Guard 구현 (2026-06-28)
 - **내용**: active Taption root conversation
   `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 워크트리와 잼민이 라우팅을

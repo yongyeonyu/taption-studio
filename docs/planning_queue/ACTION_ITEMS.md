@@ -507,6 +507,20 @@
     runtime performance proof. Jammini's extra `timelineDragSession == nil` and
     history-hash guard suggestions remain review inputs only, not accepted
     design.
+  - C94 closes the compact touch-drag summary detail gate slice. The touch surface
+    now records `gesture_intent_lock_ms` into the existing single
+    `input_touch_trackpad_drag_summary` record, alongside the already compact
+    `touch_move_to_visual_ms`, sample rate, sample/move counts,
+    coalesced/predicted totals, model commit count, snap lookup fields, render
+    rebuild count, and SwiftUI publish count. The analyzer adds opt-in
+    `--require-touch-drag-summary-detail-fields` /
+    `--require-compact-touch-drag-summary-fields`, preserving old-log
+    compatibility while allowing focused proof to fail if the compact fields
+    disappear. Focused simulator UITest + analyzer passed with `failures=[]`,
+    `touch_drag_summary_detail_field_counts` containing all required fields,
+    `gesture_intent_lock_p95_ms=4.701`, `touch_down_to_first_preview_p95_ms=5.663`,
+    and `touch_move_to_visual_p95_ms=2.744`. This remains diagnostics/proof
+    infrastructure, not final connected-iPad Procreate-class responsiveness proof.
   - Jammini/Seryn 2026-06-28 touch/STT conflict audit was received at
     `docs/agent_communication/sentinel/handoffs/review_taption_touch_stt_drag_conflict_next_20260628.md`.
     Treat its `--require-drag-summary-proof` / `--assert-no-per-move-logs`
