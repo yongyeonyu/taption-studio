@@ -172,6 +172,11 @@ def parse_args() -> argparse.Namespace:
         help="Fail unless input logs include touch latency diagnostics.",
     )
     parser.add_argument(
+        "--require-touch-drag-summary-evidence",
+        action="store_true",
+        help="Fail unless input logs include a current-session touch drag summary.",
+    )
+    parser.add_argument(
         "--max-touch-first-preview-p95-ms",
         "--max-trackpad-first-preview-p95-ms",
         dest="max_touch_first_preview_p95_ms",
@@ -842,6 +847,8 @@ def main() -> int:
     touch_mode_lock_p95 = percentile(touch_mode_lock_values, 95)
     if args.require_touch_latency_evidence and not touch_latency_values:
         failures.append("missing touch latency evidence")
+    if args.require_touch_drag_summary_evidence and touch_drag_summary_records == 0:
+        failures.append("missing touch drag summary evidence")
     if args.max_touch_first_preview_p95_ms is not None and (
         touch_first_preview_p95 is None
         or touch_first_preview_p95 > args.max_touch_first_preview_p95_ms

@@ -21,18 +21,29 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
 ## Current Proof Snapshot
 
 - Latest connected-iPad progressive proof:
-  `ios/Reports/WhisperProgressiveProof/stt-progressive-warm-cache-ko-20260628/whisper-progressive-proof-stt-progressive-warm-cache-ko-20260628.jsonl`
+  `ios/Reports/WhisperProgressiveProof/stt-progressive-edit-protection-gate-20260628/whisper-progressive-proof-stt-progressive-edit-protection-gate-20260628.jsonl`
 - Result: Korean HeyDealer fixture, `locale=ko-KR`, `language_code=ko`,
   `clip_id=heydealer-ko-first180s`, `media_sha256=ef8202ea00826271998bf947a66401616dc83ae8118a7ddfb341e782f935e0ab`,
-  `status=ok`, `progress_visible=true`, `first_visible_draft_latency_sec=29.708`,
-  `recognition_first_visible_draft_latency_sec=0.339`,
-  `model_prepare_elapsed_sec=29.369`, `whisperkit_prepare_elapsed_sec=24.369`,
+  `status=ok`, `progress_visible=true`, `first_visible_draft_latency_sec=29.627`,
+  `recognition_first_visible_draft_latency_sec=0.390`,
   `one_line_violation_count=0`, `snapshot_count=3`,
   `progressive_update_count=2`, generated subtitle count `26`.
 - This proves that the recognition loop publishes the first visible Korean row
   quickly after WhisperKit is prepared, while cold model prepare still dominates
   total proof-start latency. English connected-iPad proof remains blocked until
   an accepted Taption-owned English STT fixture exists.
+- `ios/Scripts/analyze_whisper_progressive_proof.py` now hard-gates that
+  progressive proof log with user-edit protection checks: simulated edit while
+  recognition is active, later protected snapshots, final protected row,
+  visible progress, one-line rows, and minimum progressive update count. Replaying
+  it inside the connected-iPad runner reports `failures=[]`,
+  `snapshot_count=3`, `progressive_update_count=2`,
+  `edit_during_active_stream_count=1`, and
+  `later_protected_snapshot_count=3`.
+- Current limitation: the analyzer proves protected-row persistence and timing,
+  not exact edited-text byte equality. A follow-up proof field should echo a
+  stable edited-text hash from the simulated edit into later snapshots and final
+  completion.
 - Current implementation starts a background prewarm when the STT/Auto Caption
   popup opens and the selected model is already installed. Latest connected-iPad
   installed-Small proof:
@@ -526,7 +537,10 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
     `stt_menu_model_force_delete_medium_multilingual_aliases` with
     `extra_remaining_file_count=0`
   - screenshot/video of progressive recognition review
-  - Progressive iPad proof helper: `DEVICE_ID=<iPad-id> ios/Scripts/run_whisper_progressive_device_proof.sh`
+  - Progressive iPad proof helper:
+    `DEVICE_ID=<iPad-id> ios/Scripts/run_whisper_progressive_device_proof.sh`
+  - Progressive proof analyzer gate:
+    `python3 ios/Scripts/analyze_whisper_progressive_proof.py --log <proof.jsonl> --require-ok --require-user-edit-simulated --require-edit-during-active-stream --require-later-protected-snapshot --require-final-protected-row --require-progress-visible --require-one-line-clean --min-snapshot-count 1 --min-progressive-update-count 1`
   - screenshot/video of compact STT1/STT2/VAD status indicators
   - local project artifact proof for STT1/STT2/VAD/final files
   - backend spike reports for candidates that build

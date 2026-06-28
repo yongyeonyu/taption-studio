@@ -33,6 +33,13 @@
     `recognition_prepare_cache_hit=true`,
     `recognition_prepare_wait_elapsed_sec_max=0.0000010417`,
     `progress_fraction=0.08`, and `whisper_parallel_worker_count=4`.
+  - latest connected-iPad progressive STT proof is
+    `ios/Reports/WhisperProgressiveProof/stt-progressive-edit-protection-gate-20260628/`
+    and now runs through `analyze_whisper_progressive_proof.py` inside
+    `run_whisper_progressive_device_proof.sh` with
+    `failures=[]`, `snapshot_count=3`, `progressive_update_count=2`,
+    `edit_during_active_stream_count=1`, and
+    `later_protected_snapshot_count=3`.
   - latest connected-iPad NLE changed-feature proof is C90:
     `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-basic/`,
     `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-nle-snap-on/`, and
@@ -122,7 +129,9 @@
   - `ios/Taption/Core/Release/Speech/Whisper/WhisperKitRecognitionRuntime.swift`
   - `ios/Taption/test/BetaDeviceTestRunner.swift`
   - `ios/Scripts/analyze_beta_device_test.py`
+  - `ios/Scripts/analyze_whisper_progressive_proof.py`
   - `ios/Scripts/test_analyze_beta_device_test.py`
+  - `ios/Scripts/test_analyze_whisper_progressive_proof.py`
 - Change:
   - Start Recognition now moves the STT menu to `recognizing` with
     `progress_fraction=0.08` and `progress_visible=true` immediately.
@@ -147,6 +156,10 @@
     `--expected-whisper-menu-prepare-source prewarm_task`,
     `--require-whisper-menu-prepare-cache-hit`, and
     `--expected-whisper-menu-prepare-model-id small_multilingual`.
+  - progressive proof analysis now has a hard user-edit protection gate for
+    `run_whisper_progressive_device_proof.sh`: simulated edit, active
+    recognition stream, later protected snapshots, final protected row, visible
+    progress, one-line rows, and minimum progressive update count.
 - Validation:
   - focused Swift tests:
     `whisperProgressiveRecognizingRowsCanBeEditedBeforeFinalSnapshot`,
@@ -154,7 +167,11 @@
     `whisperMenuDeleteAllowsUnsupportedMediumRuntimeArtifacts`, and adjacent STT
     menu tests.
   - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py`
-  - `python3 -m py_compile ios/Scripts/analyze_beta_device_test.py`
+  - `python3 -m unittest ios/Scripts/test_analyze_whisper_progressive_proof.py`
+  - `python3 -m py_compile ios/Scripts/analyze_beta_device_test.py ios/Scripts/analyze_whisper_progressive_proof.py`
+  - `bash -n ios/Scripts/run_whisper_progressive_device_proof.sh`
+  - connected-iPad progressive proof with integrated analyzer:
+    `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=stt-progressive-edit-protection-gate-20260628 MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 PROOF_LOCALE=ko-KR PROOF_LANGUAGE_CODE=ko PROOF_CLIP_ID=heydealer-ko-first180s DURATION_SECONDS=60 WINDOW_SECONDS=180 WINDOW_STRATEGY=adaptive_window SIMULATE_EDIT=1 PROOF_TIMEOUT_SECONDS=420 SKIP_BUILD=1 Scripts/run_whisper_progressive_device_proof.sh`
 - Device proof status:
   - connected iPad `stt_menu_actions` passed:
     `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/beta-device-test-analysis.json`
@@ -166,7 +183,12 @@
     `progress_fraction=0.08`, `progress_visible=true`,
     `whisper_parallel_worker_count=4`, and the Core ML accelerated compute policy
     fields listed above.
-  - connected-iPad fully installed Small cache-hit proof remains pending.
+  - connected-iPad fully installed Small cache-hit proof passed at
+    `ios/Reports/BetaDeviceTest/20260628T-stt-installed-small-prewarm-url-resolution/`.
+  - connected-iPad progressive proof exists at
+    `ios/Reports/WhisperProgressiveProof/stt-progressive-edit-protection-gate-20260628/`;
+    the integrated analyzer proves protected-row persistence but not exact
+    edited-text hash preservation yet.
   - if the run starts from a video+subtitle pair, it must close subtitles with
     `[x]`, verify a blank subtitle state while video remains loaded, and then
     start Auto Caption from scratch.
@@ -182,6 +204,7 @@
     `input_touch_trackpad_latency` records from `automation-input.jsonl`.
   - new optional gates:
     `--require-touch-latency-evidence`,
+    `--require-touch-drag-summary-evidence`,
     `--max-touch-first-preview-p95-ms`, and
     `--max-touch-mode-lock-p95-ms`.
   - summary fields now include latency counts by `latency_kind`,
@@ -193,6 +216,9 @@
   - the analyzer now reports excluded stale/session-mismatch touch latency
     records, so copied `automation-input.jsonl` files with old touch events no
     longer look like silent missing instrumentation.
+  - the analyzer now also has a current-session touch drag summary evidence gate,
+    so stale or mismatched `input_touch_trackpad_drag_summary` records cannot
+    satisfy changed-feature proof by accident.
   - `testTrackpadDragKeepsMovedFrameAfterRelease` now requires current-run
     `input_touch_trackpad_latency` records after a real trackpad drag, including
     both first mode-lock and first-preview latency fields.

@@ -8,6 +8,45 @@
 
 ---
 
+## 🔍 123. Taption 최신 Antigravity 통신 확인 및 다음 Proof Queue 위임 (2026-06-28)
+- **내용**: 사용자가 지정한 Antigravity의 `taption` 폴더 최신 채팅 기준으로 잼민이 통신을 다시 확인했습니다.
+- **확인 결과**:
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --status --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+    기준 `active_conversation_id`와 `canonical_conversation_id`가 모두
+    `c5922db1-bee7-4d52-a83e-96320d0d5058`입니다.
+  - `resolution_reason=active_root`이며, `worker_handoff_conversation_id`는 비어
+    있습니다. 현재 운영 기준은 여전히 chat ACK가 아니라 root conversation + 물리
+    handoff 파일입니다.
+  - 최신 index는
+    [docs/agent_communication/sentinel/handoffs/review_stt_progressive_edit_protection_gate_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_stt_progressive_edit_protection_gate_20260628.md)
+    를 가리키며, 파일 첫 줄은 `DEX_REVIEW_READY`입니다.
+- **회수 결과**: 잼민이는 Taption STT progressive edit-protection analyzer gate를 검토했고,
+  `protected_row_count` 유지, active stream 중 edit event, later snapshot, final completion
+  gate를 요구했습니다. 단, 현재 JSONL은 protected-row persistence는 증명하지만 정확한
+  edited text 보존은 아직 직접 증명하지 못하므로 `edited_text_hash` 같은 후속 proof field가
+  필요하다고 판정했습니다.
+- **덱스 판정**: 수정채택. 현재 배치에서는 count/timing 기반 hard analyzer gate를 먼저
+  적용하고, exact edited-text/hash proof는 다음 STT proof hardening slice로 유지합니다.
+- **후속 위임**: 같은 conversation으로 `한결` 역할의
+  `Taption STT/NLE/Touch next proof queue` packet을 새로 발급했습니다. 요청 산출물은
+  `docs/agent_communication/sentinel/handoffs/review_taption_next_proof_queue_20260628.md`이며,
+  범위는 read-only support packet으로 제한했습니다.
+- **추가 회수 결과**: 잼민이가
+  [docs/agent_communication/sentinel/handoffs/review_taption_next_proof_queue_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_next_proof_queue_20260628.md)
+  를 제출했고, sentinel index도 해당 파일을 latest로 갱신했습니다. STT exact edited-text/hash
+  proof, NLE adjustment-frame recomputation measurement, touch drag summary analyzer gate를
+  다음 proof queue로 제안했습니다.
+- **덱스 후속 판정**: 수정채택. 존재하지 않는 placeholder 명령명은 그대로 쓰지 않고, 현재
+  실제 owner 스크립트인 `analyze_whisper_progressive_proof.py`,
+  `analyze_device_timeline_log.py`, 그리고 NLE dense playback proof 경로 기준으로 다시
+  연결합니다.
+- **적용 결과**: STT progressive proof analyzer와 touch drag-summary evidence gate를
+  실제 스크립트/테스트에 연결했고, 연결된 iPad에서
+  `ios/Reports/WhisperProgressiveProof/stt-progressive-edit-protection-gate-20260628/`
+  proof가 integrated analyzer `failures=[]`로 통과했습니다.
+
+---
+
 ## 🔍 122. Taption STT/NLE/Touch 목표 분할 및 C90 SnapCandidateCache 구현 검토 (2026-06-28)
 - **내용**: active goal을 STT, NLE, Touch로 나눠 서브에이전트 3명과 잼민이에게
   bounded support를 발급했습니다. 잼민이 route는

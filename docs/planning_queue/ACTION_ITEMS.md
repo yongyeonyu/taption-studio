@@ -377,6 +377,7 @@
     adding noisy per-move app logs.
   - Optional analyzer gates are available:
     `--require-touch-latency-evidence`,
+    `--require-touch-drag-summary-evidence`,
     `--max-touch-first-preview-p95-ms`, and
     `--max-touch-mode-lock-p95-ms`.
   - Current analyzer evidence covers `touch_down_elapsed_ms` by `latency_kind`,
@@ -385,6 +386,9 @@
   - copied proof logs can contain stale touch-latency records from older
     sessions; analyzer summary now reports stale/session-mismatch exclusion
     counts so missing current-session touch proof is explicit.
+  - copied proof logs can also contain stale or mismatched drag summaries; the
+    drag-summary gate now fails unless a current-session
+    `input_touch_trackpad_drag_summary` record is present.
   - `testTrackpadDragKeepsMovedFrameAfterRelease` now requires current-run
     first mode-lock and first-preview trackpad latency diagnostics after a real
     drag; simulator focused proof passes, while connected-iPad UI automation
@@ -482,8 +486,8 @@
   progressively during Recognition, not only after completion.
 - Current Korean iPad proof shows progressive updates and one-line rows.
   Recognition after model prepare now publishes the first visible row in about
-  `0.339s`, but cold WhisperKit prepare still keeps proof-start first visible
-  latency around `29.7s`. Treat prewarm/start-latency UX as open work.
+  `0.390s`, but cold WhisperKit prepare still keeps proof-start first visible
+  latency around `29.6s`. Treat prewarm/start-latency UX as open work.
 - Start Recognition now logs `whisper_menu_model_recognition_prepare_completed`
   with `recognition_prepare_source` and `recognition_prepare_cache_hit`, so the
   next fully installed Small proof can distinguish popup prewarm reuse from a
@@ -511,8 +515,15 @@
   `recognition_prepare_wait_elapsed_sec=0.0000010417`, and proves immediate
   Recognition progress visibility with `progress_fraction=0.08`.
 - Remaining STT quality work is no longer the installed-Small prewarm handoff
-  itself; continue with broader quality clips, user-edited draft overwrite
-  protection, long-clip responsiveness, and accepted English fixture proof.
+  itself. The next proof gate now has
+  `ios/Scripts/analyze_whisper_progressive_proof.py`, which fails the
+  progressive JSONL unless simulated user edit, active recognition stream, later
+  protected snapshots, final protected row, visible progress, one-line rows, and
+  progressive updates are present. Connected-iPad run
+  `ios/Reports/WhisperProgressiveProof/stt-progressive-edit-protection-gate-20260628/`
+  passes that integrated gate with `failures=[]`. Continue with exact
+  edited-text/hash proof, broader quality clips, long-clip responsiveness, and
+  accepted English fixture proof.
 - Required evidence:
   - real iPad/iPhone logs, not simulator performance
   - subtitle count and duration distribution
@@ -520,7 +531,8 @@
   - first visible draft latency and progressive snapshot count
   - memory, battery, thermal, cancellation latency
   - playback/scrubbing/edit responsiveness while Recognition runs
-  - user-edited draft overwrite protection
+  - user-edited draft overwrite protection, including a future exact edited-text
+    hash field beyond `protected_row_count`
 
 ### `Recognition model lifecycle hardening`
 

@@ -1148,6 +1148,56 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"session_mismatch_touch_drag_summary_record_count": 1', result.stdout)
         self.assertIn('"excluded_touch_drag_summary_record_count": 2', result.stdout)
 
+    def test_touch_drag_summary_evidence_gate_rejects_only_stale_or_mismatched_records(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        stale = (datetime.now(timezone.utc) - timedelta(minutes=5)).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-drag-required",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": stale,
+                        "automation_session_id": "session-drag-required",
+                        "current_session_marker": True,
+                    },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": now,
+                        "automation_session_id": "other-session",
+                        "current_session_marker": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-drag-summary-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing touch drag summary evidence", result.stdout)
+        self.assertIn('"input_touch_trackpad_drag_summary_record_count": 0', result.stdout)
+        self.assertIn('"stale_touch_drag_summary_record_count": 1', result.stdout)
+        self.assertIn('"session_mismatch_touch_drag_summary_record_count": 1', result.stdout)
+
     def test_touch_latency_threshold_failures_are_reported(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

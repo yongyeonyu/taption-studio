@@ -235,10 +235,46 @@ if [[ -f "$REPORT_DIR/$PROOF_LOG_FILENAME" ]]; then
   snapshot_count="$(grep -c "whisper_progressive_review_snapshot" "$REPORT_DIR/$PROOF_LOG_FILENAME" || true)"
 fi
 
+run_progressive_analyzer() {
+  local analyzer_args=()
+  if [[ -n "${PROGRESSIVE_ANALYZER_ARGS:-}" ]]; then
+    # shellcheck disable=SC2206
+    analyzer_args=($PROGRESSIVE_ANALYZER_ARGS)
+  elif [[ "$SIMULATE_EDIT" == "1" ]]; then
+    analyzer_args=(
+      --require-ok
+      --require-user-edit-simulated
+      --require-edit-during-active-stream
+      --require-later-protected-snapshot
+      --require-final-protected-row
+      --require-progress-visible
+      --require-one-line-clean
+      --min-snapshot-count 1
+      --min-progressive-update-count 1
+    )
+  else
+    analyzer_args=(
+      --require-ok
+      --require-progress-visible
+      --require-one-line-clean
+      --min-snapshot-count 1
+    )
+  fi
+
+  python3 "$ROOT_DIR/Scripts/analyze_whisper_progressive_proof.py" \
+    --log "$REPORT_DIR/$PROOF_LOG_FILENAME" \
+    --summary "$REPORT_DIR/whisper-progressive-proof-analysis.json" \
+    "${analyzer_args[@]}"
+  echo "analysis=$REPORT_DIR/whisper-progressive-proof-analysis.json"
+}
+
 echo "report=$REPORT_DIR"
 echo "status=$status"
 echo "snapshot_count=$snapshot_count"
 echo "proof_log=$REPORT_DIR/$PROOF_LOG_FILENAME"
+if [[ "$status" == "completed" && -f "$REPORT_DIR/$PROOF_LOG_FILENAME" ]]; then
+  run_progressive_analyzer
+fi
 terminate_launched_app "after_test"
 echo "terminate_status=$TERMINATE_STATUS_PATH"
 
