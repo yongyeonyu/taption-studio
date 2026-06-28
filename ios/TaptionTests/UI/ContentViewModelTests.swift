@@ -304,6 +304,15 @@ struct ContentViewModelTests {
         #expect(WhisperProgressiveProofMetricPolicy.progressiveUpdateCount(visibleDraftSnapshotCount: 3) == 2)
     }
 
+    @Test func whisperProgressiveProofAuditPolicyHashesEditedTextWithoutLoggingText() {
+        let editedText = "test입니다 owner edit"
+
+        #expect(WhisperProgressiveProofAuditPolicy.editedTextHashAlgorithm == "sha256_utf8")
+        #expect(WhisperProgressiveProofAuditPolicy.textHash(editedText).count == 64)
+        #expect(WhisperProgressiveProofAuditPolicy.textHash(editedText) == "806c65e277a861d5a633807c9363b185ea53213bb2366f0017fc865a2f12d0a1")
+        #expect(WhisperProgressiveProofAuditPolicy.utf8ByteCount(editedText) == Data(editedText.utf8).count)
+    }
+
     @Test func whisperProgressiveProofAuditPolicyBuildsLocaleLanguageAndMediaIdentityFields() {
         let mediaURL = URL(fileURLWithPath: "/tmp/taption-english-proof.mp4")
         let fields = WhisperProgressiveProofAuditPolicy.identityFields(

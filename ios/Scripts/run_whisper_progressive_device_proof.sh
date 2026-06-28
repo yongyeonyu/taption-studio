@@ -247,6 +247,7 @@ run_progressive_analyzer() {
       --require-edit-during-active-stream
       --require-later-protected-snapshot
       --require-final-protected-row
+      --require-edited-text-hash-match
       --require-progress-visible
       --require-one-line-clean
       --min-snapshot-count 1

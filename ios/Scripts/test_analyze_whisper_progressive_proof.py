@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -10,6 +11,7 @@ import unittest
 
 
 SCRIPT = Path(__file__).with_name("analyze_whisper_progressive_proof.py")
+EDITED_TEXT_HASH = hashlib.sha256("test입니다 owner edit".encode("utf-8")).hexdigest()
 
 
 class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
@@ -44,6 +46,12 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "status": "started",
             },
             {
+                "current_edited_text_hash": EDITED_TEXT_HASH,
+                "edited_segment_found": True,
+                "edited_segment_id": "11111111-1111-1111-1111-111111111111",
+                "edited_text_hash": EDITED_TEXT_HASH,
+                "edited_text_hash_algorithm": "sha256_utf8",
+                "edited_text_hash_matches": True,
                 "event": "whisper_progressive_proof_user_edit_simulated",
                 "protected_row_count": 1,
                 "recognition_stream_active": True,
@@ -51,6 +59,12 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "window_sequence": 1,
             },
             {
+                "current_edited_text_hash": EDITED_TEXT_HASH,
+                "edited_segment_found": True,
+                "edited_segment_id": "11111111-1111-1111-1111-111111111111",
+                "edited_text_hash": EDITED_TEXT_HASH,
+                "edited_text_hash_algorithm": "sha256_utf8",
+                "edited_text_hash_matches": True,
                 "event": "whisper_progressive_review_snapshot",
                 "is_final": False,
                 "one_line_violation_count": 0,
@@ -61,6 +75,12 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "window_sequence": 2,
             },
             {
+                "current_edited_text_hash": EDITED_TEXT_HASH,
+                "edited_segment_found": True,
+                "edited_segment_id": "11111111-1111-1111-1111-111111111111",
+                "edited_text_hash": EDITED_TEXT_HASH,
+                "edited_text_hash_algorithm": "sha256_utf8",
+                "edited_text_hash_matches": True,
                 "event": "whisper_progressive_review_snapshot",
                 "is_final": True,
                 "one_line_violation_count": 0,
@@ -71,6 +91,12 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "window_sequence": 3,
             },
             {
+                "current_edited_text_hash": EDITED_TEXT_HASH,
+                "edited_segment_found": True,
+                "edited_segment_id": "11111111-1111-1111-1111-111111111111",
+                "edited_text_hash": EDITED_TEXT_HASH,
+                "edited_text_hash_algorithm": "sha256_utf8",
+                "edited_text_hash_matches": True,
                 "event": "whisper_progressive_proof_completed",
                 "one_line_violation_count": 0,
                 "progress_visible": True,
@@ -90,6 +116,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "--require-edit-during-active-stream",
             "--require-later-protected-snapshot",
             "--require-final-protected-row",
+            "--require-edited-text-hash-match",
             "--require-progress-visible",
             "--require-one-line-clean",
             "--min-snapshot-count",
@@ -107,7 +134,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(payload["matching_user_edit_simulated_count"], 1)
         self.assertEqual(payload["edit_during_active_stream_count"], 1)
         self.assertEqual(payload["later_protected_snapshot_count"], 2)
+        self.assertEqual(payload["later_edited_text_hash_match_count"], 2)
+        self.assertTrue(payload["completed_edited_text_hash_matched"])
         self.assertTrue(payload["final_snapshot_protected"])
+        self.assertTrue(payload["final_snapshot_edited_text_hash_matched"])
 
     def test_rejects_missing_user_edit(self) -> None:
         records = [
@@ -175,6 +205,74 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(result.returncode, 5)
         payload = json.loads(result.stdout)
         self.assertIn("missing_progress_visible", payload["failures"])
+
+    def test_rejects_missing_edit_hash(self) -> None:
+        records = self.proof_records()
+        records[1].pop("edited_text_hash")
+
+        result = self.run_analyzer(records, *self.strict_args())
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("invalid_edited_text_hash", payload["failures"])
+
+    def test_rejects_later_edit_hash_mismatch(self) -> None:
+        records = self.proof_records()
+        records[2]["edited_text_hash_matches"] = False
+        records[3]["edited_text_hash_matches"] = False
+
+        result = self.run_analyzer(records, *self.strict_args())
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_later_edited_text_hash_match", payload["failures"])
+
+    def test_rejects_later_current_hash_mismatch_even_when_boolean_claims_match(self) -> None:
+        records = self.proof_records()
+        records[2]["current_edited_text_hash"] = hashlib.sha256(b"machine overwrite").hexdigest()
+        records[2]["edited_text_hash_matches"] = True
+        records[3]["current_edited_text_hash"] = hashlib.sha256(b"machine overwrite").hexdigest()
+        records[3]["edited_text_hash_matches"] = True
+
+        result = self.run_analyzer(records, *self.strict_args())
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_later_edited_text_hash_match", payload["failures"])
+
+    def test_rejects_later_segment_id_mismatch_even_when_boolean_claims_match(self) -> None:
+        records = self.proof_records()
+        records[2]["edited_segment_id"] = "22222222-2222-2222-2222-222222222222"
+        records[2]["edited_text_hash_matches"] = True
+        records[3]["edited_segment_id"] = "22222222-2222-2222-2222-222222222222"
+        records[3]["edited_text_hash_matches"] = True
+
+        result = self.run_analyzer(records, *self.strict_args())
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_later_edited_text_hash_match", payload["failures"])
+
+    def test_rejects_final_completion_edit_hash_mismatch(self) -> None:
+        records = self.proof_records()
+        records[4]["edited_text_hash_matches"] = False
+
+        result = self.run_analyzer(records, *self.strict_args())
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_final_edited_text_hash_match", payload["failures"])
+
+    def test_rejects_final_current_hash_mismatch_even_when_boolean_claims_match(self) -> None:
+        records = self.proof_records()
+        records[4]["current_edited_text_hash"] = hashlib.sha256(b"final overwrite").hexdigest()
+        records[4]["edited_text_hash_matches"] = True
+
+        result = self.run_analyzer(records, *self.strict_args())
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_final_edited_text_hash_match", payload["failures"])
 
 
 if __name__ == "__main__":

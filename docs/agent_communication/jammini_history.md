@@ -8,6 +8,41 @@
 
 ---
 
+## 🔍 124. STT Exact Edit Hash Proof 및 NLE/Touch 후속 분할 (2026-06-28)
+- **내용**: active goal을 다시 STT exact edit hash, NLE adjustment recomputation
+  measurement, Touch drag-summary proof로 나누고, 서브에이전트 3명과 잼민이에게
+  read-only support slice를 발급했습니다.
+- **통신 확인**:
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --status --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+    기준 `canonical_conversation_id=c5922db1-bee7-4d52-a83e-96320d0d5058`,
+    `resolution_reason=recent_root`입니다.
+  - `worker_handoff_conversation_id`는 비어 있으므로 이번에도 root conversation +
+    물리 handoff 파일을 신뢰 기준으로 사용했습니다.
+- **회수 결과**:
+  - STT subagent는 raw text를 로그에 남기지 말고 edit 시점의 UTF-8 SHA-256 hash와
+    이후 snapshot/completion의 current hash를 analyzer가 직접 비교해야 한다고 판정했습니다.
+  - NLE subagent는 C90 이후 다음 최소 slice가 live cache patch가 아니라
+    per-boundary-drag recomputation summary 계측이라고 판정했습니다.
+  - Touch subagent는 production logging 추가보다 기존 XCUI/real-touch drag proof를
+    `--require-touch-drag-summary-evidence`로 묶는 것이 다음 최소 proof라고 판정했습니다.
+  - 잼민이 handoff:
+    [docs/agent_communication/sentinel/handoffs/review_taption_stt_hash_nle_touch_followup_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_hash_nle_touch_followup_20260628.md)
+- **덱스 판정**: 수정채택. 잼민이가 제안한 raw edited text logging은 privacy/log-minimization
+  원칙상 채택하지 않고, `sha256_utf8` hash-only proof로 구현했습니다. Analyzer는 앱이
+  기록한 boolean만 믿지 않고 `edited_segment_id`, `edited_text_hash`,
+  `current_edited_text_hash`를 직접 비교합니다.
+- **적용 결과**: 연결된 iPad에서
+  `ios/Reports/WhisperProgressiveProof/stt-progressive-edit-hash-gate-20260628/`
+  proof가 integrated analyzer `failures=[]`로 통과했습니다.
+  `later_edited_text_hash_match_count=3`,
+  `final_snapshot_edited_text_hash_matched=true`,
+  `completed_edited_text_hash_matched=true`입니다.
+- **남은 후속**: 다음 NLE slice는 boundary drag adjustment recomputation summary이고,
+  다음 Touch proof는 current-session drag-summary evidence gate가 붙은 real-touch/XCUI
+  proof입니다.
+
+---
+
 ## 🔍 123. Taption 최신 Antigravity 통신 확인 및 다음 Proof Queue 위임 (2026-06-28)
 - **내용**: 사용자가 지정한 Antigravity의 `taption` 폴더 최신 채팅 기준으로 잼민이 통신을 다시 확인했습니다.
 - **확인 결과**:

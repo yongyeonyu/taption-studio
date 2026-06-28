@@ -486,8 +486,8 @@
   progressively during Recognition, not only after completion.
 - Current Korean iPad proof shows progressive updates and one-line rows.
   Recognition after model prepare now publishes the first visible row in about
-  `0.390s`, but cold WhisperKit prepare still keeps proof-start first visible
-  latency around `29.6s`. Treat prewarm/start-latency UX as open work.
+  `0.343s`, but cold WhisperKit prepare still keeps proof-start first visible
+  latency around `29.4s`. Treat prewarm/start-latency UX as open work.
 - Start Recognition now logs `whisper_menu_model_recognition_prepare_completed`
   with `recognition_prepare_source` and `recognition_prepare_cache_hit`, so the
   next fully installed Small proof can distinguish popup prewarm reuse from a
@@ -520,10 +520,13 @@
   progressive JSONL unless simulated user edit, active recognition stream, later
   protected snapshots, final protected row, visible progress, one-line rows, and
   progressive updates are present. Connected-iPad run
-  `ios/Reports/WhisperProgressiveProof/stt-progressive-edit-protection-gate-20260628/`
-  passes that integrated gate with `failures=[]`. Continue with exact
-  edited-text/hash proof, broader quality clips, long-clip responsiveness, and
-  accepted English fixture proof.
+  `ios/Reports/WhisperProgressiveProof/stt-progressive-edit-hash-gate-20260628/`
+  also requires `--require-edited-text-hash-match` and passes with
+  `failures=[]`, `later_edited_text_hash_match_count=3`,
+  `final_snapshot_edited_text_hash_matched=true`, and
+  `completed_edited_text_hash_matched=true`. Continue with broader quality clips,
+  long-clip responsiveness, accepted English fixture proof, and faster prewarm
+  start latency.
 - Required evidence:
   - real iPad/iPhone logs, not simulator performance
   - subtitle count and duration distribution
@@ -531,8 +534,8 @@
   - first visible draft latency and progressive snapshot count
   - memory, battery, thermal, cancellation latency
   - playback/scrubbing/edit responsiveness while Recognition runs
-  - user-edited draft overwrite protection, including a future exact edited-text
-    hash field beyond `protected_row_count`
+  - user-edited draft overwrite protection with exact `sha256_utf8` hash match
+    proof and no raw edited text in logs
 
 ### `Recognition model lifecycle hardening`
 

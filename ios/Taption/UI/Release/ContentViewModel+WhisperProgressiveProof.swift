@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import CoreGraphics
 import Foundation
 import UIKit
@@ -18,6 +19,17 @@ nonisolated enum WhisperProgressiveProofMetricPolicy {
 }
 
 nonisolated enum WhisperProgressiveProofAuditPolicy {
+    static let editedTextHashAlgorithm = "sha256_utf8"
+
+    static func textHash(_ text: String) -> String {
+        let digest = SHA256.hash(data: Data(text.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func utf8ByteCount(_ text: String) -> Int {
+        Data(text.utf8).count
+    }
+
     static func normalizedLocaleIdentifier(_ identifier: String?, defaultValue: String = "ko-KR") -> String {
         let trimmed = identifier?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? defaultValue : trimmed
@@ -104,6 +116,17 @@ nonisolated enum WhisperProgressiveProofAuditPolicy {
             }
         }
     }
+}
+
+private struct WhisperProgressiveProofEditAudit {
+    let segmentID: UUID
+    let editedTextHash: String
+    let editedTextUTF8ByteCount: Int
+}
+
+private struct WhisperProgressiveProofInteractiveSample {
+    let editAudit: WhisperProgressiveProofEditAudit
+    let fields: [String: AutomationLogValue]
 }
 
 extension ContentViewModel {
@@ -262,6 +285,7 @@ extension ContentViewModel {
             var recognitionFirstVisibleDraftLatency: TimeInterval?
             var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
             var lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
+            var editAudit: WhisperProgressiveProofEditAudit?
             for try await packet in stream {
                 snapshotCount += 1
                 lastPacket = packet
@@ -298,15 +322,16 @@ extension ContentViewModel {
                     recognitionFirstStableLatency = recognitionElapsed
                 }
                 if shouldSimulateEdit, !didSimulateEdit, let first = subtitles.first {
-                    let fields = await performWhisperProgressiveInteractiveProofSample(
+                    let sample = await performWhisperProgressiveInteractiveProofSample(
                         segment: first,
                         packet: packet
                     )
+                    editAudit = sample.editAudit
                     didSimulateEdit = true
-                    logAutomation("whisper_progressive_proof_user_edit_simulated", fields: fields)
-                    proofLogger.log("whisper_progressive_proof_user_edit_simulated", fields: fields)
+                    logAutomation("whisper_progressive_proof_user_edit_simulated", fields: sample.fields)
+                    proofLogger.log("whisper_progressive_proof_user_edit_simulated", fields: sample.fields)
                 }
-                let fields = Self.whisperProgressiveProofSnapshotFields(
+                var fields = Self.whisperProgressiveProofSnapshotFields(
                     packet: packet,
                     subtitleCount: subtitles.count,
                     protectedCount: whisperProgressiveProtectedRanges.count,
@@ -321,6 +346,12 @@ extension ContentViewModel {
                     firstVisibleDraftLatency: firstVisibleDraftLatency,
                     recognitionFirstVisibleDraftLatency: recognitionFirstVisibleDraftLatency
                 )
+                if let editAudit {
+                    fields.merge(
+                        whisperProgressiveProofEditAuditFields(editAudit),
+                        uniquingKeysWith: { _, new in new }
+                    )
+                }
                 proofLogger.log("whisper_progressive_review_snapshot", fields: fields)
             }
             let progressiveUpdateCount = WhisperProgressiveProofMetricPolicy.progressiveUpdateCount(
@@ -346,6 +377,12 @@ extension ContentViewModel {
                 "elapsed_sec": .double(elapsed),
                 "status": .string("ok")
             ]
+            if let editAudit {
+                fields.merge(
+                    whisperProgressiveProofEditAuditFields(editAudit),
+                    uniquingKeysWith: { _, new in new }
+                )
+            }
             if let lastPacket {
                 fields["window_strategy"] = .string(lastPacket.windowStrategyID.rawValue)
                 fields["planned_window_count"] = .int(lastPacket.plannedWindowCount)
@@ -435,10 +472,22 @@ extension ContentViewModel {
     private func performWhisperProgressiveInteractiveProofSample(
         segment: SubtitleSegment,
         packet: WhisperRecognitionProgressiveSnapshotPacket
-    ) async -> [String: AutomationLogValue] {
+    ) async -> WhisperProgressiveProofInteractiveSample {
+        let intendedEditedText = "\(segment.text) owner edit"
+        let intendedEditedTextHash = WhisperProgressiveProofAuditPolicy.textHash(intendedEditedText)
+        let intendedEditedTextByteCount = WhisperProgressiveProofAuditPolicy.utf8ByteCount(intendedEditedText)
         let editStarted = ProcessInfo.processInfo.systemUptime
-        updateSubtitleText(for: segment.id, to: "\(segment.text) owner edit")
+        updateSubtitleText(for: segment.id, to: intendedEditedText)
         let editElapsed = ProcessInfo.processInfo.systemUptime - editStarted
+        let currentEditedText = subtitles.first(where: { $0.id == segment.id })?.text
+        let currentEditedTextHash = currentEditedText.map {
+            WhisperProgressiveProofAuditPolicy.textHash($0)
+        } ?? ""
+        let editAudit = WhisperProgressiveProofEditAudit(
+            segmentID: segment.id,
+            editedTextHash: intendedEditedTextHash,
+            editedTextUTF8ByteCount: intendedEditedTextByteCount
+        )
 
         let targetFrame = FrameClockSync.frame(
             for: min(max(segment.end, segment.start) + 0.25, videoState.duration),
@@ -462,8 +511,9 @@ extension ContentViewModel {
         }
         let playbackElapsed = ProcessInfo.processInfo.systemUptime - playbackStarted
 
-        return [
+        var fields: [String: AutomationLogValue] = [
             "segment_id": .string(segment.id.uuidString),
+            "edited_segment_id": .string(segment.id.uuidString),
             "window_sequence": .int(packet.sequence),
             "recognition_stream_active": .bool(!packet.isFinal),
             "edit_elapsed_ms": .double(editElapsed * 1_000),
@@ -474,7 +524,33 @@ extension ContentViewModel {
             "target_frame": .int(targetFrame),
             "frame_after_playback_start": .int(frameAfterPlaybackStart),
             "protected_row_count": .int(whisperProgressiveProtectedRanges.count),
+            "edited_segment_found": .bool(currentEditedText != nil),
+            "edited_text_hash_algorithm": .string(WhisperProgressiveProofAuditPolicy.editedTextHashAlgorithm),
+            "edited_text_hash": .string(intendedEditedTextHash),
+            "edited_text_utf8_byte_count": .int(intendedEditedTextByteCount),
+            "current_edited_text_hash": .string(currentEditedTextHash),
+            "edited_text_hash_matches": .bool(currentEditedTextHash == intendedEditedTextHash),
             "status": .string("ok")
+        ]
+        fields.merge(whisperProgressiveProofEditAuditFields(editAudit), uniquingKeysWith: { _, new in new })
+        return WhisperProgressiveProofInteractiveSample(editAudit: editAudit, fields: fields)
+    }
+
+    private func whisperProgressiveProofEditAuditFields(
+        _ editAudit: WhisperProgressiveProofEditAudit
+    ) -> [String: AutomationLogValue] {
+        let currentEditedText = subtitles.first(where: { $0.id == editAudit.segmentID })?.text
+        let currentEditedTextHash = currentEditedText.map {
+            WhisperProgressiveProofAuditPolicy.textHash($0)
+        } ?? ""
+        return [
+            "edited_segment_id": .string(editAudit.segmentID.uuidString),
+            "edited_segment_found": .bool(currentEditedText != nil),
+            "edited_text_hash_algorithm": .string(WhisperProgressiveProofAuditPolicy.editedTextHashAlgorithm),
+            "edited_text_hash": .string(editAudit.editedTextHash),
+            "edited_text_utf8_byte_count": .int(editAudit.editedTextUTF8ByteCount),
+            "current_edited_text_hash": .string(currentEditedTextHash),
+            "edited_text_hash_matches": .bool(currentEditedTextHash == editAudit.editedTextHash)
         ]
     }
 

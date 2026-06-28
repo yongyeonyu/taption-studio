@@ -50,6 +50,20 @@ def numeric_float(record: dict[str, Any], name: str) -> float | None:
     return None
 
 
+def string_field(record: dict[str, Any] | None, name: str) -> str:
+    value = field(record, name, "")
+    return value if isinstance(value, str) else ""
+
+
+def bool_field(record: dict[str, Any] | None, name: str) -> bool | None:
+    value = field(record, name)
+    return value if isinstance(value, bool) else None
+
+
+def is_sha256_hex(value: str) -> bool:
+    return len(value) == 64 and all(character in "0123456789abcdef" for character in value)
+
+
 def max_value(records: list[dict[str, Any]], name: str) -> float | None:
     values = [
         value
@@ -69,6 +83,7 @@ def main() -> int:
     parser.add_argument("--require-edit-during-active-stream", action="store_true")
     parser.add_argument("--require-later-protected-snapshot", action="store_true")
     parser.add_argument("--require-final-protected-row", action="store_true")
+    parser.add_argument("--require-edited-text-hash-match", action="store_true")
     parser.add_argument("--require-progress-visible", action="store_true")
     parser.add_argument("--require-one-line-clean", action="store_true")
     parser.add_argument("--min-snapshot-count", type=int, default=0)
@@ -135,6 +150,28 @@ def main() -> int:
     edit_protected_row_count = (
         numeric_int(selected_edit[1], "protected_row_count") if selected_edit else None
     )
+    edit_hash = string_field(selected_edit[1], "edited_text_hash") if selected_edit else ""
+    edit_segment_id = string_field(selected_edit[1], "edited_segment_id") if selected_edit else ""
+    edit_current_hash = string_field(selected_edit[1], "current_edited_text_hash") if selected_edit else ""
+    edit_hash_algorithm = string_field(selected_edit[1], "edited_text_hash_algorithm") if selected_edit else ""
+    edit_text_hash_matches = bool_field(selected_edit[1], "edited_text_hash_matches") if selected_edit else None
+    edit_segment_found = bool_field(selected_edit[1], "edited_segment_found") if selected_edit else None
+    if args.require_edited_text_hash_match:
+        if not selected_edit:
+            failures.append("missing_edited_text_hash_edit_event")
+        elif edit_hash_algorithm != "sha256_utf8":
+            failures.append(f"edited_text_hash_algorithm_{edit_hash_algorithm or 'missing'}")
+        elif not is_sha256_hex(edit_hash):
+            failures.append("invalid_edited_text_hash")
+        if selected_edit and not edit_segment_id:
+            failures.append("missing_edited_segment_id")
+        if selected_edit and edit_current_hash != edit_hash:
+            failures.append("edited_text_hash_current_mismatch_at_edit")
+        if selected_edit and edit_segment_found is not True:
+            failures.append("edited_segment_not_found_at_edit")
+        if selected_edit and edit_text_hash_matches is not True:
+            failures.append("edited_text_hash_mismatch_at_edit")
+
     later_protected_snapshots = [
         record
         for line, record in snapshots
@@ -145,6 +182,21 @@ def main() -> int:
     ]
     if args.require_later_protected_snapshot and not later_protected_snapshots:
         failures.append("missing_later_protected_snapshot")
+
+    later_hash_matched_snapshots = [
+        record
+        for line, record in snapshots
+        if edit_line is not None
+        and line > edit_line
+        and field(record, "status") == "ok"
+        and string_field(record, "edited_segment_id") == edit_segment_id
+        and string_field(record, "edited_text_hash") == edit_hash
+        and string_field(record, "current_edited_text_hash") == edit_hash
+        and bool_field(record, "edited_segment_found") is True
+        and bool_field(record, "edited_text_hash_matches") is True
+    ]
+    if args.require_edited_text_hash_match and not later_hash_matched_snapshots:
+        failures.append("missing_later_edited_text_hash_match")
 
     final_snapshots = [
         record
@@ -161,6 +213,24 @@ def main() -> int:
     ) >= required_final_protected_count
     if args.require_final_protected_row and not (completed_protected and final_snapshot_protected):
         failures.append("missing_final_protected_row")
+
+    final_snapshot_hash_matched = any(
+        string_field(record, "edited_segment_id") == edit_segment_id
+        and string_field(record, "edited_text_hash") == edit_hash
+        and string_field(record, "current_edited_text_hash") == edit_hash
+        and bool_field(record, "edited_segment_found") is True
+        and bool_field(record, "edited_text_hash_matches") is True
+        for record in final_snapshots
+    )
+    completed_hash_matched = (
+        string_field(latest_completed, "edited_segment_id") == edit_segment_id
+        and string_field(latest_completed, "edited_text_hash") == edit_hash
+        and string_field(latest_completed, "current_edited_text_hash") == edit_hash
+        and bool_field(latest_completed, "edited_segment_found") is True
+        and bool_field(latest_completed, "edited_text_hash_matches") is True
+    )
+    if args.require_edited_text_hash_match and not (final_snapshot_hash_matched and completed_hash_matched):
+        failures.append("missing_final_edited_text_hash_match")
 
     progress_visible_records = [
         record
@@ -196,13 +266,22 @@ def main() -> int:
         "matching_user_edit_simulated_count": len(matching_edits),
         "edit_during_active_stream_count": len(active_edits),
         "edit_protected_row_count": edit_protected_row_count,
+        "edit_hash_algorithm": edit_hash_algorithm,
+        "edit_segment_id": edit_segment_id,
+        "edit_text_hash_present": is_sha256_hex(edit_hash),
+        "edit_current_text_hash_matched": edit_current_hash == edit_hash,
+        "edit_text_hash_matches": edit_text_hash_matches,
+        "edit_segment_found": edit_segment_found,
         "snapshot_count": snapshot_count,
         "later_protected_snapshot_count": len(later_protected_snapshots),
+        "later_edited_text_hash_match_count": len(later_hash_matched_snapshots),
         "final_snapshot_count": len(final_snapshots),
         "final_snapshot_protected": final_snapshot_protected,
+        "final_snapshot_edited_text_hash_matched": final_snapshot_hash_matched,
         "completed_count": len(completed),
         "completed_status": field(latest_completed, "status", ""),
         "completed_protected_row_count": numeric_int(latest_completed, "protected_row_count") if latest_completed else None,
+        "completed_edited_text_hash_matched": completed_hash_matched,
         "progressive_update_count": progressive_update_count,
         "progress_visible_snapshot_count": len(progress_visible_records),
         "completed_progress_visible": completed_progress_visible,
