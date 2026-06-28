@@ -8,6 +8,41 @@
 
 ---
 
+## 🔍 144. Jammini 통신 재확인 및 STT touch proof-runner 후속 위임 (2026-06-28)
+- **내용**: Antigravity의 최신 Taption root conversation 기준으로 잼민이
+  통신 상태를 다시 확인하고, chat ACK 대신 sentinel physical handoff를 신뢰 기준으로
+  유지한다는 현재 운영 상태를 개발문서에 갱신했습니다.
+- **통신 확인**:
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --status --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+    결과 `canonical_conversation_id`와 `conversation_id`가 모두
+    `c5922db1-bee7-4d52-a83e-96320d0d5058`로 확인됐습니다.
+  - `worker_handoff_conversation_id`는 여전히 비어 있으므로 chat
+    ACK/WORKING은 참고용으로만 취급하고, 파일 handoff 회수를 source of truth로
+    유지합니다.
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --handoff-probe --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+    결과 probe `20260628-183700`의 handoff file, marker, and index visibility가
+    모두 `yes`였고, 첫 줄은 `DEX_REVIEW_READY`로 확인됐습니다.
+    회수 파일:
+    [docs/agent_communication/sentinel/handoffs/20260628-183700-watchdog-handoff-probe.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260628-183700-watchdog-handoff-probe.md)
+- **후속 위임**: 같은 conversation으로 `서린` 역할의
+  `Taption physical iPad STT prewarm touch-overlap proof-runner audit` packet을
+  발급했습니다. 요청 범위는 `TaptionUITests.swift`,
+  `run_beta_device_test.sh`, `collect_device_automation_log.sh`,
+  `docs/real_device_testing/README.md`, and `ACTION_ITEMS.md` 읽기 전용
+  audit으로 제한했습니다.
+- **회수 결과**: 잼민이가
+  [docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_runner_gap_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_runner_gap_20260628.md)
+  를 제출했습니다. physical-device XCUITest helper/runner gap, Mac-local
+  fixture/log path risk, overlap false-pass risk 방향은 수정채택합니다.
+  다만 handoff 안의 direct `devicectl device copy-to Documents/...` 예시는 현재
+  repo의 `run_beta_device_test.sh` appDataContainer staging owner와 맞춰 다시
+  설계해야 하므로 그대로 쓰지 않습니다.
+- **덱스 판정**: 수정채택. 다음 구현 slice는 실기기 iPad에서 Mac-local path 없이
+  staged fixture/log를 사용하고, post-run app-container log analysis로
+  `--require-stt-prewarm-touch-overlap` gate를 닫는 proof-runner를 만드는 것입니다.
+
+---
+
 ## 🔍 143. NLE Playback Projection Reuse C97 구현 (2026-06-28)
 - **내용**: C97로 playback-boundary active-subtitle publisher/projection
   coalescing slice를 구현했습니다. 세 개 보조 에이전트는 NLE owner path,

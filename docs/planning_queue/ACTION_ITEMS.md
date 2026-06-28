@@ -175,6 +175,15 @@
     staging/copy logic. Next code slice should be a separate physical-device
     XCUITest helper/runner that avoids Mac-local fixture/log overrides and treats
     overlap pass/fail as post-run app-container log analysis.
+  - Jammini/Seryn follow-up
+    `docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_runner_gap_20260628.md`
+    is modified-adopted for the proof-runner false-confidence risks: prewarm can
+    finish before drag, fixture staging can silently fail, test runner success can
+    be misreported without xcresult confirmation, and overlap timestamps must come
+    from the same app-run clock domain. Its direct `devicectl copy-to Documents`
+    sketch is not accepted as-is; keep the implementation on the repo-owned
+    `run_beta_device_test.sh` appDataContainer staging and
+    `collect_device_automation_log.sh` collection path.
 - Likely owner files:
   - `ios/Taption/Core/Release/Speech/*`
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
