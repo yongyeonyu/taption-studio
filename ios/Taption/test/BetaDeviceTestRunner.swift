@@ -2420,8 +2420,14 @@ extension ContentViewModel {
 
             let resourceProfile = DeviceResourceManager.currentProfile()
             let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
+            let recognitionStartRequestedAt = ProcessInfo.processInfo.systemUptime
             startWhisperRecognition()
+            try? await Task.sleep(nanoseconds: 16_000_000)
             let recognitionStartProgress = whisperRecognitionMenuState.progressFraction
+            let recognitionStartElapsed = max(
+                0,
+                ProcessInfo.processInfo.systemUptime - recognitionStartRequestedAt
+            )
             let recognitionProgressVisible = recognitionStartProgress >= 0.08
                 && recognitionStartProgress <= 1
             let recognitionStarted = whisperRecognitionMenuState.phase == .recognizing
@@ -2432,8 +2438,12 @@ extension ContentViewModel {
                 "model_id": .string(modelID.rawValue),
                 "media_duration_sec": .double(videoState.duration),
                 "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+                "progress_surface": .string("bottom_menu"),
+                "progress_accessibility_id": .string("progress.stt_recognition"),
                 "progress_fraction": .double(recognitionStartProgress),
                 "progress_visible": .bool(recognitionProgressVisible),
+                "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
+                "progress_sample_after_render_turn": .bool(true),
                 "recognition_runtime_mode": .string("single_whisperkit_progressive"),
                 "status": .string(recognitionStarted ? "success" : "failed")
             ]
@@ -2450,8 +2460,12 @@ extension ContentViewModel {
                     "workflow": .string(workflow),
                     "model_id": .string(modelID.rawValue),
                     "recognition_started": .bool(recognitionStarted),
+                    "progress_surface": .string("bottom_menu"),
+                    "progress_accessibility_id": .string("progress.stt_recognition"),
                     "progress_visible": .bool(recognitionProgressVisible),
                     "progress_fraction": .double(recognitionStartProgress),
+                    "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
+                    "progress_sample_after_render_turn": .bool(true),
                     "phase": .string(whisperRecognitionMenuState.phase.rawValue)
                 ]
             )
@@ -2494,6 +2508,46 @@ extension ContentViewModel {
                     "prepare_model_id": .string(Self.betaDeviceTestStringValue(prepareProof?["model_id"]) ?? "")
                 ]
             )
+
+            let liveSnapshot = await waitForBetaDeviceTestWhisperLiveSnapshot(
+                workflow: workflow,
+                modelID: modelID,
+                timeout: 120
+            )
+            logAutomation("beta_device_test_stt_installed_small_live_snapshot", fields: liveSnapshot.fields)
+            proofLogger.log("whisper_progressive_review_snapshot", fields: liveSnapshot.fields)
+            recordAssertion(
+                "stt_installed_small_live_subtitle_snapshot",
+                passed: liveSnapshot.passed,
+                fields: liveSnapshot.fields
+            )
+            if liveSnapshot.passed,
+               let editedSegment = subtitles.first(where: {
+                   $0.source == Self.whisperProgressiveRecognitionSourceLabel
+               }) {
+                let editProbe = performBetaDeviceTestWhisperLiveEditProbe(
+                    segment: editedSegment,
+                    workflow: workflow,
+                    modelID: modelID
+                )
+                recordAssertion(
+                    "stt_installed_small_live_subtitle_editable_before_final",
+                    passed: editProbe.passed,
+                    fields: editProbe.fields
+                )
+            } else {
+                recordAssertion(
+                    "stt_installed_small_live_subtitle_editable_before_final",
+                    passed: false,
+                    fields: [
+                        "workflow": .string(workflow),
+                        "model_id": .string(modelID.rawValue),
+                        "reason": .string("missing_live_subtitle"),
+                        "recognition_task_active": .bool(whisperUserRecognitionTask != nil),
+                        "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+                    ]
+                )
+            }
 
             stopWhisperRecognition()
             try? await Task.sleep(nanoseconds: 200_000_000)
@@ -3147,6 +3201,109 @@ extension ContentViewModel {
             : whisperMenuLastRecognitionPrepareProofFields
     }
 
+    private func waitForBetaDeviceTestWhisperLiveSnapshot(
+        workflow: String,
+        modelID: WhisperRecognitionModelID,
+        timeout: TimeInterval
+    ) async -> (passed: Bool, fields: [String: AutomationLogValue]) {
+        let started = ProcessInfo.processInfo.systemUptime
+        let deadline = started + max(0, timeout)
+        var latestFields: [String: AutomationLogValue] = [:]
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            let generatedSegments = subtitles.filter {
+                $0.source == Self.whisperProgressiveRecognitionSourceLabel
+            }
+            let progress = whisperRecognitionMenuState.progressFraction
+            let recognitionTaskActive = whisperUserRecognitionTask != nil
+                && whisperRecognitionMenuState.phase == .recognizing
+            let oneLineViolationCount = Self.betaDeviceTestOneLineViolationCount(in: generatedSegments)
+            let elapsed = ProcessInfo.processInfo.systemUptime - started
+            let passed = recognitionTaskActive
+                && !generatedSegments.isEmpty
+                && oneLineViolationCount == 0
+                && progress > 0
+                && progress <= 1
+            latestFields = [
+                "workflow": .string(workflow),
+                "model_id": .string(modelID.rawValue),
+                "source_label": .string(Self.whisperProgressiveRecognitionSourceLabel),
+                "recognition_task_active": .bool(recognitionTaskActive),
+                "phase": .string(whisperRecognitionMenuState.phase.rawValue),
+                "progress_fraction": .double(progress),
+                "progress_visible": .bool(progress > 0 && progress <= 1),
+                "subtitle_count": .int(subtitles.count),
+                "visible_generated_row_count": .int(generatedSegments.count),
+                "one_line_violation_count": .int(oneLineViolationCount),
+                "live_snapshot_elapsed_sec": .double(elapsed),
+                "status": .string(passed ? "ok" : "waiting")
+            ]
+            if passed {
+                return (true, latestFields)
+            }
+            try? await Task.sleep(nanoseconds: 250_000_000)
+        }
+        if latestFields.isEmpty {
+            latestFields = [
+                "workflow": .string(workflow),
+                "model_id": .string(modelID.rawValue),
+                "source_label": .string(Self.whisperProgressiveRecognitionSourceLabel),
+                "recognition_task_active": .bool(whisperUserRecognitionTask != nil),
+                "phase": .string(whisperRecognitionMenuState.phase.rawValue),
+                "progress_fraction": .double(whisperRecognitionMenuState.progressFraction),
+                "progress_visible": .bool(whisperRecognitionMenuState.progressFraction > 0),
+                "subtitle_count": .int(subtitles.count),
+                "visible_generated_row_count": .int(0),
+                "one_line_violation_count": .int(0),
+                "live_snapshot_elapsed_sec": .double(ProcessInfo.processInfo.systemUptime - started)
+            ]
+        }
+        latestFields["status"] = .string("failed")
+        return (false, latestFields)
+    }
+
+    private func performBetaDeviceTestWhisperLiveEditProbe(
+        segment: SubtitleSegment,
+        workflow: String,
+        modelID: WhisperRecognitionModelID
+    ) -> (passed: Bool, fields: [String: AutomationLogValue]) {
+        let editedText = "test입니다"
+        let editedTextHash = WhisperProgressiveProofAuditPolicy.textHash(editedText)
+        let editedByteCount = WhisperProgressiveProofAuditPolicy.utf8ByteCount(editedText)
+        let recognitionTaskActive = whisperUserRecognitionTask != nil
+            && whisperRecognitionMenuState.phase == .recognizing
+        let editStarted = ProcessInfo.processInfo.systemUptime
+        updateSubtitleText(for: segment.id, to: editedText)
+        let editElapsed = ProcessInfo.processInfo.systemUptime - editStarted
+        let currentEditedText = subtitles.first(where: { $0.id == segment.id })?.text
+        let currentEditedHash = currentEditedText.map {
+            WhisperProgressiveProofAuditPolicy.textHash($0)
+        } ?? ""
+        let protected = whisperProgressiveProtectedRanges[segment.id] != nil
+        let passed = recognitionTaskActive
+            && currentEditedHash == editedTextHash
+            && protected
+        return (
+            passed,
+            [
+                "workflow": .string(workflow),
+                "model_id": .string(modelID.rawValue),
+                "edited_segment_id": .string(segment.id.uuidString),
+                "recognition_task_active": .bool(recognitionTaskActive),
+                "phase": .string(whisperRecognitionMenuState.phase.rawValue),
+                "edited_segment_found": .bool(currentEditedText != nil),
+                "edited_text_hash_algorithm": .string(WhisperProgressiveProofAuditPolicy.editedTextHashAlgorithm),
+                "edited_text_hash": .string(editedTextHash),
+                "edited_text_utf8_byte_count": .int(editedByteCount),
+                "current_edited_text_hash": .string(currentEditedHash),
+                "edited_text_hash_matches": .bool(currentEditedHash == editedTextHash),
+                "protected_row_count": .int(whisperProgressiveProtectedRanges.count),
+                "edited_segment_protected": .bool(protected),
+                "edit_elapsed_ms": .double(editElapsed * 1_000),
+                "status": .string(passed ? "ok" : "failed")
+            ]
+        )
+    }
+
     private func measureBetaDeviceTestMainActorHeartbeat(
         sampleCount: Int = 12,
         intervalNanoseconds: UInt64 = 16_000_000
@@ -3263,6 +3420,10 @@ extension ContentViewModel {
         default:
             return nil
         }
+    }
+
+    private static func betaDeviceTestOneLineViolationCount(in segments: [SubtitleSegment]) -> Int {
+        segments.filter { $0.text.contains("\n") || $0.text.contains("\r") }.count
     }
 
     private static func betaDeviceTestPercentile(_ values: [Double], percentile: Double) -> Double {

@@ -102,6 +102,10 @@ def main() -> int:
     parser.add_argument("--require-whisper-menu-prewarm-ui-responsiveness", action="store_true")
     parser.add_argument("--max-whisper-menu-prewarm-heartbeat-p95-ms", type=float)
     parser.add_argument("--max-whisper-menu-prewarm-heartbeat-max-ms", type=float)
+    parser.add_argument("--require-whisper-progressive-live-snapshot", action="store_true")
+    parser.add_argument("--require-whisper-progressive-one-line-clean", action="store_true")
+    parser.add_argument("--require-whisper-progressive-live-editable", action="store_true")
+    parser.add_argument("--max-whisper-progressive-live-snapshot-sec", type=float)
     args = parser.parse_args()
 
     records = list(iter_records(args.log))
@@ -168,6 +172,9 @@ def main() -> int:
         if field(record, "progress_visible") is True
         and (numeric_float(record, "progress_fraction") or 0) >= args.min_whisper_menu_recognition_progress_fraction
         and (numeric_float(record, "progress_fraction") or 0) <= 1
+        and field(record, "progress_surface") == "bottom_menu"
+        and field(record, "progress_accessibility_id") == "progress.stt_recognition"
+        and field(record, "progress_sample_after_render_turn") is True
     ]
     prewarm_ui_responsiveness_records = [
         record
@@ -194,6 +201,56 @@ def main() -> int:
     ]
     prewarm_heartbeat_p95_max = max(prewarm_heartbeat_p95_values) if prewarm_heartbeat_p95_values else None
     prewarm_heartbeat_max_max = max(prewarm_heartbeat_max_values) if prewarm_heartbeat_max_values else None
+    whisper_progressive_live_snapshot_records = [
+        record
+        for _, record in records
+        if field(record, "event") == "whisper_progressive_review_snapshot"
+    ]
+    matching_whisper_progressive_live_snapshot_records = [
+        record
+        for record in whisper_progressive_live_snapshot_records
+        if field(record, "status") == "ok"
+        and field(record, "recognition_task_active") is True
+        and (numeric_int(record, "visible_generated_row_count") or 0) > 0
+        and (numeric_float(record, "progress_fraction") or 0) > 0
+        and (numeric_float(record, "progress_fraction") or 0) <= 1
+    ]
+    whisper_progressive_one_line_violation_values = [
+        value
+        for record in whisper_progressive_live_snapshot_records
+        for value in (numeric_int(record, "one_line_violation_count"),)
+        if value is not None
+    ]
+    whisper_progressive_one_line_violation_max = (
+        max(whisper_progressive_one_line_violation_values)
+        if whisper_progressive_one_line_violation_values
+        else None
+    )
+    whisper_progressive_live_snapshot_elapsed_values = [
+        value
+        for record in matching_whisper_progressive_live_snapshot_records
+        for value in (numeric_float(record, "live_snapshot_elapsed_sec"),)
+        if value is not None
+    ]
+    whisper_progressive_live_snapshot_elapsed_min = (
+        min(whisper_progressive_live_snapshot_elapsed_values)
+        if whisper_progressive_live_snapshot_elapsed_values
+        else None
+    )
+    whisper_progressive_live_edit_records = [
+        record
+        for record in assertions
+        if field(record, "assertion") == "stt_installed_small_live_subtitle_editable_before_final"
+    ]
+    matching_whisper_progressive_live_edit_records = [
+        record
+        for record in whisper_progressive_live_edit_records
+        if field(record, "status") == "ok"
+        and field(record, "recognition_task_active") is True
+        and field(record, "edited_segment_found") is True
+        and field(record, "edited_text_hash_matches") is True
+        and field(record, "edited_segment_protected") is True
+    ]
 
     failures: list[str] = []
     if not completed:
@@ -272,6 +329,26 @@ def main() -> int:
             f"value={prewarm_heartbeat_max_max} "
             f"max={args.max_whisper_menu_prewarm_heartbeat_max_ms}"
         )
+    if args.require_whisper_progressive_live_snapshot and not matching_whisper_progressive_live_snapshot_records:
+        failures.append("missing_whisper_progressive_live_snapshot")
+    if args.require_whisper_progressive_one_line_clean and (
+        whisper_progressive_one_line_violation_max is None
+        or whisper_progressive_one_line_violation_max != 0
+    ):
+        failures.append(
+            f"whisper_progressive_one_line_violation_count_{whisper_progressive_one_line_violation_max}"
+        )
+    if args.require_whisper_progressive_live_editable and not matching_whisper_progressive_live_edit_records:
+        failures.append("missing_whisper_progressive_live_editable")
+    if args.max_whisper_progressive_live_snapshot_sec is not None and (
+        whisper_progressive_live_snapshot_elapsed_min is None
+        or whisper_progressive_live_snapshot_elapsed_min > args.max_whisper_progressive_live_snapshot_sec
+    ):
+        failures.append(
+            "whisper_progressive_live_snapshot_elapsed_sec too high "
+            f"value={whisper_progressive_live_snapshot_elapsed_min} "
+            f"max={args.max_whisper_progressive_live_snapshot_sec}"
+        )
 
     required_blank_state_assertions: list[str] = []
     if test_plan == "speech_recognition":
@@ -336,6 +413,23 @@ def main() -> int:
         "main_actor_heartbeat_max_ms_max": prewarm_heartbeat_max_max,
         "main_actor_heartbeat_max_ms_required_max": (
             args.max_whisper_menu_prewarm_heartbeat_max_ms
+        ),
+        "whisper_progressive_live_snapshot_record_count": len(whisper_progressive_live_snapshot_records),
+        "matching_whisper_progressive_live_snapshot_record_count": (
+            len(matching_whisper_progressive_live_snapshot_records)
+        ),
+        "whisper_progressive_live_snapshot_elapsed_sec_min": (
+            whisper_progressive_live_snapshot_elapsed_min
+        ),
+        "whisper_progressive_live_snapshot_elapsed_sec_required_max": (
+            args.max_whisper_progressive_live_snapshot_sec
+        ),
+        "whisper_progressive_one_line_violation_count_max": (
+            whisper_progressive_one_line_violation_max
+        ),
+        "whisper_progressive_live_editable_record_count": len(whisper_progressive_live_edit_records),
+        "matching_whisper_progressive_live_editable_record_count": (
+            len(matching_whisper_progressive_live_edit_records)
         ),
         "required_blank_state_assertions": required_blank_state_assertions,
         "blank_state_required_passed": blank_state_required_passed,

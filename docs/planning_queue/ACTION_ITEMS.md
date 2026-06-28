@@ -83,12 +83,24 @@
     `main_actor_heartbeat_p95_ms=17.308`,
     `main_actor_heartbeat_max_ms=17.352`, and analyzer `failures=[]` under
     `--require-whisper-menu-prewarm-ui-responsiveness`.
-  - post-C94 Jammini/Hangyeol support review selects `STT Start immediate
-    progress/live subtitle proof` as the next smallest implementation slice.
-    Validate with existing Whisper progressive plan tests plus the
-    `stt_installed_small_prewarm` beta-device proof path; the handoff's
-    placeholder `testWhisperProgressiveWindowPlan` name is not a current repo
-    test and must not be copied as-is.
+  - C95 installed-Small proof now separates Start progress from live subtitle
+    proof: the connected-iPad run
+    `stt-start-live-c95-20260628` passes with `failures=[]`,
+    `tap_to_progress_elapsed_sec=0.032`,
+    `whisper_progressive_live_snapshot_elapsed_sec_min=0.517`,
+    `whisper_progressive_one_line_violation_count_max=0`, and
+    `matching_whisper_progressive_live_editable_record_count=1`.
+    The beta analyzer now requires live snapshot, one-line, and live-editable
+    gates for the installed-Small prewarm wrapper; Jammini placeholder test names
+    are not used.
+  - C96 candidate is STT cancel/failure temp-row cleanup: unprotected live
+    `.recognizing` rows should be removed on cancel/failure, while user-edited
+    protected rows and active drag/session rows must be preserved to avoid data
+    loss. Jammini/Seryn handoff
+    `review_taption_stt_temp_row_cleanup_20260628.md` is modified-adopted for the
+    policy direction, but its placeholder test file/command names must be replaced
+    with actual `ContentViewModelTests` / beta analyzer owner paths before
+    implementation.
   - C10 drag guard now defers progressive Whisper snapshots while
     `timelineDragSession` is active, retains only the latest pending packet, and
     flushes it after boundary drag finish/cancel once protected ranges are

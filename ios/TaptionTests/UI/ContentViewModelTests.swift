@@ -259,6 +259,34 @@ struct ContentViewModelTests {
         #expect(reviewFields.last?["visible_generated_row_count"] == .int(1))
     }
 
+    @Test func whisperProgressiveRecognizingRowsPublishAsOneLineEditorSubtitles() {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        let rowID = UUID()
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "first line\nsecond line",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        #expect(model.subtitles.map(\.id) == [rowID])
+        #expect(model.subtitles[0].text == "first line second line")
+        #expect(model.subtitles.allSatisfy { !$0.text.contains("\n") && !$0.text.contains("\r") })
+        #expect(reviewFields.last?["recognizing_row_count"] == .int(1))
+        #expect(reviewFields.last?["visible_generated_row_count"] == .int(1))
+        #expect(reviewFields.last?["one_line_violation_count"] == .int(0))
+    }
+
     @Test func whisperProgressiveRecognizingRowsCanBeEditedBeforeFinalSnapshot() {
         let model = ContentViewModel(previewMode: false)
         let rowID = UUID()

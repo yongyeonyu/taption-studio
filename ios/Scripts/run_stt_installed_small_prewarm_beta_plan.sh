@@ -21,6 +21,9 @@ DEFAULT_BETA_ANALYZER_ARGS=(
   --require-whisper-menu-prewarm-ui-responsiveness
   --max-whisper-menu-prewarm-heartbeat-p95-ms 50
   --max-whisper-menu-prewarm-heartbeat-max-ms 120
+  --require-whisper-progressive-live-snapshot
+  --require-whisper-progressive-one-line-clean
+  --require-whisper-progressive-live-editable
 )
 
 if [[ -n "${BETA_ANALYZER_ARGS:-}" ]]; then

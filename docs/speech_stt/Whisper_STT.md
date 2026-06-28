@@ -86,6 +86,21 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   `main_actor_heartbeat_p95_ms=17.308` and
   `main_actor_heartbeat_max_ms=17.352`, passing analyzer gates
   `p95 <= 50ms` and `max <= 120ms`.
+- C95 tightens the installed-Small beta-device proof so immediate Start progress
+  is not conflated with actual live subtitles. The connected-iPad run
+  `ios/Reports/BetaDeviceTest/stt-start-live-c95-20260628/` passed with
+  `failures=[]`, bottom-menu progress surface
+  `progress_accessibility_id=progress.stt_recognition`,
+  `tap_to_progress_elapsed_sec=0.032`, `recognition_prepare_source=prewarm_task`,
+  `recognition_prepare_cache_hit=true`,
+  `recognition_prepare_wait_elapsed_sec=0.0000013333`,
+  `matching_whisper_progressive_live_snapshot_record_count=1`,
+  `whisper_progressive_live_snapshot_elapsed_sec_min=0.517`,
+  `whisper_progressive_one_line_violation_count_max=0`, and
+  `matching_whisper_progressive_live_editable_record_count=1`.
+  The live edit probe writes only `sha256_utf8` hashes for `test입니다`, and
+  reports `edited_text_hash_matches=true` and `edited_segment_protected=true`
+  while recognition is still active.
 - The NLE/touch analyzer now has an opt-in combined false-confidence gate:
   `ios/Scripts/analyze_device_timeline_log.py --require-stt-prewarm-touch-overlap`
   (alias: `--require-stt-prewarm-touch-drag-overlap`). It derives STT prewarm

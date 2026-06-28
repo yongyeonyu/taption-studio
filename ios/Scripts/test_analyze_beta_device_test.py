@@ -34,6 +34,23 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
                 capture_output=True,
             )
 
+    def whisper_recognition_started_record(
+        self,
+        *,
+        progress_fraction: float = 0.08,
+        progress_visible: bool = True,
+    ) -> dict:
+        return {
+            "event": "whisper_recognition_started",
+            "model_id": "small_multilingual",
+            "progress_accessibility_id": "progress.stt_recognition",
+            "progress_fraction": progress_fraction,
+            "progress_sample_after_render_turn": True,
+            "progress_surface": "bottom_menu",
+            "progress_visible": progress_visible,
+            "status": "success",
+        }
+
     def test_speech_recognition_requires_blank_subtitle_assertion(self) -> None:
         result = self.run_analyzer([
             {
@@ -269,13 +286,7 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
                     "used_paired_subtitle": True,
                     "video_still_loaded": True,
                 },
-                {
-                    "event": "whisper_recognition_started",
-                    "model_id": "small_multilingual",
-                    "progress_fraction": 0.08,
-                    "progress_visible": True,
-                    "status": "success",
-                },
+                self.whisper_recognition_started_record(),
                 {
                     "event": "whisper_menu_model_recognition_prepare_completed",
                     "model_id": "small_multilingual",
@@ -304,6 +315,178 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertEqual(payload["test_plan"], "stt_installed_small_prewarm")
         self.assertEqual(payload["whisper_menu_recognition_progress_visible_count"], 1)
+
+    def test_installed_small_prewarm_gate_requires_live_snapshot_and_editability(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_installed_small_prewarm",
+                    "status": "started",
+                },
+                {
+                    "assertion": "stt_menu_pair_subtitles_closed_before_generation",
+                    "blank_state_status": "blank_state_ready",
+                    "close_required": True,
+                    "event": "beta_device_test_assertion",
+                    "status": "ok",
+                    "subtitle_count_after_close": 0,
+                    "subtitle_count_before_close": 4,
+                    "used_paired_subtitle": True,
+                    "video_still_loaded": True,
+                },
+                self.whisper_recognition_started_record(),
+                {
+                    "event": "whisper_menu_model_recognition_prepare_completed",
+                    "model_id": "small_multilingual",
+                    "recognition_prepare_wait_elapsed_sec": 0.12,
+                    "recognition_prepare_source": "prewarm_task",
+                    "recognition_prepare_cache_hit": True,
+                    "status": "ok",
+                },
+                {
+                    "event": "whisper_progressive_review_snapshot",
+                    "live_snapshot_elapsed_sec": 4.2,
+                    "one_line_violation_count": 0,
+                    "progress_fraction": 0.2,
+                    "recognition_task_active": True,
+                    "status": "ok",
+                    "visible_generated_row_count": 2,
+                },
+                {
+                    "assertion": "stt_installed_small_live_subtitle_editable_before_final",
+                    "edited_segment_found": True,
+                    "edited_segment_protected": True,
+                    "edited_text_hash_matches": True,
+                    "event": "beta_device_test_assertion",
+                    "recognition_task_active": True,
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-whisper-menu-prepare-proof",
+            "--expected-whisper-menu-prepare-source",
+            "prewarm_task",
+            "--require-whisper-menu-prepare-cache-hit",
+            "--expected-whisper-menu-prepare-model-id",
+            "small_multilingual",
+            "--require-whisper-menu-recognition-progress-visible",
+            "--require-whisper-progressive-live-snapshot",
+            "--require-whisper-progressive-one-line-clean",
+            "--require-whisper-progressive-live-editable",
+            "--max-whisper-progressive-live-snapshot-sec",
+            "10",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["matching_whisper_progressive_live_snapshot_record_count"], 1)
+        self.assertEqual(payload["whisper_progressive_one_line_violation_count_max"], 0)
+        self.assertEqual(payload["matching_whisper_progressive_live_editable_record_count"], 1)
+        self.assertEqual(payload["whisper_progressive_live_snapshot_elapsed_sec_min"], 4.2)
+
+    def test_installed_small_prewarm_gate_rejects_missing_live_snapshot(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_installed_small_prewarm",
+                    "status": "started",
+                },
+                {
+                    "assertion": "stt_menu_pair_subtitles_closed_before_generation",
+                    "blank_state_status": "blank_state_ready",
+                    "close_required": True,
+                    "event": "beta_device_test_assertion",
+                    "status": "ok",
+                    "subtitle_count_after_close": 0,
+                    "subtitle_count_before_close": 4,
+                    "used_paired_subtitle": True,
+                    "video_still_loaded": True,
+                },
+                self.whisper_recognition_started_record(),
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-whisper-menu-recognition-progress-visible",
+            "--require-whisper-progressive-live-snapshot",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_whisper_progressive_live_snapshot", payload["failures"])
+
+    def test_installed_small_prewarm_gate_rejects_live_snapshot_one_line_violation(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_installed_small_prewarm",
+                    "status": "started",
+                },
+                {
+                    "event": "whisper_progressive_review_snapshot",
+                    "one_line_violation_count": 1,
+                    "progress_fraction": 0.25,
+                    "recognition_task_active": True,
+                    "status": "ok",
+                    "visible_generated_row_count": 1,
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-whisper-progressive-live-snapshot",
+            "--require-whisper-progressive-one-line-clean",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("whisper_progressive_one_line_violation_count_1", payload["failures"])
+
+    def test_installed_small_prewarm_gate_rejects_missing_live_editability(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_installed_small_prewarm",
+                    "status": "started",
+                },
+                {
+                    "event": "whisper_progressive_review_snapshot",
+                    "one_line_violation_count": 0,
+                    "progress_fraction": 0.25,
+                    "recognition_task_active": True,
+                    "status": "ok",
+                    "visible_generated_row_count": 1,
+                },
+                {
+                    "assertion": "stt_installed_small_live_subtitle_editable_before_final",
+                    "edited_segment_found": True,
+                    "edited_segment_protected": False,
+                    "edited_text_hash_matches": True,
+                    "event": "beta_device_test_assertion",
+                    "recognition_task_active": True,
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-whisper-progressive-live-snapshot",
+            "--require-whisper-progressive-live-editable",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_whisper_progressive_live_editable", payload["failures"])
 
     def test_installed_small_prewarm_gate_requires_ui_responsiveness(self) -> None:
         result = self.run_analyzer(
@@ -456,13 +639,10 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
                     "used_paired_subtitle": True,
                     "video_still_loaded": True,
                 },
-                {
-                    "event": "whisper_recognition_started",
-                    "model_id": "small_multilingual",
-                    "progress_fraction": 0.0,
-                    "progress_visible": False,
-                    "status": "success",
-                },
+                self.whisper_recognition_started_record(
+                    progress_fraction=0.0,
+                    progress_visible=False,
+                ),
                 {
                     "event": "whisper_menu_model_recognition_prepare_completed",
                     "model_id": "small_multilingual",
@@ -511,13 +691,7 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
                     "used_paired_subtitle": True,
                     "video_still_loaded": True,
                 },
-                {
-                    "event": "whisper_recognition_started",
-                    "model_id": "small_multilingual",
-                    "progress_fraction": 0.08,
-                    "progress_visible": True,
-                    "status": "success",
-                },
+                self.whisper_recognition_started_record(),
                 {
                     "event": "whisper_menu_model_recognition_prepare_completed",
                     "model_id": "small_multilingual",

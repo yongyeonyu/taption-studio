@@ -8,6 +8,90 @@
 
 ---
 
+## 🔍 141. STT Cancel/Failure Temp-Row Cleanup C96 위임 (2026-06-28)
+- **내용**: C95 완료 직후 최신 Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 잼민이 통신을 다시 확인하고,
+  STT 취소/실패 시 live `.recognizing` 임시 row 정리 정책을 C96 후보로 위임했습니다.
+- **통신 확인**:
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --status --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058`
+    결과 `active_conversation_id`와 `canonical_conversation_id`가 모두
+    `c5922db1-bee7-4d52-a83e-96320d0d5058`로 확인됐습니다.
+  - `worker_handoff_conversation_id`는 비어 있으므로 chat ACK는 참고용이고,
+    이번에도 root conversation dispatch + sentinel physical handoff를 신뢰 기준으로
+    유지합니다.
+- **후속 위임**: 같은 conversation으로 `서린` 역할의
+  `Taption C96 STT cancel/failure temp-row cleanup review` packet을 발급했습니다.
+  요청 범위는
+  `ContentViewModel+WhisperProgressiveRecognition.swift`,
+  `ContentViewModel.swift`, and `ContentViewModelTests.swift` 읽기 전용
+  file-scoped review로 제한했습니다.
+- **회수 결과**: 잼민이가
+  [docs/agent_communication/sentinel/handoffs/review_taption_stt_temp_row_cleanup_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_temp_row_cleanup_20260628.md)
+  를 제출했습니다. 취소/실패 시 unprotected 임시 `.recognizing` row를 정리하되,
+  사용자가 편집해 protected 처리된 row와 drag/session 진행 중인 row는 삭제하지
+  않아야 한다는 방향은 채택합니다.
+- **덱스 판정**: 수정채택. cleanup owner path와 data-loss guard 방향은 다음 구현
+  slice 후보로 반영합니다. 다만 handoff의 예시 테스트 파일/명령은 현재 repo의 실제
+  owner path와 맞지 않는 부분이 있어 그대로 쓰지 않고, 기존
+  `ContentViewModelTests` / beta proof analyzer 경로에 맞춰 새 focused test와 proof
+  field를 설계해야 합니다.
+
+---
+
+## 🔍 140. STT Start Immediate Progress / Live Subtitle C95 구현 (2026-06-28)
+- **내용**: active Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 STT Start 즉시 progress와
+  live subtitle proof를 분리하는 C95 gate를 구현했습니다.
+- **회수 결과**:
+  - Mendel: 제품 코드의 Start seam은 이미
+    `ContentViewModel+WhisperProgressiveRecognition.swift`에 있으며,
+    `.recognizing`, `progressFraction=0.08`, `Auto Caption starting` 로그가 async
+    작업 생성 전에 나간다고 확인했습니다. 약점은 rendered/proof fidelity라고
+    보았고, bottom-menu progress surface 필드 기록을 제안했습니다.
+  - Lagrange: live `.recognizing` row publish, editable-before-final,
+    progressive window plan, one-line 정책의 현재 focused test 목록을 정리했습니다.
+    live publish 경계에서 multiline recognizing row가 한 줄로 sanitize되는 직접
+    assertion은 빈틈이라고 확인했습니다.
+  - Rawls: 실기기 proof는
+    `ios/Scripts/run_stt_installed_small_prewarm_beta_plan.sh`가 owner이며,
+    installed Small prewarm/cache-hit + Start progress claim은 connected iPad proof가
+    필요하다고 확인했습니다.
+  - Jammini/Seryn:
+    [docs/agent_communication/sentinel/handoffs/review_taption_stt_start_immediate_progress_c95_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_start_immediate_progress_c95_20260628.md)
+    and
+    [docs/agent_communication/sentinel/handoffs/review_taption_stt_immediate_progress_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_immediate_progress_20260628.md)
+    를 회수했습니다. Start progress, live subtitle first-visible,
+    editable-before-final, one-line, installed-Small cache-hit gate 분리 방향은
+    채택했습니다. placeholder XCTest names and `analyze_device_timeline_log.py`
+    STT proof 제안은 현재 repo owner 경로와 달라 폐기했습니다.
+- **적용 결과**:
+  - `BetaDeviceTestRunner`의 `stt_installed_small_prewarm` path가 Start 후 한
+    render turn 뒤 bottom-menu progress surface
+    `progress.stt_recognition`을 기록하고, 실제 progressive live row가 생길 때까지
+    기다린 뒤 `whisper_progressive_review_snapshot` proof를 남깁니다.
+  - 같은 live row를 `test입니다`로 편집해 raw text 없이 `sha256_utf8` hash match와
+    protected-row 상태를 `stt_installed_small_live_subtitle_editable_before_final`
+    assertion으로 검증합니다.
+  - `analyze_beta_device_test.py`와
+    `run_stt_installed_small_prewarm_beta_plan.sh`는 installed-Small proof에서
+    Start progress, live snapshot, one-line, and live-editable gates를 분리해서
+    요구합니다.
+- **검증**:
+  - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py` (`16` tests)
+  - focused simulator Swift tests for Start progress, recognizing-row publish,
+    one-line live publish, editable-before-final, and progressive window plan
+  - generic iOS build
+  - connected iPad:
+    `DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=stt-start-live-c95-20260628 MEDIA_PATH=/tmp/taption-heydealer-first180s.mp4 Scripts/run_stt_installed_small_prewarm_beta_plan.sh`
+    passed with `failures=[]`, `tap_to_progress_elapsed_sec=0.032`,
+    `whisper_progressive_live_snapshot_elapsed_sec_min=0.517`,
+    `whisper_progressive_one_line_violation_count_max=0`, and
+    `matching_whisper_progressive_live_editable_record_count=1`.
+- **남은 후속**: cancellation/failure 시 live generated row를 자동 제거할지 여부는
+  draft 보존 UX 정책과 충돌 가능성이 있어 별도 decision item으로 둡니다.
+
+---
+
 ## 🔍 139. Taption Antigravity 최신 통신 Probe 및 Post-C94 후속 위임 (2026-06-28)
 - **내용**: 사용자가 지정한 Antigravity의 `taption` 폴더 최신 채팅 기준으로
   잼민이 통신을 다시 확인하고, post-C94 다음 구현 후보를 좁히는 support packet을

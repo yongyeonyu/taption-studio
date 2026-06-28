@@ -35,14 +35,21 @@
     `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/`
     with `assertion_failure_count=0`.
   - latest connected-iPad installed-Small prewarm proof is
-    `ios/Reports/BetaDeviceTest/stt-prewarm-heartbeat-current-20260628T1609Z/`
-    with `assertion_failure_count=0`, `record_count=13`,
+    `ios/Reports/BetaDeviceTest/stt-start-live-c95-20260628/`
+    with `assertion_failure_count=0`, `record_count=16`,
+    `failures=[]`, bottom-menu Start progress
+    `progress_accessibility_id=progress.stt_recognition`,
+    `tap_to_progress_elapsed_sec=0.03208533332508523`,
     `recognition_prepare_source=prewarm_task`,
     `recognition_prepare_cache_hit=true`,
-    `recognition_prepare_wait_elapsed_sec=0.0000012083`,
+    `recognition_prepare_wait_elapsed_sec=0.0000013333`,
     `progress_fraction=0.08`, `whisper_parallel_worker_count=4`,
-    `main_actor_heartbeat_p95_ms=17.308`, and
-    `main_actor_heartbeat_max_ms=17.352`.
+    `main_actor_heartbeat_p95_ms=22.127502083458232`,
+    `main_actor_heartbeat_max_ms=26.800874999025837`,
+    `matching_whisper_progressive_live_snapshot_record_count=1`,
+    `whisper_progressive_live_snapshot_elapsed_sec_min=0.5173566666635452`,
+    `whisper_progressive_one_line_violation_count_max=0`, and
+    `matching_whisper_progressive_live_editable_record_count=1`.
   - latest connected-iPad progressive STT proof is
     `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/`
     and now runs through `analyze_whisper_progressive_proof.py` inside
