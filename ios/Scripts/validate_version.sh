@@ -55,7 +55,8 @@ if ! grep -Fq "Document version: \`$APP_VERSION-ios\`" "$RELEASE_DOC"; then
   exit 1
 fi
 
-if ! grep -Fq "TestFlight build number: \`$BUILD_VERSIONS\`" "$RELEASE_DOC"; then
+if ! grep -Fq "App build number: \`$BUILD_VERSIONS\`" "$RELEASE_DOC" &&
+  ! grep -Fq "TestFlight build number: \`$BUILD_VERSIONS\`" "$RELEASE_DOC"; then
   echo "Release note build number mismatch in $(basename "$RELEASE_DOC")" >&2
   echo "CURRENT_PROJECT_VERSION values:" >&2
   echo "$BUILD_VERSIONS" >&2

@@ -24,6 +24,63 @@ struct PlayheadVisualStateTests {
         #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(.nan, isPlaying: false))
     }
 
+    @Test func playheadWidgetPlacementDiagnosticsCoalesceOnlyCleanPlaybackMovement() {
+        #expect(
+            !PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(
+                signatureChanged: false,
+                layoutSignatureChanged: false,
+                isPlaying: true,
+                isFailure: false,
+                elapsedSinceLastLog: 2
+            )
+        )
+        #expect(
+            !PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(
+                signatureChanged: true,
+                layoutSignatureChanged: false,
+                isPlaying: true,
+                isFailure: false,
+                elapsedSinceLastLog: 0.25
+            )
+        )
+        #expect(
+            PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(
+                signatureChanged: true,
+                layoutSignatureChanged: false,
+                isPlaying: true,
+                isFailure: false,
+                elapsedSinceLastLog: 1.0
+            )
+        )
+        #expect(
+            PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(
+                signatureChanged: true,
+                layoutSignatureChanged: false,
+                isPlaying: false,
+                isFailure: false,
+                elapsedSinceLastLog: 0.1
+            )
+        )
+        #expect(
+            PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(
+                signatureChanged: true,
+                layoutSignatureChanged: false,
+                isPlaying: true,
+                isFailure: true,
+                elapsedSinceLastLog: 0.1
+            )
+        )
+        #expect(
+            PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(
+                signatureChanged: true,
+                layoutSignatureChanged: true,
+                isPlaying: true,
+                isFailure: false,
+                elapsedSinceLastLog: 0.1
+            )
+        )
+    }
+
     @Test func timeFrameWidgetPlacementStaysLeftOfPlayheadWhenSpaceAllows() {
         let placement = PlayheadUnifiedOverlayPlacementPolicy.resolve(
             showTime: true,

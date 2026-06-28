@@ -1059,6 +1059,125 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn("C107 hot automation event rate too high", result.stdout)
         self.assertIn("playhead_time_widget_placement_sample", result.stdout)
 
+    def test_c107b_evidence_gate_summarizes_publish_coalescing(self) -> None:
+        start = datetime.now(timezone.utc)
+        end = start + timedelta(seconds=10)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107b",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107b",
+                        "playhead_time_widget_placement_side": "left",
+                        "playhead_time_widget_out_of_bounds": False,
+                        "playhead_time_widget_unexpected_right_side": False,
+                        "playhead_time_widget_overlap_when_space_available": False,
+                        "c107b_playhead_widget_diagnostic_policy": "coalesced_playback_ok",
+                        "c107b_playhead_widget_diagnostic_coalesced_count": 8,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107b",
+                        "is_playing": True,
+                        "segment_id": "segment-a",
+                        "c107b_selection_sync_policy": "deferred_playback",
+                        "c107b_selected_subtitle_publish_deferred": True,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107b",
+                        "swiftui_publish_event_count": 0,
+                        "c107b_deferred_selected_subtitle_change_count": 1,
+                        "c107b_selected_subtitle_publish_count": 0,
+                        "c107b_has_pending_deferred_selected_subtitle": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c107b-evidence",
+                "--max-c107b-playhead-widget-rate",
+                "1",
+                "--max-c107b-active-subtitle-sync-rate",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c107b_playhead_widget_placement_rate_per_second"], 0.1)
+        self.assertEqual(payload["c107b_playhead_widget_diagnostic_record_count"], 1)
+        self.assertEqual(payload["c107b_playhead_widget_diagnostic_coalesced_count"], 8)
+        self.assertEqual(
+            payload["c107b_playhead_widget_diagnostic_policy_counts"]["coalesced_playback_ok"],
+            1,
+        )
+        self.assertEqual(payload["c107b_active_subtitle_sync_rate_per_second"], 0.1)
+        self.assertEqual(payload["c107b_playback_active_sync_deferred_count"], 1)
+        self.assertEqual(payload["c107b_deferred_selected_subtitle_change_count"], 1)
+        self.assertEqual(payload["c107b_selected_subtitle_publish_count"], 0)
+        self.assertEqual(payload["c107b_pending_deferred_selected_subtitle_record_count"], 1)
+
+    def test_c107b_evidence_gate_rejects_missing_and_over_budget_records(self) -> None:
+        start = datetime.now(timezone.utc)
+        end = start + timedelta(seconds=10)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107b-missing",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107b-missing",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107b-missing",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": end.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c107b-missing",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c107b-evidence",
+                "--max-c107b-playhead-widget-rate",
+                "0.1",
+                "--max-c107b-active-subtitle-sync-rate",
+                "0.05",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C107b playhead widget diagnostic coalescing evidence", result.stdout)
+        self.assertIn("missing C107b selected-subtitle publish coalescing evidence", result.stdout)
+        self.assertIn("C107b playhead widget placement rate too high value=0.2 max=0.1", result.stdout)
+        self.assertIn("C107b active subtitle sync rate too high value=0.1 max=0.05", result.stdout)
+
     def test_c105_evidence_gate_rejects_inactive_reuse_marker(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

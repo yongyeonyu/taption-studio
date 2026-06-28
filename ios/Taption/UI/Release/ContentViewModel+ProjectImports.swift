@@ -213,6 +213,7 @@ extension ContentViewModel {
             )
             selectedSubtitleID = nil
             lastPlaybackActiveSubtitleID = nil
+            pendingPlaybackSelectionSyncID = nil
             resetSubtitleEditHistory()
             resetSubtitleSaveBaseline()
             let displayTitle = mapped.title.isEmpty ? url.deletingPathExtension().lastPathComponent : mapped.title

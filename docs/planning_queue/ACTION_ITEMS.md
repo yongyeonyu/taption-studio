@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest release checkpoint: `01.00.19 (75)`
+- latest local/device behavior checkpoint: `01.00.20 (76)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -36,6 +36,38 @@
   guards, Recognition quality/lifecycle proof, paid-release cleanup.
 - 현재 AV1 release path는 direct original-AV1 editor playback이 아니라 AV1
   detection -> HEVC compatibility transcode -> native AVPlayer editing이다.
+
+## Live Action Item Order
+
+- remaining live action item count: `24`
+- current active order: `2 / 24`
+- current active item: `complete-nle-100-percent-playback-optimization`
+- current batch slice: `C107b publish coalescing` closeout.
+- order:
+  1. `paid-upfront no-ads public product`
+  2. `complete-nle-100-percent-playback-optimization`
+  3. `subtitle-boundary-playback-hitch`
+  4. `touch-latency-procreate-class-input-pipeline`
+  5. `cut-boundary-candidates`
+  6. `recognition-quality-release-gate`
+  7. `vad-on-and-fixed-stt2-candidate`
+  8. `recognition-model-lifecycle-hardening`
+  9. `recognition-backend-alternatives-benchmark`
+  10. `video-player-l-handle-topmost-touch-target`
+  11. `subtitle-video-close-x-red-dim-affordance`
+  12. `restore-v01-00-15-playhead-time-widget-contract`
+  13. `playhead-handle-detach-flight-diagnostics`
+  14. `edit-mode-stabilization-watchlist`
+  15. `changed-feature-auto-validation`
+  16. `app-store-closeout`
+  17. `subtitle-video-export-includes-source-audio`
+  18. `beta-basic-features-cut-boundary-sampling-truth`
+  19. `first-release-feature-gating`
+  20. `ipad-portrait-refinement-and-iphone-support`
+  21. `high-tier-stt1-stt2-vad-ensemble`
+  22. `external-ai-subtitle-review`
+  23. `desktop-to-mobile-recognition-profile-bridge`
+  24. `rnnoise-audio-noise-reduction`
 
 ## P0. Paid-First Release Direction
 
@@ -53,12 +85,22 @@
   1. Audit release target for live AdMob plist keys, SKAdNetwork metadata, linked
      ad SDKs, public Remove Ads strings, stale roadmap copy, and privacy-copy
      conflicts.
-  2. Keep Debug/Beta ad and StoreKit test harnesses documented as non-public if
+  2. Remove the public editor/home top banner reserved area now that the product
+     direction is confirmed as paid upfront:
+     - no empty top ad spacer, placeholder, or banner accessibility surface in the
+       paid public UI.
+     - remove or hard-disable `HomeBannerAdSurfaceView` /
+       `HomeBannerAdPlaceholderView` from public editor layout while keeping any
+       Debug/Beta ad harness explicitly non-public.
+     - verify iPad landscape and portrait editor layout after removal so the
+       canvas, toolbar, timeline, and safe-area offsets do not inherit a stale
+       banner height.
+  3. Keep Debug/Beta ad and StoreKit test harnesses documented as non-public if
      they stay in the target for regression proof.
-  3. Check App Store Connect pricing/proceeds table before release and record the
+  4. Check App Store Connect pricing/proceeds table before release and record the
      chosen paid app tier from the actual account UI before treating price as
      final.
-  4. Re-run public/beta/debug surface proof before App Store closeout.
+  5. Re-run public/beta/debug surface proof before App Store closeout.
 - Batch validation trigger: paid-first code/copy audits do not automatically
   trigger STT or full regression. Run STT-focused/full coverage only when
   speech owner files changed or an explicit release-closeout proof gate needs
@@ -67,6 +109,9 @@
   - `docs/product_behavior/MONETIZATION_AND_HELP_POLICY.md`
   - `docs/planning_queue/MOBILE_RELEASE_ROADMAP.md`
   - `ios/Taption/Core/Monetization/*`
+  - `ios/Taption/UI/Release/EditorCanvasView.swift`
+  - `ios/Taption/UI/Release/AdMobHomeBannerView.swift`
+  - `ios/Taption/UI/Common/SharedEditorHomeViews.swift`
   - `ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift`
   - `ios/Taption/Core/Common/Utilities/AppUIStrings.swift`
 
@@ -144,13 +189,24 @@
     Do not throttle away render packet proof first; the next CPU owner is
     high-frequency playhead widget placement and active-subtitle sync publish
     coalescing.
+  - C107b publish coalescing landed in `01.00.20 (76)`. Connected-iPad
+    changed-feature proof
+    `ios/Reports/BetaDeviceTest/c107b-changed-feature-final-20260628T155647Z/`
+    passed `basic_features` and dense snap-on `nle_playback`; dense snap-off
+    proof `ios/Reports/BetaDeviceTest/c107b-dense-snap-off-final-20260628T160034Z/`
+    also passed. Both NLE analyzer runs recorded failures `[]`, display
+    `120.0`, source/observer `30.0`, frame drops `0`, playback cache rebuilds
+    `0`, render packet samples `17`, SwiftUI publish events `0`, C103/C104/C105/
+    C106/C107/C107b fields present, and visual snapshots captured. C107b reduced
+    playhead widget placement diagnostics to about `0.44-0.49/sec`; CPU p95
+    improved to `91.3` snap-on and `90.3` snap-off but is still high enough that
+    the next NLE owner remains open.
 - Next implementation slices:
-  1. C107b publish coalescing: reduce high-frequency playhead time-widget
-     placement and playback active-subtitle sync commits while preserving
-     `display_fps=120`, render packet proof, and user-visible frame/time widget
-     placement.
-  2. C105b wider-text measurement timing: only if a wider zoom/text-visible
+  1. C105b wider-text measurement timing: only if a wider zoom/text-visible
      fixture shows nonzero C105 text measurement counts during playback.
+  2. Boundary transaction proof: correlate boundary crossings with active
+     subtitle sync, widget placement, CPU, tick skips, and frame-drop evidence
+     before choosing the next reducer.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
   - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
@@ -376,6 +432,30 @@
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
   - `ios/Taption/UX/Common/EditorWidgetLayout.swift`
+
+### `subtitle-video-close-x-red-dim-affordance`
+
+- Requirement: for the subtitle and video `X` close indicators, draw a red
+  50% dimmed fill behind the `X` marker so the close/destructive affordance is
+  visible without changing the close behavior.
+- Visual contract:
+  - apply the red dim only behind the `X` indicator, not across the full video or
+    subtitle surface.
+  - keep the existing hit target, z-order, focus behavior, and close action.
+  - preserve the approved 01.00.15 editor UI/UX except for this owner-requested
+    visual treatment.
+- Remaining actions:
+  1. Identify the shared subtitle/video close indicator owner and apply a single
+     consistent red 50% dim background style where possible.
+  2. Verify loaded-video and loaded-subtitle states in iPad landscape and portrait
+     so the red dim does not cover readable subtitle text, video content, or
+     nearby handles.
+  3. Add focused UI/snapshot proof for both indicators before closing the item.
+- Owner files:
+  - `ios/Taption/UI/Release/EditorCanvasView.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
+  - `ios/Taption/UI/Common/SharedEditorHomeViews.swift`
+  - `ios/Taption/test/BetaDeviceTestRunner.swift`
 
 ### `restore-v01-00-15-playhead-time-widget-contract`
 

@@ -376,6 +376,26 @@ def parse_args() -> argparse.Namespace:
             "current-session rate."
         ),
     )
+    parser.add_argument(
+        "--require-c107b-publish-coalescing-evidence",
+        "--require-c107b-evidence",
+        dest="require_c107b_publish_coalescing_evidence",
+        action="store_true",
+        help=(
+            "Fail unless current-session logs include C107b playhead-widget "
+            "diagnostic coalescing and selected-subtitle publish coalescing fields."
+        ),
+    )
+    parser.add_argument(
+        "--max-c107b-playhead-widget-rate",
+        type=float,
+        help="Fail when playhead_time_widget_placement_sample/sec exceeds this threshold.",
+    )
+    parser.add_argument(
+        "--max-c107b-active-subtitle-sync-rate",
+        type=float,
+        help="Fail when playback_active_subtitle_synced/sec exceeds this threshold.",
+    )
     return parser.parse_args()
 
 
@@ -645,6 +665,14 @@ def main() -> int:
     active_subtitle_projection_reuse_count = 0
     playback_position_publish_count = 0
     playback_position_publish_skip_count = 0
+    c107b_playhead_widget_diagnostic_coalesced_count = 0
+    c107b_playhead_widget_diagnostic_policy_counts: Counter[str] = Counter()
+    c107b_playhead_widget_diagnostic_records = 0
+    c107b_deferred_selected_subtitle_change_count = 0
+    c107b_selected_subtitle_publish_count = 0
+    c107b_pending_deferred_selected_subtitle_record_count = 0
+    c107b_playback_active_sync_deferred_count = 0
+    c107b_selection_sync_policy_counts: Counter[str] = Counter()
     debug_av_only_cpu_probe_tick_count = 0
     timeline_playback_tick_coalescing_budget_records = 0
     timeline_playback_tick_skip_count = 0
@@ -988,6 +1016,14 @@ def main() -> int:
                 c106_overlay_ownership_event_counts[event_key] += 1
             if event_name == "playhead_time_widget_placement_sample":
                 playhead_time_widget_placement_samples += 1
+                if "c107b_playhead_widget_diagnostic_policy" in record:
+                    c107b_playhead_widget_diagnostic_records += 1
+                    policy = record.get("c107b_playhead_widget_diagnostic_policy")
+                    if isinstance(policy, str) and policy:
+                        c107b_playhead_widget_diagnostic_policy_counts[policy] += 1
+                    value = numeric(record, "c107b_playhead_widget_diagnostic_coalesced_count")
+                    if value is not None:
+                        c107b_playhead_widget_diagnostic_coalesced_count += int(value)
                 side = record.get("playhead_time_widget_placement_side")
                 if isinstance(side, str) and side:
                     playhead_time_widget_side_counts[side] += 1
@@ -1028,6 +1064,11 @@ def main() -> int:
 
         if record.get("event") == "playback_active_subtitle_synced":
             playback_active_subtitle_sync_events += 1
+            policy = record.get("c107b_selection_sync_policy")
+            if isinstance(policy, str) and policy:
+                c107b_selection_sync_policy_counts[policy] += 1
+            if bool_value(record, "c107b_selected_subtitle_publish_deferred") is True:
+                c107b_playback_active_sync_deferred_count += 1
             segment_id = record.get("segment_id") or record.get("next_segment_id")
             if isinstance(segment_id, str) and segment_id:
                 if (
@@ -1102,6 +1143,14 @@ def main() -> int:
             value = numeric(record, "playback_position_publish_skip_count")
             if value is not None:
                 playback_position_publish_skip_count += int(value)
+            value = numeric(record, "c107b_deferred_selected_subtitle_change_count")
+            if value is not None:
+                c107b_deferred_selected_subtitle_change_count += int(value)
+            value = numeric(record, "c107b_selected_subtitle_publish_count")
+            if value is not None:
+                c107b_selected_subtitle_publish_count += int(value)
+            if bool_value(record, "c107b_has_pending_deferred_selected_subtitle") is True:
+                c107b_pending_deferred_selected_subtitle_record_count += 1
             value = numeric(record, "debug_av_only_cpu_probe_tick_count")
             if value is not None:
                 debug_av_only_cpu_probe_tick_count += int(value)
@@ -1375,6 +1424,56 @@ def main() -> int:
                 f"max={args.max_c107_hot_event_rate} "
                 f"events={hot_over_budget}"
             )
+    c107b_playhead_widget_rate = rounded_rate(
+        playhead_time_widget_placement_samples,
+        c107_session_duration_seconds,
+    )
+    c107b_active_subtitle_sync_rate = rounded_rate(
+        playback_active_subtitle_sync_events,
+        c107_session_duration_seconds,
+    )
+    if args.require_c107b_publish_coalescing_evidence:
+        if c107b_playhead_widget_diagnostic_records == 0:
+            failures.append("missing C107b playhead widget diagnostic coalescing evidence")
+        if (
+            c107b_deferred_selected_subtitle_change_count == 0
+            and c107b_playback_active_sync_deferred_count == 0
+        ):
+            failures.append("missing C107b selected-subtitle publish coalescing evidence")
+        if c107b_playhead_widget_rate is None:
+            failures.append("missing C107b playhead widget rate evidence")
+        if c107b_active_subtitle_sync_rate is None:
+            failures.append("missing C107b active subtitle sync rate evidence")
+    if (
+        args.max_c107b_playhead_widget_rate is not None
+        and c107b_playhead_widget_rate is None
+    ):
+        failures.append("missing C107b playhead widget rate evidence for threshold")
+    if (
+        args.max_c107b_playhead_widget_rate is not None
+        and c107b_playhead_widget_rate is not None
+        and c107b_playhead_widget_rate > args.max_c107b_playhead_widget_rate
+    ):
+        failures.append(
+            "C107b playhead widget placement rate too high "
+            f"value={c107b_playhead_widget_rate} "
+            f"max={args.max_c107b_playhead_widget_rate}"
+        )
+    if (
+        args.max_c107b_active_subtitle_sync_rate is not None
+        and c107b_active_subtitle_sync_rate is None
+    ):
+        failures.append("missing C107b active subtitle sync rate evidence for threshold")
+    if (
+        args.max_c107b_active_subtitle_sync_rate is not None
+        and c107b_active_subtitle_sync_rate is not None
+        and c107b_active_subtitle_sync_rate > args.max_c107b_active_subtitle_sync_rate
+    ):
+        failures.append(
+            "C107b active subtitle sync rate too high "
+            f"value={c107b_active_subtitle_sync_rate} "
+            f"max={args.max_c107b_active_subtitle_sync_rate}"
+        )
     if playhead_time_widget_out_of_bounds_count > 0:
         failures.append(
             "playhead_time_widget_out_of_bounds "
@@ -1997,12 +2096,27 @@ def main() -> int:
         "playhead_time_widget_overlap_when_space_available_count": (
             playhead_time_widget_overlap_when_space_available_count
         ),
+        "c107b_playhead_widget_placement_rate_per_second": c107b_playhead_widget_rate,
+        "c107b_playhead_widget_diagnostic_record_count": (
+            c107b_playhead_widget_diagnostic_records
+        ),
+        "c107b_playhead_widget_diagnostic_coalesced_count": (
+            c107b_playhead_widget_diagnostic_coalesced_count
+        ),
+        "c107b_playhead_widget_diagnostic_policy_counts": dict(
+            c107b_playhead_widget_diagnostic_policy_counts
+        ),
         "subtitle_count_max": subtitle_count_max,
         "paired_subtitle_exists_record_count": paired_subtitle_exists_records,
         "used_paired_subtitle_record_count": used_paired_subtitle_records,
         "subtitle_source_counts": dict(subtitle_source_counts),
         "magnet_snapping_state_counts": dict(magnet_snapping_state_counts),
         "playback_active_subtitle_sync_event_count": playback_active_subtitle_sync_events,
+        "c107b_active_subtitle_sync_rate_per_second": c107b_active_subtitle_sync_rate,
+        "c107b_playback_active_sync_deferred_count": (
+            c107b_playback_active_sync_deferred_count
+        ),
+        "c107b_selection_sync_policy_counts": dict(c107b_selection_sync_policy_counts),
         "playback_subtitle_boundary_crossing_count": playback_subtitle_boundary_crossings,
         "codec_route_record_count": codec_route_records,
         "static_dynamic_render_record_count": static_dynamic_render_records,
@@ -2018,6 +2132,13 @@ def main() -> int:
         "active_subtitle_projection_reuse_count": active_subtitle_projection_reuse_count,
         "playback_position_publish_count": playback_position_publish_count,
         "playback_position_publish_skip_count": playback_position_publish_skip_count,
+        "c107b_deferred_selected_subtitle_change_count": (
+            c107b_deferred_selected_subtitle_change_count
+        ),
+        "c107b_selected_subtitle_publish_count": c107b_selected_subtitle_publish_count,
+        "c107b_pending_deferred_selected_subtitle_record_count": (
+            c107b_pending_deferred_selected_subtitle_record_count
+        ),
         "debug_av_only_cpu_probe_tick_count": debug_av_only_cpu_probe_tick_count,
         "timeline_playback_tick_coalescing_budget_record_count": timeline_playback_tick_coalescing_budget_records,
         "timeline_playback_tick_skip_count": timeline_playback_tick_skip_count,

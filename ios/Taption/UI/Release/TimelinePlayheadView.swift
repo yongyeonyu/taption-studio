@@ -24,6 +24,23 @@ struct PlayheadUnifiedOverlayPlacement: Equatable {
     let subtitleWidth: CGFloat
 }
 
+enum PlayheadWidgetPlacementDiagnosticPolicy {
+    static let playbackOKSampleInterval: TimeInterval = 1.0
+
+    static func shouldLog(
+        signatureChanged: Bool,
+        layoutSignatureChanged: Bool,
+        isPlaying: Bool,
+        isFailure: Bool,
+        elapsedSinceLastLog: TimeInterval?
+    ) -> Bool {
+        guard signatureChanged else { return false }
+        if !isPlaying || isFailure || layoutSignatureChanged { return true }
+        guard let elapsedSinceLastLog else { return true }
+        return elapsedSinceLastLog >= playbackOKSampleInterval
+    }
+}
+
 enum PlayheadUnifiedOverlayPlacementPolicy {
     static let sideInset: CGFloat = 4
     static let playheadGap: CGFloat = 2
@@ -196,6 +213,9 @@ struct PlayheadUnifiedOverlayView: View {
     @State private var measuredTimeWidth: CGFloat = 46.0
     @State private var measuredSubtitleWidth: CGFloat = PlayheadSubtitleMeasurementPolicy.fallbackWidth
     @State private var lastTimeFramePlacementDiagnosticSignature: String?
+    @State private var lastTimeFramePlacementDiagnosticLayoutSignature: String?
+    @State private var lastTimeFramePlacementDiagnosticUptime: TimeInterval?
+    @State private var coalescedTimeFramePlacementDiagnosticCount = 0
     @Environment(\.editorInterfaceSettings) private var settings
 
     var body: some View {
@@ -215,7 +235,9 @@ struct PlayheadUnifiedOverlayView: View {
                 ZStack(alignment: .topLeading) {
                     if showTime {
                         PlayheadTimeFrameWidget(timeText: timeText, frameText: frameText, onTap: onTapTimeFrame) { width in
-                            measuredTimeWidth = width
+                            if abs(measuredTimeWidth - width) >= 0.5 {
+                                measuredTimeWidth = width
+                            }
                         }
                         .frame(width: placement.timeWidth)
                         .frame(height: rulerHeight, alignment: .center)
@@ -286,8 +308,36 @@ struct PlayheadUnifiedOverlayView: View {
             isUnexpectedRightSide ? "1" : "0",
             overlapsPlayheadWhenSpaceAvailable ? "1" : "0"
         ].joined(separator: "|")
-        guard lastTimeFramePlacementDiagnosticSignature != signature else { return }
+        let layoutSignature = [
+            roundedSignature(placement.timeWidth),
+            roundedSignature(viewportWidth),
+            placementSide,
+            isOutOfBounds ? "1" : "0",
+            isUnexpectedRightSide ? "1" : "0",
+            overlapsPlayheadWhenSpaceAvailable ? "1" : "0"
+        ].joined(separator: "|")
+        let now = ProcessInfo.processInfo.systemUptime
+        let signatureChanged = lastTimeFramePlacementDiagnosticSignature != signature
+        let layoutSignatureChanged = lastTimeFramePlacementDiagnosticLayoutSignature != layoutSignature
+        let isFailure = isOutOfBounds || isUnexpectedRightSide || overlapsPlayheadWhenSpaceAvailable
+        let elapsedSinceLastLog = lastTimeFramePlacementDiagnosticUptime.map { now - $0 }
+        guard PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(
+            signatureChanged: signatureChanged,
+            layoutSignatureChanged: layoutSignatureChanged,
+            isPlaying: isPlaying,
+            isFailure: isFailure,
+            elapsedSinceLastLog: elapsedSinceLastLog
+        ) else {
+            if signatureChanged {
+                coalescedTimeFramePlacementDiagnosticCount += 1
+            }
+            return
+        }
+        let coalescedCount = coalescedTimeFramePlacementDiagnosticCount
+        coalescedTimeFramePlacementDiagnosticCount = 0
         lastTimeFramePlacementDiagnosticSignature = signature
+        lastTimeFramePlacementDiagnosticLayoutSignature = layoutSignature
+        lastTimeFramePlacementDiagnosticUptime = now
 
         AutomationLogger.shared.log(
             "playhead_time_widget_placement_sample",
@@ -304,8 +354,15 @@ struct PlayheadUnifiedOverlayView: View {
                 "playhead_time_widget_expected_left_when_space_available": .bool(expectedLeftWhenSpaceAvailable),
                 "subtitle_preview_widget_visible": .bool(showSubtitle),
                 "is_playing": .bool(isPlaying),
+                "c107b_playhead_widget_diagnostic_coalesced_count": .int(coalescedCount),
+                "c107b_playhead_widget_diagnostic_interval_ms": .int(
+                    Int((elapsedSinceLastLog ?? 0) * 1000)
+                ),
+                "c107b_playhead_widget_diagnostic_policy": .string(
+                    isPlaying && !isFailure ? "coalesced_playback_ok" : "immediate"
+                ),
                 "status": .string(
-                    isOutOfBounds || isUnexpectedRightSide || overlapsPlayheadWhenSpaceAvailable
+                    isFailure
                         ? "failed"
                         : "ok"
                 )

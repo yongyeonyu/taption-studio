@@ -161,6 +161,7 @@ extension ContentViewModel {
         waveformCache = .empty
         videoState = .empty
         lastPlaybackActiveSubtitleID = nil
+        pendingPlaybackSelectionSyncID = nil
         metadataRequestID = UUID()
         waveformRequestID = UUID()
         isImportPickerPresented = false
@@ -209,6 +210,7 @@ extension ContentViewModel {
         selectedSubtitleID = nil
         lastPlaybackActiveSubtitleID = nil
         pendingPlaybackSelectionOverride = nil
+        pendingPlaybackSelectionSyncID = nil
         timelineDragSession = nil
         whisperProgressiveProtectedRanges = [:]
         pendingWhisperProgressiveSnapshot = nil
@@ -270,6 +272,7 @@ extension ContentViewModel {
         activeTimelineScrubPreviewFrame = nil
         pendingPlaybackSelectionOverride = nil
         lastPlaybackActiveSubtitleID = nil
+        pendingPlaybackSelectionSyncID = nil
         selectedSubtitleLoopSegmentID = nil
         selectedSubtitleLoopTimeRange = nil
         isSelectedSubtitleLoopPlaybackActive = false
@@ -517,7 +520,7 @@ extension ContentViewModel {
            timelineDragSession == nil,
            pendingPlaybackSelectionOverride == nil,
            projection.contains(frame: currentFrame),
-           selectedSubtitleID == projection.id,
+           playbackSelectionSyncReferenceID == projection.id,
            lastPlaybackActiveSubtitleID == projection.id {
             playbackActiveSubtitleProjectionReuseCount += 1
             return false
@@ -528,10 +531,11 @@ extension ContentViewModel {
             currentFrame: currentFrame
         )
         let nextID = projection?.id
-        let selectionID = selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
-        if selectedSubtitleID != selectionID {
-            selectedSubtitleID = selectionID
-        }
+        let playbackSelectionID = selectionIDForPlaybackSync(nextID: nextID, currentFrame: currentFrame)
+        let selectionID = shouldDeferPlaybackSelectionSync && projection?.segment.isGap == true
+            ? nil
+            : playbackSelectionID
+        let selectionSyncPolicy = applyPlaybackSelectionSyncIfNeeded(selectionID)
         let previousID = lastPlaybackActiveSubtitleID
         guard nextID != lastPlaybackActiveSubtitleID else {
             lastPlaybackActiveSubtitleProjection = projection
@@ -544,6 +548,8 @@ extension ContentViewModel {
             "is_playing": .bool(isPlaying),
             "effective_enable_magnet_snapping": .bool(editorInterfaceSettings.enableMagnetSnapping),
             "effective_magnet_snapping_strength_step": .int(editorInterfaceSettings.magnetSnappingStrengthStep),
+            "c107b_selection_sync_policy": .string(selectionSyncPolicy),
+            "c107b_selected_subtitle_publish_deferred": .bool(selectionSyncPolicy == "deferred_playback"),
             "status": .string(nextID == nil ? "none" : "ok")
         ]
         if let previousID {
@@ -561,6 +567,60 @@ extension ContentViewModel {
         }
         logAutomation("playback_active_subtitle_synced", fields: fields)
         return true
+    }
+
+    var playbackSelectionSyncReferenceID: UUID? {
+        pendingPlaybackSelectionSyncID ?? selectedSubtitleID
+    }
+
+    var shouldDeferPlaybackSelectionSync: Bool {
+        isPlaying
+            && timelineDragSession == nil
+            && pendingPlaybackSelectionOverride == nil
+            && !isSelectedSubtitleLoopPlaybackActive
+    }
+
+    @discardableResult
+    func applyPlaybackSelectionSyncIfNeeded(_ selectionID: UUID?) -> String {
+        guard selectedSubtitleID != selectionID else {
+            pendingPlaybackSelectionSyncID = nil
+            return "unchanged"
+        }
+        guard shouldDeferPlaybackSelectionSync else {
+            selectedSubtitleID = selectionID
+            pendingPlaybackSelectionSyncID = nil
+            playbackSelectedSubtitlePublishCount += 1
+            return "immediate"
+        }
+        pendingPlaybackSelectionSyncID = selectionID
+        playbackDeferredSelectedSubtitleChangeCount += 1
+        return "deferred_playback"
+    }
+
+    func flushDeferredPlaybackSelectionSyncIfNeeded(reason: String) {
+        guard pendingPlaybackSelectionSyncID != nil else { return }
+        let projection = PlaybackSubtitleSync.activeSubtitleProjection(
+            in: timelineSubtitleFrameIndex,
+            currentFrame: silentVideoState.currentFrame
+        )
+        let selectionID = selectionIDForPlaybackSync(
+            nextID: projection?.id,
+            currentFrame: silentVideoState.currentFrame
+        )
+        pendingPlaybackSelectionSyncID = nil
+        if selectedSubtitleID != selectionID {
+            selectedSubtitleID = selectionID
+            playbackSelectedSubtitlePublishCount += 1
+        }
+        logAutomation(
+            "playback_deferred_selected_subtitle_sync_flushed",
+            fields: [
+                "reason": .string(reason),
+                "current_frame": .int(silentVideoState.currentFrame),
+                "selected_subtitle_id": .string(selectionID?.uuidString ?? ""),
+                "status": .string("ok")
+            ]
+        )
     }
 
     func armPlaybackSelectionOverride(
@@ -609,6 +669,7 @@ extension ContentViewModel {
         if clearsSelection {
             selectedSubtitleID = nil
             pendingPlaybackSelectionOverride = nil
+            pendingPlaybackSelectionSyncID = nil
         }
         isPlayheadSnapped = false
         let targetState = TimelinePlayerSync.synchronizedTimelineState(
@@ -660,6 +721,7 @@ extension ContentViewModel {
         isPlaying = playing
         if !playing {
             videoState = silentVideoState
+            flushDeferredPlaybackSelectionSyncIfNeeded(reason: "playback_stopped")
         }
         logPlaybackPerformanceEvent(event)
     }
@@ -777,6 +839,9 @@ extension ContentViewModel {
             "active_subtitle_projection_reuse_count": .int(max(0, playbackActiveSubtitleProjectionReuseCount)),
             "playback_position_publish_count": .int(max(0, playbackPositionPublishCount)),
             "playback_position_publish_skip_count": .int(max(0, playbackPositionPublishSkipCount)),
+            "c107b_deferred_selected_subtitle_change_count": .int(max(0, playbackDeferredSelectedSubtitleChangeCount)),
+            "c107b_selected_subtitle_publish_count": .int(max(0, playbackSelectedSubtitlePublishCount)),
+            "c107b_has_pending_deferred_selected_subtitle": .bool(pendingPlaybackSelectionSyncID != nil),
             "is_playing": .bool(isPlaying),
             "status": .string("ok")
         ]
@@ -788,6 +853,8 @@ extension ContentViewModel {
         playbackActiveSubtitleProjectionReuseCount = 0
         playbackPositionPublishCount = 0
         playbackPositionPublishSkipCount = 0
+        playbackDeferredSelectedSubtitleChangeCount = 0
+        playbackSelectedSubtitlePublishCount = 0
         #if DEBUG
         playbackDebugAVOnlyCPUProbeTickCount = 0
         #endif

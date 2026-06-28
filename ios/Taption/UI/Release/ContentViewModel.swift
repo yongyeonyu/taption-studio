@@ -205,6 +205,9 @@ final class ContentViewModel: ObservableObject {
     @Published var isPlayheadSnapped: Bool = false
     @Published var selectedSubtitleID: UUID? {
         didSet {
+            if selectedSubtitleID != oldValue {
+                pendingPlaybackSelectionSyncID = nil
+            }
             if isSelectedSubtitleLoopPlaybackActive, let selectedSubtitleID {
                 if let segment = displayedSubtitles.first(where: { $0.id == selectedSubtitleID }) {
                     selectedSubtitleLoopSegmentID = segment.id
@@ -340,6 +343,9 @@ final class ContentViewModel: ObservableObject {
     var lastPlaybackPositionPublishFrame: Int?
     var playbackPositionPublishCount = 0
     var playbackPositionPublishSkipCount = 0
+    var pendingPlaybackSelectionSyncID: UUID?
+    var playbackDeferredSelectedSubtitleChangeCount = 0
+    var playbackSelectedSubtitlePublishCount = 0
     #if DEBUG
     var playbackDebugAVOnlyCPUProbeTickCount = 0
     #endif
@@ -706,6 +712,7 @@ final class ContentViewModel: ObservableObject {
     private func invalidateTimelineCache() {
         timelineCache = nil
         lastPlaybackActiveSubtitleProjection = nil
+        pendingPlaybackSelectionSyncID = nil
         playbackActiveSubtitleProjectionReuseCount = 0
     }
 
@@ -1234,6 +1241,7 @@ final class ContentViewModel: ObservableObject {
             selectedSubtitleID = nil
         }
         lastPlaybackActiveSubtitleID = nil
+        pendingPlaybackSelectionSyncID = nil
         if preservingSegmentIDs.isEmpty {
             resetSubtitleEditHistory()
             resetSubtitleSaveBaseline()

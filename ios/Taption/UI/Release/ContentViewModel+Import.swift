@@ -553,6 +553,7 @@ extension ContentViewModel {
             projectEditableFinalTrackURL = nil
             selectedSubtitleID = nil
             lastPlaybackActiveSubtitleID = nil
+            pendingPlaybackSelectionSyncID = nil
             selectedSubtitleLoopSegmentID = nil
             selectedSubtitleLoopTimeRange = nil
             isSelectedSubtitleLoopPlaybackActive = false

@@ -27,11 +27,20 @@ BETA_PLAN_ORDER = [
 DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
+EXPECTED_APP_VERSION = "01.00.20"
+EXPECTED_APP_BUILD = "76"
 C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
 C104_ANALYZER_REQUIREMENT = "--require-c104-retained-render-packet-evidence"
 C105_ANALYZER_REQUIREMENT = "--require-c105-text-layout-measurement-evidence"
 C106_ANALYZER_REQUIREMENT = "--require-c106-overlay-ownership-evidence"
 C107_ANALYZER_REQUIREMENT = "--require-c107-diagnostics-io-budget-evidence"
+C107B_ANALYZER_REQUIREMENT = (
+    "--require-c107b-publish-coalescing-evidence "
+    "--max-c107-records-per-second 15 "
+    "--max-c107-hot-event-rate 15 "
+    "--max-c107b-playhead-widget-rate 15 "
+    "--max-c107b-active-subtitle-sync-rate 6"
+)
 
 
 @dataclass(frozen=True)
@@ -74,6 +83,7 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/SegmentTimelineBlockView.swift",
             "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift",
             "ios/Taption/UI/Release/SubtitleSegmentRenderWindow.swift",
+            "ios/Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift",
             "ios/Taption/UI/Release/ContentViewModel+Playback.swift",
             "ios/Taption/UX/Common/PlayheadVisualState.swift",
             "ios/TaptionTests/UX/TimelineRenderSurfaceStaticCacheTests.swift",
@@ -372,15 +382,32 @@ def command_for_plan(
         env["FORCE_MAGNET_SNAPPING"] = "1"
         env["BETA_ANALYZER_ARGS"] = f"--min-subtitle-count {DENSE_SUBTITLE_MIN_COUNT}"
         env["NLE_ANALYZER_ARGS"] = (
+            "--require-fresh "
+            f"--expected-version {EXPECTED_APP_VERSION} "
+            f"--expected-build {EXPECTED_APP_BUILD} "
             "--require-dense-paired-subtitles "
             f"--min-subtitle-count {DENSE_SUBTITLE_MIN_COUNT} "
             "--expected-magnetic-snapping 1 "
             f"--min-boundary-crossings {MIN_NLE_BOUNDARY_CROSSINGS} "
+            "--min-playback-samples 1 "
+            "--min-render-packet-samples 1 "
+            "--min-display-fps 119 "
+            "--require-observer-source-bound "
+            "--require-display-observer-decoupled "
+            "--require-codec-route "
+            "--require-frame-drop-evidence "
+            "--max-frame-drop-count 0 "
+            "--require-cache-rebuild-counter-evidence "
+            "--max-cache-rebuild-events 1 "
+            "--max-playback-cache-rebuild-events 0 "
+            "--require-swiftui-publish-counter-evidence "
+            "--max-swiftui-publish-events 0 "
             f"{C103_ANALYZER_REQUIREMENT} "
             f"{C104_ANALYZER_REQUIREMENT} "
             f"{C105_ANALYZER_REQUIREMENT} "
             f"{C106_ANALYZER_REQUIREMENT} "
-            f"{C107_ANALYZER_REQUIREMENT}"
+            f"{C107_ANALYZER_REQUIREMENT} "
+            f"{C107B_ANALYZER_REQUIREMENT}"
         )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path

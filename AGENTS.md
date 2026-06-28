@@ -35,21 +35,23 @@
   - 첫 공개 릴리즈는 `iPad landscape + iPad portrait integrated edit mode`로 본다. 다음 device roadmap은 `iPhone support`다. 성능/해상도/메모리 정책은 `DeviceResourceManager`에 먼저 반영하고, 지원 기기 문서는 `docs/project_reference/COMPATIBLE_DEVICES.md`를 source of truth로 유지한다.
 
 ## 현재 작업 스냅샷
-- 기준 날짜: `2026-06-28`
+- 기준 날짜: `2026-06-29`
 - canonical branch: `main`
 - current working branch는 항상 `git status --short --branch`로 확인한다.
 - canonical project identity:
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 릴리즈 체크포인트는 `01.00.19 (75)`이다.
-  - latest release commit: current `main` build 75 commit
+  - 현재 로컬/iPad 동작 체크포인트는 `01.00.20 (76)`이다.
+  - latest shipped/TestFlight release: `v01.00.19` / build `75`
+  - latest local/device behavior checkpoint: current `main` `01.00.20 (76)` C107b commit
   - latest release tag: `v01.00.19`
   - TestFlight build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID `7919fed2-fa94-433b-8ee8-44d4b6384376`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
   - `01.00.19 (75)`는 docs/action queue cleanup, Debug/Beta real-device validation harness, and TestFlight closeout checkpoint다.
+  - `01.00.20 (76)`는 C107b playback publish coalescing local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
-  - 최신 실기기 runtime truth는 C106 overlay layer ownership proof다: changed-feature `c106-changed-feature-fix-20260628T1449Z`와 dense snap-off `c106-dense-snap-off-20260628T1450Z`에서 display 120Hz / observer-source 30fps decoupling, frame drops 0, playback cache rebuilds 0, render packet samples 17, C103/C104/C105/C106 fields present를 확인했다. C107 analyzer-only 재분석은 같은 로그에서 records/sec와 hot-event rate를 요약했고, render packet은 약 `0.75/sec`라 낮은 반면 playhead widget placement는 약 `6.2-6.4/sec`, active subtitle sync는 약 `3.1/sec`임을 확인했다. CPU p95는 여전히 높아 다음 owner는 high-frequency playhead/active-sync publish coalescing이다.
+  - 최신 실기기 runtime truth는 C107b playback publish coalescing proof다: changed-feature `c107b-changed-feature-final-20260628T155647Z`와 dense snap-off `c107b-dense-snap-off-final-20260628T160034Z`에서 display 120Hz / observer-source 30fps decoupling, frame drops 0, playback cache rebuilds 0, render packet samples 17, C103/C104/C105/C106/C107/C107b fields present, C107b playhead widget placement rate about `0.44-0.49/sec`, and selected-subtitle publishes `1` per run을 확인했다. CPU p95는 `91.3` snap-on / `90.3` snap-off로 낮아졌지만 아직 높아 다음 owner는 boundary transaction proof 또는 C105b text-visible fixture다.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 
@@ -160,7 +162,7 @@ docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 
 4. release/commit/push 직전에는 최소한 build/install 성공 여부와 dirty 범위를 다시 확인한다.
 
 ## 검증 상태 요약
-- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.00.19.md`를 source of truth로 본다.
+- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.00.20.md`를 source of truth로 본다.
 - `01.00.19 (75)` release prep에서 확인한 증거:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`
@@ -170,12 +172,16 @@ docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 
   - generic iOS build
   - Release generic iOS build
   - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
-- 연결된 iPad runtime behavior proof는 이번 build에서 아직 닫지 않았다.
+- 연결된 iPad runtime behavior proof는 `01.00.20 (76)` C107b에서 닫았다.
+  - changed-feature: `ios/Reports/BetaDeviceTest/c107b-changed-feature-final-20260628T155647Z/`
+  - snap-off: `ios/Reports/BetaDeviceTest/c107b-dense-snap-off-final-20260628T160034Z/`
+  - focused XCTest: `Test-Taption-2026.06.29_00-55-11-+0900.xcresult`
+- TestFlight delivery proof는 여전히 build `75` 기준이다:
   - archive: `ios/Reports/Archives/Taption-01.00.19-75.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.19-75/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.19-75.log`
   - delivery UUID: `7919fed2-fa94-433b-8ee8-44d4b6384376`
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active release truth는 `01.00.19 (75)`이며, 직전 accepted build는 `01.00.18 (74)`이다.
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 `01.00.20 (76)`이며, latest TestFlight accepted build는 `01.00.19 (75)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 paid App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
 

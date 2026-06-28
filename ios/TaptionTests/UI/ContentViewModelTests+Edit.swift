@@ -469,12 +469,19 @@ extension ContentViewModelTests {
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 17) == false)
         model.logPlaybackSwiftUIPublishBudgetSample()
 
-        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.pendingPlaybackSelectionSyncID == first.id)
+        #expect(model.activeSubtitleID == first.id)
         #expect(syncedEvents.count == 1)
         #expect(syncedEvents.first?["segment_id"] == .string(first.id.uuidString))
         #expect(syncedEvents.first?["start_frame"] == .int(0))
         #expect(syncedEvents.first?["end_frame"] == .int(30))
+        #expect(syncedEvents.first?["c107b_selection_sync_policy"] == .string("deferred_playback"))
+        #expect(syncedEvents.first?["c107b_selected_subtitle_publish_deferred"] == .bool(true))
         #expect(budgetEvents.last?["active_subtitle_projection_reuse_count"] == .int(2))
+        #expect(budgetEvents.last?["c107b_deferred_selected_subtitle_change_count"] == .int(1))
+        #expect(budgetEvents.last?["c107b_selected_subtitle_publish_count"] == .int(0))
+        #expect(budgetEvents.last?["c107b_has_pending_deferred_selected_subtitle"] == .bool(true))
         #expect(model.playbackActiveSubtitleProjectionReuseCount == 0)
     }
 
@@ -497,7 +504,8 @@ extension ContentViewModelTests {
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 45) == true)
         #expect(model.selectedSubtitleID == nil)
-        #expect(model.lastPlaybackActiveSubtitleProjection == nil)
+        #expect(model.lastPlaybackActiveSubtitleProjection?.segment.isGap == true)
+        #expect(model.pendingPlaybackSelectionSyncID == nil)
 
         model.selectedSubtitleID = second.id
         model.armPlaybackSelectionOverride(for: second.id, expectedFrameRange: 60...90)
@@ -505,6 +513,72 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == second.id)
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 76) == false)
         #expect(model.playbackActiveSubtitleProjectionReuseCount == 0)
+    }
+
+    @Test func playbackDeferredSelectionFlushesOnceWhenPlaybackStops() {
+        var flushEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "playback_deferred_selected_subtitle_sync_flushed" {
+                flushEvents.append(fields)
+            }
+        })
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-selection-flush.mp4"
+        )
+        model.silentVideoState = model.videoState
+        model.subtitles = [first, second]
+        model.isPlaying = true
+        var publishedIDs: [UUID?] = []
+        let cancellable = model.$selectedSubtitleID
+            .dropFirst()
+            .sink { publishedIDs.append($0) }
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75) == true)
+        model.silentVideoState = VideoPresentationState(
+            currentTime: 2.5,
+            duration: 4,
+            currentFrame: 75,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-selection-flush.mp4"
+        )
+
+        withExtendedLifetime(cancellable) {
+            #expect(publishedIDs.isEmpty)
+            #expect(model.selectedSubtitleID == nil)
+            #expect(model.pendingPlaybackSelectionSyncID == second.id)
+
+            model.setPlaybackActive(false)
+
+            #expect(publishedIDs == [second.id])
+            #expect(model.selectedSubtitleID == second.id)
+            #expect(model.pendingPlaybackSelectionSyncID == nil)
+            #expect(flushEvents.count == 1)
+            #expect(flushEvents.first?["reason"] == .string("playback_stopped"))
+            #expect(flushEvents.first?["selected_subtitle_id"] == .string(second.id.uuidString))
+        }
+    }
+
+    @Test func directSubtitleSelectionClearsDeferredPlaybackSelectionSync() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.subtitles = [first, second]
+        model.pendingPlaybackSelectionSyncID = first.id
+
+        model.selectSubtitle(second.id)
+
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.pendingPlaybackSelectionSyncID == nil)
     }
 
     @Test func playbackActiveSubtitleProjectionInvalidatesAfterSubtitleMutation() {
@@ -532,7 +606,8 @@ extension ContentViewModelTests {
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
         #expect(model.selectedSubtitleID == nil)
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75) == true)
-        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.selectedSubtitleID == nil)
+        #expect(model.pendingPlaybackSelectionSyncID == first.id)
         #expect(model.lastPlaybackActiveSubtitleProjection?.lowerBound == 60)
     }
 

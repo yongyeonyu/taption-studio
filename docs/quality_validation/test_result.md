@@ -5,16 +5,15 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 ## Current Verification Snapshot
 
-- date: `2026-06-28`
+- date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.19 (75)`
+- app version/build: `01.00.20 (76)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.19.md`
-- latest NLE snapshot token: C107 diagnostics I/O budget measurement gate is
-  the latest validation checkpoint; C106 remains the latest runtime behavior
-  proof because C107 only reanalyzed the same connected-iPad logs.
+- latest release note: `docs/release_notes/RELEASE_v01.00.20.md`
+- latest NLE snapshot token: C107b playback publish coalescing is the latest
+  connected-iPad runtime behavior proof.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -80,6 +79,19 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     the hotter streams were playhead time-widget placement at about `6.2-6.4/sec`
     and active subtitle sync at about `3.1/sec`. The next CPU reducer should
     target those high-frequency publish streams, not remove render packet proof.
+  - C107b connected-iPad changed-feature proof passed `basic_features` and dense
+    snap-on `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c107b-changed-feature-final-20260628T155647Z/`.
+  - C107b dense snap-off proof passed:
+    `ios/Reports/BetaDeviceTest/c107b-dense-snap-off-final-20260628T160034Z/`.
+    Both current-code NLE runs recorded `app_version=01.00.20`, `app_build=76`,
+    failures `[]`, display `120.0`, source/observer `30.0`, frame drops `0`,
+    playback cache rebuilds `0`, render packet samples `17`, SwiftUI publish
+    events `0`, C103/C104/C105/C106/C107/C107b fields present, and visual
+    snapshots captured. C107b reduced playhead widget placement diagnostics to
+    `0.487/sec` snap-on and `0.442/sec` snap-off; selected-subtitle publishes
+    during playback were reduced to `1` per run. CPU p95 improved to `91.3`
+    snap-on and `90.3` snap-off, but the NLE CPU owner is not fully closed.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -90,10 +102,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest docs/action queue validation:
   - `git diff --check`
   - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py`
-  - focused `TimelineRenderSurfaceStaticCacheTests`
-  - generic iOS build
-  - connected-iPad changed-feature proof
-  - connected-iPad dense NLE snap-on/snap-off proof
+  - `cd ios && Scripts/validate_version.sh`
+  - connected-iPad focused C107b XCTest:
+    `Test-Taption-2026.06.29_00-55-11-+0900.xcresult`, passed `7`, failed `0`.
+  - connected-iPad changed-feature proof:
+    `c107b-changed-feature-final-20260628T155647Z`.
+  - connected-iPad dense snap-off proof:
+    `c107b-dense-snap-off-final-20260628T160034Z`.
 - release-vs-behavior note: archive/export/upload and TestFlight VALID are
   delivery proof, not current connected-iPad behavior proof.
 

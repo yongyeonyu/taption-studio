@@ -216,6 +216,55 @@
     but does not reduce CPU by itself. A fresh connected-iPad run is required
     after C107b publish coalescing changes.
 
+- `C107b playback publish coalescing`
+  - 완료: clean playback time/frame widget placement diagnostics are coalesced
+    while anomaly, layout-change, paused, scrub/edit, and failure samples remain
+    immediate.
+  - 완료: automatic playback selected-subtitle publishes are deferred during
+    ordinary playback. The visible playback highlight follows the active
+    subtitle, deferred selection flushes once on playback stop, and silent gap
+    projections no longer become pending playback selections.
+  - 완료: analyzer/runner gates now require C107b evidence and fail if playhead
+    widget placement or active-subtitle sync rates exceed the configured budget.
+    Changed-feature routing now maps
+    `EditorCanvasView+TimelineContextFactory.swift` to `basic_features` and
+    `nle_playback` so this playback-visible owner cannot bypass device proof.
+  - connected-iPad proof:
+    - changed-feature:
+      `ios/Reports/BetaDeviceTest/c107b-changed-feature-final-20260628T155647Z/`
+      with `basic_features` and `nle_playback` passed.
+    - dense snap-off:
+      `ios/Reports/BetaDeviceTest/c107b-dense-snap-off-final-20260628T160034Z/`.
+  - 핵심 fields:
+    - snap-on: `app_version=01.00.20`, `app_build=76`, failures `[]`,
+      `display_fps_max=120.0`, `source_fps_max=30.0`, `observer_fps_max=30.0`,
+      `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`,
+      `render_packet_sample_count=17`, `swiftui_publish_event_count=0`,
+      `c107_records_per_second=7.922`,
+      `c107b_playhead_widget_placement_rate_per_second=0.487`,
+      `c107b_playhead_widget_diagnostic_coalesced_count=190`,
+      `c107b_active_subtitle_sync_rate_per_second=3.142`,
+      `c107b_selected_subtitle_publish_count=1`, CPU p95 `91.3`.
+    - snap-off: `app_version=01.00.20`, `app_build=76`, failures `[]`,
+      `display_fps_max=120.0`, `source_fps_max=30.0`, `observer_fps_max=30.0`,
+      `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`,
+      `render_packet_sample_count=17`, `swiftui_publish_event_count=0`,
+      `c107_records_per_second=7.870`,
+      `c107b_playhead_widget_placement_rate_per_second=0.442`,
+      `c107b_playhead_widget_diagnostic_coalesced_count=177`,
+      `c107b_active_subtitle_sync_rate_per_second=3.139`,
+      `c107b_selected_subtitle_publish_count=1`, CPU p95 `90.3`.
+  - iPad focused XCTest:
+    `Test-Taption-2026.06.29_00-55-11-+0900.xcresult` passed `7` focused
+    C107b/version tests on connected iPad.
+  - Jammini handoff 판정: 수정채택. The 120 Hz visual cadence warning was
+    adopted by coalescing diagnostic/selection streams only, not the display
+    tick path. The requested screenshot/log proof is recorded above.
+  - residual risk: CPU p95 improved from the C106/C107 saturated range but
+    remains around `90-91`. Do not guess the next reducer; use boundary
+    transaction proof or a wider text-visible C105b fixture before changing
+    another hot path.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤
