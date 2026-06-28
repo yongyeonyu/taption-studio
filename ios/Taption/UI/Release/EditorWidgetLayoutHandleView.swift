@@ -5,6 +5,7 @@ nonisolated enum EditorLayoutLHandleTouchTarget {
     static let landscapeEditingDragSensitivity: CGFloat = 1.55
     static let nearbyNoStealMargin: CGFloat = 28
     static let landscapeEditingKeyboardAvoidanceInset: CGFloat = 32
+    static let invisibleHitAreaOpacity = 0.011
     static let visibleSize = CGSize(
         width: EditorLayoutSplitHandleMetrics.handleSize,
         height: EditorLayoutSplitHandleMetrics.handleSize

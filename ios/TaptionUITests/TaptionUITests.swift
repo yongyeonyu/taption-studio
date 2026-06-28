@@ -216,7 +216,7 @@ final class TaptionUITests: XCTestCase {
         }
 
         XCTFail(
-            "Missing L-handle drag \(phase) log for mode=\(mode) hitTarget=\(hitTarget) after \(initialCount); \(debugContext); recent=\(latestEntries.suffix(6))",
+            "Missing L-handle drag \(phase) log for mode=\(mode) hitTarget=\(hitTarget) after \(initialCount); \(debugContext); recent=\(latestEntries.suffix(6)); diagnosticsTail=\(latestDiagnosticsEntries(timeout: 0.2).suffix(8))",
             file: file,
             line: line
         )
@@ -248,8 +248,8 @@ final class TaptionUITests: XCTestCase {
                 )
             )
             let end = start.withOffset(dragOffset)
-            start.press(forDuration: 0.05, thenDragTo: end)
-            let debugContext = "probe=\(probeKind) appFrame=\(app.frame) handleFrame=\(handle.frame) touchFrame=\(frame) localPoint=\(localPoint) dragOffset=\(dragOffset)"
+            start.press(forDuration: 0.18, thenDragTo: end)
+            let debugContext = "probe=\(probeKind) appFrame=\(app.frame) handleFrame=\(handle.frame) touchFrame=\(frame) localPoint=\(localPoint) dragOffset=\(dragOffset) isHittable=\(handle.isHittable)"
 
             let began = waitForLHandleDragEntry(
                 after: beforeCount,
@@ -311,8 +311,8 @@ final class TaptionUITests: XCTestCase {
             CGVector(dx: min(app.frame.maxX - 1, frame.maxX + outsideMargin), dy: max(1, frame.midY))
         )
 
-        leading.press(forDuration: 0.05, thenDragTo: leading.withOffset(CGVector(dx: -24, dy: 0)))
-        trailing.press(forDuration: 0.05, thenDragTo: trailing.withOffset(CGVector(dx: 24, dy: 0)))
+        leading.press(forDuration: 0.18, thenDragTo: leading.withOffset(CGVector(dx: -24, dy: 0)))
+        trailing.press(forDuration: 0.18, thenDragTo: trailing.withOffset(CGVector(dx: 24, dy: 0)))
         RunLoop.current.run(until: Date().addingTimeInterval(0.25))
 
         let afterCount = lHandleDragEntries().count
@@ -1846,7 +1846,6 @@ final class TaptionUITests: XCTestCase {
         )
         try assertLHandleNearbyNoSteal(app: normalApp, handle: normalHandle)
     }
-
 
     @MainActor
     func testLandscapeTimelineSpecialNextRecentersActiveInputInTimelineFrame() throws {

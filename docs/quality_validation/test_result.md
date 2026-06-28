@@ -63,6 +63,33 @@
     `frame_drop_count=0`, `playback_cache_rebuild_event_count=0`, and
     `swiftui_publish_event_count=0`.
 
+## 2026-06-28 L-Handle Edit-Mode Hit Surface Probe
+
+- Source of truth:
+  - `ios/Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift`
+  - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
+  - `ios/TaptionUITests/TaptionUITests.swift`
+- Change:
+  - edit-mode `handle.video.bottom_left_resize` now uses a UIKit raw-touch hit
+    surface above the visible `ㄴ` handle, with frontmost layer promotion and the
+    accessibility target attached to the actual hit surface.
+  - added lightweight UI trace events for hit-surface readiness and point-inside
+    checks so future device/UI proof can distinguish accessibility discovery from
+    real touch delivery.
+  - UITest L-handle failure messages now include a short diagnostics tail for
+    faster hit-test debugging.
+- Validation:
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/EditorFrameLayoutTests -only-testing:TaptionTests/EditorWidgetLayoutTests -quiet`
+- Blocked proof:
+  - connected iPad focused UITest attempts for both the new edit-mode coordinate
+    proof and the pre-existing normal-mode proof failed before test body with
+    `Timed out while enabling automation mode`.
+  - simulator coordinate attempts confirmed
+    `editor_layout_l_handle_hit_surface_point_inside` for the edit-mode hit
+    surface, but did not yet produce `editor_layout_l_handle_drag`; do not claim
+    the literal edit-mode coordinate hard gate complete.
+
 ## 2026-06-28 STT Progressive Warm Cache Proof
 
 - Source of truth:

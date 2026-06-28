@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import UIKit
 
 extension EditorCanvasView {
     func resolvedLandscapeEditingVideoStartX(
@@ -374,19 +375,21 @@ private struct LandscapeEditingVideoCornerHandleView: View {
             height: EditorLayoutLHandleTouchTarget.landscapeEditingSize.height,
             alignment: .topLeading
         )
-        .background(Color.black.opacity(0.001))
+        .background(Color.black.opacity(EditorLayoutLHandleTouchTarget.invisibleHitAreaOpacity))
         .contentShape(Rectangle())
         .overlay {
-            Rectangle()
-                .fill(Color.black.opacity(0.001))
-                .contentShape(Rectangle())
-                .highPriorityGesture(cornerDragGesture, including: .all)
+            LandscapeEditingVideoCornerHitSurface(
+                videoStartX: videoStartX,
+                frameWidth: frameWidth,
+                onActiveChanged: setDragActive,
+                onDragChanged: onDragChanged
+            )
+            .frame(
+                width: EditorLayoutLHandleTouchTarget.landscapeEditingSize.width,
+                height: EditorLayoutLHandleTouchTarget.landscapeEditingSize.height
+            )
         }
         .zIndex(EditorLayoutLHandleTouchTarget.topmostZIndex)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(AppUIStrings.editorLayoutVerticalResizeHandleTitle)
-        .accessibilityHint("Drag horizontally to resize the video player")
-        .accessibilityIdentifier("handle.video.bottom_left_resize")
         .highPriorityGesture(cornerDragGesture, including: .all)
     }
 
@@ -435,6 +438,15 @@ private struct LandscapeEditingVideoCornerHandleView: View {
             }
     }
 
+    private func setDragActive(_ active: Bool) {
+        guard isDragActive != active else { return }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            isDragActive = active
+        }
+    }
+
     private func logDrag(
         phase: String,
         translationX: CGFloat,
@@ -460,5 +472,225 @@ private struct LandscapeEditingVideoCornerHandleView: View {
                 "hit_test_priority": .string("frontmost_l_handle")
             ]
         )
+    }
+}
+
+private struct LandscapeEditingVideoCornerHitSurface: UIViewRepresentable {
+    let videoStartX: CGFloat
+    let frameWidth: CGFloat
+    let onActiveChanged: (Bool) -> Void
+    let onDragChanged: (CGFloat) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            videoStartX: videoStartX,
+            frameWidth: frameWidth,
+            onActiveChanged: onActiveChanged,
+            onDragChanged: onDragChanged
+        )
+    }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = FrontmostLHandleHitView(frame: .zero)
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.isUserInteractionEnabled = true
+        view.isAccessibilityElement = true
+        view.accessibilityIdentifier = "handle.video.bottom_left_resize"
+        view.accessibilityLabel = AppUIStrings.editorLayoutVerticalResizeHandleTitle
+        view.accessibilityHint = "Drag horizontally to resize the video player"
+        view.coordinator = context.coordinator
+        return view
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.videoStartX = videoStartX
+        context.coordinator.frameWidth = frameWidth
+        context.coordinator.onActiveChanged = onActiveChanged
+        context.coordinator.onDragChanged = onDragChanged
+        (uiView as? FrontmostLHandleHitView)?.coordinator = context.coordinator
+    }
+
+    final class Coordinator: NSObject {
+        var videoStartX: CGFloat
+        var frameWidth: CGFloat
+        var onActiveChanged: (Bool) -> Void
+        var onDragChanged: (CGFloat) -> Void
+        private var dragStartVideoStartX: CGFloat?
+
+        init(
+            videoStartX: CGFloat,
+            frameWidth: CGFloat,
+            onActiveChanged: @escaping (Bool) -> Void,
+            onDragChanged: @escaping (CGFloat) -> Void
+        ) {
+            self.videoStartX = videoStartX
+            self.frameWidth = frameWidth
+            self.onActiveChanged = onActiveChanged
+            self.onDragChanged = onDragChanged
+        }
+
+        func handleTouchBegan() {
+            dragStartVideoStartX = videoStartX
+            onActiveChanged(true)
+            let target = targetVideoStartX(translationX: 0)
+            logDrag(phase: "began", translationX: 0, targetVideoStartX: target)
+        }
+
+        func handleTouchMoved(translationX: CGFloat) {
+            onDragChanged(targetVideoStartX(translationX: translationX))
+        }
+
+        func handleTouchEnded(translationX: CGFloat) {
+            let target = targetVideoStartX(translationX: translationX)
+            logDrag(phase: "ended", translationX: translationX, targetVideoStartX: target)
+            onActiveChanged(false)
+            dragStartVideoStartX = nil
+        }
+
+        func handleTouchCancelled(translationX: CGFloat) {
+            logDrag(
+                phase: "cancelled",
+                translationX: translationX,
+                targetVideoStartX: targetVideoStartX(translationX: translationX)
+            )
+            onActiveChanged(false)
+            dragStartVideoStartX = nil
+        }
+
+        private func targetVideoStartX(translationX: CGFloat) -> CGFloat {
+            EditorLayoutLHandleTouchTarget.landscapeEditingTargetVideoStartX(
+                startVideoStartX: dragStartVideoStartX ?? videoStartX,
+                translationX: translationX,
+                frameWidth: frameWidth
+            )
+        }
+
+        private func logDrag(
+            phase: String,
+            translationX: CGFloat,
+            targetVideoStartX: CGFloat
+        ) {
+            AutomationLogger.shared.log(
+                "editor_layout_l_handle_drag",
+                fields: [
+                    "phase": .string(phase),
+                    "mode": .string("landscape_editing"),
+                    "touch_source": .string("l_handle"),
+                    "hit_target": .string("video_bottom_left_resize"),
+                    "translation_x": .double(Double(translationX)),
+                    "translation_y": .double(0),
+                    "video_start_x": .double(Double(videoStartX)),
+                    "target_video_start_x": .double(Double(targetVideoStartX)),
+                    "target_video_start_x_clamped": .double(
+                        Double(EditorFrameLayout.clampedLandscapeEditingVideoStartX(targetVideoStartX))
+                    ),
+                    "touch_target_width": .double(Double(EditorLayoutLHandleTouchTarget.landscapeEditingSize.width)),
+                    "touch_target_height": .double(Double(EditorLayoutLHandleTouchTarget.landscapeEditingSize.height)),
+                    "topmost_z_index": .double(EditorLayoutLHandleTouchTarget.topmostZIndex),
+                    "hit_test_priority": .string("frontmost_l_handle"),
+                    "hit_surface": .string("uikit_raw_touch_overlay")
+                ]
+            )
+        }
+    }
+
+    final class FrontmostLHandleHitView: UIView {
+        weak var coordinator: Coordinator?
+        private var didLogReady = false
+        private var didLogPointInside = false
+        private var touchStartX: CGFloat?
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            promoteToFront()
+            guard !didLogReady else { return }
+            didLogReady = true
+            AutomationLogger.shared.log(
+                "editor_layout_l_handle_hit_surface_ready",
+                fields: [
+                    "mode": .string("landscape_editing"),
+                    "hit_target": .string("video_bottom_left_resize"),
+                    "bounds_width": .double(Double(bounds.width)),
+                    "bounds_height": .double(Double(bounds.height)),
+                    "frame_x": .double(Double(frame.minX)),
+                    "frame_y": .double(Double(frame.minY)),
+                    "frame_width": .double(Double(frame.width)),
+                    "frame_height": .double(Double(frame.height)),
+                    "topmost_z_index": .double(EditorLayoutLHandleTouchTarget.topmostZIndex),
+                    "hit_test_priority": .string("frontmost_l_handle")
+                ]
+            )
+        }
+
+        override func didMoveToSuperview() {
+            super.didMoveToSuperview()
+            promoteToFront()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            promoteToFront()
+        }
+
+        private func promoteToFront() {
+            layer.zPosition = CGFloat(EditorLayoutLHandleTouchTarget.topmostZIndex)
+            superview?.bringSubviewToFront(self)
+        }
+
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            let inside = bounds.contains(point)
+            if inside && !didLogPointInside {
+                didLogPointInside = true
+                AutomationLogger.shared.log(
+                    "editor_layout_l_handle_hit_surface_point_inside",
+                    fields: [
+                        "mode": .string("landscape_editing"),
+                        "hit_target": .string("video_bottom_left_resize"),
+                        "point_x": .double(Double(point.x)),
+                        "point_y": .double(Double(point.y)),
+                        "bounds_width": .double(Double(bounds.width)),
+                        "bounds_height": .double(Double(bounds.height)),
+                        "topmost_z_index": .double(EditorLayoutLHandleTouchTarget.topmostZIndex),
+                        "hit_test_priority": .string("frontmost_l_handle")
+                    ]
+                )
+            }
+            return inside
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            super.touchesBegan(touches, with: event)
+            guard let touch = touches.first else { return }
+            touchStartX = touch.location(in: self).x
+            coordinator?.handleTouchBegan()
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            super.touchesMoved(touches, with: event)
+            guard let touch = touches.first else { return }
+            let translationX = touch.location(in: self).x - (touchStartX ?? touch.location(in: self).x)
+            coordinator?.handleTouchMoved(translationX: translationX)
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            super.touchesEnded(touches, with: event)
+            guard let touch = touches.first else { return }
+            let translationX = touch.location(in: self).x - (touchStartX ?? touch.location(in: self).x)
+            coordinator?.handleTouchEnded(translationX: translationX)
+            touchStartX = nil
+        }
+
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            super.touchesCancelled(touches, with: event)
+            let translationX: CGFloat
+            if let touch = touches.first {
+                translationX = touch.location(in: self).x - (touchStartX ?? touch.location(in: self).x)
+            } else {
+                translationX = 0
+            }
+            coordinator?.handleTouchCancelled(translationX: translationX)
+            touchStartX = nil
+        }
     }
 }

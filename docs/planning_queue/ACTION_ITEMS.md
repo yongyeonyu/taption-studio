@@ -132,6 +132,12 @@
   - edit-mode video L-handle now keeps the visible corner above the keyboard edge,
     uses an explicit frontmost transparent hit overlay, and logs
     `topmost_z_index` / `hit_test_priority`.
+  - latest patch adds a UIKit raw-touch hit surface over the edit-mode video
+    L-handle, moves the `handle.video.bottom_left_resize` accessibility target to
+    that hit surface, promotes its layer to the front, and logs
+    `editor_layout_l_handle_hit_surface_ready` /
+    `editor_layout_l_handle_hit_surface_point_inside` for lightweight UI
+    debugging.
   - connected iPad changed-feature proof `current-l-handle-drag-proof-device`
     passed `basic_features`, `editor_workflow`, and `device_regression` with
     model-level drag-delta/no-steal assertions for normal and edit vertical
@@ -141,6 +147,11 @@
   - keep this item live because literal edit-mode XCUI/device coordinate touches
     on `handle.video.bottom_left_resize` still did not produce the
     `editor_layout_l_handle_drag` owner event during current proof attempts.
+  - 2026-06-28 retry notes: connected iPad XCTest UI automation failed before
+    test body for both new edit-mode proof and existing normal-mode proof with
+    `Timed out while enabling automation mode`; simulator coordinate attempts
+    reached `point_inside` on the hit surface but still did not complete
+    `editor_layout_l_handle_drag`, so this remains an open hard gate.
 - Required proof:
   - connected iPad visual/input proof에서 일반모드와 편집모드 각각 `ㄴ` 전체 영역
     안쪽의 vertical stroke, horizontal stroke, corner를 터치해 drag가 시작되는지 확인한다.
