@@ -437,6 +437,24 @@
   - C10 STT drag guard covers the progressive Whisper snapshot path. A separate
     follow-up remains for `applySpeechAutoCaptionSegments(...)` if that older
     full-replacement backend can run while a drag transaction is active.
+  - Jammini/Hangyeol 2026-06-28 follow-up confirmed this is the next smallest
+    STT guard candidate: inspect and, if still reachable, defer
+    `applySpeechAutoCaptionSegments(_:sourceLabel:)` during
+    `timelineDragSession != nil` with a latest-only policy matching the
+    progressive Whisper guard. Do not reuse the handoff's placeholder analyzer
+    flags or queue names verbatim.
+  - C92 closes the first touch drag-summary proof slice. UI-test diagnostics now
+    persist under repo-local `ios/Reports/Automation/UITests/...` even when
+    `TAPTION_UI_TEST_LOG_ROOT` is not forwarded into the XCUITest runner. Forced
+    playhead-movement lock now promotes to playhead drag on touch begin instead
+    of waiting for the first move event.
+  - C92 focused simulator proof:
+    `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testTrackpadDragKeepsMovedFrameAfterRelease/A2A883FE-FF0B-4705-BE88-380DAD22DA99/`.
+    `analyze_device_timeline_log.py --require-touch-latency-evidence --require-touch-drag-summary-evidence --max-touch-first-preview-p95-ms 8.3 --max-touch-mode-lock-p95-ms 8.3`
+    passed with `failures=[]`, `input_touch_trackpad_drag_summary_record_count=1`,
+    `input_touch_trackpad_first_preview_p95_ms=6.678458419628441`,
+    `input_touch_trackpad_first_mode_lock_p95_ms=5.728375050239265`, and
+    `touch_move_to_visual_p95_ms=3.8291249657049775`.
 - Required proof:
   - connected iPad drag/scrub proof on touch widget, playhead, subtitle boundary
     handles, red slice handle, and global canvas movement.

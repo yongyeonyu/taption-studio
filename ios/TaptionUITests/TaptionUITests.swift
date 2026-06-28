@@ -53,12 +53,9 @@ final class TaptionUITests: XCTestCase {
         extraEnvironment: [String: String] = [:]
     ) -> XCUIApplication {
         let app = XCUIApplication()
-        let diagnosticsRoot: URL = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_LOG_ROOT"].map { containerPath in
-            URL(fileURLWithPath: containerPath, isDirectory: true)
-                .appendingPathComponent("tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest", isDirectory: true)
-                .appendingPathComponent(UUID().uuidString, isDirectory: true)
-        } ?? FileManager.default.temporaryDirectory
-            .appendingPathComponent("TaptionUITestDiagnostics", isDirectory: true)
+        let diagnosticsRoot = uiTestDiagnosticsBaseRoot()
+            .appendingPathComponent("tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest", isDirectory: true)
+            .appendingPathComponent(sanitizedUITestName(), isDirectory: true)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         currentDiagnosticsRootURL = diagnosticsRoot
         try? FileManager.default.removeItem(at: diagnosticsRoot)
@@ -94,6 +91,30 @@ final class TaptionUITests: XCTestCase {
         currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
         app.launch()
         return app
+    }
+
+    private func uiTestDiagnosticsBaseRoot() -> URL {
+        if let containerPath = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_LOG_ROOT"],
+           !containerPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return URL(fileURLWithPath: containerPath, isDirectory: true)
+        }
+
+        let sourceURL = URL(fileURLWithPath: #filePath)
+        let iosRoot = sourceURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return iosRoot
+            .appendingPathComponent("Reports/Automation/UITests", isDirectory: true)
+    }
+
+    private func sanitizedUITestName() -> String {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-"))
+        let sanitizedScalars = name.unicodeScalars.map { scalar -> Character in
+            allowed.contains(scalar) ? Character(scalar) : "-"
+        }
+        let sanitized = String(sanitizedScalars)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "-._"))
+        return sanitized.isEmpty ? "unknown-test" : sanitized
     }
 
     private func diagnosticsLogURL(fileName: String) throws -> URL {

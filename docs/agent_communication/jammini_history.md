@@ -8,6 +8,57 @@
 
 ---
 
+## 🔍 128. C10/C92 후속 Handoff 회수 및 Full-Replacement STT Guard 후보 (2026-06-28)
+- **내용**: C92 proof 완료 후 같은 root conversation에 `한결` 역할로
+  `applySpeechAutoCaptionSegments(...)` full-replacement STT overwrite risk와
+  C92 connected-iPad real-touch proof 수합 경로를 읽기 전용으로 재위임했습니다.
+- **회수 결과**:
+  - [docs/agent_communication/sentinel/handoffs/review_taption_c10_c92_stt_touch_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_c10_c92_stt_touch_20260628.md)
+  - [docs/agent_communication/sentinel/handoffs/review_taption_stt_drag_guard_followup_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_drag_guard_followup_20260628.md)
+- **덱스 판정**:
+  - `review_taption_c10_c92_stt_touch_20260628.md`는 보류/부분 폐기입니다.
+    `incomingASRQueue`와 정적 `/latest.jsonl` 직접 생성 설명은 현재 Dex 구현과
+    다르고, placeholder analyzer flag도 폐기했습니다.
+  - `review_taption_stt_drag_guard_followup_20260628.md`는 수정채택입니다.
+    `applySpeechAutoCaptionSegments(_:sourceLabel:)`가 `timelineDragSession`을
+    확인하지 않는다는 위험 지적은 다음 STT guard slice로 채택했습니다.
+- **남은 후속**: 다음 구현 후보는 full-replacement STT path가 active drag edit을
+  덮지 않도록 progressive snapshot guard와 같은 latest-only defer/flush 정책을
+  좁게 적용하는 것입니다. 실제 iPad C92 proof는
+  `collect_device_automation_log.sh`와 실제 analyzer flags 기준으로만 수집합니다.
+
+---
+
+## 🔍 127. C92 Touch Drag Summary Proof 및 잼민이 Handoff 판정 (2026-06-28)
+- **내용**: active Taption root conversation
+  `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 잼민이 통신을 다시 확인한
+  뒤, C92 touch drag-summary proof logging support task를 `서린` 역할로
+  추가 발급했습니다.
+- **통신 확인**:
+  - watchdog status는 `canonical_conversation_id=c5922db1-bee7-4d52-a83e-96320d0d5058`,
+    `resolution_reason=recent_root`였습니다.
+  - `worker_handoff_conversation_id`는 비어 있어 이번에도 chat ACK가 아니라
+    `docs/agent_communication/sentinel/handoffs/*.md` 물리 파일을 source of
+    truth로 회수했습니다.
+- **회수 결과**:
+  - 새 handoff:
+    [docs/agent_communication/sentinel/handoffs/review_taption_c92_drag_summary_proof_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_c92_drag_summary_proof_20260628.md)
+  - 잼민이는 UI-test diagnostics가 동적 UUID 하위 경로에 있어 proof 회수가
+    불안정하다는 false-confidence risk를 지적했습니다.
+  - 같은 handoff 안의 `--require-drag-summary-proof`,
+    `--max-touch-latency-ms`, `--assert-no-per-move-logs` 제안은 현재 repo
+    analyzer flag가 아니므로 폐기했습니다.
+- **덱스 판정**: 수정채택. 로그 회수 false-confidence 지적은 채택했고, 실제
+  analyzer owner는 `--require-touch-latency-evidence`,
+  `--require-touch-drag-summary-evidence`,
+  `--max-touch-first-preview-p95-ms`, `--max-touch-mode-lock-p95-ms`로 고정했습니다.
+- **적용 결과**: UI-test diagnostics fallback을 repo-local
+  `ios/Reports/Automation/UITests/...`로 바꾸고, forced playhead-movement
+  lock이 첫 move까지 기다리지 않고 touch begin에서 playhead drag로 승격되게
+  수정했습니다. Focused simulator UI test와 8.3ms analyzer gate가 통과했습니다.
+
+---
+
 ## 🔍 126. STT Drag Guard 및 C92 Touch Proof 후보 분리 (2026-06-28)
 - **내용**: active goal을 이어서 STT drag conflict guard, touch drag-summary
   proof command, NLE/touch next slice로 나누고 서브에이전트 3명을 새로

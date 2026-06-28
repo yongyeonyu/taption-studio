@@ -488,8 +488,19 @@ final class TimelineTrackpadUIView: UIView {
         if activeTouches.count >= 2 {
             ensureTwoFingerPendingMode()
         } else if activeTouches.count == 1 {
+            if forcesPlayheadMovementMode {
+                ensureForcedPlayheadDragMode()
+                return
+            }
             ensureSingleFingerPendingMode()
         }
+    }
+
+    private func ensureForcedPlayheadDragMode() {
+        guard mode != .singleFingerPlayheadDrag else { return }
+        let point = currentSingleTouchPoint() ?? .zero
+        ensureSingleFingerPendingMode()
+        beginPlayheadDragFromSingleFingerPending(at: point, emitCurrentLocation: true)
     }
 
     private func ensureSingleFingerPendingMode() {

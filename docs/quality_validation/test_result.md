@@ -15,8 +15,9 @@
 - current TestFlight build number: `75`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `7919fed2-fa94-433b-8ee8-44d4b6384376`
-- latest NLE checkpoint reference: NLE C91 boundary recomputation summary is the
-  current hot-path ledger head; dense playback proof remains C90.
+- latest NLE/touch checkpoint reference: C92 touch drag-summary proof is the
+  current touch-input ledger head; C91 remains the latest boundary
+  recomputation checkpoint and dense playback proof remains C90.
 - latest release package proof is `01.00.19 (75)` archive/export/upload. This
   is delivery proof, not a substitute for current connected-iPad behavior proof.
 - latest connected-iPad behavior proof includes the P0 real-device `basic` then
@@ -61,6 +62,36 @@
     dense paired SRT `48`, boundary crossings `70`, display `120.0`, observer
     `30.0`, frame drops `0`, playback cache rebuilds `0`, SwiftUI publish
     events `0`, and `failures=[]`.
+
+## 2026-06-28 Touch C92 Drag Summary Proof
+
+- Source of truth:
+  - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
+  - `ios/TaptionUITests/TaptionUITests.swift`
+  - `docs/planning_queue/ACTION_ITEMS.md`
+- Change:
+  - UI-test diagnostics fallback now writes to repo-local
+    `ios/Reports/Automation/UITests/...` instead of an uncollected simulator
+    temp-only directory when `TAPTION_UI_TEST_LOG_ROOT` is not forwarded.
+  - forced playhead-movement lock promotes to playhead drag on touch begin,
+    removing the first-move wait that previously inflated mode-lock/preview
+    latency to about `89-91ms`.
+- Validation:
+  - `git diff --check` passed.
+  - `xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/TimelineTrackpadGesturePolicyTests -quiet`
+    passed.
+  - `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+    passed.
+  - focused simulator UI test passed:
+    `TaptionUITests/TaptionUITests/testTrackpadDragKeepsMovedFrameAfterRelease`.
+  - analyzer proof path:
+    `ios/Reports/Automation/UITests/tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/uitest/TaptionUITests-testTrackpadDragKeepsMovedFrameAfterRelease/A2A883FE-FF0B-4705-BE88-380DAD22DA99/`.
+  - `python3 Scripts/analyze_device_timeline_log.py --latest <latest.jsonl> --input <input.jsonl> --require-fresh --require-touch-latency-evidence --require-touch-drag-summary-evidence --max-touch-first-preview-p95-ms 8.3 --max-touch-mode-lock-p95-ms 8.3`
+    passed with `failures=[]`,
+    `input_touch_trackpad_drag_summary_record_count=1`,
+    `input_touch_trackpad_first_preview_p95_ms=6.678458419628441`,
+    `input_touch_trackpad_first_mode_lock_p95_ms=5.728375050239265`,
+    and `touch_move_to_visual_p95_ms=3.8291249657049775`.
 
 ## 2026-06-28 Whisper C10 Drag Guard
 
