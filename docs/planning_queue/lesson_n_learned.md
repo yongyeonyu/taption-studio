@@ -16,6 +16,10 @@ Compact repeat-mistake ledger. Full historical text is archived at
   구조는 임의 삭제하지 않는다.
 - 현재 release path는 AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다.
   Direct original-AV1 editor playback은 future gate다.
+- 플레이헤드 시간/프레임 위젯과 자막 프리뷰 위젯은 측정 전에 tiny
+  bootstrap/fixed width로 잠그지 않는다. 한 줄 텍스트는 줄바꿈 없이 전체
+  intrinsic width를 먼저 확보하고, 명시적 두 줄 텍스트만 2줄 wrapping을
+  허용한다.
 
 ## NLE Proof Rules
 
@@ -24,6 +28,10 @@ Compact repeat-mistake ledger. Full historical text is archived at
   SwiftUI publish pressure, cache rebuild, diagnostics I/O를 분리한다.
 - 새 trace는 `ACTION_ITEMS.md`와 active handoff의 required event/field를 먼저
   대조하고, high-frequency 로그는 sampling/coalescing을 유지한다.
+- 플레이헤드 핸들, 세로선, 빨간 slice grip, 시간/프레임 위젯, 자막 프리뷰
+  위젯은 하나의 placement transaction으로 검증한다. 스크린샷만으로
+  “안 날아감”을 닫지 말고 measured/applied width, min-width violation,
+  handle-line desync 로그를 함께 확인한다.
 
 ## STT Proof Rules
 

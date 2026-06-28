@@ -574,6 +574,49 @@
     - `docs/nle_engine/README.md`
     - `docs/speech_stt/README.md`
 
+- `Restore v01.00.15 playhead/time widget intrinsic contract`
+  - 완료: `TimelinePlayheadView.swift`에서 시간/프레임 위젯과 자막 프리뷰
+    위젯을 측정 전 fixed width로 잠그지 않도록 복원했다. Time/frame은 각 줄
+    `lineLimit(1)` + intrinsic width를 유지하고, 자막 프리뷰는 단일행 텍스트는
+    줄바꿈 없이, 명시적 2줄 텍스트는 2줄 wrapping으로 표시한다.
+  - 완료: placement 최소폭을 time `92pt`, subtitle preview `220pt`로 올리고,
+    재생 중 subtitle preview width 측정 회복을 허용했다. 위젯 적용폭은 viewport
+    내부로 clamp하되 tiny bootstrap self-lock을 허용하지 않는다.
+  - 완료: analyzer가 measured/applied width, min-width violation,
+    `playhead_handle_line_desync_px`를 요약하고 위반 시 실패하도록 확장했다.
+  - Jammini handoff 판정: 수정채택. 한 줄 `fixedSize`, 단일 placement
+    transaction, handle/line desync proof gap 지적을 반영했다.
+  - owner files:
+    - `ios/Taption/UI/Release/TimelinePlayheadView.swift`
+    - `ios/TaptionTests/UX/PlayheadVisualStateTests.swift`
+    - `ios/Scripts/analyze_device_timeline_log.py`
+    - `ios/Scripts/test_analyze_device_timeline_log.py`
+    - `docs/planning_queue/lesson_n_learned.md`
+    - `docs/project_reference/term_mapping.md`
+  - 검증:
+    - `git diff --check`
+    - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py`
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath build/FocusedTestDerivedData-playhead-widget-text -parallel-testing-enabled NO -only-testing:TaptionTests/PlayheadVisualStateTests -quiet`
+    - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-playhead-widget-text build -quiet`
+    - connected-iPad changed-feature proof:
+      `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2/`
+      with `basic_features` and `nle_playback` passed.
+    - connected-iPad `editor_workflow` proof:
+      `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2-editor_workflow/`
+      with `assertion_count=11`, `assertion_failure_count=0`, snapshots `3`.
+  - 핵심 device fields:
+    - `playhead_time_widget_applied_width_min=92.0`
+    - `playhead_time_widget_measured_width_max=100.5`
+    - `playhead_time_widget_min_width_violation_count=0`
+    - `subtitle_preview_widget_applied_width_min=220.0`
+    - `subtitle_preview_widget_measured_width_max=227.5`
+    - `subtitle_preview_widget_min_width_violation_count=0`
+    - `playhead_handle_line_desync_px_max=0.0`
+    - display/source/observer `120.0/30.0/30.0`, frame drops `0`, playback
+      cache rebuilds `0`, render packet samples `16`.
+  - note: focused Xcode test/build still emit existing GoogleMobileAds umbrella
+    header warnings. They are unchanged by this UI restoration batch.
+
 - `Playhead time/frame widget placement guard`
   - 완료: 플레이헤드 왼쪽의 frame/time popup이 줌/viewport 측정 레이스 중
     오른쪽으로 날아가지 않도록 `PlayheadUnifiedOverlayPlacementPolicy`를 추가해

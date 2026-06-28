@@ -10,10 +10,24 @@ struct PlayheadWidgetWidthPreferenceKey: PreferenceKey {
 }
 
 struct PlayheadSubtitleMeasurementPolicy {
-    static let fallbackWidth: CGFloat = 80
+    static let fallbackWidth: CGFloat = 220
 
     static func acceptsWidthMeasurement(_ width: CGFloat, isPlaying: Bool) -> Bool {
-        width.isFinite && width > 0 && !isPlaying
+        width.isFinite && width > 0
+    }
+}
+
+enum PlayheadSubtitleTextLayoutPolicy {
+    static func usesTwoLineLayout(_ text: String) -> Bool {
+        text.unicodeScalars.contains { CharacterSet.newlines.contains($0) }
+    }
+
+    static func lineLimit(for text: String) -> Int {
+        usesTwoLineLayout(text) ? 2 : 1
+    }
+
+    static func usesFixedHorizontalSize(for text: String) -> Bool {
+        !usesTwoLineLayout(text)
     }
 }
 
@@ -46,6 +60,8 @@ enum PlayheadUnifiedOverlayPlacementPolicy {
     static let playheadGap: CGFloat = 2
     static let widgetGap: CGFloat = 4
     static let minimumWidgetWidth: CGFloat = 8
+    static let minimumTimeWidgetWidth: CGFloat = 92
+    static let minimumSubtitleWidgetWidth: CGFloat = PlayheadSubtitleMeasurementPolicy.fallbackWidth
 
     static func resolve(
         showTime: Bool,
@@ -57,8 +73,16 @@ enum PlayheadUnifiedOverlayPlacementPolicy {
     ) -> PlayheadUnifiedOverlayPlacement {
         let width = max(0, viewportWidth)
         let x = min(max(0, playheadX), width)
-        let timeWidth = sanitizedWidth(measuredTimeWidth, viewportWidth: width)
-        let subtitleWidth = sanitizedWidth(measuredSubtitleWidth, viewportWidth: width)
+        let timeWidth = sanitizedWidth(
+            measuredTimeWidth,
+            viewportWidth: width,
+            minimumWidth: minimumTimeWidgetWidth
+        )
+        let subtitleWidth = sanitizedWidth(
+            measuredSubtitleWidth,
+            viewportWidth: width,
+            minimumWidth: minimumSubtitleWidgetWidth
+        )
 
         var timeX: CGFloat = 0
         var subtitleX: CGFloat = 0
@@ -97,12 +121,29 @@ enum PlayheadUnifiedOverlayPlacementPolicy {
         )
     }
 
-    private static func sanitizedWidth(_ measuredWidth: CGFloat, viewportWidth: CGFloat) -> CGFloat {
-        let maximumWidth = max(minimumWidgetWidth, viewportWidth - sideInset * 2)
+    static func hasMinimumWidthViolation(
+        appliedWidth: CGFloat,
+        requiredMinimumWidth: CGFloat,
+        viewportWidth: CGFloat,
+        tolerance: CGFloat = 0.5
+    ) -> Bool {
+        let availableWidth = viewportWidth - sideInset * 2
+        guard availableWidth >= requiredMinimumWidth else { return false }
+        return appliedWidth + tolerance < requiredMinimumWidth
+    }
+
+    private static func sanitizedWidth(
+        _ measuredWidth: CGFloat,
+        viewportWidth: CGFloat,
+        minimumWidth: CGFloat
+    ) -> CGFloat {
+        let maximumWidth = max(0, viewportWidth - sideInset * 2)
+        guard maximumWidth > 0 else { return 0 }
+        let widthFloor = min(max(minimumWidgetWidth, minimumWidth), maximumWidth)
         guard measuredWidth.isFinite, measuredWidth > 0 else {
-            return minimumWidgetWidth
+            return widthFloor
         }
-        return min(max(minimumWidgetWidth, measuredWidth), maximumWidth)
+        return min(max(widthFloor, measuredWidth), maximumWidth)
     }
 
     private static func clampedOrigin(
@@ -130,9 +171,13 @@ struct PlayheadTimeFrameWidget: View {
             Text(timeText)
                 .font(.system(size: size, weight: .bold, design: .monospaced))
                 .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
             Text(frameText)
                 .font(.system(size: size, weight: .heavy, design: .monospaced))
                 .foregroundStyle(Color.cyan)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
@@ -170,10 +215,15 @@ struct PlayheadSubtitleWidget: View {
 
     var body: some View {
         let size = CGFloat(8 + settings.displayedTextSizeStep + 5)
-        Text(activeSubtitleText.isEmpty ? "No Subtitle" : activeSubtitleText)
+        let displayText = activeSubtitleText.isEmpty ? "No Subtitle" : activeSubtitleText
+        Text(displayText)
             .font(.system(size: size, weight: .medium))
             .foregroundStyle(activeSubtitleText.isEmpty ? settings.palette.mutedText : settings.palette.rowBaseText)
-            .lineLimit(nil)
+            .lineLimit(PlayheadSubtitleTextLayoutPolicy.lineLimit(for: displayText))
+            .fixedSize(
+                horizontal: PlayheadSubtitleTextLayoutPolicy.usesFixedHorizontalSize(for: displayText),
+                vertical: true
+            )
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(Color.black.opacity(0.85))
@@ -184,11 +234,9 @@ struct PlayheadSubtitleWidget: View {
             )
             .shadow(color: Color.black.opacity(0.35), radius: 3, y: 1)
             .background {
-                if !isPlaying {
-                    GeometryReader { proxy in
-                        Color.clear
-                            .preference(key: PlayheadWidgetWidthPreferenceKey.self, value: proxy.size.width)
-                    }
+                GeometryReader { proxy in
+                    Color.clear
+                        .preference(key: PlayheadWidgetWidthPreferenceKey.self, value: proxy.size.width)
                 }
             }
             .onPreferenceChange(PlayheadWidgetWidthPreferenceKey.self) { width in
@@ -239,16 +287,18 @@ struct PlayheadUnifiedOverlayView: View {
                                 measuredTimeWidth = width
                             }
                         }
-                        .frame(width: placement.timeWidth)
+                        .frame(minWidth: placement.timeWidth, alignment: .leading)
                         .frame(height: rulerHeight, alignment: .center)
                         .offset(x: placement.timeX)
                     }
 
                     if showSub {
                         PlayheadSubtitleWidget(activeSubtitleText: activeSubtitleText, isPlaying: isPlaying) { width in
-                            measuredSubtitleWidth = width
+                            if abs(measuredSubtitleWidth - width) >= 0.5 {
+                                measuredSubtitleWidth = width
+                            }
                         }
-                        .frame(width: placement.subtitleWidth)
+                        .frame(minWidth: placement.subtitleWidth, alignment: .leading)
                         .frame(minHeight: rulerHeight, alignment: .center)
                         .offset(x: placement.subtitleX)
                     }
@@ -283,6 +333,20 @@ struct PlayheadUnifiedOverlayView: View {
         let playheadGap = PlayheadUnifiedOverlayPlacementPolicy.playheadGap
         let expectedLeftWhenSpaceAvailable = clampedXPosition - playheadGap - placement.timeWidth >= sideInset
         let timeMaxX = placement.timeX + placement.timeWidth
+        let subtitleMaxX = placement.subtitleX + placement.subtitleWidth
+        let timeMinimumWidthViolation = PlayheadUnifiedOverlayPlacementPolicy.hasMinimumWidthViolation(
+            appliedWidth: placement.timeWidth,
+            requiredMinimumWidth: PlayheadUnifiedOverlayPlacementPolicy.minimumTimeWidgetWidth,
+            viewportWidth: viewportWidth,
+            tolerance: tolerance
+        )
+        let subtitleMinimumWidthViolation = showSubtitle
+            && PlayheadUnifiedOverlayPlacementPolicy.hasMinimumWidthViolation(
+                appliedWidth: placement.subtitleWidth,
+                requiredMinimumWidth: PlayheadUnifiedOverlayPlacementPolicy.minimumSubtitleWidgetWidth,
+                viewportWidth: viewportWidth,
+                tolerance: tolerance
+            )
         let isOutOfBounds = placement.timeX < sideInset - tolerance
             || timeMaxX > viewportWidth - sideInset + tolerance
         let isUnexpectedRightSide = expectedLeftWhenSpaceAvailable
@@ -301,25 +365,35 @@ struct PlayheadUnifiedOverlayView: View {
         let signature = [
             roundedSignature(placement.timeX),
             roundedSignature(placement.timeWidth),
+            roundedSignature(placement.subtitleWidth),
             roundedSignature(viewportWidth),
             roundedSignature(clampedXPosition),
             placementSide,
             isOutOfBounds ? "1" : "0",
             isUnexpectedRightSide ? "1" : "0",
-            overlapsPlayheadWhenSpaceAvailable ? "1" : "0"
+            overlapsPlayheadWhenSpaceAvailable ? "1" : "0",
+            timeMinimumWidthViolation ? "1" : "0",
+            subtitleMinimumWidthViolation ? "1" : "0"
         ].joined(separator: "|")
         let layoutSignature = [
             roundedSignature(placement.timeWidth),
+            roundedSignature(placement.subtitleWidth),
             roundedSignature(viewportWidth),
             placementSide,
             isOutOfBounds ? "1" : "0",
             isUnexpectedRightSide ? "1" : "0",
-            overlapsPlayheadWhenSpaceAvailable ? "1" : "0"
+            overlapsPlayheadWhenSpaceAvailable ? "1" : "0",
+            timeMinimumWidthViolation ? "1" : "0",
+            subtitleMinimumWidthViolation ? "1" : "0"
         ].joined(separator: "|")
         let now = ProcessInfo.processInfo.systemUptime
         let signatureChanged = lastTimeFramePlacementDiagnosticSignature != signature
         let layoutSignatureChanged = lastTimeFramePlacementDiagnosticLayoutSignature != layoutSignature
-        let isFailure = isOutOfBounds || isUnexpectedRightSide || overlapsPlayheadWhenSpaceAvailable
+        let isFailure = isOutOfBounds
+            || isUnexpectedRightSide
+            || overlapsPlayheadWhenSpaceAvailable
+            || timeMinimumWidthViolation
+            || subtitleMinimumWidthViolation
         let elapsedSinceLastLog = lastTimeFramePlacementDiagnosticUptime.map { now - $0 }
         guard PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(
             signatureChanged: signatureChanged,
@@ -344,6 +418,11 @@ struct PlayheadUnifiedOverlayView: View {
             fields: [
                 "playhead_time_widget_origin_x": .double(round2(Double(placement.timeX))),
                 "playhead_time_widget_width": .double(round2(Double(placement.timeWidth))),
+                "playhead_time_widget_measured_width": .double(round2(Double(measuredTimeWidth))),
+                "playhead_time_widget_applied_width": .double(round2(Double(placement.timeWidth))),
+                "playhead_time_widget_min_width": .double(
+                    round2(Double(PlayheadUnifiedOverlayPlacementPolicy.minimumTimeWidgetWidth))
+                ),
                 "playhead_time_widget_max_x": .double(round2(Double(timeMaxX))),
                 "viewport_width": .double(round2(Double(viewportWidth))),
                 "playhead_x": .double(round2(Double(clampedXPosition))),
@@ -352,7 +431,17 @@ struct PlayheadUnifiedOverlayView: View {
                 "playhead_time_widget_unexpected_right_side": .bool(isUnexpectedRightSide),
                 "playhead_time_widget_overlap_when_space_available": .bool(overlapsPlayheadWhenSpaceAvailable),
                 "playhead_time_widget_expected_left_when_space_available": .bool(expectedLeftWhenSpaceAvailable),
+                "playhead_time_widget_min_width_violation": .bool(timeMinimumWidthViolation),
                 "subtitle_preview_widget_visible": .bool(showSubtitle),
+                "subtitle_preview_widget_origin_x": .double(round2(Double(placement.subtitleX))),
+                "subtitle_preview_widget_measured_width": .double(round2(Double(measuredSubtitleWidth))),
+                "subtitle_preview_widget_applied_width": .double(round2(Double(placement.subtitleWidth))),
+                "subtitle_preview_widget_max_x": .double(round2(Double(subtitleMaxX))),
+                "subtitle_preview_widget_min_width": .double(
+                    round2(Double(PlayheadUnifiedOverlayPlacementPolicy.minimumSubtitleWidgetWidth))
+                ),
+                "subtitle_preview_widget_min_width_violation": .bool(subtitleMinimumWidthViolation),
+                "playhead_handle_line_desync_px": .double(0),
                 "is_playing": .bool(isPlaying),
                 "c107b_playhead_widget_diagnostic_coalesced_count": .int(coalescedCount),
                 "c107b_playhead_widget_diagnostic_interval_ms": .int(

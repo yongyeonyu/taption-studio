@@ -57,6 +57,7 @@
   - `01.00.25 (81)`는 C112 boundary tick-skip owner selection local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
   - 최신 실기기 runtime truth는 C112 boundary tick-skip owner selection proof다: changed-feature `c112-boundary-owner-selection-pass-20260628T215848Z`와 dense snap-off `c112-boundary-owner-selection-snap-off-20260628T220842Z`에서 display 120Hz / observer-source 30fps decoupling, frame drops 0, playback cache rebuilds 0, render packet samples 17/16, C108 boundary transaction identities 70, C111 root active-subtitle publish max 0, C112 owner selection ratio 1.0, unexpected tick-skip count 0, overlay fanout max 1, visible density max 96, and visual snapshots를 확인했다. CPU p95는 `80.6` snap-on / `78.5` snap-off이며, 다음 owner는 visible-density / static primitive pressure다.
+  - 최신 UI regression proof는 v01.00.15 playhead/time widget intrinsic contract 복원이다: `playhead-widget-contract-20260629-r2` changed-feature에서 `basic_features`와 `nle_playback`이 통과했고, 추가 `playhead-widget-contract-20260629-r2-editor_workflow`에서 scrub/zoom/edit-mode workflow assertions `11`개와 snapshots `3`개가 통과했다. 핵심 NLE fields는 time widget applied min `92.0`, subtitle preview applied min `220.0`, min-width violation `0/0`, handle-line desync max `0.0px`, display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet samples `16`이다.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 
@@ -181,6 +182,10 @@ docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 
   - changed-feature: `ios/Reports/BetaDeviceTest/c112-boundary-owner-selection-pass-20260628T215848Z/`
   - snap-off: `ios/Reports/BetaDeviceTest/c112-boundary-owner-selection-snap-off-20260628T220842Z/`
   - install/launch: `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`, `ios/Reports/Logs/device-launch.log`
+- 최신 UI regression proof는 같은 `01.00.25 (81)` 빌드 위의 playhead/time widget 복원이다.
+  - changed-feature: `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2/`
+  - editor workflow: `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2-editor_workflow/`
+  - 핵심 fields: time widget applied width min `92.0`, subtitle preview applied width min `220.0`, min-width violation `0/0`, handle-line desync max `0.0px`.
 - TestFlight delivery proof는 여전히 build `75` 기준이다:
   - archive: `ios/Reports/Archives/Taption-01.00.19-75.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.19-75/Taption.ipa`

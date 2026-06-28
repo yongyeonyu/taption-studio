@@ -15,13 +15,20 @@ struct PlayheadVisualStateTests {
         #expect(PlayheadVisualState.moving.accentName == "fluorescent_purple")
     }
 
-    @Test func subtitleWidgetWidthMeasurementIsFrozenDuringPlayback() {
-        #expect(PlayheadSubtitleMeasurementPolicy.fallbackWidth == 80)
+    @Test func subtitleWidgetWidthMeasurementCanRecoverDuringPlayback() {
+        #expect(PlayheadSubtitleMeasurementPolicy.fallbackWidth == 220)
         #expect(PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(120, isPlaying: false))
-        #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(120, isPlaying: true))
+        #expect(PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(120, isPlaying: true))
         #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(0, isPlaying: false))
         #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(-12, isPlaying: false))
         #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(.nan, isPlaying: false))
+    }
+
+    @Test func subtitleWidgetTextLayoutKeepsSingleLineUnwrappedAndTwoLineWrapped() {
+        #expect(PlayheadSubtitleTextLayoutPolicy.lineLimit(for: "Dense validation subtitle 36") == 1)
+        #expect(PlayheadSubtitleTextLayoutPolicy.usesFixedHorizontalSize(for: "Dense validation subtitle 36"))
+        #expect(PlayheadSubtitleTextLayoutPolicy.lineLimit(for: "Dense validation\nsubtitle 36") == 2)
+        #expect(!PlayheadSubtitleTextLayoutPolicy.usesFixedHorizontalSize(for: "Dense validation\nsubtitle 36"))
     }
 
     @Test func playheadWidgetPlacementDiagnosticsCoalesceOnlyCleanPlaybackMovement() {
@@ -93,6 +100,48 @@ struct PlayheadVisualStateTests {
 
         #expect(placement.timeX == 126)
         #expect(placement.timeX + placement.timeWidth <= 220)
+    }
+
+    @Test func timeFrameWidgetNeverFallsBackToTinyBootstrapWidth() {
+        let placement = PlayheadUnifiedOverlayPlacementPolicy.resolve(
+            showTime: true,
+            showSubtitle: false,
+            playheadX: 220,
+            viewportWidth: 640,
+            measuredTimeWidth: 0,
+            measuredSubtitleWidth: 0
+        )
+
+        #expect(placement.timeWidth == PlayheadUnifiedOverlayPlacementPolicy.minimumTimeWidgetWidth)
+        #expect(placement.timeWidth > 46)
+        #expect(
+            !PlayheadUnifiedOverlayPlacementPolicy.hasMinimumWidthViolation(
+                appliedWidth: placement.timeWidth,
+                requiredMinimumWidth: PlayheadUnifiedOverlayPlacementPolicy.minimumTimeWidgetWidth,
+                viewportWidth: 640
+            )
+        )
+    }
+
+    @Test func subtitlePreviewWidgetNeverFallsBackToTinyBootstrapWidth() {
+        let placement = PlayheadUnifiedOverlayPlacementPolicy.resolve(
+            showTime: false,
+            showSubtitle: true,
+            playheadX: 220,
+            viewportWidth: 640,
+            measuredTimeWidth: 0,
+            measuredSubtitleWidth: 0
+        )
+
+        #expect(placement.subtitleWidth == PlayheadUnifiedOverlayPlacementPolicy.minimumSubtitleWidgetWidth)
+        #expect(placement.subtitleWidth == PlayheadSubtitleMeasurementPolicy.fallbackWidth)
+        #expect(
+            !PlayheadUnifiedOverlayPlacementPolicy.hasMinimumWidthViolation(
+                appliedWidth: placement.subtitleWidth,
+                requiredMinimumWidth: PlayheadUnifiedOverlayPlacementPolicy.minimumSubtitleWidgetWidth,
+                viewportWidth: 640
+            )
+        )
     }
 
     @Test func timeFrameWidgetPlacementClampsInvalidWideMeasurementInsideViewport() {

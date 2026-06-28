@@ -39,8 +39,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `24`
-- current active order: `2 / 24`
+- remaining live action item count: `23`
+- current active order: `2 / 23`
 - current active item: `complete-nle-100-percent-playback-optimization`
 - current batch slice: `C113 visible-density / primitive pressure owner selection`.
 - order:
@@ -55,19 +55,18 @@
   9. `recognition-backend-alternatives-benchmark`
   10. `video-player-l-handle-topmost-touch-target`
   11. `subtitle-video-close-x-red-dim-affordance`
-  12. `restore-v01-00-15-playhead-time-widget-contract`
-  13. `playhead-handle-detach-flight-diagnostics`
-  14. `edit-mode-stabilization-watchlist`
-  15. `changed-feature-auto-validation`
-  16. `app-store-closeout`
-  17. `subtitle-video-export-includes-source-audio`
-  18. `beta-basic-features-cut-boundary-sampling-truth`
-  19. `first-release-feature-gating`
-  20. `ipad-portrait-refinement-and-iphone-support`
-  21. `high-tier-stt1-stt2-vad-ensemble`
-  22. `external-ai-subtitle-review`
-  23. `desktop-to-mobile-recognition-profile-bridge`
-  24. `rnnoise-audio-noise-reduction`
+  12. `playhead-handle-detach-flight-diagnostics`
+  13. `edit-mode-stabilization-watchlist`
+  14. `changed-feature-auto-validation`
+  15. `app-store-closeout`
+  16. `subtitle-video-export-includes-source-audio`
+  17. `beta-basic-features-cut-boundary-sampling-truth`
+  18. `first-release-feature-gating`
+  19. `ipad-portrait-refinement-and-iphone-support`
+  20. `high-tier-stt1-stt2-vad-ensemble`
+  21. `external-ai-subtitle-review`
+  22. `desktop-to-mobile-recognition-profile-bridge`
+  23. `rnnoise-audio-noise-reduction`
 
 ## P0. Paid-First Release Direction
 
@@ -538,57 +537,16 @@
   - `ios/Taption/UI/Common/SharedEditorHomeViews.swift`
   - `ios/Taption/test/BetaDeviceTestRunner.swift`
 
-### `restore-v01-00-15-playhead-time-widget-contract`
-
-- Owner symptom: screen recording
-  `/Users/u_mo_c/Downloads/ScreenRecording_06-28-2026 23-48-13_1.MP4`
-  shows the playhead time/frame widget flying beside the playhead and shrinking
-  so its text wraps vertically.
-- 01.00.15 UI/UX contract:
-  - Preserve the `v01.00.15` intrinsic-width time/frame widget behavior.
-  - Do not allow the time/frame widget to clamp to a tiny bootstrap width such
-    as `8pt`.
-  - The time/frame widget, subtitle preview widget, playhead line, handle, red
-    slice grip, and subtitle tail must move as one placement transaction.
-  - Restore visible behavior before accepting any NLE overlay-owner or static
-    render-cache optimization as complete.
-- Current cause hypothesis:
-  - `TimelinePlayheadView.swift` now resolves placement width through
-    `PlayheadUnifiedOverlayPlacementPolicy.minimumWidgetWidth = 8` and applies
-    `.frame(width: placement.timeWidth)`.
-  - If the first measurement is zero, the `46pt` time-widget bootstrap width is
-    too small for the current time/frame text, or the fixed frame constrains the
-    measurement pass, the widget can self-lock below intrinsic width, wrap text,
-    and appear detached from the 01.00.15 layout.
-  - `PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement` rejects width
-    updates while playback is active, so a too-narrow bootstrap width may not
-    recover until playback stops.
-  - Recent `SubtitleFrameTrackView.swift` dynamic overlay layering also counts
-    frame/time widget ownership separately; this must not desynchronize visible
-    playhead/widget placement from the golden UI.
-- Remaining actions:
-  1. Compare current `TimelinePlayheadView.swift` against
-     `v01.00.15:ios/Taption/UI/Release/TimelinePlayheadView.swift` and restore
-     intrinsic-width measurement before any fixed placement width is applied.
-  2. Add a focused layout test that fails if the time/frame widget width is near
-     the bootstrap/minimum width or if `00:14` / `F 449 / 5380` wraps vertically
-     during playback.
-  3. Add runtime/analyzer fields for measured width, applied width,
-     placement side, playhead X, widget max X, and wrap/min-width violation.
-  4. Run connected-iPad visual proof using the owner recording scenario across
-     playback, pause, scrub, zoom, and edit-mode transition; compare to
-     `v01.00.15` UI/UX before closing.
-- Owner files:
-  - `ios/Taption/UI/Release/TimelinePlayheadView.swift`
-  - `ios/Taption/UI/Release/TimelinePlayheadOverlayComponents.swift`
-  - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
-  - `ios/Taption/test/BetaDeviceTestRunner.swift`
-  - `ios/Scripts/analyze_device_timeline_log.py`
-
 ### `playhead-handle-detach-flight-diagnostics`
 
 - Owner symptom: the playhead handle can visually separate from the playhead line
   and appear to fly on its own.
+- Related closed proof:
+  - `restore-v01-00-15-playhead-time-widget-contract` on 2026-06-29 restored
+    intrinsic-width playhead widgets and added `playhead_handle_line_desync_px`
+    evidence with connected-iPad `basic_features`, `nle_playback`, and
+    `editor_workflow` proof. This item remains only for richer X/Y/grip/drag
+    diagnostic expansion if a detached-handle recurrence is reported.
 - Requirement:
   - Treat the handle, line, red slice grip, time/frame widget, and subtitle tail
     as one placement transaction for diagnostics.

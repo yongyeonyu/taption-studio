@@ -1088,8 +1088,15 @@ def main() -> int:
     playhead_time_widget_out_of_bounds_count = 0
     playhead_time_widget_unexpected_right_side_count = 0
     playhead_time_widget_overlap_when_space_available_count = 0
+    playhead_time_widget_min_width_violation_count = 0
     playhead_time_widget_origin_x_values: list[float] = []
     playhead_time_widget_width_values: list[float] = []
+    playhead_time_widget_measured_width_values: list[float] = []
+    playhead_time_widget_applied_width_values: list[float] = []
+    subtitle_preview_widget_measured_width_values: list[float] = []
+    subtitle_preview_widget_applied_width_values: list[float] = []
+    subtitle_preview_widget_min_width_violation_count = 0
+    playhead_handle_line_desync_px_values: list[float] = []
     subtitle_count_values: list[float] = []
     paired_subtitle_exists_records = 0
     used_paired_subtitle_records = 0
@@ -1733,12 +1740,41 @@ def main() -> int:
                 width = numeric(record, "playhead_time_widget_width")
                 if width is not None:
                     playhead_time_widget_width_values.append(width)
+                measured_width = numeric(record, "playhead_time_widget_measured_width")
+                if measured_width is not None:
+                    playhead_time_widget_measured_width_values.append(measured_width)
+                applied_width = numeric(
+                    record,
+                    "playhead_time_widget_applied_width",
+                    "playhead_time_widget_width",
+                )
+                if applied_width is not None:
+                    playhead_time_widget_applied_width_values.append(applied_width)
+                subtitle_measured_width = numeric(
+                    record,
+                    "subtitle_preview_widget_measured_width",
+                )
+                if subtitle_measured_width is not None:
+                    subtitle_preview_widget_measured_width_values.append(subtitle_measured_width)
+                subtitle_applied_width = numeric(
+                    record,
+                    "subtitle_preview_widget_applied_width",
+                )
+                if subtitle_applied_width is not None:
+                    subtitle_preview_widget_applied_width_values.append(subtitle_applied_width)
+                handle_line_desync_px = numeric(record, "playhead_handle_line_desync_px")
+                if handle_line_desync_px is not None:
+                    playhead_handle_line_desync_px_values.append(handle_line_desync_px)
                 if bool_value(record, "playhead_time_widget_out_of_bounds") is True:
                     playhead_time_widget_out_of_bounds_count += 1
                 if bool_value(record, "playhead_time_widget_unexpected_right_side") is True:
                     playhead_time_widget_unexpected_right_side_count += 1
                 if bool_value(record, "playhead_time_widget_overlap_when_space_available") is True:
                     playhead_time_widget_overlap_when_space_available_count += 1
+                if bool_value(record, "playhead_time_widget_min_width_violation") is True:
+                    playhead_time_widget_min_width_violation_count += 1
+                if bool_value(record, "subtitle_preview_widget_min_width_violation") is True:
+                    subtitle_preview_widget_min_width_violation_count += 1
 
         subtitle_count = numeric(record, "subtitle_count", "ui_subtitle_count")
         if subtitle_count is not None:
@@ -2837,6 +2873,24 @@ def main() -> int:
             "playhead_time_widget_overlap_when_space_available "
             f"count={playhead_time_widget_overlap_when_space_available_count}"
         )
+    if playhead_time_widget_min_width_violation_count > 0:
+        failures.append(
+            "playhead_time_widget_min_width_violation "
+            f"count={playhead_time_widget_min_width_violation_count}"
+        )
+    if subtitle_preview_widget_min_width_violation_count > 0:
+        failures.append(
+            "subtitle_preview_widget_min_width_violation "
+            f"count={subtitle_preview_widget_min_width_violation_count}"
+        )
+    if (
+        playhead_handle_line_desync_px_values
+        and max(playhead_handle_line_desync_px_values) > 0.5
+    ):
+        failures.append(
+            "playhead_handle_line_desync_px "
+            f"max={max(playhead_handle_line_desync_px_values)}"
+        )
 
     if args.require_static_dynamic_render_evidence:
         if static_dynamic_render_records == 0:
@@ -3445,12 +3499,43 @@ def main() -> int:
             if playhead_time_widget_width_values
             else None
         ),
+        "playhead_time_widget_measured_width_max": (
+            max(playhead_time_widget_measured_width_values)
+            if playhead_time_widget_measured_width_values
+            else None
+        ),
+        "playhead_time_widget_applied_width_min": (
+            min(playhead_time_widget_applied_width_values)
+            if playhead_time_widget_applied_width_values
+            else None
+        ),
         "playhead_time_widget_out_of_bounds_count": playhead_time_widget_out_of_bounds_count,
         "playhead_time_widget_unexpected_right_side_count": (
             playhead_time_widget_unexpected_right_side_count
         ),
         "playhead_time_widget_overlap_when_space_available_count": (
             playhead_time_widget_overlap_when_space_available_count
+        ),
+        "playhead_time_widget_min_width_violation_count": (
+            playhead_time_widget_min_width_violation_count
+        ),
+        "subtitle_preview_widget_measured_width_max": (
+            max(subtitle_preview_widget_measured_width_values)
+            if subtitle_preview_widget_measured_width_values
+            else None
+        ),
+        "subtitle_preview_widget_applied_width_min": (
+            min(subtitle_preview_widget_applied_width_values)
+            if subtitle_preview_widget_applied_width_values
+            else None
+        ),
+        "subtitle_preview_widget_min_width_violation_count": (
+            subtitle_preview_widget_min_width_violation_count
+        ),
+        "playhead_handle_line_desync_px_max": (
+            max(playhead_handle_line_desync_px_values)
+            if playhead_handle_line_desync_px_values
+            else None
         ),
         "c107b_playhead_widget_placement_rate_per_second": c107b_playhead_widget_rate,
         "c107b_playhead_widget_diagnostic_record_count": (
