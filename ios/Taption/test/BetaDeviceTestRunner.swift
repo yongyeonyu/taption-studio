@@ -28,6 +28,7 @@ private struct BetaDeviceTestConfiguration {
     let playbackSeconds: TimeInterval
     let startDelaySeconds: TimeInterval
     let visualSnapshotsEnabled: Bool
+    let forcedEnableMagnetSnapping: Bool?
 
     nonisolated static func make(
         environment: [String: String],
@@ -91,6 +92,19 @@ private struct BetaDeviceTestConfiguration {
             in: environment,
             defaultValue: true
         )
+        let forcedEnableMagnetSnapping = Self.optionalFlag(
+            "TAPTION_BETA_DEVICE_TEST_FORCE_MAGNET_SNAPPING",
+            in: environment
+        ) ?? Self.optionalFlag(
+            "TAPTION_BETA_DEVICE_TEST_MAGNET_SNAPPING_ENABLED",
+            in: environment
+        ) ?? Self.optionalFlag(
+            "TAPTION_NLE_PLAYBACK_DEVICE_PROOF_FORCE_MAGNET_SNAPPING",
+            in: environment
+        ) ?? Self.optionalFlag(
+            "TAPTION_NLE_PLAYBACK_DEVICE_PROOF_MAGNET_SNAPPING_ENABLED",
+            in: environment
+        )
         let mediaURL: URL
         if let path = environment["TAPTION_BETA_DEVICE_TEST_MEDIA_PATH"],
            !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -119,7 +133,8 @@ private struct BetaDeviceTestConfiguration {
             duration: duration,
             playbackSeconds: playbackSeconds,
             startDelaySeconds: startDelaySeconds,
-            visualSnapshotsEnabled: visualSnapshotsEnabled
+            visualSnapshotsEnabled: visualSnapshotsEnabled,
+            forcedEnableMagnetSnapping: forcedEnableMagnetSnapping
         )
     }
 
@@ -173,6 +188,21 @@ private struct BetaDeviceTestConfiguration {
             return false
         default:
             return defaultValue
+        }
+    }
+
+    private nonisolated static func optionalFlag(
+        _ key: String,
+        in environment: [String: String]
+    ) -> Bool? {
+        guard let value = environment[key] else { return nil }
+        switch value.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "1", "true", "yes", "y", "on":
+            return true
+        case "0", "false", "no", "n", "off":
+            return false
+        default:
+            return nil
         }
     }
 }
@@ -2142,12 +2172,31 @@ extension ContentViewModel {
             return
         }
 
-        prepareBetaDeviceTestMedia(mediaURL: configuration.mediaURL, duration: configuration.duration)
+        let originalEditorInterfaceSettings = editorInterfaceSettings
+        if let forcedEnableMagnetSnapping = configuration.forcedEnableMagnetSnapping {
+            editorInterfaceSettings = editorInterfaceSettings.updatingEnableMagnetSnapping(
+                forcedEnableMagnetSnapping
+            )
+        }
+        defer {
+            if configuration.forcedEnableMagnetSnapping != nil {
+                editorInterfaceSettings = originalEditorInterfaceSettings
+            }
+        }
+
+        let preparedMedia = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: configuration.duration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
         try? await Task.sleep(nanoseconds: 1_000_000_000)
 
         var requestedFields = betaDeviceTestFields(configuration: configuration)
         requestedFields.merge(betaDeviceTestPlayerFields()) { _, new in new }
-        requestedFields["subtitle_count"] = .int(subtitles.count)
+        requestedFields.merge(
+            betaDeviceTestNLEPlaybackProofFields(preparedMedia: preparedMedia)
+        ) { _, new in new }
+        requestedFields["subtitle_count"] = .int(preparedMedia.subtitleCount)
         requestedFields["playback_preview_ready"] = .bool(player != nil)
         logAutomation("media_codec_route_diagnostic", fields: requestedFields)
         logAutomation("beta_device_test_media_ready", fields: requestedFields)
@@ -2175,7 +2224,11 @@ extension ContentViewModel {
         )
 
         togglePlayback(preservingSelectionForEditing: true)
-        var startedFields = betaDeviceTestPlayerFields()
+        var startedFields = betaDeviceTestFields(configuration: configuration)
+        startedFields.merge(betaDeviceTestPlayerFields()) { _, new in new }
+        startedFields.merge(
+            betaDeviceTestNLEPlaybackProofFields(preparedMedia: preparedMedia)
+        ) { _, new in new }
         startedFields["playback_active_after_start"] = .bool(isPlaying)
         startedFields["current_frame"] = .int(videoState.currentFrame)
         startedFields["status"] = .string(isPlaying ? "ok" : "not_playing")
@@ -2197,10 +2250,13 @@ extension ContentViewModel {
 
         var completedFields = betaDeviceTestFields(configuration: configuration)
         completedFields.merge(betaDeviceTestPlayerFields()) { _, new in new }
+        completedFields.merge(
+            betaDeviceTestNLEPlaybackProofFields(preparedMedia: preparedMedia)
+        ) { _, new in new }
         completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
         completedFields["requested_playback_sec"] = .double(clampedPlaybackSeconds)
         completedFields["current_frame"] = .int(videoState.currentFrame)
-        completedFields["subtitle_count"] = .int(subtitles.count)
+        completedFields["subtitle_count"] = .int(preparedMedia.subtitleCount)
         completedFields["is_playing"] = .bool(isPlaying)
         let anomalies = betaDeviceTestTimelineAnomalies()
         completedFields["anomaly_count"] = .int(anomalies.count)
@@ -2842,6 +2898,13 @@ extension ContentViewModel {
             outputContainer: .mp4
         )
         fields["proof_kind"] = .string("beta_device_test")
+        let forceMode: String
+        if let forcedEnableMagnetSnapping = configuration.forcedEnableMagnetSnapping {
+            forceMode = forcedEnableMagnetSnapping ? "on" : "off"
+        } else {
+            forceMode = "unset"
+        }
+        fields["force_magnet_snapping_mode"] = .string(forceMode)
         if let pairedSubtitleURL = configuration.pairedSubtitleURL {
             fields["paired_subtitle_filename"] = .string(pairedSubtitleURL.lastPathComponent)
             fields["paired_subtitle_file_exists"] = .bool(
@@ -2856,6 +2919,21 @@ extension ContentViewModel {
             fields["paired_subtitle_file_size_bytes"] = .int(-1)
         }
         return fields
+    }
+
+    private func betaDeviceTestNLEPlaybackProofFields(
+        preparedMedia: BetaDeviceTestPreparedMediaSummary
+    ) -> [String: AutomationLogValue] {
+        [
+            "paired_subtitle_exists": .bool(preparedMedia.pairedSubtitleExists),
+            "paired_subtitle_parsed_count": .int(preparedMedia.pairedSubtitleParsedCount),
+            "used_paired_subtitle": .bool(preparedMedia.usedPairedSubtitle),
+            "subtitle_source": .string(preparedMedia.subtitleSource),
+            "subtitle_count": .int(preparedMedia.subtitleCount),
+            "dense_boundary_candidate_count": .int(max(0, preparedMedia.subtitleCount - 1)),
+            "effective_enable_magnet_snapping": .bool(editorInterfaceSettings.enableMagnetSnapping),
+            "effective_magnet_snapping_strength_step": .int(editorInterfaceSettings.magnetSnappingStrengthStep)
+        ]
     }
 
     private func logBetaDeviceTestAssertion(

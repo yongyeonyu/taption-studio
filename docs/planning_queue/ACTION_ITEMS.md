@@ -269,6 +269,12 @@
   - C89 adds a playback-only playhead subtitle measurement bypass:
     `PlayheadSubtitleWidget` stops installing its subtitle-width
     `GeometryReader` while playback is active and keeps the last measured width.
+  - current harness adds dense paired-SRT NLE playback proof fields, forced
+    magnetic snap on/off env control, active-subtitle boundary crossing counts,
+    and analyzer gates for dense paired subtitles, subtitle count, expected
+    magnet state, and minimum boundary crossings.
+  - `run_nle_validation_matrix.sh` now plans separate `nle_playback_snap_on`
+    and `nle_playback_snap_off` legs.
   - connected iPad changed-feature proof `playhead-measurement-bypass-device`
     passed `basic_features`, `editor_workflow`, and `nle_playback`.
   - strict connected iPad NLE analyzer proof
@@ -276,8 +282,8 @@
     source/observer `30.0`, frame drops `0`, playback cache rebuilds `0`,
     SwiftUI publish events `0`, and render packet samples present.
   - keep this item live because representative dense-boundary and snap on/off
-    coverage still needs a broader proof pass before claiming the boundary hitch
-    is fully eliminated.
+    harness coverage still needs a connected-iPad matrix proof pass before
+    claiming the boundary hitch is fully eliminated.
 - Required proof:
   - connected iPad playback proof over clips with dense subtitle boundaries.
   - 120Hz visual cadence / observer-source decoupling remains intact.
@@ -428,6 +434,10 @@
   Recognition after model prepare now publishes the first visible row in about
   `0.339s`, but cold WhisperKit prepare still keeps proof-start first visible
   latency around `29.7s`. Treat prewarm/start-latency UX as open work.
+- Start Recognition now logs `whisper_menu_model_recognition_prepare_completed`
+  with `recognition_prepare_source` and `recognition_prepare_cache_hit`, so the
+  next fully installed Small proof can distinguish popup prewarm reuse from a
+  direct prepare.
 - English connected-iPad proof is blocked until an accepted Taption-owned English
   STT fixture is added; dependency audio and Taption Encoder codec samples are
   not accepted release proof fixtures.

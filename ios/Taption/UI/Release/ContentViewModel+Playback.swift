@@ -481,14 +481,24 @@ extension ContentViewModel {
         if selectedSubtitleID != selectionID {
             selectedSubtitleID = selectionID
         }
+        let previousID = lastPlaybackActiveSubtitleID
         guard nextID != lastPlaybackActiveSubtitleID else {
             return false
         }
         lastPlaybackActiveSubtitleID = nextID
         var fields: [String: AutomationLogValue] = [
             "current_frame": .int(currentFrame),
+            "is_playing": .bool(isPlaying),
+            "effective_enable_magnet_snapping": .bool(editorInterfaceSettings.enableMagnetSnapping),
+            "effective_magnet_snapping_strength_step": .int(editorInterfaceSettings.magnetSnappingStrengthStep),
             "status": .string(nextID == nil ? "none" : "ok")
         ]
+        if let previousID {
+            fields["previous_segment_id"] = .string(previousID.uuidString)
+        }
+        if let nextID {
+            fields["next_segment_id"] = .string(nextID.uuidString)
+        }
         if let nextID,
            let segment = selectionIndex.segment(id: nextID) {
             fields["segment_id"] = .string(nextID.uuidString)

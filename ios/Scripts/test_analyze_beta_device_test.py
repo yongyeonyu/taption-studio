@@ -13,7 +13,7 @@ SCRIPT = Path(__file__).with_name("analyze_beta_device_test.py")
 
 
 class AnalyzeBetaDeviceTestTests(unittest.TestCase):
-    def run_analyzer(self, records: list[dict]) -> subprocess.CompletedProcess[str]:
+    def run_analyzer(self, records: list[dict], *args: str) -> subprocess.CompletedProcess[str]:
         with tempfile.TemporaryDirectory() as temp:
             log_path = Path(temp) / "proof.jsonl"
             log_path.write_text(
@@ -27,6 +27,7 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
                     "--log",
                     str(log_path),
                     "--require-ok",
+                    *args,
                 ],
                 check=False,
                 text=True,
@@ -83,6 +84,29 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
             "stt_menu_pair_subtitles_closed_before_generation",
         ])
         self.assertTrue(payload["blank_state_required_passed"])
+
+    def test_min_subtitle_count_rejects_sparse_nle_playback(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "nle_playback",
+                    "status": "started",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                    "subtitle_count": 4,
+                },
+            ],
+            "--min-subtitle-count",
+            "36",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["subtitle_count_max"], 4)
+        self.assertIn("subtitle_count_below_min_max_4_min_36", payload["failures"])
 
 
 if __name__ == "__main__":

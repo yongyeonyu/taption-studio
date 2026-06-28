@@ -12,10 +12,13 @@ MEDIA_FILENAME="${MEDIA_FILENAME:-$(basename "$MEDIA_PATH")}"
 SUBTITLE_PATH="${SUBTITLE_PATH:-}"
 SUBTITLE_FILENAME="${SUBTITLE_FILENAME:-${MEDIA_FILENAME%.*}.srt}"
 STAGE_PAIRED_SUBTITLE="${STAGE_PAIRED_SUBTITLE:-0}"
+STAGE_DENSE_SUBTITLE="${STAGE_DENSE_SUBTITLE:-0}"
+DENSE_SUBTITLE_COUNT="${DENSE_SUBTITLE_COUNT:-48}"
 PROOF_LOG_FILENAME="${PROOF_LOG_FILENAME:-beta-device-test.jsonl}"
 DURATION_SECONDS="${DURATION_SECONDS:-180}"
 PLAYBACK_SECONDS="${PLAYBACK_SECONDS:-16}"
 START_DELAY_SECONDS="${START_DELAY_SECONDS:-4}"
+FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-${MAGNET_SNAPPING_ENABLED:-}}"
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
 LOG_DIR="$ROOT_DIR/Reports/Logs"
@@ -44,6 +47,10 @@ VISUAL_SNAPSHOTS="${VISUAL_SNAPSHOTS:-1}"
 ANALYZE_BETA_DEVICE_TEST="${ANALYZE_BETA_DEVICE_TEST:-1}"
 ANALYZE_NLE_TIMELINE_LOG="${ANALYZE_NLE_TIMELINE_LOG:-0}"
 TERMINATE_AFTER_TEST="${TERMINATE_AFTER_TEST:-1}"
+
+if [[ "$STAGE_DENSE_SUBTITLE" == "1" ]]; then
+  STAGE_PAIRED_SUBTITLE=1
+fi
 
 mkdir -p "$REPORT_DIR" "$LOG_DIR"
 
@@ -165,6 +172,31 @@ if [[ "$STAGE_PAIRED_SUBTITLE" == "1" ]]; then
       exit 2
     fi
     cp "$SUBTITLE_PATH" "$STAGING_DIR/test/$SUBTITLE_FILENAME"
+  elif [[ "$STAGE_DENSE_SUBTITLE" == "1" ]]; then
+    python3 - "$STAGING_DIR/test/$SUBTITLE_FILENAME" "$DENSE_SUBTITLE_COUNT" <<'PY'
+from pathlib import Path
+import sys
+
+def timestamp(seconds: float) -> str:
+    millis = int(round(seconds * 1000))
+    hours, remainder = divmod(millis, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    secs, ms = divmod(remainder, 1000)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d},{ms:03d}"
+
+path = Path(sys.argv[1])
+count = max(1, int(sys.argv[2]))
+rows = []
+for index in range(count):
+    start = index * 0.45
+    end = start + 0.32
+    rows.append(
+        f"{index + 1}\n"
+        f"{timestamp(start)} --> {timestamp(end)}\n"
+        f"Dense real device validation subtitle {index + 1}\n"
+    )
+path.write_text("\n".join(rows), encoding="utf-8")
+PY
   else
     cat >"$STAGING_DIR/test/$SUBTITLE_FILENAME" <<'SRT'
 1
@@ -201,7 +233,7 @@ if device_is_locked; then
   exit 3
 fi
 
-ENV_JSON=$(printf '{"AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","TAPTION_BETA_DEVICE_TEST":"1","TAPTION_BETA_DEVICE_TEST_PLAN":"%s","TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_DURATION":"%s","TAPTION_BETA_DEVICE_TEST_PLAY_SECONDS":"%s","TAPTION_BETA_DEVICE_TEST_START_DELAY":"%s","TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS":"%s"}' "$TEST_PLAN" "$MEDIA_FILENAME" "$SUBTITLE_FILENAME" "$PROOF_LOG_FILENAME" "$DURATION_SECONDS" "$PLAYBACK_SECONDS" "$START_DELAY_SECONDS" "$VISUAL_SNAPSHOTS")
+ENV_JSON=$(printf '{"AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","TAPTION_BETA_DEVICE_TEST":"1","TAPTION_BETA_DEVICE_TEST_PLAN":"%s","TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_DURATION":"%s","TAPTION_BETA_DEVICE_TEST_PLAY_SECONDS":"%s","TAPTION_BETA_DEVICE_TEST_START_DELAY":"%s","TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS":"%s","TAPTION_BETA_DEVICE_TEST_FORCE_MAGNET_SNAPPING":"%s"}' "$TEST_PLAN" "$MEDIA_FILENAME" "$SUBTITLE_FILENAME" "$PROOF_LOG_FILENAME" "$DURATION_SECONDS" "$PLAYBACK_SECONDS" "$START_DELAY_SECONDS" "$VISUAL_SNAPSHOTS" "$FORCE_MAGNET_SNAPPING")
 
 xcrun devicectl device process launch \
   --device "$DEVICE_ID" \
@@ -353,11 +385,18 @@ if [[ "$ANALYZE_NLE_TIMELINE_LOG" == "1" ]]; then
 fi
 
 if [[ "$ANALYZE_BETA_DEVICE_TEST" == "1" && -f "$REPORT_DIR/$PROOF_LOG_FILENAME" ]]; then
-  python3 "$ROOT_DIR/Scripts/analyze_beta_device_test.py" \
-    --log "$REPORT_DIR/$PROOF_LOG_FILENAME" \
-    --artifact-dir "$OUTPUT_COPY_DIR" \
-    --summary "$REPORT_DIR/beta-device-test-analysis.json" \
+  beta_analyzer_args=(
+    --log "$REPORT_DIR/$PROOF_LOG_FILENAME"
+    --artifact-dir "$OUTPUT_COPY_DIR"
+    --summary "$REPORT_DIR/beta-device-test-analysis.json"
     --require-ok
+  )
+  if [[ -n "${BETA_ANALYZER_ARGS:-}" ]]; then
+    # shellcheck disable=SC2206
+    extra_beta_analyzer_args=($BETA_ANALYZER_ARGS)
+    beta_analyzer_args+=("${extra_beta_analyzer_args[@]}")
+  fi
+  python3 "$ROOT_DIR/Scripts/analyze_beta_device_test.py" "${beta_analyzer_args[@]}"
 fi
 
 terminate_launched_app "after_test"

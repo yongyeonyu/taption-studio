@@ -743,6 +743,18 @@ extension ContentViewModel {
                         "status": .string("ok")
                     ]
                 )
+                logAutomation(
+                    "whisper_menu_model_recognition_prepare_completed",
+                    fields: [
+                        "model_id": .string(modelID.rawValue),
+                        "model_folder": .string(modelURL.lastPathComponent),
+                        "recognition_prepare_source": .string("prewarm_task"),
+                        "recognition_prepare_cache_hit": .bool(true),
+                        "whisperkit_prepare_elapsed_sec": .double(prewarmResult.elapsed),
+                        "whisperkit_cache_hit": .bool(prewarmResult.cacheHit),
+                        "status": .string("ok")
+                    ]
+                )
                 return prewarmResult
             }
             logAutomation(
@@ -755,7 +767,20 @@ extension ContentViewModel {
             )
         }
 
-        return try await whisperRecognitionRuntime.prepareSmallModel(from: modelURL)
+        let result = try await whisperRecognitionRuntime.prepareSmallModel(from: modelURL)
+        logAutomation(
+            "whisper_menu_model_recognition_prepare_completed",
+            fields: [
+                "model_id": .string(modelID.rawValue),
+                "model_folder": .string(modelURL.lastPathComponent),
+                "recognition_prepare_source": .string("direct_prepare"),
+                "recognition_prepare_cache_hit": .bool(result.cacheHit),
+                "whisperkit_prepare_elapsed_sec": .double(result.elapsed),
+                "whisperkit_cache_hit": .bool(result.cacheHit),
+                "status": .string("ok")
+            ]
+        )
+        return result
     }
 
     private func installedWhisperMenuModelURL(

@@ -24,6 +24,9 @@ BETA_PLAN_ORDER = [
     "av1_route",
     "av1_cancel_cleanup",
 ]
+DENSE_SUBTITLE_COUNT = "48"
+DENSE_SUBTITLE_MIN_COUNT = "36"
+MIN_NLE_BOUNDARY_CROSSINGS = "6"
 
 
 @dataclass(frozen=True)
@@ -342,6 +345,16 @@ def command_for_plan(
         env["STAGE_PAIRED_SUBTITLE"] = "1"
     if plan == "nle_playback":
         env["ANALYZE_NLE_TIMELINE_LOG"] = "1"
+        env["STAGE_DENSE_SUBTITLE"] = "1"
+        env["DENSE_SUBTITLE_COUNT"] = DENSE_SUBTITLE_COUNT
+        env["FORCE_MAGNET_SNAPPING"] = "1"
+        env["BETA_ANALYZER_ARGS"] = f"--min-subtitle-count {DENSE_SUBTITLE_MIN_COUNT}"
+        env["NLE_ANALYZER_ARGS"] = (
+            "--require-dense-paired-subtitles "
+            f"--min-subtitle-count {DENSE_SUBTITLE_MIN_COUNT} "
+            "--expected-magnetic-snapping 1 "
+            f"--min-boundary-crossings {MIN_NLE_BOUNDARY_CROSSINGS}"
+        )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path
 

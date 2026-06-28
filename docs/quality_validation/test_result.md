@@ -23,6 +23,58 @@
   silence-segment UI validation from `2026-06-28`; see
   `docs/real_device_testing/debug.md`.
 
+## 2026-06-28 NLE Dense Boundary Snap Proof Harness
+
+- Source of truth:
+  - `ios/Taption/test/BetaDeviceTestRunner.swift`
+  - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
+  - `ios/Scripts/run_beta_device_test.sh`
+  - `ios/Scripts/run_nle_validation_matrix.sh`
+  - `ios/Scripts/analyze_device_timeline_log.py`
+  - `ios/Scripts/analyze_beta_device_test.py`
+- Change:
+  - `nle_playback` now loads a staged paired SRT when present instead of silently
+    falling back to synthetic subtitles.
+  - beta proof logs now include paired-SRT usage, subtitle count,
+    dense-boundary candidate count, forced/effective magnet snapping state, and
+    playback active-subtitle boundary crossings.
+  - `run_beta_device_test.sh` supports `STAGE_DENSE_SUBTITLE=1`,
+    `DENSE_SUBTITLE_COUNT`, `FORCE_MAGNET_SNAPPING`, and `BETA_ANALYZER_ARGS`.
+  - `run_nle_validation_matrix.sh` now plans two NLE playback legs:
+    `nle_playback_snap_on` and `nle_playback_snap_off`.
+  - the NLE timeline analyzer can gate
+    `--require-dense-paired-subtitles`, `--min-subtitle-count`,
+    `--expected-magnetic-snapping`, and `--min-boundary-crossings`.
+- Validation:
+  - `git diff --check`
+  - `bash -n ios/Scripts/run_beta_device_test.sh ios/Scripts/run_nle_validation_matrix.sh ios/Scripts/run_changed_feature_device_validation.sh`
+  - `python3 -m py_compile ios/Scripts/analyze_device_timeline_log.py ios/Scripts/analyze_beta_device_test.py ios/Scripts/run_changed_feature_device_validation.py`
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_analyze_beta_device_test.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_changed_feature_device_validation.py`
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- Device proof status:
+  - analyzer/build proof is complete.
+  - connected-iPad dense-boundary snap on/off matrix proof is still pending.
+
+## 2026-06-28 STT Recognition Prepare Reuse Log
+
+- Source of truth:
+  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
+- Change:
+  - Start Recognition now logs `whisper_menu_model_recognition_prepare_completed`.
+  - when Start reuses the popup prewarm task, the event reports
+    `recognition_prepare_source=prewarm_task` and
+    `recognition_prepare_cache_hit=true` even if the underlying cold prewarm
+    had `whisperkit_cache_hit=false`.
+  - direct prepare still logs the same event with
+    `recognition_prepare_source=direct_prepare`.
+- Validation:
+  - covered by the generic iOS build listed in the NLE harness section.
+- Device proof status:
+  - connected-iPad fully installed Small cache-hit proof remains pending.
+  - if the run starts from a video+subtitle pair, it must close subtitles with
+    `[x]`, verify a blank subtitle state while video remains loaded, and then
+    start Auto Caption from scratch.
+
 ## 2026-06-28 Touch Latency Analyzer Gates
 
 - Source of truth:

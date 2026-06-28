@@ -185,6 +185,28 @@ def parse_args() -> argparse.Namespace:
         type=float,
         help="Fail when touch-down to gesture intent lock p95 exceeds this threshold.",
     )
+    parser.add_argument(
+        "--min-subtitle-count",
+        type=int,
+        default=0,
+        help="Fail unless subtitle_count/ui_subtitle_count evidence reaches this value.",
+    )
+    parser.add_argument(
+        "--require-dense-paired-subtitles",
+        action="store_true",
+        help="Fail unless paired SRT evidence was loaded instead of synthetic subtitles.",
+    )
+    parser.add_argument(
+        "--expected-magnetic-snapping",
+        choices=("true", "false", "on", "off", "1", "0"),
+        help="Fail unless effective magnet snapping evidence matches this state.",
+    )
+    parser.add_argument(
+        "--min-boundary-crossings",
+        type=int,
+        default=0,
+        help="Fail unless playback_active_subtitle_synced crosses this many segment boundaries.",
+    )
     return parser.parse_args()
 
 
@@ -224,9 +246,31 @@ def percentile(values: list[float], pct: float) -> float | None:
 def numeric(record: dict[str, Any], *keys: str) -> float | None:
     for key in keys:
         value = record.get(key)
+        if isinstance(value, bool):
+            continue
         if isinstance(value, (int, float)) and math.isfinite(float(value)):
             return float(value)
     return None
+
+
+def bool_value(record: dict[str, Any], *keys: str) -> bool | None:
+    for key in keys:
+        value = record.get(key)
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            lowered = value.strip().lower()
+            if lowered in {"1", "true", "yes", "y", "on"}:
+                return True
+            if lowered in {"0", "false", "no", "n", "off"}:
+                return False
+    return None
+
+
+def expected_bool(value: str | None) -> bool | None:
+    if value is None:
+        return None
+    return value in {"true", "on", "1"}
 
 
 def latest_launch(records: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -339,6 +383,15 @@ def main() -> int:
     swiftui_publish_events = 0
     playback_samples = 0
     render_packet_samples = 0
+    subtitle_count_values: list[float] = []
+    paired_subtitle_exists_records = 0
+    used_paired_subtitle_records = 0
+    subtitle_source_counts: Counter[str] = Counter()
+    magnet_snapping_states: list[bool] = []
+    magnet_snapping_state_counts: Counter[str] = Counter()
+    playback_active_subtitle_sync_events = 0
+    playback_subtitle_boundary_crossings = 0
+    previous_playback_segment_id: str | None = None
 
     for record in scoped_records:
         backend = record.get("render_backend") or record.get("timeline_render_backend")
@@ -382,6 +435,40 @@ def main() -> int:
             visible = numeric(record, "visible_segment_count")
             if visible is not None:
                 visible_counts.append(visible)
+
+        subtitle_count = numeric(record, "subtitle_count", "ui_subtitle_count")
+        if subtitle_count is not None:
+            subtitle_count_values.append(subtitle_count)
+        if record.get("paired_subtitle_exists") is True:
+            paired_subtitle_exists_records += 1
+        if record.get("used_paired_subtitle") is True:
+            used_paired_subtitle_records += 1
+        subtitle_source = record.get("subtitle_source")
+        if isinstance(subtitle_source, str) and subtitle_source:
+            subtitle_source_counts[subtitle_source] += 1
+
+        magnet_snapping = bool_value(
+            record,
+            "effective_enable_magnet_snapping",
+            "enable_magnet_snapping",
+            "adjustment_uses_magnet_snapping",
+            "proposal_uses_magnet_snapping",
+        )
+        if magnet_snapping is not None:
+            magnet_snapping_states.append(magnet_snapping)
+            magnet_snapping_state_counts["on" if magnet_snapping else "off"] += 1
+
+        if record.get("event") == "playback_active_subtitle_synced":
+            playback_active_subtitle_sync_events += 1
+            segment_id = record.get("segment_id") or record.get("next_segment_id")
+            if isinstance(segment_id, str) and segment_id:
+                if (
+                    previous_playback_segment_id is not None
+                    and previous_playback_segment_id != segment_id
+                    and record.get("is_playing") is not False
+                ):
+                    playback_subtitle_boundary_crossings += 1
+                previous_playback_segment_id = segment_id
 
         if has_full_codec_route(record):
             codec_route_records += 1
@@ -504,6 +591,42 @@ def main() -> int:
 
     if args.require_codec_route and codec_route_records == 0:
         failures.append("missing full codec_route_* evidence")
+
+    subtitle_count_max = max(subtitle_count_values) if subtitle_count_values else None
+    if args.min_subtitle_count > 0 and (
+        subtitle_count_max is None or subtitle_count_max < args.min_subtitle_count
+    ):
+        failures.append(
+            f"subtitle_count too low max={subtitle_count_max} "
+            f"min={args.min_subtitle_count}"
+        )
+    if args.require_dense_paired_subtitles:
+        if paired_subtitle_exists_records == 0 or used_paired_subtitle_records == 0:
+            failures.append(
+                "missing dense paired subtitle evidence "
+                f"paired_exists_records={paired_subtitle_exists_records} "
+                f"used_paired_records={used_paired_subtitle_records}"
+            )
+        if subtitle_source_counts and subtitle_source_counts.get("paired_srt", 0) == 0:
+            failures.append(
+                f"subtitle_source missing paired_srt actual={dict(subtitle_source_counts)}"
+            )
+    expected_magnet = expected_bool(args.expected_magnetic_snapping)
+    if expected_magnet is not None:
+        if not magnet_snapping_states:
+            failures.append("missing effective magnet snapping evidence")
+        elif any(state != expected_magnet for state in magnet_snapping_states):
+            failures.append(
+                "magnet snapping state mismatch "
+                f"expected={'on' if expected_magnet else 'off'} "
+                f"actual={dict(magnet_snapping_state_counts)}"
+            )
+    if playback_subtitle_boundary_crossings < args.min_boundary_crossings:
+        failures.append(
+            "playback subtitle boundary crossings too low "
+            f"value={playback_subtitle_boundary_crossings} "
+            f"min={args.min_boundary_crossings}"
+        )
 
     if args.require_static_dynamic_render_evidence:
         if static_dynamic_render_records == 0:
@@ -661,6 +784,13 @@ def main() -> int:
         "frame_drop_max_ms": max(drop_values) if drop_values else None,
         "visible_segment_p95": percentile(visible_counts, 95),
         "visible_segment_max": max(visible_counts) if visible_counts else None,
+        "subtitle_count_max": subtitle_count_max,
+        "paired_subtitle_exists_record_count": paired_subtitle_exists_records,
+        "used_paired_subtitle_record_count": used_paired_subtitle_records,
+        "subtitle_source_counts": dict(subtitle_source_counts),
+        "magnet_snapping_state_counts": dict(magnet_snapping_state_counts),
+        "playback_active_subtitle_sync_event_count": playback_active_subtitle_sync_events,
+        "playback_subtitle_boundary_crossing_count": playback_subtitle_boundary_crossings,
         "codec_route_record_count": codec_route_records,
         "static_dynamic_render_record_count": static_dynamic_render_records,
         "static_dynamic_render_failure_count": static_dynamic_render_failures,
@@ -711,6 +841,8 @@ def main() -> int:
         f"source_fps_max={summary['source_fps_max']} "
         f"observer_fps_max={summary['observer_fps_max']} "
         f"playback_samples={playback_samples} "
+        f"subtitle_count_max={summary['subtitle_count_max']} "
+        f"boundary_crossings={playback_subtitle_boundary_crossings} "
         f"cpu_p95={summary['cpu_p95_percent']} "
         f"frame_drop_count={len(drop_values)} "
         f"codec_route_records={codec_route_records}"

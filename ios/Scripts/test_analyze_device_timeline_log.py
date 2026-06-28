@@ -1117,6 +1117,139 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertNotIn("input session mismatch", result.stdout)
         self.assertIn('"session-current": 1', result.stdout)
 
+    def test_dense_paired_subtitles_and_boundary_gate_pass(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-dense-nle",
+                    },
+                    {
+                        "event": "beta_device_test_media_ready",
+                        "timestamp": now,
+                        "automation_session_id": "session-dense-nle",
+                        "subtitle_count": 48,
+                        "paired_subtitle_exists": True,
+                        "used_paired_subtitle": True,
+                        "subtitle_source": "paired_srt",
+                        "effective_enable_magnet_snapping": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": now,
+                        "automation_session_id": "session-dense-nle",
+                        "segment_id": "segment-1",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": now,
+                        "automation_session_id": "session-dense-nle",
+                        "segment_id": "segment-2",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": now,
+                        "automation_session_id": "session-dense-nle",
+                        "segment_id": "segment-3",
+                        "is_playing": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-dense-paired-subtitles",
+                "--min-subtitle-count",
+                "36",
+                "--expected-magnetic-snapping",
+                "1",
+                "--min-boundary-crossings",
+                "2",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout.split("\nnle_device_timeline_summary", 1)[0])
+        self.assertEqual(payload["subtitle_count_max"], 48.0)
+        self.assertEqual(payload["used_paired_subtitle_record_count"], 1)
+        self.assertEqual(payload["magnet_snapping_state_counts"], {"on": 1})
+        self.assertEqual(payload["playback_subtitle_boundary_crossing_count"], 2)
+
+    def test_expected_magnetic_snapping_rejects_mismatch(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-snap-mismatch",
+                    },
+                    {
+                        "event": "beta_device_test_media_ready",
+                        "timestamp": now,
+                        "automation_session_id": "session-snap-mismatch",
+                        "effective_enable_magnet_snapping": False,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--expected-magnetic-snapping",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("magnet snapping state mismatch expected=on actual={'off': 1}", result.stdout)
+
+    def test_dense_paired_subtitle_gate_rejects_synthetic_fallback(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-synthetic-nle",
+                    },
+                    {
+                        "event": "beta_device_test_media_ready",
+                        "timestamp": now,
+                        "automation_session_id": "session-synthetic-nle",
+                        "subtitle_count": 48,
+                        "paired_subtitle_exists": False,
+                        "used_paired_subtitle": False,
+                        "subtitle_source": "synthetic",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-dense-paired-subtitles",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing dense paired subtitle evidence", result.stdout)
+        self.assertIn("subtitle_source missing paired_srt", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

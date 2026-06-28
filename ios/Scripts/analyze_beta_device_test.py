@@ -34,6 +34,17 @@ def truthy(record, name) -> bool:
     return field(record, name) is True
 
 
+def numeric_int(record, name) -> int | None:
+    value = field(record, name)
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return None
+
+
 def first_assertion(assertions: list[dict], name: str) -> dict | None:
     return next((record for record in assertions if field(record, "assertion") == name), None)
 
@@ -68,6 +79,7 @@ def main() -> int:
     parser.add_argument("--artifact-dir", type=Path)
     parser.add_argument("--summary", type=Path)
     parser.add_argument("--require-ok", action="store_true")
+    parser.add_argument("--min-subtitle-count", type=int, default=0)
     args = parser.parse_args()
 
     records = list(iter_records(args.log))
@@ -77,6 +89,16 @@ def main() -> int:
     snapshots = [record for _, record in records if field(record, "event") == "beta_device_test_visual_snapshot"]
     requested = [record for _, record in records if field(record, "event") == "beta_device_test_requested"]
     test_plan = str(field(requested[-1], "test_plan", "")) if requested else ""
+    subtitle_counts = [
+        value
+        for _, record in records
+        for value in (
+            numeric_int(record, "subtitle_count"),
+            numeric_int(record, "ui_subtitle_count"),
+        )
+        if value is not None
+    ]
+    subtitle_count_max = max(subtitle_counts) if subtitle_counts else None
     workflow_completed = [
         record
         for _, record in records
@@ -115,6 +137,12 @@ def main() -> int:
             missing_snapshot_files.append(filename)
     if missing_snapshot_files:
         failures.append(f"missing_snapshot_files_{len(missing_snapshot_files)}")
+    if args.min_subtitle_count > 0 and (
+        subtitle_count_max is None or subtitle_count_max < args.min_subtitle_count
+    ):
+        failures.append(
+            f"subtitle_count_below_min_max_{subtitle_count_max}_min_{args.min_subtitle_count}"
+        )
 
     required_blank_state_assertions: list[str] = []
     if test_plan == "speech_recognition":
@@ -139,6 +167,7 @@ def main() -> int:
         "failed_event_count": len(failed),
         "assertion_count": len(assertions),
         "assertion_failure_count": len(assertion_failures),
+        "subtitle_count_max": subtitle_count_max,
         "visual_snapshot_count": len(snapshots),
         "visual_snapshot_failure_count": len(snapshot_failures),
         "missing_snapshot_files": missing_snapshot_files,

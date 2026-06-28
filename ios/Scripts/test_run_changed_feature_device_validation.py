@@ -86,6 +86,12 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))
         self.assertEqual(payload["selected_plans"], ["basic_features", "nle_playback"])
+        commands = {command["name"]: command["command"] for command in payload["commands"]}
+        self.assertIn("STAGE_DENSE_SUBTITLE=1", commands["device:nle_playback"])
+        self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
+        self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
+        self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
+        self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
 
     def test_playhead_visual_state_owner_uses_common_path(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

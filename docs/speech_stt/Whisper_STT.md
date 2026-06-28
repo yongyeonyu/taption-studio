@@ -36,6 +36,11 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
 - Current implementation starts a background prewarm when the STT/Auto Caption
   popup opens and the selected model is already installed. The next connected
   iPad STT proof must confirm the prewarm/cache-hit effect in app logs.
+- Start Recognition now emits `whisper_menu_model_recognition_prepare_completed`
+  so proof can distinguish `recognition_prepare_source=prewarm_task` from
+  `recognition_prepare_source=direct_prepare`. A prewarm-task reuse reports
+  `recognition_prepare_cache_hit=true` even when the original cold prewarm had
+  `whisperkit_cache_hit=false`.
 - Latest connected-iPad STT menu proof:
   `ios/Reports/BetaDeviceTest/current-stt2-proof-fields-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
 - Latest blank-state hard-gate proof:
@@ -482,6 +487,10 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   - app-container or iCloud logs
   - paired video+SRT tests must log the subtitle `[x]` blank-state step before
     starting Recognition/STT generation
+  - installed-model prewarm proof must include
+    `whisper_menu_model_recognition_prepare_completed` with
+    `recognition_prepare_source=prewarm_task` and
+    `recognition_prepare_cache_hit=true`
   - screenshot/video of progressive recognition review
   - Progressive iPad proof helper: `DEVICE_ID=<iPad-id> ios/Scripts/run_whisper_progressive_device_proof.sh`
   - screenshot/video of compact STT1/STT2/VAD status indicators

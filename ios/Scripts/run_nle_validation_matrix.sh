@@ -13,6 +13,11 @@ RUN_NON_DEVICE_REHEARSAL="${RUN_NON_DEVICE_REHEARSAL:-0}"
 RUN_DEVICE_VALIDATION="${RUN_DEVICE_VALIDATION:-0}"
 RUN_AV1_DEVICE_VALIDATION="${RUN_AV1_DEVICE_VALIDATION:-0}"
 DRY_RUN="${DRY_RUN:-0}"
+DENSE_SUBTITLE_COUNT="${DENSE_SUBTITLE_COUNT:-48}"
+DENSE_SUBTITLE_MIN_COUNT="${DENSE_SUBTITLE_MIN_COUNT:-36}"
+MIN_NLE_BOUNDARY_CROSSINGS="${MIN_NLE_BOUNDARY_CROSSINGS:-6}"
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.19}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-75}"
 
 mkdir -p "$REPORT_ROOT" "$LOG_DIR"
 
@@ -74,6 +79,7 @@ run_beta_plan() {
   local media_path="$2"
   local required="$3"
   local extra_name="$4"
+  local force_magnet_snapping="${5:-}"
   local run_id="$MATRIX_RUN_ID-$plan$extra_name"
   local log_path="$REPORT_ROOT/$plan$extra_name.log"
   local proof_log_filename="beta-device-test-$plan$extra_name.jsonl"
@@ -89,9 +95,22 @@ run_beta_plan() {
     "SKIP_BUILD=${SKIP_BUILD_NEXT:-0}"
   )
   if [[ "$plan" == "nle_playback" ]]; then
+    local expected_magnetic_snapping_args=()
+    if [[ -n "$force_magnet_snapping" ]]; then
+      expected_magnetic_snapping_args=(
+        "--expected-magnetic-snapping"
+        "$force_magnet_snapping"
+      )
+      env_prefix+=(
+        "FORCE_MAGNET_SNAPPING=$force_magnet_snapping"
+      )
+    fi
     env_prefix+=(
+      "STAGE_DENSE_SUBTITLE=1"
+      "DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT"
+      "BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT"
       "ANALYZE_NLE_TIMELINE_LOG=1"
-      "NLE_ANALYZER_ARGS=--require-fresh --expected-version 01.00.18 --expected-build 74 --min-playback-samples 1 --min-render-packet-samples 1 --min-display-fps 119 --require-observer-source-bound --require-display-observer-decoupled --require-codec-route --require-frame-drop-evidence --max-frame-drop-count 0 --require-cache-rebuild-counter-evidence --max-cache-rebuild-events 1 --max-playback-cache-rebuild-events 0 --require-swiftui-publish-counter-evidence --max-swiftui-publish-events 0"
+      "NLE_ANALYZER_ARGS=--require-fresh --expected-version $EXPECTED_APP_VERSION --expected-build $EXPECTED_APP_BUILD --require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS ${expected_magnetic_snapping_args[*]} --min-playback-samples 1 --min-render-packet-samples 1 --min-display-fps 119 --require-observer-source-bound --require-display-observer-decoupled --require-codec-route --require-frame-drop-evidence --max-frame-drop-count 0 --require-cache-rebuild-counter-evidence --max-cache-rebuild-events 1 --max-playback-cache-rebuild-events 0 --require-swiftui-publish-counter-evidence --max-swiftui-publish-events 0"
     )
   fi
   if [[ "$plan" == "speech_recognition" || "$plan" == "stt_menu_actions" ]]; then
@@ -142,17 +161,21 @@ if [[ "$RUN_DEVICE_VALIDATION" == "1" ]]; then
     echo "DEVICE_ID is required when RUN_DEVICE_VALIDATION=1" >&2
     exit 2
   fi
-  for plan in basic_features editor_workflow speech_recognition stt_menu_actions nle_playback; do
+  for plan in basic_features editor_workflow speech_recognition stt_menu_actions; do
     run_beta_plan "$plan" "$MEDIA_PATH" "1" ""
   done
+  run_beta_plan "nle_playback" "$MEDIA_PATH" "1" "_snap_on" "1"
+  run_beta_plan "nle_playback" "$MEDIA_PATH" "1" "_snap_off" "0"
 else
-  for plan in basic_features editor_workflow speech_recognition stt_menu_actions nle_playback; do
+  for plan in basic_features editor_workflow speech_recognition stt_menu_actions; do
     skipped_env="RUN_DEVICE_VALIDATION=1 TEST_PLAN=$plan"
     if [[ "$plan" == "speech_recognition" || "$plan" == "stt_menu_actions" ]]; then
       skipped_env="$skipped_env STAGE_PAIRED_SUBTITLE=1"
     fi
     record_command "device:$plan" "0" "skipped" "" "$skipped_env $ROOT_DIR/Scripts/run_beta_device_test.sh"
   done
+  record_command "device:nle_playback_snap_on" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=1 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 1 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS $ROOT_DIR/Scripts/run_beta_device_test.sh"
+  record_command "device:nle_playback_snap_off" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=0 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 0 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS $ROOT_DIR/Scripts/run_beta_device_test.sh"
 fi
 
 if [[ "$RUN_AV1_DEVICE_VALIDATION" == "1" ]]; then

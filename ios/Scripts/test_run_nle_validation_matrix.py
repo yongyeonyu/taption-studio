@@ -53,6 +53,15 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         commands = {record["name"]: record["command"] for record in payload["commands"]}
         self.assertIn("STAGE_PAIRED_SUBTITLE=1", commands["device:speech_recognition"])
         self.assertIn("STAGE_PAIRED_SUBTITLE=1", commands["device:stt_menu_actions"])
+        self.assertIn("device:nle_playback_snap_on", commands)
+        self.assertIn("device:nle_playback_snap_off", commands)
+        self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback_snap_on"])
+        self.assertIn("FORCE_MAGNET_SNAPPING=0", commands["device:nle_playback_snap_off"])
+        self.assertIn("STAGE_DENSE_SUBTITLE=1", commands["device:nle_playback_snap_on"])
+        self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback_snap_on"])
+        self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback_snap_on"])
+        self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback_snap_on"])
+        self.assertIn("--expected-magnetic-snapping 0", commands["device:nle_playback_snap_off"])
 
 
 if __name__ == "__main__":

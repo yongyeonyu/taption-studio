@@ -59,6 +59,8 @@ Scripts/run_real_device_validation.sh full
 
 If `SUBTITLE_PATH` is not provided, the script stages a small same-basename SRT file so the app can verify video+subtitle pair loading.
 
+For dense NLE playback proof, use `TEST_PLAN=nle_playback`, `STAGE_DENSE_SUBTITLE=1`, and run separate `FORCE_MAGNET_SNAPPING=1` / `FORCE_MAGNET_SNAPPING=0` passes with analyzer gates for dense paired subtitles and boundary crossings.
+
 ## Basic Validation Order
 
 The `basic` mode runs these checkpoints in order:
