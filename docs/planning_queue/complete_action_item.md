@@ -71,6 +71,37 @@
     next live NLE owner remains retained render packets, off-main text
     measurement, overlay layer ownership, or diagnostics I/O.
 
+- `C104 retained render packet diagnostics and proof gate`
+  - 완료: render packet samples now include retained render-window state,
+    retained-window cache hit/miss, render frame-window lower/upper/span, stable
+    static-render signature ID, and render packet stability key.
+  - 완료: `analyze_device_timeline_log.py` now supports
+    `--require-c104-retained-render-packet-evidence` / `--require-c104-evidence`
+    and summarizes retained-window hit/miss counts, unique stable signatures,
+    render-window span, and playback stability-key changes.
+  - 완료: changed-feature validation maps C104 owner files to `basic_features`
+    and `nle_playback`, while analyzer/script changes map to validation infra so
+    C104 proof does not fail as `unmapped_files`.
+  - connected-iPad proof:
+    `ios/Reports/BetaDeviceTest/c104-changed-feature-20260628T2303Z/`
+    with `basic_features` and `nle_playback` passed.
+  - 핵심 fields from `nle-device-timeline-analysis.txt`:
+    `render_packet_sample_count=16`, C104 required fields recorded `16` times,
+    `c104_retained_render_window_cache_hit_count=15`,
+    `c104_retained_render_window_cache_miss_count=0`,
+    `c104_playback_stability_key_change_count=0`,
+    `c104_render_packet_stability_key_unique_count=2`,
+    `playback_cache_rebuild_event_count=0`, `frame_drop_count=0`,
+    `cpu_p95_percent=95.6`.
+  - visual snapshots:
+    - `beta-device-test-playback_ready.png`
+    - `beta-device-test-playback_completed.png`
+  - Jammini handoff 판정: 수정채택. Static signature rect-X canonicalization은
+    potential optimization으로 보류했다. 현재 `SubtitleSegmentTrackCanvasLayer`
+    Equatable이 drawing rect와 직접 연결되어 있어 X 좌표를 바로 제외하면 segment
+    position이 freeze될 UI 위험이 있으므로, C104 device proof 결과에 따라
+    다음 owner를 C105/C106/C107로 넘긴다.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤

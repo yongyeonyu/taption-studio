@@ -4,6 +4,8 @@ import Combine
 private struct SubtitleSegmentRetainedRenderWindowResolution {
     let frameRange: ClosedRange<Int>
     let isRetained: Bool
+    let cacheState: String
+    let cacheHit: Bool
 }
 
 private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
@@ -19,7 +21,9 @@ private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
             retainedPlaybackFrameRange = nil
             return SubtitleSegmentRetainedRenderWindowResolution(
                 frameRange: normalFrameRange,
-                isRetained: false
+                isRetained: false,
+                cacheState: "disabled",
+                cacheHit: false
             )
         }
 
@@ -28,7 +32,9 @@ private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
            retainedPlaybackFrameRange.upperBound >= normalFrameRange.upperBound {
             return SubtitleSegmentRetainedRenderWindowResolution(
                 frameRange: retainedPlaybackFrameRange,
-                isRetained: true
+                isRetained: true,
+                cacheState: "hit",
+                cacheHit: true
             )
         }
 
@@ -40,7 +46,9 @@ private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
         retainedPlaybackFrameRange = nextRange
         return SubtitleSegmentRetainedRenderWindowResolution(
             frameRange: nextRange,
-            isRetained: true
+            isRetained: true,
+            cacheState: "miss",
+            cacheHit: false
         )
     }
 }
@@ -963,6 +971,10 @@ struct SubtitleFrameTrackView: View {
                     sourceFPS: context.videoState.normalizedFPS,
                     renderBlocks: visibleRenderBlocks,
                     totalSubtitleRenderNodeCount: blocks.count,
+                    renderFrameRange: retainedRenderWindow.frameRange,
+                    retainedRenderWindowState: retainedRenderWindow.cacheState,
+                    retainedRenderWindowCacheHit: retainedRenderWindow.cacheHit,
+                    staticRenderSignature: staticRenderSignature,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1009,6 +1021,10 @@ struct SubtitleFrameTrackView: View {
                     sourceFPS: context.videoState.normalizedFPS,
                     renderBlocks: visibleRenderBlocks,
                     totalSubtitleRenderNodeCount: blocks.count,
+                    renderFrameRange: retainedRenderWindow.frameRange,
+                    retainedRenderWindowState: retainedRenderWindow.cacheState,
+                    retainedRenderWindowCacheHit: retainedRenderWindow.cacheHit,
+                    staticRenderSignature: staticRenderSignature,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1094,6 +1110,10 @@ struct SubtitleFrameTrackView: View {
         sourceFPS: Double,
         renderBlocks: [SegmentTimelineRenderBlock],
         totalSubtitleRenderNodeCount: Int,
+        renderFrameRange: ClosedRange<Int>,
+        retainedRenderWindowState: String,
+        retainedRenderWindowCacheHit: Bool,
+        staticRenderSignature: SegmentTimelineStaticRenderSignature,
         contentWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
@@ -1128,6 +1148,10 @@ struct SubtitleFrameTrackView: View {
                 visibleSubtitleRenderNodeCount: renderBlocks.count,
                 subtitleRenderNodeSkippedCount: max(0, totalSubtitleRenderNodeCount - renderBlocks.count),
                 frameTimeWidgetSyncSampleCount: renderPacketSampleCount,
+                renderFrameRange: renderFrameRange,
+                retainedRenderWindowState: retainedRenderWindowState,
+                retainedRenderWindowCacheHit: retainedRenderWindowCacheHit,
+                staticRenderSignatureID: staticRenderSignature.c104StableDiagnosticsID,
                 surfaceRole: "subtitle_frame_track"
             )
         )

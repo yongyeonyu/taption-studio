@@ -437,6 +437,120 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"frame_time_widget_sync_sample_count_sum": 3', result.stdout)
         self.assertIn('"frame_time_widget_sync_sample_count_max": 2.0', result.stdout)
 
+    def test_c104_evidence_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c104-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c104-missing",
+                        "visible_segment_count": 8,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c104-retained-render-packet-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "missing C104 evidence field c104_render_window_lower_frame",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C104 evidence field c104_retained_render_window_state",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C104 evidence field c104_render_packet_stability_key",
+            result.stdout,
+        )
+
+    def test_c104_evidence_gate_summarizes_stability_changes(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c104",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c104",
+                        "is_playing": True,
+                        "c104_render_window_lower_frame": 0,
+                        "c104_render_window_upper_frame": 300,
+                        "c104_render_window_frame_span": 300,
+                        "c104_retained_render_window_state": "miss",
+                        "c104_retained_render_window_cache_hit": False,
+                        "c104_static_render_signature_id": "sig-a",
+                        "c104_render_packet_stability_key": "0:300:8:1200:sig-a",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c104",
+                        "is_playing": True,
+                        "c104_render_window_lower_frame": 0,
+                        "c104_render_window_upper_frame": 300,
+                        "c104_render_window_frame_span": 300,
+                        "c104_retained_render_window_state": "hit",
+                        "c104_retained_render_window_cache_hit": True,
+                        "c104_static_render_signature_id": "sig-a",
+                        "c104_render_packet_stability_key": "0:300:8:1200:sig-a",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c104",
+                        "is_playing": True,
+                        "c104_render_window_lower_frame": 300,
+                        "c104_render_window_upper_frame": 600,
+                        "c104_render_window_frame_span": 300,
+                        "c104_retained_render_window_state": "miss",
+                        "c104_retained_render_window_cache_hit": False,
+                        "c104_static_render_signature_id": "sig-b",
+                        "c104_render_packet_stability_key": "300:600:8:1200:sig-b",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c104-evidence",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"c104_retained_render_window_cache_hit_count": 1', result.stdout)
+        self.assertIn('"c104_retained_render_window_cache_miss_count": 2', result.stdout)
+        self.assertIn('"miss": 2', result.stdout)
+        self.assertIn('"hit": 1', result.stdout)
+        self.assertIn('"c104_static_render_signature_unique_count": 2', result.stdout)
+        self.assertIn('"c104_render_packet_stability_key_unique_count": 2', result.stdout)
+        self.assertIn('"c104_playback_stability_key_change_count": 1', result.stdout)
+        self.assertIn('"c104_render_window_lower_frame_min": 0.0', result.stdout)
+        self.assertIn('"c104_render_window_lower_frame_max": 300.0', result.stdout)
+
     def test_playhead_time_widget_placement_failure_rejects_log(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

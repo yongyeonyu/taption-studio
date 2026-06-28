@@ -28,6 +28,7 @@ DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
 C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
+C104_ANALYZER_REQUIREMENT = "--require-c104-retained-render-packet-evidence"
 
 
 @dataclass(frozen=True)
@@ -65,9 +66,12 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/TimelinePlayheadOverlayComponents.swift",
             "ios/Taption/UI/Release/TimelinePlayheadView.swift",
             "ios/Taption/UI/Release/VideoTimelinePanels.swift",
+            "ios/Taption/UI/Release/SubtitleFrameTrackView.swift",
+            "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift",
             "ios/Taption/UI/Release/SubtitleSegmentRenderWindow.swift",
             "ios/Taption/UI/Release/ContentViewModel+Playback.swift",
             "ios/Taption/UX/Common/PlayheadVisualState.swift",
+            "ios/TaptionTests/UX/TimelineRenderSurfaceStaticCacheTests.swift",
             "ios/TaptionTests/UX/PlayheadVisualStateTests.swift",
         ),
         plans=("nle_playback", "basic_features"),
@@ -166,6 +170,10 @@ OWNER_RULES = [
             "ios/Scripts/test_run_changed_feature_device_validation.py",
             "ios/Scripts/run_beta_device_test.sh",
             "ios/Scripts/run_nle_timeline_playback_rehearsal.sh",
+            "ios/Scripts/run_nle_validation_matrix.sh",
+            "ios/Scripts/test_run_nle_validation_matrix.py",
+            "ios/Scripts/analyze_device_timeline_log.py",
+            "ios/Scripts/test_analyze_device_timeline_log.py",
             "ios/Taption/test/BetaDeviceTestRunner.swift",
             "docs/real_device_testing/*",
         ),
@@ -355,7 +363,8 @@ def command_for_plan(
             f"--min-subtitle-count {DENSE_SUBTITLE_MIN_COUNT} "
             "--expected-magnetic-snapping 1 "
             f"--min-boundary-crossings {MIN_NLE_BOUNDARY_CROSSINGS} "
-            f"{C103_ANALYZER_REQUIREMENT}"
+            f"{C103_ANALYZER_REQUIREMENT} "
+            f"{C104_ANALYZER_REQUIREMENT}"
         )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path

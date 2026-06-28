@@ -185,9 +185,26 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["status"] == .string("ok"))
     }
 
+    @Test func c104StableDiagnosticsIDExcludesDynamicSelectionState() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let renderBlocks = [renderBlock(for: segment, x: 20)]
+        let base = staticSignature(renderBlocks: renderBlocks)
+        let active = staticSignature(
+            renderBlocks: renderBlocks,
+            activeSubtitleID: segment.id,
+            selectedSubtitleID: segment.id,
+            editingSubtitleID: segment.id
+        )
+        let moved = staticSignature(renderBlocks: [renderBlock(for: segment, x: 40)])
+
+        #expect(base.c104StableDiagnosticsID == active.c104StableDiagnosticsID)
+        #expect(base.c104StableDiagnosticsID != moved.c104StableDiagnosticsID)
+    }
+
     @Test func renderPacketDiagnosticsExposeAnalyzerFields() {
         let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
         let renderBlocks = [renderBlock(for: segment, x: 20)]
+        let signatureID = staticSignature(renderBlocks: renderBlocks).c104StableDiagnosticsID
 
         let fields = SegmentTimelineRenderPacketDiagnostics.fields(
             reason: "playback_tick",
@@ -204,7 +221,11 @@ struct TimelineRenderSurfaceStaticCacheTests {
             isC103VisibleRangeFilteringActive: true,
             visibleSubtitleRenderNodeCount: 1,
             subtitleRenderNodeSkippedCount: 9,
-            frameTimeWidgetSyncSampleCount: 2
+            frameTimeWidgetSyncSampleCount: 2,
+            renderFrameRange: 100...220,
+            retainedRenderWindowState: "hit",
+            retainedRenderWindowCacheHit: true,
+            staticRenderSignatureID: signatureID
         )
 
         #expect(fields["reason"] == .string("playback_tick"))
@@ -226,6 +247,13 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["visible_subtitle_render_node_count"] == .int(1))
         #expect(fields["subtitle_render_node_skipped_count"] == .int(9))
         #expect(fields["frame_time_widget_sync_sample_count"] == .int(2))
+        #expect(fields["c104_render_window_lower_frame"] == .int(100))
+        #expect(fields["c104_render_window_upper_frame"] == .int(220))
+        #expect(fields["c104_render_window_frame_span"] == .int(120))
+        #expect(fields["c104_retained_render_window_state"] == .string("hit"))
+        #expect(fields["c104_retained_render_window_cache_hit"] == .bool(true))
+        #expect(fields["c104_static_render_signature_id"] == .string(signatureID))
+        #expect(fields["c104_render_packet_stability_key"] == .string("100:220:1:457:\(signatureID)"))
         #expect(fields["status"] == .string("ok"))
     }
 

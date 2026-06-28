@@ -33,6 +33,15 @@ C103_VISIBLE_RANGE_EVIDENCE_FIELDS = (
     "subtitle_render_node_skipped_count",
     "frame_time_widget_sync_sample_count",
 )
+C104_RETAINED_RENDER_PACKET_EVIDENCE_FIELDS = (
+    "c104_render_window_lower_frame",
+    "c104_render_window_upper_frame",
+    "c104_render_window_frame_span",
+    "c104_retained_render_window_state",
+    "c104_retained_render_window_cache_hit",
+    "c104_static_render_signature_id",
+    "c104_render_packet_stability_key",
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -287,6 +296,16 @@ def parse_args() -> argparse.Namespace:
             "subtitle render-node filtering evidence fields."
         ),
     )
+    parser.add_argument(
+        "--require-c104-retained-render-packet-evidence",
+        "--require-c104-evidence",
+        dest="require_c104_retained_render_packet_evidence",
+        action="store_true",
+        help=(
+            "Fail unless current-session render packet logs include the C104 "
+            "retained render-window and stable packet signature evidence fields."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -496,6 +515,17 @@ def main() -> int:
     visible_subtitle_render_node_counts: list[float] = []
     subtitle_render_node_skipped_counts: list[float] = []
     frame_time_widget_sync_sample_counts: list[float] = []
+    c104_required_field_counts: Counter[str] = Counter()
+    c104_retained_render_window_state_counts: Counter[str] = Counter()
+    c104_render_window_lower_frame_values: list[float] = []
+    c104_render_window_upper_frame_values: list[float] = []
+    c104_render_window_frame_span_values: list[float] = []
+    c104_retained_render_window_cache_hit_count = 0
+    c104_retained_render_window_cache_miss_count = 0
+    c104_static_render_signature_ids: set[str] = set()
+    c104_render_packet_stability_keys: list[str] = []
+    c104_playback_stability_key_change_count = 0
+    previous_c104_playback_stability_key: str | None = None
     playhead_time_widget_placement_samples = 0
     playhead_time_widget_side_counts: Counter[str] = Counter()
     playhead_time_widget_out_of_bounds_count = 0
@@ -637,6 +667,45 @@ def main() -> int:
             if sync_sample_count is not None:
                 c103_required_field_counts["frame_time_widget_sync_sample_count"] += 1
                 frame_time_widget_sync_sample_counts.append(sync_sample_count)
+            if event_name == "timeline_render_packet_sample":
+                lower = numeric(record, "c104_render_window_lower_frame")
+                if lower is not None:
+                    c104_required_field_counts["c104_render_window_lower_frame"] += 1
+                    c104_render_window_lower_frame_values.append(lower)
+                upper = numeric(record, "c104_render_window_upper_frame")
+                if upper is not None:
+                    c104_required_field_counts["c104_render_window_upper_frame"] += 1
+                    c104_render_window_upper_frame_values.append(upper)
+                span = numeric(record, "c104_render_window_frame_span")
+                if span is not None:
+                    c104_required_field_counts["c104_render_window_frame_span"] += 1
+                    c104_render_window_frame_span_values.append(span)
+                state = record.get("c104_retained_render_window_state")
+                if isinstance(state, str) and state:
+                    c104_required_field_counts["c104_retained_render_window_state"] += 1
+                    c104_retained_render_window_state_counts[state] += 1
+                    if state == "miss":
+                        c104_retained_render_window_cache_miss_count += 1
+                cache_hit = bool_value(record, "c104_retained_render_window_cache_hit")
+                if cache_hit is not None:
+                    c104_required_field_counts["c104_retained_render_window_cache_hit"] += 1
+                    if cache_hit:
+                        c104_retained_render_window_cache_hit_count += 1
+                signature_id = record.get("c104_static_render_signature_id")
+                if isinstance(signature_id, str) and signature_id:
+                    c104_required_field_counts["c104_static_render_signature_id"] += 1
+                    c104_static_render_signature_ids.add(signature_id)
+                stability_key = record.get("c104_render_packet_stability_key")
+                if isinstance(stability_key, str) and stability_key:
+                    c104_required_field_counts["c104_render_packet_stability_key"] += 1
+                    c104_render_packet_stability_keys.append(stability_key)
+                    if record.get("is_playing") is True:
+                        if (
+                            previous_c104_playback_stability_key is not None
+                            and previous_c104_playback_stability_key != stability_key
+                        ):
+                            c104_playback_stability_key_change_count += 1
+                        previous_c104_playback_stability_key = stability_key
             if event_name == "playhead_time_widget_placement_sample":
                 playhead_time_widget_placement_samples += 1
                 side = record.get("playhead_time_widget_placement_side")
@@ -905,6 +974,10 @@ def main() -> int:
             and c103_visible_range_filtering_state_counts["active"] == 0
         ):
             failures.append("C103 visible range filtering never active")
+    if args.require_c104_retained_render_packet_evidence:
+        for field_name in C104_RETAINED_RENDER_PACKET_EVIDENCE_FIELDS:
+            if c104_required_field_counts[field_name] == 0:
+                failures.append(f"missing C104 evidence field {field_name}")
     if playhead_time_widget_out_of_bounds_count > 0:
         failures.append(
             "playhead_time_widget_out_of_bounds "
@@ -1359,6 +1432,54 @@ def main() -> int:
             max(frame_time_widget_sync_sample_counts)
             if frame_time_widget_sync_sample_counts
             else None
+        ),
+        "c104_required_field_counts": dict(c104_required_field_counts),
+        "c104_retained_render_window_state_counts": dict(
+            c104_retained_render_window_state_counts
+        ),
+        "c104_retained_render_window_cache_hit_count": (
+            c104_retained_render_window_cache_hit_count
+        ),
+        "c104_retained_render_window_cache_miss_count": (
+            c104_retained_render_window_cache_miss_count
+        ),
+        "c104_render_window_lower_frame_min": (
+            min(c104_render_window_lower_frame_values)
+            if c104_render_window_lower_frame_values
+            else None
+        ),
+        "c104_render_window_lower_frame_max": (
+            max(c104_render_window_lower_frame_values)
+            if c104_render_window_lower_frame_values
+            else None
+        ),
+        "c104_render_window_upper_frame_min": (
+            min(c104_render_window_upper_frame_values)
+            if c104_render_window_upper_frame_values
+            else None
+        ),
+        "c104_render_window_upper_frame_max": (
+            max(c104_render_window_upper_frame_values)
+            if c104_render_window_upper_frame_values
+            else None
+        ),
+        "c104_render_window_frame_span_p95": percentile(
+            c104_render_window_frame_span_values,
+            95,
+        ),
+        "c104_render_window_frame_span_max": (
+            max(c104_render_window_frame_span_values)
+            if c104_render_window_frame_span_values
+            else None
+        ),
+        "c104_static_render_signature_unique_count": len(
+            c104_static_render_signature_ids
+        ),
+        "c104_render_packet_stability_key_unique_count": len(
+            set(c104_render_packet_stability_keys)
+        ),
+        "c104_playback_stability_key_change_count": (
+            c104_playback_stability_key_change_count
         ),
         "playhead_time_widget_placement_sample_count": playhead_time_widget_placement_samples,
         "playhead_time_widget_placement_side_counts": dict(playhead_time_widget_side_counts),

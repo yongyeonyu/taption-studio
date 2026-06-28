@@ -12,8 +12,8 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
 - latest release note: `docs/release_notes/RELEASE_v01.00.19.md`
-- latest NLE snapshot token: C103 visible-range render-node filtering is the
-  latest code/proof checkpoint, committed as `5333020c`.
+- latest NLE snapshot token: C104 retained render packet diagnostics is the
+  latest code/proof checkpoint.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -30,6 +30,15 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `97.0`, and `subtitle_render_node_skipped_count=0`. Next NLE owner is
     retained render packets, off-main text measurement, overlay layer ownership,
     or diagnostics I/O, not AV playback.
+  - C104 connected-iPad changed-feature proof passed `basic_features` and
+    `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c104-changed-feature-20260628T2303Z/`.
+  - C104 device analyzer recorded C104 fields in all `16` render packet samples,
+    retained-window cache hits `15`, retained-window misses `0`,
+    playback stability key changes `0`, playback cache rebuilds `0`, frame drops
+    `0`, and CPU p95 `95.6`. The next NLE owner is off-main text measurement,
+    overlay layer invalidation, or diagnostics I/O rather than retained
+    render-window churn.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -40,10 +49,9 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest docs/action queue validation:
   - `git diff --check`
   - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py`
-  - focused `SubtitleSegmentRenderWindowTests`,
-    `TimelineRenderSurfaceStaticCacheTests`, `MonetizationStateTests`, and
-    `AdMobAdapterTests`
+  - focused `TimelineRenderSurfaceStaticCacheTests`
   - generic iOS build
+  - connected-iPad changed-feature proof
 - release-vs-behavior note: archive/export/upload and TestFlight VALID are
   delivery proof, not current connected-iPad behavior proof.
 

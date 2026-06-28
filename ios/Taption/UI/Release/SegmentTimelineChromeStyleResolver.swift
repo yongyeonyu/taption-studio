@@ -21,6 +21,21 @@ nonisolated struct SegmentTimelineStaticRenderSignature: Equatable {
     let mergePreviewCandidateSegmentIDs: Set<UUID>
     let usesWhiteMode: Bool
 
+    var c104StableDiagnosticsID: String {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        Self.append("blocks:\(blocks.count)", to: &hash)
+        for block in blocks {
+            Self.append(block.id.uuidString, to: &hash)
+            Self.append(Self.roundedRectKey(block.rect), to: &hash)
+            Self.append(block.isGap ? "gap" : "subtitle", to: &hash)
+        }
+        for id in mergePreviewCandidateSegmentIDs.map(\.uuidString).sorted() {
+            Self.append("merge:\(id)", to: &hash)
+        }
+        Self.append(usesWhiteMode ? "white" : "normal", to: &hash)
+        return String(hash, radix: 16)
+    }
+
     static func == (
         lhs: SegmentTimelineStaticRenderSignature,
         rhs: SegmentTimelineStaticRenderSignature
@@ -52,6 +67,31 @@ nonisolated struct SegmentTimelineStaticRenderSignature: Equatable {
             mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
             usesWhiteMode: usesWhiteMode
         )
+    }
+
+    private static func append(_ value: String, to hash: inout UInt64) {
+        for byte in value.utf8 {
+            hash ^= UInt64(byte)
+            hash = hash &* 1_099_511_628_211
+        }
+        hash ^= 0xff
+        hash = hash &* 1_099_511_628_211
+    }
+
+    private static func roundedRectKey(_ rect: CGRect) -> String {
+        [
+            rounded(rect.minX),
+            rounded(rect.minY),
+            rounded(rect.width),
+            rounded(rect.height)
+        ]
+            .map(String.init)
+            .joined(separator: ",")
+    }
+
+    private static func rounded(_ value: CGFloat) -> Int {
+        guard value.isFinite else { return 0 }
+        return Int((Double(value) * 10).rounded())
     }
 }
 
@@ -140,9 +180,23 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         visibleSubtitleRenderNodeCount: Int? = nil,
         subtitleRenderNodeSkippedCount: Int? = nil,
         frameTimeWidgetSyncSampleCount: Int? = nil,
+        renderFrameRange: ClosedRange<Int>? = nil,
+        retainedRenderWindowState: String = "unknown",
+        retainedRenderWindowCacheHit: Bool = false,
+        staticRenderSignatureID: String? = nil,
         surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
-        [
+        let windowLower = max(0, renderFrameRange?.lowerBound ?? 0)
+        let windowUpper = max(windowLower, renderFrameRange?.upperBound ?? windowLower)
+        let stableSignatureID = staticRenderSignatureID ?? "unavailable"
+        let stableKey = [
+            "\(windowLower)",
+            "\(windowUpper)",
+            "\(renderBlocks.count)",
+            "\(Int(Double(contentWidth).rounded()))",
+            stableSignatureID
+        ].joined(separator: ":")
+        return [
             "reason": .string(reason),
             "surface_role": .string(surfaceRole),
             "render_packet_sample_index": .int(max(1, sampleIndex)),
@@ -162,6 +216,13 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "visible_subtitle_render_node_count": .int(max(0, visibleSubtitleRenderNodeCount ?? renderBlocks.count)),
             "subtitle_render_node_skipped_count": .int(max(0, subtitleRenderNodeSkippedCount ?? 0)),
             "frame_time_widget_sync_sample_count": .int(max(0, frameTimeWidgetSyncSampleCount ?? sampleIndex)),
+            "c104_render_window_lower_frame": .int(windowLower),
+            "c104_render_window_upper_frame": .int(windowUpper),
+            "c104_render_window_frame_span": .int(max(0, windowUpper - windowLower)),
+            "c104_retained_render_window_state": .string(retainedRenderWindowState),
+            "c104_retained_render_window_cache_hit": .bool(retainedRenderWindowCacheHit),
+            "c104_static_render_signature_id": .string(stableSignatureID),
+            "c104_render_packet_stability_key": .string(stableKey),
             "status": .string("ok")
         ]
     }

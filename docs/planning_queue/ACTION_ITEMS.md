@@ -101,16 +101,20 @@
     around `97.0`, and `subtitle_render_node_skipped_count=0` in the 48-subtitle
     dense proof, so C103 did not identify render-node count as the current CPU
     reducer.
+  - C104 retained render packet diagnostics landed after C103. Connected-iPad
+    changed-feature proof `c104-changed-feature-20260628T2303Z` passed
+    `basic_features` and `nle_playback`; C104 fields were present in all render
+    packet samples, retained render window was `hit` for 15 playback samples,
+    `miss` for 0 playback samples, playback stability key changes were `0`, and
+    playback cache rebuilds stayed `0`. CPU p95 remained high at `95.6`, so the
+    next owner is not retained render-window churn.
 - Next implementation slices:
-  1. C104 retained render packet ownership: prove whether static/dynamic packets
-     are recreated during playback even when subtitle count and viewport are
-     stable.
-  2. C105 off-main text measurement: separate text/layout measurement cost from
+  1. C105 off-main text measurement: separate text/layout measurement cost from
      playback tick dispatch and render packet reuse.
-  3. C106 timeline overlay layer ownership: keep playhead, active highlight,
+  2. C106 timeline overlay layer ownership: keep playhead, active highlight,
      frame/time widget, subtitle tail, and waveform overlays from invalidating
      subtitle segment nodes on each display tick.
-  4. C107 diagnostics I/O budget: prove whether compact logging still causes
+  3. C107 diagnostics I/O budget: prove whether compact logging still causes
      playback CPU pressure, then throttle or batch only after measurement.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`

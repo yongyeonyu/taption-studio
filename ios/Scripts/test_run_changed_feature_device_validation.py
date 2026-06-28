@@ -93,6 +93,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--require-c103-visible-range-filtering-evidence", commands["device:nle_playback"])
+        self.assertIn("--require-c104-retained-render-packet-evidence", commands["device:nle_playback"])
 
     def test_playhead_visual_state_owner_uses_common_path(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -108,6 +109,28 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             payload = json.loads(manifest.read_text(encoding="utf-8"))
         self.assertEqual(payload["unmapped_files"], [])
         self.assertEqual(payload["selected_plans"], ["basic_features", "nle_playback"])
+
+    def test_c104_render_packet_owner_maps_to_nle_and_validation_infra(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UI/Release/SubtitleFrameTrackView.swift",
+                "--changed-file",
+                "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift",
+                "--changed-file",
+                "ios/Scripts/analyze_device_timeline_log.py",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], ["basic_features", "nle_playback"])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("playback_nle", groups)
+        self.assertIn("validation_infra", groups)
 
     def test_nle_rehearsal_script_maps_as_validation_infra(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
