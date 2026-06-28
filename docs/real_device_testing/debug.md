@@ -113,14 +113,16 @@
 
 ## STT Medium Force Delete and Start Progress Proof (2026-06-28)
 
-- Report: `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/`
+- Report: `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
 - Analyzer: `beta-device-test-analysis.json` reports `assertion_count=16`,
   `assertion_failure_count=0`, `blank_state_required_passed=true`, and
   `failures=[]`.
 - Medium unavailable/delete proof: `stt_menu_model_force_delete_medium_multilingual_aliases`
   reports `extra_delete_candidate_count=3` and `extra_remaining_file_count=0`.
 - STT start proof: `whisper_recognition_started` reports
-  `progress_fraction=0.08`, `progress_visible=true`,
+  `progress_fraction=0.12`, `progress_visible=true`,
+  `progress_surface=bottom_menu`, `progress_accessibility_id=progress.stt_recognition`,
+  `progress_sample_after_render_turn=true`, `tap_to_progress_elapsed_sec=0.0280945`,
   `whisper_parallel_worker_count=4`, `whisper_compute_mel=cpu_and_gpu`,
   `whisper_compute_audio_encoder=cpu_and_neural_engine`, and
   `whisper_compute_text_decoder=cpu_and_neural_engine`.

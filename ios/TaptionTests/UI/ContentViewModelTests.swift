@@ -1208,14 +1208,31 @@ struct ContentViewModelTests {
             menuBaseURL.appendingPathComponent("openai_whisper-medium", isDirectory: true),
             menuBaseURL.appendingPathComponent("Medium Multilingual", isDirectory: true),
             menuBaseURL.appendingPathComponent("medium_multilingual", isDirectory: true),
-            menuBaseURL.appendingPathComponent("openai-whisper-medium-partial", isDirectory: true)
+            menuBaseURL.appendingPathComponent("openai-whisper-medium-partial", isDirectory: true),
+            menuBaseURL
+                .appendingPathComponent("openai", isDirectory: true)
+                .appendingPathComponent("whisper-medium", isDirectory: true),
+            menuBaseURL
+                .appendingPathComponent("argmaxinc", isDirectory: true)
+                .appendingPathComponent("whisperkit-coreml", isDirectory: true)
+                .appendingPathComponent("openai_whisper-medium", isDirectory: true),
+            menuBaseURL
+                .appendingPathComponent("models--argmaxinc--whisperkit-coreml", isDirectory: true)
+                .appendingPathComponent("snapshots", isDirectory: true)
+                .appendingPathComponent("openai_whisper-medium", isDirectory: true),
+            menuBaseURL.appendingPathComponent("medium.download")
         ]
 
         try? fileManager.removeItem(at: menuBaseURL)
         try fileManager.createDirectory(at: smallURL, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: largeURL, withIntermediateDirectories: true)
         for mediumURL in mediumURLs {
-            try fileManager.createDirectory(at: mediumURL, withIntermediateDirectories: true)
+            if mediumURL.pathExtension == "download" {
+                try fileManager.createDirectory(at: mediumURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+                fileManager.createFile(atPath: mediumURL.path, contents: Data("medium".utf8))
+            } else {
+                try fileManager.createDirectory(at: mediumURL, withIntermediateDirectories: true)
+            }
         }
         defer { try? fileManager.removeItem(at: menuBaseURL) }
 

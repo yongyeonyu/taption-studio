@@ -4,7 +4,7 @@ import UIKit
 extension ContentViewModel {
     nonisolated static let whisperProgressiveRecognitionSourceLabel = "WhisperKit Progressive Draft"
     nonisolated private static let whisperMenuInitialDownloadProgress = 0.02
-    nonisolated private static let whisperMenuInitialRecognitionProgress = 0.08
+    nonisolated private static let whisperMenuInitialRecognitionProgress = 0.12
 
     nonisolated static func whisperMenuRecognitionDuration(
         videoDuration: TimeInterval,
@@ -1681,6 +1681,8 @@ extension ContentViewModel {
         if let descriptor {
             candidates.append(baseURL.appendingPathComponent(descriptor.runtimeVariant, isDirectory: true))
             candidates.append(baseURL.appendingPathComponent(descriptor.displayName, isDirectory: true))
+            candidates.append(baseURL.appendingPathComponent(descriptor.runtimeVariant.replacingOccurrences(of: "_", with: "-"), isDirectory: true))
+            candidates.append(baseURL.appendingPathComponent(descriptor.runtimeVariant.replacingOccurrences(of: "-", with: "_"), isDirectory: true))
         }
 
         let deletionTokens = whisperMenuModelDeletionTokens(for: modelID)
@@ -1693,6 +1695,11 @@ extension ContentViewModel {
                 candidates.append(child.standardizedFileURL)
             }
         }
+        candidates.append(contentsOf: whisperMenuRecursiveDeleteCandidateURLs(
+            under: baseURL,
+            tokens: deletionTokens,
+            fileManager: fileManager
+        ))
 
         var seen: Set<String> = []
         return candidates.filter { candidate in
@@ -1702,6 +1709,40 @@ extension ContentViewModel {
             seen.insert(candidate.path)
             return true
         }
+    }
+
+    private static func whisperMenuRecursiveDeleteCandidateURLs(
+        under baseURL: URL,
+        tokens: Set<String>,
+        fileManager: FileManager,
+        maxDepth: Int = 5
+    ) -> [URL] {
+        guard maxDepth > 0,
+              fileManager.fileExists(atPath: baseURL.path),
+              let enumerator = fileManager.enumerator(
+                at: baseURL,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles, .skipsPackageDescendants]
+              ) else {
+            return []
+        }
+        var matches: [URL] = []
+        for case let url as URL in enumerator {
+            let relativePath = url.standardizedFileURL.path.replacingOccurrences(
+                of: baseURL.standardizedFileURL.path + "/",
+                with: ""
+            )
+            let depth = relativePath.split(separator: "/").count
+            if depth > maxDepth {
+                enumerator.skipDescendants()
+                continue
+            }
+            if whisperMenuModelDeleteCandidateMatches(url, tokens: tokens)
+                || whisperMenuModelDeleteCandidateMatchesPath(url, tokens: tokens) {
+                matches.append(url.standardizedFileURL)
+            }
+        }
+        return matches
     }
 
     private static func whisperMenuModelDeletionTokens(for modelID: WhisperRecognitionModelID) -> Set<String> {
@@ -1726,6 +1767,14 @@ extension ContentViewModel {
         guard !candidate.isEmpty else { return false }
         return tokens.contains { token in
             candidate.contains(token) || token.contains(candidate)
+        }
+    }
+
+    private static func whisperMenuModelDeleteCandidateMatchesPath(_ url: URL, tokens: Set<String>) -> Bool {
+        let candidate = whisperMenuModelDeletionToken(url.path)
+        guard !candidate.isEmpty else { return false }
+        return tokens.contains { token in
+            candidate.contains(token)
         }
     }
 

@@ -845,11 +845,13 @@
   prewarm reuse, immediate Recognition progress, and lightweight MainActor
   heartbeat responsiveness during prewarm.
 - Current connected-iPad `stt_menu_actions` proof:
-  `ios/Reports/BetaDeviceTest/20260628T030056Z-stt-medium-force-delete-start/`
+  `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
   passes `assertion_failure_count=0`, proves Medium force-delete aliases with
   `extra_remaining_file_count=0`, and proves Start Recognition immediately logs
-  `progress_fraction=0.08`, `progress_visible=true`, Core ML accelerated compute
-  policy fields, and `whisper_parallel_worker_count=4`.
+  `progress_fraction=0.12`, `progress_visible=true`, bottom-menu
+  `progress.stt_recognition` visibility after a render turn,
+  `tap_to_progress_elapsed_sec=0.0280945`, Core ML accelerated compute policy
+  fields, and `whisper_parallel_worker_count=4`.
 - English connected-iPad proof is blocked until an accepted Taption-owned English
   STT fixture is added; dependency audio and Taption Encoder codec samples are
   not accepted release proof fixtures.

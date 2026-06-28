@@ -345,7 +345,10 @@ struct STTRecognitionPopupView: View {
                 title: "Start",
                 systemImage: "waveform.badge.mic",
                 isEnabled: canStartRecognition,
-                action: onStartRecognition
+                action: {
+                    onStartRecognition()
+                    onDismiss()
+                }
             )
             STTPopupCommandButton(
                 title: "Stop",

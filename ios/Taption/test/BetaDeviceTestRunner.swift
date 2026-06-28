@@ -2071,8 +2071,14 @@ extension ContentViewModel {
 
         let resourceProfile = DeviceResourceManager.currentProfile()
         let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
+        let recognitionStartRequestedAt = ProcessInfo.processInfo.systemUptime
         startWhisperRecognition()
+        try? await Task.sleep(nanoseconds: 16_000_000)
         let recognitionStartProgress = whisperRecognitionMenuState.progressFraction
+        let recognitionStartElapsed = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - recognitionStartRequestedAt
+        )
         let recognitionProgressVisible = recognitionStartProgress >= 0.08
             && recognitionStartProgress <= 1
         let recognitionStarted = whisperRecognitionMenuState.phase == .recognizing
@@ -2083,10 +2089,14 @@ extension ContentViewModel {
             "model_id": .string(recognitionModelID.rawValue),
             "media_duration_sec": .double(videoState.duration),
             "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+            "progress_surface": .string("bottom_menu"),
+            "progress_accessibility_id": .string("progress.stt_recognition"),
+            "progress_fraction": .double(recognitionStartProgress),
+            "progress_visible": .bool(recognitionProgressVisible),
+            "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
+            "progress_sample_after_render_turn": .bool(true),
             "status": .string(recognitionStarted ? "success" : "failed")
         ]
-        recognitionStartedFields["progress_fraction"] = .double(recognitionStartProgress)
-        recognitionStartedFields["progress_visible"] = .bool(recognitionProgressVisible)
         recognitionStartedFields.merge(
             betaDeviceTestWhisperSTT2CandidateProofFields(
                 enabled: whisperRecognitionMenuState.usesSTT2Candidate,
@@ -2121,8 +2131,12 @@ extension ContentViewModel {
                 "model_id": .string(recognitionModelID.rawValue),
                 "recognition_started": .bool(recognitionStarted),
                 "recognition_stopped": .bool(recognitionStopped),
+                "progress_surface": .string("bottom_menu"),
+                "progress_accessibility_id": .string("progress.stt_recognition"),
                 "progress_visible": .bool(recognitionProgressVisible),
                 "progress_fraction": .double(recognitionStartProgress),
+                "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
+                "progress_sample_after_render_turn": .bool(true),
                 "phase": .string(whisperRecognitionMenuState.phase.rawValue)
             ]
         )

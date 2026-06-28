@@ -1180,6 +1180,16 @@ private struct WhisperRecognitionMenuButton: View {
         }
     }
 
+    private var visibleProgressFraction: Double? {
+        if state.phase == .downloading {
+            return min(max(state.progressFraction, 0.02), 1)
+        }
+        if state.isRecognitionRunning {
+            return min(max(state.progressFraction, 0.12), 1)
+        }
+        return nil
+    }
+
     var body: some View {
         Menu {
             Section("Whisper Model") {
@@ -1242,18 +1252,28 @@ private struct WhisperRecognitionMenuButton: View {
                 }
             }
         } label: {
-            Image(systemName: state.isRecognitionRunning ? "waveform.badge.mic" : "waveform")
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(state.isRecognitionRunning ? Color.cyan : editorInterfaceSettings.palette.primaryText)
-                .frame(width: 34, height: 34)
-                .background(
-                    Circle()
-                        .fill(editorInterfaceSettings.palette.panelBackground.opacity(0.92))
-                )
-                .overlay(
-                    Circle()
-                        .stroke(editorInterfaceSettings.palette.primaryText.opacity(0.22), lineWidth: 1)
-                )
+            VStack(spacing: 2) {
+                Image(systemName: state.isRecognitionRunning ? "waveform.badge.mic" : "waveform")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(state.isRecognitionRunning ? Color.cyan : editorInterfaceSettings.palette.primaryText)
+                    .frame(width: 32, height: 28)
+                    .background(
+                        Circle()
+                            .fill(editorInterfaceSettings.palette.panelBackground.opacity(0.92))
+                    )
+                    .overlay(
+                        Circle()
+                            .stroke(editorInterfaceSettings.palette.primaryText.opacity(0.22), lineWidth: 1)
+                    )
+                if let visibleProgressFraction {
+                    ProgressView(value: visibleProgressFraction)
+                        .progressViewStyle(.linear)
+                        .tint(Color.cyan)
+                        .frame(width: 30)
+                        .accessibilityIdentifier(state.isRecognitionRunning ? "progress.stt_recognition" : "progress.stt_model_download")
+                }
+            }
+            .frame(width: 38, height: 38)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
