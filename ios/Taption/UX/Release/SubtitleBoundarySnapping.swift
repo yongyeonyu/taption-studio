@@ -6,6 +6,52 @@ struct SubtitleBoundarySnapCandidate: Equatable, Sendable {
     let kind: String
 }
 
+struct SubtitleBoundarySnapCandidateCache: Equatable, Sendable {
+    let resolvedTotalFrames: Int?
+    let candidates: [SubtitleBoundarySnapCandidate]
+
+    init(candidates: [SubtitleBoundarySnapCandidate], resolvedTotalFrames: Int? = nil) {
+        self.resolvedTotalFrames = resolvedTotalFrames
+        self.candidates = SubtitleBoundarySnapping.deduplicatedCandidates(candidates)
+    }
+
+    init(
+        subtitles: [SubtitleSegment],
+        fps: Double,
+        totalFrames: Int,
+        excluding segmentID: UUID,
+        playheadFrame: Int? = nil,
+        speechRanges: [WaveformSpeechRange] = [],
+        cutCandidates: TimelineCutBoundaryCandidateStore = .empty
+    ) {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let resolvedTotalFrames = max(
+            1,
+            totalFrames,
+            FrameClockSync.maxUpperFrame(for: subtitles, fps: normalizedFPS)
+        )
+        self.init(
+            candidates: SubtitleBoundarySnapping.candidates(
+                from: subtitles,
+                fps: normalizedFPS,
+                totalFrames: resolvedTotalFrames,
+                excluding: segmentID,
+                playheadFrame: playheadFrame,
+                speechRanges: speechRanges,
+                cutCandidates: cutCandidates
+            ),
+            resolvedTotalFrames: resolvedTotalFrames
+        )
+    }
+
+    func candidates(matching resolvedTotalFrames: Int) -> [SubtitleBoundarySnapCandidate]? {
+        guard let cacheTotalFrames = self.resolvedTotalFrames else {
+            return candidates
+        }
+        return cacheTotalFrames == resolvedTotalFrames ? candidates : nil
+    }
+}
+
 nonisolated struct TimelineCutBoundaryCandidate: Equatable, Sendable {
     enum Kind: String, Sendable {
         case exact = "cut_exact"

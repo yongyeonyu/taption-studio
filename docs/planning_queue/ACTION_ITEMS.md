@@ -302,10 +302,20 @@
     dense NLE proof now passes snap on/off with `frame_drop_count=0`,
     `display_fps_max=120.0`, boundary crossings `70`, and
     `playback_batched_selected_subtitle_change_count=69` / `66`.
-  - Keep this item live because CPU p95 remains high (`95.8` / `95.9`), so the
-    next NLE implementation slice should target SnapCandidateCache or a
-    publisher/coalescing owner rather than treating diagnostic batching as the
-    full hitch fix.
+  - C90 adds the first `SubtitleBoundarySnapCandidateCache` slice. Boundary drag
+    update/release now reuses one sorted/deduplicated snap-candidate cache per
+    resolution, guards total-frame mismatches, and skips cache construction when
+    magnetic snapping is off or paired-boundary drag is rejected.
+  - C90 connected-iPad proof passes `basic_features` and dense NLE snap on/off:
+    `20260628T-c90-snap-cache-basic`,
+    `20260628T-c90-snap-cache-nle-snap-on`, and
+    `20260628T-c90-snap-cache-nle-snap-off` with dense paired SRT `48`,
+    boundary crossings `70`, display `120.0`, observer `30.0`, frame drops `0`,
+    playback cache rebuilds `0`, SwiftUI publish events `0`, and `failures=[]`.
+  - Keep this item live because CPU p95 remains high (`95.0` / `96.7`) even after
+    C90. The next NLE implementation slice should target the remaining
+    adjustment-frame recomputation or a publisher/coalescing owner rather than
+    treating SnapCandidateCache as the full hitch fix.
 - Required proof:
   - connected iPad playback proof over clips with dense subtitle boundaries.
   - 120Hz visual cadence / observer-source decoupling remains intact.

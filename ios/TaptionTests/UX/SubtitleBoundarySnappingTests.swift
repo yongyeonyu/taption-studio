@@ -154,6 +154,88 @@ struct SubtitleBoundarySnappingTests {
         #expect(feedback.candidateKind == "cut_exact")
     }
 
+    @Test func snapCandidateCacheSortsDeduplicatesAndPreservesPriority() {
+        let cache = SubtitleBoundarySnapCandidateCache(
+            candidates: [
+                SubtitleBoundarySnapCandidate(frame: 90, segmentID: nil, kind: "vad"),
+                SubtitleBoundarySnapCandidate(frame: 45, segmentID: nil, kind: "subtitle"),
+                SubtitleBoundarySnapCandidate(frame: 45, segmentID: nil, kind: "cut_exact"),
+                SubtitleBoundarySnapCandidate(frame: 120, segmentID: nil, kind: "timeline")
+            ]
+        )
+
+        #expect(cache.candidates.map(\.frame) == [45, 90, 120])
+        #expect(cache.candidates[0].kind == "cut_exact")
+    }
+
+    @Test func cachedSnapFeedbackMatchesDirectResolution() throws {
+        let current = SubtitleSegment(index: 1, start: 0, end: 1, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 3, end: 4, text: "Next")
+        let cutStore = TimelineCutBoundaryCandidateStore.exact(frames: [45], totalFrames: 120)
+        let cache = SubtitleBoundarySnapCandidateCache(
+            subtitles: [current, next],
+            fps: 30,
+            totalFrames: 120,
+            excluding: current.id,
+            speechRanges: [WaveformSpeechRange(start: 2.0, end: 2.4)],
+            cutCandidates: cutStore
+        )
+
+        let direct = try #require(SubtitleBoundarySnapFeedback.resolve(
+            from: [current, next],
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            requestedFrame: 44,
+            fps: 30,
+            totalFrames: 120,
+            speechRanges: [WaveformSpeechRange(start: 2.0, end: 2.4)],
+            cutCandidates: cutStore
+        ))
+        let cached = try #require(SubtitleBoundarySnapFeedback.resolve(
+            from: [current, next],
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            requestedFrame: 44,
+            fps: 30,
+            totalFrames: 120,
+            speechRanges: [WaveformSpeechRange(start: 2.0, end: 2.4)],
+            cutCandidates: cutStore,
+            candidateCache: cache
+        ))
+
+        #expect(cached.segmentID == direct.segmentID)
+        #expect(cached.edge == direct.edge)
+        #expect(cached.behavior == direct.behavior)
+        #expect(cached.snapFrame == direct.snapFrame)
+        #expect(cached.candidateKind == direct.candidateKind)
+    }
+
+    @Test func snapFeedbackFallsBackWhenCacheTotalFramesDoNotMatch() throws {
+        let current = SubtitleSegment(index: 1, start: 0, end: 1, text: "Current")
+        let staleCache = SubtitleBoundarySnapCandidateCache(
+            subtitles: [current],
+            fps: 30,
+            totalFrames: 120,
+            excluding: current.id
+        )
+
+        let feedback = try #require(SubtitleBoundarySnapFeedback.resolve(
+            from: [current],
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            requestedFrame: 238,
+            fps: 30,
+            totalFrames: 240,
+            candidateCache: staleCache
+        ))
+
+        #expect(feedback.snapFrame == 240)
+        #expect(feedback.candidateKind == "timeline")
+    }
+
     @Test func weakerMagnetStrengthReducesBoundarySnapDistance() {
         let candidates = [
             SubtitleBoundarySnapCandidate(frame: 56, segmentID: nil, kind: "subtitle")

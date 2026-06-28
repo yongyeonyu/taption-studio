@@ -19,6 +19,7 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
         playheadFrame: Int? = nil,
         speechRanges: [WaveformSpeechRange] = [],
         cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
+        candidateCache: SubtitleBoundarySnapCandidateCache? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleBoundarySnapFeedback? {
@@ -49,7 +50,8 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
                 candidateKind: "playhead"
             )
         }
-        let candidates = SubtitleBoundarySnapping.candidates(
+        let candidates = candidateCache?.candidates(matching: resolvedTotalFrames)
+            ?? SubtitleBoundarySnapping.candidates(
             from: subtitles,
             fps: normalizedFPS,
             totalFrames: resolvedTotalFrames,

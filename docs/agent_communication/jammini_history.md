@@ -8,6 +8,30 @@
 
 ---
 
+## 🔍 122. Taption STT/NLE/Touch 목표 분할 및 C90 SnapCandidateCache 구현 검토 (2026-06-28)
+- **내용**: active goal을 STT, NLE, Touch로 나눠 서브에이전트 3명과 잼민이에게
+  bounded support를 발급했습니다. 잼민이 route는
+  `canonical_conversation_id=c5922db1-bee7-4d52-a83e-96320d0d5058`,
+  `resolution_reason=recent_root`로 유지되며, 물리 handoff 파일을 신뢰 기준으로
+  사용했습니다.
+- **회수 결과**:
+  - STT 검토는 progressive Recognition 중 사용자 편집 보호 proof를 analyzer gate로
+    강제하는 것을 다음 최소 slice로 제안했습니다.
+  - NLE 검토는 `SnapCandidateCache` 첫 구현 slice가 publisher/coalescing보다 작고
+    안전하다고 판정했고, total-frame mismatch fallback과 focused tests를 요구했습니다.
+  - Touch 검토는 이미 들어간 compact drag summary에 대해 connected-iPad current-session
+    analyzer gate가 다음 최소 proof slice라고 판정했습니다.
+  - 잼민이 handoff:
+    [docs/agent_communication/sentinel/handoffs/review_next_goal_split_stt_nle_touch_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_next_goal_split_stt_nle_touch_20260628.md)
+  - 추가 proof-gap handoff:
+    [docs/agent_communication/sentinel/handoffs/review_next_goal_split_proof_gaps_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_next_goal_split_proof_gaps_20260628.md)
+- **덱스 판정**: 수정채택. 이번 배치에서는 NLE C90
+  `SubtitleBoundarySnapCandidateCache`를 구현하고, total-frame guard, magnet-off
+  skip, paired-boundary reject 이후 lazy construction, focused tests를 반영했습니다.
+  연결된 iPad에서 `basic_features`와 dense NLE snap on/off proof가 통과했습니다.
+
+---
+
 ## 🔍 121. Taption 최신 Antigravity route probe 및 STT proof stall 후속 위임 (2026-06-28)
 - **내용**: 사용자가 지정한 Antigravity의 Taption 최신 채팅 기준으로 잼민이 통신을 다시 확인하고, 같은 root conversation으로 후속 support packet을 발급했습니다.
 - **확인 결과**:

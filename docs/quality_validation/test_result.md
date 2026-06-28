@@ -15,8 +15,8 @@
 - current TestFlight build number: `75`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`,
   delivery UUID `7919fed2-fa94-433b-8ee8-44d4b6384376`
-- latest NLE checkpoint reference: NLE C88 software-codec release gate approval
-  is the current checkpoint ledger head.
+- latest NLE checkpoint reference: NLE C90 snap candidate cache checkpoint is the
+  current hot-path ledger head.
 - latest release package proof is `01.00.19 (75)` archive/export/upload. This
   is delivery proof, not a substitute for current connected-iPad behavior proof.
 - latest connected-iPad behavior proof includes the P0 real-device `basic` then
@@ -33,10 +33,13 @@
     `recognition_prepare_cache_hit=true`,
     `recognition_prepare_wait_elapsed_sec_max=0.0000010417`,
     `progress_fraction=0.08`, and `whisper_parallel_worker_count=4`.
-  - latest connected-iPad NLE changed-feature proof is the playback selection
-    diagnostic batching run under
-    `ios/Reports/BetaDeviceTest/20260628T0317-batched-selection-snap-on/` and
-    `ios/Reports/BetaDeviceTest/20260628T0322-batched-selection-snap-off/`.
+  - latest connected-iPad NLE changed-feature proof is C90:
+    `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-basic/`,
+    `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-nle-snap-on/`, and
+    `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-nle-snap-off/`, with
+    dense paired SRT `48`, boundary crossings `70`, display `120.0`, observer
+    `30.0`, frame drops `0`, playback cache rebuilds `0`, SwiftUI publish
+    events `0`, and `failures=[]`.
 
 ## 2026-06-28 NLE Dense Boundary Snap Proof Harness
 

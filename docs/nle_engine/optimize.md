@@ -19,10 +19,18 @@ action item은 `docs/planning_queue/ACTION_ITEMS.md`의 `P0. NLE Migration Remai
 ## Current Runtime Proof
 
 최신 실기기 app-container playback workload는 strict analyzer 기준으로
-통과했다. 기준 source는 C71 checkpoint이며, 현재 hot-path refresh는 C89
-playhead subtitle measurement bypass checkpoint다.
+통과했다. 기준 source는 C71 checkpoint이며, 현재 hot-path refresh는 C90
+snap candidate cache checkpoint다. C90은 local/focused proof와 connected-iPad
+basic + dense NLE snap on/off proof까지 통과했다.
 
 - source:
+  - `docs/nle_engine/NLE_C90_SNAP_CANDIDATE_CACHE_CHECKPOINT_20260628.md`
+  - C90 basic proof:
+    `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-basic/`
+  - C90 dense NLE snap-on proof:
+    `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-nle-snap-on/nle-device-timeline-analysis.txt`
+  - C90 dense NLE snap-off proof:
+    `ios/Reports/BetaDeviceTest/20260628T-c90-snap-cache-nle-snap-off/nle-device-timeline-analysis.txt`
   - `docs/nle_engine/NLE_C89_PLAYHEAD_SUBTITLE_MEASUREMENT_BYPASS_CHECKPOINT_20260628.md`
   - C89 strict proof:
     `ios/Reports/BetaDeviceTest/playhead-measurement-bypass-strict-nle/nle-device-timeline-analysis.txt`
@@ -49,6 +57,10 @@ playhead subtitle measurement bypass checkpoint다.
     `cpu_p95_percent=47.8`, `frame_drop_count=0`,
     `playback_cache_rebuild_event_count=0`, and
     `swiftui_publish_event_count=0`.
+  - C90 dense proof preserves snap on/off cadence with dense paired SRT `48`,
+    boundary crossings `70`, display `120.0`, observer `30.0`, frame drops `0`,
+    playback cache rebuilds `0`, SwiftUI publish events `0`, and
+    `failures=[]`; CPU p95 remains high at `95.0` / `96.7`.
   - `display_observer_decoupled=true` on C71 analyzer; post-commit analyzer
     keeps display `120.0` and observer/source `30.0` with strict
     `failures=[]`

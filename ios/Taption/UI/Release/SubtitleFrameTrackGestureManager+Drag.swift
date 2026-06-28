@@ -100,6 +100,15 @@ extension SubtitleFrameTrackGestureManager {
             applyBoundarySnapFeedback(nil)
             return
         }
+        let snapCandidateCache = enableMagnetSnapping ? SubtitleBoundarySnapCandidateCache(
+            subtitles: source,
+            fps: videoState.normalizedFPS,
+            totalFrames: max(totalFrames, targetFrame, smoothedTargetFrame, playheadFrame),
+            excluding: segmentID,
+            playheadFrame: playheadFrame,
+            speechRanges: speechRanges,
+            cutCandidates: cutCandidates
+        ) : nil
         let requestedProposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
             segmentID: segmentID,
@@ -127,6 +136,7 @@ extension SubtitleFrameTrackGestureManager {
                 playheadFrame: playheadFrame,
                 speechRanges: speechRanges,
                 cutCandidates: cutCandidates,
+                candidateCache: snapCandidateCache,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
@@ -146,6 +156,7 @@ extension SubtitleFrameTrackGestureManager {
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
             cutCandidates: cutCandidates,
+            candidateCache: snapCandidateCache,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -223,6 +234,7 @@ extension SubtitleFrameTrackGestureManager {
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
             cutCandidates: cutCandidates,
+            candidateCache: snapCandidateCache,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -334,6 +346,15 @@ extension SubtitleFrameTrackGestureManager {
             clearBoundaryDragPreview()
             return
         }
+        let snapCandidateCache = enableMagnetSnapping ? SubtitleBoundarySnapCandidateCache(
+            subtitles: source,
+            fps: videoState.normalizedFPS,
+            totalFrames: max(totalFrames, targetFrame, smoothedTargetFrame, playheadFrame),
+            excluding: segmentID,
+            playheadFrame: playheadFrame,
+            speechRanges: speechRanges,
+            cutCandidates: cutCandidates
+        ) : nil
         let requestedProposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
             segmentID: segmentID,
@@ -361,6 +382,7 @@ extension SubtitleFrameTrackGestureManager {
                 playheadFrame: playheadFrame,
                 speechRanges: speechRanges,
                 cutCandidates: cutCandidates,
+                candidateCache: snapCandidateCache,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
@@ -380,6 +402,7 @@ extension SubtitleFrameTrackGestureManager {
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
             cutCandidates: cutCandidates,
+            candidateCache: snapCandidateCache,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -404,6 +427,7 @@ extension SubtitleFrameTrackGestureManager {
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
             cutCandidates: cutCandidates,
+            candidateCache: snapCandidateCache,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
@@ -786,6 +810,7 @@ extension SubtitleFrameTrackGestureManager {
         playheadFrame: Int,
         speechRanges: [WaveformSpeechRange] = [],
         cutCandidates: TimelineCutBoundaryCandidateStore = .empty,
+        candidateCache: SubtitleBoundarySnapCandidateCache? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) -> Int {
@@ -826,6 +851,7 @@ extension SubtitleFrameTrackGestureManager {
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
             cutCandidates: cutCandidates,
+            candidateCache: candidateCache,
             enableMagnetSnapping: enableMagnetSnapping,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
