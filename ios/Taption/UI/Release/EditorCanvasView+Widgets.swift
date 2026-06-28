@@ -741,6 +741,7 @@ extension EditorCanvasView {
                     activeSubtitleSelectionMove = nil
                     isEditorSettingsPopupPresented = false
                     isSubtitleStylePopupPresented = false
+                    onPrewarmWhisperRecognitionModel()
                     isWhisperRecognitionPopupPresented = true
                 },
                 onVoice: {

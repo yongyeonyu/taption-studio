@@ -326,6 +326,14 @@ extension ContentViewModel {
                 "status": .string("ok")
             ]
         )
+        prewarmWhisperMenuModelIfAvailable(modelID, reason: "model_selected")
+    }
+
+    func prewarmSelectedWhisperRecognitionModelForMenu() {
+        prewarmWhisperMenuModelIfAvailable(
+            whisperRecognitionMenuState.selectedModelID,
+            reason: "popup_opened"
+        )
     }
 
     func setWhisperRecognitionSTT2CandidateEnabled(_ enabled: Bool) {
@@ -566,6 +574,224 @@ extension ContentViewModel {
         return true
     }
 
+    private func prewarmWhisperMenuModelIfAvailable(
+        _ modelID: WhisperRecognitionModelID,
+        reason: String
+    ) {
+        if let prewarmModelID = whisperModelPrewarmModelID,
+           prewarmModelID != modelID {
+            requestCancelWhisperMenuModelPrewarm(reason: "selected_model_changed")
+        }
+        guard whisperMenuModelCanDownload(modelID) else {
+            logWhisperMenuModelPrewarmSkipped(modelID: modelID, reason: "model_gate", trigger: reason)
+            return
+        }
+        guard !whisperRecognitionMenuState.isRecognitionRunning else {
+            logWhisperMenuModelPrewarmSkipped(modelID: modelID, reason: "recognition_running", trigger: reason)
+            return
+        }
+        guard let modelURL = installedWhisperMenuModelURL(for: modelID) else {
+            logWhisperMenuModelPrewarmSkipped(modelID: modelID, reason: "model_missing", trigger: reason)
+            return
+        }
+
+        let modelPath = modelURL.standardizedFileURL.path
+        if whisperModelPrewarmModelID == modelID,
+           whisperModelPrewarmModelPath == modelPath,
+           whisperModelPrewarmTask != nil {
+            logWhisperMenuModelPrewarmSkipped(modelID: modelID, reason: "existing_task", trigger: reason)
+            return
+        }
+        if whisperModelPrewarmTask != nil {
+            requestCancelWhisperMenuModelPrewarm(reason: "model_path_changed")
+        }
+
+        whisperMenuModelURLsByID[modelID] = modelURL
+        var installed = whisperRecognitionMenuState.installedModelIDs
+        installed.insert(modelID)
+        updateWhisperRecognitionMenuState(
+            installedModelIDs: installed,
+            phase: whisperRecognitionMenuState.phase,
+            progressFraction: whisperRecognitionMenuState.progressFraction,
+            detailText: whisperRecognitionMenuState.detailText
+        )
+
+        logAutomation(
+            "whisper_menu_model_prewarm_started",
+            fields: [
+                "model_id": .string(modelID.rawValue),
+                "model_folder": .string(modelURL.lastPathComponent),
+                "trigger": .string(reason),
+                "status": .string("started")
+            ]
+        )
+
+        let runtime = whisperRecognitionRuntime
+        whisperModelPrewarmModelID = modelID
+        whisperModelPrewarmModelPath = modelPath
+        whisperModelPrewarmTask = Task { @MainActor [weak self] in
+            do {
+                let result = try await runtime.prepareSmallModel(from: modelURL)
+                try Task.checkCancellation()
+                self?.logAutomation(
+                    "whisper_menu_model_prewarm_completed",
+                    fields: [
+                        "model_id": .string(modelID.rawValue),
+                        "model_folder": .string(modelURL.lastPathComponent),
+                        "trigger": .string(reason),
+                        "whisperkit_prepare_elapsed_sec": .double(result.elapsed),
+                        "whisperkit_cache_hit": .bool(result.cacheHit),
+                        "status": .string("ok")
+                    ]
+                )
+                return result
+            } catch is CancellationError {
+                self?.logAutomation(
+                    "whisper_menu_model_prewarm_cancelled",
+                    fields: [
+                        "model_id": .string(modelID.rawValue),
+                        "model_folder": .string(modelURL.lastPathComponent),
+                        "trigger": .string(reason),
+                        "status": .string("cancelled")
+                    ]
+                )
+                return nil
+            } catch {
+                self?.logAutomation(
+                    "whisper_menu_model_prewarm_failed",
+                    fields: [
+                        "model_id": .string(modelID.rawValue),
+                        "model_folder": .string(modelURL.lastPathComponent),
+                        "trigger": .string(reason),
+                        "error": .string(String(describing: error)),
+                        "status": .string("failed")
+                    ]
+                )
+                return nil
+            }
+        }
+    }
+
+    @discardableResult
+    private func requestCancelWhisperMenuModelPrewarm(
+        modelID: WhisperRecognitionModelID? = nil,
+        reason: String
+    ) -> Task<WhisperKitRecognitionPreparationResult?, Never>? {
+        guard let task = whisperModelPrewarmTask else { return nil }
+        if let modelID, whisperModelPrewarmModelID != modelID {
+            return nil
+        }
+        let cancelledModelID = whisperModelPrewarmModelID
+        let cancelledModelPath = whisperModelPrewarmModelPath
+        task.cancel()
+        whisperModelPrewarmTask = nil
+        whisperModelPrewarmModelID = nil
+        whisperModelPrewarmModelPath = nil
+        logAutomation(
+            "whisper_menu_model_prewarm_cancel_requested",
+            fields: [
+                "model_id": .string(cancelledModelID?.rawValue ?? ""),
+                "model_path_tail": .string(URL(fileURLWithPath: cancelledModelPath ?? "").lastPathComponent),
+                "reason": .string(reason),
+                "status": .string("cancelled")
+            ]
+        )
+        return task
+    }
+
+    private func cancelWhisperMenuModelPrewarmAndWait(
+        modelID: WhisperRecognitionModelID,
+        reason: String
+    ) async {
+        guard let task = requestCancelWhisperMenuModelPrewarm(modelID: modelID, reason: reason) else {
+            return
+        }
+        _ = await task.value
+    }
+
+    private func prepareWhisperMenuModelForRecognition(
+        modelID: WhisperRecognitionModelID,
+        modelURL: URL
+    ) async throws -> WhisperKitRecognitionPreparationResult {
+        let modelPath = modelURL.standardizedFileURL.path
+        if whisperModelPrewarmModelID == modelID,
+           whisperModelPrewarmModelPath == modelPath,
+           let prewarmTask = whisperModelPrewarmTask {
+            logAutomation(
+                "whisper_menu_model_prewarm_await_started",
+                fields: [
+                    "model_id": .string(modelID.rawValue),
+                    "model_folder": .string(modelURL.lastPathComponent),
+                    "status": .string("started")
+                ]
+            )
+            let prewarmResult = await prewarmTask.value
+            if whisperModelPrewarmModelID == modelID,
+               whisperModelPrewarmModelPath == modelPath {
+                whisperModelPrewarmTask = nil
+                whisperModelPrewarmModelID = nil
+                whisperModelPrewarmModelPath = nil
+            }
+            if let prewarmResult {
+                logAutomation(
+                    "whisper_menu_model_prewarm_await_completed",
+                    fields: [
+                        "model_id": .string(modelID.rawValue),
+                        "model_folder": .string(modelURL.lastPathComponent),
+                        "whisperkit_prepare_elapsed_sec": .double(prewarmResult.elapsed),
+                        "whisperkit_cache_hit": .bool(prewarmResult.cacheHit),
+                        "status": .string("ok")
+                    ]
+                )
+                return prewarmResult
+            }
+            logAutomation(
+                "whisper_menu_model_prewarm_await_fallback",
+                fields: [
+                    "model_id": .string(modelID.rawValue),
+                    "model_folder": .string(modelURL.lastPathComponent),
+                    "status": .string("fallback")
+                ]
+            )
+        }
+
+        return try await whisperRecognitionRuntime.prepareSmallModel(from: modelURL)
+    }
+
+    private func installedWhisperMenuModelURL(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager = .default
+    ) -> URL? {
+        let candidates = [
+            whisperMenuModelURLsByID[modelID],
+            Self.whisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager)
+        ].compactMap { $0?.standardizedFileURL }
+        var seen: Set<String> = []
+        for candidate in candidates where !seen.contains(candidate.path) {
+            seen.insert(candidate.path)
+            if fileManager.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    private func logWhisperMenuModelPrewarmSkipped(
+        modelID: WhisperRecognitionModelID,
+        reason: String,
+        trigger: String
+    ) {
+        logAutomation(
+            "whisper_menu_model_prewarm_skipped",
+            fields: [
+                "model_id": .string(modelID.rawValue),
+                "trigger": .string(trigger),
+                "reason": .string(reason),
+                "status": .string("skipped")
+            ]
+        )
+    }
+
     private func performWhisperMenuModelDownload(modelID: WhisperRecognitionModelID) async {
         defer {
             whisperModelDownloadTask = nil
@@ -711,6 +937,7 @@ extension ContentViewModel {
 
     private func performWhisperMenuModelDelete(modelID: WhisperRecognitionModelID) async {
         do {
+            await cancelWhisperMenuModelPrewarmAndWait(modelID: modelID, reason: "delete_model")
             let fileManager = FileManager.default
             let deleteURLs = Self.whisperMenuModelDeleteCandidateURLs(
                 for: modelID,
@@ -788,12 +1015,14 @@ extension ContentViewModel {
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .on)
             )
 
-            let runtime = whisperRecognitionRuntime
-            let whisperKitPrepare = try await runtime.prepareSmallModel(from: modelURL)
+            let whisperKitPrepare = try await prepareWhisperMenuModelForRecognition(
+                modelID: modelID,
+                modelURL: modelURL
+            )
             let scratchURL = TaptionTemporaryWorkspace
                 .voiceDirectory(fileManager: .default)
                 .appendingPathComponent("WhisperMenuRecognition", isDirectory: true)
-            let stream = await runtime.transcribeSmallModelMediaProgressively(
+            let stream = await whisperRecognitionRuntime.transcribeSmallModelMediaProgressively(
                 mediaURL: mediaURL,
                 modelFolder: modelURL,
                 scratchDirectory: scratchURL,
@@ -912,6 +1141,16 @@ extension ContentViewModel {
     ) async throws -> WhisperRecognitionModelRecord {
         if let modelURL = whisperMenuModelURLsByID[modelID],
            FileManager.default.fileExists(atPath: modelURL.path) {
+            return WhisperRecognitionModelRecord(
+                modelID: modelID,
+                state: .installed,
+                localURL: modelURL,
+                checksum: nil,
+                updatedAt: Date()
+            )
+        }
+        if let modelURL = installedWhisperMenuModelURL(for: modelID) {
+            whisperMenuModelURLsByID[modelID] = modelURL
             return WhisperRecognitionModelRecord(
                 modelID: modelID,
                 state: .installed,

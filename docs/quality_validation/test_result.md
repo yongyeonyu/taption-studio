@@ -23,6 +23,31 @@
   silence-segment UI validation from `2026-06-28`; see
   `docs/real_device_testing/debug.md`.
 
+## 2026-06-28 STT Popup Model Prewarm
+
+- Source of truth:
+  - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
+  - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
+- Change:
+  - opening the STT/Auto Caption popup now starts a background prewarm only for
+    an already-installed selected Whisper model.
+  - Start still publishes the visible `Auto Caption starting` progress state
+    immediately, then awaits the matching in-flight prewarm before recognition.
+  - model selection cancels stale prewarm work, and model delete cancels and
+    awaits matching prewarm before removing model files.
+  - installed model resolution now falls back to
+    `Application Support/WhisperModels/Menu/<runtimeVariant>` so app relaunches
+    can reuse local model folders without redownloading.
+- Validation:
+  - `git diff --check`
+  - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -parallel-testing-enabled NO -only-testing:TaptionTests/ContentViewModelTests/whisperMenuStartShowsProgressAndVADOnImmediately -only-testing:TaptionTests/ContentViewModelTests/whisperMenuCancelDownloadUpdatesStateAndKeepsRecognitionTaskSeparate -only-testing:TaptionTests/ContentViewModelTests/whisperMenuDeleteRemovesSelectedModelDirectoryOnly -only-testing:TaptionTests/ContentViewModelTests/whisperMenuDeleteAllowsUnsupportedMediumRuntimeArtifacts -only-testing:TaptionTests/WhisperRecognitionSkeletonTests/modelCatalogEnablesOnlySmallForFirstProof -quiet`
+  - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+- Device proof status:
+  - connected-iPad prewarm/cache-hit proof is still pending for the next STT run.
+  - if the run begins from a video+subtitle pair, the proof must first close
+    subtitles with `[x]`, confirm the video remains loaded, and then generate
+    fresh Auto Caption rows from a blank subtitle state.
+
 ## 2026-06-28 NLE Playhead Subtitle Measurement Bypass
 
 - Source of truth:

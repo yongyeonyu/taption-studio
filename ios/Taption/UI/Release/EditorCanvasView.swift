@@ -38,6 +38,7 @@ struct EditorCanvasView: View {
     let onCancelWhisperRecognitionModelDownload: () -> Void
     let onDeleteWhisperRecognitionModel: () -> Void
     let onToggleWhisperRecognitionSTT2Candidate: (Bool) -> Void
+    let onPrewarmWhisperRecognitionModel: () -> Void
     let onStartWhisperRecognition: () -> Void
     let onStopWhisperRecognition: () -> Void
     let onSelectSubtitle: (UUID) -> Void

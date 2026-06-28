@@ -33,6 +33,9 @@ items are tracked only in `docs/planning_queue/ACTION_ITEMS.md` under
   quickly after WhisperKit is prepared, while cold model prepare still dominates
   total proof-start latency. English connected-iPad proof remains blocked until
   an accepted Taption-owned English STT fixture exists.
+- Current implementation starts a background prewarm when the STT/Auto Caption
+  popup opens and the selected model is already installed. The next connected
+  iPad STT proof must confirm the prewarm/cache-hit effect in app logs.
 - Latest connected-iPad STT menu proof:
   `ios/Reports/BetaDeviceTest/current-stt2-proof-fields-device-stt_menu_actions/beta-device-test-stt_menu_actions.jsonl`
 - Latest blank-state hard-gate proof:

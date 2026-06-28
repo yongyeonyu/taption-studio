@@ -412,6 +412,9 @@ final class ContentViewModel: ObservableObject {
     var whisperUserRecognitionTask: Task<Void, Never>?
     var whisperModelDownloadTask: Task<Void, Never>?
     var whisperModelDownloadProgressTask: Task<Void, Never>?
+    var whisperModelPrewarmTask: Task<WhisperKitRecognitionPreparationResult?, Never>?
+    var whisperModelPrewarmModelID: WhisperRecognitionModelID?
+    var whisperModelPrewarmModelPath: String?
     var whisperMenuModelURLsByID: [WhisperRecognitionModelID: URL] = [:]
     let whisperRecognitionRuntime = WhisperKitRecognitionRuntime()
     let srtSaveAdRandomValueProvider: @MainActor () -> Double
@@ -655,6 +658,7 @@ final class ContentViewModel: ObservableObject {
         whisperUserRecognitionTask?.cancel()
         whisperModelDownloadTask?.cancel()
         whisperModelDownloadProgressTask?.cancel()
+        whisperModelPrewarmTask?.cancel()
         whisperProgressiveProofTask?.cancel()
         let transcodeService = activeAV1TranscodeService
         activeAV1TranscodeTask?.cancel()

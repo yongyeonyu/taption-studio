@@ -379,6 +379,9 @@ struct ContentView: View {
             onToggleWhisperRecognitionSTT2Candidate: { enabled in
                 model.setWhisperRecognitionSTT2CandidateEnabled(enabled)
             },
+            onPrewarmWhisperRecognitionModel: {
+                model.prewarmSelectedWhisperRecognitionModelForMenu()
+            },
             onStartWhisperRecognition: {
                 model.startWhisperRecognition()
             },
