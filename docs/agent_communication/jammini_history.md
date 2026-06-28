@@ -8,6 +8,51 @@
 
 ---
 
+## 🔍 133. Taption Antigravity 통신 확인 및 Prewarm/Real-Touch 후속 위임 (2026-06-28)
+- **내용**: 사용자가 지정한 Antigravity `taption` 최신 채팅/폴더 맥락을 기준으로
+  잼민이 통신을 다시 확인했습니다. watchdog status에서
+  `canonical_conversation_id=c5922db1-bee7-4d52-a83e-96320d0d5058`가 유지됐고,
+  `worker_handoff_conversation_id`는 비어 있었습니다. 따라서 현재 운영 기준은
+  root conversation + `docs/agent_communication/sentinel/handoffs/*.md` 물리 파일
+  handoff입니다.
+- **통신 확인**:
+  - Chronicle 화면 확인은 recorder가 살아 있었지만 최신 프레임이 2026-06-28
+    15:46 KST 기준으로 약간 낡아 있어 현재 채팅 source of truth로 쓰지
+    않았습니다. 화면에는 Antigravity/Codex 프로젝트 목록과 Taption 계열 작업
+    맥락이 보였지만, 최종 판정은 repo-local handoff 파일 기준으로 했습니다.
+  - `docs/agent_communication/scripts/jammini_watchdog.sh --handoff-probe --conversation-id c5922db1-bee7-4d52-a83e-96320d0d5058 --timeout-seconds 45`
+    결과, probe 파일과 `DEX_REVIEW_READY` marker는 확인됐습니다. terminal 출력은
+    index visibility가 늦게 잡혀 `handoff_index_visible=no`를 반환했지만, sentinel
+    index는 이후 probe pointer를 포함하도록 정상화했습니다.
+  - 물리 산출물:
+    [docs/agent_communication/sentinel/handoffs/20260628-162053-watchdog-handoff-probe.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/20260628-162053-watchdog-handoff-probe.md)
+- **회수 결과**:
+  - [docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_drag_overlap_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_drag_overlap_20260628.md)
+  - [docs/agent_communication/sentinel/handoffs/review_taption_combined_prewarm_touch_20260628.md](file:///Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel/handoffs/review_taption_combined_prewarm_touch_20260628.md)
+- **덱스 판정**: 수정채택/부분폐기. `whisper_menu_model_prewarm_started`
+  / `whisper_menu_model_prewarm_completed`와 current-session
+  `input_touch_trackpad_drag_summary`의 시간 윈도우 overlap을 analyzer에서 수학적으로
+  검증해야 한다는 false-confidence 지적은 채택했습니다. 다만 handoff의
+  `TEST_PLAN=prewarm-with-drag`, 존재하지 않는
+  `testWhisperModelPrewarmConcurrency`, 현재 필드가 아닌
+  `average_latency_ms/max_latency_ms/drag_duration_ms` 제안은 폐기했습니다. 실제
+  drag summary duration 근거는 `touch_down_elapsed_ms`이며, latency gate는 현재
+  analyzer의 `--require-touch-drag-summary-evidence`,
+  `--max-touch-first-preview-p95-ms`, `--max-touch-mode-lock-p95-ms` 계열을 기준으로
+  이어가야 합니다.
+- **추가 확인**: 보조 에이전트 Raman의 read-only owner path 확인 결과, 앱 내부
+  beta runner가 `input_touch_trackpad_drag_summary`를 합성 emit하는 방식은 hit-testing,
+  gesture arbitration, coalesced/predicted touches를 우회하므로 proof로 쓰지 않습니다.
+  실제 터치 증거는 `TaptionUITests`의 `trackpad.timeline`
+  `press(forDuration:thenDragTo:)` 또는 수동 터치 경로만 채택합니다.
+- **후속 위임**: 같은 Taption root conversation에 `한결` 역할로
+  `Taption STT prewarm real-touch XCUI overlap proof` support slice를 발급했습니다.
+  요청 산출물은
+  `docs/agent_communication/sentinel/handoffs/review_taption_stt_prewarm_xcui_overlap_20260628.md`
+  이며, 회수 대기 중입니다.
+
+---
+
 ## 🔍 132. STT Prewarm Heartbeat Gate 및 Touch-Overlap 후속 분리 (2026-06-28)
 - **내용**: active Taption root conversation
   `c5922db1-bee7-4d52-a83e-96320d0d5058` 기준으로 잼민이와 3개 보조
