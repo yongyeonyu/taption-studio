@@ -486,6 +486,11 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     private var playbackTickDispatchCount = 0
     private var playbackSourceSyncSkipCount = 0
     private var lastPlaybackTickBudgetLogUptime: TimeInterval = 0
+    private var diagnosticsSurfaceRole = "timeline_viewport_canvas"
+    private var diagnosticsZoomScale: Double = 1
+    private var diagnosticsViewportWidth: CGFloat = 0
+    private var diagnosticsContentWidth: CGFloat = 0
+    private var diagnosticsFollowsPlaybackCentered = false
 
     private enum InterpolatedTimeUpdateSource: Equatable {
         case sync
@@ -517,9 +522,19 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
 
     func configure(
         displayFPS: Int,
-        minimumPublishTimeDelta: TimeInterval = TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta
+        minimumPublishTimeDelta: TimeInterval = TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta,
+        zoomScale: Double = 1,
+        viewportWidth: CGFloat = 0,
+        contentWidth: CGFloat = 0,
+        followsPlaybackCentered: Bool = false,
+        surfaceRole: String = "timeline_viewport_canvas"
     ) {
         preferredDisplayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
+        diagnosticsZoomScale = zoomScale.isFinite ? zoomScale : 1
+        diagnosticsViewportWidth = viewportWidth.isFinite ? viewportWidth : 0
+        diagnosticsContentWidth = contentWidth.isFinite ? contentWidth : 0
+        diagnosticsFollowsPlaybackCentered = followsPlaybackCentered
+        diagnosticsSurfaceRole = surfaceRole
         if minimumPublishTimeDelta.isFinite, minimumPublishTimeDelta > 0 {
             self.minimumPublishTimeDelta = max(
                 TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta,
@@ -712,9 +727,14 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
             displayTickRateHz: displayTickRate,
             minimumPublishTimeDelta: threshold
         )
+        let c117OwnerCandidate = threshold < (1.0 / Double(max(1, preferredDisplayFPS)))
+            ? "render_clock_high_zoom_publish"
+            : "pixel_threshold_coalesced"
         AutomationLogger.shared.log(
             "timeline_playback_tick_coalescing_budget",
             fields: [
+                "surface_role": .string(diagnosticsSurfaceRole),
+                "follows_playback_centered": .bool(diagnosticsFollowsPlaybackCentered),
                 "is_playback_tick_coalescing_active": .bool(threshold > TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta),
                 "timeline_playback_tick_skip_count": .int(max(0, playbackTickSkipCount + playbackSourceSyncSkipCount)),
                 "timeline_playback_tick_dispatch_count": .int(max(0, playbackTickDispatchCount)),
@@ -734,12 +754,25 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
                 "c112_expected_tick_skip_ratio": .double(expectedSkipRatio),
                 "c112_display_tick_interval_ms": .double(1_000 / max(1, Double(preferredDisplayFPS))),
                 "c112_publish_delta_target_ms": .double(threshold * 1_000),
+                "is_c117_render_clock_surface_evidence_active": .bool(true),
+                "c117_timeline_zoom_scale": .double(diagnosticsZoomScale),
+                "c117_viewport_width": .double(Self.round2(Double(diagnosticsViewportWidth))),
+                "c117_content_width": .double(Self.round2(Double(diagnosticsContentWidth))),
+                "c117_render_clock_body_publish_count": .int(max(0, playbackTickDispatchCount)),
+                "c117_render_clock_skipped_by_pixel_threshold_count": .int(max(0, playbackTickSkipCount)),
+                "c117_render_clock_source_sync_skip_count": .int(max(0, playbackSourceSyncSkipCount)),
+                "c117_render_clock_publish_rate_hz": .double(visualPublishRate),
+                "c117_compositor_owner_candidate": .string(c117OwnerCandidate),
                 "status": .string("ok")
             ]
         )
         playbackTickSkipCount = 0
         playbackTickDispatchCount = 0
         playbackSourceSyncSkipCount = 0
+    }
+
+    private static func round2(_ value: Double) -> Double {
+        (value * 100).rounded() / 100
     }
 }
 
@@ -1036,15 +1069,22 @@ struct TimelineViewportCanvas<Content: View>: View {
     }
 
     private func configurePlaybackRenderClock(viewportWidth: CGFloat) {
+        let safeViewportWidth = max(1, viewportWidth)
+        let contentWidth = zoomState.contentWidth(fitting: safeViewportWidth)
         playbackRenderClock.configure(
             displayFPS: PlaybackRefreshClock.supportedDisplayFPS(),
             minimumPublishTimeDelta: TimelinePlaybackRenderClockPublishPolicy.minimumTimeDeltaForPixelChange(
-                viewportWidth: viewportWidth,
+                viewportWidth: safeViewportWidth,
                 zoomState: zoomState,
                 totalFrames: totalFrames,
                 fps: videoState.normalizedFPS,
                 displayScale: displayScale
-            )
+            ),
+            zoomScale: zoomState.scale,
+            viewportWidth: safeViewportWidth,
+            contentWidth: contentWidth,
+            followsPlaybackCentered: followsPlaybackCentered,
+            surfaceRole: "timeline_viewport_canvas"
         )
     }
 

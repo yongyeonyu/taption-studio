@@ -40,6 +40,8 @@ struct PlayheadOverlayDetachmentDiagnostic: Equatable {
     let currentFrame: Int
     let totalFrames: Int
     let sliceOffsetY: CGFloat
+    let isLivePlaybackProjection: Bool
+    let isPlaying: Bool
 
     var deltaX: CGFloat {
         abs(baseX - liveX)
@@ -51,6 +53,9 @@ struct PlayheadOverlayDetachmentDiagnostic: Equatable {
               viewportWidth.isFinite,
               viewportWidth > 0 else {
             return true
+        }
+        if isPlaying && isLivePlaybackProjection {
+            return false
         }
         return deltaX > max(24, viewportWidth * 0.08)
     }
@@ -64,7 +69,9 @@ struct PlayheadOverlayDetachmentDiagnostic: Equatable {
             Int(viewportWidth.rounded()),
             frameBucket,
             totalFrames,
-            Int(sliceOffsetY.rounded())
+            Int(sliceOffsetY.rounded()),
+            isLivePlaybackProjection ? 1 : 0,
+            isPlaying ? 1 : 0
         ]
         .map(String.init)
         .joined(separator: ":")
@@ -78,7 +85,9 @@ struct PlayheadOverlayDetachmentDiagnostic: Equatable {
             "viewport_width": .double(Double(viewportWidth)),
             "current_frame": .int(currentFrame),
             "total_frames": .int(totalFrames),
-            "slice_visual_offset_y": .double(Double(sliceOffsetY))
+            "slice_visual_offset_y": .double(Double(sliceOffsetY)),
+            "is_live_playback_projection": .bool(isLivePlaybackProjection),
+            "is_playing": .bool(isPlaying)
         ]
     }
 }
@@ -176,7 +185,9 @@ struct TimelinePlayheadOverlayView: View {
                 viewportWidth: proxy.size.width,
                 currentFrame: positionState.currentFrame,
                 totalFrames: timelineTotalFrames,
-                sliceOffsetY: trackpadSliceVisualOffsetY
+                sliceOffsetY: trackpadSliceVisualOffsetY,
+                isLivePlaybackProjection: livePlaybackPosition != nil,
+                isPlaying: isPlaying
             )
             let sliceLayout = interactiveSliceLayout()
             let placementDiagnostics = playheadPlacementDiagnostics(

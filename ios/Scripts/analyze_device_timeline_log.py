@@ -85,6 +85,42 @@ C116_RETAINED_STATIC_TEXT_LAYER_EVIDENCE_FIELDS = (
     "c116_static_text_raster_layer_fallback_render_count",
     "c116_static_text_raster_layer_stability_key",
 )
+C117_BOUNDARY_POSITION_PUBLISH_REDUCER_EVIDENCE_FIELDS = (
+    "is_c117_boundary_position_publish_reducer_active",
+    "c117_boundary_position_publish_attempt_count",
+    "c117_boundary_position_publish_suppressed_count",
+    "c117_boundary_position_publish_sent_count",
+    "c117_boundary_position_publish_suppression_window_ms",
+    "c117_boundary_position_publish_owner_candidate",
+)
+C117_RENDER_CLOCK_SURFACE_EVIDENCE_FIELDS = (
+    "is_c117_render_clock_surface_evidence_active",
+    "c117_timeline_zoom_scale",
+    "c117_content_width",
+    "c117_render_clock_body_publish_count",
+    "c117_render_clock_skipped_by_pixel_threshold_count",
+    "c117_render_clock_publish_rate_hz",
+    "c117_compositor_owner_candidate",
+)
+C117_COMPOSITOR_ATTRIBUTION_EVIDENCE_FIELDS = (
+    "is_c117_compositor_attribution_active",
+    "c117_static_canvas_draw_count",
+    "c117_static_text_tile_draw_count",
+    "c117_dynamic_overlay_draw_count",
+    "c117_localized_playback_overlay_draw_count",
+    "c117_compositor_stability_key",
+    "c117_compositor_owner_candidate",
+)
+C117_OWNER_CANDIDATES = {
+    "boundary_publish_fanout",
+    "boundary_publish_fanout_reduced",
+    "render_clock_high_zoom_publish",
+    "pixel_threshold_coalesced",
+    "retained_static_text_compositor",
+    "dynamic_overlay_fanout",
+    "static_fill_compositor",
+    "none",
+}
 C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_overlay_packet_stability_key",
     "c106_dynamic_overlay_count",
@@ -647,6 +683,57 @@ def parse_args() -> argparse.Namespace:
             "Fail when C116 static text raster-layer stability key changes "
             "during playback exceed this count."
         ),
+    )
+    parser.add_argument(
+        "--require-c117-boundary-position-publish-reducer-evidence",
+        "--require-c117-boundary-publish-evidence",
+        dest="require_c117_boundary_position_publish_reducer_evidence",
+        action="store_true",
+        help=(
+            "Fail unless current-session logs include C117 boundary position "
+            "publish reducer evidence."
+        ),
+    )
+    parser.add_argument(
+        "--min-c117-boundary-position-publish-suppressed-count",
+        dest="min_c117_boundary_position_publish_suppressed_count",
+        type=float,
+        default=None,
+        help="Fail unless C117 suppresses at least this many boundary position publishes.",
+    )
+    parser.add_argument(
+        "--max-c117-boundary-position-publish-sent-count",
+        dest="max_c117_boundary_position_publish_sent_count",
+        type=float,
+        default=None,
+        help="Fail when C117 boundary position publish sends exceed this count.",
+    )
+    parser.add_argument(
+        "--max-c117-playback-position-publish-count",
+        dest="max_c117_playback_position_publish_count",
+        type=float,
+        default=None,
+        help="Fail when C117 playback position publish count exceeds this count.",
+    )
+    parser.add_argument(
+        "--require-c117-render-clock-surface-evidence",
+        dest="require_c117_render_clock_surface_evidence",
+        action="store_true",
+        help="Fail unless timeline render-clock C117 surface evidence is present.",
+    )
+    parser.add_argument(
+        "--require-c117-compositor-attribution-evidence",
+        "--require-c117-compositor-evidence",
+        dest="require_c117_compositor_attribution_evidence",
+        action="store_true",
+        help="Fail unless render packets include C117 compositor attribution evidence.",
+    )
+    parser.add_argument(
+        "--max-c117-compositor-stability-key-changes",
+        dest="max_c117_compositor_stability_key_changes",
+        type=float,
+        default=None,
+        help="Fail when C117 compositor stability key changes during playback exceed this count.",
     )
     parser.add_argument(
         "--require-c106-overlay-ownership-evidence",
@@ -1494,6 +1581,32 @@ def main() -> int:
     c116_playback_static_text_raster_layer_fallback_render_count_values: list[float] = []
     c116_playback_static_text_raster_layer_stability_key_change_count = 0
     previous_c116_playback_static_text_raster_layer_stability_key: str | None = None
+    c117_boundary_required_field_counts: Counter[str] = Counter()
+    c117_render_clock_required_field_counts: Counter[str] = Counter()
+    c117_compositor_required_field_counts: Counter[str] = Counter()
+    c117_boundary_position_publish_reducer_record_count = 0
+    c117_boundary_position_publish_reducer_active_count = 0
+    c117_boundary_position_publish_attempt_count_values: list[float] = []
+    c117_boundary_position_publish_suppressed_count_values: list[float] = []
+    c117_boundary_position_publish_sent_count_values: list[float] = []
+    c117_playback_position_publish_count_values: list[float] = []
+    c117_render_clock_surface_record_count = 0
+    c117_render_clock_surface_active_count = 0
+    c117_render_clock_body_publish_count_values: list[float] = []
+    c117_render_clock_skipped_by_pixel_threshold_count_values: list[float] = []
+    c117_render_clock_publish_rate_values: list[float] = []
+    c117_timeline_zoom_scale_values: list[float] = []
+    c117_content_width_values: list[float] = []
+    c117_compositor_record_count = 0
+    c117_compositor_active_count = 0
+    c117_static_canvas_draw_count_values: list[float] = []
+    c117_static_text_tile_draw_count_values: list[float] = []
+    c117_dynamic_overlay_draw_count_values: list[float] = []
+    c117_localized_playback_overlay_draw_count_values: list[float] = []
+    c117_owner_candidate_counts: Counter[str] = Counter()
+    c117_unknown_owner_candidate_counts: Counter[str] = Counter()
+    c117_compositor_stability_key_change_count = 0
+    previous_c117_playback_compositor_stability_key: str | None = None
     c106_required_field_counts: Counter[str] = Counter()
     c106_overlay_ownership_event_counts: Counter[str] = Counter()
     c106_overlay_ownership_record_count = 0
@@ -1976,6 +2089,165 @@ def main() -> int:
                     c116_retained_static_text_layer_playback_record_count += 1
                 event_key = event_name if isinstance(event_name, str) and event_name else "unknown"
                 c116_retained_static_text_layer_event_counts[event_key] += 1
+            c117_boundary_record_has_evidence = False
+            c117_boundary_active = bool_value(
+                record,
+                "is_c117_boundary_position_publish_reducer_active",
+            )
+            if c117_boundary_active is not None:
+                c117_boundary_required_field_counts[
+                    "is_c117_boundary_position_publish_reducer_active"
+                ] += 1
+                if c117_boundary_active:
+                    c117_boundary_position_publish_reducer_active_count += 1
+                c117_boundary_record_has_evidence = True
+            for field_name, values in (
+                (
+                    "c117_boundary_position_publish_attempt_count",
+                    c117_boundary_position_publish_attempt_count_values,
+                ),
+                (
+                    "c117_boundary_position_publish_suppressed_count",
+                    c117_boundary_position_publish_suppressed_count_values,
+                ),
+                (
+                    "c117_boundary_position_publish_sent_count",
+                    c117_boundary_position_publish_sent_count_values,
+                ),
+            ):
+                value = numeric(record, field_name)
+                if value is not None:
+                    c117_boundary_required_field_counts[field_name] += 1
+                    values.append(value)
+                    c117_boundary_record_has_evidence = True
+            value = numeric(record, "c117_playback_position_publish_count")
+            if value is not None:
+                c117_playback_position_publish_count_values.append(value)
+                c117_boundary_record_has_evidence = True
+            value = numeric(record, "c117_boundary_position_publish_suppression_window_ms")
+            if value is not None:
+                c117_boundary_required_field_counts[
+                    "c117_boundary_position_publish_suppression_window_ms"
+                ] += 1
+                c117_boundary_record_has_evidence = True
+            c117_boundary_candidate = record.get(
+                "c117_boundary_position_publish_owner_candidate"
+            )
+            if isinstance(c117_boundary_candidate, str) and c117_boundary_candidate.strip():
+                c117_boundary_required_field_counts[
+                    "c117_boundary_position_publish_owner_candidate"
+                ] += 1
+                normalized = c117_boundary_candidate.strip().lower().replace("-", "_").replace(" ", "_")
+                if normalized in C117_OWNER_CANDIDATES:
+                    c117_owner_candidate_counts[normalized] += 1
+                else:
+                    c117_unknown_owner_candidate_counts[normalized] += 1
+                c117_boundary_record_has_evidence = True
+            if c117_boundary_record_has_evidence:
+                c117_boundary_position_publish_reducer_record_count += 1
+
+            c117_render_clock_record_has_evidence = False
+            c117_render_clock_active = bool_value(
+                record,
+                "is_c117_render_clock_surface_evidence_active",
+            )
+            if c117_render_clock_active is not None:
+                c117_render_clock_required_field_counts[
+                    "is_c117_render_clock_surface_evidence_active"
+                ] += 1
+                if c117_render_clock_active:
+                    c117_render_clock_surface_active_count += 1
+                c117_render_clock_record_has_evidence = True
+            for field_name, values in (
+                ("c117_timeline_zoom_scale", c117_timeline_zoom_scale_values),
+                ("c117_content_width", c117_content_width_values),
+                ("c117_render_clock_body_publish_count", c117_render_clock_body_publish_count_values),
+                (
+                    "c117_render_clock_skipped_by_pixel_threshold_count",
+                    c117_render_clock_skipped_by_pixel_threshold_count_values,
+                ),
+                ("c117_render_clock_publish_rate_hz", c117_render_clock_publish_rate_values),
+            ):
+                value = numeric(record, field_name)
+                if value is not None:
+                    c117_render_clock_required_field_counts[field_name] += 1
+                    values.append(value)
+                    c117_render_clock_record_has_evidence = True
+            c117_render_clock_candidate = record.get("c117_compositor_owner_candidate")
+            if (
+                event_name == "timeline_playback_tick_coalescing_budget"
+                and isinstance(c117_render_clock_candidate, str)
+                and c117_render_clock_candidate.strip()
+            ):
+                c117_render_clock_required_field_counts[
+                    "c117_compositor_owner_candidate"
+                ] += 1
+                normalized = c117_render_clock_candidate.strip().lower().replace("-", "_").replace(" ", "_")
+                if normalized in C117_OWNER_CANDIDATES:
+                    c117_owner_candidate_counts[normalized] += 1
+                else:
+                    c117_unknown_owner_candidate_counts[normalized] += 1
+                c117_render_clock_record_has_evidence = True
+            if c117_render_clock_record_has_evidence:
+                c117_render_clock_surface_record_count += 1
+
+            c117_compositor_record_has_evidence = False
+            c117_compositor_active = bool_value(
+                record,
+                "is_c117_compositor_attribution_active",
+            )
+            if c117_compositor_active is not None:
+                c117_compositor_required_field_counts[
+                    "is_c117_compositor_attribution_active"
+                ] += 1
+                if c117_compositor_active:
+                    c117_compositor_active_count += 1
+                c117_compositor_record_has_evidence = True
+            for field_name, values in (
+                ("c117_static_canvas_draw_count", c117_static_canvas_draw_count_values),
+                ("c117_static_text_tile_draw_count", c117_static_text_tile_draw_count_values),
+                ("c117_dynamic_overlay_draw_count", c117_dynamic_overlay_draw_count_values),
+                (
+                    "c117_localized_playback_overlay_draw_count",
+                    c117_localized_playback_overlay_draw_count_values,
+                ),
+            ):
+                value = numeric(record, field_name)
+                if value is not None:
+                    c117_compositor_required_field_counts[field_name] += 1
+                    values.append(value)
+                    c117_compositor_record_has_evidence = True
+            c117_compositor_stability_key = record.get("c117_compositor_stability_key")
+            if isinstance(c117_compositor_stability_key, str) and c117_compositor_stability_key:
+                c117_compositor_required_field_counts["c117_compositor_stability_key"] += 1
+                if c116_is_playback_record:
+                    if (
+                        previous_c117_playback_compositor_stability_key is not None
+                        and previous_c117_playback_compositor_stability_key
+                        != c117_compositor_stability_key
+                    ):
+                        c117_compositor_stability_key_change_count += 1
+                    previous_c117_playback_compositor_stability_key = (
+                        c117_compositor_stability_key
+                    )
+                c117_compositor_record_has_evidence = True
+            c117_compositor_candidate = record.get("c117_compositor_owner_candidate")
+            if (
+                event_name == "timeline_render_packet_sample"
+                and isinstance(c117_compositor_candidate, str)
+                and c117_compositor_candidate.strip()
+            ):
+                c117_compositor_required_field_counts[
+                    "c117_compositor_owner_candidate"
+                ] += 1
+                normalized = c117_compositor_candidate.strip().lower().replace("-", "_").replace(" ", "_")
+                if normalized in C117_OWNER_CANDIDATES:
+                    c117_owner_candidate_counts[normalized] += 1
+                else:
+                    c117_unknown_owner_candidate_counts[normalized] += 1
+                c117_compositor_record_has_evidence = True
+            if c117_compositor_record_has_evidence:
+                c117_compositor_record_count += 1
             c106_record_has_ownership = False
             overlay_packet_key = record.get("c106_overlay_packet_stability_key")
             if isinstance(overlay_packet_key, str) and overlay_packet_key:
@@ -3159,6 +3431,30 @@ def main() -> int:
         c116_playback_static_text_raster_layer_fallback_render_count_values,
         default=None,
     )
+    c117_boundary_publish_suppressed_count_max = max(
+        c117_boundary_position_publish_suppressed_count_values,
+        default=None,
+    )
+    c117_boundary_publish_sent_count_max = max(
+        c117_boundary_position_publish_sent_count_values,
+        default=None,
+    )
+    c117_playback_position_publish_count_max = max(
+        c117_playback_position_publish_count_values,
+        default=None,
+    )
+    c117_render_clock_publish_rate_max = max(
+        c117_render_clock_publish_rate_values,
+        default=None,
+    )
+    c117_static_canvas_draw_count_max = max(
+        c117_static_canvas_draw_count_values,
+        default=None,
+    )
+    c117_static_text_tile_draw_count_max = max(
+        c117_static_text_tile_draw_count_values,
+        default=None,
+    )
     if args.min_c105_text_measurement_static_block_count is not None:
         if c105_static_block_max is None:
             failures.append("missing C105 static text block count for threshold")
@@ -3338,6 +3634,96 @@ def main() -> int:
                 f"value={c116_playback_static_text_raster_layer_stability_key_change_count} "
                 f"max={args.max_c116_playback_static_text_raster_layer_stability_key_changes}"
             )
+    if args.require_c117_boundary_position_publish_reducer_evidence:
+        if c117_boundary_position_publish_reducer_record_count == 0:
+            failures.append("missing C117 boundary position publish reducer evidence")
+        for field_name in C117_BOUNDARY_POSITION_PUBLISH_REDUCER_EVIDENCE_FIELDS:
+            if c117_boundary_required_field_counts[field_name] == 0:
+                failures.append(f"missing C117 boundary publish evidence field {field_name}")
+        if (
+            c117_boundary_required_field_counts[
+                "is_c117_boundary_position_publish_reducer_active"
+            ] > 0
+            and c117_boundary_position_publish_reducer_active_count == 0
+        ):
+            failures.append("C117 boundary position publish reducer never active")
+    if args.min_c117_boundary_position_publish_suppressed_count is not None:
+        if c117_boundary_publish_suppressed_count_max is None:
+            failures.append("missing C117 boundary position publish suppressed count")
+        elif (
+            c117_boundary_publish_suppressed_count_max
+            < args.min_c117_boundary_position_publish_suppressed_count
+        ):
+            failures.append(
+                "C117 boundary position publish suppressed count too low "
+                f"value={c117_boundary_publish_suppressed_count_max} "
+                f"min={args.min_c117_boundary_position_publish_suppressed_count}"
+            )
+    if args.max_c117_boundary_position_publish_sent_count is not None:
+        if c117_boundary_publish_sent_count_max is None:
+            failures.append("missing C117 boundary position publish sent count")
+        elif (
+            c117_boundary_publish_sent_count_max
+            > args.max_c117_boundary_position_publish_sent_count
+        ):
+            failures.append(
+                "C117 boundary position publish sent count too high "
+                f"value={c117_boundary_publish_sent_count_max} "
+                f"max={args.max_c117_boundary_position_publish_sent_count}"
+            )
+    if args.max_c117_playback_position_publish_count is not None:
+        if c117_playback_position_publish_count_max is None:
+            failures.append("missing C117 playback position publish count")
+        elif (
+            c117_playback_position_publish_count_max
+            > args.max_c117_playback_position_publish_count
+        ):
+            failures.append(
+                "C117 playback position publish count too high "
+                f"value={c117_playback_position_publish_count_max} "
+                f"max={args.max_c117_playback_position_publish_count}"
+            )
+    if args.require_c117_render_clock_surface_evidence:
+        if c117_render_clock_surface_record_count == 0:
+            failures.append("missing C117 render clock surface evidence")
+        for field_name in C117_RENDER_CLOCK_SURFACE_EVIDENCE_FIELDS:
+            if c117_render_clock_required_field_counts[field_name] == 0:
+                failures.append(f"missing C117 render clock evidence field {field_name}")
+        if (
+            c117_render_clock_required_field_counts[
+                "is_c117_render_clock_surface_evidence_active"
+            ] > 0
+            and c117_render_clock_surface_active_count == 0
+        ):
+            failures.append("C117 render clock surface evidence never active")
+    if args.require_c117_compositor_attribution_evidence:
+        if c117_compositor_record_count == 0:
+            failures.append("missing C117 compositor attribution evidence")
+        for field_name in C117_COMPOSITOR_ATTRIBUTION_EVIDENCE_FIELDS:
+            if c117_compositor_required_field_counts[field_name] == 0:
+                failures.append(f"missing C117 compositor evidence field {field_name}")
+        if (
+            c117_compositor_required_field_counts[
+                "is_c117_compositor_attribution_active"
+            ] > 0
+            and c117_compositor_active_count == 0
+        ):
+            failures.append("C117 compositor attribution never active")
+    if args.max_c117_compositor_stability_key_changes is not None:
+        if (
+            c117_compositor_stability_key_change_count
+            > args.max_c117_compositor_stability_key_changes
+        ):
+            failures.append(
+                "C117 compositor stability key changes too high "
+                f"value={c117_compositor_stability_key_change_count} "
+                f"max={args.max_c117_compositor_stability_key_changes}"
+            )
+    if c117_unknown_owner_candidate_counts:
+        failures.append(
+            "C117 unknown owner candidates "
+            f"values={dict(c117_unknown_owner_candidate_counts)}"
+        )
     if args.require_c106_overlay_ownership_evidence:
         if c106_overlay_ownership_record_count == 0:
             failures.append("missing C106 overlay ownership evidence")
@@ -5193,6 +5579,77 @@ def main() -> int:
         "c116_playback_static_text_raster_layer_stability_key_change_count": (
             c116_playback_static_text_raster_layer_stability_key_change_count
         ),
+        "c117_boundary_required_field_counts": dict(c117_boundary_required_field_counts),
+        "c117_render_clock_required_field_counts": dict(
+            c117_render_clock_required_field_counts
+        ),
+        "c117_compositor_required_field_counts": dict(
+            c117_compositor_required_field_counts
+        ),
+        "c117_boundary_position_publish_reducer_record_count": (
+            c117_boundary_position_publish_reducer_record_count
+        ),
+        "c117_boundary_position_publish_reducer_active_record_count": (
+            c117_boundary_position_publish_reducer_active_count
+        ),
+        "c117_boundary_position_publish_attempt_count_max": (
+            max(c117_boundary_position_publish_attempt_count_values)
+            if c117_boundary_position_publish_attempt_count_values
+            else None
+        ),
+        "c117_boundary_position_publish_suppressed_count_max": (
+            c117_boundary_publish_suppressed_count_max
+        ),
+        "c117_boundary_position_publish_sent_count_max": (
+            c117_boundary_publish_sent_count_max
+        ),
+        "c117_playback_position_publish_count_max": (
+            c117_playback_position_publish_count_max
+        ),
+        "c117_render_clock_surface_record_count": c117_render_clock_surface_record_count,
+        "c117_render_clock_surface_active_record_count": (
+            c117_render_clock_surface_active_count
+        ),
+        "c117_timeline_zoom_scale_max": (
+            max(c117_timeline_zoom_scale_values)
+            if c117_timeline_zoom_scale_values
+            else None
+        ),
+        "c117_content_width_max": (
+            max(c117_content_width_values)
+            if c117_content_width_values
+            else None
+        ),
+        "c117_render_clock_body_publish_count_max": (
+            max(c117_render_clock_body_publish_count_values)
+            if c117_render_clock_body_publish_count_values
+            else None
+        ),
+        "c117_render_clock_skipped_by_pixel_threshold_count_max": (
+            max(c117_render_clock_skipped_by_pixel_threshold_count_values)
+            if c117_render_clock_skipped_by_pixel_threshold_count_values
+            else None
+        ),
+        "c117_render_clock_publish_rate_hz_max": c117_render_clock_publish_rate_max,
+        "c117_compositor_record_count": c117_compositor_record_count,
+        "c117_compositor_active_record_count": c117_compositor_active_count,
+        "c117_static_canvas_draw_count_max": c117_static_canvas_draw_count_max,
+        "c117_static_text_tile_draw_count_max": c117_static_text_tile_draw_count_max,
+        "c117_dynamic_overlay_draw_count_max": (
+            max(c117_dynamic_overlay_draw_count_values)
+            if c117_dynamic_overlay_draw_count_values
+            else None
+        ),
+        "c117_localized_playback_overlay_draw_count_max": (
+            max(c117_localized_playback_overlay_draw_count_values)
+            if c117_localized_playback_overlay_draw_count_values
+            else None
+        ),
+        "c117_compositor_stability_key_change_count": (
+            c117_compositor_stability_key_change_count
+        ),
+        "c117_owner_candidate_counts": dict(c117_owner_candidate_counts),
+        "c117_unknown_owner_candidate_counts": dict(c117_unknown_owner_candidate_counts),
         "c106_required_field_counts": dict(c106_required_field_counts),
         "c106_overlay_ownership_record_count": c106_overlay_ownership_record_count,
         "c106_overlay_ownership_playback_record_count": (

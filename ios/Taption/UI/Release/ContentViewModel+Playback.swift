@@ -25,6 +25,7 @@ enum PlaybackActiveSubtitleVisualTransactionBus {
 // MARK: - Playback Extension
 extension ContentViewModel {
     static let playbackPositionPublishMinimumInterval: TimeInterval = 1.0 / 15.0
+    static let playbackBoundaryPositionPublishSuppressionWindow: TimeInterval = 1.0 / 12.0
 
     func prepareForBackgroundEnergySaving() {
         flushAutosaveBackupIfNeeded()
@@ -588,6 +589,9 @@ extension ContentViewModel {
             return
         }
         let isBoundaryTransaction = playbackLastSyncWasBoundaryTransaction
+        if isBoundaryTransaction {
+            playbackBoundaryPositionPublishAttemptCount += 1
+        }
         if shouldCoalescePlaybackPositionPublish(
             state,
             activeSubtitleChanged: activeSubtitleChanged,
@@ -596,7 +600,18 @@ extension ContentViewModel {
             playbackPositionPublishCoalescedCount += 1
             if isBoundaryTransaction {
                 playbackBoundaryPositionPublishCoalescedCount += 1
+                playbackBoundaryPositionPublishSuppressedCount += 1
+                if state.currentTime.isFinite {
+                    lastPlaybackBoundaryPositionSuppressionTime = state.currentTime
+                }
             }
+            playbackLastSyncWasBoundaryTransaction = false
+            return
+        }
+        if shouldSuppressPlaybackPositionPublishAfterBoundary(state) {
+            playbackPositionPublishCoalescedCount += 1
+            playbackBoundaryPositionPublishSuppressedCount += 1
+            playbackBoundaryPositionPublishWindowHitCount += 1
             playbackLastSyncWasBoundaryTransaction = false
             return
         }
@@ -604,6 +619,9 @@ extension ContentViewModel {
         lastPlaybackPositionPublishTime = state.currentTime
         playbackLastSyncWasBoundaryTransaction = false
         playbackPositionPublishCount += 1
+        if isBoundaryTransaction {
+            playbackBoundaryPositionPublishSentCount += 1
+        }
         playTimePublisher.send((currentTime: state.currentTime, currentFrame: frame))
     }
 
@@ -629,10 +647,31 @@ extension ContentViewModel {
             Self.playbackPositionPublishMinimumInterval
     }
 
+    func shouldSuppressPlaybackPositionPublishAfterBoundary(
+        _ state: VideoPresentationState
+    ) -> Bool {
+        guard isPlaying,
+              activeTimelineScrubPreviewFrame == nil,
+              timelineDragSession == nil,
+              !isSelectedSubtitleLoopPlaybackActive,
+              state.currentTime.isFinite,
+              let lastPlaybackBoundaryPositionSuppressionTime else {
+            return false
+        }
+        let elapsed = state.currentTime - lastPlaybackBoundaryPositionSuppressionTime
+        guard elapsed >= 0 else { return false }
+        if elapsed <= Self.playbackBoundaryPositionPublishSuppressionWindow {
+            return true
+        }
+        self.lastPlaybackBoundaryPositionSuppressionTime = nil
+        return false
+    }
+
     func resetPlaybackPositionPublisher() {
         lastPlaybackPositionPublishFrame = nil
         lastPlaybackPositionPublishTime = nil
         playbackLastSyncWasBoundaryTransaction = false
+        lastPlaybackBoundaryPositionSuppressionTime = nil
     }
 
     func resetPlaybackVisualActiveSubtitleState() {
@@ -787,6 +826,14 @@ extension ContentViewModel {
             "c111_snap_state": .string(editorInterfaceSettings.enableMagnetSnapping ? "on" : "off"),
             "c111_snap_tick_budget_ms": .double(projectionLookupElapsedMS),
             "c111_boundary_near_visual_transaction_count": .int(localizesBoundaryVisualTransaction ? 1 : 0),
+            "is_c117_boundary_position_publish_reducer_active": .bool(isPlaying),
+            "c117_boundary_position_publish_attempt_count": .int(isBoundaryTransaction ? 1 : 0),
+            "c117_boundary_position_publish_suppression_window_ms": .double(
+                Self.playbackBoundaryPositionPublishSuppressionWindow * 1_000
+            ),
+            "c117_boundary_position_publish_owner_candidate": .string(
+                isBoundaryTransaction ? "boundary_publish_fanout" : "none"
+            ),
             "status": .string(nextID == nil ? "none" : "ok")
         ]
         if localizesBoundaryVisualTransaction {
@@ -1136,6 +1183,20 @@ extension ContentViewModel {
             "c109_playback_position_publish_interval_ms": .double(Self.playbackPositionPublishMinimumInterval * 1_000),
             "c109_playback_position_publish_coalesced_count": .int(max(0, playbackPositionPublishCoalescedCount)),
             "c109_boundary_position_publish_coalesced_count": .int(max(0, playbackBoundaryPositionPublishCoalescedCount)),
+            "is_c117_boundary_position_publish_reducer_active": .bool(true),
+            "c117_playback_position_publish_count": .int(max(0, playbackPositionPublishCount)),
+            "c117_boundary_position_publish_attempt_count": .int(max(0, playbackBoundaryPositionPublishAttemptCount)),
+            "c117_boundary_position_publish_suppressed_count": .int(max(0, playbackBoundaryPositionPublishSuppressedCount)),
+            "c117_boundary_position_publish_window_hit_count": .int(max(0, playbackBoundaryPositionPublishWindowHitCount)),
+            "c117_boundary_position_publish_sent_count": .int(max(0, playbackBoundaryPositionPublishSentCount)),
+            "c117_boundary_position_publish_suppression_window_ms": .double(
+                Self.playbackBoundaryPositionPublishSuppressionWindow * 1_000
+            ),
+            "c117_boundary_position_publish_owner_candidate": .string(
+                playbackBoundaryPositionPublishAttemptCount > 0 || playbackBoundaryPositionPublishSuppressedCount > 0
+                    ? "boundary_publish_fanout_reduced"
+                    : "none"
+            ),
             "is_c110_localized_boundary_visual_transaction_active": .bool(true),
             "c110_visual_active_subtitle_publish_count": .int(max(0, playbackVisualActiveSubtitlePublishCount)),
             "c110_localized_boundary_visual_transaction_count": .int(max(0, playbackLocalizedBoundaryVisualTransactionCount)),
@@ -1162,6 +1223,10 @@ extension ContentViewModel {
         playbackPositionPublishSkipCount = 0
         playbackPositionPublishCoalescedCount = 0
         playbackBoundaryPositionPublishCoalescedCount = 0
+        playbackBoundaryPositionPublishAttemptCount = 0
+        playbackBoundaryPositionPublishSuppressedCount = 0
+        playbackBoundaryPositionPublishWindowHitCount = 0
+        playbackBoundaryPositionPublishSentCount = 0
         playbackVisualActiveSubtitlePublishCount = 0
         playbackLocalizedBoundaryVisualTransactionCount = 0
         playbackVisualActiveSubtitleRootPublishCount = 0

@@ -348,6 +348,11 @@ final class ContentViewModel: ObservableObject {
     var playbackPositionPublishSkipCount = 0
     var playbackPositionPublishCoalescedCount = 0
     var playbackBoundaryPositionPublishCoalescedCount = 0
+    var playbackBoundaryPositionPublishAttemptCount = 0
+    var playbackBoundaryPositionPublishSuppressedCount = 0
+    var playbackBoundaryPositionPublishWindowHitCount = 0
+    var playbackBoundaryPositionPublishSentCount = 0
+    var lastPlaybackBoundaryPositionSuppressionTime: TimeInterval?
     var playbackLastSyncWasBoundaryTransaction = false
     var playbackVisualActiveSubtitlePublishCount = 0
     var playbackLocalizedBoundaryVisualTransactionCount = 0

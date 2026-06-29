@@ -515,6 +515,18 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         let c114OwnerCandidate = densePrimitiveReducerDiagnostics.ownerCandidate(
             actualStaticPrimitiveCount: primitivePressureDiagnostics.staticLikePrimitiveCount
         )
+        let c117CompositorOwnerCandidate: String = {
+            if retainedStaticTextLayerDiagnostics.primitiveCount > 0 {
+                return "retained_static_text_compositor"
+            }
+            if dynamicOverlayDiagnostics.totalDynamicOverlayCount > 6 {
+                return "dynamic_overlay_fanout"
+            }
+            if primitivePressureDiagnostics.staticRenderPrimitiveCount > 0 {
+                return "static_fill_compositor"
+            }
+            return "none"
+        }()
         return [
             "reason": .string(reason),
             "surface_role": .string(surfaceRole),
@@ -604,6 +616,29 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "c116_static_text_raster_layer_stability_key": .string(
                 retainedStaticTextLayerDiagnostics.stabilityKey
             ),
+            "is_c117_compositor_attribution_active": .bool(isPlaying),
+            "c117_static_canvas_draw_count": .int(
+                max(0, primitivePressureDiagnostics.staticRenderPrimitiveCount)
+            ),
+            "c117_static_text_tile_draw_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.primitiveCount)
+            ),
+            "c117_dynamic_overlay_draw_count": .int(
+                max(0, dynamicOverlayDiagnostics.totalDynamicOverlayCount)
+            ),
+            "c117_localized_playback_overlay_draw_count": .int(
+                max(0, primitivePressureDiagnostics.localizedPlaybackPrimitiveCount)
+            ),
+            "c117_compositor_stability_key": .string(
+                [
+                    "\(max(0, primitivePressureDiagnostics.staticRenderPrimitiveCount))",
+                    "\(max(0, retainedStaticTextLayerDiagnostics.primitiveCount))",
+                    "\(max(0, dynamicOverlayDiagnostics.totalDynamicOverlayCount))",
+                    "\(max(0, primitivePressureDiagnostics.localizedPlaybackPrimitiveCount))",
+                    retainedStaticTextLayerDiagnostics.stabilityKey
+                ].joined(separator: ":")
+            ),
+            "c117_compositor_owner_candidate": .string(c117CompositorOwnerCandidate),
             "c106_dynamic_overlay_layer_owner": .string("subtitle_frame_track_dynamic_overlay"),
             "c106_dynamic_overlay_count": .int(dynamicOverlayDiagnostics.totalDynamicOverlayCount),
             "c106_dynamic_fill_overlay_count": .int(max(0, dynamicOverlayDiagnostics.dynamicFillOverlayCount)),

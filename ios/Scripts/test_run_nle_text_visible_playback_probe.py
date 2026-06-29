@@ -21,7 +21,7 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_dry_run_contains_text_visible_c105_gate_without_c114_gate(self) -> None:
+    def test_dry_run_contains_text_visible_c117_gate_without_c114_gate(self) -> None:
         result = subprocess.run(
             [
                 "env",
@@ -38,6 +38,8 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=100", result.stdout)
+        self.assertIn("--expected-version 01.00.32", result.stdout)
+        self.assertIn("--expected-build 88", result.stdout)
         self.assertIn("--min-c105-text-measurement-static-block-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-line-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-character-count 1", result.stdout)
@@ -66,6 +68,20 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             "--max-c116-playback-static-text-raster-layer-fallback-render-count 0",
             result.stdout,
         )
+        self.assertIn(
+            "--require-c117-boundary-position-publish-reducer-evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c117-boundary-position-publish-suppressed-count 1",
+            result.stdout,
+        )
+        self.assertIn(
+            "--max-c117-boundary-position-publish-sent-count 0",
+            result.stdout,
+        )
+        self.assertIn("--require-c117-render-clock-surface-evidence", result.stdout)
+        self.assertIn("--require-c117-compositor-attribution-evidence", result.stdout)
         self.assertIn("--require-c106-overlay-ownership-evidence", result.stdout)
         self.assertNotIn(
             "--require-c114-dense-subtitle-track-primitive-reducer-evidence",

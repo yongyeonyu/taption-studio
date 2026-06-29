@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.31 (87)`
+- latest local/device behavior checkpoint: `01.00.32 (88)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,12 +42,14 @@
 - remaining live action item count: `22`
 - current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C116 retained static subtitle text raster layer` completed
-  in `01.00.31 (87)` with connected-iPad C116 text-visible proof. Static subtitle
-  text is now cached as raster tiles with playback hits `48`, misses/rebuilds/
-  fallbacks `0`, remaining SwiftUI static text bodies `0`, and CPU p95 `93.5`.
-  Next NLE CPU owner must be selected from the new proof because raster misses
-  and SwiftUI static text bodies are no longer the measured blocker.
+- current batch slice: `C117 boundary position publish reducer and attribution`
+  completed in `01.00.32 (88)` with connected-iPad changed-feature and
+  text-visible proof. Boundary-near playback position publishes are suppressed
+  during localized sync (`suppressed max 33`, `sent max 0`), C117 render-clock
+  and compositor fields are present, and current-session playhead detachment/
+  widget width violations are `0`. CPU p95 remains `92.6`, so the next NLE CPU
+  owner must be selected from retained static text compositor or high-zoom
+  render-clock/compositor cost, not boundary publish fanout.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -331,13 +333,28 @@
     body max `0`, subtitle preview applied min `240.0`, measured max `227.5`,
     applied-below-measured count `0`, time widget applied-below-measured count
     `0`, CPU p95 `93.5`, and visual snapshots captured.
+  - C117 boundary position publish reducer and attribution landed in
+    `01.00.32 (88)`. Connected-iPad changed-feature proof
+    `ios/Reports/BetaDeviceTest/c117-boundary-publish-attribution-pass-20260629T1236Z/`
+    passed `basic_features` and dense snap-on `nle_playback`.
+  - Dedicated C117 text-visible proof
+    `ios/Reports/BetaDeviceTest/c117-text-visible-detachment-clean-pass-20260629T1239Z/`
+    passed with failures `[]`, display/source/observer `120/30/30`, frame drops
+    `0`, playback cache rebuilds `0`, render packet samples `16`, boundary
+    publish suppressed max `33`, sent max `0`, render-clock records `32`,
+    compositor records `16`, unknown owner candidates `{}`, playhead handle/grip
+    desync max `0`, widget applied-below-measured counts `0`, current-session
+    `playhead_overlay_detachment_detected` count `0`, CPU p95 `92.6`, and
+    visual snapshots captured.
 - Next implementation slices:
-  1. Remaining text-visible CPU is no longer explained by static text raster
-     cache misses or SwiftUI static text bodies. Choose the next owner from fresh
-     proof only: retained packets, dynamic/overlay fanout, boundary publish
-     correlation, or video/compositor cost.
-  2. Keep C114 body tap preservation and C116 raster-cache gates enabled while
-     selecting the next CPU owner.
+  1. Remaining text-visible CPU is no longer explained by boundary publish
+     fanout, static text raster cache misses, or SwiftUI static text bodies.
+     Choose the next owner from fresh proof only: retained static text
+     compositor, high-zoom render-clock/compositor cost, or video/compositor
+     cost.
+  2. Keep C114 body tap preservation, C116 raster-cache gates, and C117
+     boundary-publish/compositor gates enabled while selecting the next CPU
+     owner.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
   - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`

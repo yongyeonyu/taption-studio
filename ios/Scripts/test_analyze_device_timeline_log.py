@@ -1142,6 +1142,146 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             0,
         )
 
+    def test_c117_evidence_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c117-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c117-missing",
+                        "is_playing": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c117-boundary-position-publish-reducer-evidence",
+                "--require-c117-render-clock-surface-evidence",
+                "--require-c117-compositor-attribution-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "missing C117 boundary position publish reducer evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C117 render clock surface evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C117 compositor evidence field c117_static_text_tile_draw_count",
+            result.stdout,
+        )
+
+    def test_c117_evidence_gate_summarizes_publish_and_compositor_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c117",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": now,
+                        "automation_session_id": "session-c117",
+                        "is_playing": True,
+                        "is_c117_boundary_position_publish_reducer_active": True,
+                        "c117_boundary_position_publish_attempt_count": 1,
+                        "c117_boundary_position_publish_suppression_window_ms": 83.33,
+                        "c117_boundary_position_publish_owner_candidate": "boundary_publish_fanout",
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": now,
+                        "automation_session_id": "session-c117",
+                        "is_playing": True,
+                        "is_c117_boundary_position_publish_reducer_active": True,
+                        "c117_playback_position_publish_count": 2,
+                        "c117_boundary_position_publish_attempt_count": 1,
+                        "c117_boundary_position_publish_suppressed_count": 1,
+                        "c117_boundary_position_publish_sent_count": 0,
+                        "c117_boundary_position_publish_suppression_window_ms": 83.33,
+                        "c117_boundary_position_publish_owner_candidate": "boundary_publish_fanout_reduced",
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": now,
+                        "automation_session_id": "session-c117",
+                        "is_c117_render_clock_surface_evidence_active": True,
+                        "c117_timeline_zoom_scale": 100,
+                        "c117_content_width": 960000,
+                        "c117_render_clock_body_publish_count": 34,
+                        "c117_render_clock_skipped_by_pixel_threshold_count": 0,
+                        "c117_render_clock_publish_rate_hz": 34.2,
+                        "c117_compositor_owner_candidate": "render_clock_high_zoom_publish",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c117",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c117_compositor_attribution_active": True,
+                        "c117_static_canvas_draw_count": 96,
+                        "c117_static_text_tile_draw_count": 48,
+                        "c117_dynamic_overlay_draw_count": 4,
+                        "c117_localized_playback_overlay_draw_count": 1,
+                        "c117_compositor_stability_key": "96:48:4:1:stable",
+                        "c117_compositor_owner_candidate": "retained_static_text_compositor",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c117-boundary-position-publish-reducer-evidence",
+                "--min-c117-boundary-position-publish-suppressed-count",
+                "1",
+                "--max-c117-boundary-position-publish-sent-count",
+                "0",
+                "--max-c117-playback-position-publish-count",
+                "4",
+                "--require-c117-render-clock-surface-evidence",
+                "--require-c117-compositor-attribution-evidence",
+                "--max-c117-compositor-stability-key-changes",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c117_boundary_position_publish_reducer_record_count"], 2)
+        self.assertEqual(payload["c117_boundary_position_publish_attempt_count_max"], 1.0)
+        self.assertEqual(payload["c117_boundary_position_publish_suppressed_count_max"], 1.0)
+        self.assertEqual(payload["c117_boundary_position_publish_sent_count_max"], 0.0)
+        self.assertEqual(payload["c117_playback_position_publish_count_max"], 2.0)
+        self.assertEqual(payload["c117_render_clock_surface_record_count"], 1)
+        self.assertEqual(payload["c117_timeline_zoom_scale_max"], 100.0)
+        self.assertEqual(payload["c117_render_clock_publish_rate_hz_max"], 34.2)
+        self.assertEqual(payload["c117_compositor_record_count"], 1)
+        self.assertEqual(payload["c117_static_text_tile_draw_count_max"], 48.0)
+        self.assertEqual(payload["c117_compositor_stability_key_change_count"], 0)
+        self.assertEqual(payload["c117_unknown_owner_candidate_counts"], {})
+
     def test_c115_text_measurement_cache_gate_rejects_inactive_or_churn(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

@@ -71,6 +71,36 @@ struct PlayheadVisualStateTests {
         #expect(diagnostics.gripDetachedWhileIdle)
     }
 
+    @Test func playheadDetachmentDiagnosticIgnoresLivePlaybackProjectionDelta() {
+        let diagnostics = PlayheadOverlayDetachmentDiagnostic(
+            baseX: 683,
+            liveX: 1_114,
+            viewportWidth: 1_366,
+            currentFrame: 17,
+            totalFrames: 5_400,
+            sliceOffsetY: 0,
+            isLivePlaybackProjection: true,
+            isPlaying: true
+        )
+
+        #expect(!diagnostics.isAnomalous)
+    }
+
+    @Test func playheadDetachmentDiagnosticStillFlagsIdleBaseLiveSeparation() {
+        let diagnostics = PlayheadOverlayDetachmentDiagnostic(
+            baseX: 683,
+            liveX: 1_114,
+            viewportWidth: 1_366,
+            currentFrame: 17,
+            totalFrames: 5_400,
+            sliceOffsetY: 0,
+            isLivePlaybackProjection: false,
+            isPlaying: false
+        )
+
+        #expect(diagnostics.isAnomalous)
+    }
+
     @Test func playheadPlacementTransactionAllowsGripMovementDuringSliceVisualOffset() {
         let gripCenterY = PlayheadPlacementTransactionDiagnosticPolicy.redGripCenterY(
             gripRestingCenterY: 155,
@@ -757,7 +787,9 @@ struct PlayheadVisualStateTests {
             viewportWidth: 800,
             currentFrame: 30,
             totalFrames: 1_800,
-            sliceOffsetY: 0
+            sliceOffsetY: 0,
+            isLivePlaybackProjection: false,
+            isPlaying: false
         )
 
         #expect(diagnostic.isAnomalous == false)
@@ -770,7 +802,9 @@ struct PlayheadVisualStateTests {
             viewportWidth: 800,
             currentFrame: 360,
             totalFrames: 1_800,
-            sliceOffsetY: -12
+            sliceOffsetY: -12,
+            isLivePlaybackProjection: false,
+            isPlaying: false
         )
 
         #expect(diagnostic.isAnomalous == true)

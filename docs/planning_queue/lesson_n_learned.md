@@ -39,6 +39,10 @@ Compact repeat-mistake ledger. Full historical text is archived at
   handle-line desync 로그를 함께 확인한다. 특히 핸들 비행 재발은
   `playhead_line_x`, `playhead_handle_center_x/y`, `playhead_grip_center_x/y`,
   `playhead_drag_intent` 같은 raw 좌표 필드 없이 통과시키지 않는다.
+- 재생 중 base playhead X와 live playback projection X가 벌어지는 것은
+  핸들 비행 증거가 아니다. v01.00.15 플레이헤드/좌우 위젯 회귀 판단은
+  handle-line/grip-line desync, rail 이탈, widget measured/applied width, 현재
+  세션 detachment 이벤트를 함께 필터링해서 닫는다.
 
 ## STT Proof Rules
 

@@ -7,16 +7,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.31 (87)`
+- app version/build: `01.00.32 (88)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.31.md`
-- latest NLE snapshot token: C116 retained static subtitle text raster layer plus
-  subtitle preview `240pt` intrinsic-width guard.
-- latest UI regression proof: C116 connected-iPad changed-feature proof passed
+- latest release note: `docs/release_notes/RELEASE_v01.00.32.md`
+- latest NLE snapshot token: C117 boundary position publish reducer and
+  render-clock/compositor attribution plus v01.00.15 playhead/widget guard.
+- latest UI regression proof: C117 connected-iPad changed-feature proof passed
   `basic_features` and `nle_playback` in
-  `ios/Reports/BetaDeviceTest/c116-retained-static-text-layer-preview240-changed-feature-final-20260629T023011Z/`.
+  `ios/Reports/BetaDeviceTest/c117-boundary-publish-attribution-pass-20260629T1236Z/`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -276,6 +276,21 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `240.0`, measured width max `227.5`, applied-below-measured count `0`, time
     widget applied-below-measured count `0`, CPU p95 `93.5`, and visual
     snapshots captured.
+  - C117 boundary publish reducer and attribution proof landed in
+    `01.00.32 (88)`. Connected-iPad changed-feature proof passed
+    `basic_features` and `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c117-boundary-publish-attribution-pass-20260629T1236Z/`.
+  - C117 text-visible snap-on proof passed:
+    `ios/Reports/BetaDeviceTest/c117-text-visible-detachment-clean-pass-20260629T1239Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`, frame
+    drops `0`, playback cache rebuilds `0`, render packet samples `16`, C117
+    boundary publish suppressed max `33`, sent max `0`, C117 render-clock
+    records `32`, compositor records `16`, unknown owner candidates `{}`,
+    playhead handle/grip desync max `0`, playhead/widget min-width violations
+    `0`, current-session `playhead_overlay_detachment_detected` count `0`, CPU
+    p95 `92.6`, and visual snapshots captured. Boundary publish fanout is now
+    reduced/proved; the next text-visible CPU owner is retained static text
+    compositor or high-zoom render-clock/compositor cost, not AV playback.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -288,14 +303,17 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_nle_text_visible_playback_probe.py`
   - `cd ios && Scripts/validate_version.sh`
   - generic iOS build:
-    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-c117-final build -quiet`
   - focused simulator XCTest:
-    `TaptionTests`,
-    `TimelineRenderSurfaceStaticCacheTests`.
+    `TaptionTests/PlayheadVisualStateTests`.
+  - focused simulator XCTest:
+    `ContentViewModelTests/playbackTickCoalescesDuplicateLivePositionFramePublisher`,
+    `ContentViewModelTests/playbackBoundaryTransactionLocalizesVisualActiveSubtitleWithoutVideoStatePublish`,
+    `ContentViewModelTests/playbackBoundaryReducerBypassesDuringTimelineDragSession`.
   - connected-iPad changed-feature proof:
-    `c105b-hit-test-pass-20260629T0938Z`.
+    `c117-boundary-publish-attribution-pass-20260629T1236Z`.
   - connected-iPad text-visible snap-on proof:
-    `c105b-text-visible-snap-on-pass-20260629T0945Z`.
+    `c117-text-visible-detachment-clean-pass-20260629T1239Z`.
   - connected-iPad install/launch proof:
     `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
     and `ios/Reports/Logs/device-launch.log`.
