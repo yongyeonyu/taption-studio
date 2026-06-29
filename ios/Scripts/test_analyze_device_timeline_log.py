@@ -875,6 +875,189 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"c105_text_measurement_line_count_max": 24.0', result.stdout)
         self.assertIn('"c105_text_measurement_character_count_max": 240.0', result.stdout)
 
+    def test_c115_text_measurement_cache_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c115-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c115-missing",
+                        "is_playing": True,
+                        "c105_text_measurement_static_block_count": 12,
+                        "c105_text_measurement_editing_block_count": 0,
+                        "c105_text_measurement_line_count": 24,
+                        "c105_text_measurement_character_count": 240,
+                        "c105_static_text_equatable_reuse_active": True,
+                        "c105_measurement_separated_from_packet_reuse": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c115-text-measurement-cache-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C115 text measurement cache evidence", result.stdout)
+        self.assertIn(
+            "missing C115 evidence field is_c115_text_measurement_cache_active",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C115 evidence field c115_text_measurement_cache_hit_count",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C115 evidence field c115_text_measurement_cache_miss_count",
+            result.stdout,
+        )
+
+    def test_c115_text_measurement_cache_gate_summarizes_hits_and_misses(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c115-cache",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c115-cache",
+                        "reason": "playback_tick",
+                        "is_c105b_visible_text_cache_active": True,
+                        "c105b_visible_text_cache_hit_count": 3,
+                        "c105b_visible_text_cache_miss_count": 1,
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c115-cache",
+                        "is_playing": True,
+                        "is_c115_text_measurement_cache_active": True,
+                        "c115_text_measurement_cache_hit_count": 8,
+                        "c115_text_measurement_cache_miss_count": 1,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c115-text-measurement-cache-evidence",
+                "--min-c115-text-measurement-cache-hit-count",
+                "1",
+                "--min-c115-playback-text-measurement-cache-hit-count",
+                "1",
+                "--max-c115-text-measurement-cache-miss-count",
+                "1",
+                "--max-c115-playback-text-measurement-cache-miss-count",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c115_text_measurement_cache_record_count"], 2)
+        self.assertEqual(payload["c115_text_measurement_cache_playback_record_count"], 2)
+        self.assertEqual(payload["c115_text_measurement_cache_active_record_count"], 2)
+        self.assertEqual(
+            payload["c115_required_field_counts"][
+                "is_c115_text_measurement_cache_active"
+            ],
+            2,
+        )
+        self.assertEqual(
+            payload["c115_required_field_counts"][
+                "c115_text_measurement_cache_hit_count"
+            ],
+            2,
+        )
+        self.assertEqual(
+            payload["c115_required_field_counts"][
+                "c115_text_measurement_cache_miss_count"
+            ],
+            2,
+        )
+        self.assertEqual(payload["c115_text_measurement_cache_hit_count_max"], 8.0)
+        self.assertEqual(payload["c115_text_measurement_cache_miss_count_max"], 1.0)
+        self.assertEqual(
+            payload["c115_playback_text_measurement_cache_hit_count_max"],
+            8.0,
+        )
+        self.assertEqual(
+            payload["c115_playback_text_measurement_cache_miss_count_max"],
+            1.0,
+        )
+
+    def test_c115_text_measurement_cache_gate_rejects_inactive_or_churn(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c115-churn",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c115-churn",
+                        "is_playing": True,
+                        "is_c115_text_measurement_cache_active": False,
+                        "c115_text_measurement_cache_hit_count": 0,
+                        "c115_text_measurement_cache_miss_count": 3,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c115-text-measurement-cache-evidence",
+                "--min-c115-text-measurement-cache-hit-count",
+                "1",
+                "--min-c115-playback-text-measurement-cache-hit-count",
+                "1",
+                "--max-c115-text-measurement-cache-miss-count",
+                "1",
+                "--max-c115-playback-text-measurement-cache-miss-count",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("C115 text measurement cache never active", result.stdout)
+        self.assertIn("C115 text measurement cache hit count too low", result.stdout)
+        self.assertIn(
+            "C115 playback text measurement cache hit count too low",
+            result.stdout,
+        )
+        self.assertIn("C115 text measurement cache miss count too high", result.stdout)
+        self.assertIn(
+            "C115 playback text measurement cache miss count too high",
+            result.stdout,
+        )
+
     def test_c106_evidence_gate_rejects_missing_fields(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

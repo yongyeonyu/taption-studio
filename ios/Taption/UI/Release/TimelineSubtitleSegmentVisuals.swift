@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TimelineSubtitleSegmentTextContentView: View {
     let text: String
+    let displayLines: [String]?
     let hasUnsavedTextChange: Bool
     let hasRecognizedVoiceInputText: Bool
     let edgeInset: CGFloat
@@ -10,7 +11,7 @@ struct TimelineSubtitleSegmentTextContentView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        let displayLines = SubtitleLineDisplayPolicy.displayLines(for: text)
+        let displayLines = displayLines ?? SubtitleLineDisplayPolicy.displayLines(for: text)
         VStack(alignment: .leading, spacing: 1) {
             if let softWrapLineLimit {
                 Text(displayLines.joined(separator: "\n"))
@@ -69,6 +70,7 @@ struct TimelineSubtitleSegmentStaticTileView: View {
 
         TimelineSubtitleSegmentTextContentView(
             text: text,
+            displayLines: nil,
             hasUnsavedTextChange: hasUnsavedTextChange,
             hasRecognizedVoiceInputText: false,
             edgeInset: edgeInset,

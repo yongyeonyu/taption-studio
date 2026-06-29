@@ -7,14 +7,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.28 (84)`
+- app version/build: `01.00.29 (85)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.28.md`
-- latest NLE snapshot token: C105b text-visible playback probe and C114
-  input-hit-test preservation are the latest connected-iPad runtime behavior
-  proof.
+- latest release note: `docs/release_notes/RELEASE_v01.00.29.md`
+- latest NLE snapshot token: C115 visible-text display-line cache and
+  high-zoom retained playback prewarm are the latest connected-iPad runtime
+  behavior proof.
 - latest UI regression proof: v01.00.15 playhead/time widget intrinsic contract
   restored and raw placement diagnostics proved on connected iPad in
   `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2/` plus
@@ -236,6 +236,25 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     max `48`, character max `1911`, CPU p95 `99.2`, playback cache rebuild events
     `2`, and cache rebuild events `8`. This is the next evidence-backed owner
     for visible text measurement/cache work.
+  - C115 visible-text display-line cache and high-zoom retained prewarm landed
+    in `01.00.29 (85)`. Connected-iPad changed-feature proof passed
+    `basic_features` and dense snap-on `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c115-visible-text-cache-prewarm-pass-20260629T011957Z/`.
+  - C115 text-visible snap-on proof passed:
+    `ios/Reports/BetaDeviceTest/c115-text-visible-prewarm-snap-on-pass-20260629T012112Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`, frame
+    drops `0`, playback cache rebuilds `0`, render packet samples `16`, visible
+    subtitle render node max `96`, C115 playback cache hit max `48`, miss max
+    `0`, playhead/widget min-width and detachment violations `0`, CPU p95
+    `98.1`, and visual snapshots captured.
+  - C115 dense snap-off proof passed:
+    `ios/Reports/BetaDeviceTest/c115-dense-nle-snap-off-pass-20260629T012226Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`, frame
+    drops `0`, playback cache rebuilds `0`, render packet samples `16`, C114
+    input-hit preservation violation sum `0`, CPU p95 `54.7`, and visual
+    snapshots captured. The remaining CPU owner for text-visible playback is a
+    retained/raster static subtitle text layer, not AV playback or diagnostics
+    churn.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`

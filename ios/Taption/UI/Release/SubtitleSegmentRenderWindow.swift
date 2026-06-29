@@ -8,6 +8,9 @@ struct SubtitleSegmentRenderBounds: Equatable, Sendable {
 
 enum SubtitleSegmentRenderWindow {
     static let playbackRetainedWindowViewportFactor: CGFloat = 8
+    static let highZoomPlaybackRetainedWindowViewportFactor: CGFloat = 32
+    static let highZoomPlaybackRetainedWindowScaleThreshold: CGFloat = 64
+    static let playbackRetainedWindowPrewarmScaleThreshold: CGFloat = 16
 
     static func defaultMargin(
         forViewportWidth viewportWidth: CGFloat,
@@ -107,7 +110,7 @@ enum SubtitleSegmentRenderWindow {
         )
         let retainedSpan = max(
             viewportFrameSpan,
-            Int(ceil(CGFloat(viewportFrameSpan) * playbackRetainedWindowViewportFactor))
+            Int(ceil(CGFloat(viewportFrameSpan) * playbackRetainedWindowViewportFactor(for: layout)))
         )
         let centerFrame = (frameRange.lowerBound + frameRange.upperBound) / 2
         let tileIndex = max(0, centerFrame / retainedSpan)
@@ -120,6 +123,28 @@ enum SubtitleSegmentRenderWindow {
             upper = min(resolvedTotalFrames, upper + retainedSpan)
         }
         return lower...max(lower, upper)
+    }
+
+    static func playbackRetainedWindowViewportFactor(
+        for layout: TimelineViewportLayout
+    ) -> CGFloat {
+        guard layout.viewportWidth > 0, layout.contentWidth.isFinite else {
+            return playbackRetainedWindowViewportFactor
+        }
+        let contentScale = layout.contentWidth / layout.viewportWidth
+        guard contentScale >= highZoomPlaybackRetainedWindowScaleThreshold else {
+            return playbackRetainedWindowViewportFactor
+        }
+        return highZoomPlaybackRetainedWindowViewportFactor
+    }
+
+    static func prewarmsRetainedPlaybackWindow(
+        for layout: TimelineViewportLayout
+    ) -> Bool {
+        guard layout.viewportWidth > 0, layout.contentWidth.isFinite else {
+            return false
+        }
+        return layout.contentWidth / layout.viewportWidth >= playbackRetainedWindowPrewarmScaleThreshold
     }
 
     static func visibleBlockIndexRange(

@@ -87,6 +87,56 @@ struct SubtitleSegmentRenderWindowTests {
         #expect(first != later)
     }
 
+    @Test func c115HighZoomRetainedPlaybackWindowCoversTextVisiblePlaybackSpan() {
+        let layout = TimelineViewportLayout(
+            viewportWidth: 1_366,
+            contentWidth: 136_600,
+            contentOffsetX: 0,
+            playheadContentX: 683,
+            playheadScreenX: 683,
+            isPlayheadVisible: true
+        )
+        let baseRange = SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
+            for: layout,
+            totalFrames: 1_800
+        )
+        let retainedRange = SubtitleSegmentRenderWindow.retainedPlaybackFrameRange(
+            containing: baseRange,
+            layout: layout,
+            totalFrames: 1_800
+        )
+        let sixteenSecondPlaybackRange = baseRange.lowerBound...(baseRange.lowerBound + 480)
+
+        #expect(
+            SubtitleSegmentRenderWindow.playbackRetainedWindowViewportFactor(for: layout) ==
+                SubtitleSegmentRenderWindow.highZoomPlaybackRetainedWindowViewportFactor
+        )
+        #expect(retainedRange.lowerBound <= sixteenSecondPlaybackRange.lowerBound)
+        #expect(retainedRange.upperBound >= sixteenSecondPlaybackRange.upperBound)
+    }
+
+    @Test func c115HighZoomPrewarmsRetainedPlaybackWindowBeforePlayback() {
+        let normalLayout = TimelineViewportLayout(
+            viewportWidth: 1_366,
+            contentWidth: 16_000,
+            contentOffsetX: 0,
+            playheadContentX: 683,
+            playheadScreenX: 683,
+            isPlayheadVisible: true
+        )
+        let textVisibleLayout = TimelineViewportLayout(
+            viewportWidth: 1_366,
+            contentWidth: 30_621,
+            contentOffsetX: 0,
+            playheadContentX: 683,
+            playheadScreenX: 683,
+            isPlayheadVisible: true
+        )
+
+        #expect(!SubtitleSegmentRenderWindow.prewarmsRetainedPlaybackWindow(for: normalLayout))
+        #expect(SubtitleSegmentRenderWindow.prewarmsRetainedPlaybackWindow(for: textVisibleLayout))
+    }
+
     @Test func visibleWindowSkipsFarOffscreenSegments() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,

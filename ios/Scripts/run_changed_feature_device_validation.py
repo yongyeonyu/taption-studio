@@ -27,8 +27,8 @@ BETA_PLAN_ORDER = [
 DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
-EXPECTED_APP_VERSION = "01.00.28"
-EXPECTED_APP_BUILD = "84"
+EXPECTED_APP_VERSION = "01.00.29"
+EXPECTED_APP_BUILD = "85"
 C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
 C104_ANALYZER_REQUIREMENT = "--require-c104-retained-render-packet-evidence"
 C105_ANALYZER_REQUIREMENT = "--require-c105-text-layout-measurement-evidence"
@@ -124,6 +124,7 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/SegmentTimelineBlockView.swift",
             "ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift",
             "ios/Taption/UI/Release/SubtitleSegmentRenderWindow.swift",
+            "ios/Taption/UI/Release/TimelineSubtitleSegmentVisuals.swift",
             "ios/Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift",
             "ios/Taption/UI/Release/ContentViewModel.swift",
             "ios/Taption/UI/Release/ContentViewModel+Playback.swift",

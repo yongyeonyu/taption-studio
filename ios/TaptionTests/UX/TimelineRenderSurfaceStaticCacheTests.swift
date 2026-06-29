@@ -231,7 +231,11 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 editingTextBlockCount: 0,
                 visibleTextLineCount: 2,
                 visibleTextCharacterCount: 11,
-                usesEquatableStaticTextReuse: true
+                usesEquatableStaticTextReuse: true,
+                usesRetainedDisplayLineCache: true,
+                displayLineCacheLookupCount: 3,
+                displayLineCacheHitCount: 2,
+                displayLineCacheMissCount: 1
             ),
             dynamicOverlayDiagnostics: SegmentTimelineDynamicOverlayDiagnostics(
                 dynamicFillOverlayCount: 1,
@@ -286,6 +290,14 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c105_text_measurement_character_count"] == .int(11))
         #expect(fields["c105_static_text_equatable_reuse_active"] == .bool(true))
         #expect(fields["c105_measurement_separated_from_packet_reuse"] == .bool(true))
+        #expect(fields["is_c115_text_measurement_cache_active"] == .bool(true))
+        #expect(fields["c115_text_measurement_cache_hit_count"] == .int(2))
+        #expect(fields["c115_text_measurement_cache_miss_count"] == .int(1))
+        #expect(fields["is_c115_visible_text_layout_cache_active"] == .bool(true))
+        #expect(fields["c115_visible_text_layout_cache_lookup_count"] == .int(3))
+        #expect(fields["c115_visible_text_layout_cache_hit_count"] == .int(2))
+        #expect(fields["c115_visible_text_layout_cache_miss_count"] == .int(1))
+        #expect(fields["c115_visible_text_layout_cache_hit_ratio"] == .double(0.67))
         #expect(fields["c106_dynamic_overlay_layer_owner"] == .string("subtitle_frame_track_dynamic_overlay"))
         #expect(fields["c106_dynamic_overlay_count"] == .int(6))
         #expect(fields["c106_dynamic_fill_overlay_count"] == .int(1))

@@ -127,8 +127,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.28", commands["device:nle_playback"])
-        self.assertIn("--expected-build 84", commands["device:nle_playback"])
+        self.assertIn("--expected-version 01.00.29", commands["device:nle_playback"])
+        self.assertIn("--expected-build 85", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])
@@ -264,6 +264,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 str(manifest),
                 "--changed-file",
                 "ios/Taption/UI/Release/SegmentTimelineBlockView.swift",
+                "--changed-file",
+                "ios/Taption/UI/Release/TimelineSubtitleSegmentVisuals.swift",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))

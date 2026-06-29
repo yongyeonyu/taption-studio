@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.28 (84)`
+- latest local/device behavior checkpoint: `01.00.29 (85)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,9 +42,10 @@
 - remaining live action item count: `22`
 - current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C105b text-visible playback probe + C114 input
-  hit-test preservation` completed; next NLE reducer is C105b visible-text
-  measurement/cache work only if accepted from the fresh text-visible proof.
+- current batch slice: `C115 visible-text display-line cache + high-zoom
+  retained playback prewarm` completed; next NLE owner is retained/raster static
+  subtitle text layer work if the owner accepts another CPU reducer, because the
+  text-visible proof still records CPU p95 near `98.1` even with cache hits.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`

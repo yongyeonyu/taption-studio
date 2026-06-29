@@ -15,9 +15,11 @@ private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
         normalFrameRange: ClosedRange<Int>,
         layout: TimelineViewportLayout,
         totalFrames: Int,
-        retainsDuringPlayback: Bool
+        retainsDuringPlayback: Bool,
+        prewarmsRetainedPlaybackWindow: Bool
     ) -> SubtitleSegmentRetainedRenderWindowResolution {
-        guard retainsDuringPlayback else {
+        let usesRetainedWindow = retainsDuringPlayback || prewarmsRetainedPlaybackWindow
+        guard usesRetainedWindow else {
             retainedPlaybackFrameRange = nil
             return SubtitleSegmentRetainedRenderWindowResolution(
                 frameRange: normalFrameRange,
@@ -33,7 +35,7 @@ private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
             return SubtitleSegmentRetainedRenderWindowResolution(
                 frameRange: retainedPlaybackFrameRange,
                 isRetained: true,
-                cacheState: "hit",
+                cacheState: retainsDuringPlayback ? "hit" : "prewarm_hit",
                 cacheHit: true
             )
         }
@@ -47,10 +49,61 @@ private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
         return SubtitleSegmentRetainedRenderWindowResolution(
             frameRange: nextRange,
             isRetained: true,
-            cacheState: "miss",
+            cacheState: retainsDuringPlayback ? "miss" : "prewarm_miss",
             cacheHit: false
         )
     }
+}
+
+private struct SubtitleTimelineDisplayLineCacheKey: Hashable {
+    let segmentID: UUID
+    let text: String
+    let maxLines: Int
+}
+
+private struct SubtitleTimelineDisplayLineCacheResult {
+    let displayLines: [String]
+    let isHit: Bool
+}
+
+private final class SubtitleTimelineDisplayLineCache: ObservableObject {
+    private var cache: [SubtitleTimelineDisplayLineCacheKey: [String]] = [:]
+
+    func displayLines(
+        for segment: SubtitleSegment,
+        maxLines: Int = SubtitleMultilineTextPolicy.maxExplicitLineCount
+    ) -> SubtitleTimelineDisplayLineCacheResult {
+        let key = SubtitleTimelineDisplayLineCacheKey(
+            segmentID: segment.id,
+            text: segment.text,
+            maxLines: maxLines
+        )
+        if let displayLines = cache[key] {
+            return SubtitleTimelineDisplayLineCacheResult(
+                displayLines: displayLines,
+                isHit: true
+            )
+        }
+        let displayLines = SubtitleLineDisplayPolicy.displayLines(
+            for: segment.text,
+            maxLines: maxLines
+        )
+        cache[key] = displayLines
+        return SubtitleTimelineDisplayLineCacheResult(
+            displayLines: displayLines,
+            isHit: false
+        )
+    }
+
+    func retainOnly(_ keys: Set<SubtitleTimelineDisplayLineCacheKey>) {
+        guard !cache.isEmpty else { return }
+        cache = cache.filter { keys.contains($0.key) }
+    }
+}
+
+private struct SubtitleTimelineTextLayoutPass {
+    let diagnostics: SegmentTimelineTextLayoutDiagnostics
+    let displayLinesBySegmentID: [UUID: [String]]
 }
 
 private struct SubtitleFrameTrackDynamicFillOverlayPrimitive: Identifiable, Equatable {
@@ -203,6 +256,7 @@ struct SubtitleFrameTrackView: View {
     @State private var lastRenderPacketSampleUptime: TimeInterval = 0
     @State private var renderPacketSampleCount = 0
     @StateObject private var retainedRenderWindowCache = SubtitleSegmentRetainedRenderWindowCache()
+    @StateObject private var displayLineCache = SubtitleTimelineDisplayLineCache()
 
     struct VisibleBlockLayout: Identifiable {
         let id: UUID
@@ -333,7 +387,9 @@ struct SubtitleFrameTrackView: View {
                 normalFrameRange: normalRenderFrameRange,
                 layout: layout,
                 totalFrames: totalFrames,
-                retainsDuringPlayback: context.followsPlaybackCentered
+                retainsDuringPlayback: context.followsPlaybackCentered,
+                prewarmsRetainedPlaybackWindow: SubtitleSegmentRenderWindow
+                    .prewarmsRetainedPlaybackWindow(for: layout)
             )
             let visibleBlocks = visibleTimelineBlocks(
                 blocks,
@@ -582,7 +638,8 @@ struct SubtitleFrameTrackView: View {
                     )
                 )
             }
-            let textLayoutDiagnostics = textLayoutDiagnostics(for: visibleBlockLayouts)
+            let textLayoutPass = textLayoutPass(for: visibleBlockLayouts)
+            let textLayoutDiagnostics = textLayoutPass.diagnostics
             let staticRenderSignature = SegmentTimelineStaticRenderSignature.make(
                 renderBlocks: visibleRenderBlocks,
                 activeSubtitleID: renderedActiveSubtitleID,
@@ -829,6 +886,7 @@ struct SubtitleFrameTrackView: View {
                         isLongPressSelected: isLongPressSelectedBlock,
                         isOverlappingSegment: isOverlappingSegmentBlock,
                         isBoundaryDragAdjustedSegment: isBoundaryDragAdjustedSegmentBlock,
+                        staticDisplayLines: textLayoutPass.displayLinesBySegmentID[segmentID],
                         onTouchSelectSegment: callbacks.onTouchSelectSubtitleSegment,
                         onSelectSegment: handleSelectSegment,
                         onAddSubtitleFromSilenceSegment: callbacks.onAddSubtitleFromSilenceSegment,
@@ -1498,13 +1556,19 @@ struct SubtitleFrameTrackView: View {
         )
     }
 
-    private func textLayoutDiagnostics(
+    private func textLayoutPass(
         for visibleBlockLayouts: [VisibleBlockLayout]
-    ) -> SegmentTimelineTextLayoutDiagnostics {
+    ) -> SubtitleTimelineTextLayoutPass {
         var staticTextBlockCount = 0
         var editingTextBlockCount = 0
         var visibleTextLineCount = 0
         var visibleTextCharacterCount = 0
+        var displayLineCacheLookupCount = 0
+        var displayLineCacheHitCount = 0
+        var displayLineCacheMissCount = 0
+        var displayLinesBySegmentID: [UUID: [String]] = [:]
+        var visibleDisplayLineCacheKeys = Set<SubtitleTimelineDisplayLineCacheKey>()
+        visibleDisplayLineCacheKeys.reserveCapacity(visibleBlockLayouts.count)
 
         for blockLayout in visibleBlockLayouts {
             let segment = blockLayout.block.segment
@@ -1526,17 +1590,40 @@ struct SubtitleFrameTrackView: View {
             guard !segment.isGap else { continue }
 
             staticTextBlockCount += 1
-            let displayLines = SubtitleLineDisplayPolicy.displayLines(for: segment.text)
+            displayLineCacheLookupCount += 1
+            visibleDisplayLineCacheKeys.insert(
+                SubtitleTimelineDisplayLineCacheKey(
+                    segmentID: segment.id,
+                    text: segment.text,
+                    maxLines: SubtitleMultilineTextPolicy.maxExplicitLineCount
+                )
+            )
+            let cached = displayLineCache.displayLines(for: segment)
+            if cached.isHit {
+                displayLineCacheHitCount += 1
+            } else {
+                displayLineCacheMissCount += 1
+            }
+            displayLinesBySegmentID[segment.id] = cached.displayLines
+            let displayLines = cached.displayLines
             visibleTextLineCount += displayLines.count
             visibleTextCharacterCount += displayLines.reduce(0) { $0 + $1.count }
         }
+        displayLineCache.retainOnly(visibleDisplayLineCacheKeys)
 
-        return SegmentTimelineTextLayoutDiagnostics(
-            staticTextBlockCount: staticTextBlockCount,
-            editingTextBlockCount: editingTextBlockCount,
-            visibleTextLineCount: visibleTextLineCount,
-            visibleTextCharacterCount: visibleTextCharacterCount,
-            usesEquatableStaticTextReuse: true
+        return SubtitleTimelineTextLayoutPass(
+            diagnostics: SegmentTimelineTextLayoutDiagnostics(
+                staticTextBlockCount: staticTextBlockCount,
+                editingTextBlockCount: editingTextBlockCount,
+                visibleTextLineCount: visibleTextLineCount,
+                visibleTextCharacterCount: visibleTextCharacterCount,
+                usesEquatableStaticTextReuse: true,
+                usesRetainedDisplayLineCache: true,
+                displayLineCacheLookupCount: displayLineCacheLookupCount,
+                displayLineCacheHitCount: displayLineCacheHitCount,
+                displayLineCacheMissCount: displayLineCacheMissCount
+            ),
+            displayLinesBySegmentID: displayLinesBySegmentID
         )
     }
 

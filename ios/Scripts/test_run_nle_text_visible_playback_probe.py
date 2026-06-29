@@ -41,6 +41,13 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
         self.assertIn("--min-c105-text-measurement-static-block-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-line-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-character-count 1", result.stdout)
+        self.assertIn("--max-playback-cache-rebuild-events 0", result.stdout)
+        self.assertIn("--require-c115-text-measurement-cache-evidence", result.stdout)
+        self.assertIn("--min-c115-text-measurement-cache-hit-count 1", result.stdout)
+        self.assertIn(
+            "--min-c115-playback-text-measurement-cache-hit-count 1",
+            result.stdout,
+        )
         self.assertIn("--require-c106-overlay-ownership-evidence", result.stdout)
         self.assertNotIn(
             "--require-c114-dense-subtitle-track-primitive-reducer-evidence",

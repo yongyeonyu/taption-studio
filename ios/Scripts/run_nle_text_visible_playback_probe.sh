@@ -6,8 +6,8 @@ DEVICE_ID="${DEVICE_ID:-}"
 MEDIA_PATH="${MEDIA_PATH:-/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4}"
 RUN_ID="${RUN_ID:-c105b-text-visible-playback-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
-EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.28}"
-EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-84}"
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.29}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-85}"
 TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE="${TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE:-100}"
 FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-1}"
 DENSE_SUBTITLE_COUNT="${DENSE_SUBTITLE_COUNT:-48}"
@@ -33,6 +33,7 @@ NLE_ANALYZER_ARGS=(
   --require-frame-drop-evidence
   --max-frame-drop-count 0
   --require-cache-rebuild-counter-evidence
+  --max-playback-cache-rebuild-events 0
   --require-swiftui-publish-counter-evidence
   --max-swiftui-publish-events 0
   --require-c103-visible-range-filtering-evidence
@@ -41,6 +42,9 @@ NLE_ANALYZER_ARGS=(
   --min-c105-text-measurement-static-block-count 1
   --min-c105-text-measurement-line-count 1
   --min-c105-text-measurement-character-count 1
+  --require-c115-text-measurement-cache-evidence
+  --min-c115-text-measurement-cache-hit-count 1
+  --min-c115-playback-text-measurement-cache-hit-count 1
   --require-c106-overlay-ownership-evidence
   --require-c107-diagnostics-io-budget-evidence
   --require-c107b-publish-coalescing-evidence

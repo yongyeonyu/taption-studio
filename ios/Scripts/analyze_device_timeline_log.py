@@ -51,6 +51,29 @@ C105_TEXT_LAYOUT_MEASUREMENT_EVIDENCE_FIELDS = (
     "c105_static_text_equatable_reuse_active",
     "c105_measurement_separated_from_packet_reuse",
 )
+C115_TEXT_MEASUREMENT_CACHE_EVIDENCE_FIELD_ALIASES = {
+    "is_c115_text_measurement_cache_active": (
+        "is_c115_text_measurement_cache_active",
+        "is_c105b_text_measurement_cache_active",
+        "is_c105b_visible_text_measurement_cache_active",
+        "is_c105b_visible_text_cache_active",
+    ),
+    "c115_text_measurement_cache_hit_count": (
+        "c115_text_measurement_cache_hit_count",
+        "c105b_text_measurement_cache_hit_count",
+        "c105b_visible_text_measurement_cache_hit_count",
+        "c105b_visible_text_cache_hit_count",
+    ),
+    "c115_text_measurement_cache_miss_count": (
+        "c115_text_measurement_cache_miss_count",
+        "c105b_text_measurement_cache_miss_count",
+        "c105b_visible_text_measurement_cache_miss_count",
+        "c105b_visible_text_cache_miss_count",
+    ),
+}
+C115_TEXT_MEASUREMENT_CACHE_EVIDENCE_FIELDS = tuple(
+    C115_TEXT_MEASUREMENT_CACHE_EVIDENCE_FIELD_ALIASES
+)
 C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_overlay_packet_stability_key",
     "c106_dynamic_overlay_count",
@@ -489,6 +512,59 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Fail unless C105 text/layout measurement evidence includes at "
             "least this many visible text characters."
+        ),
+    )
+    parser.add_argument(
+        "--require-c115-text-measurement-cache-evidence",
+        "--require-c105b-text-measurement-cache-evidence",
+        "--require-c105b-visible-text-cache-evidence",
+        dest="require_c115_text_measurement_cache_evidence",
+        action="store_true",
+        help=(
+            "Fail unless current-session logs include C115/C105b visible-text "
+            "measurement cache hit/miss evidence."
+        ),
+    )
+    parser.add_argument(
+        "--min-c115-text-measurement-cache-hit-count",
+        "--min-c105b-text-measurement-cache-hit-count",
+        "--min-c105b-visible-text-cache-hit-count",
+        dest="min_c115_text_measurement_cache_hit_count",
+        type=float,
+        default=None,
+        help="Fail unless C115/C105b text measurement cache hits reach this count.",
+    )
+    parser.add_argument(
+        "--min-c115-playback-text-measurement-cache-hit-count",
+        "--min-c105b-playback-text-measurement-cache-hit-count",
+        "--min-c105b-playback-visible-text-cache-hit-count",
+        dest="min_c115_playback_text_measurement_cache_hit_count",
+        type=float,
+        default=None,
+        help=(
+            "Fail unless playback C115/C105b text measurement cache hits "
+            "reach this count."
+        ),
+    )
+    parser.add_argument(
+        "--max-c115-text-measurement-cache-miss-count",
+        "--max-c105b-text-measurement-cache-miss-count",
+        "--max-c105b-visible-text-cache-miss-count",
+        dest="max_c115_text_measurement_cache_miss_count",
+        type=float,
+        default=None,
+        help="Fail when C115/C105b text measurement cache misses exceed this count.",
+    )
+    parser.add_argument(
+        "--max-c115-playback-text-measurement-cache-miss-count",
+        "--max-c105b-playback-text-measurement-cache-miss-count",
+        "--max-c105b-playback-visible-text-cache-miss-count",
+        dest="max_c115_playback_text_measurement_cache_miss_count",
+        type=float,
+        default=None,
+        help=(
+            "Fail when playback C115/C105b text measurement cache misses "
+            "exceed this count."
         ),
     )
     parser.add_argument(
@@ -1315,6 +1391,15 @@ def main() -> int:
     c105_text_measurement_editing_block_count_values: list[float] = []
     c105_text_measurement_line_count_values: list[float] = []
     c105_text_measurement_character_count_values: list[float] = []
+    c115_required_field_counts: Counter[str] = Counter()
+    c115_text_measurement_cache_event_counts: Counter[str] = Counter()
+    c115_text_measurement_cache_record_count = 0
+    c115_text_measurement_cache_playback_record_count = 0
+    c115_text_measurement_cache_active_count = 0
+    c115_text_measurement_cache_hit_count_values: list[float] = []
+    c115_text_measurement_cache_miss_count_values: list[float] = []
+    c115_playback_text_measurement_cache_hit_count_values: list[float] = []
+    c115_playback_text_measurement_cache_miss_count_values: list[float] = []
     c106_required_field_counts: Counter[str] = Counter()
     c106_overlay_ownership_event_counts: Counter[str] = Counter()
     c106_overlay_ownership_record_count = 0
@@ -1610,6 +1695,61 @@ def main() -> int:
                     c105_text_layout_measurement_playback_record_count += 1
                 event_key = event_name if isinstance(event_name, str) and event_name else "unknown"
                 c105_text_layout_measurement_event_counts[event_key] += 1
+            c115_record_has_cache = False
+            c115_is_playback_record = (
+                record.get("is_playing") is True or record.get("reason") == "playback_tick"
+            )
+            c115_cache_active = bool_value(
+                record,
+                *C115_TEXT_MEASUREMENT_CACHE_EVIDENCE_FIELD_ALIASES[
+                    "is_c115_text_measurement_cache_active"
+                ],
+            )
+            if c115_cache_active is not None:
+                c115_required_field_counts[
+                    "is_c115_text_measurement_cache_active"
+                ] += 1
+                if c115_cache_active:
+                    c115_text_measurement_cache_active_count += 1
+                c115_record_has_cache = True
+            c115_cache_hits = numeric(
+                record,
+                *C115_TEXT_MEASUREMENT_CACHE_EVIDENCE_FIELD_ALIASES[
+                    "c115_text_measurement_cache_hit_count"
+                ],
+            )
+            if c115_cache_hits is not None:
+                c115_required_field_counts[
+                    "c115_text_measurement_cache_hit_count"
+                ] += 1
+                c115_text_measurement_cache_hit_count_values.append(c115_cache_hits)
+                if c115_is_playback_record:
+                    c115_playback_text_measurement_cache_hit_count_values.append(
+                        c115_cache_hits
+                    )
+                c115_record_has_cache = True
+            c115_cache_misses = numeric(
+                record,
+                *C115_TEXT_MEASUREMENT_CACHE_EVIDENCE_FIELD_ALIASES[
+                    "c115_text_measurement_cache_miss_count"
+                ],
+            )
+            if c115_cache_misses is not None:
+                c115_required_field_counts[
+                    "c115_text_measurement_cache_miss_count"
+                ] += 1
+                c115_text_measurement_cache_miss_count_values.append(c115_cache_misses)
+                if c115_is_playback_record:
+                    c115_playback_text_measurement_cache_miss_count_values.append(
+                        c115_cache_misses
+                    )
+                c115_record_has_cache = True
+            if c115_record_has_cache:
+                c115_text_measurement_cache_record_count += 1
+                if c115_is_playback_record:
+                    c115_text_measurement_cache_playback_record_count += 1
+                event_key = event_name if isinstance(event_name, str) and event_name else "unknown"
+                c115_text_measurement_cache_event_counts[event_key] += 1
             c106_record_has_ownership = False
             overlay_packet_key = record.get("c106_overlay_packet_stability_key")
             if isinstance(overlay_packet_key, str) and overlay_packet_key:
@@ -2730,6 +2870,22 @@ def main() -> int:
         c105_text_measurement_character_count_values,
         default=None,
     )
+    c115_cache_hit_count_max = max(
+        c115_text_measurement_cache_hit_count_values,
+        default=None,
+    )
+    c115_cache_miss_count_max = max(
+        c115_text_measurement_cache_miss_count_values,
+        default=None,
+    )
+    c115_playback_cache_hit_count_max = max(
+        c115_playback_text_measurement_cache_hit_count_values,
+        default=None,
+    )
+    c115_playback_cache_miss_count_max = max(
+        c115_playback_text_measurement_cache_miss_count_values,
+        default=None,
+    )
     if args.min_c105_text_measurement_static_block_count is not None:
         if c105_static_block_max is None:
             failures.append("missing C105 static text block count for threshold")
@@ -2756,6 +2912,63 @@ def main() -> int:
                 "C105 visible text character count too low "
                 f"value={c105_character_count_max} "
                 f"min={args.min_c105_text_measurement_character_count}"
+            )
+    if args.require_c115_text_measurement_cache_evidence:
+        if c115_text_measurement_cache_record_count == 0:
+            failures.append("missing C115 text measurement cache evidence")
+        for field_name in C115_TEXT_MEASUREMENT_CACHE_EVIDENCE_FIELDS:
+            if c115_required_field_counts[field_name] == 0:
+                failures.append(f"missing C115 evidence field {field_name}")
+        if (
+            c115_required_field_counts["is_c115_text_measurement_cache_active"] > 0
+            and c115_text_measurement_cache_active_count == 0
+        ):
+            failures.append("C115 text measurement cache never active")
+    if args.min_c115_text_measurement_cache_hit_count is not None:
+        if c115_cache_hit_count_max is None:
+            failures.append("missing C115 text measurement cache hit count for threshold")
+        elif c115_cache_hit_count_max < args.min_c115_text_measurement_cache_hit_count:
+            failures.append(
+                "C115 text measurement cache hit count too low "
+                f"value={c115_cache_hit_count_max} "
+                f"min={args.min_c115_text_measurement_cache_hit_count}"
+            )
+    if args.min_c115_playback_text_measurement_cache_hit_count is not None:
+        if c115_playback_cache_hit_count_max is None:
+            failures.append(
+                "missing C115 playback text measurement cache hit count for threshold"
+            )
+        elif (
+            c115_playback_cache_hit_count_max
+            < args.min_c115_playback_text_measurement_cache_hit_count
+        ):
+            failures.append(
+                "C115 playback text measurement cache hit count too low "
+                f"value={c115_playback_cache_hit_count_max} "
+                f"min={args.min_c115_playback_text_measurement_cache_hit_count}"
+            )
+    if args.max_c115_text_measurement_cache_miss_count is not None:
+        if c115_cache_miss_count_max is None:
+            failures.append("missing C115 text measurement cache miss count for threshold")
+        elif c115_cache_miss_count_max > args.max_c115_text_measurement_cache_miss_count:
+            failures.append(
+                "C115 text measurement cache miss count too high "
+                f"value={c115_cache_miss_count_max} "
+                f"max={args.max_c115_text_measurement_cache_miss_count}"
+            )
+    if args.max_c115_playback_text_measurement_cache_miss_count is not None:
+        if c115_playback_cache_miss_count_max is None:
+            failures.append(
+                "missing C115 playback text measurement cache miss count for threshold"
+            )
+        elif (
+            c115_playback_cache_miss_count_max
+            > args.max_c115_playback_text_measurement_cache_miss_count
+        ):
+            failures.append(
+                "C115 playback text measurement cache miss count too high "
+                f"value={c115_playback_cache_miss_count_max} "
+                f"max={args.max_c115_playback_text_measurement_cache_miss_count}"
             )
     if args.require_c106_overlay_ownership_evidence:
         if c106_overlay_ownership_record_count == 0:
@@ -4515,6 +4728,47 @@ def main() -> int:
         ),
         "c105_measurement_separated_from_packet_reuse_record_count": (
             c105_measurement_separated_from_packet_reuse_count
+        ),
+        "c115_required_field_counts": dict(c115_required_field_counts),
+        "c115_text_measurement_cache_record_count": (
+            c115_text_measurement_cache_record_count
+        ),
+        "c115_text_measurement_cache_playback_record_count": (
+            c115_text_measurement_cache_playback_record_count
+        ),
+        "c115_text_measurement_cache_event_counts": dict(
+            c115_text_measurement_cache_event_counts
+        ),
+        "c115_text_measurement_cache_active_record_count": (
+            c115_text_measurement_cache_active_count
+        ),
+        "c115_text_measurement_cache_hit_count_p95": percentile(
+            c115_text_measurement_cache_hit_count_values,
+            95,
+        ),
+        "c115_text_measurement_cache_hit_count_max": (
+            c115_cache_hit_count_max
+        ),
+        "c115_text_measurement_cache_miss_count_p95": percentile(
+            c115_text_measurement_cache_miss_count_values,
+            95,
+        ),
+        "c115_text_measurement_cache_miss_count_max": (
+            c115_cache_miss_count_max
+        ),
+        "c115_playback_text_measurement_cache_hit_count_p95": percentile(
+            c115_playback_text_measurement_cache_hit_count_values,
+            95,
+        ),
+        "c115_playback_text_measurement_cache_hit_count_max": (
+            c115_playback_cache_hit_count_max
+        ),
+        "c115_playback_text_measurement_cache_miss_count_p95": percentile(
+            c115_playback_text_measurement_cache_miss_count_values,
+            95,
+        ),
+        "c115_playback_text_measurement_cache_miss_count_max": (
+            c115_playback_cache_miss_count_max
         ),
         "c106_required_field_counts": dict(c106_required_field_counts),
         "c106_overlay_ownership_record_count": c106_overlay_ownership_record_count,

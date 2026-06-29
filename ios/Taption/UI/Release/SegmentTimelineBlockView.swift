@@ -3,6 +3,7 @@ import Combine
 
 private struct SegmentTimelineStaticTextBody: View, Equatable {
     let text: String
+    let displayLines: [String]?
     let hasUnsavedTextChange: Bool
     let hasRecognizedVoiceInputText: Bool
     let edgeInset: CGFloat
@@ -11,6 +12,7 @@ private struct SegmentTimelineStaticTextBody: View, Equatable {
     var body: some View {
         TimelineSubtitleSegmentTextContentView(
             text: text,
+            displayLines: displayLines,
             hasUnsavedTextChange: hasUnsavedTextChange,
             hasRecognizedVoiceInputText: hasRecognizedVoiceInputText,
             edgeInset: edgeInset
@@ -29,6 +31,7 @@ struct SegmentTimelineBlockView: View {
     let isLongPressSelected: Bool
     let isOverlappingSegment: Bool
     let isBoundaryDragAdjustedSegment: Bool
+    let staticDisplayLines: [String]?
     let onTouchSelectSegment: (UUID) -> Void
     let onSelectSegment: (UUID, Int?) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
@@ -89,6 +92,7 @@ struct SegmentTimelineBlockView: View {
         isLongPressSelected: Bool,
         isOverlappingSegment: Bool,
         isBoundaryDragAdjustedSegment: Bool,
+        staticDisplayLines: [String]? = nil,
         onTouchSelectSegment: @escaping (UUID) -> Void,
         onSelectSegment: @escaping (UUID, Int?) -> Void,
         onAddSubtitleFromSilenceSegment: @escaping (SubtitleSegment) -> Void,
@@ -132,6 +136,7 @@ struct SegmentTimelineBlockView: View {
         self.isLongPressSelected = isLongPressSelected
         self.isOverlappingSegment = isOverlappingSegment
         self.isBoundaryDragAdjustedSegment = isBoundaryDragAdjustedSegment
+        self.staticDisplayLines = staticDisplayLines
         self.onTouchSelectSegment = onTouchSelectSegment
         self.onSelectSegment = onSelectSegment
         self.onAddSubtitleFromSilenceSegment = onAddSubtitleFromSilenceSegment
@@ -520,6 +525,7 @@ struct SegmentTimelineBlockView: View {
                 } else {
                     SegmentTimelineStaticTextBody(
                         text: segment.text,
+                        displayLines: staticDisplayLines,
                         hasUnsavedTextChange: hasUnsavedTextChange,
                         hasRecognizedVoiceInputText: hasRecognizedVoiceInputText,
                         edgeInset: edgeInset,

@@ -169,7 +169,8 @@ nonisolated struct SegmentTimelineTextLayoutDiagnostics: Equatable {
         editingTextBlockCount: 0,
         visibleTextLineCount: 0,
         visibleTextCharacterCount: 0,
-        usesEquatableStaticTextReuse: false
+        usesEquatableStaticTextReuse: false,
+        usesRetainedDisplayLineCache: false
     )
 
     let staticTextBlockCount: Int
@@ -177,6 +178,32 @@ nonisolated struct SegmentTimelineTextLayoutDiagnostics: Equatable {
     let visibleTextLineCount: Int
     let visibleTextCharacterCount: Int
     let usesEquatableStaticTextReuse: Bool
+    let usesRetainedDisplayLineCache: Bool
+    let displayLineCacheLookupCount: Int
+    let displayLineCacheHitCount: Int
+    let displayLineCacheMissCount: Int
+
+    nonisolated init(
+        staticTextBlockCount: Int,
+        editingTextBlockCount: Int,
+        visibleTextLineCount: Int,
+        visibleTextCharacterCount: Int,
+        usesEquatableStaticTextReuse: Bool,
+        usesRetainedDisplayLineCache: Bool = false,
+        displayLineCacheLookupCount: Int = 0,
+        displayLineCacheHitCount: Int = 0,
+        displayLineCacheMissCount: Int = 0
+    ) {
+        self.staticTextBlockCount = staticTextBlockCount
+        self.editingTextBlockCount = editingTextBlockCount
+        self.visibleTextLineCount = visibleTextLineCount
+        self.visibleTextCharacterCount = visibleTextCharacterCount
+        self.usesEquatableStaticTextReuse = usesEquatableStaticTextReuse
+        self.usesRetainedDisplayLineCache = usesRetainedDisplayLineCache
+        self.displayLineCacheLookupCount = displayLineCacheLookupCount
+        self.displayLineCacheHitCount = displayLineCacheHitCount
+        self.displayLineCacheMissCount = displayLineCacheMissCount
+    }
 }
 
 nonisolated struct SegmentTimelineDynamicOverlayDiagnostics: Equatable {
@@ -490,6 +517,19 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "c105_text_measurement_character_count": .int(max(0, textLayoutDiagnostics.visibleTextCharacterCount)),
             "c105_static_text_equatable_reuse_active": .bool(textLayoutDiagnostics.usesEquatableStaticTextReuse),
             "c105_measurement_separated_from_packet_reuse": .bool(textLayoutDiagnostics.usesEquatableStaticTextReuse),
+            "is_c115_text_measurement_cache_active": .bool(textLayoutDiagnostics.usesRetainedDisplayLineCache),
+            "c115_text_measurement_cache_hit_count": .int(max(0, textLayoutDiagnostics.displayLineCacheHitCount)),
+            "c115_text_measurement_cache_miss_count": .int(max(0, textLayoutDiagnostics.displayLineCacheMissCount)),
+            "is_c115_visible_text_layout_cache_active": .bool(textLayoutDiagnostics.usesRetainedDisplayLineCache),
+            "c115_visible_text_layout_cache_lookup_count": .int(max(0, textLayoutDiagnostics.displayLineCacheLookupCount)),
+            "c115_visible_text_layout_cache_hit_count": .int(max(0, textLayoutDiagnostics.displayLineCacheHitCount)),
+            "c115_visible_text_layout_cache_miss_count": .int(max(0, textLayoutDiagnostics.displayLineCacheMissCount)),
+            "c115_visible_text_layout_cache_hit_ratio": .double(
+                round2(
+                    Double(max(0, textLayoutDiagnostics.displayLineCacheHitCount)) /
+                        Double(max(1, textLayoutDiagnostics.displayLineCacheLookupCount))
+                )
+            ),
             "c106_dynamic_overlay_layer_owner": .string("subtitle_frame_track_dynamic_overlay"),
             "c106_dynamic_overlay_count": .int(dynamicOverlayDiagnostics.totalDynamicOverlayCount),
             "c106_dynamic_fill_overlay_count": .int(max(0, dynamicOverlayDiagnostics.dynamicFillOverlayCount)),

@@ -673,6 +673,51 @@
     make C105b visible text measurement/cache behavior the next evidence-backed
     NLE owner.
 
+- `C115 visible-text display-line cache and high-zoom retained prewarm`
+  - 완료: visible static subtitle timeline text의 display-line 계산을 retained
+    cache로 분리하고, render packet에 compact C115 evidence
+    `is_c115_text_measurement_cache_active`,
+    `c115_text_measurement_cache_hit_count`,
+    `c115_text_measurement_cache_miss_count`를 추가했다.
+  - 완료: high-zoom text-visible playback에서 재생 시작 직후 static surface가
+    normal window에서 retained playback window로 바뀌며 생기던 playback rebuild
+    1건을 막기 위해 retained playback window prewarm 정책을 추가했다.
+  - 완료: changed-feature runner가 `TimelineSubtitleSegmentVisuals.swift`를
+    playback/NLE owner로 라우팅하도록 보강했다.
+  - connected-iPad proof:
+    - changed-feature:
+      `ios/Reports/BetaDeviceTest/c115-visible-text-cache-prewarm-pass-20260629T011957Z/`
+      with `basic_features` and dense snap-on `nle_playback` passed.
+    - text-visible snap-on:
+      `ios/Reports/BetaDeviceTest/c115-text-visible-prewarm-snap-on-pass-20260629T012112Z/`
+      passed.
+    - dense snap-off:
+      `ios/Reports/BetaDeviceTest/c115-dense-nle-snap-off-pass-20260629T012226Z/`
+      passed.
+  - 핵심 fields:
+    - text-visible snap-on: `app_version=01.00.29`, `app_build=85`, failures
+      `[]`, display/source/observer `120/30/30`, frame drops `0`, playback cache
+      rebuilds `0`, render packet samples `16`, visible subtitle render node max
+      `96`, C115 playback cache hit max `48`, miss max `0`, CPU p95 `98.1`.
+    - dense snap-off: `app_version=01.00.29`, `app_build=85`, failures `[]`,
+      display/source/observer `120/30/30`, frame drops `0`, playback cache
+      rebuilds `0`, render packet samples `16`, C114 input-hit preservation
+      violation sum `0`, CPU p95 `54.7`.
+    - playhead/widget guard fields remained clean: handle-line desync max
+      `0.0`, grip-line desync max `0.0`, handle rail violations `0`, idle grip
+      detach `0`, time/subtitle widget min-width violations `0/0`.
+  - local proof:
+    `git diff --check`, script unittests, `Scripts/validate_version.sh`, focused
+    simulator XCTest, and generic iOS build passed.
+  - subagent/Jammini 판정: Peirce 채택 for Swift cache/prewarm review, Halley
+    채택 for analyzer/runner gates, Planck 수정채택 for retained/raster static
+    text layer as the next commercial-grade CPU owner. Jammini C115 physical
+    handoff는 수신되지 않아 보류.
+  - residual risk: C115 closes visible-text cache evidence and playback rebuild
+    churn, but text-visible CPU p95 remains `98.1`; the next CPU reducer should
+    be retained/raster static subtitle text layer work, not another guessed
+    diagnostics or AV path change.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤
