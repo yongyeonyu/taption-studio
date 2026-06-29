@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.36 (92)`
+- latest local/device behavior checkpoint: `01.00.37 (93)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,17 +42,20 @@
 - remaining live action item count: `22`
 - current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C121 viewport layer clipping/reduction` completed in
-  `01.00.36 (92)` with connected-iPad changed-feature and high-zoom text-visible
-  proof. Standard dense playback records C121 fields with after full-width layer
-  count max `0`, owner `none`, frame drops `0`, playback cache rebuilds `0`,
-  and CPU p95 `54.3`. High-zoom text-visible playback preserves the C120
-  overdraw baseline (`content/viewport ratio 100.0`, full-width draw-area ratio
-  `400.0`) while C121 reduces effective viewport layer draw-area ratio to `4.0`,
-  full-width draw-area reduction ratio to `0.99`, after full-width layer count to
-  `0`, hit-test overlay not-preserved count to `0`, playhead/widget violations
-  to `0`, and CPU p95 to `72.0`. The next evidence-backed owner is remaining
-  viewport-local static canvas paint/cache attribution, not full-width layer span.
+- current batch slice: `C122 viewport-page static canvas fill cache` completed
+  in `01.00.37 (93)` with connected-iPad changed-feature and high-zoom
+  text-visible proof. Standard dense playback records C122 source fill primitive
+  max `96`, painted fill primitive max `1`, reduction ratio max `0.99`, cache
+  miss/rebuild/fallback max `0/0/0`, owner `viewport_page_static_canvas_cache`,
+  frame drops `0`, playback cache rebuilds `0`, visual snapshots, and CPU p95
+  `56.7`. High-zoom text-visible playback records C121 active ratio `0.94`,
+  C122 active ratio `0.94`, source fill primitive max `96`, painted fill
+  primitive max `23`, reduction count max `73`, reduction ratio max `0.76`,
+  cache hit max `23`, cache miss/rebuild/fallback max `0/0/0`,
+  playhead/widget violations `0`, visual snapshots, and CPU p95 `76.4`. The
+  next evidence-backed NLE owner must be selected from fresh proof after C122;
+  do not return to full-width layer span or static fill Canvas primitives without
+  new evidence.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -416,15 +419,35 @@
     not-preserved count `0`, C114 input-hit-test violation sum `0`, playhead
     handle/grip desync max `0`, widget applied-below-measured counts `0`, CPU
     p95 `72.0`, and visual snapshots captured.
+  - C122 viewport-page static canvas fill cache landed in `01.00.37 (93)`.
+    Connected-iPad changed-feature proof
+    `ios/Reports/BetaDeviceTest/c122-static-canvas-surface-cache-final-20260629T1600Z/`
+    passed `basic_features` and dense snap-on `nle_playback`. Standard dense
+    playback recorded failures `[]`, display/source/observer `120/30/30`, frame
+    drops `0`, playback cache rebuilds `0`, render packet samples `17`, C122
+    source fill primitive max `96`, painted fill primitive max `1`, reduction
+    ratio max `0.99`, cache miss/rebuild/fallback max `0/0/0`, owner candidates
+    `viewport_page_static_canvas_cache:16, none:1`, playhead/widget violations
+    `0`, CPU p95 `56.7`, and visual snapshots captured.
+  - Dedicated C122 high-zoom text-visible proof
+    `ios/Reports/BetaDeviceTest/c122-static-canvas-surface-cache-text-visible-20260629T1558Z/`
+    passed with failures `[]`, display/source/observer `120/30/30`, frame drops
+    `0`, playback cache rebuilds `0`, render packet samples `17`, C121
+    active-record ratio `0.94`, C122 active-record ratio `0.94`, source fill
+    primitive max `96`, painted fill primitive max `23`, reduction count max
+    `73`, reduction ratio max `0.76`, cache hit max `23`, cache
+    miss/rebuild/fallback max `0/0/0`, cache stability key changes `0`,
+    playhead/widget violations `0`, CPU p95 `76.4`, and visual snapshots
+    captured. STT/full validation was not run because this slice touched NLE
+    render/validation paths only.
 - Next implementation slices:
-  1. Implement C122 remaining viewport-local static canvas paint/cache
-     attribution: prove whether the clipped `SubtitleSegmentTrackCanvasLayer`
-     still redraws 96 static fill primitives per render tick, then add a
-     viewport-page/cache reducer only if the proof selects it.
+  1. Select the next NLE owner from fresh post-C122 proof. Do not guess the next
+     reducer; compare retained packets, off-main text measurement, overlay layer
+     ownership, diagnostics I/O, and any newly measured C122-adjacent owner.
   2. Keep C114 body tap preservation, C116 raster-cache gates, C117 boundary-
      publish/compositor gates, C118 high-zoom render-clock gates, C119 static
      text surface gates, C120 viewport-overdraw gates, and C121 viewport layer
-     clipping gates enabled while reducing remaining viewport-local paint work.
+     clipping gates enabled while reducing the next measured owner.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
   - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`

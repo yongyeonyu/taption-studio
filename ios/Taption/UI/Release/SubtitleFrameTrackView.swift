@@ -259,6 +259,7 @@ struct SubtitleFrameTrackView: View {
     @StateObject private var displayLineCache = SubtitleTimelineDisplayLineCache()
     @StateObject private var staticTextRasterCache = SubtitleTimelineStaticTextRasterCache()
     @StateObject private var staticTextSurfaceCache = SubtitleTimelineStaticTextSurfaceCache()
+    @StateObject private var staticFillSurfaceCache = SubtitleTimelineStaticFillSurfaceCache()
 
     struct VisibleBlockLayout: Identifiable {
         let id: UUID
@@ -820,10 +821,37 @@ struct SubtitleFrameTrackView: View {
                 tiles: c116StaticTextRasterResolution.tiles,
                 displayScale: displayScale
             )
+            let c122StaticFillPrimitives = SubtitleSegmentTrackStaticFillPrimitiveFactory.primitives(
+                renderBlocks: visibleRenderBlocks,
+                overlappingSubtitleIDs: renderedOverlapSegmentIDs,
+                boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
+                palette: editorInterfaceSettings.palette
+            )
+            let c122StaticFillSurfaceResolution = staticFillSurfaceCache.resolveSurfaces(
+                primitives: c122StaticFillPrimitives,
+                displayScale: displayScale
+            )
             let c116StaticTextLayerSegmentIDs = Set(c116StaticTextRasterResolution.tiles.map(\.id))
             let c116SkippedInteractiveTextBodyCount = max(
                 0,
                 textLayoutDiagnostics.staticTextBlockCount - c116StaticTextRasterResolution.tiles.count
+            )
+            let staticFillSurfaceDiagnostics = SegmentTimelineStaticFillSurfaceDiagnostics(
+                isActive: !c122StaticFillSurfaceResolution.surfaces.isEmpty &&
+                    c122StaticFillSurfaceResolution.fallbackRenderCount == 0,
+                sourcePrimitiveCount: c122StaticFillSurfaceResolution.sourcePrimitiveCount,
+                surfaceCount: c122StaticFillSurfaceResolution.surfaces.count,
+                surfaceDrawCount: c122StaticFillSurfaceResolution.surfaces.count,
+                cacheLookupCount: c122StaticFillSurfaceResolution.lookupCount,
+                cacheHitCount: c122StaticFillSurfaceResolution.hitCount,
+                cacheMissCount: c122StaticFillSurfaceResolution.missCount,
+                cacheRebuildCount: c122StaticFillSurfaceResolution.rebuildCount,
+                cacheFallbackRenderCount: c122StaticFillSurfaceResolution.fallbackRenderCount,
+                cacheEvictionCount: c122StaticFillSurfaceResolution.evictionCount,
+                stabilityKey: c122StaticFillSurfaceResolution.stabilityKey
             )
             let retainedStaticTextLayerDiagnostics = SegmentTimelineRetainedStaticTextLayerDiagnostics(
                 isActive: !c116StaticTextRasterResolution.tiles.isEmpty,
@@ -961,10 +989,20 @@ struct SubtitleFrameTrackView: View {
                     cacheKey: surface.cacheKey
                 )
             }
+            let viewportStaticFillSurfaces = c122StaticFillSurfaceResolution.surfaces.map { surface in
+                SegmentTimelineStaticFillSurface(
+                    id: surface.id,
+                    rect: surface.rect.offsetBy(dx: -viewportLayerOriginX, dy: 0),
+                    cgImage: surface.cgImage,
+                    scale: surface.scale,
+                    cacheKey: surface.cacheKey
+                )
+            }
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)
-                SubtitleSegmentTrackCanvasLayer(
+                SubtitleSegmentTrackViewportStaticCanvasLayer(
                     renderBlocks: viewportRenderBlocks,
+                    surfaces: viewportStaticFillSurfaces,
                     activeSubtitleID: renderedActiveSubtitleID,
                     selectedSubtitleID: renderedSelectedSubtitleID,
                     editingSubtitleID: context.editingSubtitleID,
@@ -972,12 +1010,11 @@ struct SubtitleFrameTrackView: View {
                     boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
                     longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
-                    usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
+                    usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
+                    layerWidth: viewportLayerWidth,
+                    layerHeight: size.height,
+                    layerOriginX: viewportLayerOriginX
                 )
-                .equatable()
-                .frame(width: viewportLayerWidth, height: size.height)
-                .clipped()
-                .offset(x: viewportLayerOriginX)
                 SubtitleFrameTrackLocalizedPlaybackVisualLayer(
                     primitives: viewportLocalizedPlaybackVisualPrimitives,
                     sourceName: context.videoState.sourceName,
@@ -1540,6 +1577,7 @@ struct SubtitleFrameTrackView: View {
                     densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
                     viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                     viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
+                    staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1597,6 +1635,7 @@ struct SubtitleFrameTrackView: View {
                     densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
                     viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                     viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
+                    staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1693,6 +1732,7 @@ struct SubtitleFrameTrackView: View {
         densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics,
         viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics,
         viewportLayerClipDiagnostics: SegmentTimelineViewportLayerClipDiagnostics,
+        staticFillSurfaceDiagnostics: SegmentTimelineStaticFillSurfaceDiagnostics,
         contentWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
@@ -1738,6 +1778,7 @@ struct SubtitleFrameTrackView: View {
                 densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
                 viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                 viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
+                staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
                 surfaceRole: "subtitle_frame_track"
             )
         )

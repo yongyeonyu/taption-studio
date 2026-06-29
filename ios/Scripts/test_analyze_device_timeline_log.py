@@ -1579,6 +1579,8 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                 "8",
                 "--min-c121-visible-content-coverage-ratio",
                 "0.99",
+                "--min-c121-viewport-layer-clipping-active-record-ratio",
+                "0.8",
             )
 
         self.assertEqual(result.returncode, 0, result.stdout)
@@ -1586,6 +1588,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(payload["c120_full_width_layer_draw_area_ratio_max"], 400.0)
         self.assertEqual(payload["c121_viewport_layer_clipping_record_count"], 1)
         self.assertEqual(payload["c121_viewport_layer_clipping_active_record_count"], 1)
+        self.assertEqual(payload["c121_viewport_layer_clipping_active_record_ratio"], 1.0)
         self.assertEqual(payload["c121_viewport_layer_origin_x_max"], 64000.0)
         self.assertEqual(payload["c121_viewport_layer_width_max"], 1366.0)
         self.assertEqual(payload["c121_clipped_timeline_layer_count_max"], 4.0)
@@ -1725,6 +1728,287 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         )
         self.assertIn(
             "C121 visible content coverage ratio too low value=0.8 min=0.99",
+            result.stdout,
+        )
+
+    def test_c122_static_canvas_paint_cache_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c122-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c122-missing",
+                        "is_playing": True,
+                        "visible_segment_count": 96,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c122-static-canvas-paint-cache-attribution-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "missing C122 static canvas paint/cache attribution evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C122 evidence field is_c122_static_canvas_paint_cache_attribution_active",
+            result.stdout,
+        )
+
+    def test_c122_static_canvas_paint_cache_gate_accepts_viewport_cache_reducer(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c122-cache",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c122-cache",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c122_static_canvas_paint_cache_attribution_active": True,
+                        "c122_static_canvas_source_fill_primitive_count": 96,
+                        "c122_static_canvas_painted_fill_primitive_count": 3,
+                        "c122_static_canvas_visible_fill_primitive_count": 96,
+                        "c122_static_canvas_fill_paint_reduction_count": 93,
+                        "c122_static_canvas_fill_paint_reduction_ratio": 0.97,
+                        "c122_static_canvas_cache_lookup_count": 3,
+                        "c122_static_canvas_cache_hit_count": 3,
+                        "c122_static_canvas_cache_miss_count": 0,
+                        "c122_static_canvas_cache_rebuild_count": 0,
+                        "c122_static_canvas_cache_fallback_render_count": 0,
+                        "c122_static_canvas_cache_stability_key": "3:a:z",
+                        "c122_static_canvas_paint_cache_owner_candidate": "viewport_page_static_canvas_cache",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c122-static-canvas-paint-cache-attribution-evidence",
+                "--min-c122-playback-static-canvas-source-fill-primitive-count",
+                "96",
+                "--max-c122-playback-static-canvas-painted-fill-primitive-count",
+                "24",
+                "--min-c122-static-canvas-fill-paint-reduction-count",
+                "72",
+                "--min-c122-static-canvas-fill-paint-reduction-ratio",
+                "0.75",
+                "--min-c122-playback-static-canvas-cache-hit-count",
+                "1",
+                "--max-c122-playback-static-canvas-cache-miss-count",
+                "0",
+                "--max-c122-playback-static-canvas-cache-rebuild-count",
+                "0",
+                "--max-c122-playback-static-canvas-cache-fallback-render-count",
+                "0",
+                "--max-c122-static-canvas-cache-stability-key-changes",
+                "0",
+                "--min-c122-static-canvas-paint-cache-active-record-ratio",
+                "0.8",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c122_static_canvas_paint_cache_record_count"], 1)
+        self.assertEqual(payload["c122_static_canvas_paint_cache_active_record_count"], 1)
+        self.assertEqual(payload["c122_static_canvas_paint_cache_active_record_ratio"], 1.0)
+        self.assertEqual(payload["c122_static_canvas_source_fill_primitive_count_max"], 96.0)
+        self.assertEqual(payload["c122_static_canvas_painted_fill_primitive_count_max"], 3.0)
+        self.assertEqual(payload["c122_static_canvas_visible_fill_primitive_count_max"], 96.0)
+        self.assertEqual(payload["c122_static_canvas_fill_paint_reduction_count_max"], 93.0)
+        self.assertEqual(payload["c122_static_canvas_fill_paint_reduction_ratio_max"], 0.97)
+        self.assertEqual(payload["c122_playback_static_canvas_cache_hit_count_max"], 3.0)
+        self.assertEqual(payload["c122_playback_static_canvas_cache_miss_count_max"], 0.0)
+        self.assertEqual(payload["c122_playback_static_canvas_cache_rebuild_count_max"], 0.0)
+        self.assertEqual(payload["c122_playback_static_canvas_cache_fallback_render_count_max"], 0.0)
+        self.assertEqual(payload["c122_static_canvas_cache_stability_key_change_count"], 0)
+        self.assertEqual(
+            payload["c122_static_canvas_paint_cache_owner_candidate_counts"],
+            {"viewport_page_static_canvas_cache": 1},
+        )
+
+    def test_c122_static_canvas_paint_cache_gate_rejects_unknown_owner_candidate(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c122-unknown",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c122-unknown",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c122_static_canvas_paint_cache_attribution_active": True,
+                        "c122_static_canvas_source_fill_primitive_count": 96,
+                        "c122_static_canvas_painted_fill_primitive_count": 3,
+                        "c122_static_canvas_visible_fill_primitive_count": 96,
+                        "c122_static_canvas_fill_paint_reduction_count": 93,
+                        "c122_static_canvas_fill_paint_reduction_ratio": 0.97,
+                        "c122_static_canvas_cache_lookup_count": 3,
+                        "c122_static_canvas_cache_hit_count": 3,
+                        "c122_static_canvas_cache_miss_count": 0,
+                        "c122_static_canvas_cache_rebuild_count": 0,
+                        "c122_static_canvas_cache_fallback_render_count": 0,
+                        "c122_static_canvas_cache_stability_key": "3:a:z",
+                        "c122_static_canvas_paint_cache_owner_candidate": "mystery_owner",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c122-static-canvas-paint-cache-attribution-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C122 unknown owner candidates values={'mystery_owner': 1}",
+            result.stdout,
+        )
+
+    def test_c122_static_canvas_paint_cache_gate_rejects_cache_churn_or_low_reduction(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c122-churn",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c122-churn",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c122_static_canvas_paint_cache_attribution_active": True,
+                        "c122_static_canvas_source_fill_primitive_count": 96,
+                        "c122_static_canvas_painted_fill_primitive_count": 80,
+                        "c122_static_canvas_visible_fill_primitive_count": 96,
+                        "c122_static_canvas_fill_paint_reduction_count": 16,
+                        "c122_static_canvas_fill_paint_reduction_ratio": 0.17,
+                        "c122_static_canvas_cache_lookup_count": 3,
+                        "c122_static_canvas_cache_hit_count": 0,
+                        "c122_static_canvas_cache_miss_count": 1,
+                        "c122_static_canvas_cache_rebuild_count": 1,
+                        "c122_static_canvas_cache_fallback_render_count": 1,
+                        "c122_static_canvas_cache_stability_key": "3:a:z",
+                        "c122_static_canvas_paint_cache_owner_candidate": "static_canvas_cache_churn",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c122-churn",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c122_static_canvas_paint_cache_attribution_active": True,
+                        "c122_static_canvas_source_fill_primitive_count": 96,
+                        "c122_static_canvas_painted_fill_primitive_count": 80,
+                        "c122_static_canvas_visible_fill_primitive_count": 96,
+                        "c122_static_canvas_fill_paint_reduction_count": 16,
+                        "c122_static_canvas_fill_paint_reduction_ratio": 0.17,
+                        "c122_static_canvas_cache_lookup_count": 3,
+                        "c122_static_canvas_cache_hit_count": 0,
+                        "c122_static_canvas_cache_miss_count": 1,
+                        "c122_static_canvas_cache_rebuild_count": 1,
+                        "c122_static_canvas_cache_fallback_render_count": 1,
+                        "c122_static_canvas_cache_stability_key": "3:b:z",
+                        "c122_static_canvas_paint_cache_owner_candidate": "static_canvas_cache_churn",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c122-static-canvas-paint-cache-attribution-evidence",
+                "--max-c122-playback-static-canvas-painted-fill-primitive-count",
+                "24",
+                "--min-c122-static-canvas-fill-paint-reduction-count",
+                "72",
+                "--min-c122-static-canvas-fill-paint-reduction-ratio",
+                "0.75",
+                "--min-c122-playback-static-canvas-cache-hit-count",
+                "1",
+                "--max-c122-playback-static-canvas-cache-miss-count",
+                "0",
+                "--max-c122-playback-static-canvas-cache-rebuild-count",
+                "0",
+                "--max-c122-playback-static-canvas-cache-fallback-render-count",
+                "0",
+                "--max-c122-static-canvas-cache-stability-key-changes",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C122 playback static canvas painted fill primitive count too high value=80.0 max=24.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C122 static canvas fill paint reduction count too low value=16.0 min=72.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C122 static canvas fill paint reduction ratio too low value=0.17 min=0.75",
+            result.stdout,
+        )
+        self.assertIn(
+            "C122 playback static canvas cache hit count too low value=0.0 min=1.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C122 playback static canvas cache miss count too high value=1.0 max=0.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C122 playback static canvas cache rebuild count too high value=1.0 max=0.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C122 playback static canvas cache fallback render count too high value=1.0 max=0.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C122 static canvas cache stability key changes too high value=1 max=0.0",
             result.stdout,
         )
 

@@ -42,9 +42,9 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 로컬/iPad 동작 체크포인트는 `01.00.36 (92)`이다.
+  - 현재 로컬/iPad 동작 체크포인트는 `01.00.37 (93)`이다.
   - latest shipped/TestFlight release: `v01.00.19` / build `75`
-  - latest local/device behavior checkpoint: current `main` `01.00.36 (92)` C121 viewport layer clipping/reduction checkpoint
+  - latest local/device behavior checkpoint: current `main` `01.00.37 (93)` C122 viewport-page static canvas fill cache checkpoint
   - latest release tag: `v01.00.19`
   - TestFlight build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID `7919fed2-fa94-433b-8ee8-44d4b6384376`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
@@ -66,9 +66,10 @@
   - `01.00.34 (90)`는 C119 static text composited-surface cache local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.35 (91)`는 C120 viewport-overdraw attribution local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.36 (92)`는 C121 viewport layer clipping/reduction local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
+  - `01.00.37 (93)`는 C122 viewport-page static canvas fill cache local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
-  - 최신 실기기 runtime truth는 `01.00.36 (92)` C121 viewport layer clipping/reduction proof다: changed-feature `c121-viewport-layer-clipping-final-20260629T1502Z`에서 `basic_features`와 dense snap-on `nle_playback`이 통과했고, text-visible proof `c121-viewport-layer-clipping-final-text-visible-20260629T1504Z`도 통과했다. 핵심 fields는 failures `[]`, render packet samples `16`, C121 active records `15`, C121 viewport layer draw-area ratio max `4.0`, full-width draw-area reduction ratio max `0.99`, after full-width layer count max `0`, visible content coverage min `1.0`, hit-test overlay not-preserved count `0`, and owner candidates `viewport_layer_clipping_applied:15, none:1`이다. Next evidence-backed NLE owner is remaining viewport-local static canvas paint/cache attribution; AV/video decode, C119 text surfaces, and full-width layer span are not the next owner.
-  - latest UI regression proof는 `01.00.36 (92)` C121/playhead live-projection and widget-width guard proof다. Earlier v01.00.15 restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
+  - 최신 실기기 runtime truth는 `01.00.37 (93)` C122 viewport-page static canvas fill cache proof다: changed-feature `c122-static-canvas-surface-cache-final-20260629T1600Z`에서 `basic_features`와 dense snap-on `nle_playback`이 통과했고, high-zoom text-visible proof `c122-static-canvas-surface-cache-text-visible-20260629T1558Z`도 통과했다. 핵심 fields는 failures `[]`, display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet samples `17`, C122 source fill primitive max `96`, painted fill primitive max `23`, reduction count max `73`, reduction ratio max `0.76`, cache hit max `23`, cache miss/rebuild/fallback max `0/0/0`, cache stability key changes `0`, C121 active-record ratio `0.94`, C122 active-record ratio `0.94`, playhead/widget violations `0`, CPU p95 `76.4`, and visual snapshots captured이다. Next evidence-backed NLE owner must be selected from fresh post-C122 proof; do not return to full-width layer span or static fill Canvas primitives without new evidence.
+  - latest UI regression proof는 `01.00.37 (93)` C122/playhead live-projection and widget-width guard proof다. Earlier v01.00.15 restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 
@@ -179,7 +180,7 @@ docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 
 4. release/commit/push 직전에는 최소한 build/install 성공 여부와 dirty 범위를 다시 확인한다.
 
 ## 검증 상태 요약
-- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.00.36.md`를 source of truth로 본다.
+- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.00.37.md`를 source of truth로 본다.
 - `01.00.19 (75)` release prep에서 확인한 증거:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`
@@ -189,18 +190,18 @@ docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 
   - generic iOS build
   - Release generic iOS build
   - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
-- 연결된 iPad runtime behavior proof는 `01.00.36 (92)` C121 viewport layer clipping/reduction에서 닫았다.
-  - changed-feature: `ios/Reports/BetaDeviceTest/c121-viewport-layer-clipping-final-20260629T1502Z/`
-  - text-visible snap-on: `ios/Reports/BetaDeviceTest/c121-viewport-layer-clipping-final-text-visible-20260629T1504Z/`
+- 연결된 iPad runtime behavior proof는 `01.00.37 (93)` C122 viewport-page static canvas fill cache에서 닫았다.
+  - changed-feature: `ios/Reports/BetaDeviceTest/c122-static-canvas-surface-cache-final-20260629T1600Z/`
+  - text-visible snap-on: `ios/Reports/BetaDeviceTest/c122-static-canvas-surface-cache-text-visible-20260629T1558Z/`
   - install/launch: `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`, `ios/Reports/Logs/device-launch.log`
-- 최신 UI regression proof는 `01.00.36 (92)` 빌드 위의 C121/playhead live-projection detachment guard proof다.
+- 최신 UI regression proof는 `01.00.37 (93)` 빌드 위의 C122/playhead live-projection detachment guard proof다.
   - 핵심 fields: time widget applied width min `108.0`, measured max `100.5`, subtitle preview applied width min `240.0`, subtitle preview measured max `227.5`, applied-below-measured `0/0`, handle-line desync max `0.0px`, grip-line desync max `0.0px`, handle rail violation `0`, idle grip detach `0`, current-session detachment event `0`.
 - TestFlight delivery proof는 여전히 build `75` 기준이다:
   - archive: `ios/Reports/Archives/Taption-01.00.19-75.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.19-75/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.19-75.log`
   - delivery UUID: `7919fed2-fa94-433b-8ee8-44d4b6384376`
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 `01.00.28 (84)`이며, latest TestFlight accepted build는 `01.00.19 (75)`이다.
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 `01.00.37 (93)`이며, latest TestFlight accepted build는 `01.00.19 (75)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 paid App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
 

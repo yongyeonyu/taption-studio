@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 struct SegmentTimelineBlock: Identifiable {
     let id: UUID
@@ -36,6 +37,40 @@ struct SegmentTimelineStaticTextRasterTile: Identifiable, Equatable {
     static func == (
         lhs: SegmentTimelineStaticTextRasterTile,
         rhs: SegmentTimelineStaticTextRasterTile
+    ) -> Bool {
+        lhs.id == rhs.id &&
+            lhs.rect == rhs.rect &&
+            lhs.scale == rhs.scale &&
+            lhs.cacheKey == rhs.cacheKey
+    }
+}
+
+struct SegmentTimelineStaticFillPrimitive: Identifiable, Equatable {
+    let id: UUID
+    let rect: CGRect
+    let fillColor: UIColor
+    let fillColorSignature: String
+
+    static func == (
+        lhs: SegmentTimelineStaticFillPrimitive,
+        rhs: SegmentTimelineStaticFillPrimitive
+    ) -> Bool {
+        lhs.id == rhs.id &&
+            lhs.rect == rhs.rect &&
+            lhs.fillColorSignature == rhs.fillColorSignature
+    }
+}
+
+struct SegmentTimelineStaticFillSurface: Identifiable, Equatable {
+    let id: String
+    let rect: CGRect
+    let cgImage: CGImage
+    let scale: CGFloat
+    let cacheKey: String
+
+    static func == (
+        lhs: SegmentTimelineStaticFillSurface,
+        rhs: SegmentTimelineStaticFillSurface
     ) -> Bool {
         lhs.id == rhs.id &&
             lhs.rect == rhs.rect &&

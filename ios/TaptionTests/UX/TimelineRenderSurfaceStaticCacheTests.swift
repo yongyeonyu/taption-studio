@@ -292,6 +292,19 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 sourceFullWidthTimelineLayerCount: 4,
                 clippedTimelineLayerCount: 4,
                 hitTestOverlayPreserved: true
+            ),
+            staticFillSurfaceDiagnostics: SegmentTimelineStaticFillSurfaceDiagnostics(
+                isActive: true,
+                sourcePrimitiveCount: 96,
+                surfaceCount: 3,
+                surfaceDrawCount: 3,
+                cacheLookupCount: 3,
+                cacheHitCount: 3,
+                cacheMissCount: 0,
+                cacheRebuildCount: 0,
+                cacheFallbackRenderCount: 0,
+                cacheEvictionCount: 0,
+                stabilityKey: "3:a:z"
             )
         )
 
@@ -384,6 +397,21 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c121_visible_content_coverage_ratio"] == .double(1))
         #expect(fields["c121_hit_test_overlay_preserved"] == .bool(true))
         #expect(fields["c121_viewport_layer_clipping_owner_candidate"] == .string("viewport_layer_clipping_applied"))
+        #expect(fields["is_c122_static_canvas_paint_cache_attribution_active"] == .bool(true))
+        #expect(fields["c122_static_canvas_source_fill_primitive_count"] == .int(96))
+        #expect(fields["c122_static_canvas_surface_count"] == .int(3))
+        #expect(fields["c122_static_canvas_painted_fill_primitive_count"] == .int(3))
+        #expect(fields["c122_static_canvas_visible_fill_primitive_count"] == .int(96))
+        #expect(fields["c122_static_canvas_fill_paint_reduction_count"] == .int(93))
+        #expect(fields["c122_static_canvas_fill_paint_reduction_ratio"] == .double(0.97))
+        #expect(fields["c122_static_canvas_cache_lookup_count"] == .int(3))
+        #expect(fields["c122_static_canvas_cache_hit_count"] == .int(3))
+        #expect(fields["c122_static_canvas_cache_miss_count"] == .int(0))
+        #expect(fields["c122_static_canvas_cache_rebuild_count"] == .int(0))
+        #expect(fields["c122_static_canvas_cache_fallback_render_count"] == .int(0))
+        #expect(fields["c122_static_canvas_cache_eviction_count"] == .int(0))
+        #expect(fields["c122_static_canvas_cache_stability_key"] == .string("3:a:z"))
+        #expect(fields["c122_static_canvas_paint_cache_owner_candidate"] == .string("viewport_page_static_canvas_cache"))
         #expect(fields["c106_dynamic_overlay_layer_owner"] == .string("subtitle_frame_track_dynamic_overlay"))
         #expect(fields["c106_dynamic_overlay_count"] == .int(6))
         #expect(fields["c106_dynamic_fill_overlay_count"] == .int(1))
@@ -805,6 +833,7 @@ struct TimelineRenderSurfaceStaticCacheTests {
     ) -> SubtitleSegmentTrackCanvasLayer {
         SubtitleSegmentTrackCanvasLayer(
             renderBlocks: renderBlocks,
+            surfaces: [],
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: selectedSubtitleID,
             editingSubtitleID: editingSubtitleID,

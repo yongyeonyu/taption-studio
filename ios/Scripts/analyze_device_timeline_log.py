@@ -117,6 +117,7 @@ C117_OWNER_CANDIDATES = {
     "render_clock_high_zoom_publish",
     "pixel_threshold_coalesced",
     "retained_static_text_compositor",
+    "static_canvas_surface_cache",
     "dynamic_overlay_fanout",
     "static_fill_compositor",
     "none",
@@ -182,6 +183,27 @@ C121_VIEWPORT_LAYER_CLIPPING_EVIDENCE_FIELDS = (
 C121_VIEWPORT_LAYER_CLIPPING_OWNER_CANDIDATES = {
     "viewport_layer_clipping_applied",
     "full_width_layers_remaining",
+    "none",
+}
+C122_STATIC_CANVAS_PAINT_CACHE_EVIDENCE_FIELDS = (
+    "is_c122_static_canvas_paint_cache_attribution_active",
+    "c122_static_canvas_source_fill_primitive_count",
+    "c122_static_canvas_painted_fill_primitive_count",
+    "c122_static_canvas_visible_fill_primitive_count",
+    "c122_static_canvas_fill_paint_reduction_count",
+    "c122_static_canvas_fill_paint_reduction_ratio",
+    "c122_static_canvas_cache_lookup_count",
+    "c122_static_canvas_cache_hit_count",
+    "c122_static_canvas_cache_miss_count",
+    "c122_static_canvas_cache_rebuild_count",
+    "c122_static_canvas_cache_fallback_render_count",
+    "c122_static_canvas_cache_stability_key",
+    "c122_static_canvas_paint_cache_owner_candidate",
+)
+C122_STATIC_CANVAS_PAINT_CACHE_OWNER_CANDIDATES = {
+    "static_canvas_fill_primitives",
+    "viewport_page_static_canvas_cache",
+    "static_canvas_cache_churn",
     "none",
 }
 C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
@@ -933,6 +955,96 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=None,
         help="Fail unless C121 visible content coverage ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c121-viewport-layer-clipping-active-record-ratio",
+        dest="min_c121_viewport_layer_clipping_active_record_ratio",
+        type=float,
+        default=None,
+        help="Fail unless the C121 active-record ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--require-c122-static-canvas-paint-cache-attribution-evidence",
+        dest="require_c122_static_canvas_paint_cache_attribution_evidence",
+        action="store_true",
+        help="Fail unless current-session logs include C122 static canvas paint/cache attribution evidence.",
+    )
+    parser.add_argument(
+        "--min-c122-playback-static-canvas-source-fill-primitive-count",
+        dest="min_c122_playback_static_canvas_source_fill_primitive_count",
+        type=float,
+        default=None,
+        help="Fail unless C122 playback source fill primitive count reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c122-playback-static-canvas-painted-fill-primitive-count",
+        dest="min_c122_playback_static_canvas_painted_fill_primitive_count",
+        type=float,
+        default=None,
+        help="Fail unless C122 playback painted fill primitive count reaches this value.",
+    )
+    parser.add_argument(
+        "--max-c122-playback-static-canvas-painted-fill-primitive-count",
+        dest="max_c122_playback_static_canvas_painted_fill_primitive_count",
+        type=float,
+        default=None,
+        help="Fail when C122 playback painted fill primitive count exceeds this value.",
+    )
+    parser.add_argument(
+        "--min-c122-static-canvas-fill-paint-reduction-count",
+        dest="min_c122_static_canvas_fill_paint_reduction_count",
+        type=float,
+        default=None,
+        help="Fail unless C122 static canvas fill paint reduction count reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c122-static-canvas-fill-paint-reduction-ratio",
+        dest="min_c122_static_canvas_fill_paint_reduction_ratio",
+        type=float,
+        default=None,
+        help="Fail unless C122 static canvas fill paint reduction ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c122-playback-static-canvas-cache-hit-count",
+        dest="min_c122_playback_static_canvas_cache_hit_count",
+        type=float,
+        default=None,
+        help="Fail unless C122 playback static canvas cache hit count reaches this value.",
+    )
+    parser.add_argument(
+        "--max-c122-playback-static-canvas-cache-miss-count",
+        dest="max_c122_playback_static_canvas_cache_miss_count",
+        type=float,
+        default=None,
+        help="Fail when C122 playback static canvas cache miss count exceeds this value.",
+    )
+    parser.add_argument(
+        "--max-c122-playback-static-canvas-cache-rebuild-count",
+        dest="max_c122_playback_static_canvas_cache_rebuild_count",
+        type=float,
+        default=None,
+        help="Fail when C122 playback static canvas cache rebuild count exceeds this value.",
+    )
+    parser.add_argument(
+        "--max-c122-playback-static-canvas-cache-fallback-render-count",
+        dest="max_c122_playback_static_canvas_cache_fallback_render_count",
+        type=float,
+        default=None,
+        help="Fail when C122 playback static canvas cache fallback render count exceeds this value.",
+    )
+    parser.add_argument(
+        "--max-c122-static-canvas-cache-stability-key-changes",
+        dest="max_c122_static_canvas_cache_stability_key_changes",
+        type=float,
+        default=None,
+        help="Fail when C122 static canvas cache stability key changes during playback exceed this count.",
+    )
+    parser.add_argument(
+        "--min-c122-static-canvas-paint-cache-active-record-ratio",
+        dest="min_c122_static_canvas_paint_cache_active_record_ratio",
+        type=float,
+        default=None,
+        help="Fail unless C122 active-record ratio reaches this value.",
     )
     parser.add_argument(
         "--require-c106-overlay-ownership-evidence",
@@ -1856,6 +1968,24 @@ def main() -> int:
     c121_hit_test_overlay_not_preserved_count = 0
     c121_owner_candidate_counts: Counter[str] = Counter()
     c121_unknown_owner_candidate_counts: Counter[str] = Counter()
+    c122_required_field_counts: Counter[str] = Counter()
+    c122_static_canvas_paint_cache_record_count = 0
+    c122_static_canvas_paint_cache_active_count = 0
+    c122_static_canvas_source_fill_primitive_count_values: list[float] = []
+    c122_static_canvas_painted_fill_primitive_count_values: list[float] = []
+    c122_static_canvas_visible_fill_primitive_count_values: list[float] = []
+    c122_static_canvas_fill_paint_reduction_count_values: list[float] = []
+    c122_static_canvas_fill_paint_reduction_ratio_values: list[float] = []
+    c122_playback_static_canvas_source_fill_primitive_count_values: list[float] = []
+    c122_playback_static_canvas_painted_fill_primitive_count_values: list[float] = []
+    c122_playback_static_canvas_cache_hit_count_values: list[float] = []
+    c122_playback_static_canvas_cache_miss_count_values: list[float] = []
+    c122_playback_static_canvas_cache_rebuild_count_values: list[float] = []
+    c122_playback_static_canvas_cache_fallback_render_count_values: list[float] = []
+    c122_static_canvas_cache_stability_key_change_count = 0
+    previous_c122_playback_static_canvas_cache_stability_key: str | None = None
+    c122_owner_candidate_counts: Counter[str] = Counter()
+    c122_unknown_owner_candidate_counts: Counter[str] = Counter()
     c106_required_field_counts: Counter[str] = Counter()
     c106_overlay_ownership_event_counts: Counter[str] = Counter()
     c106_overlay_ownership_record_count = 0
@@ -2556,6 +2686,105 @@ def main() -> int:
                 c121_record_has_clipping = True
             if c121_record_has_clipping:
                 c121_viewport_layer_clipping_record_count += 1
+            c122_record_has_cache = False
+            c122_active = bool_value(
+                record,
+                "is_c122_static_canvas_paint_cache_attribution_active",
+            )
+            if c122_active is not None:
+                c122_required_field_counts[
+                    "is_c122_static_canvas_paint_cache_attribution_active"
+                ] += 1
+                if c122_active:
+                    c122_static_canvas_paint_cache_active_count += 1
+                c122_record_has_cache = True
+            for field_name, values, playback_values in (
+                (
+                    "c122_static_canvas_source_fill_primitive_count",
+                    c122_static_canvas_source_fill_primitive_count_values,
+                    c122_playback_static_canvas_source_fill_primitive_count_values,
+                ),
+                (
+                    "c122_static_canvas_painted_fill_primitive_count",
+                    c122_static_canvas_painted_fill_primitive_count_values,
+                    c122_playback_static_canvas_painted_fill_primitive_count_values,
+                ),
+                (
+                    "c122_static_canvas_visible_fill_primitive_count",
+                    c122_static_canvas_visible_fill_primitive_count_values,
+                    None,
+                ),
+                (
+                    "c122_static_canvas_fill_paint_reduction_count",
+                    c122_static_canvas_fill_paint_reduction_count_values,
+                    None,
+                ),
+                (
+                    "c122_static_canvas_fill_paint_reduction_ratio",
+                    c122_static_canvas_fill_paint_reduction_ratio_values,
+                    None,
+                ),
+                (
+                    "c122_static_canvas_cache_hit_count",
+                    None,
+                    c122_playback_static_canvas_cache_hit_count_values,
+                ),
+                (
+                    "c122_static_canvas_cache_miss_count",
+                    None,
+                    c122_playback_static_canvas_cache_miss_count_values,
+                ),
+                (
+                    "c122_static_canvas_cache_rebuild_count",
+                    None,
+                    c122_playback_static_canvas_cache_rebuild_count_values,
+                ),
+                (
+                    "c122_static_canvas_cache_fallback_render_count",
+                    None,
+                    c122_playback_static_canvas_cache_fallback_render_count_values,
+                ),
+                ("c122_static_canvas_cache_lookup_count", None, None),
+            ):
+                value = numeric(record, field_name)
+                if value is not None:
+                    c122_required_field_counts[field_name] += 1
+                    if values is not None:
+                        values.append(value)
+                    if c116_is_playback_record and playback_values is not None:
+                        playback_values.append(value)
+                    c122_record_has_cache = True
+            c122_cache_stability_key = record.get("c122_static_canvas_cache_stability_key")
+            if isinstance(c122_cache_stability_key, str) and c122_cache_stability_key:
+                c122_required_field_counts["c122_static_canvas_cache_stability_key"] += 1
+                if c116_is_playback_record:
+                    if (
+                        previous_c122_playback_static_canvas_cache_stability_key is not None
+                        and previous_c122_playback_static_canvas_cache_stability_key
+                        != c122_cache_stability_key
+                    ):
+                        c122_static_canvas_cache_stability_key_change_count += 1
+                    previous_c122_playback_static_canvas_cache_stability_key = (
+                        c122_cache_stability_key
+                    )
+                c122_record_has_cache = True
+            c122_owner_candidate = record.get(
+                "c122_static_canvas_paint_cache_owner_candidate"
+            )
+            if isinstance(c122_owner_candidate, str) and c122_owner_candidate.strip():
+                c122_required_field_counts[
+                    "c122_static_canvas_paint_cache_owner_candidate"
+                ] += 1
+                normalized = (
+                    c122_owner_candidate.strip().lower().replace("-", "_").replace(" ", "_")
+                )
+                if normalized in C122_STATIC_CANVAS_PAINT_CACHE_OWNER_CANDIDATES:
+                    c122_owner_candidate_counts[normalized] += 1
+                else:
+                    c122_unknown_owner_candidate_counts[normalized] += 1
+                c122_record_has_cache = True
+            if c122_record_has_cache:
+                c122_static_canvas_paint_cache_record_count += 1
             c117_boundary_record_has_evidence = False
             c117_boundary_active = bool_value(
                 record,
@@ -4035,6 +4264,61 @@ def main() -> int:
         c121_visible_content_coverage_ratio_values,
         default=None,
     )
+    c121_viewport_layer_clipping_active_record_ratio = (
+        c121_viewport_layer_clipping_active_count / c121_viewport_layer_clipping_record_count
+        if c121_viewport_layer_clipping_record_count
+        else None
+    )
+    c122_static_canvas_source_fill_primitive_count_max = max(
+        c122_static_canvas_source_fill_primitive_count_values,
+        default=None,
+    )
+    c122_static_canvas_painted_fill_primitive_count_max = max(
+        c122_static_canvas_painted_fill_primitive_count_values,
+        default=None,
+    )
+    c122_static_canvas_visible_fill_primitive_count_max = max(
+        c122_static_canvas_visible_fill_primitive_count_values,
+        default=None,
+    )
+    c122_static_canvas_fill_paint_reduction_count_max = max(
+        c122_static_canvas_fill_paint_reduction_count_values,
+        default=None,
+    )
+    c122_static_canvas_fill_paint_reduction_ratio_max = max(
+        c122_static_canvas_fill_paint_reduction_ratio_values,
+        default=None,
+    )
+    c122_playback_static_canvas_source_fill_primitive_count_max = max(
+        c122_playback_static_canvas_source_fill_primitive_count_values,
+        default=None,
+    )
+    c122_playback_static_canvas_painted_fill_primitive_count_max = max(
+        c122_playback_static_canvas_painted_fill_primitive_count_values,
+        default=None,
+    )
+    c122_playback_static_canvas_cache_hit_count_max = max(
+        c122_playback_static_canvas_cache_hit_count_values,
+        default=None,
+    )
+    c122_playback_static_canvas_cache_miss_count_max = max(
+        c122_playback_static_canvas_cache_miss_count_values,
+        default=None,
+    )
+    c122_playback_static_canvas_cache_rebuild_count_max = max(
+        c122_playback_static_canvas_cache_rebuild_count_values,
+        default=None,
+    )
+    c122_playback_static_canvas_cache_fallback_render_count_max = max(
+        c122_playback_static_canvas_cache_fallback_render_count_values,
+        default=None,
+    )
+    c122_static_canvas_paint_cache_active_record_ratio = (
+        c122_static_canvas_paint_cache_active_count
+        / c122_static_canvas_paint_cache_record_count
+        if c122_static_canvas_paint_cache_record_count
+        else None
+    )
     c117_boundary_publish_suppressed_count_max = max(
         c117_boundary_position_publish_suppressed_count_values,
         default=None,
@@ -4462,6 +4746,161 @@ def main() -> int:
                 "C121 visible content coverage ratio too low "
                 f"value={c121_visible_content_coverage_ratio_min} "
                 f"min={args.min_c121_visible_content_coverage_ratio}"
+            )
+    if args.min_c121_viewport_layer_clipping_active_record_ratio is not None:
+        if c121_viewport_layer_clipping_active_record_ratio is None:
+            failures.append("missing C121 viewport layer clipping active-record ratio")
+        elif (
+            c121_viewport_layer_clipping_active_record_ratio
+            < args.min_c121_viewport_layer_clipping_active_record_ratio
+        ):
+            failures.append(
+                "C121 viewport layer clipping active-record ratio too low "
+                f"value={c121_viewport_layer_clipping_active_record_ratio:.2f} "
+                f"min={args.min_c121_viewport_layer_clipping_active_record_ratio}"
+            )
+    if args.require_c122_static_canvas_paint_cache_attribution_evidence:
+        if c122_static_canvas_paint_cache_record_count == 0:
+            failures.append("missing C122 static canvas paint/cache attribution evidence")
+        for field_name in C122_STATIC_CANVAS_PAINT_CACHE_EVIDENCE_FIELDS:
+            if c122_required_field_counts[field_name] == 0:
+                failures.append(f"missing C122 evidence field {field_name}")
+        if c122_static_canvas_paint_cache_active_count == 0:
+            failures.append("C122 static canvas paint/cache attribution never active")
+        if c122_unknown_owner_candidate_counts:
+            failures.append(
+                "C122 unknown owner candidates "
+                f"values={dict(c122_unknown_owner_candidate_counts)}"
+            )
+    if args.min_c122_static_canvas_paint_cache_active_record_ratio is not None:
+        if c122_static_canvas_paint_cache_active_record_ratio is None:
+            failures.append("missing C122 static canvas paint/cache active-record ratio")
+        elif (
+            c122_static_canvas_paint_cache_active_record_ratio
+            < args.min_c122_static_canvas_paint_cache_active_record_ratio
+        ):
+            failures.append(
+                "C122 static canvas paint/cache active-record ratio too low "
+                f"value={c122_static_canvas_paint_cache_active_record_ratio:.2f} "
+                f"min={args.min_c122_static_canvas_paint_cache_active_record_ratio}"
+            )
+    if args.min_c122_playback_static_canvas_source_fill_primitive_count is not None:
+        if c122_playback_static_canvas_source_fill_primitive_count_max is None:
+            failures.append("missing C122 playback static canvas source fill primitive count")
+        elif (
+            c122_playback_static_canvas_source_fill_primitive_count_max
+            < args.min_c122_playback_static_canvas_source_fill_primitive_count
+        ):
+            failures.append(
+                "C122 playback static canvas source fill primitive count too low "
+                f"value={c122_playback_static_canvas_source_fill_primitive_count_max} "
+                f"min={args.min_c122_playback_static_canvas_source_fill_primitive_count}"
+            )
+    if args.min_c122_playback_static_canvas_painted_fill_primitive_count is not None:
+        if c122_playback_static_canvas_painted_fill_primitive_count_max is None:
+            failures.append("missing C122 playback static canvas painted fill primitive count")
+        elif (
+            c122_playback_static_canvas_painted_fill_primitive_count_max
+            < args.min_c122_playback_static_canvas_painted_fill_primitive_count
+        ):
+            failures.append(
+                "C122 playback static canvas painted fill primitive count too low "
+                f"value={c122_playback_static_canvas_painted_fill_primitive_count_max} "
+                f"min={args.min_c122_playback_static_canvas_painted_fill_primitive_count}"
+            )
+    if args.max_c122_playback_static_canvas_painted_fill_primitive_count is not None:
+        if c122_playback_static_canvas_painted_fill_primitive_count_max is None:
+            failures.append("missing C122 playback static canvas painted fill primitive count")
+        elif (
+            c122_playback_static_canvas_painted_fill_primitive_count_max
+            > args.max_c122_playback_static_canvas_painted_fill_primitive_count
+        ):
+            failures.append(
+                "C122 playback static canvas painted fill primitive count too high "
+                f"value={c122_playback_static_canvas_painted_fill_primitive_count_max} "
+                f"max={args.max_c122_playback_static_canvas_painted_fill_primitive_count}"
+            )
+    if args.min_c122_static_canvas_fill_paint_reduction_count is not None:
+        if c122_static_canvas_fill_paint_reduction_count_max is None:
+            failures.append("missing C122 static canvas fill paint reduction count")
+        elif (
+            c122_static_canvas_fill_paint_reduction_count_max
+            < args.min_c122_static_canvas_fill_paint_reduction_count
+        ):
+            failures.append(
+                "C122 static canvas fill paint reduction count too low "
+                f"value={c122_static_canvas_fill_paint_reduction_count_max} "
+                f"min={args.min_c122_static_canvas_fill_paint_reduction_count}"
+            )
+    if args.min_c122_static_canvas_fill_paint_reduction_ratio is not None:
+        if c122_static_canvas_fill_paint_reduction_ratio_max is None:
+            failures.append("missing C122 static canvas fill paint reduction ratio")
+        elif (
+            c122_static_canvas_fill_paint_reduction_ratio_max
+            < args.min_c122_static_canvas_fill_paint_reduction_ratio
+        ):
+            failures.append(
+                "C122 static canvas fill paint reduction ratio too low "
+                f"value={c122_static_canvas_fill_paint_reduction_ratio_max} "
+                f"min={args.min_c122_static_canvas_fill_paint_reduction_ratio}"
+            )
+    if args.min_c122_playback_static_canvas_cache_hit_count is not None:
+        if c122_playback_static_canvas_cache_hit_count_max is None:
+            failures.append("missing C122 playback static canvas cache hit count")
+        elif (
+            c122_playback_static_canvas_cache_hit_count_max
+            < args.min_c122_playback_static_canvas_cache_hit_count
+        ):
+            failures.append(
+                "C122 playback static canvas cache hit count too low "
+                f"value={c122_playback_static_canvas_cache_hit_count_max} "
+                f"min={args.min_c122_playback_static_canvas_cache_hit_count}"
+            )
+    if args.max_c122_playback_static_canvas_cache_miss_count is not None:
+        if c122_playback_static_canvas_cache_miss_count_max is None:
+            failures.append("missing C122 playback static canvas cache miss count")
+        elif (
+            c122_playback_static_canvas_cache_miss_count_max
+            > args.max_c122_playback_static_canvas_cache_miss_count
+        ):
+            failures.append(
+                "C122 playback static canvas cache miss count too high "
+                f"value={c122_playback_static_canvas_cache_miss_count_max} "
+                f"max={args.max_c122_playback_static_canvas_cache_miss_count}"
+            )
+    if args.max_c122_playback_static_canvas_cache_rebuild_count is not None:
+        if c122_playback_static_canvas_cache_rebuild_count_max is None:
+            failures.append("missing C122 playback static canvas cache rebuild count")
+        elif (
+            c122_playback_static_canvas_cache_rebuild_count_max
+            > args.max_c122_playback_static_canvas_cache_rebuild_count
+        ):
+            failures.append(
+                "C122 playback static canvas cache rebuild count too high "
+                f"value={c122_playback_static_canvas_cache_rebuild_count_max} "
+                f"max={args.max_c122_playback_static_canvas_cache_rebuild_count}"
+            )
+    if args.max_c122_playback_static_canvas_cache_fallback_render_count is not None:
+        if c122_playback_static_canvas_cache_fallback_render_count_max is None:
+            failures.append("missing C122 playback static canvas cache fallback render count")
+        elif (
+            c122_playback_static_canvas_cache_fallback_render_count_max
+            > args.max_c122_playback_static_canvas_cache_fallback_render_count
+        ):
+            failures.append(
+                "C122 playback static canvas cache fallback render count too high "
+                f"value={c122_playback_static_canvas_cache_fallback_render_count_max} "
+                f"max={args.max_c122_playback_static_canvas_cache_fallback_render_count}"
+            )
+    if args.max_c122_static_canvas_cache_stability_key_changes is not None:
+        if (
+            c122_static_canvas_cache_stability_key_change_count
+            > args.max_c122_static_canvas_cache_stability_key_changes
+        ):
+            failures.append(
+                "C122 static canvas cache stability key changes too high "
+                f"value={c122_static_canvas_cache_stability_key_change_count} "
+                f"max={args.max_c122_static_canvas_cache_stability_key_changes}"
             )
     if args.require_c117_boundary_position_publish_reducer_evidence:
         if c117_boundary_position_publish_reducer_record_count == 0:
@@ -6520,6 +6959,9 @@ def main() -> int:
         "c121_viewport_layer_clipping_active_record_count": (
             c121_viewport_layer_clipping_active_count
         ),
+        "c121_viewport_layer_clipping_active_record_ratio": (
+            c121_viewport_layer_clipping_active_record_ratio
+        ),
         "c121_viewport_layer_origin_x_max": c121_viewport_layer_origin_x_max,
         "c121_viewport_layer_width_max": c121_viewport_layer_width_max,
         "c121_clipped_timeline_layer_count_max": (
@@ -6554,6 +6996,58 @@ def main() -> int:
         ),
         "c121_viewport_layer_clipping_unknown_candidate_counts": dict(
             c121_unknown_owner_candidate_counts
+        ),
+        "c122_required_field_counts": dict(c122_required_field_counts),
+        "c122_static_canvas_paint_cache_record_count": (
+            c122_static_canvas_paint_cache_record_count
+        ),
+        "c122_static_canvas_paint_cache_active_record_count": (
+            c122_static_canvas_paint_cache_active_count
+        ),
+        "c122_static_canvas_paint_cache_active_record_ratio": (
+            c122_static_canvas_paint_cache_active_record_ratio
+        ),
+        "c122_static_canvas_source_fill_primitive_count_max": (
+            c122_static_canvas_source_fill_primitive_count_max
+        ),
+        "c122_static_canvas_painted_fill_primitive_count_max": (
+            c122_static_canvas_painted_fill_primitive_count_max
+        ),
+        "c122_static_canvas_visible_fill_primitive_count_max": (
+            c122_static_canvas_visible_fill_primitive_count_max
+        ),
+        "c122_static_canvas_fill_paint_reduction_count_max": (
+            c122_static_canvas_fill_paint_reduction_count_max
+        ),
+        "c122_static_canvas_fill_paint_reduction_ratio_max": (
+            c122_static_canvas_fill_paint_reduction_ratio_max
+        ),
+        "c122_playback_static_canvas_source_fill_primitive_count_max": (
+            c122_playback_static_canvas_source_fill_primitive_count_max
+        ),
+        "c122_playback_static_canvas_painted_fill_primitive_count_max": (
+            c122_playback_static_canvas_painted_fill_primitive_count_max
+        ),
+        "c122_playback_static_canvas_cache_hit_count_max": (
+            c122_playback_static_canvas_cache_hit_count_max
+        ),
+        "c122_playback_static_canvas_cache_miss_count_max": (
+            c122_playback_static_canvas_cache_miss_count_max
+        ),
+        "c122_playback_static_canvas_cache_rebuild_count_max": (
+            c122_playback_static_canvas_cache_rebuild_count_max
+        ),
+        "c122_playback_static_canvas_cache_fallback_render_count_max": (
+            c122_playback_static_canvas_cache_fallback_render_count_max
+        ),
+        "c122_static_canvas_cache_stability_key_change_count": (
+            c122_static_canvas_cache_stability_key_change_count
+        ),
+        "c122_static_canvas_paint_cache_owner_candidate_counts": dict(
+            c122_owner_candidate_counts
+        ),
+        "c122_static_canvas_paint_cache_unknown_candidate_counts": dict(
+            c122_unknown_owner_candidate_counts
         ),
         "c117_boundary_required_field_counts": dict(c117_boundary_required_field_counts),
         "c117_render_clock_required_field_counts": dict(

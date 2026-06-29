@@ -7,16 +7,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.36 (92)`
+- app version/build: `01.00.37 (93)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.36.md`
-- latest NLE snapshot token: C121 viewport layer clipping/reduction plus
+- latest release note: `docs/release_notes/RELEASE_v01.00.37.md`
+- latest NLE snapshot token: C122 viewport-page static canvas fill cache plus
   v01.00.15 playhead/widget guard.
-- latest UI regression proof: C121 connected-iPad changed-feature proof passed
+- latest UI regression proof: C122 connected-iPad changed-feature proof passed
   `basic_features` and `nle_playback` in
-  `ios/Reports/BetaDeviceTest/c121-viewport-layer-clipping-final-20260629T1502Z/`.
+  `ios/Reports/BetaDeviceTest/c122-static-canvas-surface-cache-final-20260629T1600Z/`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -364,6 +364,28 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     p95 `72.0`, and visual snapshots captured. The next NLE owner is remaining
     viewport-local static canvas paint/cache attribution, not full-width layer
     span.
+  - C122 viewport-page static canvas fill cache landed in `01.00.37 (93)`.
+    Connected-iPad changed-feature proof passed `basic_features` and
+    `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c122-static-canvas-surface-cache-final-20260629T1600Z/`.
+    Standard dense playback recorded failures `[]`, display/source/observer
+    `120.0/30.0/30.0`, frame drops `0`, playback cache rebuilds `0`, render
+    packet samples `17`, C122 source fill primitive max `96`, painted fill
+    primitive max `1`, reduction ratio max `0.99`, cache miss/rebuild/fallback
+    max `0/0/0`, owner candidates `viewport_page_static_canvas_cache:16,
+    none:1`, playhead handle/grip desync max `0`, widget min-width violations
+    `0`, CPU p95 `56.7`, and visual snapshots captured.
+  - Dedicated C122 high-zoom text-visible proof passed:
+    `ios/Reports/BetaDeviceTest/c122-static-canvas-surface-cache-text-visible-20260629T1558Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`,
+    frame drops `0`, playback cache rebuilds `0`, render packet samples `17`,
+    C121 active-record ratio `0.94`, C121 after full-width layer count max `0`,
+    C122 active-record ratio `0.94`, source fill primitive max `96`, painted
+    fill primitive max `23`, reduction count max `73`, reduction ratio max
+    `0.76`, cache hit max `23`, cache miss/rebuild/fallback max `0/0/0`,
+    cache stability key changes `0`, playhead/widget violations `0`, CPU p95
+    `76.4`, and visual snapshots captured. STT/full validation was not run
+    because this slice touched NLE render/validation paths only.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -376,17 +398,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - `cd ios && Scripts/validate_version.sh`
   - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_nle_text_visible_playback_probe.py`
   - generic iOS build:
-    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-c121-layer-clipping build -quiet`
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-c122-static-canvas-final build -quiet`
   - focused simulator XCTest:
-    `TaptionTests/TimelineRenderSurfaceStaticCacheTests` with
-    `build/DerivedData-c121-layer-clipping-test`.
-  - focused simulator XCTest:
+    `TaptionTests/TimelineRenderSurfaceStaticCacheTests`,
+    `TaptionTests/SegmentTimelineChromeStyleResolverTests`, and
     `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint` with
-    `build/DerivedData-c121-version-test-rerun`.
+    `build/DerivedData-c122-focused-tests`.
   - connected-iPad changed-feature proof:
-    `c121-viewport-layer-clipping-final-20260629T1502Z`.
+    `c122-static-canvas-surface-cache-final-20260629T1600Z`.
   - connected-iPad text-visible snap-on proof:
-    `c121-viewport-layer-clipping-final-text-visible-20260629T1504Z`.
+    `c122-static-canvas-surface-cache-text-visible-20260629T1558Z`.
   - connected-iPad install/launch proof:
     `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
     and `ios/Reports/Logs/device-launch.log`.

@@ -38,8 +38,8 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=100", result.stdout)
-        self.assertIn("--expected-version 01.00.36", result.stdout)
-        self.assertIn("--expected-build 92", result.stdout)
+        self.assertIn("--expected-version 01.00.37", result.stdout)
+        self.assertIn("--expected-build 93", result.stdout)
         self.assertIn("--min-c105-text-measurement-static-block-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-line-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-character-count 1", result.stdout)
@@ -109,6 +109,54 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
         self.assertIn("--max-c121-full-width-timeline-layer-count-after 0", result.stdout)
         self.assertIn("--max-c121-viewport-layer-draw-area-ratio 8", result.stdout)
         self.assertIn("--min-c121-visible-content-coverage-ratio 0.99", result.stdout)
+        self.assertIn(
+            "--min-c121-viewport-layer-clipping-active-record-ratio 0.8",
+            result.stdout,
+        )
+        self.assertIn(
+            "--require-c122-static-canvas-paint-cache-attribution-evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c122-playback-static-canvas-source-fill-primitive-count 96",
+            result.stdout,
+        )
+        self.assertIn(
+            "--max-c122-playback-static-canvas-painted-fill-primitive-count 24",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c122-static-canvas-fill-paint-reduction-count 72",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c122-static-canvas-fill-paint-reduction-ratio 0.75",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c122-playback-static-canvas-cache-hit-count 1",
+            result.stdout,
+        )
+        self.assertIn(
+            "--max-c122-playback-static-canvas-cache-miss-count 0",
+            result.stdout,
+        )
+        self.assertIn(
+            "--max-c122-playback-static-canvas-cache-rebuild-count 0",
+            result.stdout,
+        )
+        self.assertIn(
+            "--max-c122-playback-static-canvas-cache-fallback-render-count 0",
+            result.stdout,
+        )
+        self.assertIn(
+            "--max-c122-static-canvas-cache-stability-key-changes 0",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c122-static-canvas-paint-cache-active-record-ratio 0.8",
+            result.stdout,
+        )
         self.assertIn("--require-c106-overlay-ownership-evidence", result.stdout)
         self.assertNotIn(
             "--require-c114-dense-subtitle-track-primitive-reducer-evidence",

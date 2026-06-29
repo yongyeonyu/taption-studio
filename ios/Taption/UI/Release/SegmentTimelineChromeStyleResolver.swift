@@ -348,6 +348,58 @@ nonisolated struct SegmentTimelineRetainedStaticTextLayerDiagnostics: Equatable 
     }
 }
 
+nonisolated struct SegmentTimelineStaticFillSurfaceDiagnostics: Equatable {
+    static let zero = SegmentTimelineStaticFillSurfaceDiagnostics(
+        isActive: false,
+        sourcePrimitiveCount: 0,
+        surfaceCount: 0,
+        surfaceDrawCount: 0,
+        cacheLookupCount: 0,
+        cacheHitCount: 0,
+        cacheMissCount: 0,
+        cacheRebuildCount: 0,
+        cacheFallbackRenderCount: 0,
+        cacheEvictionCount: 0,
+        stabilityKey: "idle"
+    )
+
+    let isActive: Bool
+    let sourcePrimitiveCount: Int
+    let surfaceCount: Int
+    let surfaceDrawCount: Int
+    let cacheLookupCount: Int
+    let cacheHitCount: Int
+    let cacheMissCount: Int
+    let cacheRebuildCount: Int
+    let cacheFallbackRenderCount: Int
+    let cacheEvictionCount: Int
+    let stabilityKey: String
+
+    var effectiveDrawCount: Int {
+        isActive && cacheFallbackRenderCount == 0 ? surfaceDrawCount : sourcePrimitiveCount
+    }
+
+    var skippedPrimitiveDrawCount: Int {
+        max(0, sourcePrimitiveCount - effectiveDrawCount)
+    }
+
+    var drawReductionRatio: Double {
+        guard sourcePrimitiveCount > 0 else { return 0 }
+        return Double(skippedPrimitiveDrawCount) / Double(sourcePrimitiveCount)
+    }
+
+    var ownerCandidate: String {
+        guard sourcePrimitiveCount > 0 else { return "none" }
+        guard cacheFallbackRenderCount == 0 else {
+            return "static_canvas_cache_churn"
+        }
+        guard isActive, skippedPrimitiveDrawCount > 0 else {
+            return "static_canvas_fill_primitives"
+        }
+        return "viewport_page_static_canvas_cache"
+    }
+}
+
 nonisolated struct SegmentTimelinePrimitivePressureDiagnostics: Equatable {
     static let zero = SegmentTimelinePrimitivePressureDiagnostics(
         staticRenderPrimitiveCount: 0,
@@ -672,6 +724,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics = .zero,
         viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics = .zero,
         viewportLayerClipDiagnostics: SegmentTimelineViewportLayerClipDiagnostics = .zero,
+        staticFillSurfaceDiagnostics: SegmentTimelineStaticFillSurfaceDiagnostics = .zero,
         surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         let windowLower = max(0, renderFrameRange?.lowerBound ?? 0)
@@ -718,6 +771,9 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             actualStaticPrimitiveCount: primitivePressureDiagnostics.staticLikePrimitiveCount
         )
         let c117CompositorOwnerCandidate: String = {
+            if staticFillSurfaceDiagnostics.ownerCandidate == "viewport_page_static_canvas_cache" {
+                return "static_canvas_surface_cache"
+            }
             if retainedStaticTextLayerDiagnostics.primitiveCount > 0 {
                 return "retained_static_text_compositor"
             }
@@ -729,6 +785,9 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             }
             return "none"
         }()
+        let c122EffectiveStaticCanvasDrawCount = staticFillSurfaceDiagnostics.sourcePrimitiveCount > 0
+            ? staticFillSurfaceDiagnostics.effectiveDrawCount
+            : primitivePressureDiagnostics.staticRenderPrimitiveCount
         return [
             "reason": .string(reason),
             "surface_role": .string(surfaceRole),
@@ -926,9 +985,52 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "c121_viewport_layer_clipping_owner_candidate": .string(
                 viewportLayerClipDiagnostics.ownerCandidate
             ),
+            "is_c122_static_canvas_paint_cache_attribution_active": .bool(staticFillSurfaceDiagnostics.isActive),
+            "c122_static_canvas_source_fill_primitive_count": .int(
+                max(0, staticFillSurfaceDiagnostics.sourcePrimitiveCount)
+            ),
+            "c122_static_canvas_surface_count": .int(
+                max(0, staticFillSurfaceDiagnostics.surfaceCount)
+            ),
+            "c122_static_canvas_painted_fill_primitive_count": .int(
+                max(0, staticFillSurfaceDiagnostics.effectiveDrawCount)
+            ),
+            "c122_static_canvas_visible_fill_primitive_count": .int(
+                max(0, staticFillSurfaceDiagnostics.sourcePrimitiveCount)
+            ),
+            "c122_static_canvas_fill_paint_reduction_count": .int(
+                max(0, staticFillSurfaceDiagnostics.skippedPrimitiveDrawCount)
+            ),
+            "c122_static_canvas_fill_paint_reduction_ratio": .double(
+                round2(staticFillSurfaceDiagnostics.drawReductionRatio)
+            ),
+            "c122_static_canvas_cache_lookup_count": .int(
+                max(0, staticFillSurfaceDiagnostics.cacheLookupCount)
+            ),
+            "c122_static_canvas_cache_hit_count": .int(
+                max(0, staticFillSurfaceDiagnostics.cacheHitCount)
+            ),
+            "c122_static_canvas_cache_miss_count": .int(
+                max(0, staticFillSurfaceDiagnostics.cacheMissCount)
+            ),
+            "c122_static_canvas_cache_rebuild_count": .int(
+                max(0, staticFillSurfaceDiagnostics.cacheRebuildCount)
+            ),
+            "c122_static_canvas_cache_fallback_render_count": .int(
+                max(0, staticFillSurfaceDiagnostics.cacheFallbackRenderCount)
+            ),
+            "c122_static_canvas_cache_eviction_count": .int(
+                max(0, staticFillSurfaceDiagnostics.cacheEvictionCount)
+            ),
+            "c122_static_canvas_cache_stability_key": .string(
+                staticFillSurfaceDiagnostics.stabilityKey
+            ),
+            "c122_static_canvas_paint_cache_owner_candidate": .string(
+                staticFillSurfaceDiagnostics.ownerCandidate
+            ),
             "is_c117_compositor_attribution_active": .bool(isPlaying),
             "c117_static_canvas_draw_count": .int(
-                max(0, primitivePressureDiagnostics.staticRenderPrimitiveCount)
+                max(0, c122EffectiveStaticCanvasDrawCount)
             ),
             "c117_static_text_tile_draw_count": .int(
                 max(0, retainedStaticTextLayerDiagnostics.primitiveCount)
@@ -942,10 +1044,12 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "c117_compositor_stability_key": .string(
                 [
                     "\(max(0, primitivePressureDiagnostics.staticRenderPrimitiveCount))",
+                    "\(max(0, c122EffectiveStaticCanvasDrawCount))",
                     "\(max(0, retainedStaticTextLayerDiagnostics.primitiveCount))",
                     "\(max(0, dynamicOverlayDiagnostics.totalDynamicOverlayCount))",
                     "\(max(0, primitivePressureDiagnostics.localizedPlaybackPrimitiveCount))",
-                    retainedStaticTextLayerDiagnostics.stabilityKey
+                    retainedStaticTextLayerDiagnostics.stabilityKey,
+                    staticFillSurfaceDiagnostics.stabilityKey
                 ].joined(separator: ":")
             ),
             "c117_compositor_owner_candidate": .string(c117CompositorOwnerCandidate),
@@ -1180,8 +1284,44 @@ struct SegmentTimelineChromeOverlayView: View {
     }
 }
 
+struct SubtitleSegmentTrackViewportStaticCanvasLayer: View {
+    let renderBlocks: [SegmentTimelineRenderBlock]
+    let surfaces: [SegmentTimelineStaticFillSurface]
+    let activeSubtitleID: UUID?
+    let selectedSubtitleID: UUID?
+    let editingSubtitleID: UUID?
+    let overlappingSubtitleIDs: Set<UUID>
+    let boundaryDragAdjustedSegmentIDs: Set<UUID>
+    let longPressSelectedSegmentIDs: Set<UUID>
+    let mergePreviewCandidateSegmentIDs: Set<UUID>
+    let usesWhiteMode: Bool
+    let layerWidth: CGFloat
+    let layerHeight: CGFloat
+    let layerOriginX: CGFloat
+
+    var body: some View {
+        SubtitleSegmentTrackCanvasLayer(
+            renderBlocks: renderBlocks,
+            surfaces: surfaces,
+            activeSubtitleID: activeSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            editingSubtitleID: editingSubtitleID,
+            overlappingSubtitleIDs: overlappingSubtitleIDs,
+            boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+            longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            usesWhiteMode: usesWhiteMode
+        )
+        .equatable()
+        .frame(width: layerWidth, height: layerHeight)
+        .clipped()
+        .offset(x: layerOriginX)
+    }
+}
+
 struct SubtitleSegmentTrackCanvasLayer: View {
     let renderBlocks: [SegmentTimelineRenderBlock]
+    let surfaces: [SegmentTimelineStaticFillSurface]
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let editingSubtitleID: UUID?
@@ -1206,8 +1346,14 @@ struct SubtitleSegmentTrackCanvasLayer: View {
 
     var body: some View {
         Canvas(rendersAsynchronously: false) { context, size in
-            for block in orderedBlocks {
-                draw(block: block, in: size, context: &context)
+            if surfaces.isEmpty {
+                for block in orderedBlocks {
+                    draw(block: block, in: size, context: &context)
+                }
+            } else {
+                for surface in surfaces {
+                    draw(surface: surface, in: size, context: &context)
+                }
             }
         }
         .subtitleTrackDrawingGroupIfNeeded()
@@ -1245,6 +1391,20 @@ struct SubtitleSegmentTrackCanvasLayer: View {
         let path = Path(fillRect)
         let style = visualStyle(for: block.segment)
         context.fill(path, with: .color(style.fill))
+    }
+
+    private func draw(
+        surface: SegmentTimelineStaticFillSurface,
+        in size: CGSize,
+        context: inout GraphicsContext
+    ) {
+        let rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+            surface.rect,
+            displayScale: displayScale
+        )
+        guard rect.minX <= size.width, rect.maxX >= 0 else { return }
+        let image = Image(decorative: surface.cgImage, scale: surface.scale, orientation: .up)
+        context.draw(image, in: rect)
     }
 
     private func visualStyle(for segment: SubtitleSegment) -> BlockVisualStyle {
@@ -1298,6 +1458,18 @@ struct SegmentTimelineStaticTextCompositedSurface: Identifiable, Equatable {
 struct SubtitleTimelineStaticTextSurfaceResolution: Equatable {
     let surfaces: [SegmentTimelineStaticTextCompositedSurface]
     let sourceTileCount: Int
+    let lookupCount: Int
+    let hitCount: Int
+    let missCount: Int
+    let rebuildCount: Int
+    let fallbackRenderCount: Int
+    let evictionCount: Int
+    let stabilityKey: String
+}
+
+struct SubtitleTimelineStaticFillSurfaceResolution: Equatable {
+    let surfaces: [SegmentTimelineStaticFillSurface]
+    let sourcePrimitiveCount: Int
     let lookupCount: Int
     let hitCount: Int
     let missCount: Int
@@ -1699,6 +1871,307 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
         }
         guard let cgImage = image.cgImage else { return nil }
         return SegmentTimelineStaticTextCompositedSurface(
+            id: "\(pageIndex):\(cacheKey)",
+            rect: bounds,
+            cgImage: cgImage,
+            scale: displayScale,
+            cacheKey: cacheKey
+        )
+    }
+
+    private func retainOnly(_ activeKeys: Set<CacheKey>) -> Int {
+        let previousCount = cache.count
+        cache = cache.filter { activeKeys.contains($0.key) }
+        return max(0, previousCount - cache.count)
+    }
+
+    private func stabilityKey(for keys: Set<CacheKey>) -> String {
+        guard !keys.isEmpty else { return "idle" }
+        let orderedIDs = keys
+            .map(\.diagnosticsID)
+            .sorted()
+        let first = orderedIDs.first?.prefix(16) ?? "none"
+        let last = orderedIDs.last?.prefix(16) ?? "none"
+        return "\(orderedIDs.count):\(first):\(last)"
+    }
+
+    private static func roundedRectKey(_ rect: CGRect) -> String {
+        [
+            rect.minX,
+            rect.minY,
+            rect.width,
+            rect.height
+        ]
+        .map { String(Int(($0 * 100).rounded())) }
+        .joined(separator: ",")
+    }
+}
+
+enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
+    static func primitives(
+        renderBlocks: [SegmentTimelineRenderBlock],
+        overlappingSubtitleIDs: Set<UUID>,
+        boundaryDragAdjustedSegmentIDs: Set<UUID>,
+        longPressSelectedSegmentIDs: Set<UUID>,
+        mergePreviewCandidateSegmentIDs: Set<UUID>,
+        usesWhiteMode: Bool,
+        palette: EditorChromePalette
+    ) -> [SegmentTimelineStaticFillPrimitive] {
+        renderBlocks.map { block in
+            let chromeStyle = SegmentTimelineChromeStyleResolver.resolve(
+                segment: block.segment,
+                activeSubtitleID: nil,
+                selectedSubtitleID: nil,
+                editingSubtitleID: nil,
+                overlappingSubtitleIDs: overlappingSubtitleIDs,
+                boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+                longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+                mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+                palette: palette
+            )
+            let fillColor = UIColor(chromeStyle.fill).resolvedColor(with: UITraitCollection.current)
+            return SegmentTimelineStaticFillPrimitive(
+                id: block.id,
+                rect: block.rect,
+                fillColor: fillColor,
+                fillColorSignature: fillColor.rgbaDiagnosticsSignature + (usesWhiteMode ? ":white" : ":normal")
+            )
+        }
+    }
+}
+
+@MainActor
+final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
+    private static let maxSurfacePhysicalPixelWidth = 12_288
+
+    private struct CacheKey: Hashable {
+        let pageIndex: Int
+        let pixelMinX: Int
+        let pixelMinY: Int
+        let pixelWidth: Int
+        let pixelHeight: Int
+        let displayScaleMillis: Int
+        let primitiveKeys: [String]
+
+        var diagnosticsID: String {
+            let first = primitiveKeys.first?.prefix(16) ?? "none"
+            let last = primitiveKeys.last?.prefix(16) ?? "none"
+            return [
+                "\(pageIndex)",
+                "\(pixelMinX),\(pixelMinY)",
+                "\(pixelWidth)x\(pixelHeight)",
+                "\(displayScaleMillis)",
+                "\(primitiveKeys.count)",
+                String(first),
+                String(last)
+            ].joined(separator: ":")
+        }
+    }
+
+    private struct CachedSurface {
+        let surface: SegmentTimelineStaticFillSurface
+    }
+
+    private var cache: [CacheKey: CachedSurface] = [:]
+
+    func resolveSurfaces(
+        primitives: [SegmentTimelineStaticFillPrimitive],
+        displayScale: CGFloat
+    ) -> SubtitleTimelineStaticFillSurfaceResolution {
+        guard !primitives.isEmpty else {
+            cache.removeAll(keepingCapacity: true)
+            return SubtitleTimelineStaticFillSurfaceResolution(
+                surfaces: [],
+                sourcePrimitiveCount: 0,
+                lookupCount: 0,
+                hitCount: 0,
+                missCount: 0,
+                rebuildCount: 0,
+                fallbackRenderCount: 0,
+                evictionCount: 0,
+                stabilityKey: "idle"
+            )
+        }
+
+        let scale = max(1, displayScale)
+        let pageWidth = max(
+            1,
+            CGFloat(Self.maxSurfacePhysicalPixelWidth) / scale
+        )
+        let pages = Self.pagePrimitives(
+            from: primitives,
+            pageWidth: pageWidth,
+            displayScale: scale
+        )
+        var activeKeys = Set<CacheKey>()
+        activeKeys.reserveCapacity(pages.count)
+        var surfaces: [SegmentTimelineStaticFillSurface] = []
+        surfaces.reserveCapacity(pages.count)
+        var lookupCount = 0
+        var hitCount = 0
+        var missCount = 0
+        var rebuildCount = 0
+        var fallbackRenderCount = 0
+
+        for pageIndex in pages.keys.sorted() {
+            let pagePrimitives = (pages[pageIndex] ?? []).sorted { lhs, rhs in
+                if lhs.rect.minX == rhs.rect.minX {
+                    return lhs.rect.minY < rhs.rect.minY
+                }
+                return lhs.rect.minX < rhs.rect.minX
+            }
+            guard let bounds = Self.unionRect(for: pagePrimitives, displayScale: scale) else {
+                continue
+            }
+            let key = cacheKey(
+                pageIndex: pageIndex,
+                bounds: bounds,
+                primitives: pagePrimitives,
+                displayScale: scale
+            )
+            activeKeys.insert(key)
+            lookupCount += 1
+
+            if let cached = cache[key] {
+                hitCount += 1
+                surfaces.append(cached.surface)
+                continue
+            }
+            guard let surface = renderSurface(
+                pageIndex: pageIndex,
+                bounds: bounds,
+                primitives: pagePrimitives,
+                displayScale: scale,
+                cacheKey: key.diagnosticsID
+            ) else {
+                missCount += 1
+                fallbackRenderCount += 1
+                continue
+            }
+            missCount += 1
+            rebuildCount += 1
+            cache[key] = CachedSurface(surface: surface)
+            surfaces.append(surface)
+        }
+
+        let evictionCount = retainOnly(activeKeys)
+        let fallbackCount = fallbackRenderCount > 0 ? lookupCount : 0
+        return SubtitleTimelineStaticFillSurfaceResolution(
+            surfaces: fallbackRenderCount > 0 ? [] : surfaces,
+            sourcePrimitiveCount: primitives.count,
+            lookupCount: lookupCount,
+            hitCount: hitCount,
+            missCount: missCount,
+            rebuildCount: rebuildCount,
+            fallbackRenderCount: fallbackCount,
+            evictionCount: evictionCount,
+            stabilityKey: stabilityKey(for: activeKeys)
+        )
+    }
+
+    private static func pagePrimitives(
+        from primitives: [SegmentTimelineStaticFillPrimitive],
+        pageWidth: CGFloat,
+        displayScale: CGFloat
+    ) -> [Int: [SegmentTimelineStaticFillPrimitive]] {
+        primitives.reduce(into: [:]) { pages, primitive in
+            let alignedRect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+                primitive.rect,
+                displayScale: displayScale
+            )
+            guard alignedRect.width > 0, alignedRect.height > 0 else { return }
+            let startPage = Int(floor(max(0, alignedRect.minX) / pageWidth))
+            let endPage = Int(floor(max(0, alignedRect.maxX - (1 / displayScale)) / pageWidth))
+            for pageIndex in startPage...max(startPage, endPage) {
+                let pageRect = CGRect(
+                    x: CGFloat(pageIndex) * pageWidth,
+                    y: alignedRect.minY,
+                    width: pageWidth,
+                    height: alignedRect.height
+                )
+                let clippedRect = alignedRect.intersection(pageRect)
+                guard clippedRect.width > 0, clippedRect.height > 0 else { continue }
+                pages[pageIndex, default: []].append(
+                    SegmentTimelineStaticFillPrimitive(
+                        id: primitive.id,
+                        rect: clippedRect,
+                        fillColor: primitive.fillColor,
+                        fillColorSignature: primitive.fillColorSignature
+                    )
+                )
+            }
+        }
+    }
+
+    private static func unionRect(
+        for primitives: [SegmentTimelineStaticFillPrimitive],
+        displayScale: CGFloat
+    ) -> CGRect? {
+        primitives.reduce(CGRect?.none) { partial, primitive in
+            let rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+                primitive.rect,
+                displayScale: displayScale
+            )
+            guard rect.width > 0, rect.height > 0 else { return partial }
+            return partial?.union(rect) ?? rect
+        }
+    }
+
+    private func cacheKey(
+        pageIndex: Int,
+        bounds: CGRect,
+        primitives: [SegmentTimelineStaticFillPrimitive],
+        displayScale: CGFloat
+    ) -> CacheKey {
+        CacheKey(
+            pageIndex: pageIndex,
+            pixelMinX: Int((bounds.minX * displayScale).rounded(.down)),
+            pixelMinY: Int((bounds.minY * displayScale).rounded(.down)),
+            pixelWidth: max(1, Int((bounds.width * displayScale).rounded(.up))),
+            pixelHeight: max(1, Int((bounds.height * displayScale).rounded(.up))),
+            displayScaleMillis: max(1, Int((displayScale * 1_000).rounded())),
+            primitiveKeys: primitives.map { primitive in
+                [
+                    primitive.id.uuidString,
+                    Self.roundedRectKey(primitive.rect),
+                    primitive.fillColorSignature
+                ].joined(separator: ":")
+            }
+        )
+    }
+
+    private func renderSurface(
+        pageIndex: Int,
+        bounds: CGRect,
+        primitives: [SegmentTimelineStaticFillPrimitive],
+        displayScale: CGFloat,
+        cacheKey: String
+    ) -> SegmentTimelineStaticFillSurface? {
+        let size = CGSize(
+            width: max(1, bounds.width),
+            height: max(1, bounds.height)
+        )
+        guard size.width * displayScale <= CGFloat(Self.maxSurfacePhysicalPixelWidth),
+              size.height * displayScale <= 4_096 else {
+            return nil
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = max(1, displayScale)
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let image = renderer.image { context in
+            for primitive in primitives {
+                let drawRect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+                    primitive.rect,
+                    displayScale: displayScale
+                )
+                .offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+                primitive.fillColor.setFill()
+                context.cgContext.fill(drawRect)
+            }
+        }
+        guard let cgImage = image.cgImage else { return nil }
+        return SegmentTimelineStaticFillSurface(
             id: "\(pageIndex):\(cacheKey)",
             rect: bounds,
             cgImage: cgImage,

@@ -231,6 +231,7 @@ struct SegmentTimelineChromeStyleResolverTests {
     ) -> SubtitleSegmentTrackCanvasLayer {
         SubtitleSegmentTrackCanvasLayer(
             renderBlocks: renderBlocks,
+            surfaces: [],
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: selectedSubtitleID,
             editingSubtitleID: editingSubtitleID,
