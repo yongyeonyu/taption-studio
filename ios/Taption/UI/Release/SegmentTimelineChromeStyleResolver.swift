@@ -286,6 +286,85 @@ nonisolated struct SegmentTimelinePrimitivePressureDiagnostics: Equatable {
     }
 }
 
+nonisolated struct SegmentTimelineDensePrimitiveReducerDiagnostics: Equatable {
+    static let zero = SegmentTimelineDensePrimitiveReducerDiagnostics(
+        isActive: false,
+        visibleBlockCount: 0,
+        baselineInteractiveSegmentPrimitiveCount: 0,
+        baselineChromeOverlayPrimitiveCount: 0,
+        interactionCriticalSegmentCount: 0
+    )
+
+    let isActive: Bool
+    let visibleBlockCount: Int
+    let baselineInteractiveSegmentPrimitiveCount: Int
+    let baselineChromeOverlayPrimitiveCount: Int
+    let interactionCriticalSegmentCount: Int
+
+    var baselineStaticPrimitiveCount: Int {
+        max(0, visibleBlockCount)
+            + max(0, baselineInteractiveSegmentPrimitiveCount)
+            + max(0, baselineChromeOverlayPrimitiveCount)
+    }
+
+    func skippedInteractiveSegmentPrimitiveCount(actual: Int) -> Int {
+        max(0, baselineInteractiveSegmentPrimitiveCount - max(0, actual))
+    }
+
+    func skippedChromeOverlayPrimitiveCount(actual: Int) -> Int {
+        max(0, baselineChromeOverlayPrimitiveCount - max(0, actual))
+    }
+
+    func reductionCount(actualStaticPrimitiveCount: Int) -> Int {
+        max(0, baselineStaticPrimitiveCount - max(0, actualStaticPrimitiveCount))
+    }
+
+    func reductionRatio(actualStaticPrimitiveCount: Int) -> Double {
+        let baseline = max(1, baselineStaticPrimitiveCount)
+        let ratio = Double(reductionCount(actualStaticPrimitiveCount: actualStaticPrimitiveCount)) / Double(baseline)
+        return (ratio * 1_000).rounded() / 1_000
+    }
+
+    func violationCount(actualStaticPrimitiveCount: Int) -> Int {
+        guard isActive else { return 0 }
+        return reductionCount(actualStaticPrimitiveCount: actualStaticPrimitiveCount) > 0 ? 0 : 1
+    }
+
+    func ownerCandidate(actualStaticPrimitiveCount: Int) -> String {
+        guard isActive else { return "not_active" }
+        if violationCount(actualStaticPrimitiveCount: actualStaticPrimitiveCount) > 0 {
+            return "dense_subtitle_track_primitives"
+        }
+        return "dense_subtitle_track_primitives_reduced"
+    }
+}
+
+nonisolated enum SegmentTimelineDensePrimitiveReducerPolicy {
+    static let denseVisibleBlockThreshold = 64
+
+    static func isActive(
+        isPlaying: Bool,
+        usesLocalizedPlaybackVisualTransaction: Bool,
+        visibleBlockCount: Int,
+        staticTextBlockCount: Int,
+        editingTextBlockCount: Int
+    ) -> Bool {
+        isPlaying &&
+            usesLocalizedPlaybackVisualTransaction &&
+            visibleBlockCount >= denseVisibleBlockThreshold &&
+            staticTextBlockCount == 0 &&
+            editingTextBlockCount == 0
+    }
+
+    static func keepsPerBlockPrimitive(
+        isReducerActive: Bool,
+        segmentID: UUID,
+        criticalSegmentIDs: Set<UUID>
+    ) -> Bool {
+        !isReducerActive || criticalSegmentIDs.contains(segmentID)
+    }
+}
+
 nonisolated enum SegmentTimelineRenderPacketDiagnostics {
     static func fields(
         reason: String,
@@ -310,6 +389,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         textLayoutDiagnostics: SegmentTimelineTextLayoutDiagnostics = .zero,
         dynamicOverlayDiagnostics: SegmentTimelineDynamicOverlayDiagnostics = .zero,
         primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics = .zero,
+        densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics = .zero,
         surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         let windowLower = max(0, renderFrameRange?.lowerBound ?? 0)
@@ -323,6 +403,28 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             stableSignatureID
         ].joined(separator: ":")
         let dynamicOverlayStabilityKey = dynamicOverlayDiagnostics.stabilityKey()
+        let c114ReductionRatio = densePrimitiveReducerDiagnostics.reductionRatio(
+            actualStaticPrimitiveCount: primitivePressureDiagnostics.staticLikePrimitiveCount
+        )
+        let c114ViolationCount = densePrimitiveReducerDiagnostics.violationCount(
+            actualStaticPrimitiveCount: primitivePressureDiagnostics.staticLikePrimitiveCount
+        )
+        let c114InteractiveReductionCount = densePrimitiveReducerDiagnostics.skippedInteractiveSegmentPrimitiveCount(
+            actual: primitivePressureDiagnostics.interactiveSegmentPrimitiveCount
+        )
+        let c114ChromeReductionCount = densePrimitiveReducerDiagnostics.skippedChromeOverlayPrimitiveCount(
+            actual: primitivePressureDiagnostics.chromeOverlayPrimitiveCount
+        )
+        let c114StaticReductionCount = densePrimitiveReducerDiagnostics.reductionCount(
+            actualStaticPrimitiveCount: primitivePressureDiagnostics.staticLikePrimitiveCount
+        )
+        let c114ReducedStaticPrimitivePressureScore = round2(
+            Double(max(0, primitivePressureDiagnostics.staticLikePrimitiveCount)) /
+                Double(max(1, primitivePressureDiagnostics.visibleDensityCount))
+        )
+        let c114OwnerCandidate = densePrimitiveReducerDiagnostics.ownerCandidate(
+            actualStaticPrimitiveCount: primitivePressureDiagnostics.staticLikePrimitiveCount
+        )
         return [
             "reason": .string(reason),
             "surface_role": .string(surfaceRole),
@@ -398,6 +500,49 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
                 primitivePressureDiagnostics.ownerCandidate
             ),
             "c113_primitive_pressure_owner_candidate": .string(primitivePressureDiagnostics.ownerCandidate),
+            "is_c114_dense_subtitle_track_primitive_reducer_active": .bool(
+                densePrimitiveReducerDiagnostics.isActive
+            ),
+            "is_c114_dense_track_primitive_reducer_active": .bool(
+                densePrimitiveReducerDiagnostics.isActive
+            ),
+            "c114_visible_block_count": .int(max(0, densePrimitiveReducerDiagnostics.visibleBlockCount)),
+            "c114_baseline_static_primitive_count": .int(
+                max(0, densePrimitiveReducerDiagnostics.baselineStaticPrimitiveCount)
+            ),
+            "c114_static_primitive_count": .int(max(0, primitivePressureDiagnostics.staticLikePrimitiveCount)),
+            "c114_reduced_static_primitive_count": .int(max(0, primitivePressureDiagnostics.staticLikePrimitiveCount)),
+            "c114_interactive_segment_primitive_count": .int(
+                max(0, primitivePressureDiagnostics.interactiveSegmentPrimitiveCount)
+            ),
+            "c114_chrome_overlay_primitive_count": .int(
+                max(0, primitivePressureDiagnostics.chromeOverlayPrimitiveCount)
+            ),
+            "c114_interactive_primitive_reduction_count": .int(c114InteractiveReductionCount),
+            "c114_interactive_segment_primitive_skipped_count": .int(
+                c114InteractiveReductionCount
+            ),
+            "c114_chrome_primitive_reduction_count": .int(c114ChromeReductionCount),
+            "c114_chrome_overlay_primitive_skipped_count": .int(
+                c114ChromeReductionCount
+            ),
+            "c114_static_primitive_pressure_reduction_count": .int(c114StaticReductionCount),
+            "c114_static_primitive_reduction_count": .int(
+                c114StaticReductionCount
+            ),
+            "c114_reduced_static_primitive_pressure_score": .double(
+                c114ReducedStaticPrimitivePressureScore
+            ),
+            "c114_static_primitive_reduction_ratio": .double(c114ReductionRatio),
+            "c114_interaction_critical_segment_count": .int(
+                max(0, densePrimitiveReducerDiagnostics.interactionCriticalSegmentCount)
+            ),
+            "c114_dense_subtitle_track_primitive_reducer_violation_count": .int(c114ViolationCount),
+            "c114_dense_track_primitive_reducer_violation_count": .int(c114ViolationCount),
+            "c114_dense_subtitle_track_primitive_reducer_owner_candidate": .string(c114OwnerCandidate),
+            "c114_dense_track_primitive_reducer_owner_candidate": .string(
+                c114OwnerCandidate
+            ),
             "status": .string("ok")
         ]
     }

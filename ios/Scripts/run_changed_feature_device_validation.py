@@ -27,8 +27,8 @@ BETA_PLAN_ORDER = [
 DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
-EXPECTED_APP_VERSION = "01.00.26"
-EXPECTED_APP_BUILD = "82"
+EXPECTED_APP_VERSION = "01.00.27"
+EXPECTED_APP_BUILD = "83"
 C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
 C104_ANALYZER_REQUIREMENT = "--require-c104-retained-render-packet-evidence"
 C105_ANALYZER_REQUIREMENT = "--require-c105-text-layout-measurement-evidence"
@@ -75,6 +75,11 @@ C113_ANALYZER_REQUIREMENT = (
     "--require-c113-visible-density-primitive-pressure-evidence "
     "--min-c113-boundary-primitive-pressure-ratio 0.6 "
     "--max-c113-boundary-primitive-pressure-violation-count 0"
+)
+C114_ANALYZER_REQUIREMENT = (
+    "--require-c114-dense-subtitle-track-primitive-reducer-evidence "
+    "--min-c114-boundary-primitive-reducer-ratio 0.6 "
+    "--max-c114-boundary-primitive-reducer-violation-count 0"
 )
 
 
@@ -453,7 +458,8 @@ def command_for_plan(
             f"{C110_ANALYZER_REQUIREMENT} "
             f"{C111_ANALYZER_REQUIREMENT} "
             f"{C112_ANALYZER_REQUIREMENT} "
-            f"{C113_ANALYZER_REQUIREMENT}"
+            f"{C113_ANALYZER_REQUIREMENT} "
+            f"{C114_ANALYZER_REQUIREMENT}"
         )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path

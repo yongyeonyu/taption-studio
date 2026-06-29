@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.26 (82)`
+- latest local/device behavior checkpoint: `01.00.27 (83)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,7 +42,8 @@
 - remaining live action item count: `22`
 - current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C114 dense subtitle track primitive reducer`.
+- current batch slice: `C114 dense subtitle track primitive reducer` completed;
+  next NLE reducer is not selected unless fresh proof reopens a CPU owner.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -284,12 +285,27 @@
     violation sum `0`, and visual snapshots captured. CPU p95 is `77.3`
     snap-on / `80.5` snap-off, so the next reducer owner is dense subtitle track
     primitives rather than retained geometry or dynamic overlay fanout.
+  - C114 dense subtitle track primitive reducer landed in `01.00.27 (83)`.
+    Connected-iPad changed-feature proof
+    `ios/Reports/BetaDeviceTest/c114-dense-primitive-pass-20260629T0010Z/`
+    passed `basic_features` and dense snap-on `nle_playback`; dense snap-off
+    proof
+    `ios/Reports/BetaDeviceTest/c114-dense-primitive-snap-off-20260629T0015Z/`
+    also passed. Both NLE analyzer runs recorded failures `[]`, display
+    `120.0`, source/observer `30.0`, frame drops `0`, playback cache rebuilds
+    `0`, render packet samples `16/16`, SwiftUI publish events `0`, C114
+    boundary primitive-reducer ratio `1.0`, interactive/chrome reduction max
+    `95/95`, reduced static primitive max `98`, pressure reduction max `190`,
+    reduced static pressure score max `1.02`, violation sum `0`, and visual
+    snapshots captured. CPU p95 is `48.5` snap-on / `48.5` snap-off. C112
+    tick-skip burst max `90/91` is expected 120Hz-to-source-FPS coalescing:
+    expected-skip flag `true`, unexpected count `0`.
 - Next implementation slices:
-  1. C114 dense subtitle track primitive reducer: reduce the duplicated
-     visible-block body/chrome/static primitive count now proven around
-     static primitive max `288` with visible density `96`.
-  2. C105b wider-text measurement timing: only if a wider zoom/text-visible
+  1. C105b wider-text measurement timing: only if a wider zoom/text-visible
      fixture shows nonzero C105 text measurement counts during playback.
+  2. If C114 proof later regresses or CPU remains above target, choose the next
+     owner from fresh proof only: retained packets, off-main text measurement,
+     overlay layer ownership, or diagnostics I/O.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
   - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`

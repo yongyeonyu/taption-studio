@@ -107,6 +107,33 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             )
         return records
 
+    def c114_boundary_records(
+        self,
+        start: datetime,
+        *,
+        include_c114: bool = True,
+        owner_candidate: str = "dense_subtitle_track_primitives_reduced",
+        violation_count: int = 0,
+        interactive_reduction_count: int = 24,
+        chrome_reduction_count: int = 18,
+        pressure_reduction_count: int = 144,
+    ) -> list[dict]:
+        records = self.c113_boundary_records(start, include_c113=False)
+        if include_c114:
+            records[4].update(
+                {
+                    "is_c114_dense_track_primitive_reducer_active": True,
+                    "c114_interactive_segment_primitive_skipped_count": interactive_reduction_count,
+                    "c114_chrome_overlay_primitive_skipped_count": chrome_reduction_count,
+                    "c114_static_primitive_count": 144,
+                    "c114_static_primitive_reduction_count": pressure_reduction_count,
+                    "c114_reduced_static_primitive_pressure_score": 0.42,
+                    "c114_dense_track_primitive_reducer_owner_candidate": owner_candidate,
+                    "c114_dense_track_primitive_reducer_violation_count": violation_count,
+                }
+            )
+        return records
+
     def test_current_nle_device_log_passes_full_gate(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:
@@ -2305,6 +2332,97 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(payload["c112_boundary_visible_density_nearby_max"], 14.0)
         self.assertEqual(payload["c112_display_tick_skip_unexpected_count"], 1)
 
+    def test_c112_expected_display_tick_skip_allows_high_burst_count(self) -> None:
+        start = datetime.now(timezone.utc)
+        boundary = start + timedelta(seconds=1)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-expected-skip",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-expected-skip",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-expected-skip",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                        "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=20)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-expected-skip",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=30)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-expected-skip",
+                    },
+                    {
+                        "event": "playback_performance_sample",
+                        "timestamp": (boundary + timedelta(milliseconds=40)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-expected-skip",
+                        "is_playing": True,
+                        "process_cpu_percent": 44.0,
+                        "dropped_video_frames": 0,
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-expected-skip",
+                        "timeline_playback_tick_skip_count": 91,
+                        "timeline_playback_display_tick_skip_count": 91,
+                        "timeline_playback_tick_dispatch_count": 29,
+                        "timeline_playback_display_tick_dispatch_count": 29,
+                        "is_c112_tick_scheduler_evidence_active": True,
+                        "is_c112_display_tick_skip_expected_by_pixel_threshold": True,
+                        "c112_display_link_tick_rate_hz": 120.0,
+                        "c112_visual_publish_rate_hz": 29.0,
+                        "c112_target_visual_publish_rate_hz": 30.0,
+                        "c112_observed_tick_skip_ratio": 0.758,
+                        "c112_expected_tick_skip_ratio": 0.747,
+                        "c112_publish_delta_target_ms": 33.0,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c112-expected-skip",
+                        "swiftui_publish_event_count": 0,
+                        "playback_position_publish_count": 2,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c112-evidence",
+                "--max-c109-boundary-tick-skip-burst",
+                "40",
+                "--max-c112-boundary-tick-skip-burst",
+                "40",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c112_boundary_tick_skip_burst_nearby_max"], 91.0)
+        self.assertTrue(payload["c112_tick_skip_burst_expected_by_pixel_threshold"])
+        self.assertEqual(payload["c112_display_tick_skip_unexpected_count"], 0)
+
     def test_c112_gate_rejects_missing_compact_owner_evidence(self) -> None:
         start = datetime.now(timezone.utc)
         boundary = start + timedelta(seconds=1)
@@ -2503,6 +2621,163 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         )
         self.assertIn(
             "C113 boundary primitive-pressure violation count too high value=2.0 max=0.0",
+            result.stdout,
+        )
+
+    def test_c114_gate_summarizes_dense_subtitle_track_primitive_reducer_evidence(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                self.c114_boundary_records(start),
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c114-evidence",
+                "--c108-boundary-window-ms",
+                "1000",
+                "--max-c114-boundary-reduced-static-primitive-count",
+                "160",
+                "--max-c114-boundary-reduced-static-primitive-pressure-score",
+                "0.5",
+                "--max-c114-boundary-primitive-reducer-violation-count",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(
+            payload["c114_dense_subtitle_track_primitive_reducer_record_count"],
+            1,
+        )
+        self.assertEqual(
+            payload["c114_dense_subtitle_track_primitive_reducer_active_record_count"],
+            1,
+        )
+        self.assertEqual(
+            payload["c114_dense_subtitle_track_primitive_reducer_owner_candidate_counts"],
+            {"dense_subtitle_track_primitives_reduced": 1},
+        )
+        self.assertEqual(payload["c114_boundary_primitive_reducer_nearby_ratio"], 1.0)
+        self.assertEqual(
+            payload["c114_boundary_interactive_primitive_reduction_nearby_max"],
+            24.0,
+        )
+        self.assertEqual(
+            payload["c114_boundary_chrome_primitive_reduction_nearby_max"],
+            18.0,
+        )
+        self.assertEqual(payload["c114_boundary_reduced_static_primitive_nearby_max"], 144.0)
+        self.assertEqual(
+            payload["c114_boundary_static_primitive_pressure_reduction_nearby_max"],
+            144.0,
+        )
+        self.assertEqual(
+            payload["c114_boundary_reduced_static_primitive_pressure_score_nearby_max"],
+            0.42,
+        )
+        self.assertEqual(payload["c114_primitive_reducer_violation_count_sum"], 0)
+
+    def test_c114_gate_rejects_missing_dense_subtitle_track_primitive_reducer_evidence(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                self.c114_boundary_records(start, include_c114=False),
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c114-evidence",
+                "--c108-boundary-window-ms",
+                "1000",
+                "--max-c114-boundary-reduced-static-primitive-count",
+                "160",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "missing C114 dense subtitle track primitive reducer evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C114 evidence field is_c114_dense_subtitle_track_primitive_reducer_active",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C114 boundary-adjacent primitive reducer evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C114 boundary reduced static primitive evidence for threshold",
+            result.stdout,
+        )
+
+    def test_c114_gate_rejects_primitive_reducer_violation(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                self.c114_boundary_records(start, violation_count=2),
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c114-evidence",
+                "--c108-boundary-window-ms",
+                "1000",
+                "--max-c114-boundary-primitive-reducer-violation-count",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C114 primitive reducer violation count nonzero value=2.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C114 boundary primitive reducer violation count too high value=2.0 max=0.0",
+            result.stdout,
+        )
+
+    def test_c114_gate_rejects_zero_reduction_counts(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                self.c114_boundary_records(
+                    start,
+                    interactive_reduction_count=0,
+                    chrome_reduction_count=0,
+                    pressure_reduction_count=0,
+                ),
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c114-evidence",
+                "--c108-boundary-window-ms",
+                "1000",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("C114 interactive primitive reduction count never increments", result.stdout)
+        self.assertIn("C114 chrome primitive reduction count never increments", result.stdout)
+        self.assertIn(
+            "C114 static primitive pressure reduction count never increments",
             result.stdout,
         )
 

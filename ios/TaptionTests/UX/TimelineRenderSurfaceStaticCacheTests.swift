@@ -324,6 +324,150 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["status"] == .string("ok"))
     }
 
+    @Test func c114DensePrimitiveReducerKeepsOnlyInteractionCriticalPlaybackBlocks() {
+        let activeID = UUID()
+        let mergeID = UUID()
+        let normalID = UUID()
+        let criticalIDs: Set<UUID> = [activeID, mergeID]
+
+        #expect(
+            SegmentTimelineDensePrimitiveReducerPolicy.isActive(
+                isPlaying: true,
+                usesLocalizedPlaybackVisualTransaction: true,
+                visibleBlockCount: 96,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0
+            )
+        )
+        #expect(
+            SegmentTimelineDensePrimitiveReducerPolicy.keepsPerBlockPrimitive(
+                isReducerActive: true,
+                segmentID: activeID,
+                criticalSegmentIDs: criticalIDs
+            )
+        )
+        #expect(
+            SegmentTimelineDensePrimitiveReducerPolicy.keepsPerBlockPrimitive(
+                isReducerActive: true,
+                segmentID: mergeID,
+                criticalSegmentIDs: criticalIDs
+            )
+        )
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.keepsPerBlockPrimitive(
+                isReducerActive: true,
+                segmentID: normalID,
+                criticalSegmentIDs: criticalIDs
+            )
+        )
+        #expect(
+            SegmentTimelineDensePrimitiveReducerPolicy.keepsPerBlockPrimitive(
+                isReducerActive: false,
+                segmentID: normalID,
+                criticalSegmentIDs: criticalIDs
+            )
+        )
+    }
+
+    @Test func c114DensePrimitiveReducerStaysOffWhenVisibleTextOrEditingNeedsBodies() {
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActive(
+                isPlaying: true,
+                usesLocalizedPlaybackVisualTransaction: true,
+                visibleBlockCount: 96,
+                staticTextBlockCount: 1,
+                editingTextBlockCount: 0
+            )
+        )
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActive(
+                isPlaying: true,
+                usesLocalizedPlaybackVisualTransaction: true,
+                visibleBlockCount: 96,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 1
+            )
+        )
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActive(
+                isPlaying: true,
+                usesLocalizedPlaybackVisualTransaction: false,
+                visibleBlockCount: 96,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0
+            )
+        )
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.isActive(
+                isPlaying: true,
+                usesLocalizedPlaybackVisualTransaction: true,
+                visibleBlockCount: 63,
+                staticTextBlockCount: 0,
+                editingTextBlockCount: 0
+            )
+        )
+    }
+
+    @Test func c114RenderPacketDiagnosticsExposeReducedPrimitiveCounts() {
+        let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
+        let renderBlocks = [renderBlock(for: segment, x: 20)]
+
+        let fields = SegmentTimelineRenderPacketDiagnostics.fields(
+            reason: "playback_tick",
+            sampleIndex: 1,
+            renderBlocks: renderBlocks,
+            contentWidth: 240,
+            currentFrame: 42,
+            totalFrames: 900,
+            sourceFPS: 30,
+            observerFPS: 30,
+            displayFPS: 120,
+            isPlaying: true,
+            retainedPlaybackWindow: true,
+            primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics(
+                staticRenderPrimitiveCount: 96,
+                interactiveSegmentPrimitiveCount: 1,
+                chromeOverlayPrimitiveCount: 1,
+                localizedPlaybackPrimitiveCount: 1,
+                dynamicOverlayPrimitiveCount: 3,
+                playheadTailPrimitiveCount: 1,
+                retainedStaticGeometryPrimitiveCount: 96,
+                retainedStaticGeometryFrameSpan: 120,
+                staticGeometryRetainedDuringPlayback: true,
+                dynamicOverlaySeparatedFromStaticGeometry: true
+            ),
+            densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics(
+                isActive: true,
+                visibleBlockCount: 96,
+                baselineInteractiveSegmentPrimitiveCount: 96,
+                baselineChromeOverlayPrimitiveCount: 96,
+                interactionCriticalSegmentCount: 1
+            )
+        )
+
+        #expect(fields["is_c114_dense_track_primitive_reducer_active"] == .bool(true))
+        #expect(fields["is_c114_dense_subtitle_track_primitive_reducer_active"] == .bool(true))
+        #expect(fields["c114_visible_block_count"] == .int(96))
+        #expect(fields["c114_baseline_static_primitive_count"] == .int(288))
+        #expect(fields["c114_static_primitive_count"] == .int(98))
+        #expect(fields["c114_reduced_static_primitive_count"] == .int(98))
+        #expect(fields["c114_interactive_segment_primitive_count"] == .int(1))
+        #expect(fields["c114_chrome_overlay_primitive_count"] == .int(1))
+        #expect(fields["c114_interactive_primitive_reduction_count"] == .int(95))
+        #expect(fields["c114_interactive_segment_primitive_skipped_count"] == .int(95))
+        #expect(fields["c114_chrome_primitive_reduction_count"] == .int(95))
+        #expect(fields["c114_chrome_overlay_primitive_skipped_count"] == .int(95))
+        #expect(fields["c114_static_primitive_pressure_reduction_count"] == .int(190))
+        #expect(fields["c114_static_primitive_reduction_count"] == .int(190))
+        #expect(fields["c114_static_primitive_reduction_ratio"] == .double(0.66))
+        #expect(fields["c114_reduced_static_primitive_pressure_score"] == .double(1.02))
+        #expect(fields["c114_interaction_critical_segment_count"] == .int(1))
+        #expect(fields["c114_dense_subtitle_track_primitive_reducer_violation_count"] == .int(0))
+        #expect(fields["c114_dense_track_primitive_reducer_violation_count"] == .int(0))
+        #expect(fields["c114_dense_subtitle_track_primitive_reducer_owner_candidate"] == .string("dense_subtitle_track_primitives_reduced"))
+        #expect(fields["c114_dense_track_primitive_reducer_owner_candidate"] == .string("dense_subtitle_track_primitives_reduced"))
+    }
+
     @Test func c113PrimitivePressureDiagnosticsCanSelectDynamicOverlayOwner() {
         let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
         let renderBlocks = [renderBlock(for: segment, x: 20)]

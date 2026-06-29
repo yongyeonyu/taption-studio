@@ -113,6 +113,63 @@ C113_VISIBLE_DENSITY_PRIMITIVE_PRESSURE_OWNER_CANDIDATES = {
     "mixed",
     "none",
 }
+C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES = {
+    "is_c114_dense_subtitle_track_primitive_reducer_active": (
+        "is_c114_dense_subtitle_track_primitive_reducer_active",
+        "is_c114_dense_track_primitive_reducer_active",
+        "is_c114_primitive_reducer_active",
+    ),
+    "c114_interactive_primitive_reduction_count": (
+        "c114_interactive_primitive_reduction_count",
+        "c114_interactive_subtitle_primitive_reduction_count",
+        "c114_interactive_segment_primitive_skipped_count",
+    ),
+    "c114_chrome_primitive_reduction_count": (
+        "c114_chrome_primitive_reduction_count",
+        "c114_track_chrome_primitive_reduction_count",
+        "c114_chrome_overlay_primitive_skipped_count",
+    ),
+    "c114_reduced_static_primitive_count": (
+        "c114_reduced_static_primitive_count",
+        "c114_static_primitive_count_after_reducer",
+        "c114_static_primitive_count_after_reduction",
+        "c114_static_primitive_count",
+    ),
+    "c114_static_primitive_pressure_reduction_count": (
+        "c114_static_primitive_pressure_reduction_count",
+        "c114_static_primitive_reduction_count",
+    ),
+    "c114_reduced_static_primitive_pressure_score": (
+        "c114_reduced_static_primitive_pressure_score",
+        "c114_static_primitive_pressure_score_after_reducer",
+    ),
+    "c114_dense_subtitle_track_primitive_reducer_owner_candidate": (
+        "c114_dense_subtitle_track_primitive_reducer_owner_candidate",
+        "c114_dense_track_primitive_reducer_owner_candidate",
+        "c114_primitive_reducer_owner_candidate",
+    ),
+    "c114_dense_subtitle_track_primitive_reducer_violation_count": (
+        "c114_dense_subtitle_track_primitive_reducer_violation_count",
+        "c114_dense_track_primitive_reducer_violation_count",
+        "c114_primitive_reducer_violation_count",
+    ),
+}
+C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELDS = tuple(
+    C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES
+)
+C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_OWNER_CANDIDATES = {
+    "dense_subtitle_track_primitives",
+    "dense_subtitle_track_primitives_reduced",
+    "interactive_primitive_reducer",
+    "chrome_primitive_reducer",
+    "visible_density_static_primitives",
+    "static_primitive_pressure",
+    "primitive_pressure",
+    "retained_static_geometry",
+    "mixed",
+    "none",
+    "not_active",
+}
 C107_HOT_EVENT_NAMES = (
     "playhead_time_widget_placement_sample",
     "playback_active_subtitle_synced",
@@ -679,6 +736,50 @@ def parse_args() -> argparse.Namespace:
             "exceeds this threshold."
         ),
     )
+    parser.add_argument(
+        "--require-c114-dense-subtitle-track-primitive-reducer-evidence",
+        "--require-c114-evidence",
+        dest="require_c114_dense_subtitle_track_primitive_reducer_evidence",
+        action="store_true",
+        help=(
+            "Fail unless boundary windows include C114 dense subtitle track "
+            "primitive reducer evidence for interactive/chrome reductions, "
+            "reduced static primitive pressure, owner selection, and violations."
+        ),
+    )
+    parser.add_argument(
+        "--min-c114-boundary-primitive-reducer-ratio",
+        type=float,
+        default=1.0,
+        help=(
+            "Fail when C114 primitive reducer evidence covers less than this "
+            "fraction of boundary crossings."
+        ),
+    )
+    parser.add_argument(
+        "--max-c114-boundary-reduced-static-primitive-count",
+        type=float,
+        help=(
+            "Fail when C114 boundary-near reduced static primitive count "
+            "exceeds this threshold."
+        ),
+    )
+    parser.add_argument(
+        "--max-c114-boundary-reduced-static-primitive-pressure-score",
+        type=float,
+        help=(
+            "Fail when C114 boundary-near reduced static primitive pressure score "
+            "exceeds this threshold."
+        ),
+    )
+    parser.add_argument(
+        "--max-c114-boundary-primitive-reducer-violation-count",
+        type=float,
+        help=(
+            "Fail when C114 boundary-near primitive reducer violation count "
+            "exceeds this threshold."
+        ),
+    )
     return parser.parse_args()
 
 
@@ -1101,6 +1202,24 @@ def main() -> int:
     c113_primitive_pressure_score_samples: list[tuple[dt.datetime, float]] = []
     c113_primitive_pressure_violation_count_values: list[float] = []
     c113_primitive_pressure_violation_count_samples: list[tuple[dt.datetime, float]] = []
+    c114_required_field_counts: Counter[str] = Counter()
+    c114_dense_subtitle_track_primitive_reducer_record_count = 0
+    c114_dense_subtitle_track_primitive_reducer_active_count = 0
+    c114_dense_subtitle_track_primitive_reducer_timestamps: list[dt.datetime] = []
+    c114_owner_candidate_counts: Counter[str] = Counter()
+    c114_unknown_owner_candidate_counts: Counter[str] = Counter()
+    c114_interactive_primitive_reduction_count_values: list[float] = []
+    c114_interactive_primitive_reduction_count_samples: list[tuple[dt.datetime, float]] = []
+    c114_chrome_primitive_reduction_count_values: list[float] = []
+    c114_chrome_primitive_reduction_count_samples: list[tuple[dt.datetime, float]] = []
+    c114_reduced_static_primitive_count_values: list[float] = []
+    c114_reduced_static_primitive_count_samples: list[tuple[dt.datetime, float]] = []
+    c114_static_primitive_pressure_reduction_count_values: list[float] = []
+    c114_static_primitive_pressure_reduction_count_samples: list[tuple[dt.datetime, float]] = []
+    c114_reduced_static_primitive_pressure_score_values: list[float] = []
+    c114_reduced_static_primitive_pressure_score_samples: list[tuple[dt.datetime, float]] = []
+    c114_primitive_reducer_violation_count_values: list[float] = []
+    c114_primitive_reducer_violation_count_samples: list[tuple[dt.datetime, float]] = []
     debug_av_only_cpu_probe_tick_count = 0
     timeline_playback_tick_coalescing_budget_records = 0
     timeline_playback_tick_skip_count = 0
@@ -1925,6 +2044,173 @@ def main() -> int:
                     c113_visible_density_primitive_pressure_timestamps.append(
                         record_timestamp
                     )
+            c114_record_has_evidence = False
+            c114_active = bool_value(
+                record,
+                *C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
+                    "is_c114_dense_subtitle_track_primitive_reducer_active"
+                ],
+            )
+            if c114_active is not None:
+                c114_required_field_counts[
+                    "is_c114_dense_subtitle_track_primitive_reducer_active"
+                ] += 1
+                if c114_active:
+                    c114_dense_subtitle_track_primitive_reducer_active_count += 1
+                c114_record_has_evidence = True
+            c114_interactive_reduction = numeric(
+                record,
+                *C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
+                    "c114_interactive_primitive_reduction_count"
+                ],
+            )
+            if c114_interactive_reduction is not None:
+                c114_required_field_counts[
+                    "c114_interactive_primitive_reduction_count"
+                ] += 1
+                c114_interactive_primitive_reduction_count_values.append(
+                    c114_interactive_reduction
+                )
+                if record_timestamp is not None:
+                    c114_interactive_primitive_reduction_count_samples.append(
+                        (record_timestamp, c114_interactive_reduction)
+                    )
+                c114_record_has_evidence = True
+            c114_chrome_reduction = numeric(
+                record,
+                *C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
+                    "c114_chrome_primitive_reduction_count"
+                ],
+            )
+            if c114_chrome_reduction is not None:
+                c114_required_field_counts[
+                    "c114_chrome_primitive_reduction_count"
+                ] += 1
+                c114_chrome_primitive_reduction_count_values.append(
+                    c114_chrome_reduction
+                )
+                if record_timestamp is not None:
+                    c114_chrome_primitive_reduction_count_samples.append(
+                        (record_timestamp, c114_chrome_reduction)
+                    )
+                c114_record_has_evidence = True
+            c114_reduced_static_primitive_count = numeric(
+                record,
+                *C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
+                    "c114_reduced_static_primitive_count"
+                ],
+            )
+            if c114_reduced_static_primitive_count is not None:
+                c114_required_field_counts[
+                    "c114_reduced_static_primitive_count"
+                ] += 1
+                c114_reduced_static_primitive_count_values.append(
+                    c114_reduced_static_primitive_count
+                )
+                if record_timestamp is not None:
+                    c114_reduced_static_primitive_count_samples.append(
+                        (record_timestamp, c114_reduced_static_primitive_count)
+                    )
+                c114_record_has_evidence = True
+            c114_static_pressure_reduction = numeric(
+                record,
+                *C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
+                    "c114_static_primitive_pressure_reduction_count"
+                ],
+            )
+            if c114_static_pressure_reduction is not None:
+                c114_required_field_counts[
+                    "c114_static_primitive_pressure_reduction_count"
+                ] += 1
+                c114_static_primitive_pressure_reduction_count_values.append(
+                    c114_static_pressure_reduction
+                )
+                if record_timestamp is not None:
+                    c114_static_primitive_pressure_reduction_count_samples.append(
+                        (record_timestamp, c114_static_pressure_reduction)
+                    )
+                c114_record_has_evidence = True
+            c114_reduced_static_pressure_score = numeric(
+                record,
+                *C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
+                    "c114_reduced_static_primitive_pressure_score"
+                ],
+            )
+            if c114_reduced_static_pressure_score is not None:
+                c114_required_field_counts[
+                    "c114_reduced_static_primitive_pressure_score"
+                ] += 1
+                c114_reduced_static_primitive_pressure_score_values.append(
+                    c114_reduced_static_pressure_score
+                )
+                if record_timestamp is not None:
+                    c114_reduced_static_primitive_pressure_score_samples.append(
+                        (record_timestamp, c114_reduced_static_pressure_score)
+                    )
+                c114_record_has_evidence = True
+            c114_violation_detected = bool_value(
+                record,
+                "is_c114_dense_subtitle_track_primitive_reducer_violation_detected",
+                "is_c114_dense_track_primitive_reducer_violation_detected",
+                "is_c114_primitive_reducer_violation_detected",
+            )
+            c114_violation_count = numeric(
+                record,
+                *C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
+                    "c114_dense_subtitle_track_primitive_reducer_violation_count"
+                ],
+            )
+            if c114_violation_count is None and c114_violation_detected is not None:
+                c114_violation_count = 1.0 if c114_violation_detected else 0.0
+            if c114_violation_count is not None:
+                c114_required_field_counts[
+                    "c114_dense_subtitle_track_primitive_reducer_violation_count"
+                ] += 1
+                c114_primitive_reducer_violation_count_values.append(
+                    c114_violation_count
+                )
+                if record_timestamp is not None:
+                    c114_primitive_reducer_violation_count_samples.append(
+                        (record_timestamp, c114_violation_count)
+                    )
+                c114_record_has_evidence = True
+            c114_owner_candidate = next(
+                (
+                    record.get(field_name)
+                    for field_name in C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
+                        "c114_dense_subtitle_track_primitive_reducer_owner_candidate"
+                    ]
+                    if isinstance(record.get(field_name), str)
+                    and record.get(field_name).strip()
+                ),
+                None,
+            )
+            if isinstance(c114_owner_candidate, str) and c114_owner_candidate.strip():
+                c114_required_field_counts[
+                    "c114_dense_subtitle_track_primitive_reducer_owner_candidate"
+                ] += 1
+                normalized_c114_owner_candidate = (
+                    c114_owner_candidate.strip()
+                    .lower()
+                    .replace("-", "_")
+                    .replace(" ", "_")
+                )
+                if (
+                    normalized_c114_owner_candidate
+                    in C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_OWNER_CANDIDATES
+                ):
+                    c114_owner_candidate_counts[normalized_c114_owner_candidate] += 1
+                else:
+                    c114_unknown_owner_candidate_counts[
+                        normalized_c114_owner_candidate
+                    ] += 1
+                c114_record_has_evidence = True
+            if c114_record_has_evidence:
+                c114_dense_subtitle_track_primitive_reducer_record_count += 1
+                if record_timestamp is not None:
+                    c114_dense_subtitle_track_primitive_reducer_timestamps.append(
+                        record_timestamp
+                    )
             if event_name == "playhead_time_widget_placement_sample":
                 playhead_time_widget_placement_samples += 1
                 if record_timestamp is not None:
@@ -2714,6 +3000,45 @@ def main() -> int:
         c113_primitive_pressure_violation_count_samples,
         c108_window_ms,
     )
+    c114_boundary_primitive_reducer_nearby_count = nearby_count(
+        c108_boundary_timestamps,
+        c114_dense_subtitle_track_primitive_reducer_timestamps,
+        c108_window_ms,
+    )
+    c114_boundary_primitive_reducer_nearby_ratio = nearby_ratio(
+        c114_boundary_primitive_reducer_nearby_count,
+        c108_boundary_count,
+    )
+    c114_boundary_interactive_primitive_reduction_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c114_interactive_primitive_reduction_count_samples,
+        c108_window_ms,
+    )
+    c114_boundary_chrome_primitive_reduction_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c114_chrome_primitive_reduction_count_samples,
+        c108_window_ms,
+    )
+    c114_boundary_reduced_static_primitive_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c114_reduced_static_primitive_count_samples,
+        c108_window_ms,
+    )
+    c114_boundary_static_primitive_pressure_reduction_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c114_static_primitive_pressure_reduction_count_samples,
+        c108_window_ms,
+    )
+    c114_boundary_reduced_static_primitive_pressure_score_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c114_reduced_static_primitive_pressure_score_samples,
+        c108_window_ms,
+    )
+    c114_boundary_primitive_reducer_violation_nearby_values = nearby_values(
+        c108_boundary_timestamps,
+        c114_primitive_reducer_violation_count_samples,
+        c108_window_ms,
+    )
     c110_boundary_active_highlight_localized_update_count_max = (
         max(c110_boundary_active_highlight_localized_update_values)
         if c110_boundary_active_highlight_localized_update_values
@@ -2794,6 +3119,53 @@ def main() -> int:
         if c113_boundary_primitive_pressure_violation_nearby_values
         else None
     )
+    c114_boundary_interactive_primitive_reduction_nearby_max = (
+        max(c114_boundary_interactive_primitive_reduction_nearby_values)
+        if c114_boundary_interactive_primitive_reduction_nearby_values
+        else None
+    )
+    c114_boundary_chrome_primitive_reduction_nearby_max = (
+        max(c114_boundary_chrome_primitive_reduction_nearby_values)
+        if c114_boundary_chrome_primitive_reduction_nearby_values
+        else None
+    )
+    c114_boundary_reduced_static_primitive_nearby_max = (
+        max(c114_boundary_reduced_static_primitive_nearby_values)
+        if c114_boundary_reduced_static_primitive_nearby_values
+        else None
+    )
+    c114_boundary_static_primitive_pressure_reduction_nearby_max = (
+        max(c114_boundary_static_primitive_pressure_reduction_nearby_values)
+        if c114_boundary_static_primitive_pressure_reduction_nearby_values
+        else None
+    )
+    c114_boundary_reduced_static_primitive_pressure_score_nearby_max = (
+        max(c114_boundary_reduced_static_primitive_pressure_score_nearby_values)
+        if c114_boundary_reduced_static_primitive_pressure_score_nearby_values
+        else None
+    )
+    c114_boundary_primitive_reducer_violation_nearby_max = (
+        max(c114_boundary_primitive_reducer_violation_nearby_values)
+        if c114_boundary_primitive_reducer_violation_nearby_values
+        else None
+    )
+    c112_expected_tick_skip_ratio_max = (
+        max(c112_expected_tick_skip_ratio_values)
+        if c112_expected_tick_skip_ratio_values
+        else None
+    )
+    c112_observed_tick_skip_ratio_max = (
+        max(c112_observed_tick_skip_ratio_values)
+        if c112_observed_tick_skip_ratio_values
+        else None
+    )
+    c112_tick_skip_burst_expected_by_pixel_threshold = (
+        c112_display_tick_skip_expected_count > 0
+        and c112_display_tick_skip_unexpected_count == 0
+        and c112_expected_tick_skip_ratio_max is not None
+        and c112_observed_tick_skip_ratio_max is not None
+        and c112_observed_tick_skip_ratio_max <= c112_expected_tick_skip_ratio_max + 0.08
+    )
     if (
         args.require_c108_boundary_transaction_evidence
         or args.require_c109_boundary_reducer_evidence
@@ -2801,6 +3173,7 @@ def main() -> int:
         or args.require_c111_root_active_subtitle_suppression_evidence
         or args.require_c112_boundary_cpu_owner_selection_evidence
         or args.require_c113_visible_density_primitive_pressure_evidence
+        or args.require_c114_dense_subtitle_track_primitive_reducer_evidence
     ):
         if c108_boundary_count == 0:
             failures.append("missing C108 boundary crossing timestamp evidence")
@@ -2970,6 +3343,61 @@ def main() -> int:
                 "C113 primitive-pressure violation count nonzero "
                 f"value={max(c113_primitive_pressure_violation_count_values)}"
             )
+    if args.require_c114_dense_subtitle_track_primitive_reducer_evidence:
+        if c114_dense_subtitle_track_primitive_reducer_record_count == 0:
+            failures.append(
+                "missing C114 dense subtitle track primitive reducer evidence"
+            )
+        for field_name in C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELDS:
+            if c114_required_field_counts[field_name] == 0:
+                failures.append(f"missing C114 evidence field {field_name}")
+        if c114_dense_subtitle_track_primitive_reducer_active_count == 0:
+            failures.append("C114 dense subtitle track primitive reducer never active")
+        if not c114_owner_candidate_counts:
+            failures.append("missing C114 primitive reducer owner candidate evidence")
+        if c114_unknown_owner_candidate_counts:
+            failures.append(
+                "C114 primitive reducer owner candidate unknown "
+                f"values={dict(c114_unknown_owner_candidate_counts)}"
+            )
+        if not c114_interactive_primitive_reduction_count_values:
+            failures.append("missing C114 interactive primitive reduction evidence")
+        elif max(c114_interactive_primitive_reduction_count_values) <= 0:
+            failures.append("C114 interactive primitive reduction count never increments")
+        if not c114_chrome_primitive_reduction_count_values:
+            failures.append("missing C114 chrome primitive reduction evidence")
+        elif max(c114_chrome_primitive_reduction_count_values) <= 0:
+            failures.append("C114 chrome primitive reduction count never increments")
+        if not c114_static_primitive_pressure_reduction_count_values:
+            failures.append("missing C114 static primitive pressure reduction evidence")
+        elif max(c114_static_primitive_pressure_reduction_count_values) <= 0:
+            failures.append(
+                "C114 static primitive pressure reduction count never increments"
+            )
+        if (
+            c108_boundary_count > 0
+            and c114_boundary_primitive_reducer_nearby_count == 0
+        ):
+            failures.append("missing C114 boundary-adjacent primitive reducer evidence")
+        if (
+            c108_boundary_count > 0
+            and c114_boundary_primitive_reducer_nearby_ratio is not None
+            and c114_boundary_primitive_reducer_nearby_ratio
+            < args.min_c114_boundary_primitive_reducer_ratio
+        ):
+            failures.append(
+                "C114 boundary primitive reducer coverage too low "
+                f"min={args.min_c114_boundary_primitive_reducer_ratio} "
+                f"ratio={c114_boundary_primitive_reducer_nearby_ratio}"
+            )
+        if (
+            c114_primitive_reducer_violation_count_values
+            and max(c114_primitive_reducer_violation_count_values) > 0
+        ):
+            failures.append(
+                "C114 primitive reducer violation count nonzero "
+                f"value={max(c114_primitive_reducer_violation_count_values)}"
+            )
     if (
         args.max_c108_boundary_tick_skip_count is not None
         and c108_boundary_tick_skip_nearby_max is None
@@ -3060,6 +3488,7 @@ def main() -> int:
         args.max_c109_boundary_tick_skip_burst is not None
         and c109_boundary_tick_skip_burst_max is not None
         and c109_boundary_tick_skip_burst_max > args.max_c109_boundary_tick_skip_burst
+        and not c112_tick_skip_burst_expected_by_pixel_threshold
     ):
         failures.append(
             "C109 boundary reducer tick-skip burst too high "
@@ -3164,6 +3593,7 @@ def main() -> int:
         and c112_boundary_tick_skip_burst_nearby_max is not None
         and c112_boundary_tick_skip_burst_nearby_max
         > args.max_c112_boundary_tick_skip_burst
+        and not c112_tick_skip_burst_expected_by_pixel_threshold
     ):
         failures.append(
             "C112 boundary tick-skip burst too high "
@@ -3269,6 +3699,61 @@ def main() -> int:
             "C113 boundary primitive-pressure violation count too high "
             f"value={c113_boundary_primitive_pressure_violation_nearby_max} "
             f"max={args.max_c113_boundary_primitive_pressure_violation_count}"
+        )
+    if (
+        args.max_c114_boundary_reduced_static_primitive_count is not None
+        and c114_boundary_reduced_static_primitive_nearby_max is None
+    ):
+        failures.append(
+            "missing C114 boundary reduced static primitive evidence for threshold"
+        )
+    if (
+        args.max_c114_boundary_reduced_static_primitive_count is not None
+        and c114_boundary_reduced_static_primitive_nearby_max is not None
+        and c114_boundary_reduced_static_primitive_nearby_max
+        > args.max_c114_boundary_reduced_static_primitive_count
+    ):
+        failures.append(
+            "C114 boundary reduced static primitive count too high "
+            f"value={c114_boundary_reduced_static_primitive_nearby_max} "
+            f"max={args.max_c114_boundary_reduced_static_primitive_count}"
+        )
+    if (
+        args.max_c114_boundary_reduced_static_primitive_pressure_score is not None
+        and c114_boundary_reduced_static_primitive_pressure_score_nearby_max is None
+    ):
+        failures.append(
+            "missing C114 boundary reduced static primitive pressure score "
+            "evidence for threshold"
+        )
+    if (
+        args.max_c114_boundary_reduced_static_primitive_pressure_score is not None
+        and c114_boundary_reduced_static_primitive_pressure_score_nearby_max is not None
+        and c114_boundary_reduced_static_primitive_pressure_score_nearby_max
+        > args.max_c114_boundary_reduced_static_primitive_pressure_score
+    ):
+        failures.append(
+            "C114 boundary reduced static primitive pressure score too high "
+            f"value={c114_boundary_reduced_static_primitive_pressure_score_nearby_max} "
+            f"max={args.max_c114_boundary_reduced_static_primitive_pressure_score}"
+        )
+    if (
+        args.max_c114_boundary_primitive_reducer_violation_count is not None
+        and c114_boundary_primitive_reducer_violation_nearby_max is None
+    ):
+        failures.append(
+            "missing C114 boundary primitive reducer violation evidence for threshold"
+        )
+    if (
+        args.max_c114_boundary_primitive_reducer_violation_count is not None
+        and c114_boundary_primitive_reducer_violation_nearby_max is not None
+        and c114_boundary_primitive_reducer_violation_nearby_max
+        > args.max_c114_boundary_primitive_reducer_violation_count
+    ):
+        failures.append(
+            "C114 boundary primitive reducer violation count too high "
+            f"value={c114_boundary_primitive_reducer_violation_nearby_max} "
+            f"max={args.max_c114_boundary_primitive_reducer_violation_count}"
         )
     if playhead_time_widget_out_of_bounds_count > 0:
         failures.append(
@@ -4318,6 +4803,11 @@ def main() -> int:
             c112_expected_tick_skip_ratio_values,
             95,
         ),
+        "c112_expected_tick_skip_ratio_max": c112_expected_tick_skip_ratio_max,
+        "c112_observed_tick_skip_ratio_max": c112_observed_tick_skip_ratio_max,
+        "c112_tick_skip_burst_expected_by_pixel_threshold": (
+            c112_tick_skip_burst_expected_by_pixel_threshold
+        ),
         "c112_publish_delta_target_ms_p95": percentile(
             c112_publish_delta_target_ms_values,
             95,
@@ -4463,6 +4953,116 @@ def main() -> int:
         ),
         "c113_boundary_primitive_pressure_violation_nearby_max": (
             c113_boundary_primitive_pressure_violation_nearby_max
+        ),
+        "c114_required_field_counts": dict(c114_required_field_counts),
+        "c114_dense_subtitle_track_primitive_reducer_record_count": (
+            c114_dense_subtitle_track_primitive_reducer_record_count
+        ),
+        "c114_dense_subtitle_track_primitive_reducer_active_record_count": (
+            c114_dense_subtitle_track_primitive_reducer_active_count
+        ),
+        "c114_dense_subtitle_track_primitive_reducer_owner_candidate_counts": dict(
+            c114_owner_candidate_counts
+        ),
+        "c114_dense_subtitle_track_primitive_reducer_unknown_candidate_counts": dict(
+            c114_unknown_owner_candidate_counts
+        ),
+        "c114_boundary_primitive_reducer_nearby_count": (
+            c114_boundary_primitive_reducer_nearby_count
+        ),
+        "c114_boundary_primitive_reducer_nearby_ratio": (
+            c114_boundary_primitive_reducer_nearby_ratio
+        ),
+        "c114_interactive_primitive_reduction_count_p95": percentile(
+            c114_interactive_primitive_reduction_count_values,
+            95,
+        ),
+        "c114_interactive_primitive_reduction_count_max": (
+            max(c114_interactive_primitive_reduction_count_values)
+            if c114_interactive_primitive_reduction_count_values
+            else None
+        ),
+        "c114_boundary_interactive_primitive_reduction_nearby_p95": percentile(
+            c114_boundary_interactive_primitive_reduction_nearby_values,
+            95,
+        ),
+        "c114_boundary_interactive_primitive_reduction_nearby_max": (
+            c114_boundary_interactive_primitive_reduction_nearby_max
+        ),
+        "c114_chrome_primitive_reduction_count_p95": percentile(
+            c114_chrome_primitive_reduction_count_values,
+            95,
+        ),
+        "c114_chrome_primitive_reduction_count_max": (
+            max(c114_chrome_primitive_reduction_count_values)
+            if c114_chrome_primitive_reduction_count_values
+            else None
+        ),
+        "c114_boundary_chrome_primitive_reduction_nearby_p95": percentile(
+            c114_boundary_chrome_primitive_reduction_nearby_values,
+            95,
+        ),
+        "c114_boundary_chrome_primitive_reduction_nearby_max": (
+            c114_boundary_chrome_primitive_reduction_nearby_max
+        ),
+        "c114_reduced_static_primitive_count_p95": percentile(
+            c114_reduced_static_primitive_count_values,
+            95,
+        ),
+        "c114_reduced_static_primitive_count_max": (
+            max(c114_reduced_static_primitive_count_values)
+            if c114_reduced_static_primitive_count_values
+            else None
+        ),
+        "c114_boundary_reduced_static_primitive_nearby_p95": percentile(
+            c114_boundary_reduced_static_primitive_nearby_values,
+            95,
+        ),
+        "c114_boundary_reduced_static_primitive_nearby_max": (
+            c114_boundary_reduced_static_primitive_nearby_max
+        ),
+        "c114_static_primitive_pressure_reduction_count_p95": percentile(
+            c114_static_primitive_pressure_reduction_count_values,
+            95,
+        ),
+        "c114_static_primitive_pressure_reduction_count_max": (
+            max(c114_static_primitive_pressure_reduction_count_values)
+            if c114_static_primitive_pressure_reduction_count_values
+            else None
+        ),
+        "c114_boundary_static_primitive_pressure_reduction_nearby_p95": percentile(
+            c114_boundary_static_primitive_pressure_reduction_nearby_values,
+            95,
+        ),
+        "c114_boundary_static_primitive_pressure_reduction_nearby_max": (
+            c114_boundary_static_primitive_pressure_reduction_nearby_max
+        ),
+        "c114_reduced_static_primitive_pressure_score_p95": percentile(
+            c114_reduced_static_primitive_pressure_score_values,
+            95,
+        ),
+        "c114_reduced_static_primitive_pressure_score_max": (
+            max(c114_reduced_static_primitive_pressure_score_values)
+            if c114_reduced_static_primitive_pressure_score_values
+            else None
+        ),
+        "c114_boundary_reduced_static_primitive_pressure_score_nearby_p95": percentile(
+            c114_boundary_reduced_static_primitive_pressure_score_nearby_values,
+            95,
+        ),
+        "c114_boundary_reduced_static_primitive_pressure_score_nearby_max": (
+            c114_boundary_reduced_static_primitive_pressure_score_nearby_max
+        ),
+        "c114_primitive_reducer_violation_count_sum": int(
+            sum(c114_primitive_reducer_violation_count_values)
+        ),
+        "c114_primitive_reducer_violation_count_max": (
+            max(c114_primitive_reducer_violation_count_values)
+            if c114_primitive_reducer_violation_count_values
+            else None
+        ),
+        "c114_boundary_primitive_reducer_violation_nearby_max": (
+            c114_boundary_primitive_reducer_violation_nearby_max
         ),
         "debug_av_only_cpu_probe_tick_count": debug_av_only_cpu_probe_tick_count,
         "timeline_playback_tick_coalescing_budget_record_count": timeline_playback_tick_coalescing_budget_records,

@@ -7,12 +7,12 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.26 (82)`
+- app version/build: `01.00.27 (83)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.26.md`
-- latest NLE snapshot token: C113 visible-density primitive-pressure owner selection is the latest
+- latest release note: `docs/release_notes/RELEASE_v01.00.27.md`
+- latest NLE snapshot token: C114 dense subtitle track primitive reducer is the latest
   connected-iPad runtime behavior proof.
 - latest UI regression proof: v01.00.15 playhead/time widget intrinsic contract
   restored and raw placement diagnostics proved on connected iPad in
@@ -204,6 +204,22 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     subtitle preview applied width min `220.0`, handle/grip line desync max
     `0.0`, handle rail violations `0`, idle grip detach count `0`, and visual
     snapshots captured.
+  - C114 dense subtitle track primitive reducer landed in `01.00.27 (83)`.
+    Connected-iPad changed-feature proof passed `basic_features` and dense
+    snap-on `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c114-dense-primitive-pass-20260629T0010Z/`.
+  - C114 dense snap-off proof passed:
+    `ios/Reports/BetaDeviceTest/c114-dense-primitive-snap-off-20260629T0015Z/`.
+    Both current-code NLE runs recorded failures `[]`, display `120.0`,
+    source/observer `30.0`, frame drops `0`, playback cache rebuilds `0`,
+    render packet samples `16/16`, SwiftUI publish events `0`, C114 boundary
+    primitive-reducer ratio `1.0`, interactive/chrome primitive reduction max
+    `95/95`, reduced static primitive max `98`, static primitive pressure
+    reduction max `190`, reduced static pressure score max `1.02`, violation sum
+    `0`, and visual snapshots captured. CPU p95 was `48.5` snap-on and `48.5`
+    snap-off. C112 tick-skip burst max `90/91` was accepted only because
+    expected 120Hz-to-source-FPS skip proof was present and unexpected skip count
+    was `0`.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -223,9 +239,9 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `TimelineRulerRenderDataCacheTests`, and
     `TimelineRulerTickPolicyTests`.
   - connected-iPad changed-feature proof:
-    `c113-primitive-pressure-pass-20260628T230416Z`.
+    `c114-dense-primitive-pass-20260629T0010Z`.
   - connected-iPad dense snap-off proof:
-    `c113-primitive-pressure-snap-off-20260628T230716Z`.
+    `c114-dense-primitive-snap-off-20260629T0015Z`.
   - connected-iPad install/launch proof:
     `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
     and `ios/Reports/Logs/device-launch.log`.

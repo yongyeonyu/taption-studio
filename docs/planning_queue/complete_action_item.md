@@ -584,6 +584,55 @@
     not the next primary owner; dense subtitle track primitives remain the next
     reducer target.
 
+- `C114 dense subtitle track primitive reducer`
+  - 완료: dense playback에서 subtitle body/chrome per-block primitives를
+    interaction-critical segment로 제한하는 reducer를 추가했다. Active,
+    selected, editing, overlap, boundary-adjusted, long-press, selection/drag,
+    merge-preview 상태는 reducer 밖으로 빠지지 않게 보존한다.
+  - 완료: render packet에 C114 active state, visible count, baseline/reduced
+    static primitive count, skipped interactive/chrome primitive count, pressure
+    reduction, reduced static pressure score, owner candidate, violation count를
+    기록한다.
+  - 완료: analyzer와 changed-feature/NLE runner가 C114 evidence를 fail-closed로
+    요구하고, 120Hz display에서 source-FPS visual publish로 의도적으로 발생한
+    tick-skip은 C112 expected-skip proof가 있을 때만 threshold failure에서
+    제외한다.
+  - connected-iPad proof:
+    - changed-feature:
+      `ios/Reports/BetaDeviceTest/c114-dense-primitive-pass-20260629T0010Z/`
+      with `basic_features` and dense snap-on `nle_playback` passed.
+    - dense snap-off:
+      `ios/Reports/BetaDeviceTest/c114-dense-primitive-snap-off-20260629T0015Z/`.
+  - 핵심 fields:
+    - snap-on: `app_version=01.00.27`, `app_build=83`, failures `[]`,
+      display/source/observer `120/30/30`, frame drops `0`, playback cache
+      rebuilds `0`, render packet samples `16`, SwiftUI publish events `0`,
+      C114 boundary primitive-reducer ratio `1.0`, interactive/chrome reduction
+      max `95/95`, reduced static primitive max `98`, pressure reduction max
+      `190`, reduced static pressure score max `1.02`, violation sum `0`, CPU
+      p95 `48.5`.
+    - snap-off: `app_version=01.00.27`, `app_build=83`, failures `[]`,
+      display/source/observer `120/30/30`, frame drops `0`, playback cache
+      rebuilds `0`, render packet samples `16`, SwiftUI publish events `0`,
+      C114 boundary primitive-reducer ratio `1.0`, interactive/chrome reduction
+      max `95/95`, reduced static primitive max `98`, pressure reduction max
+      `190`, reduced static pressure score max `1.02`, violation sum `0`, CPU
+      p95 `48.5`.
+  - iPad install/launch proof:
+    `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
+    and `ios/Reports/Logs/device-launch.log`.
+  - subagent/Jammini 판정: Agent 1 수정채택 for Swift reducer and C114 packet
+    fields, Agent 2 수정채택 for analyzer/runner gates, Agent 3 수정채택 for
+    owner-candidate skepticism and paid-first audit boundaries. Jammini handoffs
+    `review_taption_c114_primitive_reducer_20260629.md` and
+    `review_taption_c114_render_path_20260629.md` are 수정채택: full chrome for
+    interaction-critical states and false-confidence proof gaps were reflected,
+    while wider ruler/grid static proof remains follow-up only if fresh C114
+    proof reopens CPU.
+  - residual risk: C114 reduced static primitive pressure from C113 max `288` to
+    `98` and CPU p95 to `48.5`. Further CPU work must start from fresh proof
+    instead of guessing the next owner.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤

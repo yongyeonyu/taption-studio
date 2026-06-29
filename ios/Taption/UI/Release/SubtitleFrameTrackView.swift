@@ -655,13 +655,78 @@ struct SubtitleFrameTrackView: View {
             )
             let localizedPlaybackPrimitiveCount: Int = {
                 guard usesLocalizedPlaybackVisualTransaction,
-                      let renderedActiveSubtitleID else { return 0 }
-                return localizedPlaybackVisualPrimitives.filter { $0.id == renderedActiveSubtitleID }.count
+                      let activeSubtitleID = context.activeSubtitleID else { return 0 }
+                return localizedPlaybackVisualPrimitives.filter { $0.id == activeSubtitleID }.count
             }()
+            let c114InteractionCriticalSegmentIDs: Set<UUID> = {
+                var ids = Set<UUID>()
+                if let activeSubtitleID = context.activeSubtitleID {
+                    ids.insert(activeSubtitleID)
+                }
+                if let selectedSubtitleID = context.selectedSubtitleID {
+                    ids.insert(selectedSubtitleID)
+                }
+                if let editingSubtitleID = context.editingSubtitleID {
+                    ids.insert(editingSubtitleID)
+                }
+                ids.formUnion(renderedOverlapSegmentIDs)
+                ids.formUnion(renderedBoundaryDragAdjustedSegmentIDsForDisplay)
+                ids.formUnion(renderedLongPressSelectionIDs)
+                ids.formUnion(renderedMergePreviewCandidateSegmentIDs)
+                if let selection = context.subtitleSelectionActionState {
+                    ids.formUnion(selection.selectedSegmentIDs)
+                }
+                if let selection = context.subtitleSelectionMoveState {
+                    ids.formUnion(selection.selectedSegmentIDs)
+                }
+                if let selection = gestureManager.activeSegmentDragSelectionAction {
+                    ids.formUnion(selection.selectedSegmentIDs)
+                }
+                if let selection = gestureManager.activeSegmentLongPressSelectionAction {
+                    ids.formUnion(selection.selectedSegmentIDs)
+                }
+                if let id = gestureManager.dragSegmentID(from: gestureManager.activeBoundaryDragKey) {
+                    ids.insert(id)
+                }
+                if let id = gestureManager.dragSegmentID(from: gestureManager.activeSegmentMoveDragKey) {
+                    ids.insert(id)
+                }
+                if let id = gestureManager.dragSegmentID(from: gestureManager.activeSelectionMoveDragKey) {
+                    ids.insert(id)
+                }
+                return ids
+            }()
+            let isC114DensePrimitiveReducerActive = SegmentTimelineDensePrimitiveReducerPolicy.isActive(
+                isPlaying: context.isPlaying,
+                usesLocalizedPlaybackVisualTransaction: usesLocalizedPlaybackVisualTransaction,
+                visibleBlockCount: visibleBlockLayouts.count,
+                staticTextBlockCount: textLayoutDiagnostics.staticTextBlockCount,
+                editingTextBlockCount: textLayoutDiagnostics.editingTextBlockCount
+            )
+            let c114InteractiveBlockLayouts = visibleBlockLayouts.filter { blockLayout in
+                SegmentTimelineDensePrimitiveReducerPolicy.keepsPerBlockPrimitive(
+                    isReducerActive: isC114DensePrimitiveReducerActive,
+                    segmentID: blockLayout.block.segment.id,
+                    criticalSegmentIDs: c114InteractionCriticalSegmentIDs
+                )
+            }
+            let c114ChromeOverlayBlockLayouts = c114InteractiveBlockLayouts
+            let c114VisibleInteractionCriticalSegmentCount = visibleBlockLayouts.reduce(into: 0) { count, blockLayout in
+                if c114InteractionCriticalSegmentIDs.contains(blockLayout.block.segment.id) {
+                    count += 1
+                }
+            }
+            let densePrimitiveReducerDiagnostics = SegmentTimelineDensePrimitiveReducerDiagnostics(
+                isActive: isC114DensePrimitiveReducerActive,
+                visibleBlockCount: visibleBlockLayouts.count,
+                baselineInteractiveSegmentPrimitiveCount: visibleBlockLayouts.count,
+                baselineChromeOverlayPrimitiveCount: visibleBlockLayouts.count,
+                interactionCriticalSegmentCount: c114VisibleInteractionCriticalSegmentCount
+            )
             let primitivePressureDiagnostics = SegmentTimelinePrimitivePressureDiagnostics(
                 staticRenderPrimitiveCount: visibleRenderBlocks.count,
-                interactiveSegmentPrimitiveCount: visibleBlockLayouts.count,
-                chromeOverlayPrimitiveCount: visibleBlockLayouts.count,
+                interactiveSegmentPrimitiveCount: c114InteractiveBlockLayouts.count,
+                chromeOverlayPrimitiveCount: c114ChromeOverlayBlockLayouts.count,
                 localizedPlaybackPrimitiveCount: localizedPlaybackPrimitiveCount,
                 dynamicOverlayPrimitiveCount: max(
                     0,
@@ -710,7 +775,7 @@ struct SubtitleFrameTrackView: View {
                     whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
                 )
                 .frame(width: layout.contentWidth, height: size.height)
-                ForEach(visibleBlockLayouts) { blockLayout in
+                ForEach(c114InteractiveBlockLayouts) { blockLayout in
                     let block = blockLayout.block
                     let segmentID = block.segment.id
                     let isSelectionMoveParticipant = context.subtitleSelectionMoveState?.selectedSegmentIDs.contains(block.segment.id) == true
@@ -807,7 +872,7 @@ struct SubtitleFrameTrackView: View {
                         y: segmentCenterY
                     )
                 }
-                ForEach(visibleBlockLayouts) { blockLayout in
+                ForEach(c114ChromeOverlayBlockLayouts) { blockLayout in
                     SegmentTimelineChromeOverlayView(
                         segment: blockLayout.block.segment,
                         activeSubtitleID: renderedActiveSubtitleID,
@@ -1168,6 +1233,7 @@ struct SubtitleFrameTrackView: View {
                     textLayoutDiagnostics: textLayoutDiagnostics,
                     dynamicOverlayDiagnostics: dynamicOverlayDiagnostics,
                     primitivePressureDiagnostics: primitivePressureDiagnostics,
+                    densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1221,6 +1287,7 @@ struct SubtitleFrameTrackView: View {
                     textLayoutDiagnostics: textLayoutDiagnostics,
                     dynamicOverlayDiagnostics: dynamicOverlayDiagnostics,
                     primitivePressureDiagnostics: primitivePressureDiagnostics,
+                    densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1313,6 +1380,7 @@ struct SubtitleFrameTrackView: View {
         textLayoutDiagnostics: SegmentTimelineTextLayoutDiagnostics,
         dynamicOverlayDiagnostics: SegmentTimelineDynamicOverlayDiagnostics,
         primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics,
+        densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics,
         contentWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
@@ -1354,6 +1422,7 @@ struct SubtitleFrameTrackView: View {
                 textLayoutDiagnostics: textLayoutDiagnostics,
                 dynamicOverlayDiagnostics: dynamicOverlayDiagnostics,
                 primitivePressureDiagnostics: primitivePressureDiagnostics,
+                densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
                 surfaceRole: "subtitle_frame_track"
             )
         )

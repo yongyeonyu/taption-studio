@@ -74,6 +74,9 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         self.assertNotIn("--require-c112-boundary-cpu-owner-selection-evidence", commands["device:basic_features"])
         self.assertNotIn("--require-c112-boundary-cpu-owner-selection-evidence", commands["device:speech_recognition"])
         self.assertNotIn("--require-c112-boundary-cpu-owner-selection-evidence", commands["device:stt_menu_actions"])
+        self.assertNotIn("--require-c114-dense-subtitle-track-primitive-reducer-evidence", commands["device:basic_features"])
+        self.assertNotIn("--require-c114-dense-subtitle-track-primitive-reducer-evidence", commands["device:speech_recognition"])
+        self.assertNotIn("--require-c114-dense-subtitle-track-primitive-reducer-evidence", commands["device:stt_menu_actions"])
         self.assertIn("device:nle_playback_snap_on", commands)
         self.assertIn("device:nle_playback_snap_off", commands)
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback_snap_on"])
@@ -192,6 +195,22 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
+            "--require-c113-visible-density-primitive-pressure-evidence",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--require-c114-dense-subtitle-track-primitive-reducer-evidence",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--min-c114-boundary-primitive-reducer-ratio 0.6",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-c114-boundary-primitive-reducer-violation-count 0",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
             "--require-c103-visible-range-filtering-evidence",
             commands["device:nle_playback_snap_off"],
         )
@@ -249,6 +268,14 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         )
         self.assertIn(
             "--max-c112-boundary-tick-skip-burst 40",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--require-c113-visible-density-primitive-pressure-evidence",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--require-c114-dense-subtitle-track-primitive-reducer-evidence",
             commands["device:nle_playback_snap_off"],
         )
 
