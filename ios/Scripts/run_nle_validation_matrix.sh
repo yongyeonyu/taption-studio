@@ -30,8 +30,8 @@ C112_ANALYZER_REQUIREMENT="--require-c112-boundary-cpu-owner-selection-evidence 
 C113_ANALYZER_REQUIREMENT="--require-c113-visible-density-primitive-pressure-evidence --min-c113-boundary-primitive-pressure-ratio 0.6 --max-c113-boundary-primitive-pressure-violation-count 0"
 C114_ANALYZER_REQUIREMENT="--require-c114-dense-subtitle-track-primitive-reducer-evidence --min-c114-boundary-primitive-reducer-ratio 0.6 --max-c114-boundary-primitive-reducer-violation-count 0"
 C117_ANALYZER_REQUIREMENT="--require-c117-boundary-position-publish-reducer-evidence --min-c117-boundary-position-publish-suppressed-count 1 --max-c117-boundary-position-publish-sent-count 0 --require-c117-render-clock-surface-evidence --require-c117-compositor-attribution-evidence"
-EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.32}"
-EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-88}"
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.33}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-89}"
 
 mkdir -p "$REPORT_ROOT" "$LOG_DIR"
 

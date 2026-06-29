@@ -42,9 +42,9 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 로컬/iPad 동작 체크포인트는 `01.00.32 (88)`이다.
+  - 현재 로컬/iPad 동작 체크포인트는 `01.00.33 (89)`이다.
   - latest shipped/TestFlight release: `v01.00.19` / build `75`
-  - latest local/device behavior checkpoint: current `main` `01.00.32 (88)` C117 boundary position publish reducer and attribution commit
+  - latest local/device behavior checkpoint: current `main` `01.00.33 (89)` C118 high-zoom render-clock budget checkpoint
   - latest release tag: `v01.00.19`
   - TestFlight build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID `7919fed2-fa94-433b-8ee8-44d4b6384376`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
@@ -62,9 +62,10 @@
   - `01.00.30 (86)`는 01.00.15-style playhead/time widget intrinsic-width hardening local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.31 (87)`는 C116 retained static subtitle text raster layer and subtitle preview 240pt guard local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.32 (88)`는 C117 boundary position publish reducer and render-clock/compositor attribution local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
+  - `01.00.33 (89)`는 C118 high-zoom render-clock budget local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
-  - 최신 실기기 runtime truth는 `01.00.32 (88)` C117 boundary position publish reducer and attribution proof다: changed-feature `c117-boundary-publish-attribution-pass-20260629T1236Z`에서 `basic_features`와 dense snap-on `nle_playback`이 통과했고, text-visible proof `c117-text-visible-detachment-clean-pass-20260629T1239Z`도 통과했다. 핵심 fields는 failures `[]`, display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet samples `16`, boundary publish suppressed max `33`, sent max `0`, render-clock records `32`, compositor records `16`, unknown owner candidates `{}`, current-session playhead detachment count `0`, widget width violations `0`, CPU p95 `92.6`이다. Remaining text-visible CPU is no longer explained by boundary publish fanout, raster cache misses, or SwiftUI static text bodies.
-  - latest UI regression proof는 `01.00.32 (88)` C117/playhead live-projection detachment guard proof다. Earlier v01.00.15 restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
+  - 최신 실기기 runtime truth는 `01.00.33 (89)` C118 high-zoom render-clock budget proof다: changed-feature `c118-render-clock-budget-changed-feature-20260629T1301Z`에서 `basic_features`, `editor_workflow`, dense snap-on `nle_playback`이 통과했고, text-visible proof `c118-high-zoom-render-clock-text-visible-20260629T1304Z`도 통과했다. 핵심 fields는 failures `[]`, display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet samples `17`, C118 active records `32`, target publish rate max `30.0Hz`, observed publish rate max `28.978Hz`, unknown owner candidates `{}`, current-session playhead detachment count `0`, widget width violations `0`, CPU p95 `70.3`이다. High-zoom render-clock fanout is now budgeted to source-frame cadence; if more CPU work is needed, choose the next owner from retained static text compositor or video/compositor cost using fresh proof.
+  - latest UI regression proof는 `01.00.33 (89)` C118/playhead live-projection and widget-width guard proof다. Earlier v01.00.15 restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 
@@ -185,12 +186,12 @@ docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 
   - generic iOS build
   - Release generic iOS build
   - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
-- 연결된 iPad runtime behavior proof는 `01.00.32 (88)` C117 boundary position publish reducer and attribution에서 닫았다.
-  - changed-feature: `ios/Reports/BetaDeviceTest/c117-boundary-publish-attribution-pass-20260629T1236Z/`
-  - text-visible snap-on: `ios/Reports/BetaDeviceTest/c117-text-visible-detachment-clean-pass-20260629T1239Z/`
+- 연결된 iPad runtime behavior proof는 `01.00.33 (89)` C118 high-zoom render-clock budget에서 닫았다.
+  - changed-feature: `ios/Reports/BetaDeviceTest/c118-render-clock-budget-changed-feature-20260629T1301Z/`
+  - text-visible snap-on: `ios/Reports/BetaDeviceTest/c118-high-zoom-render-clock-text-visible-20260629T1304Z/`
   - install/launch: `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`, `ios/Reports/Logs/device-launch.log`
-- 최신 UI regression proof는 `01.00.32 (88)` 빌드 위의 C117/playhead live-projection detachment guard proof다.
-  - 핵심 fields: time widget applied width min `108.0`, subtitle preview applied width min `240.0`, subtitle preview measured max `227.5`, applied-below-measured `0/0`, handle-line desync max `0.0px`, grip-line desync max `0.0px`, handle rail violation `0`, idle grip detach `0`, current-session detachment event `0`.
+- 최신 UI regression proof는 `01.00.33 (89)` 빌드 위의 C118/playhead live-projection detachment guard proof다.
+  - 핵심 fields: time widget applied width min `108.0`, measured max `100.5`, subtitle preview applied width min `240.0`, subtitle preview measured max `227.5`, applied-below-measured `0/0`, handle-line desync max `0.0px`, grip-line desync max `0.0px`, handle rail violation `0`, idle grip detach `0`, current-session detachment event `0`.
 - TestFlight delivery proof는 여전히 build `75` 기준이다:
   - archive: `ios/Reports/Archives/Taption-01.00.19-75.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.19-75/Taption.ipa`

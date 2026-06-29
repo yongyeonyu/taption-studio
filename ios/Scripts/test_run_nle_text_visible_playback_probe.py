@@ -38,12 +38,13 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=100", result.stdout)
-        self.assertIn("--expected-version 01.00.32", result.stdout)
-        self.assertIn("--expected-build 88", result.stdout)
+        self.assertIn("--expected-version 01.00.33", result.stdout)
+        self.assertIn("--expected-build 89", result.stdout)
         self.assertIn("--min-c105-text-measurement-static-block-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-line-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-character-count 1", result.stdout)
         self.assertIn("--max-playback-cache-rebuild-events 0", result.stdout)
+        self.assertIn("--max-cpu-p95 80", result.stdout)
         self.assertIn("--require-c115-text-measurement-cache-evidence", result.stdout)
         self.assertIn("--min-c115-text-measurement-cache-hit-count 1", result.stdout)
         self.assertIn(
@@ -82,6 +83,12 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
         )
         self.assertIn("--require-c117-render-clock-surface-evidence", result.stdout)
         self.assertIn("--require-c117-compositor-attribution-evidence", result.stdout)
+        self.assertIn(
+            "--require-c118-high-zoom-render-clock-budget-evidence",
+            result.stdout,
+        )
+        self.assertIn("--min-c118-high-zoom-scale 50", result.stdout)
+        self.assertIn("--max-c118-render-clock-publish-rate-hz 45", result.stdout)
         self.assertIn("--require-c106-overlay-ownership-evidence", result.stdout)
         self.assertNotIn(
             "--require-c114-dense-subtitle-track-primitive-reducer-evidence",

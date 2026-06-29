@@ -730,6 +730,15 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         let c117OwnerCandidate = threshold < (1.0 / Double(max(1, preferredDisplayFPS)))
             ? "render_clock_high_zoom_publish"
             : "pixel_threshold_coalesced"
+        let sourceFrameDelta = TimelinePlaybackRenderClockPublishPolicy.sourceFramePublishDelta(
+            fps: fps
+        )
+        let isC118HighZoomBudgetActive = diagnosticsZoomScale > 1 &&
+            threshold >= sourceFrameDelta &&
+            sourceFrameDelta > TimelinePlaybackRenderClockPublishPolicy.minimumTimeDelta
+        let c118OwnerCandidate = isC118HighZoomBudgetActive
+            ? "high_zoom_render_clock_budgeted"
+            : "not_active"
         AutomationLogger.shared.log(
             "timeline_playback_tick_coalescing_budget",
             fields: [
@@ -763,6 +772,17 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
                 "c117_render_clock_source_sync_skip_count": .int(max(0, playbackSourceSyncSkipCount)),
                 "c117_render_clock_publish_rate_hz": .double(visualPublishRate),
                 "c117_compositor_owner_candidate": .string(c117OwnerCandidate),
+                "is_c118_high_zoom_render_clock_budget_active": .bool(isC118HighZoomBudgetActive),
+                "c118_render_clock_min_publish_delta_ms": .double(threshold * 1_000),
+                "c118_render_clock_source_frame_delta_ms": .double(sourceFrameDelta * 1_000),
+                "c118_render_clock_target_publish_rate_hz": .double(
+                    TimelinePlaybackRenderClockPublishPolicy.visualPublishRateCeiling(
+                        displayFPS: preferredDisplayFPS,
+                        minimumPublishTimeDelta: threshold
+                    )
+                ),
+                "c118_render_clock_publish_rate_hz": .double(visualPublishRate),
+                "c118_render_clock_owner_candidate": .string(c118OwnerCandidate),
                 "status": .string("ok")
             ]
         )

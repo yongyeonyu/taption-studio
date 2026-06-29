@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.32 (88)`
+- latest local/device behavior checkpoint: `01.00.33 (89)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,14 +42,14 @@
 - remaining live action item count: `22`
 - current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C117 boundary position publish reducer and attribution`
-  completed in `01.00.32 (88)` with connected-iPad changed-feature and
-  text-visible proof. Boundary-near playback position publishes are suppressed
-  during localized sync (`suppressed max 33`, `sent max 0`), C117 render-clock
-  and compositor fields are present, and current-session playhead detachment/
-  widget width violations are `0`. CPU p95 remains `92.6`, so the next NLE CPU
-  owner must be selected from retained static text compositor or high-zoom
-  render-clock/compositor cost, not boundary publish fanout.
+- current batch slice: `C118 high-zoom render-clock budget` completed in
+  `01.00.33 (89)` with connected-iPad changed-feature and text-visible proof.
+  High-zoom render-clock publishes are budgeted to source-frame cadence
+  (`target max 30.0Hz`, observed max `28.978Hz`, active records `32`), current-
+  session playhead detachment/widget width violations are `0`, and text-visible
+  CPU p95 improved from C117 `92.6` to C118 `70.3`. If more NLE CPU reduction is
+  needed, select the next owner from retained static text compositor or
+  video/compositor cost using fresh proof, not high-zoom render-clock fanout.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -346,15 +346,28 @@
     desync max `0`, widget applied-below-measured counts `0`, current-session
     `playhead_overlay_detachment_detected` count `0`, CPU p95 `92.6`, and
     visual snapshots captured.
+  - C118 high-zoom render-clock budget landed in `01.00.33 (89)`. Connected-iPad
+    changed-feature proof
+    `ios/Reports/BetaDeviceTest/c118-render-clock-budget-changed-feature-20260629T1301Z/`
+    passed `basic_features`, `editor_workflow`, and dense snap-on
+    `nle_playback`.
+  - Dedicated C118 text-visible proof
+    `ios/Reports/BetaDeviceTest/c118-high-zoom-render-clock-text-visible-20260629T1304Z/`
+    passed with failures `[]`, display/source/observer `120/30/30`, frame drops
+    `0`, playback cache rebuilds `0`, render packet samples `17`, C118 high-zoom
+    budget active records `32`, target publish rate max `30.0Hz`, observed
+    publish rate max `28.978Hz`, unknown owner candidates `{}`, playhead handle/
+    grip desync max `0`, widget applied-below-measured counts `0`, current-
+    session `playhead_overlay_detachment_detected` count `0`, CPU p95 `70.3`,
+    and visual snapshots captured.
 - Next implementation slices:
-  1. Remaining text-visible CPU is no longer explained by boundary publish
-     fanout, static text raster cache misses, or SwiftUI static text bodies.
-     Choose the next owner from fresh proof only: retained static text
-     compositor, high-zoom render-clock/compositor cost, or video/compositor
+  1. C118 proves high-zoom render-clock fanout is no longer the current CPU
+     owner. If another optimization pass is requested, choose the next owner
+     from fresh proof only: retained static text compositor or video/compositor
      cost.
-  2. Keep C114 body tap preservation, C116 raster-cache gates, and C117
-     boundary-publish/compositor gates enabled while selecting the next CPU
-     owner.
+  2. Keep C114 body tap preservation, C116 raster-cache gates, C117 boundary-
+     publish/compositor gates, and C118 high-zoom render-clock gates enabled
+     while selecting any next CPU owner.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
   - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`

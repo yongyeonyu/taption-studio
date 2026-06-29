@@ -1282,6 +1282,150 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(payload["c117_compositor_stability_key_change_count"], 0)
         self.assertEqual(payload["c117_unknown_owner_candidate_counts"], {})
 
+    def test_c118_high_zoom_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c118-missing",
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": now,
+                        "automation_session_id": "session-c118-missing",
+                        "is_c117_render_clock_surface_evidence_active": True,
+                        "c117_timeline_zoom_scale": 100,
+                        "c117_content_width": 960000,
+                        "c117_render_clock_body_publish_count": 34,
+                        "c117_render_clock_skipped_by_pixel_threshold_count": 0,
+                        "c117_render_clock_publish_rate_hz": 34.2,
+                        "c117_compositor_owner_candidate": "render_clock_high_zoom_publish",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c118-high-zoom-render-clock-budget-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "missing C118 render clock budget evidence field "
+            "is_c118_high_zoom_render_clock_budget_active",
+            result.stdout,
+        )
+
+    def test_c118_high_zoom_gate_summarizes_budget_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c118",
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": now,
+                        "automation_session_id": "session-c118",
+                        "is_c117_render_clock_surface_evidence_active": True,
+                        "c117_timeline_zoom_scale": 100,
+                        "c117_content_width": 960000,
+                        "c117_render_clock_body_publish_count": 29,
+                        "c117_render_clock_skipped_by_pixel_threshold_count": 90,
+                        "c117_render_clock_publish_rate_hz": 29.4,
+                        "c117_compositor_owner_candidate": "pixel_threshold_coalesced",
+                        "is_c118_high_zoom_render_clock_budget_active": True,
+                        "c118_render_clock_min_publish_delta_ms": 33.33,
+                        "c118_render_clock_source_frame_delta_ms": 33.33,
+                        "c118_render_clock_target_publish_rate_hz": 30.0,
+                        "c118_render_clock_publish_rate_hz": 29.4,
+                        "c118_render_clock_owner_candidate": "high_zoom_render_clock_budgeted",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c118-high-zoom-render-clock-budget-evidence",
+                "--min-c118-high-zoom-scale",
+                "50",
+                "--max-c118-render-clock-publish-rate-hz",
+                "45",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c118_high_zoom_render_clock_budget_record_count"], 1)
+        self.assertEqual(payload["c118_high_zoom_render_clock_budget_active_record_count"], 1)
+        self.assertEqual(payload["c118_render_clock_min_publish_delta_ms_max"], 33.33)
+        self.assertEqual(payload["c118_render_clock_target_publish_rate_hz_max"], 30.0)
+        self.assertEqual(payload["c118_render_clock_publish_rate_hz_max"], 29.4)
+        self.assertEqual(
+            payload["c118_render_clock_owner_candidate_counts"],
+            {"high_zoom_render_clock_budgeted": 1},
+        )
+        self.assertEqual(payload["c118_unknown_owner_candidate_counts"], {})
+
+    def test_c118_high_zoom_gate_rejects_normal_zoom(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c118-normal",
+                    },
+                    {
+                        "event": "timeline_playback_tick_coalescing_budget",
+                        "timestamp": now,
+                        "automation_session_id": "session-c118-normal",
+                        "is_c117_render_clock_surface_evidence_active": True,
+                        "c117_timeline_zoom_scale": 1,
+                        "c117_content_width": 1366,
+                        "c117_render_clock_body_publish_count": 1,
+                        "c117_render_clock_skipped_by_pixel_threshold_count": 119,
+                        "c117_render_clock_publish_rate_hz": 1.0,
+                        "c117_compositor_owner_candidate": "pixel_threshold_coalesced",
+                        "is_c118_high_zoom_render_clock_budget_active": False,
+                        "c118_render_clock_min_publish_delta_ms": 37.5,
+                        "c118_render_clock_source_frame_delta_ms": 33.33,
+                        "c118_render_clock_target_publish_rate_hz": 26.67,
+                        "c118_render_clock_publish_rate_hz": 1.0,
+                        "c118_render_clock_owner_candidate": "not_active",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c118-high-zoom-render-clock-budget-evidence",
+                "--min-c118-high-zoom-scale",
+                "50",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("C118 high-zoom render clock budget never active", result.stdout)
+        self.assertIn("C118 high-zoom scale too low", result.stdout)
+
     def test_c115_text_measurement_cache_gate_rejects_inactive_or_churn(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

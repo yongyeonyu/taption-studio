@@ -121,6 +121,18 @@ C117_OWNER_CANDIDATES = {
     "static_fill_compositor",
     "none",
 }
+C118_HIGH_ZOOM_RENDER_CLOCK_BUDGET_EVIDENCE_FIELDS = (
+    "is_c118_high_zoom_render_clock_budget_active",
+    "c118_render_clock_min_publish_delta_ms",
+    "c118_render_clock_source_frame_delta_ms",
+    "c118_render_clock_target_publish_rate_hz",
+    "c118_render_clock_publish_rate_hz",
+    "c118_render_clock_owner_candidate",
+)
+C118_RENDER_CLOCK_OWNER_CANDIDATES = {
+    "high_zoom_render_clock_budgeted",
+    "not_active",
+}
 C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_overlay_packet_stability_key",
     "c106_dynamic_overlay_count",
@@ -734,6 +746,26 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=None,
         help="Fail when C117 compositor stability key changes during playback exceed this count.",
+    )
+    parser.add_argument(
+        "--require-c118-high-zoom-render-clock-budget-evidence",
+        dest="require_c118_high_zoom_render_clock_budget_evidence",
+        action="store_true",
+        help="Fail unless current-session logs include C118 high-zoom render-clock budget evidence.",
+    )
+    parser.add_argument(
+        "--min-c118-high-zoom-scale",
+        dest="min_c118_high_zoom_scale",
+        type=float,
+        default=None,
+        help="Fail unless C118 evidence was captured at or above this timeline zoom scale.",
+    )
+    parser.add_argument(
+        "--max-c118-render-clock-publish-rate-hz",
+        dest="max_c118_render_clock_publish_rate_hz",
+        type=float,
+        default=None,
+        help="Fail when C118 render-clock publish rate exceeds this threshold.",
     )
     parser.add_argument(
         "--require-c106-overlay-ownership-evidence",
@@ -1607,6 +1639,15 @@ def main() -> int:
     c117_unknown_owner_candidate_counts: Counter[str] = Counter()
     c117_compositor_stability_key_change_count = 0
     previous_c117_playback_compositor_stability_key: str | None = None
+    c118_required_field_counts: Counter[str] = Counter()
+    c118_high_zoom_render_clock_budget_record_count = 0
+    c118_high_zoom_render_clock_budget_active_count = 0
+    c118_render_clock_min_publish_delta_ms_values: list[float] = []
+    c118_render_clock_source_frame_delta_ms_values: list[float] = []
+    c118_render_clock_target_publish_rate_values: list[float] = []
+    c118_render_clock_publish_rate_values: list[float] = []
+    c118_render_clock_owner_candidate_counts: Counter[str] = Counter()
+    c118_unknown_owner_candidate_counts: Counter[str] = Counter()
     c106_required_field_counts: Counter[str] = Counter()
     c106_overlay_ownership_event_counts: Counter[str] = Counter()
     c106_overlay_ownership_record_count = 0
@@ -2190,6 +2231,53 @@ def main() -> int:
                 c117_render_clock_record_has_evidence = True
             if c117_render_clock_record_has_evidence:
                 c117_render_clock_surface_record_count += 1
+
+            c118_record_has_evidence = False
+            c118_active = bool_value(
+                record,
+                "is_c118_high_zoom_render_clock_budget_active",
+            )
+            if c118_active is not None:
+                c118_required_field_counts[
+                    "is_c118_high_zoom_render_clock_budget_active"
+                ] += 1
+                if c118_active:
+                    c118_high_zoom_render_clock_budget_active_count += 1
+                c118_record_has_evidence = True
+            for field_name, values in (
+                (
+                    "c118_render_clock_min_publish_delta_ms",
+                    c118_render_clock_min_publish_delta_ms_values,
+                ),
+                (
+                    "c118_render_clock_source_frame_delta_ms",
+                    c118_render_clock_source_frame_delta_ms_values,
+                ),
+                (
+                    "c118_render_clock_target_publish_rate_hz",
+                    c118_render_clock_target_publish_rate_values,
+                ),
+                (
+                    "c118_render_clock_publish_rate_hz",
+                    c118_render_clock_publish_rate_values,
+                ),
+            ):
+                value = numeric(record, field_name)
+                if value is not None:
+                    c118_required_field_counts[field_name] += 1
+                    values.append(value)
+                    c118_record_has_evidence = True
+            c118_owner_candidate = record.get("c118_render_clock_owner_candidate")
+            if isinstance(c118_owner_candidate, str) and c118_owner_candidate.strip():
+                c118_required_field_counts["c118_render_clock_owner_candidate"] += 1
+                normalized = c118_owner_candidate.strip().lower().replace("-", "_").replace(" ", "_")
+                if normalized in C118_RENDER_CLOCK_OWNER_CANDIDATES:
+                    c118_render_clock_owner_candidate_counts[normalized] += 1
+                else:
+                    c118_unknown_owner_candidate_counts[normalized] += 1
+                c118_record_has_evidence = True
+            if c118_record_has_evidence:
+                c118_high_zoom_render_clock_budget_record_count += 1
 
             c117_compositor_record_has_evidence = False
             c117_compositor_active = bool_value(
@@ -3723,6 +3811,51 @@ def main() -> int:
         failures.append(
             "C117 unknown owner candidates "
             f"values={dict(c117_unknown_owner_candidate_counts)}"
+        )
+    if args.require_c118_high_zoom_render_clock_budget_evidence:
+        if c118_high_zoom_render_clock_budget_record_count == 0:
+            failures.append("missing C118 high-zoom render clock budget evidence")
+        for field_name in C118_HIGH_ZOOM_RENDER_CLOCK_BUDGET_EVIDENCE_FIELDS:
+            if c118_required_field_counts[field_name] == 0:
+                failures.append(f"missing C118 render clock budget evidence field {field_name}")
+        if (
+            c118_required_field_counts[
+                "is_c118_high_zoom_render_clock_budget_active"
+            ] > 0
+            and c118_high_zoom_render_clock_budget_active_count == 0
+        ):
+            failures.append("C118 high-zoom render clock budget never active")
+    if args.min_c118_high_zoom_scale is not None:
+        c118_zoom_scale_max = (
+            max(c117_timeline_zoom_scale_values)
+            if c117_timeline_zoom_scale_values
+            else None
+        )
+        if c118_zoom_scale_max is None:
+            failures.append("missing C118 high-zoom scale evidence")
+        elif c118_zoom_scale_max < args.min_c118_high_zoom_scale:
+            failures.append(
+                "C118 high-zoom scale too low "
+                f"value={c118_zoom_scale_max} min={args.min_c118_high_zoom_scale}"
+            )
+    if args.max_c118_render_clock_publish_rate_hz is not None:
+        c118_publish_rate_max = (
+            max(c118_render_clock_publish_rate_values)
+            if c118_render_clock_publish_rate_values
+            else None
+        )
+        if c118_publish_rate_max is None:
+            failures.append("missing C118 render clock publish rate")
+        elif c118_publish_rate_max > args.max_c118_render_clock_publish_rate_hz:
+            failures.append(
+                "C118 render clock publish rate too high "
+                f"value={c118_publish_rate_max} "
+                f"max={args.max_c118_render_clock_publish_rate_hz}"
+            )
+    if c118_unknown_owner_candidate_counts:
+        failures.append(
+            "C118 unknown owner candidates "
+            f"values={dict(c118_unknown_owner_candidate_counts)}"
         )
     if args.require_c106_overlay_ownership_evidence:
         if c106_overlay_ownership_record_count == 0:
@@ -5650,6 +5783,37 @@ def main() -> int:
         ),
         "c117_owner_candidate_counts": dict(c117_owner_candidate_counts),
         "c117_unknown_owner_candidate_counts": dict(c117_unknown_owner_candidate_counts),
+        "c118_required_field_counts": dict(c118_required_field_counts),
+        "c118_high_zoom_render_clock_budget_record_count": (
+            c118_high_zoom_render_clock_budget_record_count
+        ),
+        "c118_high_zoom_render_clock_budget_active_record_count": (
+            c118_high_zoom_render_clock_budget_active_count
+        ),
+        "c118_render_clock_min_publish_delta_ms_max": (
+            max(c118_render_clock_min_publish_delta_ms_values)
+            if c118_render_clock_min_publish_delta_ms_values
+            else None
+        ),
+        "c118_render_clock_source_frame_delta_ms_max": (
+            max(c118_render_clock_source_frame_delta_ms_values)
+            if c118_render_clock_source_frame_delta_ms_values
+            else None
+        ),
+        "c118_render_clock_target_publish_rate_hz_max": (
+            max(c118_render_clock_target_publish_rate_values)
+            if c118_render_clock_target_publish_rate_values
+            else None
+        ),
+        "c118_render_clock_publish_rate_hz_max": (
+            max(c118_render_clock_publish_rate_values)
+            if c118_render_clock_publish_rate_values
+            else None
+        ),
+        "c118_render_clock_owner_candidate_counts": dict(
+            c118_render_clock_owner_candidate_counts
+        ),
+        "c118_unknown_owner_candidate_counts": dict(c118_unknown_owner_candidate_counts),
         "c106_required_field_counts": dict(c106_required_field_counts),
         "c106_overlay_ownership_record_count": c106_overlay_ownership_record_count,
         "c106_overlay_ownership_playback_record_count": (

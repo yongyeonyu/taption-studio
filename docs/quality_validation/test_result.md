@@ -7,16 +7,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.32 (88)`
+- app version/build: `01.00.33 (89)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.32.md`
-- latest NLE snapshot token: C117 boundary position publish reducer and
-  render-clock/compositor attribution plus v01.00.15 playhead/widget guard.
-- latest UI regression proof: C117 connected-iPad changed-feature proof passed
-  `basic_features` and `nle_playback` in
-  `ios/Reports/BetaDeviceTest/c117-boundary-publish-attribution-pass-20260629T1236Z/`.
+- latest release note: `docs/release_notes/RELEASE_v01.00.33.md`
+- latest NLE snapshot token: C118 high-zoom render-clock budget plus v01.00.15
+  playhead/widget guard.
+- latest UI regression proof: C118 connected-iPad changed-feature proof passed
+  `basic_features`, `editor_workflow`, and `nle_playback` in
+  `ios/Reports/BetaDeviceTest/c118-render-clock-budget-changed-feature-20260629T1301Z/`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -291,6 +291,21 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     p95 `92.6`, and visual snapshots captured. Boundary publish fanout is now
     reduced/proved; the next text-visible CPU owner is retained static text
     compositor or high-zoom render-clock/compositor cost, not AV playback.
+  - C118 high-zoom render-clock budget proof landed in `01.00.33 (89)`.
+    Connected-iPad changed-feature proof passed `basic_features`,
+    `editor_workflow`, and `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c118-render-clock-budget-changed-feature-20260629T1301Z/`.
+  - C118 text-visible snap-on proof passed:
+    `ios/Reports/BetaDeviceTest/c118-high-zoom-render-clock-text-visible-20260629T1304Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`, frame
+    drops `0`, playback cache rebuilds `0`, render packet samples `17`, C118
+    high-zoom budget active records `32`, target publish rate max `30.0Hz`,
+    observed publish rate max `28.978Hz`, unknown owner candidates `{}`,
+    playhead handle/grip desync max `0`, playhead/widget min-width violations
+    `0`, current-session `playhead_overlay_detachment_detected` count `0`, CPU
+    p95 `70.3`, and visual snapshots captured. High-zoom render-clock fanout is
+    now budgeted to source-frame cadence; any next CPU owner should be selected
+    from retained static text compositor or video/compositor proof.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -300,20 +315,18 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/`.
 - latest docs/action queue validation:
   - `git diff --check`
-  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_nle_text_visible_playback_probe.py`
   - `cd ios && Scripts/validate_version.sh`
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_nle_text_visible_playback_probe.py`
   - generic iOS build:
-    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-c117-final build -quiet`
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-c118 build -quiet`
+  - focused simulator XCTest:
+    `TaptionTests/TimelinePlaybackRenderClockPublishPolicyTests`.
   - focused simulator XCTest:
     `TaptionTests/PlayheadVisualStateTests`.
-  - focused simulator XCTest:
-    `ContentViewModelTests/playbackTickCoalescesDuplicateLivePositionFramePublisher`,
-    `ContentViewModelTests/playbackBoundaryTransactionLocalizesVisualActiveSubtitleWithoutVideoStatePublish`,
-    `ContentViewModelTests/playbackBoundaryReducerBypassesDuringTimelineDragSession`.
   - connected-iPad changed-feature proof:
-    `c117-boundary-publish-attribution-pass-20260629T1236Z`.
+    `c118-render-clock-budget-changed-feature-20260629T1301Z`.
   - connected-iPad text-visible snap-on proof:
-    `c117-text-visible-detachment-clean-pass-20260629T1239Z`.
+    `c118-high-zoom-render-clock-text-visible-20260629T1304Z`.
   - connected-iPad install/launch proof:
     `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
     and `ios/Reports/Logs/device-launch.log`.

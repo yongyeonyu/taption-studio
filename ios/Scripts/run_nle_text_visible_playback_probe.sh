@@ -4,10 +4,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEVICE_ID="${DEVICE_ID:-}"
 MEDIA_PATH="${MEDIA_PATH:-/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4}"
-RUN_ID="${RUN_ID:-c117-boundary-publish-attribution-text-visible-$(date -u +%Y%m%dT%H%M%SZ)}"
+RUN_ID="${RUN_ID:-c118-high-zoom-render-clock-text-visible-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
-EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.32}"
-EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-88}"
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.33}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-89}"
 TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE="${TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE:-100}"
 FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-1}"
 DENSE_SUBTITLE_COUNT="${DENSE_SUBTITLE_COUNT:-48}"
@@ -32,6 +32,7 @@ NLE_ANALYZER_ARGS=(
   --require-codec-route
   --require-frame-drop-evidence
   --max-frame-drop-count 0
+  --max-cpu-p95 80
   --require-cache-rebuild-counter-evidence
   --max-playback-cache-rebuild-events 0
   --require-swiftui-publish-counter-evidence
@@ -58,6 +59,9 @@ NLE_ANALYZER_ARGS=(
   --max-c117-boundary-position-publish-sent-count 0
   --require-c117-render-clock-surface-evidence
   --require-c117-compositor-attribution-evidence
+  --require-c118-high-zoom-render-clock-budget-evidence
+  --min-c118-high-zoom-scale 50
+  --max-c118-render-clock-publish-rate-hz 45
   --require-c106-overlay-ownership-evidence
   --require-c107-diagnostics-io-budget-evidence
   --require-c107b-publish-coalescing-evidence
