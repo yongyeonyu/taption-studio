@@ -4070,6 +4070,42 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertNotIn("C109 boundary reducer tick-skip burst too high", result.stdout)
         self.assertNotIn("C112 boundary tick-skip burst too high", result.stdout)
 
+    def test_active_subtitle_projection_reuse_gate_rejects_low_reuse(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-projection-reuse",
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (start + timedelta(seconds=1)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-projection-reuse",
+                        "swiftui_publish_event_count": 0,
+                        "active_subtitle_projection_reuse_count": 9,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--min-active-subtitle-projection-reuse-count",
+                "10",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn('"active_subtitle_projection_reuse_count": 9', result.stdout)
+        self.assertIn(
+            "active_subtitle_projection_reuse_count too low value=9 min=10",
+            result.stdout,
+        )
+
     def test_c110_localized_boundary_visual_transaction_gate_passes(self) -> None:
         start = datetime.now(timezone.utc)
         boundary = start + timedelta(seconds=1)
@@ -6613,6 +6649,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "base_boundary_fields_count": 5,
                         "preview_frame_ranges_changed_count": 2,
                         "drag_preview_schedule_count": 2,
+                        "diagnostic_emission_count": 6,
                     },
                 ],
             )
@@ -6633,6 +6670,9 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"boundary_frame_ranges_by_id_total": 4', result.stdout)
         self.assertIn('"boundary_base_fields_total": 5', result.stdout)
         self.assertIn('"boundary_preview_schedule_total": 2', result.stdout)
+        self.assertIn('"boundary_diagnostic_emission_count_record_count": 1', result.stdout)
+        self.assertIn('"boundary_diagnostic_emission_count_total": 6', result.stdout)
+        self.assertIn('"boundary_diagnostic_emission_count_max": 6', result.stdout)
 
     def test_boundary_recomputation_summary_accepts_adjusted_rows(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

@@ -435,6 +435,14 @@ def parse_args() -> argparse.Namespace:
         help="Fail unless at least this many timeline render packet samples exist.",
     )
     parser.add_argument(
+        "--min-active-subtitle-projection-reuse-count",
+        type=int,
+        help=(
+            "Fail unless playback budget samples prove at least this many "
+            "active-subtitle projection reuses."
+        ),
+    )
+    parser.add_argument(
         "--min-display-fps",
         type=float,
         help="Fail unless display_hz/display_fps evidence reaches this value.",
@@ -2293,6 +2301,9 @@ def main() -> int:
     boundary_adjusted_rows_total = 0
     boundary_adjusted_rows_total_ms = 0.0
     boundary_adjusted_rows_max_ms_values: list[float] = []
+    boundary_diagnostic_emission_count_records = 0
+    boundary_diagnostic_emission_count_total = 0
+    boundary_diagnostic_emission_count_values: list[float] = []
     boundary_frame_ranges_by_id_total = 0
     boundary_base_fields_total = 0
     boundary_preview_changed_total = 0
@@ -4312,6 +4323,15 @@ def main() -> int:
             rows_max_ms = numeric(record, "adjusted_rows_max_ms")
             if rows_max_ms is not None:
                 boundary_adjusted_rows_max_ms_values.append(rows_max_ms)
+            diagnostic_emission_count = numeric(
+                record,
+                "diagnostic_emission_count",
+                "boundary_diagnostic_emission_count",
+            )
+            if diagnostic_emission_count is not None:
+                boundary_diagnostic_emission_count_records += 1
+                boundary_diagnostic_emission_count_total += int(diagnostic_emission_count)
+                boundary_diagnostic_emission_count_values.append(diagnostic_emission_count)
             boundary_frame_ranges_by_id_total += int(numeric(record, "frame_ranges_by_id_count") or 0)
             boundary_base_fields_total += int(numeric(record, "base_boundary_fields_count") or 0)
             boundary_preview_changed_total += int(numeric(record, "preview_frame_ranges_changed_count") or 0)
@@ -4430,6 +4450,16 @@ def main() -> int:
         failures.append(
             f"render packet evidence missing samples={render_packet_samples} "
             f"min={args.min_render_packet_samples}"
+        )
+    if (
+        args.min_active_subtitle_projection_reuse_count is not None
+        and active_subtitle_projection_reuse_count
+        < args.min_active_subtitle_projection_reuse_count
+    ):
+        failures.append(
+            "active_subtitle_projection_reuse_count too low "
+            f"value={active_subtitle_projection_reuse_count} "
+            f"min={args.min_active_subtitle_projection_reuse_count}"
         )
 
     if args.min_display_fps is not None:
@@ -9024,6 +9054,17 @@ def main() -> int:
             else None
         ),
         "boundary_recomputation_max_ms": boundary_recomputation_max_ms,
+        "boundary_diagnostic_emission_count_record_count": (
+            boundary_diagnostic_emission_count_records
+        ),
+        "boundary_diagnostic_emission_count_total": (
+            boundary_diagnostic_emission_count_total
+        ),
+        "boundary_diagnostic_emission_count_max": (
+            max(boundary_diagnostic_emission_count_values)
+            if boundary_diagnostic_emission_count_values
+            else None
+        ),
         "boundary_frame_ranges_by_id_total": boundary_frame_ranges_by_id_total,
         "boundary_base_fields_total": boundary_base_fields_total,
         "boundary_preview_changed_total": boundary_preview_changed_total,

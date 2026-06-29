@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.41 (97)`
+- latest local/device behavior checkpoint: `01.00.42 (98)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -539,13 +539,31 @@
     boundary-stress publish max `18/18`, boundary-stress CPU p95 `56.6/55.8`,
     SwiftUI publish events `0/0`, playhead handle/grip desync `0.0/0.0`, and
     widget width violations `0/0`.
+  - `01.00.42 (98)` projection-reuse gate slice passed connected-iPad
+    changed-feature proof at
+    `ios/Reports/BetaDeviceTest/projection-reuse-gate-changed-feature-20260629T1910Z/`
+    and NLE-only snap-on/off matrix proof at
+    `ios/Reports/NLEValidationMatrix/projection-reuse-gate-nle-only-20260629T1912Z/`.
+    The analyzer now fails dense NLE playback if
+    `active_subtitle_projection_reuse_count` is below `100`. Changed snap-on
+    recorded failures `[]`, display/source/observer `120/30/30`, frame drops
+    `0`, playback cache rebuilds `0`, render packet samples `17`, boundary
+    crossings `70`, projection reuse `301`, boundary-stress tick/publish/CPU
+    `60/17/56.5`, SwiftUI publish events `0`, playhead handle/grip desync
+    `0.0/0.0`, time widget applied/measured `108.0/100.5`, preview widget
+    applied/measured `240.0/227.5`, and widget width violations `0/0`.
+    Matrix snap-on/off recorded projection reuse `300/301`, tick max `61/61`,
+    publish max `18/17`, CPU p95 `56.5/55.8`, frame drops `0/0`, playback cache
+    rebuilds `0/0`, and widget width violations `0/0`.
   - Current cause hypothesis: dense boundary crossings no longer point to AV
     frame drops, render cache rebuilds, or selected-subtitle SwiftUI publishes.
     C109 proves that batching playback-position anchors helps, C110 proves
     whole-surface boundary videoState invalidation is no longer the owner, C111
-    proves active-subtitle root publish is no longer the owner, and C112 proves
-    boundary tick scheduling / overlay fanout are not the next owner. The next
-    reducer should isolate visible-density and static primitive pressure.
+    proves active-subtitle root publish is no longer the owner, C112 proves
+    boundary tick scheduling / overlay fanout are not the next owner, and
+    `01.00.42` proves projection reuse is present and now gated. The next
+    reducer should isolate nonessential boundary diagnostics emission or another
+    freshly measured hot path before changing visible playback behavior.
 - Remaining actions:
   1. Keep proving snap on/off separately with dense subtitles before blaming snap.
   2. Consume stable timeline projections during playback instead of recomputing

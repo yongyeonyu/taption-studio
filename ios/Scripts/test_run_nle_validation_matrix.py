@@ -108,6 +108,14 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback_snap_on"])
         self.assertIn("--expected-magnetic-snapping 0", commands["device:nle_playback_snap_off"])
         self.assertIn(
+            "--min-active-subtitle-projection-reuse-count 100",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--min-active-subtitle-projection-reuse-count 100",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
             "--require-c103-visible-range-filtering-evidence",
             commands["device:nle_playback_snap_on"],
         )

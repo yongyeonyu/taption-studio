@@ -1,7 +1,7 @@
-# BRIEFING — 2026-06-29T09:20:00Z
+# BRIEFING — 2026-06-29T10:06:00Z
 
 ## Mission
-Coordinate subtitle-boundary-playback-hitch post-C126 QA review
+Coordinate 01.00.42 projection-reuse validation gate closeout review
 
 ## 🔒 My Identity
 - Archetype: sentinel
@@ -15,7 +15,7 @@ Coordinate subtitle-boundary-playback-hitch post-C126 QA review
 - Review/draft only (no code edits, patches, or commits)
 
 ## User Context
-- **Last user request**: Verify Jammini routing, collect C125 QA handoffs, and execute the NLE high-zoom retained-window proof through iPad validation.
+- **Last user request**: Coordinate QA review for the 01.00.42 projection-reuse validation gate closeout.
 - **Pending clarifications**: none
 - **Delivered results**:
   - Playhead snap, trackpad inversion, silence parity, help webview, settings locale reset, editor touch dismiss.
@@ -33,13 +33,15 @@ Coordinate subtitle-boundary-playback-hitch post-C126 QA review
   - Review on C124 static text surface pruning and iPad proof gate QA skepticism complete.
   - Review on C125 post-C124 NLE owner selection and QA skepticism complete.
   - Review on C125 viewport static text source pruning QA checklist complete.
+  - Review on boundary hitch and validation scripts QA after 01.00.41 complete.
+  - Review on 01.00.42 projection-reuse validation gate closeout complete.
 
 ## Project Status
-- **Phase**: in progress (C126 boundary hitch QA)
+- **Phase**: complete (01.00.42 projection reuse QA)
 
 ## Victory Audit Status
-- **Triggered**: no
-- **Verdict**: pending
+- **Triggered**: yes
+- **Verdict**: Dex 수정채택; projection-reuse QA checked against dry-run and iPad proof
 - **Retry count**: 0
 
 ## Artifact Index

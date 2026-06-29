@@ -7,24 +7,32 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.41 (97)`
+- app version/build: `01.00.42 (98)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.41.md`
-- latest NLE snapshot token: boundary-stress proof gate and localized active
-  subtitle visual lookup plus v01.00.15 playhead/widget guard.
-- latest UI regression proof: `01.00.41 (97)` connected-iPad changed-feature
-  proof passed `basic_features` and dense `nle_playback` in
-  `ios/Reports/BetaDeviceTest/boundary-stress-changed-feature-20260629T0944Z/`;
+- latest release note: `docs/release_notes/RELEASE_v01.00.42.md`
+- latest NLE snapshot token: enforced active-subtitle projection reuse gate plus
+  boundary-stress and v01.00.15 playhead/widget guard proof.
+- latest UI regression proof: `01.00.42 (98)` connected-iPad changed-feature
+  proof passed `basic_features` and dense snap-on `nle_playback` in
+  `ios/Reports/BetaDeviceTest/projection-reuse-gate-changed-feature-20260629T1910Z/`;
   NLE-only snap-on/off matrix proof passed in
-  `ios/Reports/NLEValidationMatrix/boundary-stress-nle-only-20260629T0946Z/`.
-- latest boundary-stress proof fields: snap-on/off failures `[]`,
-  display/source/observer `120/30/30`, frame drops `0/0`, playback cache
-  rebuilds `0/0`, render packet samples `17/16`, boundary crossings `70/70`,
-  boundary-stress tick max `62/62`, boundary-stress publish max `18/18`,
-  boundary-stress CPU p95 `56.6/55.8`, SwiftUI publish events `0/0`, playhead
-  handle/grip desync `0.0/0.0`, and widget width violations `0/0`.
+  `ios/Reports/NLEValidationMatrix/projection-reuse-gate-nle-only-20260629T1912Z/`.
+- latest projection-reuse proof fields: changed snap-on failures `[]`,
+  display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds
+  `0`, render packet samples `17`, boundary crossings `70`, projection reuse
+  `301`, boundary-stress tick/publish/CPU `60/17/56.5`, SwiftUI publish events
+  `0`, playhead handle/grip desync `0.0/0.0`, time widget applied/measured
+  `108.0/100.5`, preview widget applied/measured `240.0/227.5`, and widget
+  width violations `0/0`.
+- latest NLE matrix snap-on/off fields: failures `[]` / `[]`,
+  display/source/observer `120/30/30` / `120/30/30`, frame drops `0/0`,
+  playback cache rebuilds `0/0`, render packet samples `16/16`, boundary
+  crossings `70/70`, projection reuse `300/301`, boundary-stress tick max
+  `61/61`, publish max `18/17`, CPU p95 `56.5/55.8`, SwiftUI publish events
+  `0/0`, playhead handle/grip desync `0.0/0.0`, and widget width violations
+  `0/0`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -447,6 +455,31 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     max `0/0/0`, bounded playback cache rebuild events `2`, playhead/widget
     violations `0`, and visual snapshots captured. STT/full validation was not
     run because this slice touched NLE render/validation paths only.
+  - `01.00.41 (97)` boundary-stress proof gate passed connected-iPad
+    changed-feature proof:
+    `ios/Reports/BetaDeviceTest/boundary-stress-changed-feature-20260629T0944Z/`,
+    plus NLE-only snap-on/off proof:
+    `ios/Reports/NLEValidationMatrix/boundary-stress-nle-only-20260629T0946Z/`.
+    Snap-on/off recorded failures `[]`, display/source/observer `120/30/30`,
+    frame drops `0/0`, playback cache rebuilds `0/0`, render packet samples
+    `17/16`, boundary crossings `70/70`, boundary-stress tick max `62/62`,
+    publish max `18/18`, CPU p95 `56.6/55.8`, SwiftUI publish events `0/0`,
+    playhead handle/grip desync `0.0/0.0`, and widget width violations `0/0`.
+  - `01.00.42 (98)` projection-reuse validation gate passed connected-iPad
+    changed-feature proof:
+    `ios/Reports/BetaDeviceTest/projection-reuse-gate-changed-feature-20260629T1910Z/`,
+    plus NLE-only snap-on/off proof:
+    `ios/Reports/NLEValidationMatrix/projection-reuse-gate-nle-only-20260629T1912Z/`.
+    Changed snap-on recorded failures `[]`, display/source/observer
+    `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet
+    samples `17`, boundary crossings `70`, projection reuse `301`,
+    boundary-stress tick/publish/CPU `60/17/56.5`, SwiftUI publish events `0`,
+    playhead handle/grip desync `0.0/0.0`, time widget applied/measured
+    `108.0/100.5`, preview widget applied/measured `240.0/227.5`, and widget
+    width violations `0/0`. Matrix snap-on/off recorded projection reuse
+    `300/301`, tick max `61/61`, publish max `18/17`, CPU p95 `56.5/55.8`,
+    frame drops `0/0`, playback cache rebuilds `0/0`, and widget width
+    violations `0/0`.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -459,16 +492,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - `cd ios && Scripts/validate_version.sh`
   - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_nle_text_visible_playback_probe.py`
   - generic iOS build:
-    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-c122-static-canvas-final build -quiet`
-  - focused simulator XCTest:
-    `TaptionTests/TimelineRenderSurfaceStaticCacheTests`,
-    `TaptionTests/SegmentTimelineChromeStyleResolverTests`, and
-    `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint` with
-    `build/DerivedData-c122-focused-tests`.
+    `ios/Reports/Logs/generic-build-projection-reuse-010042.log`
+  - dry-run runner wiring:
+    `ios/Reports/Logs/projection-reuse-gate-dry-run/manifest.json`
   - connected-iPad changed-feature proof:
-    `c122-static-canvas-surface-cache-final-20260629T1600Z`.
-  - connected-iPad text-visible snap-on proof:
-    `c122-static-canvas-surface-cache-text-visible-20260629T1558Z`.
+    `projection-reuse-gate-changed-feature-20260629T1910Z`.
+  - connected-iPad NLE-only snap-on/off proof:
+    `projection-reuse-gate-nle-only-20260629T1912Z`.
   - connected-iPad install/launch proof:
     `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
     and `ios/Reports/Logs/device-launch.log`.
