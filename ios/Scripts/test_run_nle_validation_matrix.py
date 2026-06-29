@@ -276,6 +276,22 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
+            "--require-boundary-stress-gate",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-boundary-stress-tick-skip-burst 90",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-boundary-stress-playback-position-publish-count 32",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-boundary-stress-cpu-p95 80",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
             "--require-c103-visible-range-filtering-evidence",
             commands["device:nle_playback_snap_off"],
         )
@@ -321,6 +337,14 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         )
         self.assertIn(
             "--require-c125-viewport-static-text-source-pruning-evidence",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--require-boundary-stress-gate",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--max-boundary-stress-cpu-p95 80",
             commands["device:nle_playback_snap_off"],
         )
         self.assertIn(
@@ -370,6 +394,42 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         self.assertIn(
             "--require-c117-boundary-position-publish-reducer-evidence",
             commands["device:nle_playback_snap_off"],
+        )
+
+    def test_device_plan_filter_runs_only_requested_nle_playback_steps(self) -> None:
+        report_root = REPO_ROOT / "ios/Reports/Logs/nle-validation-matrix-nle-only-dry-run-test"
+        manifest = report_root / "manifest.json"
+        if manifest.exists():
+            manifest.unlink()
+        result = subprocess.run(
+            [
+                "env",
+                "DRY_RUN=1",
+                "RUN_DEVICE_VALIDATION=1",
+                "DEVICE_ID=test-device",
+                "RUN_DEVICE_PLANS=nle_playback",
+                "MATRIX_RUN_ID=nle-validation-matrix-nle-only-dry-run-test",
+                f"REPORT_ROOT={report_root}",
+                str(SCRIPT),
+            ],
+            cwd=REPO_ROOT,
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+        commands = {record["name"]: record for record in payload["commands"]}
+        self.assertEqual(commands["device:basic_features"]["status"], "skipped")
+        self.assertEqual(commands["device:editor_workflow"]["status"], "skipped")
+        self.assertEqual(commands["device:speech_recognition"]["status"], "skipped")
+        self.assertEqual(commands["device:stt_menu_actions"]["status"], "skipped")
+        self.assertEqual(commands["device:nle_playback_snap_on"]["status"], "dry_run")
+        self.assertEqual(commands["device:nle_playback_snap_off"]["status"], "dry_run")
+        self.assertIn(
+            "--require-boundary-stress-gate",
+            commands["device:nle_playback_snap_off"]["command"],
         )
 
 

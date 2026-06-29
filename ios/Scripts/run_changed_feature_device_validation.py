@@ -27,8 +27,11 @@ BETA_PLAN_ORDER = [
 DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
-EXPECTED_APP_VERSION = "01.00.40"
-EXPECTED_APP_BUILD = "96"
+EXPECTED_APP_VERSION = "01.00.41"
+EXPECTED_APP_BUILD = "97"
+BOUNDARY_STRESS_TICK_SKIP_BURST_MAX = "90"
+BOUNDARY_STRESS_PLAYBACK_POSITION_PUBLISH_MAX = "32"
+BOUNDARY_STRESS_CPU_P95_MAX = "80"
 C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
 C104_ANALYZER_REQUIREMENT = "--require-c104-retained-render-packet-evidence"
 C105_ANALYZER_REQUIREMENT = "--require-c105-text-layout-measurement-evidence"
@@ -94,6 +97,13 @@ C122_ANALYZER_REQUIREMENT = "--require-c122-static-canvas-paint-cache-attributio
 C123_ANALYZER_REQUIREMENT = "--require-c123-viewport-static-canvas-surface-pruning-evidence"
 C124_ANALYZER_REQUIREMENT = "--require-c124-viewport-static-text-surface-pruning-evidence"
 C125_ANALYZER_REQUIREMENT = "--require-c125-viewport-static-text-source-pruning-evidence"
+BOUNDARY_STRESS_ANALYZER_REQUIREMENT = (
+    "--require-boundary-stress-gate "
+    f"--max-boundary-stress-tick-skip-burst {BOUNDARY_STRESS_TICK_SKIP_BURST_MAX} "
+    "--max-boundary-stress-playback-position-publish-count "
+    f"{BOUNDARY_STRESS_PLAYBACK_POSITION_PUBLISH_MAX} "
+    f"--max-boundary-stress-cpu-p95 {BOUNDARY_STRESS_CPU_P95_MAX}"
+)
 
 
 @dataclass(frozen=True)
@@ -482,7 +492,8 @@ def command_for_plan(
             f"{C122_ANALYZER_REQUIREMENT} "
             f"{C123_ANALYZER_REQUIREMENT} "
             f"{C124_ANALYZER_REQUIREMENT} "
-            f"{C125_ANALYZER_REQUIREMENT}"
+            f"{C125_ANALYZER_REQUIREMENT} "
+            f"{BOUNDARY_STRESS_ANALYZER_REQUIREMENT}"
         )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path

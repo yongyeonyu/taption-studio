@@ -195,6 +195,7 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualPrimitive: Identifiable,
 
 private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
     let primitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive]
+    private let primitiveByID: [UUID: SubtitleFrameTrackLocalizedPlaybackVisualPrimitive]
     let sourceName: String
     let initialActiveSubtitleID: UUID?
     let isEnabled: Bool
@@ -216,6 +217,10 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
         mergePreviewCandidateSegmentIDs: Set<UUID>
     ) {
         self.primitives = primitives
+        self.primitiveByID = Dictionary(
+            primitives.map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
         self.sourceName = sourceName
         self.initialActiveSubtitleID = initialActiveSubtitleID
         self.isEnabled = isEnabled
@@ -274,8 +279,10 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
     }
 
     private var activePrimitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive] {
-        guard isEnabled, let activeSubtitleID else { return [] }
-        return primitives.filter { $0.id == activeSubtitleID }
+        guard isEnabled, let activeSubtitleID, let primitive = primitiveByID[activeSubtitleID] else {
+            return []
+        }
+        return [primitive]
     }
 }
 

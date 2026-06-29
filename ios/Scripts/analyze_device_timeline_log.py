@@ -1482,6 +1482,32 @@ def parse_args() -> argparse.Namespace:
         help="Fail when C112 boundary-near visible-density count exceeds this threshold.",
     )
     parser.add_argument(
+        "--require-boundary-stress-gate",
+        action="store_true",
+        help=(
+            "Fail unless boundary-near stress metrics are available from the "
+            "existing C108/C109/C112 evidence streams."
+        ),
+    )
+    parser.add_argument(
+        "--max-boundary-stress-tick-skip-burst",
+        type=float,
+        help="Fail when boundary-near tick-skip burst exceeds this stress threshold.",
+    )
+    parser.add_argument(
+        "--max-boundary-stress-playback-position-publish-count",
+        type=float,
+        help=(
+            "Fail when boundary-near playback_position_publish_count exceeds "
+            "this stress threshold."
+        ),
+    )
+    parser.add_argument(
+        "--max-boundary-stress-cpu-p95",
+        type=float,
+        help="Fail when boundary-near CPU p95 exceeds this stress threshold.",
+    )
+    parser.add_argument(
         "--require-c113-visible-density-primitive-pressure-evidence",
         "--require-c113-evidence",
         dest="require_c113_visible_density_primitive_pressure_evidence",
@@ -6368,6 +6394,25 @@ def main() -> int:
         and c112_observed_tick_skip_ratio_max is not None
         and c112_observed_tick_skip_ratio_max <= c112_expected_tick_skip_ratio_max + 0.08
     )
+    boundary_stress_tick_skip_burst_max = (
+        c112_boundary_tick_skip_burst_nearby_max
+        if c112_boundary_tick_skip_burst_nearby_max is not None
+        else c109_boundary_tick_skip_burst_max
+    )
+    boundary_stress_playback_position_publish_count_max = (
+        c109_boundary_playback_position_publish_count_max
+        if c109_boundary_playback_position_publish_count_max is not None
+        else c108_boundary_playback_position_publish_nearby_max
+    )
+    boundary_stress_cpu_p95 = c108_boundary_cpu_nearby_p95
+    boundary_stress_threshold_requested = (
+        args.max_boundary_stress_tick_skip_burst is not None
+        or args.max_boundary_stress_playback_position_publish_count is not None
+        or args.max_boundary_stress_cpu_p95 is not None
+    )
+    boundary_stress_gate_requested = (
+        args.require_boundary_stress_gate or boundary_stress_threshold_requested
+    )
     if (
         args.require_c108_boundary_transaction_evidence
         or args.require_c109_boundary_reducer_evidence
@@ -6832,6 +6877,71 @@ def main() -> int:
             "C112 boundary overlay fan-out count too high "
             f"value={c112_boundary_overlay_fanout_nearby_max} "
             f"max={args.max_c112_boundary_overlay_fanout_count}"
+        )
+    if boundary_stress_gate_requested:
+        if c108_boundary_count == 0:
+            failures.append("missing boundary-stress boundary crossing evidence")
+    if args.require_boundary_stress_gate:
+        if boundary_stress_tick_skip_burst_max is None:
+            failures.append("missing boundary-stress tick-skip burst evidence")
+        if boundary_stress_playback_position_publish_count_max is None:
+            failures.append(
+                "missing boundary-stress playback_position_publish_count evidence"
+            )
+        if boundary_stress_cpu_p95 is None:
+            failures.append("missing boundary-stress CPU p95 evidence")
+    if (
+        args.max_boundary_stress_tick_skip_burst is not None
+        and boundary_stress_tick_skip_burst_max is None
+        and not args.require_boundary_stress_gate
+    ):
+        failures.append("missing boundary-stress tick-skip burst evidence for threshold")
+    if (
+        args.max_boundary_stress_tick_skip_burst is not None
+        and boundary_stress_tick_skip_burst_max is not None
+        and boundary_stress_tick_skip_burst_max
+        > args.max_boundary_stress_tick_skip_burst
+    ):
+        failures.append(
+            "boundary-stress tick-skip burst too high "
+            f"value={boundary_stress_tick_skip_burst_max} "
+            f"max={args.max_boundary_stress_tick_skip_burst}"
+        )
+    if (
+        args.max_boundary_stress_playback_position_publish_count is not None
+        and boundary_stress_playback_position_publish_count_max is None
+        and not args.require_boundary_stress_gate
+    ):
+        failures.append(
+            "missing boundary-stress playback_position_publish_count "
+            "evidence for threshold"
+        )
+    if (
+        args.max_boundary_stress_playback_position_publish_count is not None
+        and boundary_stress_playback_position_publish_count_max is not None
+        and boundary_stress_playback_position_publish_count_max
+        > args.max_boundary_stress_playback_position_publish_count
+    ):
+        failures.append(
+            "boundary-stress playback_position_publish_count burst too high "
+            f"value={boundary_stress_playback_position_publish_count_max} "
+            f"max={args.max_boundary_stress_playback_position_publish_count}"
+        )
+    if (
+        args.max_boundary_stress_cpu_p95 is not None
+        and boundary_stress_cpu_p95 is None
+        and not args.require_boundary_stress_gate
+    ):
+        failures.append("missing boundary-stress CPU p95 evidence for threshold")
+    if (
+        args.max_boundary_stress_cpu_p95 is not None
+        and boundary_stress_cpu_p95 is not None
+        and boundary_stress_cpu_p95 > args.max_boundary_stress_cpu_p95
+    ):
+        failures.append(
+            "boundary-stress CPU p95 too high "
+            f"value={boundary_stress_cpu_p95} "
+            f"max={args.max_boundary_stress_cpu_p95}"
         )
     if (
         args.max_c112_boundary_visible_density_count is not None
@@ -8281,6 +8391,13 @@ def main() -> int:
             if c108_dropped_video_frame_nearby_values
             else None
         ),
+        "boundary_stress_window_ms": c108_window_ms,
+        "boundary_stress_boundary_count": c108_boundary_count,
+        "boundary_stress_tick_skip_burst_max": boundary_stress_tick_skip_burst_max,
+        "boundary_stress_playback_position_publish_count_max": (
+            boundary_stress_playback_position_publish_count_max
+        ),
+        "boundary_stress_cpu_p95_percent": boundary_stress_cpu_p95,
         "c109_boundary_reducer_window_ms": c108_window_ms,
         "c109_boundary_reducer_transaction_count": c108_boundary_count,
         "c109_playback_position_coalescing_active_record_count": (

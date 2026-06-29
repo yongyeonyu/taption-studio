@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.40 (96)`
+- latest local/device behavior checkpoint: `01.00.41 (97)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -40,9 +40,9 @@
 ## Live Action Item Order
 
 - remaining live action item count: `22`
-- current active order: `2 / 22`
-- current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C125/C126 viewport static text source pruning and
+- current active order: `3 / 22`
+- current active item: `subtitle-boundary-playback-hitch`
+- latest completed NLE slice: `C125/C126 viewport static text source pruning and
   high-zoom retained render-window tightening` completed in `01.00.40 (96)`.
   Connected-iPad changed-feature proof passed `basic_features` and dense
   `nle_playback` at
@@ -479,7 +479,7 @@
     CPU p95 `73.4`, and visual snapshots captured. STT/full validation was not
     run because this slice touched NLE render/validation paths only.
 - Next implementation slices:
-  1. Select the next NLE owner from fresh post-C124 proof. Do not guess the next
+  1. Select the next NLE owner from fresh post-C126 proof. Do not guess the next
      reducer; compare retained packets, off-main text measurement, overlay layer
      ownership, diagnostics I/O, and any newly measured C124-adjacent text owner.
   2. Keep C114 body tap preservation, C116 raster-cache gates, C117 boundary-
@@ -528,6 +528,17 @@
     fanout max `1` / `1`, visible density max `96` / `96`, C111 root
     active-subtitle publish max `0` / `0`, playback cache rebuilds `0` / `0`,
     and CPU p95 `80.6` snap-on / `78.5` snap-off.
+  - `01.00.41 (97)` boundary-stress slice passed connected-iPad changed-feature
+    proof at
+    `ios/Reports/BetaDeviceTest/boundary-stress-changed-feature-20260629T0944Z/`
+    and NLE-only snap-on/off matrix proof at
+    `ios/Reports/NLEValidationMatrix/boundary-stress-nle-only-20260629T0946Z/`.
+    Snap-on/off recorded failures `[]`, display/source/observer `120/30/30`,
+    frame drops `0/0`, playback cache rebuilds `0/0`, render packet samples
+    `17/16`, boundary crossings `70/70`, boundary-stress tick max `62/62`,
+    boundary-stress publish max `18/18`, boundary-stress CPU p95 `56.6/55.8`,
+    SwiftUI publish events `0/0`, playhead handle/grip desync `0.0/0.0`, and
+    widget width violations `0/0`.
   - Current cause hypothesis: dense boundary crossings no longer point to AV
     frame drops, render cache rebuilds, or selected-subtitle SwiftUI publishes.
     C109 proves that batching playback-position anchors helps, C110 proves

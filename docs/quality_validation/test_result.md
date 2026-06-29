@@ -7,17 +7,24 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.40 (96)`
+- app version/build: `01.00.41 (97)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.40.md`
-- latest NLE snapshot token: C125/C126 viewport static text source pruning and
-  high-zoom retained render-window tightening plus v01.00.15 playhead/widget
-  guard.
-- latest UI regression proof: C126 connected-iPad changed-feature proof passed
-  `basic_features` and `nle_playback` in
-  `ios/Reports/BetaDeviceTest/c126-highzoom-retained-window-changed-feature-20260629T090929Z/`.
+- latest release note: `docs/release_notes/RELEASE_v01.00.41.md`
+- latest NLE snapshot token: boundary-stress proof gate and localized active
+  subtitle visual lookup plus v01.00.15 playhead/widget guard.
+- latest UI regression proof: `01.00.41 (97)` connected-iPad changed-feature
+  proof passed `basic_features` and dense `nle_playback` in
+  `ios/Reports/BetaDeviceTest/boundary-stress-changed-feature-20260629T0944Z/`;
+  NLE-only snap-on/off matrix proof passed in
+  `ios/Reports/NLEValidationMatrix/boundary-stress-nle-only-20260629T0946Z/`.
+- latest boundary-stress proof fields: snap-on/off failures `[]`,
+  display/source/observer `120/30/30`, frame drops `0/0`, playback cache
+  rebuilds `0/0`, render packet samples `17/16`, boundary crossings `70/70`,
+  boundary-stress tick max `62/62`, boundary-stress publish max `18/18`,
+  boundary-stress CPU p95 `56.6/55.8`, SwiftUI publish events `0/0`, playhead
+  handle/grip desync `0.0/0.0`, and widget width violations `0/0`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.

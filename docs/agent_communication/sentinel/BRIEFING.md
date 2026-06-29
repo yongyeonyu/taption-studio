@@ -1,8 +1,7 @@
-# BRIEFING — 2026-06-29T08:20:14Z
+# BRIEFING — 2026-06-29T09:20:00Z
 
 ## Mission
-Coordinate C125/C126 viewport static text source pruning and high-zoom retained
-render-window QA handoff.
+Coordinate subtitle-boundary-playback-hitch post-C126 QA review
 
 ## 🔒 My Identity
 - Archetype: sentinel
@@ -36,7 +35,7 @@ render-window QA handoff.
   - Review on C125 viewport static text source pruning QA checklist complete.
 
 ## Project Status
-- **Phase**: in progress (C125/C126 NLE proof completed; Dex closeout pending)
+- **Phase**: in progress (C126 boundary hitch QA)
 
 ## Victory Audit Status
 - **Triggered**: no

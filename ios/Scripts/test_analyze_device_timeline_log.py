@@ -29,6 +29,89 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
     def parse_summary(self, stdout: str) -> dict:
         return json.JSONDecoder().raw_decode(stdout)[0]
 
+    def boundary_stress_records(
+        self,
+        start: datetime,
+        *,
+        session_id: str = "session-boundary-stress",
+        tick_skip: int = 12,
+        publish_count: int = 3,
+        cpu_percent: float = 64.0,
+        expected_tick_skip: bool = False,
+        dropped_video_frames: int = 0,
+    ) -> list[dict]:
+        boundary = start + timedelta(seconds=1)
+        return [
+            {
+                "event": "app_launched",
+                "timestamp": start.isoformat().replace("+00:00", "Z"),
+                "automation_session_id": session_id,
+            },
+            {
+                "event": "playback_active_subtitle_synced",
+                "timestamp": (boundary - timedelta(milliseconds=120)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": session_id,
+                "segment_id": "segment-a",
+                "is_playing": True,
+            },
+            {
+                "event": "playback_active_subtitle_synced",
+                "timestamp": boundary.isoformat().replace("+00:00", "Z"),
+                "automation_session_id": session_id,
+                "segment_id": "segment-b",
+                "is_playing": True,
+                "c108_boundary_crossing_index": 1,
+                "c108_boundary_transaction_id": "1:segment-a:segment-b",
+                "c108_transition_kind": "subtitle_to_subtitle",
+            },
+            {
+                "event": "playhead_time_widget_placement_sample",
+                "timestamp": (boundary + timedelta(milliseconds=20)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": session_id,
+            },
+            {
+                "event": "timeline_render_packet_sample",
+                "timestamp": (boundary + timedelta(milliseconds=30)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": session_id,
+            },
+            {
+                "event": "playback_performance_sample",
+                "timestamp": (boundary + timedelta(milliseconds=40)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": session_id,
+                "is_playing": True,
+                "process_cpu_percent": cpu_percent,
+                "dropped_video_frames": dropped_video_frames,
+            },
+            {
+                "event": "timeline_playback_tick_coalescing_budget",
+                "timestamp": (boundary + timedelta(milliseconds=50)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": session_id,
+                "timeline_playback_tick_skip_count": tick_skip,
+                "timeline_playback_display_tick_skip_count": tick_skip,
+                "timeline_playback_tick_dispatch_count": 29,
+                "timeline_playback_display_tick_dispatch_count": 29,
+                "is_c112_tick_scheduler_evidence_active": True,
+                "is_c112_display_tick_skip_expected_by_pixel_threshold": expected_tick_skip,
+                "c112_display_link_tick_rate_hz": 120.0,
+                "c112_visual_publish_rate_hz": 29.0,
+                "c112_target_visual_publish_rate_hz": 30.0,
+                "c112_observed_tick_skip_ratio": 0.758 if expected_tick_skip else 0.50,
+                "c112_expected_tick_skip_ratio": 0.747 if expected_tick_skip else 0.40,
+                "c112_publish_delta_target_ms": 33.0,
+            },
+            {
+                "event": "swiftui_playback_publish_budget",
+                "timestamp": (boundary + timedelta(milliseconds=60)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": session_id,
+                "swiftui_publish_event_count": 0,
+                "playback_position_publish_count": publish_count,
+                "is_c109_playback_position_coalescing_active": True,
+                "c109_playback_position_publish_interval_ms": 66.6667,
+                "c109_playback_position_publish_coalesced_count": 4,
+                "c109_boundary_position_publish_coalesced_count": 1,
+            },
+        ]
+
     def c113_boundary_records(
         self,
         start: datetime,
@@ -3881,6 +3964,111 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             "C109 boundary reducer tick-skip burst too high value=8.0 max=4.0",
             result.stdout,
         )
+
+    def test_boundary_stress_gate_passes_with_bounded_existing_c108_c109_c112_fields(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                self.boundary_stress_records(
+                    start,
+                    session_id="session-boundary-stress-pass",
+                    tick_skip=18,
+                    publish_count=3,
+                    cpu_percent=64.0,
+                ),
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-frame-drop-evidence",
+                "--max-frame-drop-count",
+                "0",
+                "--require-boundary-stress-gate",
+                "--max-boundary-stress-tick-skip-burst",
+                "40",
+                "--max-boundary-stress-playback-position-publish-count",
+                "3",
+                "--max-boundary-stress-cpu-p95",
+                "80",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["frame_drop_count"], 0)
+        self.assertEqual(payload["boundary_stress_boundary_count"], 1)
+        self.assertEqual(payload["boundary_stress_tick_skip_burst_max"], 18.0)
+        self.assertEqual(
+            payload["boundary_stress_playback_position_publish_count_max"],
+            3.0,
+        )
+        self.assertEqual(payload["boundary_stress_cpu_p95_percent"], 64.0)
+
+    def test_boundary_stress_gate_rejects_no_drop_boundary_bursts_and_cpu(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                self.boundary_stress_records(
+                    start,
+                    session_id="session-boundary-stress-fail",
+                    tick_skip=91,
+                    publish_count=7,
+                    cpu_percent=92.0,
+                    expected_tick_skip=True,
+                ),
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-frame-drop-evidence",
+                "--max-frame-drop-count",
+                "0",
+                "--max-c109-boundary-tick-skip-burst",
+                "40",
+                "--max-c112-boundary-tick-skip-burst",
+                "40",
+                "--require-boundary-stress-gate",
+                "--max-boundary-stress-tick-skip-burst",
+                "40",
+                "--max-boundary-stress-playback-position-publish-count",
+                "3",
+                "--max-boundary-stress-cpu-p95",
+                "80",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["frame_drop_count"], 0)
+        self.assertEqual(payload["dropped_video_frames_total"], 0.0)
+        self.assertEqual(payload["boundary_stress_tick_skip_burst_max"], 91.0)
+        self.assertEqual(
+            payload["boundary_stress_playback_position_publish_count_max"],
+            7.0,
+        )
+        self.assertEqual(payload["boundary_stress_cpu_p95_percent"], 92.0)
+        self.assertIn(
+            "boundary-stress tick-skip burst too high value=91.0 max=40.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "boundary-stress playback_position_publish_count burst too high "
+            "value=7.0 max=3.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "boundary-stress CPU p95 too high value=92.0 max=80.0",
+            result.stdout,
+        )
+        self.assertNotIn("frame_drop_count too high", result.stdout)
+        self.assertNotIn("C109 boundary reducer tick-skip burst too high", result.stdout)
+        self.assertNotIn("C112 boundary tick-skip burst too high", result.stdout)
 
     def test_c110_localized_boundary_visual_transaction_gate_passes(self) -> None:
         start = datetime.now(timezone.utc)
