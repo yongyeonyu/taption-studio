@@ -147,6 +147,24 @@ C119_STATIC_TEXT_SURFACE_CACHE_EVIDENCE_FIELDS = (
     "c119_static_text_surface_cache_fallback_render_count",
     "c119_static_text_surface_cache_stability_key",
 )
+C120_VIEWPORT_OVERDRAW_EVIDENCE_FIELDS = (
+    "is_c120_viewport_overdraw_attribution_active",
+    "c120_viewport_width",
+    "c120_content_width",
+    "c120_visible_content_start_x",
+    "c120_visible_content_end_x",
+    "c120_visible_content_width",
+    "c120_content_to_viewport_width_ratio",
+    "c120_full_width_timeline_layer_count",
+    "c120_full_width_layer_excess_width",
+    "c120_full_width_layer_draw_area_ratio",
+    "c120_viewport_overdraw_owner_candidate",
+)
+C120_VIEWPORT_OVERDRAW_OWNER_CANDIDATES = {
+    "full_width_timeline_layers",
+    "viewport_overdraw_watch",
+    "none",
+}
 C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_overlay_packet_stability_key",
     "c106_dynamic_overlay_count",
@@ -835,6 +853,26 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=None,
         help="Fail when C119 static text surface stability key changes during playback exceed this count.",
+    )
+    parser.add_argument(
+        "--require-c120-viewport-overdraw-evidence",
+        dest="require_c120_viewport_overdraw_evidence",
+        action="store_true",
+        help="Fail unless current-session logs include C120 viewport overdraw attribution evidence.",
+    )
+    parser.add_argument(
+        "--min-c120-content-to-viewport-width-ratio",
+        dest="min_c120_content_to_viewport_width_ratio",
+        type=float,
+        default=None,
+        help="Fail unless C120 content-to-viewport width ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c120-full-width-layer-draw-area-ratio",
+        dest="min_c120_full_width_layer_draw_area_ratio",
+        type=float,
+        default=None,
+        help="Fail unless C120 full-width layer draw-area ratio reaches this value.",
     )
     parser.add_argument(
         "--require-c106-overlay-ownership-evidence",
@@ -1730,6 +1768,18 @@ def main() -> int:
     c119_playback_static_text_surface_cache_fallback_count_values: list[float] = []
     c119_static_text_surface_stability_key_change_count = 0
     previous_c119_playback_static_text_surface_stability_key: str | None = None
+    c120_required_field_counts: Counter[str] = Counter()
+    c120_viewport_overdraw_record_count = 0
+    c120_viewport_overdraw_active_count = 0
+    c120_viewport_width_values: list[float] = []
+    c120_content_width_values: list[float] = []
+    c120_visible_content_width_values: list[float] = []
+    c120_content_to_viewport_width_ratio_values: list[float] = []
+    c120_full_width_timeline_layer_count_values: list[float] = []
+    c120_full_width_layer_excess_width_values: list[float] = []
+    c120_full_width_layer_draw_area_ratio_values: list[float] = []
+    c120_owner_candidate_counts: Counter[str] = Counter()
+    c120_unknown_owner_candidate_counts: Counter[str] = Counter()
     c106_required_field_counts: Counter[str] = Counter()
     c106_overlay_ownership_event_counts: Counter[str] = Counter()
     c106_overlay_ownership_record_count = 0
@@ -2300,6 +2350,58 @@ def main() -> int:
                 c119_record_has_surface_cache = True
             if c119_record_has_surface_cache:
                 c119_static_text_surface_cache_record_count += 1
+            c120_record_has_overdraw = False
+            c120_overdraw_active = bool_value(
+                record,
+                "is_c120_viewport_overdraw_attribution_active",
+            )
+            if c120_overdraw_active is not None:
+                c120_required_field_counts[
+                    "is_c120_viewport_overdraw_attribution_active"
+                ] += 1
+                if c120_overdraw_active:
+                    c120_viewport_overdraw_active_count += 1
+                c120_record_has_overdraw = True
+            for field_name, values in (
+                ("c120_viewport_width", c120_viewport_width_values),
+                ("c120_content_width", c120_content_width_values),
+                ("c120_visible_content_start_x", None),
+                ("c120_visible_content_end_x", None),
+                ("c120_visible_content_width", c120_visible_content_width_values),
+                (
+                    "c120_content_to_viewport_width_ratio",
+                    c120_content_to_viewport_width_ratio_values,
+                ),
+                (
+                    "c120_full_width_timeline_layer_count",
+                    c120_full_width_timeline_layer_count_values,
+                ),
+                (
+                    "c120_full_width_layer_excess_width",
+                    c120_full_width_layer_excess_width_values,
+                ),
+                (
+                    "c120_full_width_layer_draw_area_ratio",
+                    c120_full_width_layer_draw_area_ratio_values,
+                ),
+            ):
+                value = numeric(record, field_name)
+                if value is not None:
+                    c120_required_field_counts[field_name] += 1
+                    if values is not None:
+                        values.append(value)
+                    c120_record_has_overdraw = True
+            c120_owner_candidate = record.get("c120_viewport_overdraw_owner_candidate")
+            if isinstance(c120_owner_candidate, str) and c120_owner_candidate:
+                c120_required_field_counts[
+                    "c120_viewport_overdraw_owner_candidate"
+                ] += 1
+                c120_owner_candidate_counts[c120_owner_candidate] += 1
+                if c120_owner_candidate not in C120_VIEWPORT_OVERDRAW_OWNER_CANDIDATES:
+                    c120_unknown_owner_candidate_counts[c120_owner_candidate] += 1
+                c120_record_has_overdraw = True
+            if c120_record_has_overdraw:
+                c120_viewport_overdraw_record_count += 1
             c117_boundary_record_has_evidence = False
             c117_boundary_active = bool_value(
                 record,
@@ -3721,6 +3823,28 @@ def main() -> int:
         c119_playback_static_text_surface_cache_fallback_count_values,
         default=None,
     )
+    c120_viewport_width_max = max(c120_viewport_width_values, default=None)
+    c120_content_width_max = max(c120_content_width_values, default=None)
+    c120_visible_content_width_max = max(
+        c120_visible_content_width_values,
+        default=None,
+    )
+    c120_content_to_viewport_width_ratio_max = max(
+        c120_content_to_viewport_width_ratio_values,
+        default=None,
+    )
+    c120_full_width_timeline_layer_count_max = max(
+        c120_full_width_timeline_layer_count_values,
+        default=None,
+    )
+    c120_full_width_layer_excess_width_max = max(
+        c120_full_width_layer_excess_width_values,
+        default=None,
+    )
+    c120_full_width_layer_draw_area_ratio_max = max(
+        c120_full_width_layer_draw_area_ratio_values,
+        default=None,
+    )
     c117_boundary_publish_suppressed_count_max = max(
         c117_boundary_position_publish_suppressed_count_values,
         default=None,
@@ -4015,6 +4139,52 @@ def main() -> int:
                 "C119 static text surface stability key changes too high "
                 f"value={c119_static_text_surface_stability_key_change_count} "
                 f"max={args.max_c119_static_text_surface_stability_key_changes}"
+            )
+    if args.require_c120_viewport_overdraw_evidence:
+        if c120_viewport_overdraw_record_count == 0:
+            failures.append("missing C120 viewport overdraw evidence")
+        for field_name in C120_VIEWPORT_OVERDRAW_EVIDENCE_FIELDS:
+            if c120_required_field_counts[field_name] == 0:
+                failures.append(f"missing C120 evidence field {field_name}")
+        if (
+            c120_required_field_counts[
+                "is_c120_viewport_overdraw_attribution_active"
+            ] > 0
+            and c120_viewport_overdraw_active_count == 0
+            and (
+                args.min_c120_content_to_viewport_width_ratio is not None
+                or args.min_c120_full_width_layer_draw_area_ratio is not None
+            )
+        ):
+            failures.append("C120 viewport overdraw attribution never active")
+        if c120_unknown_owner_candidate_counts:
+            failures.append(
+                "C120 unknown owner candidates "
+                f"values={dict(c120_unknown_owner_candidate_counts)}"
+            )
+    if args.min_c120_content_to_viewport_width_ratio is not None:
+        if c120_content_to_viewport_width_ratio_max is None:
+            failures.append("missing C120 content-to-viewport width ratio")
+        elif (
+            c120_content_to_viewport_width_ratio_max
+            < args.min_c120_content_to_viewport_width_ratio
+        ):
+            failures.append(
+                "C120 content-to-viewport width ratio too low "
+                f"value={c120_content_to_viewport_width_ratio_max} "
+                f"min={args.min_c120_content_to_viewport_width_ratio}"
+            )
+    if args.min_c120_full_width_layer_draw_area_ratio is not None:
+        if c120_full_width_layer_draw_area_ratio_max is None:
+            failures.append("missing C120 full-width layer draw-area ratio")
+        elif (
+            c120_full_width_layer_draw_area_ratio_max
+            < args.min_c120_full_width_layer_draw_area_ratio
+        ):
+            failures.append(
+                "C120 full-width layer draw-area ratio too low "
+                f"value={c120_full_width_layer_draw_area_ratio_max} "
+                f"min={args.min_c120_full_width_layer_draw_area_ratio}"
             )
     if args.require_c117_boundary_position_publish_reducer_evidence:
         if c117_boundary_position_publish_reducer_record_count == 0:
@@ -6037,6 +6207,34 @@ def main() -> int:
         ),
         "c119_static_text_surface_stability_key_change_count": (
             c119_static_text_surface_stability_key_change_count
+        ),
+        "c120_required_field_counts": dict(c120_required_field_counts),
+        "c120_viewport_overdraw_record_count": (
+            c120_viewport_overdraw_record_count
+        ),
+        "c120_viewport_overdraw_active_record_count": (
+            c120_viewport_overdraw_active_count
+        ),
+        "c120_viewport_width_max": c120_viewport_width_max,
+        "c120_content_width_max": c120_content_width_max,
+        "c120_visible_content_width_max": c120_visible_content_width_max,
+        "c120_content_to_viewport_width_ratio_max": (
+            c120_content_to_viewport_width_ratio_max
+        ),
+        "c120_full_width_timeline_layer_count_max": (
+            c120_full_width_timeline_layer_count_max
+        ),
+        "c120_full_width_layer_excess_width_max": (
+            c120_full_width_layer_excess_width_max
+        ),
+        "c120_full_width_layer_draw_area_ratio_max": (
+            c120_full_width_layer_draw_area_ratio_max
+        ),
+        "c120_viewport_overdraw_owner_candidate_counts": dict(
+            c120_owner_candidate_counts
+        ),
+        "c120_viewport_overdraw_unknown_candidate_counts": dict(
+            c120_unknown_owner_candidate_counts
         ),
         "c117_boundary_required_field_counts": dict(c117_boundary_required_field_counts),
         "c117_render_clock_required_field_counts": dict(

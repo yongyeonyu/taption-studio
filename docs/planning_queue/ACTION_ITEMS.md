@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.34 (90)`
+- latest local/device behavior checkpoint: `01.00.35 (91)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,14 +42,14 @@
 - remaining live action item count: `22`
 - current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C119 static text composited-surface cache` completed in
-  `01.00.34 (90)` with connected-iPad changed-feature and text-visible proof.
-  Retained static text source tiles max `48` are composited into at most `3`
-  surface draws, tile draw reduction max is `45` with ratio max `0.94`, playback
-  surface cache miss/rebuild/fallback max is `0`, current-session playhead
-  detachment/widget width violations are `0`, and text-visible CPU p95 is
-  `71.1`. Video/compositor was inspected and is not evidence-backed as the
-  current C119 owner.
+- current batch slice: `C120 viewport-overdraw attribution` completed in
+  `01.00.35 (91)` with connected-iPad changed-feature and text-visible proof.
+  Standard dense playback records C120 fields with ratio max `1.0` and owner
+  `none`, while high-zoom text-visible playback records C120 content/viewport
+  ratio max `100.0`, full-width layer draw-area ratio max `400.0`, owner
+  candidates `full_width_timeline_layers:15, none:1`, current-session playhead
+  detachment/widget width violations `0`, and text-visible CPU p95 `73.7`.
+  The next evidence-backed owner is full-width timeline layer clipping/reduction.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -374,13 +374,33 @@
     `0`, widget applied-below-measured counts `0`, current-session
     `playhead_overlay_detachment_detected` count `0`, CPU p95 `71.1`, and
     visual snapshots captured.
+  - C120 viewport-overdraw attribution landed in `01.00.35 (91)`.
+    Connected-iPad changed-feature proof
+    `ios/Reports/BetaDeviceTest/c120-viewport-overdraw-changed-feature-pass-20260629T1421Z/`
+    passed `basic_features` and dense snap-on `nle_playback`. Standard dense
+    playback had C120 fields in all `16` render packet samples, ratio max `1.0`,
+    owner candidate `none`, frame drops `0`, playback cache rebuilds `0`, and
+    CPU p95 `61.2`.
+  - Dedicated C120 text-visible proof
+    `ios/Reports/BetaDeviceTest/c120-viewport-overdraw-text-visible-20260629T1423Z/`
+    passed with failures `[]`, display/source/observer `120/30/30`, frame drops
+    `0`, playback cache rebuilds `0`, render packet samples `16`, C120
+    content/viewport ratio max `100.0`, content width max `136600.0`, viewport
+    width max `1366.0`, full-width timeline layer count max `4`, full-width
+    layer draw-area ratio max `400.0`, owner candidates
+    `full_width_timeline_layers:15, none:1`, playhead handle/grip desync max
+    `0`, widget applied-below-measured counts `0`, CPU p95 `73.7`, and visual
+    snapshots captured. C120 selects full-width timeline layer clipping/reduction
+    as the next NLE implementation owner.
 - Next implementation slices:
-  1. C119 proves retained static text tile draw fanout is reduced. If another
-     optimization pass is requested, choose the next owner from fresh proof only;
-     current video/compositor cost is not yet evidence-backed.
+  1. Implement C121/C120-followup full-width timeline layer clipping/reduction:
+     localize canvas/static-text/dynamic/localized playback layers to the visible
+     viewport or tiled pages while preserving hit-test overlays and the v01.00.15
+     playhead/widget contract.
   2. Keep C114 body tap preservation, C116 raster-cache gates, C117 boundary-
-     publish/compositor gates, C118 high-zoom render-clock gates, and C119
-     static text surface gates enabled while selecting any next CPU owner.
+     publish/compositor gates, C118 high-zoom render-clock gates, C119 static
+     text surface gates, and C120 viewport-overdraw gates enabled while reducing
+     full-width timeline layer work.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
   - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`

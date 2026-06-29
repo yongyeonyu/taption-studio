@@ -278,6 +278,12 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 retainedStaticGeometryFrameSpan: 120,
                 staticGeometryRetainedDuringPlayback: true,
                 dynamicOverlaySeparatedFromStaticGeometry: true
+            ),
+            viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics(
+                viewportWidth: 1_366,
+                contentWidth: 136_600,
+                contentOffsetX: -64_000,
+                fullWidthTimelineLayerCount: 4
             )
         )
 
@@ -347,6 +353,17 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c119_static_text_surface_cache_fallback_render_count"] == .int(0))
         #expect(fields["c119_static_text_surface_cache_eviction_count"] == .int(0))
         #expect(fields["c119_static_text_surface_cache_stability_key"] == .string("2:a:z"))
+        #expect(fields["is_c120_viewport_overdraw_attribution_active"] == .bool(true))
+        #expect(fields["c120_viewport_width"] == .double(1366))
+        #expect(fields["c120_content_width"] == .double(136600))
+        #expect(fields["c120_visible_content_start_x"] == .double(64000))
+        #expect(fields["c120_visible_content_end_x"] == .double(65366))
+        #expect(fields["c120_visible_content_width"] == .double(1366))
+        #expect(fields["c120_content_to_viewport_width_ratio"] == .double(100))
+        #expect(fields["c120_full_width_timeline_layer_count"] == .int(4))
+        #expect(fields["c120_full_width_layer_excess_width"] == .double(135234))
+        #expect(fields["c120_full_width_layer_draw_area_ratio"] == .double(400))
+        #expect(fields["c120_viewport_overdraw_owner_candidate"] == .string("full_width_timeline_layers"))
         #expect(fields["c106_dynamic_overlay_layer_owner"] == .string("subtitle_frame_track_dynamic_overlay"))
         #expect(fields["c106_dynamic_overlay_count"] == .int(6))
         #expect(fields["c106_dynamic_fill_overlay_count"] == .int(1))

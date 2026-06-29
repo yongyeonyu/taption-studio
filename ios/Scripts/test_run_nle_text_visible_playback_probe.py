@@ -38,8 +38,8 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=100", result.stdout)
-        self.assertIn("--expected-version 01.00.34", result.stdout)
-        self.assertIn("--expected-build 90", result.stdout)
+        self.assertIn("--expected-version 01.00.35", result.stdout)
+        self.assertIn("--expected-build 91", result.stdout)
         self.assertIn("--min-c105-text-measurement-static-block-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-line-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-character-count 1", result.stdout)
@@ -100,6 +100,9 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             result.stdout,
         )
         self.assertIn("--max-c119-static-text-surface-stability-key-changes 0", result.stdout)
+        self.assertIn("--require-c120-viewport-overdraw-evidence", result.stdout)
+        self.assertIn("--min-c120-content-to-viewport-width-ratio 20", result.stdout)
+        self.assertIn("--min-c120-full-width-layer-draw-area-ratio 60", result.stdout)
         self.assertIn("--require-c106-overlay-ownership-evidence", result.stdout)
         self.assertNotIn(
             "--require-c114-dense-subtitle-track-primitive-reducer-evidence",

@@ -1282,6 +1282,203 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             0,
         )
 
+    def test_c120_viewport_overdraw_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c120-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c120-missing",
+                        "is_playing": True,
+                        "visible_segment_count": 48,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c120-viewport-overdraw-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C120 viewport overdraw evidence", result.stdout)
+        self.assertIn(
+            "missing C120 evidence field is_c120_viewport_overdraw_attribution_active",
+            result.stdout,
+        )
+
+    def test_c120_viewport_overdraw_gate_summarizes_owner_selection(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c120-overdraw",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c120-overdraw",
+                        "is_playing": True,
+                        "is_c120_viewport_overdraw_attribution_active": True,
+                        "c120_viewport_width": 1366,
+                        "c120_content_width": 136600,
+                        "c120_visible_content_start_x": 64000,
+                        "c120_visible_content_end_x": 65366,
+                        "c120_visible_content_width": 1366,
+                        "c120_content_to_viewport_width_ratio": 100,
+                        "c120_full_width_timeline_layer_count": 4,
+                        "c120_full_width_layer_excess_width": 135234,
+                        "c120_full_width_layer_draw_area_ratio": 400,
+                        "c120_viewport_overdraw_owner_candidate": "full_width_timeline_layers",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c120-viewport-overdraw-evidence",
+                "--min-c120-content-to-viewport-width-ratio",
+                "20",
+                "--min-c120-full-width-layer-draw-area-ratio",
+                "60",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c120_viewport_overdraw_record_count"], 1)
+        self.assertEqual(payload["c120_viewport_overdraw_active_record_count"], 1)
+        self.assertEqual(payload["c120_viewport_width_max"], 1366.0)
+        self.assertEqual(payload["c120_content_width_max"], 136600.0)
+        self.assertEqual(payload["c120_visible_content_width_max"], 1366.0)
+        self.assertEqual(payload["c120_content_to_viewport_width_ratio_max"], 100.0)
+        self.assertEqual(payload["c120_full_width_timeline_layer_count_max"], 4.0)
+        self.assertEqual(payload["c120_full_width_layer_excess_width_max"], 135234.0)
+        self.assertEqual(payload["c120_full_width_layer_draw_area_ratio_max"], 400.0)
+        self.assertEqual(
+            payload["c120_viewport_overdraw_owner_candidate_counts"],
+            {"full_width_timeline_layers": 1},
+        )
+        self.assertEqual(
+            payload["c120_viewport_overdraw_unknown_candidate_counts"],
+            {},
+        )
+
+    def test_c120_viewport_overdraw_gate_rejects_unknown_owner_candidate(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c120-unknown",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c120-unknown",
+                        "is_playing": True,
+                        "is_c120_viewport_overdraw_attribution_active": True,
+                        "c120_viewport_width": 1366,
+                        "c120_content_width": 136600,
+                        "c120_visible_content_start_x": 64000,
+                        "c120_visible_content_end_x": 65366,
+                        "c120_visible_content_width": 1366,
+                        "c120_content_to_viewport_width_ratio": 100,
+                        "c120_full_width_timeline_layer_count": 4,
+                        "c120_full_width_layer_excess_width": 135234,
+                        "c120_full_width_layer_draw_area_ratio": 400,
+                        "c120_viewport_overdraw_owner_candidate": "mystery_owner",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c120-viewport-overdraw-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C120 unknown owner candidates values={'mystery_owner': 1}",
+            result.stdout,
+        )
+
+    def test_c120_viewport_overdraw_gate_rejects_low_ratios(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c120-low",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c120-low",
+                        "is_playing": True,
+                        "is_c120_viewport_overdraw_attribution_active": True,
+                        "c120_viewport_width": 1366,
+                        "c120_content_width": 4098,
+                        "c120_visible_content_start_x": 0,
+                        "c120_visible_content_end_x": 1366,
+                        "c120_visible_content_width": 1366,
+                        "c120_content_to_viewport_width_ratio": 3,
+                        "c120_full_width_timeline_layer_count": 2,
+                        "c120_full_width_layer_excess_width": 2732,
+                        "c120_full_width_layer_draw_area_ratio": 6,
+                        "c120_viewport_overdraw_owner_candidate": "viewport_overdraw_watch",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c120-viewport-overdraw-evidence",
+                "--min-c120-content-to-viewport-width-ratio",
+                "20",
+                "--min-c120-full-width-layer-draw-area-ratio",
+                "60",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C120 content-to-viewport width ratio too low value=3.0 min=20.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C120 full-width layer draw-area ratio too low value=6.0 min=60.0",
+            result.stdout,
+        )
+
     def test_c117_evidence_gate_rejects_missing_fields(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

@@ -519,6 +519,56 @@ nonisolated enum SegmentTimelineDensePrimitiveReducerPolicy {
     }
 }
 
+nonisolated struct SegmentTimelineViewportOverdrawDiagnostics: Equatable {
+    static let zero = SegmentTimelineViewportOverdrawDiagnostics(
+        viewportWidth: 0,
+        contentWidth: 0,
+        contentOffsetX: 0,
+        fullWidthTimelineLayerCount: 0
+    )
+
+    let viewportWidth: CGFloat
+    let contentWidth: CGFloat
+    let contentOffsetX: CGFloat
+    let fullWidthTimelineLayerCount: Int
+
+    var isActive: Bool {
+        viewportWidth > 1 && contentWidth > viewportWidth && fullWidthTimelineLayerCount > 0
+    }
+
+    var visibleContentStartX: CGFloat {
+        min(max(0, -contentOffsetX), max(0, contentWidth))
+    }
+
+    var visibleContentEndX: CGFloat {
+        min(max(visibleContentStartX, visibleContentStartX + viewportWidth), max(0, contentWidth))
+    }
+
+    var visibleContentWidth: CGFloat {
+        max(0, visibleContentEndX - visibleContentStartX)
+    }
+
+    var contentToViewportWidthRatio: Double {
+        Double(max(0, contentWidth)) / Double(max(1, viewportWidth))
+    }
+
+    var fullWidthLayerExcessWidth: CGFloat {
+        max(0, contentWidth - viewportWidth)
+    }
+
+    var fullWidthLayerDrawAreaRatio: Double {
+        contentToViewportWidthRatio * Double(max(0, fullWidthTimelineLayerCount))
+    }
+
+    var ownerCandidate: String {
+        guard isActive else { return "none" }
+        if contentToViewportWidthRatio >= 20 && fullWidthTimelineLayerCount >= 3 {
+            return "full_width_timeline_layers"
+        }
+        return "viewport_overdraw_watch"
+    }
+}
+
 nonisolated enum SegmentTimelineRenderPacketDiagnostics {
     static func fields(
         reason: String,
@@ -545,6 +595,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         retainedStaticTextLayerDiagnostics: SegmentTimelineRetainedStaticTextLayerDiagnostics = .zero,
         primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics = .zero,
         densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics = .zero,
+        viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics = .zero,
         surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         let windowLower = max(0, renderFrameRange?.lowerBound ?? 0)
@@ -729,6 +780,39 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             ),
             "c119_static_text_surface_cache_stability_key": .string(
                 retainedStaticTextLayerDiagnostics.surfaceCacheStabilityKey
+            ),
+            "is_c120_viewport_overdraw_attribution_active": .bool(
+                viewportOverdrawDiagnostics.isActive
+            ),
+            "c120_viewport_width": .double(
+                round2(Double(max(0, viewportOverdrawDiagnostics.viewportWidth)))
+            ),
+            "c120_content_width": .double(
+                round2(Double(max(0, viewportOverdrawDiagnostics.contentWidth)))
+            ),
+            "c120_visible_content_start_x": .double(
+                round2(Double(viewportOverdrawDiagnostics.visibleContentStartX))
+            ),
+            "c120_visible_content_end_x": .double(
+                round2(Double(viewportOverdrawDiagnostics.visibleContentEndX))
+            ),
+            "c120_visible_content_width": .double(
+                round2(Double(viewportOverdrawDiagnostics.visibleContentWidth))
+            ),
+            "c120_content_to_viewport_width_ratio": .double(
+                round2(viewportOverdrawDiagnostics.contentToViewportWidthRatio)
+            ),
+            "c120_full_width_timeline_layer_count": .int(
+                max(0, viewportOverdrawDiagnostics.fullWidthTimelineLayerCount)
+            ),
+            "c120_full_width_layer_excess_width": .double(
+                round2(Double(viewportOverdrawDiagnostics.fullWidthLayerExcessWidth))
+            ),
+            "c120_full_width_layer_draw_area_ratio": .double(
+                round2(viewportOverdrawDiagnostics.fullWidthLayerDrawAreaRatio)
+            ),
+            "c120_viewport_overdraw_owner_candidate": .string(
+                viewportOverdrawDiagnostics.ownerCandidate
             ),
             "is_c117_compositor_attribution_active": .bool(isPlaying),
             "c117_static_canvas_draw_count": .int(

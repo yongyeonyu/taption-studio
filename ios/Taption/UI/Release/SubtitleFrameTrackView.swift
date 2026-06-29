@@ -897,6 +897,12 @@ struct SubtitleFrameTrackView: View {
                 staticGeometryRetainedDuringPlayback: context.isPlaying && retainedRenderWindow.isRetained,
                 dynamicOverlaySeparatedFromStaticGeometry: true
             )
+            let viewportOverdrawDiagnostics = SegmentTimelineViewportOverdrawDiagnostics(
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth,
+                contentOffsetX: layout.contentOffsetX,
+                fullWidthTimelineLayerCount: 4
+            )
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(Color.clear)
                 SubtitleSegmentTrackCanvasLayer(
@@ -1466,6 +1472,7 @@ struct SubtitleFrameTrackView: View {
                     retainedStaticTextLayerDiagnostics: retainedStaticTextLayerDiagnostics,
                     primitivePressureDiagnostics: primitivePressureDiagnostics,
                     densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
+                    viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1521,6 +1528,7 @@ struct SubtitleFrameTrackView: View {
                     retainedStaticTextLayerDiagnostics: retainedStaticTextLayerDiagnostics,
                     primitivePressureDiagnostics: primitivePressureDiagnostics,
                     densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
+                    viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1615,6 +1623,7 @@ struct SubtitleFrameTrackView: View {
         retainedStaticTextLayerDiagnostics: SegmentTimelineRetainedStaticTextLayerDiagnostics,
         primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics,
         densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics,
+        viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics,
         contentWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
@@ -1658,6 +1667,7 @@ struct SubtitleFrameTrackView: View {
                 retainedStaticTextLayerDiagnostics: retainedStaticTextLayerDiagnostics,
                 primitivePressureDiagnostics: primitivePressureDiagnostics,
                 densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
+                viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                 surfaceRole: "subtitle_frame_track"
             )
         )

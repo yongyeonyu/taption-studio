@@ -4,10 +4,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEVICE_ID="${DEVICE_ID:-}"
 MEDIA_PATH="${MEDIA_PATH:-/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4}"
-RUN_ID="${RUN_ID:-c119-static-text-surface-cache-text-visible-$(date -u +%Y%m%dT%H%M%SZ)}"
+RUN_ID="${RUN_ID:-c120-viewport-overdraw-text-visible-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
-EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.34}"
-EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-90}"
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.35}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-91}"
 TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE="${TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE:-100}"
 FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-1}"
 DENSE_SUBTITLE_COUNT="${DENSE_SUBTITLE_COUNT:-48}"
@@ -70,6 +70,9 @@ NLE_ANALYZER_ARGS=(
   --max-c119-playback-static-text-surface-cache-rebuild-count 0
   --max-c119-playback-static-text-surface-cache-fallback-render-count 0
   --max-c119-static-text-surface-stability-key-changes 0
+  --require-c120-viewport-overdraw-evidence
+  --min-c120-content-to-viewport-width-ratio 20
+  --min-c120-full-width-layer-draw-area-ratio 60
   --require-c106-overlay-ownership-evidence
   --require-c107-diagnostics-io-budget-evidence
   --require-c107b-publish-coalescing-evidence

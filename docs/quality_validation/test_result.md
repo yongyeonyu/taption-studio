@@ -7,16 +7,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.34 (90)`
+- app version/build: `01.00.35 (91)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.34.md`
-- latest NLE snapshot token: C119 static text composited-surface cache plus
+- latest release note: `docs/release_notes/RELEASE_v01.00.35.md`
+- latest NLE snapshot token: C120 viewport-overdraw attribution plus
   v01.00.15 playhead/widget guard.
-- latest UI regression proof: C119 connected-iPad changed-feature proof passed
+- latest UI regression proof: C120 connected-iPad changed-feature proof passed
   `basic_features` and `nle_playback` in
-  `ios/Reports/BetaDeviceTest/c119-static-text-surface-cache-guard-changed-feature-20260629T1344Z/`.
+  `ios/Reports/BetaDeviceTest/c120-viewport-overdraw-changed-feature-pass-20260629T1421Z/`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -321,6 +321,26 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     current-session `playhead_overlay_detachment_detected` count `0`, CPU p95
     `71.1`, and visual snapshots captured. Video/compositor is not the current
     evidence-backed owner.
+  - C120 viewport-overdraw attribution proof landed in `01.00.35 (91)`.
+    Connected-iPad changed-feature proof passed `basic_features` and
+    `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c120-viewport-overdraw-changed-feature-pass-20260629T1421Z/`.
+    Standard dense playback recorded failures `[]`, display/source/observer
+    `120.0/30.0/30.0`, frame drops `0`, playback cache rebuilds `0`, render
+    packet samples `16`, C120 field counts `16`, content/viewport ratio max
+    `1.0`, full-width layer draw-area ratio max `4.0`, owner candidate `none`,
+    and CPU p95 `61.2`.
+  - C120 text-visible snap-on proof passed:
+    `ios/Reports/BetaDeviceTest/c120-viewport-overdraw-text-visible-20260629T1423Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`, frame
+    drops `0`, playback cache rebuilds `0`, render packet samples `16`, C120
+    content/viewport ratio max `100.0`, content width max `136600.0`, viewport
+    width max `1366.0`, full-width timeline layer count max `4`, full-width
+    layer draw-area ratio max `400.0`, owner candidates
+    `full_width_timeline_layers:15, none:1`, playhead handle/grip desync max
+    `0`, playhead/widget min-width violations `0`, CPU p95 `73.7`, and visual
+    snapshots captured. The next evidence-backed NLE owner is full-width timeline
+    layer clipping/reduction.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -339,9 +359,9 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - focused simulator XCTest:
     `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint`.
   - connected-iPad changed-feature proof:
-    `c119-static-text-surface-cache-guard-changed-feature-20260629T1344Z`.
+    `c120-viewport-overdraw-changed-feature-pass-20260629T1421Z`.
   - connected-iPad text-visible snap-on proof:
-    `c119-static-text-surface-cache-guard-text-visible-20260629T1345Z`.
+    `c120-viewport-overdraw-text-visible-20260629T1423Z`.
   - connected-iPad install/launch proof:
     `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
     and `ios/Reports/Logs/device-launch.log`.

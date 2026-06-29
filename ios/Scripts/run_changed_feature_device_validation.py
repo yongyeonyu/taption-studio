@@ -27,8 +27,8 @@ BETA_PLAN_ORDER = [
 DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
-EXPECTED_APP_VERSION = "01.00.34"
-EXPECTED_APP_BUILD = "90"
+EXPECTED_APP_VERSION = "01.00.35"
+EXPECTED_APP_BUILD = "91"
 C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
 C104_ANALYZER_REQUIREMENT = "--require-c104-retained-render-packet-evidence"
 C105_ANALYZER_REQUIREMENT = "--require-c105-text-layout-measurement-evidence"
@@ -88,6 +88,7 @@ C117_ANALYZER_REQUIREMENT = (
     "--require-c117-render-clock-surface-evidence "
     "--require-c117-compositor-attribution-evidence"
 )
+C120_ANALYZER_REQUIREMENT = "--require-c120-viewport-overdraw-evidence"
 
 
 @dataclass(frozen=True)
@@ -469,7 +470,8 @@ def command_for_plan(
             f"{C112_ANALYZER_REQUIREMENT} "
             f"{C113_ANALYZER_REQUIREMENT} "
             f"{C114_ANALYZER_REQUIREMENT} "
-            f"{C117_ANALYZER_REQUIREMENT}"
+            f"{C117_ANALYZER_REQUIREMENT} "
+            f"{C120_ANALYZER_REQUIREMENT}"
         )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path
