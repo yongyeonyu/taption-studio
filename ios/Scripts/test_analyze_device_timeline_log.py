@@ -3504,6 +3504,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "timestamp": end.isoformat().replace("+00:00", "Z"),
                         "automation_session_id": "session-c107b",
                         "playhead_time_widget_placement_side": "left",
+                        "playhead_widget_width_contract": "intrinsic_min_width_01_00_15",
                         "playhead_time_widget_out_of_bounds": False,
                         "playhead_time_widget_unexpected_right_side": False,
                         "playhead_time_widget_overlap_when_space_available": False,
@@ -6026,6 +6027,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "viewport_width": 320,
                         "playhead_x": 220,
                         "playhead_time_widget_placement_side": "left",
+                        "playhead_widget_width_contract": "intrinsic_min_width_01_00_15",
                         "playhead_time_widget_out_of_bounds": False,
                         "playhead_time_widget_unexpected_right_side": False,
                         "playhead_time_widget_overlap_when_space_available": False,
@@ -6052,6 +6054,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn('"playhead_time_widget_placement_sample_count": 1', result.stdout)
         self.assertIn('"left": 1', result.stdout)
+        self.assertIn('"intrinsic_min_width_01_00_15": 1', result.stdout)
         self.assertIn('"playhead_time_widget_out_of_bounds_count": 0', result.stdout)
         self.assertIn('"playhead_time_widget_unexpected_right_side_count": 0', result.stdout)
         self.assertIn('"playhead_time_widget_min_width_violation_count": 0', result.stdout)
@@ -6793,6 +6796,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "timestamp": now,
                         "automation_session_id": "session-drag",
                         "current_session_marker": True,
+                        "touch_down_to_first_preview_ms": 18,
                         "touch_move_to_visual_ms": 9,
                         "touch_sample_rate_hz": 120,
                         "touch_sample_count": 24,
@@ -6829,6 +6833,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"touch_drag_summary_snap_lookup_ms_max": 0.4', result.stdout)
         self.assertIn('"touch_drag_summary_render_rebuild_total": 2', result.stdout)
         self.assertIn('"touch_drag_summary_swiftui_publish_total": 5', result.stdout)
+        self.assertIn('"touch_down_to_first_preview_ms": 1', result.stdout)
         self.assertIn('"touch_sample_count": 1', result.stdout)
         self.assertIn('"touch_move_event_count": 1', result.stdout)
         self.assertIn('"gesture_intent_lock_ms": 1', result.stdout)
@@ -6872,9 +6877,512 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             )
 
         self.assertEqual(result.returncode, 5)
+        self.assertIn("missing touch drag summary detail field touch_down_to_first_preview_ms", result.stdout)
         self.assertIn("missing touch drag summary detail field touch_move_to_visual_ms", result.stdout)
         self.assertIn("missing touch drag summary detail field model_commit_count_per_drag", result.stdout)
         self.assertIn("missing touch drag summary detail field swiftui_publish_count_per_drag", result.stdout)
+
+    def test_timeline_visible_follow_summary_and_gate_pass(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-follow",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-follow",
+                        "action": "timeline_visible_follow_sample",
+                        "phase": "changed",
+                        "source": "global_canvas",
+                        "finished": False,
+                        "follow_dispatch_elapsed_ms": 4.5,
+                        "timeline_navigation_focus_matches_target": True,
+                        "scroll_follow_source_matches_expected": True,
+                    },
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-follow",
+                        "action": "timeline_visible_follow_sample",
+                        "phase": "ended",
+                        "source": "timeline_trackpad",
+                        "finished": True,
+                        "follow_dispatch_elapsed_ms": 5.0,
+                        "timeline_navigation_focus_matches_target": True,
+                        "scroll_follow_source_matches_expected": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-timeline-visible-follow-evidence",
+                "--max-timeline-visible-follow-dispatch-ms",
+                "5",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"timeline_visible_follow_sample_count": 2', result.stdout)
+        self.assertIn('"timeline_visible_follow_finished_count": 1', result.stdout)
+        self.assertIn('"global_canvas": 1', result.stdout)
+        self.assertIn('"timeline_trackpad": 1', result.stdout)
+        self.assertIn('"timeline_visible_follow_dispatch_max_ms": 5.0', result.stdout)
+        self.assertIn('"timeline_visible_follow_focus_mismatch_count": 0', result.stdout)
+        self.assertIn('"timeline_visible_follow_scroll_source_mismatch_count": 0', result.stdout)
+
+    def test_xcui_touch_keyboard_edit_proof_gate_passes_complete_evidence(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard",
+                    },
+                    {
+                        "event": "editor_layout_l_handle_hit_surface_ready",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard",
+                        "mode": "landscape_editing",
+                        "hit_target": "video_bottom_left_resize",
+                        "bounds_width": 96,
+                        "bounds_height": 96,
+                        "topmost_z_index": 10000,
+                        "hit_test_priority": "frontmost_l_handle",
+                    },
+                    {
+                        "event": "editor_layout_l_handle_drag",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard",
+                        "phase": "began",
+                        "mode": "landscape_editing",
+                        "touch_source": "l_handle",
+                        "hit_target": "video_bottom_left_resize",
+                        "translation_x": 0,
+                        "translation_y": 0,
+                        "video_start_x": 0.25,
+                        "target_video_start_x_clamped": 0.25,
+                        "touch_target_width": 96,
+                        "touch_target_height": 96,
+                        "topmost_z_index": 10000,
+                        "hit_test_priority": "frontmost_l_handle",
+                        "hit_surface": "uikit_raw_touch_overlay",
+                    },
+                    {
+                        "event": "editor_layout_l_handle_drag",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard",
+                        "phase": "ended",
+                        "mode": "landscape_editing",
+                        "touch_source": "l_handle",
+                        "hit_target": "video_bottom_left_resize",
+                        "translation_x": 42,
+                        "translation_y": 0,
+                        "video_start_x": 0.25,
+                        "target_video_start_x_clamped": 0.31,
+                        "touch_target_width": 96,
+                        "touch_target_height": 96,
+                        "topmost_z_index": 10000,
+                        "hit_test_priority": "frontmost_l_handle",
+                        "hit_surface": "uikit_raw_touch_overlay",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_text_focus",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard",
+                        "phase": "text_changed",
+                        "accessibility_id": "field.subtitle_timeline_text.1",
+                    },
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard",
+                        "latency_kind": "first_mode_lock",
+                        "touch_down_elapsed_ms": 4.0,
+                    },
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard",
+                        "latency_kind": "first_preview_pan_changed",
+                        "touch_down_elapsed_ms": 5.0,
+                    },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard",
+                        "current_session_marker": True,
+                        "input_kind": "touch",
+                        "is_text_editing": True,
+                        "preserves_keyboard": True,
+                        "touch_down_elapsed_ms": 240,
+                        "touch_down_to_first_preview_ms": 5,
+                        "touch_move_to_visual_ms": 3,
+                        "touch_sample_rate_hz": 120,
+                        "touch_sample_count": 20,
+                        "touch_move_event_count": 10,
+                        "gesture_intent_lock_ms": 4,
+                        "coalesced_touch_total": 2,
+                        "predicted_touch_total": 1,
+                        "model_commit_count_per_drag": 2,
+                        "snap_lookup_count": 0,
+                        "snap_candidate_lookup_ms": 0,
+                        "render_packet_rebuild_count": 0,
+                        "swiftui_publish_count_per_drag": 1,
+                    },
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard",
+                        "action": "timeline_visible_follow_sample",
+                        "phase": "ended",
+                        "source": "global_canvas",
+                        "finished": True,
+                        "follow_dispatch_elapsed_ms": 4.25,
+                        "timeline_navigation_focus_matches_target": True,
+                        "scroll_follow_source_matches_expected": True,
+                        "trackpad_global_canvas_pan_sensitivity_contract": "01.00.15_damped_0.32",
+                    },
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard",
+                        "action": "keyboard_hide",
+                        "phase": "will_hide_dismiss_editing",
+                        "should_dismiss_editing": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-drag-summary-detail-fields",
+                "--require-timeline-visible-follow-evidence",
+                "--require-xcui-touch-keyboard-edit-proof",
+                "--require-xcui-edit-l-handle-proof",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"xcui_edit_l_handle_ready_count": 1', result.stdout)
+        self.assertIn('"xcui_edit_l_handle_drag_count": 2', result.stdout)
+        self.assertIn('"xcui_edit_l_handle_drag_nonzero_translation_count": 1', result.stdout)
+        self.assertIn('"xcui_edit_l_handle_drag_target_changed_count": 1', result.stdout)
+        self.assertIn('"xcui_touch_keyboard_text_changed_count": 1', result.stdout)
+        self.assertIn(
+            '"xcui_touch_keyboard_trackpad_text_editing_drag_summary_count": 1',
+            result.stdout,
+        )
+        self.assertIn(
+            '"xcui_touch_keyboard_timeline_trackpad_visible_follow_count": 1',
+            result.stdout,
+        )
+        self.assertIn('"xcui_touch_keyboard_hide_dismiss_count": 1', result.stdout)
+        self.assertIn('"01.00.15_damped_0.32": 1', result.stdout)
+
+    def test_xcui_edit_l_handle_proof_gate_rejects_missing_drag(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-l-handle-missing",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(temp_path, "input.jsonl", [])
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-xcui-edit-l-handle-proof",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing XCUITest edit L-handle drag evidence", result.stdout)
+        self.assertIn("missing XCUITest edit L-handle hit-surface ready evidence", result.stdout)
+
+    def test_xcui_multitouch_pinch_proof_gate_passes_complete_evidence(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-multitouch-pinch",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-multitouch-pinch",
+                        "input_kind": "multi_touch",
+                        "touch_count": 2,
+                        "mode": "twoFingerPending",
+                    },
+                    {
+                        "event": "input_touch_trackpad_mode",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-multitouch-pinch",
+                        "input_kind": "multi_touch",
+                        "touch_count": 2,
+                        "mode": "pinch",
+                    },
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-multitouch-pinch",
+                        "input_kind": "multi_touch",
+                        "touch_count": 2,
+                        "latency_kind": "first_preview_pinch_changed",
+                        "touch_down_elapsed_ms": 6.0,
+                    },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-multitouch-pinch",
+                        "current_session_marker": True,
+                        "input_kind": "touch",
+                        "touch_count": 0,
+                        "drag_mode": "pinch",
+                        "touch_down_elapsed_ms": 320,
+                        "touch_down_to_first_preview_ms": 6,
+                        "touch_move_to_visual_ms": 3,
+                        "touch_sample_rate_hz": 120,
+                        "touch_sample_count": 24,
+                        "touch_move_event_count": 12,
+                        "gesture_intent_lock_ms": 5,
+                        "coalesced_touch_total": 2,
+                        "predicted_touch_total": 1,
+                        "model_commit_count_per_drag": 2,
+                        "snap_lookup_count": 0,
+                        "snap_candidate_lookup_ms": 0,
+                        "render_packet_rebuild_count": 0,
+                        "swiftui_publish_count_per_drag": 1,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-drag-summary-detail-fields",
+                "--require-xcui-multitouch-pinch-proof",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"xcui_multitouch_pinch_mode_count": 1', result.stdout)
+        self.assertIn('"xcui_multitouch_pinch_latency_count": 1', result.stdout)
+        self.assertIn('"xcui_multitouch_pinch_drag_summary_count": 1', result.stdout)
+        self.assertIn('"xcui_multitouch_pinch_model_commit_count": 1', result.stdout)
+
+    def test_xcui_multitouch_pinch_proof_gate_rejects_missing_pinch(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-multitouch-missing",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-multitouch-missing",
+                        "input_kind": "multi_touch",
+                        "touch_count": 2,
+                        "mode": "twoFingerPending",
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-xcui-multitouch-pinch-proof",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing XCUITest multi-touch pinch mode evidence", result.stdout)
+        self.assertIn("missing XCUITest multi-touch pinch drag summary evidence", result.stdout)
+
+    def test_xcui_touch_keyboard_edit_proof_gate_rejects_missing_keyboard_dismissal(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard-missing",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_text_focus",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard-missing",
+                        "phase": "text_changed",
+                    },
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard-missing",
+                        "latency_kind": "first_mode_lock",
+                        "touch_down_elapsed_ms": 4.0,
+                    },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard-missing",
+                        "current_session_marker": True,
+                        "input_kind": "touch",
+                        "preserves_keyboard": True,
+                    },
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard-missing",
+                        "action": "timeline_visible_follow_sample",
+                        "source": "timeline_trackpad",
+                        "timeline_navigation_focus_matches_target": True,
+                        "scroll_follow_source_matches_expected": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-xcui-touch-keyboard-edit-proof",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing explicit keyboard hide dismissal evidence", result.stdout)
+
+    def test_timeline_visible_follow_gate_rejects_mismatch_and_slow_dispatch(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-follow-fail",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-follow-fail",
+                        "action": "timeline_visible_follow_sample",
+                        "phase": "changed",
+                        "source": "global_canvas",
+                        "finished": False,
+                        "follow_dispatch_elapsed_ms": 8.25,
+                        "timeline_navigation_focus_matches_target": False,
+                        "scroll_follow_source_matches_expected": False,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-timeline-visible-follow-evidence",
+                "--max-timeline-visible-follow-dispatch-ms",
+                "5",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("timeline visible follow focus mismatch count=1", result.stdout)
+        self.assertIn("timeline visible follow scroll source mismatch count=1", result.stdout)
+        self.assertIn("timeline_visible_follow_dispatch_ms too high value=8.250 max=5.000", result.stdout)
 
     def test_stt_prewarm_touch_overlap_gate_accepts_overlapping_drag_window(self) -> None:
         base = datetime.now(timezone.utc).replace(microsecond=0)

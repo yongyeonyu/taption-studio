@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Write a concise report for the physical iPad comprehensive XCUITest proof."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+from pathlib import Path
+from typing import Any
+
+
+def load_json_with_trailing_text(path: Path) -> dict[str, Any] | None:
+    if not path.exists():
+        return None
+    text = path.read_text(encoding="utf-8", errors="replace")
+    decoder = json.JSONDecoder()
+    try:
+        payload, _ = decoder.raw_decode(text.lstrip())
+    except json.JSONDecodeError:
+        return None
+    return payload if isinstance(payload, dict) else None
+
+
+def xcresult_summary(path: Path) -> dict[str, Any] | None:
+    if not path.exists():
+        return None
+    result = subprocess.run(
+        [
+            "xcrun",
+            "xcresulttool",
+            "get",
+            "test-results",
+            "summary",
+            "--path",
+            str(path),
+        ],
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        text=True,
+    )
+    if result.returncode != 0:
+        return None
+    try:
+        return json.loads(result.stdout)
+    except json.JSONDecodeError:
+        return None
+
+
+def count_files(path: Path, suffixes: tuple[str, ...]) -> int:
+    if not path.exists():
+        return 0
+    return sum(1 for item in path.rglob("*") if item.is_file() and item.suffix.lower() in suffixes)
+
+
+def first_existing(paths: list[Path]) -> Path | None:
+    for path in paths:
+        if path.exists():
+            return path
+    return None
+
+
+def subrun_payload(report_root: Path, name: str, analysis_names: list[str]) -> dict[str, Any]:
+    root = report_root / name
+    analysis_path = first_existing([root / analysis_name for analysis_name in analysis_names])
+    analysis = load_json_with_trailing_text(analysis_path) if analysis_path else None
+    xcresult = root / "xcui-device-test.xcresult"
+    summary = xcresult_summary(xcresult)
+    attachments = root / "xcresult-attachments"
+    failures = analysis.get("failures", []) if analysis else []
+    return {
+        "name": name,
+        "root": str(root),
+        "analysis_path": str(analysis_path) if analysis_path else "",
+        "analysis_failures": failures,
+        "analysis": analysis or {},
+        "xcresult_path": str(xcresult) if xcresult.exists() else "",
+        "xcresult_result": summary.get("result") if summary else None,
+        "xcresult_passed_tests": summary.get("passedTests") if summary else None,
+        "xcresult_failed_tests": summary.get("failedTests") if summary else None,
+        "attachment_dir": str(attachments) if attachments.exists() else "",
+        "screenshot_count": count_files(attachments, (".png", ".jpg", ".jpeg")),
+        "attachment_text_count": count_files(attachments, (".txt",)),
+    }
+
+
+def status_from_checks(checks: list[bool]) -> str:
+    return "passed" if all(checks) else "failed"
+
+
+def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> list[dict[str, Any]]:
+    touch = subruns["touch_keyboard_lhandle"]
+    touch_analysis = touch["analysis"]
+    multi = subruns["multitouch_pinch"]
+    multi_analysis = multi["analysis"]
+    beta = subruns.get("beta_basic_features", {})
+    beta_analysis = beta.get("analysis", {})
+
+    rows = [
+        {
+            "feature": "touch",
+            "status": status_from_checks([
+                touch["xcresult_result"] == "Passed",
+                not touch["analysis_failures"],
+                touch_analysis.get("touch_latency_record_count", 0) > 0,
+            ]),
+            "evidence": "touch latency and physical XCUITest screen attachments",
+        },
+        {
+            "feature": "drag",
+            "status": status_from_checks([
+                touch_analysis.get("touch_drag_summary_record_count", 0) > 0,
+                touch_analysis.get("xcui_edit_l_handle_drag_count", 0) > 0,
+            ]),
+            "evidence": "trackpad drag summary plus edit L-handle drag logs",
+        },
+        {
+            "feature": "multi-touch",
+            "status": status_from_checks([
+                multi["xcresult_result"] == "Passed",
+                not multi["analysis_failures"],
+                multi_analysis.get("xcui_multitouch_two_or_more_touch_count", 0) > 0,
+            ]),
+            "evidence": "input_touch_trackpad records with touch_count >= 2",
+        },
+        {
+            "feature": "multi-touch drag/pinch",
+            "status": status_from_checks([
+                multi_analysis.get("xcui_multitouch_pinch_mode_count", 0) > 0,
+                multi_analysis.get("xcui_multitouch_pinch_drag_summary_count", 0) > 0,
+                multi_analysis.get("xcui_multitouch_pinch_model_commit_count", 0) > 0,
+            ]),
+            "evidence": "pinch mode, pinch preview latency, pinch drag summary, model commit",
+        },
+        {
+            "feature": "keyboard input",
+            "status": status_from_checks([
+                touch_analysis.get("xcui_touch_keyboard_text_changed_count", 0) > 0,
+                touch_analysis.get("xcui_touch_keyboard_hide_dismiss_count", 0) > 0,
+            ]),
+            "evidence": "text_changed logs and explicit keyboard-hide dismissal",
+        },
+        {
+            "feature": "UX scenario",
+            "status": status_from_checks([
+                touch_analysis.get("xcui_touch_keyboard_timeline_trackpad_visible_follow_count", 0) > 0,
+                touch_analysis.get("xcui_touch_keyboard_trackpad_text_editing_drag_summary_count", 0) > 0,
+                (not include_beta) or not beta.get("analysis_failures", ["missing"]),
+            ]),
+            "evidence": "timeline edit, next navigation, drag, keyboard retention, optional beta basic_features",
+        },
+        {
+            "feature": "UI screen/frame validation",
+            "status": status_from_checks([
+                touch.get("screenshot_count", 0) > 0,
+                touch.get("attachment_text_count", 0) > 0,
+                touch_analysis.get("xcui_edit_l_handle_ready_size_ok_count", 0) > 0,
+            ]),
+            "evidence": "xcresult screenshots, frame-proof attachments, L-handle 96pt hit-surface",
+        },
+        {
+            "feature": "source/log analyzer gates",
+            "status": status_from_checks([
+                not touch["analysis_failures"],
+                not multi["analysis_failures"],
+            ]),
+            "evidence": "analyze_device_timeline_log gates for touch, keyboard, L-handle, multi-touch pinch",
+        },
+    ]
+    if include_beta:
+        rows.append(
+            {
+                "feature": "app internal basic features",
+                "status": status_from_checks([
+                    not beta.get("analysis_failures", ["missing"]),
+                    bool(beta_analysis),
+                ]),
+                "evidence": "beta-device basic_features analysis",
+            }
+        )
+    return rows
+
+
+def markdown_report(run_id: str, subruns: dict[str, dict[str, Any]], rows: list[dict[str, Any]]) -> str:
+    lines = [
+        f"# Comprehensive iPad XCUITest Device Validation - {run_id}",
+        "",
+        "## Result",
+        "",
+        f"Overall: {'PASS' if all(row['status'] == 'passed' for row in rows) else 'FAIL'}",
+        "",
+        "## Feature Matrix",
+        "",
+        "| Feature | Status | Evidence |",
+        "| --- | --- | --- |",
+    ]
+    for row in rows:
+        lines.append(f"| {row['feature']} | {row['status']} | {row['evidence']} |")
+    lines.extend(["", "## Subruns", ""])
+    for name, payload in subruns.items():
+        lines.extend(
+            [
+                f"### {name}",
+                "",
+                f"- xcresult: `{payload['xcresult_path']}`",
+                f"- xcresult result: `{payload['xcresult_result']}` passed={payload['xcresult_passed_tests']} failed={payload['xcresult_failed_tests']}",
+                f"- analysis: `{payload['analysis_path']}`",
+                f"- analysis failures: `{payload['analysis_failures']}`",
+                f"- attachments: `{payload['attachment_dir']}` screenshots={payload['screenshot_count']} text={payload['attachment_text_count']}",
+                "",
+            ]
+        )
+    lines.extend(
+        [
+            "## Notes",
+            "",
+            "- This report is generated from current real-device logs, xcresult summaries, and exported attachments.",
+            "- A passed row means the named evidence was present and the corresponding analyzer gate did not report failures.",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report-root", type=Path, required=True)
+    parser.add_argument("--run-id", required=True)
+    parser.add_argument("--include-beta-basic-features", action="store_true")
+    args = parser.parse_args()
+
+    report_root = args.report_root.resolve()
+    subruns = {
+        "touch_keyboard_lhandle": subrun_payload(
+            report_root,
+            "touch_keyboard_lhandle",
+            ["touch-keyboard-xcui-analysis.json", "touch-keyboard-xcui-analysis-rerun.json"],
+        ),
+        "multitouch_pinch": subrun_payload(
+            report_root,
+            "multitouch_pinch",
+            ["multitouch-xcui-analysis.json"],
+        ),
+    }
+    if args.include_beta_basic_features:
+        subruns["beta_basic_features"] = subrun_payload(
+            report_root,
+            "beta_basic_features",
+            ["beta-device-test-analysis.json"],
+        )
+    rows = feature_matrix(subruns, include_beta=args.include_beta_basic_features)
+    payload = {
+        "schema_version": 1,
+        "run_id": args.run_id,
+        "status": "passed" if all(row["status"] == "passed" for row in rows) else "failed",
+        "features": rows,
+        "subruns": subruns,
+    }
+    report_root.mkdir(parents=True, exist_ok=True)
+    (report_root / "comprehensive-xcui-device-validation-report.json").write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    (report_root / "COMPREHENSIVE_XCUI_DEVICE_VALIDATION_REPORT.md").write_text(
+        markdown_report(args.run_id, subruns, rows),
+        encoding="utf-8",
+    )
+    print(report_root / "COMPREHENSIVE_XCUI_DEVICE_VALIDATION_REPORT.md")
+    return 0 if payload["status"] == "passed" else 5
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

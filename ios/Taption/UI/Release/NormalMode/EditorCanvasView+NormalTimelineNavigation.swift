@@ -61,6 +61,11 @@ extension EditorCanvasView {
     }
 
     func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        let followDispatchStarted = ProcessInfo.processInfo.systemUptime
+        let beforeVideoFrame = videoState.currentFrame
+        let beforeViewportOffsetX = timelineViewportState.contentOffsetX
+        let beforeNavigationFocusFrame = timelineNavigationFocusFrame
+        let beforeScrollFollowSource = subtitleEditorScrollFollowSource
         releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
             reason: "global_canvas_scrub",
             source: "global_canvas"
@@ -94,6 +99,17 @@ extension EditorCanvasView {
             false,
             !NLEDragSkimmingPolicy.allowsVADSnapping(for: .globalCanvasDrag)
         )
+        logTimelineVisibleFollowSample(
+            source: "global_canvas",
+            targetFrame: frame,
+            finished: finished,
+            callbackStartedUptime: followDispatchStarted,
+            beforeVideoFrame: beforeVideoFrame,
+            beforeViewportOffsetX: beforeViewportOffsetX,
+            beforeNavigationFocusFrame: beforeNavigationFocusFrame,
+            beforeScrollFollowSource: beforeScrollFollowSource,
+            expectedScrollFollowSource: .globalCanvas
+        )
         if finished {
             suppressTextEditingTransferForTimelineNavigationUntil = 0
             DispatchQueue.main.async {
@@ -104,6 +120,11 @@ extension EditorCanvasView {
     }
 
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
+        let followDispatchStarted = ProcessInfo.processInfo.systemUptime
+        let beforeVideoFrame = videoState.currentFrame
+        let beforeViewportOffsetX = timelineViewportState.contentOffsetX
+        let beforeNavigationFocusFrame = timelineNavigationFocusFrame
+        let beforeScrollFollowSource = subtitleEditorScrollFollowSource
         releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
             reason: "trackpad_playhead_scrub",
             source: "timeline_trackpad"
@@ -130,6 +151,17 @@ extension EditorCanvasView {
             true,
             !NLEDragSkimmingPolicy.allowsVADSnapping(for: .widgetPlayheadDrag)
         )
+        logTimelineVisibleFollowSample(
+            source: "timeline_trackpad",
+            targetFrame: frame,
+            finished: finished,
+            callbackStartedUptime: followDispatchStarted,
+            beforeVideoFrame: beforeVideoFrame,
+            beforeViewportOffsetX: beforeViewportOffsetX,
+            beforeNavigationFocusFrame: beforeNavigationFocusFrame,
+            beforeScrollFollowSource: beforeScrollFollowSource,
+            expectedScrollFollowSource: .timelineTrackpad
+        )
         if finished {
             suppressTextEditingTransferForTimelineNavigationUntil = 0
             DispatchQueue.main.async {
@@ -137,5 +169,61 @@ extension EditorCanvasView {
                 self.synchronizeTimelineEditingTargetAfterPlayheadScrub(source: "timeline_trackpad")
             }
         }
+    }
+
+    private func logTimelineVisibleFollowSample(
+        source: String,
+        targetFrame: Int,
+        finished: Bool,
+        callbackStartedUptime: TimeInterval,
+        beforeVideoFrame: Int,
+        beforeViewportOffsetX: CGFloat,
+        beforeNavigationFocusFrame: Int?,
+        beforeScrollFollowSource: SubtitleEditorScrollFollowSource,
+        expectedScrollFollowSource: SubtitleEditorScrollFollowSource
+    ) {
+        let afterViewportOffsetX = timelineViewportState.contentOffsetX
+        let afterNavigationFocusFrame = timelineNavigationFocusFrame
+        let afterScrollFollowSource = subtitleEditorScrollFollowSource
+        logEditorInteractionTrace(
+            action: "timeline_visible_follow_sample",
+            phase: finished ? "ended" : "changed",
+            source: source,
+            fields: [
+                "visible_follow_contract": .string("procreate_immediate_first_response"),
+                "trackpad_global_canvas_pan_sensitivity": .double(
+                    Double(TimelineTrackpadView.globalCanvasPanSensitivity)
+                ),
+                "trackpad_global_canvas_pan_sensitivity_contract": .string("01.00.15_damped_0.32"),
+                "target_frame": .int(targetFrame),
+                "finished": .bool(finished),
+                "follow_dispatch_elapsed_ms": .double(
+                    max(0, (ProcessInfo.processInfo.systemUptime - callbackStartedUptime) * 1_000)
+                ),
+                "video_frame_before": .int(beforeVideoFrame),
+                "video_frame_observed_after_dispatch": .int(videoState.currentFrame),
+                "video_frame_observed_delta": .int(videoState.currentFrame - beforeVideoFrame),
+                "timeline_navigation_focus_before": .int(beforeNavigationFocusFrame ?? -1),
+                "timeline_navigation_focus_after": .int(afterNavigationFocusFrame ?? -1),
+                "timeline_navigation_focus_delta_to_target": .int(
+                    afterNavigationFocusFrame.map { abs($0 - targetFrame) } ?? -1
+                ),
+                "timeline_navigation_focus_matches_target": .bool(
+                    afterNavigationFocusFrame == targetFrame
+                ),
+                "timeline_viewport_offset_before": .double(Double(beforeViewportOffsetX)),
+                "timeline_viewport_offset_after": .double(Double(afterViewportOffsetX)),
+                "timeline_viewport_offset_delta": .double(
+                    Double(afterViewportOffsetX - beforeViewportOffsetX)
+                ),
+                "scroll_follow_source_before": .string("\(beforeScrollFollowSource)"),
+                "scroll_follow_source_after": .string("\(afterScrollFollowSource)"),
+                "scroll_follow_source_expected": .string("\(expectedScrollFollowSource)"),
+                "scroll_follow_source_matches_expected": .bool(
+                    afterScrollFollowSource == expectedScrollFollowSource
+                )
+            ],
+            flush: finished
+        )
     }
 }

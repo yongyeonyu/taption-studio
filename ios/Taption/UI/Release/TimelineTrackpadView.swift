@@ -2,8 +2,8 @@ import SwiftUI
 
 struct TimelineTrackpadView: View {
     private static let trackpadFitPinchThreshold = 0.12
-    // Keep the touch widget slightly damped versus direct timeline drags,
-    // but not so much that it feels delayed on iPad.
+    // 01.00.15 contract: keep the touch widget slightly damped versus direct
+    // timeline drags so the playhead/widget cluster does not feel like it flies.
     static let globalCanvasPanSensitivity: CGFloat = 0.32
     static let trackpadDetailedPinchSensitivity: Double = 0.56
     private static let playheadDetailDragSensitivity: CGFloat = 1.0 / 3.0

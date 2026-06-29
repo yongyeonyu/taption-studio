@@ -162,9 +162,9 @@ enum PlayheadUnifiedOverlayPlacementPolicy {
     static let sideInset: CGFloat = 4
     static let playheadGap: CGFloat = 2
     static let widgetGap: CGFloat = 4
-    static let minimumWidgetWidth: CGFloat = 8
     static let minimumTimeWidgetWidth: CGFloat = 108
     static let minimumSubtitleWidgetWidth: CGFloat = PlayheadSubtitleMeasurementPolicy.fallbackWidth
+    static let fallbackTimeWidgetMeasuredWidth: CGFloat = minimumTimeWidgetWidth
 
     static func resolve(
         showTime: Bool,
@@ -242,7 +242,7 @@ enum PlayheadUnifiedOverlayPlacementPolicy {
     ) -> CGFloat {
         let maximumWidth = max(0, viewportWidth - sideInset * 2)
         guard maximumWidth > 0 else { return 0 }
-        let widthFloor = min(max(minimumWidgetWidth, minimumWidth), maximumWidth)
+        let widthFloor = min(minimumWidth, maximumWidth)
         guard measuredWidth.isFinite, measuredWidth > 0 else {
             return widthFloor
         }
@@ -362,7 +362,7 @@ struct PlayheadUnifiedOverlayView: View {
     let placementDiagnostics: PlayheadPlacementTransactionDiagnostics
     let onTapTimeFrame: (() -> Void)?
 
-    @State private var measuredTimeWidth: CGFloat = 46.0
+    @State private var measuredTimeWidth: CGFloat = PlayheadUnifiedOverlayPlacementPolicy.fallbackTimeWidgetMeasuredWidth
     @State private var measuredSubtitleWidth: CGFloat = PlayheadSubtitleMeasurementPolicy.fallbackWidth
     @State private var lastTimeFramePlacementDiagnosticSignature: String?
     @State private var lastTimeFramePlacementDiagnosticLayoutSignature: String?
@@ -531,6 +531,7 @@ struct PlayheadUnifiedOverlayView: View {
                 "playhead_time_widget_min_width": .double(
                     round2(Double(PlayheadUnifiedOverlayPlacementPolicy.minimumTimeWidgetWidth))
                 ),
+                "playhead_widget_width_contract": .string("intrinsic_min_width_01_00_15"),
                 "playhead_time_widget_max_x": .double(round2(Double(timeMaxX))),
                 "viewport_width": .double(round2(Double(viewportWidth))),
                 "playhead_x": .double(round2(Double(clampedXPosition))),

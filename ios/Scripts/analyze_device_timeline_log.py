@@ -605,6 +605,44 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--require-timeline-visible-follow-evidence",
+        action="store_true",
+        help=(
+            "Fail unless input logs include timeline_visible_follow_sample records "
+            "proving the navigation focus and scroll-follow owner moved with a scrub."
+        ),
+    )
+    parser.add_argument(
+        "--require-xcui-touch-keyboard-edit-proof",
+        action="store_true",
+        help=(
+            "Fail unless input logs prove the XCUITest touch proof edited text, "
+            "dragged the trackpad while preserving keyboard editing, followed the "
+            "visible timeline owner, and explicitly dismissed the keyboard."
+        ),
+    )
+    parser.add_argument(
+        "--require-xcui-edit-l-handle-proof",
+        action="store_true",
+        help=(
+            "Fail unless latest logs prove the physical-device XCUITest hit and "
+            "dragged the landscape edit-mode bottom-left L-handle."
+        ),
+    )
+    parser.add_argument(
+        "--require-xcui-multitouch-pinch-proof",
+        action="store_true",
+        help=(
+            "Fail unless input logs prove the physical-device XCUITest produced "
+            "a real multi-touch pinch on the timeline trackpad."
+        ),
+    )
+    parser.add_argument(
+        "--max-timeline-visible-follow-dispatch-ms",
+        type=float,
+        help="Fail when timeline visible follow dispatch exceeds this threshold.",
+    )
+    parser.add_argument(
         "--require-stt-prewarm-touch-overlap",
         "--require-stt-prewarm-touch-drag-overlap",
         "--require-prewarm-drag-overlap",
@@ -1330,6 +1368,11 @@ def parse_args() -> argparse.Namespace:
         "--max-c107b-playhead-widget-rate",
         type=float,
         help="Fail when playhead_time_widget_placement_sample/sec exceeds this threshold.",
+    )
+    parser.add_argument(
+        "--require-playhead-widget-width-contract",
+        action="store_true",
+        help="Fail unless playhead placement logs include the active width contract marker.",
     )
     parser.add_argument(
         "--max-c107b-active-subtitle-sync-rate",
@@ -2425,6 +2468,7 @@ def main() -> int:
     playhead_time_widget_unexpected_right_side_count = 0
     playhead_time_widget_overlap_when_space_available_count = 0
     playhead_time_widget_min_width_violation_count = 0
+    playhead_widget_width_contract_counts: Counter[str] = Counter()
     playhead_time_widget_origin_x_values: list[float] = []
     playhead_time_widget_width_values: list[float] = []
     playhead_time_widget_measured_width_values: list[float] = []
@@ -2476,6 +2520,16 @@ def main() -> int:
     stt_prewarm_recognition_prepare_window_count = 0
     stt_prewarm_windows: list[tuple[dt.datetime, dt.datetime]] = []
     pending_stt_prewarm_start: dt.datetime | None = None
+    xcui_edit_l_handle_ready_count = 0
+    xcui_edit_l_handle_ready_size_ok_count = 0
+    xcui_edit_l_handle_drag_count = 0
+    xcui_edit_l_handle_drag_phase_counts: Counter[str] = Counter()
+    xcui_edit_l_handle_drag_hit_surface_counts: Counter[str] = Counter()
+    xcui_edit_l_handle_drag_topmost_ok_count = 0
+    xcui_edit_l_handle_drag_frontmost_count = 0
+    xcui_edit_l_handle_drag_touch_target_size_ok_count = 0
+    xcui_edit_l_handle_drag_nonzero_translation_count = 0
+    xcui_edit_l_handle_drag_target_changed_count = 0
 
     for record in scoped_records:
         event_name = record.get("event")
@@ -2521,6 +2575,70 @@ def main() -> int:
                         )
                     )
                     stt_prewarm_recognition_prepare_window_count += 1
+            if (
+                event_name == "editor_layout_l_handle_hit_surface_ready"
+                and record.get("mode") == "landscape_editing"
+                and record.get("hit_target") == "video_bottom_left_resize"
+            ):
+                xcui_edit_l_handle_ready_count += 1
+                width = numeric(record, "bounds_width", "frame_width")
+                height = numeric(record, "bounds_height", "frame_height")
+                if (
+                    width is not None
+                    and height is not None
+                    and width >= 95.5
+                    and height >= 95.5
+                ):
+                    xcui_edit_l_handle_ready_size_ok_count += 1
+            if (
+                event_name == "editor_layout_l_handle_drag"
+                and record.get("mode") == "landscape_editing"
+                and record.get("touch_source") == "l_handle"
+                and record.get("hit_target") == "video_bottom_left_resize"
+            ):
+                xcui_edit_l_handle_drag_count += 1
+                phase = record.get("phase")
+                if not isinstance(phase, str) or not phase:
+                    phase = "unknown"
+                xcui_edit_l_handle_drag_phase_counts[phase] += 1
+                hit_surface = record.get("hit_surface")
+                if not isinstance(hit_surface, str) or not hit_surface:
+                    hit_surface = "swiftui_gesture"
+                xcui_edit_l_handle_drag_hit_surface_counts[hit_surface] += 1
+                topmost = numeric(record, "topmost_z_index")
+                if topmost is not None and topmost >= 10_000:
+                    xcui_edit_l_handle_drag_topmost_ok_count += 1
+                if record.get("hit_test_priority") == "frontmost_l_handle":
+                    xcui_edit_l_handle_drag_frontmost_count += 1
+                width = numeric(record, "touch_target_width")
+                height = numeric(record, "touch_target_height")
+                if (
+                    width is not None
+                    and height is not None
+                    and width >= 95.5
+                    and height >= 95.5
+                ):
+                    xcui_edit_l_handle_drag_touch_target_size_ok_count += 1
+                translation_x = numeric(record, "translation_x")
+                translation_y = numeric(record, "translation_y")
+                if (
+                    abs(translation_x or 0.0)
+                    + abs(translation_y or 0.0)
+                    > 0.001
+                ):
+                    xcui_edit_l_handle_drag_nonzero_translation_count += 1
+                video_start_x = numeric(record, "video_start_x")
+                target_video_start_x = numeric(
+                    record,
+                    "target_video_start_x_clamped",
+                    "target_video_start_x",
+                )
+                if (
+                    video_start_x is not None
+                    and target_video_start_x is not None
+                    and abs(target_video_start_x - video_start_x) > 0.001
+                ):
+                    xcui_edit_l_handle_drag_target_changed_count += 1
 
         backend = record.get("render_backend") or record.get("timeline_render_backend")
         if isinstance(backend, str) and backend:
@@ -4316,6 +4434,9 @@ def main() -> int:
                 side = record.get("playhead_time_widget_placement_side")
                 if isinstance(side, str) and side:
                     playhead_time_widget_side_counts[side] += 1
+                width_contract = record.get("playhead_widget_width_contract")
+                if isinstance(width_contract, str) and width_contract:
+                    playhead_widget_width_contract_counts[width_contract] += 1
                 origin_x = numeric(record, "playhead_time_widget_origin_x")
                 if origin_x is not None:
                     playhead_time_widget_origin_x_values.append(origin_x)
@@ -6357,6 +6478,11 @@ def main() -> int:
     ):
         failures.append("missing C107b playhead widget rate evidence for threshold")
     if (
+        args.require_playhead_widget_width_contract
+        and not playhead_widget_width_contract_counts
+    ):
+        failures.append("missing playhead widget width contract evidence")
+    if (
         args.max_c107b_playhead_widget_rate is not None
         and c107b_playhead_widget_rate is not None
         and c107b_playhead_widget_rate > args.max_c107b_playhead_widget_rate
@@ -7857,6 +7983,26 @@ def main() -> int:
     touch_drag_summary_windows: list[tuple[dt.datetime, dt.datetime]] = []
     touch_drag_summary_missing_window_duration = 0
     touch_drag_summary_non_touch_input_kind = 0
+    timeline_visible_follow_sample_count = 0
+    timeline_visible_follow_finished_count = 0
+    timeline_visible_follow_dispatch_values: list[float] = []
+    timeline_visible_follow_source_counts: Counter[str] = Counter()
+    timeline_visible_follow_phase_counts: Counter[str] = Counter()
+    timeline_visible_follow_focus_mismatch_count = 0
+    timeline_visible_follow_scroll_source_mismatch_count = 0
+    xcui_text_changed_count = 0
+    xcui_text_changed_accessibility_ids: Counter[str] = Counter()
+    xcui_trackpad_text_editing_drag_summary_count = 0
+    xcui_timeline_trackpad_visible_follow_count = 0
+    xcui_trackpad_sensitivity_contract_counts: Counter[str] = Counter()
+    xcui_keyboard_hide_dismiss_count = 0
+    xcui_multitouch_record_count = 0
+    xcui_multitouch_mode_counts: Counter[str] = Counter()
+    xcui_multitouch_pinch_mode_count = 0
+    xcui_multitouch_pinch_latency_count = 0
+    xcui_multitouch_pinch_drag_summary_count = 0
+    xcui_multitouch_pinch_model_commit_count = 0
+    xcui_multitouch_two_or_more_touch_count = 0
     editor_selected_subtitle_change_count = 0
     editor_selected_subtitle_change_source_counts: Counter[str] = Counter()
     editor_selected_subtitle_change_phase_counts: Counter[str] = Counter()
@@ -7914,8 +8060,60 @@ def main() -> int:
                 editor_selected_subtitle_change_flush_policy_counts[flush_policy] += 1
                 if flush_policy == "batched_playback_selection":
                     playback_batched_selected_subtitle_change_count += 1
+            if (
+                event_name == "input_editor_trace"
+                and record.get("action") == "timeline_visible_follow_sample"
+            ):
+                timeline_visible_follow_sample_count += 1
+                source = record.get("source")
+                if not isinstance(source, str) or not source:
+                    source = "unknown"
+                phase = record.get("phase")
+                if not isinstance(phase, str) or not phase:
+                    phase = "unknown"
+                timeline_visible_follow_source_counts[source] += 1
+                timeline_visible_follow_phase_counts[phase] += 1
+                if record.get("finished") is True:
+                    timeline_visible_follow_finished_count += 1
+                dispatch_ms = numeric(record, "follow_dispatch_elapsed_ms")
+                if dispatch_ms is not None and dispatch_ms >= 0:
+                    timeline_visible_follow_dispatch_values.append(dispatch_ms)
+                if record.get("timeline_navigation_focus_matches_target") is False:
+                    timeline_visible_follow_focus_mismatch_count += 1
+                if record.get("scroll_follow_source_matches_expected") is False:
+                    timeline_visible_follow_scroll_source_mismatch_count += 1
+                sensitivity_contract = record.get("trackpad_global_canvas_pan_sensitivity_contract")
+                if isinstance(sensitivity_contract, str) and sensitivity_contract:
+                    xcui_trackpad_sensitivity_contract_counts[sensitivity_contract] += 1
+                if source == "timeline_trackpad" or (
+                    source == "global_canvas"
+                    and isinstance(sensitivity_contract, str)
+                    and sensitivity_contract
+                ):
+                    xcui_timeline_trackpad_visible_follow_count += 1
+            if event_name == "input_text_focus" and record.get("phase") == "text_changed":
+                xcui_text_changed_count += 1
+                accessibility_id = record.get("accessibility_id")
+                if isinstance(accessibility_id, str) and accessibility_id:
+                    xcui_text_changed_accessibility_ids[accessibility_id] += 1
+            if (
+                event_name == "input_editor_trace"
+                and record.get("action") == "keyboard_hide"
+                and (
+                    record.get("phase") == "will_hide_dismiss_editing"
+                    or record.get("should_dismiss_editing") is True
+                    or record.get("focused_hide_treated_as_explicit") is True
+                )
+            ):
+                xcui_keyboard_hide_dismiss_count += 1
             if event_name == "input_touch_trackpad":
                 touch_trackpad_samples += 1
+                input_kind = record.get("input_kind")
+                touch_count = numeric(record, "touch_count")
+                if input_kind == "multi_touch" or (touch_count is not None and touch_count >= 2):
+                    xcui_multitouch_record_count += 1
+                    if touch_count is not None and touch_count >= 2:
+                        xcui_multitouch_two_or_more_touch_count += 1
                 coalesced = numeric(record, "coalesced_touch_count")
                 if coalesced is not None:
                     touch_coalesced_count_sum += int(coalesced)
@@ -7924,6 +8122,19 @@ def main() -> int:
                 if predicted is not None:
                     touch_predicted_count_sum += int(predicted)
                     touch_predicted_count_max = max(touch_predicted_count_max, int(predicted))
+            if event_name == "input_touch_trackpad_mode":
+                input_kind = record.get("input_kind")
+                touch_count = numeric(record, "touch_count")
+                mode_name = record.get("mode")
+                if not isinstance(mode_name, str) or not mode_name:
+                    mode_name = "unknown"
+                if input_kind == "multi_touch" or (touch_count is not None and touch_count >= 2):
+                    xcui_multitouch_record_count += 1
+                    xcui_multitouch_mode_counts[mode_name] += 1
+                    if touch_count is not None and touch_count >= 2:
+                        xcui_multitouch_two_or_more_touch_count += 1
+                    if mode_name == "pinch":
+                        xcui_multitouch_pinch_mode_count += 1
             if event_name == "input_touch_trackpad_latency":
                 elapsed = numeric(record, "touch_down_elapsed_ms")
                 if elapsed is None:
@@ -7937,6 +8148,14 @@ def main() -> int:
                     touch_first_preview_values.append(elapsed)
                 if kind == "first_mode_lock":
                     touch_mode_lock_values.append(elapsed)
+                input_kind = record.get("input_kind")
+                touch_count = numeric(record, "touch_count")
+                if input_kind == "multi_touch" or (touch_count is not None and touch_count >= 2):
+                    xcui_multitouch_record_count += 1
+                    if touch_count is not None and touch_count >= 2:
+                        xcui_multitouch_two_or_more_touch_count += 1
+                    if kind.startswith("first_preview_pinch"):
+                        xcui_multitouch_pinch_latency_count += 1
             if event_name == "input_touch_trackpad_drag_summary":
                 touch_drag_summary_records += 1
                 if (
@@ -7957,10 +8176,26 @@ def main() -> int:
                     )
                 else:
                     touch_drag_summary_missing_window_duration += 1
+                if (
+                    record.get("is_text_editing") is True
+                    or record.get("preserves_keyboard") is True
+                ):
+                    xcui_trackpad_text_editing_drag_summary_count += 1
+                drag_mode = record.get("drag_mode")
+                if not isinstance(drag_mode, str) or not drag_mode:
+                    drag_mode = record.get("mode")
+                if drag_mode == "pinch":
+                    xcui_multitouch_pinch_drag_summary_count += 1
+                    model_commits = numeric(record, "model_commit_count_per_drag")
+                    if model_commits is not None and model_commits > 0:
+                        xcui_multitouch_pinch_model_commit_count += 1
                 move_to_visual = numeric(record, "touch_move_to_visual_ms")
                 if move_to_visual is not None and move_to_visual >= 0:
                     touch_drag_summary_detail_field_counts["touch_move_to_visual_ms"] += 1
                     touch_drag_summary_move_to_visual_values.append(move_to_visual)
+                first_preview = numeric(record, "touch_down_to_first_preview_ms")
+                if first_preview is not None and first_preview >= 0:
+                    touch_drag_summary_detail_field_counts["touch_down_to_first_preview_ms"] += 1
                 sample_rate = numeric(record, "touch_sample_rate_hz")
                 if sample_rate is not None and sample_rate >= 0:
                     touch_drag_summary_detail_field_counts["touch_sample_rate_hz"] += 1
@@ -8031,6 +8266,7 @@ def main() -> int:
         if touch_drag_summary_records == 0 and not args.require_touch_drag_summary_evidence:
             failures.append("missing touch drag summary evidence")
         required_touch_drag_summary_fields = [
+            "touch_down_to_first_preview_ms",
             "touch_move_to_visual_ms",
             "touch_sample_rate_hz",
             "touch_sample_count",
@@ -8047,6 +8283,81 @@ def main() -> int:
         for field_name in required_touch_drag_summary_fields:
             if touch_drag_summary_records > 0 and touch_drag_summary_detail_field_counts[field_name] == 0:
                 failures.append(f"missing touch drag summary detail field {field_name}")
+    if args.require_timeline_visible_follow_evidence:
+        if timeline_visible_follow_sample_count == 0:
+            failures.append("missing timeline visible follow evidence")
+        if timeline_visible_follow_focus_mismatch_count > 0:
+            failures.append(
+                "timeline visible follow focus mismatch "
+                f"count={timeline_visible_follow_focus_mismatch_count}"
+            )
+        if timeline_visible_follow_scroll_source_mismatch_count > 0:
+            failures.append(
+                "timeline visible follow scroll source mismatch "
+                f"count={timeline_visible_follow_scroll_source_mismatch_count}"
+            )
+    if args.require_xcui_touch_keyboard_edit_proof:
+        if xcui_text_changed_count == 0:
+            failures.append("missing XCUITest text edit/change evidence")
+        if not touch_latency_values:
+            failures.append("missing XCUITest touch latency evidence")
+        if touch_drag_summary_records == 0:
+            failures.append("missing XCUITest trackpad drag summary evidence")
+        if xcui_trackpad_text_editing_drag_summary_count == 0:
+            failures.append("missing keyboard-preserving trackpad drag evidence")
+        if xcui_timeline_trackpad_visible_follow_count == 0:
+            failures.append("missing timeline-trackpad visible follow evidence")
+        if xcui_keyboard_hide_dismiss_count == 0:
+            failures.append("missing explicit keyboard hide dismissal evidence")
+    if args.require_xcui_edit_l_handle_proof:
+        if xcui_edit_l_handle_ready_count == 0:
+            failures.append("missing XCUITest edit L-handle hit-surface ready evidence")
+        if xcui_edit_l_handle_ready_size_ok_count == 0:
+            failures.append("missing XCUITest edit L-handle 96pt hit-surface evidence")
+        if xcui_edit_l_handle_drag_count == 0:
+            failures.append("missing XCUITest edit L-handle drag evidence")
+        if xcui_edit_l_handle_drag_phase_counts["began"] == 0:
+            failures.append("missing XCUITest edit L-handle drag began evidence")
+        if xcui_edit_l_handle_drag_phase_counts["ended"] == 0:
+            failures.append("missing XCUITest edit L-handle drag ended evidence")
+        if xcui_edit_l_handle_drag_nonzero_translation_count == 0:
+            failures.append("missing XCUITest edit L-handle nonzero translation evidence")
+        if xcui_edit_l_handle_drag_target_changed_count == 0:
+            failures.append("missing XCUITest edit L-handle video-start movement evidence")
+        if xcui_edit_l_handle_drag_topmost_ok_count == 0:
+            failures.append("missing XCUITest edit L-handle topmost z-index evidence")
+        if xcui_edit_l_handle_drag_frontmost_count == 0:
+            failures.append("missing XCUITest edit L-handle frontmost hit-priority evidence")
+        if xcui_edit_l_handle_drag_touch_target_size_ok_count == 0:
+            failures.append("missing XCUITest edit L-handle 96pt touch-target evidence")
+    if args.require_xcui_multitouch_pinch_proof:
+        if xcui_multitouch_record_count == 0:
+            failures.append("missing XCUITest multi-touch trackpad evidence")
+        if xcui_multitouch_two_or_more_touch_count == 0:
+            failures.append("missing XCUITest two-or-more touch-count evidence")
+        if xcui_multitouch_pinch_mode_count == 0:
+            failures.append("missing XCUITest multi-touch pinch mode evidence")
+        if xcui_multitouch_pinch_latency_count == 0:
+            failures.append("missing XCUITest multi-touch pinch preview latency evidence")
+        if xcui_multitouch_pinch_drag_summary_count == 0:
+            failures.append("missing XCUITest multi-touch pinch drag summary evidence")
+        if xcui_multitouch_pinch_model_commit_count == 0:
+            failures.append("missing XCUITest multi-touch pinch model commit evidence")
+    timeline_visible_follow_dispatch_max = (
+        max(timeline_visible_follow_dispatch_values)
+        if timeline_visible_follow_dispatch_values
+        else None
+    )
+    if (
+        args.max_timeline_visible_follow_dispatch_ms is not None
+        and timeline_visible_follow_dispatch_max is not None
+        and timeline_visible_follow_dispatch_max > args.max_timeline_visible_follow_dispatch_ms
+    ):
+        failures.append(
+            "timeline_visible_follow_dispatch_ms too high "
+            f"value={timeline_visible_follow_dispatch_max:.3f} "
+            f"max={args.max_timeline_visible_follow_dispatch_ms:.3f}"
+        )
     stt_prewarm_touch_overlap_values = [
         overlap
         for prewarm_window in stt_prewarm_windows
@@ -8128,6 +8439,32 @@ def main() -> int:
         "c107_hot_event_counts": c107_hot_event_counts,
         "c107_hot_event_rates_per_second": c107_hot_event_rates,
         "backend_counts": dict(backend_counts),
+        "xcui_edit_l_handle_ready_count": xcui_edit_l_handle_ready_count,
+        "xcui_edit_l_handle_ready_size_ok_count": (
+            xcui_edit_l_handle_ready_size_ok_count
+        ),
+        "xcui_edit_l_handle_drag_count": xcui_edit_l_handle_drag_count,
+        "xcui_edit_l_handle_drag_phase_counts": dict(
+            xcui_edit_l_handle_drag_phase_counts
+        ),
+        "xcui_edit_l_handle_drag_hit_surface_counts": dict(
+            xcui_edit_l_handle_drag_hit_surface_counts
+        ),
+        "xcui_edit_l_handle_drag_topmost_ok_count": (
+            xcui_edit_l_handle_drag_topmost_ok_count
+        ),
+        "xcui_edit_l_handle_drag_frontmost_count": (
+            xcui_edit_l_handle_drag_frontmost_count
+        ),
+        "xcui_edit_l_handle_drag_touch_target_size_ok_count": (
+            xcui_edit_l_handle_drag_touch_target_size_ok_count
+        ),
+        "xcui_edit_l_handle_drag_nonzero_translation_count": (
+            xcui_edit_l_handle_drag_nonzero_translation_count
+        ),
+        "xcui_edit_l_handle_drag_target_changed_count": (
+            xcui_edit_l_handle_drag_target_changed_count
+        ),
         "display_fps_max": max(display_values) if display_values else None,
         "display_fps_counts": dict(Counter(str(value) for value in display_values)),
         "source_fps_max": max(source_fps_values) if source_fps_values else None,
@@ -8778,6 +9115,7 @@ def main() -> int:
         ),
         "playhead_time_widget_placement_sample_count": playhead_time_widget_placement_samples,
         "playhead_time_widget_placement_side_counts": dict(playhead_time_widget_side_counts),
+        "playhead_widget_width_contract_counts": dict(playhead_widget_width_contract_counts),
         "playhead_time_widget_origin_x_min": (
             min(playhead_time_widget_origin_x_values)
             if playhead_time_widget_origin_x_values
@@ -9657,6 +9995,52 @@ def main() -> int:
         "touch_drag_summary_non_touch_input_kind_count": (
             touch_drag_summary_non_touch_input_kind
         ),
+        "xcui_multitouch_record_count": xcui_multitouch_record_count,
+        "xcui_multitouch_two_or_more_touch_count": (
+            xcui_multitouch_two_or_more_touch_count
+        ),
+        "xcui_multitouch_mode_counts": dict(xcui_multitouch_mode_counts),
+        "xcui_multitouch_pinch_mode_count": xcui_multitouch_pinch_mode_count,
+        "xcui_multitouch_pinch_latency_count": xcui_multitouch_pinch_latency_count,
+        "xcui_multitouch_pinch_drag_summary_count": (
+            xcui_multitouch_pinch_drag_summary_count
+        ),
+        "xcui_multitouch_pinch_model_commit_count": (
+            xcui_multitouch_pinch_model_commit_count
+        ),
+        "timeline_visible_follow_sample_count": timeline_visible_follow_sample_count,
+        "timeline_visible_follow_finished_count": timeline_visible_follow_finished_count,
+        "timeline_visible_follow_source_counts": dict(timeline_visible_follow_source_counts),
+        "timeline_visible_follow_phase_counts": dict(timeline_visible_follow_phase_counts),
+        "timeline_visible_follow_dispatch_p50_ms": percentile(
+            timeline_visible_follow_dispatch_values,
+            50,
+        ),
+        "timeline_visible_follow_dispatch_p95_ms": percentile(
+            timeline_visible_follow_dispatch_values,
+            95,
+        ),
+        "timeline_visible_follow_dispatch_max_ms": timeline_visible_follow_dispatch_max,
+        "timeline_visible_follow_focus_mismatch_count": (
+            timeline_visible_follow_focus_mismatch_count
+        ),
+        "timeline_visible_follow_scroll_source_mismatch_count": (
+            timeline_visible_follow_scroll_source_mismatch_count
+        ),
+        "xcui_touch_keyboard_text_changed_count": xcui_text_changed_count,
+        "xcui_touch_keyboard_text_changed_accessibility_ids": dict(
+            xcui_text_changed_accessibility_ids
+        ),
+        "xcui_touch_keyboard_trackpad_text_editing_drag_summary_count": (
+            xcui_trackpad_text_editing_drag_summary_count
+        ),
+        "xcui_touch_keyboard_timeline_trackpad_visible_follow_count": (
+            xcui_timeline_trackpad_visible_follow_count
+        ),
+        "xcui_touch_keyboard_trackpad_sensitivity_contract_counts": dict(
+            xcui_trackpad_sensitivity_contract_counts
+        ),
+        "xcui_touch_keyboard_hide_dismiss_count": xcui_keyboard_hide_dismiss_count,
         "stt_prewarm_touch_overlap_count": len(stt_prewarm_touch_overlap_values),
         "stt_prewarm_touch_overlap_total_ms": sum(stt_prewarm_touch_overlap_values),
         "stt_prewarm_touch_overlap_max_ms": stt_prewarm_touch_overlap_max,

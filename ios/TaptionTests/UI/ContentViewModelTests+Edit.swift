@@ -2301,6 +2301,34 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func pausedExplicitSeekIgnoresStaleObserverTick() {
+        var suppressedEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "paused_seek_stale_time_update_suppressed" {
+                suppressedEvents.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 13.5,
+            duration: 180,
+            currentFrame: 405,
+            totalFrames: 5400,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "paused-seek.mp4"
+        )
+        model.silentVideoState = model.videoState
+
+        model.seek(toFrame: 5399, exact: true, clearsSelection: false)
+        model.syncPlaybackState(currentTime: 13.5)
+
+        #expect(model.videoState.currentFrame == 5399)
+        #expect(model.silentVideoState.currentFrame == 5399)
+        #expect(suppressedEvents.last?["observer_frame"] == .int(405))
+        #expect(suppressedEvents.last?["explicit_seek_frame"] == .int(5399))
+        #expect(suppressedEvents.last?["status"] == .string("suppressed"))
+    }
+
     @Test func playbackTickPublishesLivePositionForFrameTimeWidgetsWithoutFullVideoStatePublish() {
         let model = ContentViewModel(previewMode: false)
         model.videoState = VideoPresentationState(

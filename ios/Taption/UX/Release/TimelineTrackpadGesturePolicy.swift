@@ -20,9 +20,10 @@ nonisolated enum PlayheadHandleDragIntentDecision: Equatable {
 }
 
 nonisolated enum TimelineTrackpadGesturePolicy {
-    static let singleFingerPlayheadHoldDelay: TimeInterval = 0.20
+    static let singleFingerPlayheadHoldDelay: TimeInterval = 0.18
     static let singleFingerPanTranslationThreshold: CGFloat = 4.5
-    static let twoFingerPinchScaleThreshold: CGFloat = 0.025
+    static let twoFingerPinchScaleThreshold: CGFloat = 0.020
+    static let twoFingerPinchDistanceThreshold: CGFloat = 2.5
     static let twoFingerPinchDominanceRatio: CGFloat = 0.60
     static let twoFingerSliceTranslationThreshold: CGFloat = 14
     static let twoFingerSliceVerticalDominanceRatio: CGFloat = 1.1
@@ -107,6 +108,7 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         currentDistance: CGFloat,
         allowsSlice: Bool = true,
         pinchScaleThreshold: CGFloat = Self.twoFingerPinchScaleThreshold,
+        pinchDistanceThreshold: CGFloat = Self.twoFingerPinchDistanceThreshold,
         pinchDominanceRatio: CGFloat = Self.twoFingerPinchDominanceRatio,
         sliceTranslationThreshold: CGFloat = Self.twoFingerSliceTranslationThreshold,
         sliceVerticalDominanceRatio: CGFloat = Self.twoFingerSliceVerticalDominanceRatio,
@@ -131,7 +133,7 @@ nonisolated enum TimelineTrackpadGesturePolicy {
 
         // 2. Pinch (Horizontal Zoom): Dominant change in finger distance with minimal vertical swipe
         if scaleDelta >= pinchScaleThreshold,
-           distanceDelta >= max(3, centroidDelta * pinchDominanceRatio),
+           distanceDelta >= max(pinchDistanceThreshold, centroidDelta * pinchDominanceRatio),
            distanceDelta > abs(translationY) * 1.5 {
             return .pinch
         }

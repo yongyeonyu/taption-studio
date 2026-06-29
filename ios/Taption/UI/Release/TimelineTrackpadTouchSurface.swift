@@ -142,6 +142,7 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     var modelCommitCount = 0
     var swiftUIPublishCount = 0
     private var gestureIntentLockMilliseconds: Double?
+    private var firstPreviewMilliseconds: Double?
     private var visualLatencyValues: [Double] = []
     private var firstMoveUptime: CFTimeInterval?
     private var lastMoveUptime: CFTimeInterval?
@@ -176,6 +177,9 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     ) {
         latestMode = mode
         visualCallbackCount += 1
+        if firstPreviewMilliseconds == nil {
+            firstPreviewMilliseconds = max(0, (callbackCompletedUptime - beganUptime) * 1_000)
+        }
         if countsAsModelCommit {
             modelCommitCount += 1
         }
@@ -218,6 +222,7 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         let moveDuration = rawMoveDuration > 0 ? rawMoveDuration : fallbackMoveDuration
         let sampleRate = moveDuration > 0 ? Double(touchSampleCount) / moveDuration : 0
         let maxMoveToVisual = visualLatencyValues.max() ?? -1
+        let firstPreview = firstPreviewMilliseconds ?? -1
         return [
             "touch_sequence_id": .int(sequenceID),
             "phase": .string(phase),
@@ -230,6 +235,11 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             "current_session_marker": .bool(true),
             "has_current_session_marker": .bool(true),
             "touch_down_elapsed_ms": .double(max(0, duration * 1_000)),
+            "touch_down_to_first_preview_ms": .double(firstPreview),
+            "touch_first_preview_latency_ms": .double(firstPreview),
+            "touch_down_to_first_preview_source": .string(
+                firstPreviewMilliseconds == nil ? "unobserved" : "first_visual_callback"
+            ),
             "touch_move_to_visual_ms": .double(maxMoveToVisual),
             "touch_move_to_visual_max_ms": .double(maxMoveToVisual),
             "touch_move_to_visual_p50_ms": .double(percentile(50) ?? -1),

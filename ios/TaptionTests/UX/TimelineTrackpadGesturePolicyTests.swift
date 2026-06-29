@@ -62,7 +62,16 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(fields["snap_candidate_lookup_count"] == .int(0))
         #expect(fields["render_packet_rebuild_count"] == .int(0))
         #expect(fields["swiftui_publish_count_per_drag"] == .int(1))
-        #expect(Self.doubleValue(fields["gesture_intent_lock_ms"]) == 12.0)
+        let gestureIntentLockMS = Self.doubleValue(fields["gesture_intent_lock_ms"]) ?? -1
+        #expect(gestureIntentLockMS > 11.9)
+        #expect(gestureIntentLockMS < 12.1)
+        let firstPreviewMS = Self.doubleValue(fields["touch_down_to_first_preview_ms"]) ?? -1
+        let firstPreviewAliasMS = Self.doubleValue(fields["touch_first_preview_latency_ms"]) ?? -1
+        #expect(firstPreviewMS > 17.9)
+        #expect(firstPreviewMS < 18.1)
+        #expect(firstPreviewAliasMS > 17.9)
+        #expect(firstPreviewAliasMS < 18.1)
+        #expect(fields["touch_down_to_first_preview_source"] == .string("first_visual_callback"))
         #expect(Self.doubleValue(fields["touch_move_to_visual_ms"]) ?? 0 > 7.9)
         #expect(Self.doubleValue(fields["touch_sample_rate_hz"]) ?? 0 > 249)
     }
@@ -102,10 +111,20 @@ struct TimelineTrackpadGesturePolicyTests {
         let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
             startPoint: CGPoint(x: 120, y: 40),
             currentPoint: CGPoint(x: 123, y: 42),
-            elapsedTime: 0.20
+            elapsedTime: 0.18
         )
 
         #expect(decision == .playheadDrag)
+    }
+
+    @Test func singleFingerHoldNoLongerWaitsForTwoTenthsBeforePlayheadDrag() {
+        let decision = TimelineTrackpadGesturePolicy.singleFingerDecision(
+            startPoint: CGPoint(x: 120, y: 40),
+            currentPoint: CGPoint(x: 123, y: 42),
+            elapsedTime: 0.179
+        )
+
+        #expect(decision == .pending)
     }
 
     @Test func singleFingerLargeTranslationStartsPanInsteadOfArmingPlayhead() {

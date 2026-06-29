@@ -241,19 +241,19 @@ struct TimelineViewportStateTests {
         #expect(abs(fast - base * fastSettings.trackpadHorizontalSensitivityMultiplier / baseSettings.trackpadHorizontalSensitivityMultiplier) < 0.0001)
     }
 
-    @Test func trackpadDefaultPanSensitivityIsFasterThanQuarterWidthBaseline() {
+    @Test func trackpadDefaultPanSensitivityPreserves010015DampedBaseline() {
         let baseline = TimelineTrackpadPanDirection.navigationFractionDelta(
             forTouchTranslation: 100,
             touchWidth: 400,
-            sensitivity: 0.25
+            sensitivity: 0.32
         )
-        let accelerated = TimelineTrackpadPanDirection.navigationFractionDelta(
+        let current = TimelineTrackpadPanDirection.navigationFractionDelta(
             forTouchTranslation: 100,
             touchWidth: 400,
             sensitivity: TimelineTrackpadView.globalCanvasPanSensitivity
         )
 
-        #expect(accelerated > baseline)
+        #expect(abs(current - baseline) < 0.0001)
     }
 
     @Test func trackpadFocusKeepsMovingTowardVisibleLeftEdgeAfterViewportPinsLeft() {

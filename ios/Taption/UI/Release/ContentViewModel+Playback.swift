@@ -27,6 +27,7 @@ extension ContentViewModel {
     static let playbackPositionPublishMinimumInterval: TimeInterval = 1.0 / 15.0
     static let playbackBoundaryPositionPublishSuppressionWindow: TimeInterval = 1.0 / 12.0
     static let playbackActiveSubtitleSyncDiagnosticSampleStride = 4
+    static let pausedSeekStaleObserverSuppressionWindow: TimeInterval = 0.35
 
     func prepareForBackgroundEnergySaving() {
         flushAutosaveBackupIfNeeded()
@@ -438,6 +439,9 @@ extension ContentViewModel {
         if isPlayheadSnapped {
             isPlayheadSnapped = false
         }
+        if shouldSuppressPausedSeekTimeObserverUpdate(currentTime: currentTime) {
+            return
+        }
         if let previewFrame = activeTimelineScrubPreviewFrame {
             let previewState = TimelinePlayerSync.synchronizedTimelineState(
                 from: silentVideoState,
@@ -673,6 +677,44 @@ extension ContentViewModel {
         lastPlaybackPositionPublishTime = nil
         playbackLastSyncWasBoundaryTransaction = false
         lastPlaybackBoundaryPositionSuppressionTime = nil
+    }
+
+    func shouldSuppressPausedSeekTimeObserverUpdate(currentTime: TimeInterval) -> Bool {
+        guard !isPlaying,
+              activeTimelineScrubPreviewFrame == nil,
+              timelineDragSession == nil,
+              let lastExplicitSeekUptime,
+              let lastExplicitSeekFrame else {
+            return false
+        }
+        let elapsed = ProcessInfo.processInfo.systemUptime - lastExplicitSeekUptime
+        guard elapsed >= 0 else {
+            self.lastExplicitSeekUptime = nil
+            self.lastExplicitSeekFrame = nil
+            return false
+        }
+        guard elapsed <= Self.pausedSeekStaleObserverSuppressionWindow else {
+            self.lastExplicitSeekUptime = nil
+            self.lastExplicitSeekFrame = nil
+            return false
+        }
+        let observerFrame = FrameClockSync.frame(for: currentTime, fps: videoState.normalizedFPS)
+        guard abs(observerFrame - lastExplicitSeekFrame) > 1 else {
+            self.lastExplicitSeekUptime = nil
+            self.lastExplicitSeekFrame = nil
+            return false
+        }
+        logAutomation(
+            "paused_seek_stale_time_update_suppressed",
+            fields: [
+                "observer_frame": .int(observerFrame),
+                "explicit_seek_frame": .int(lastExplicitSeekFrame),
+                "current_frame": .int(videoState.currentFrame),
+                "elapsed_ms": .int(Int((elapsed * 1_000).rounded())),
+                "status": .string("suppressed")
+            ]
+        )
+        return true
     }
 
     func resetPlaybackVisualActiveSubtitleState() {
@@ -1186,6 +1228,9 @@ extension ContentViewModel {
         )
         let cmTime = FrameClockSync.cmTime(for: targetState.currentFrame, fps: targetState.fps)
         let tolerance = PlaybackSeekPolicy.tolerance(exact: exact, fps: videoState.fps)
+        lastExplicitSeekUptime = ProcessInfo.processInfo.systemUptime
+        lastExplicitSeekFrame = targetState.currentFrame
+        silentVideoState = targetState
         playbackController.seek(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
         resetPlaybackPositionPublisher()
         setPlaybackActive(playbackController.isPlaying)

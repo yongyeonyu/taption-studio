@@ -133,6 +133,39 @@ final class TaptionUITests: XCTestCase {
         return app
     }
 
+    private func launchAppWithStagedTouchKeyboardFixture(
+        extraEnvironment: [String: String] = [:]
+    ) -> XCUIApplication {
+        let app = XCUIApplication()
+        currentDiagnosticsRootURL = nil
+        app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
+        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "0"
+        app.launchEnvironment["AISS_FORCE_TIMELINE_INLINE_EDIT"] = "1"
+        app.launchEnvironment["AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE"] = "timeline"
+        app.launchEnvironment["TAPTION_XCUI_STAGED_FIXTURE"] = "1"
+        app.launchEnvironment["TAPTION_XCUI_TOUCH_KEYBOARD_PROOF"] = "1"
+        app.launchEnvironment["TAPTION_XCUI_STAGED_MEDIA_FILENAME"] = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_MEDIA_FILENAME",
+            defaultValue: "taption-heydealer-first180s.mp4"
+        )
+        app.launchEnvironment["TAPTION_XCUI_STAGED_SUBTITLE_FILENAME"] = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_SUBTITLE_FILENAME",
+            defaultValue: "taption-heydealer-first180s.srt"
+        )
+        for (key, value) in extraEnvironment {
+            app.launchEnvironment[key] = value
+        }
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
+        app.launch()
+        return app
+    }
+
     private func physicalDeviceStagedEnvironmentValue(_ key: String, defaultValue: String) -> String {
         if let value = ProcessInfo.processInfo.environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !value.isEmpty {
@@ -1045,6 +1078,12 @@ final class TaptionUITests: XCTestCase {
         }
     }
 
+    private func keyboardHideButton(_ app: XCUIApplication) -> XCUIElement {
+        app.keyboards.firstMatch.buttons
+            .matching(NSPredicate(format: "label CONTAINS[c] %@ OR identifier CONTAINS[c] %@", "hide", "hide"))
+            .firstMatch
+    }
+
     private func keyboardHideCount(_ app: XCUIApplication) -> Int {
         let editorValue = app.descendants(matching: .any)["screen.editor"].value as? String ?? ""
         let pattern = #"keyboardHide\s+(\d+)"#
@@ -1110,6 +1149,113 @@ final class TaptionUITests: XCTestCase {
         summary.name = "\(name)-debug"
         summary.lifetime = .keepAlways
         add(summary)
+    }
+
+    @discardableResult
+    private func assertLandscapeEditLHandleAligned(
+        _ app: XCUIApplication,
+        step: String,
+        accuracy: CGFloat = 3,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> CGPoint {
+        let videoFrame = app.descendants(matching: .any)["frame.landscape.video_player"].firstMatch
+        let handle = app.descendants(matching: .any)["handle.video.bottom_left_resize"].firstMatch
+        let legacyEditingHandle = app.descendants(matching: .any)["handle.editor_layout.editing_bottom_left"].firstMatch
+        let keyboard = app.keyboards.firstMatch
+
+        XCTAssertTrue(videoFrame.waitForExistence(timeout: 8), "\(step) missing landscape video frame", file: file, line: line)
+        XCTAssertTrue(handle.waitForExistence(timeout: 8), "\(step) missing landscape edit bottom-left L-handle", file: file, line: line)
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "\(step) missing software keyboard", file: file, line: line)
+        XCTAssertFalse(legacyEditingHandle.exists, "\(step) should not keep the legacy bottom-left editing handle alive", file: file, line: line)
+
+        let expectedVisibleCorner = CGPoint(
+            x: videoFrame.frame.minX,
+            y: min(videoFrame.frame.maxY, keyboard.frame.minY) - 32
+        )
+        let actualVisibleCorner = CGPoint(
+            x: handle.frame.minX + 24,
+            y: handle.frame.minY + 24
+        )
+        let debug = [
+            "step=\(step)",
+            "handleFrame=\(handle.frame)",
+            "videoFrame=\(videoFrame.frame)",
+            "keyboardFrame=\(keyboard.frame)",
+            "expectedVisibleCorner=(\(expectedVisibleCorner.x), \(expectedVisibleCorner.y))",
+            "actualVisibleCorner=(\(actualVisibleCorner.x), \(actualVisibleCorner.y))",
+            "keyboardDebug=\(keyboardNavigationDebugSummary(app))"
+        ].joined(separator: "\n")
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "\(step)-l-handle-screenshot"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        let attachment = XCTAttachment(string: debug)
+        attachment.name = "\(step)-l-handle-frame-proof"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
+        XCTAssertEqual(handle.frame.width, 96, accuracy: 1, "\(step) L-handle touch width should stay 96pt", file: file, line: line)
+        XCTAssertEqual(handle.frame.height, 96, accuracy: 1, "\(step) L-handle touch height should stay 96pt", file: file, line: line)
+        XCTAssertTrue(
+            handle.frame.contains(expectedVisibleCorner),
+            "\(step) L-handle hitbox should contain the video lower-left safe corner: \(debug)",
+            file: file,
+            line: line
+        )
+        XCTAssertLessThanOrEqual(
+            abs(actualVisibleCorner.x - expectedVisibleCorner.x),
+            accuracy,
+            "\(step) visible ㄴ-handle corner should align with the video left edge: \(debug)",
+            file: file,
+            line: line
+        )
+        XCTAssertLessThanOrEqual(
+            abs(actualVisibleCorner.y - expectedVisibleCorner.y),
+            accuracy,
+            "\(step) visible ㄴ-handle corner should align with the keyboard-safe video bottom: \(debug)",
+            file: file,
+            line: line
+        )
+        return actualVisibleCorner
+    }
+
+    private func dragLandscapeEditLHandleOnPhysicalDevice(
+        _ app: XCUIApplication,
+        step: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let videoFrame = app.descendants(matching: .any)["frame.landscape.video_player"].firstMatch
+        let startCorner = assertLandscapeEditLHandleAligned(
+            app,
+            step: "\(step)-before-drag",
+            file: file,
+            line: line
+        )
+        let beforeMinX = videoFrame.frame.minX
+        let dragStart = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(
+            CGVector(dx: startCorner.x, dy: startCorner.y)
+        )
+        let dragEnd = dragStart.withOffset(CGVector(dx: 42, dy: 0))
+        dragStart.press(forDuration: 0.18, thenDragTo: dragEnd)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+
+        let movedVideoFrame = app.descendants(matching: .any)["frame.landscape.video_player"].firstMatch
+        let deltaX = movedVideoFrame.frame.minX - beforeMinX
+        XCTAssertGreaterThan(
+            abs(deltaX),
+            2,
+            "\(step) L-handle drag should move the video left edge on physical iPad: beforeMinX=\(beforeMinX) afterFrame=\(movedVideoFrame.frame)",
+            file: file,
+            line: line
+        )
+        assertLandscapeEditLHandleAligned(
+            app,
+            step: "\(step)-after-drag",
+            file: file,
+            line: line
+        )
     }
 
     private func assertKeyboardRemainsVisibleWithoutHideEvent(
@@ -4269,6 +4415,151 @@ final class TaptionUITests: XCTestCase {
         attachment.name = "physical-device-stt-prewarm-touch-drag"
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    @MainActor
+    func testPhysicalDeviceTimelineTouchKeyboardEditProof() throws {
+        let app = launchAppWithStagedTouchKeyboardFixture()
+
+        let nextButton = specialElement(app, id: "button.trackpad.special.next")
+        let trackpad = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@", "trackpad.timeline", "Timeline Trackpad"))
+            .firstMatch
+        let timeLabel = app.descendants(matching: .any)["label.video.time"]
+
+        XCTAssertTrue(nextButton.waitForExistence(timeout: 30), "Missing timeline edit next button")
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 30), "Missing timeline trackpad")
+        XCTAssertTrue(timeLabel.waitForExistence(timeout: 30), "Missing video time label")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "Missing software keyboard for iPad touch proof")
+
+        let initialHideCount = keyboardHideCount(app)
+        assertLandscapeEditLHandleAligned(app, step: "physical-touch-keyboard-l-handle-initial")
+        dragLandscapeEditLHandleOnPhysicalDevice(app, step: "physical-touch-keyboard-l-handle")
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-touch-keyboard-after-l-handle-drag"
+        )
+
+        let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 20)
+        let initialTextInput = app.textViews[initialTextInputID]
+        XCTAssertTrue(initialTextInput.waitForExistence(timeout: 3), "Missing active timeline text input")
+        initialTextInput.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 3), "Missing software keyboard before physical text edit")
+        initialTextInput.typeText(" xcui proof")
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-touch-keyboard-after-type-edit"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "physical-touch-keyboard-after-type-edit"
+        )
+
+        let startTimeValue = timeLabel.label
+        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.50))
+        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.50))
+        dragStart.press(forDuration: 0.08, thenDragTo: dragEnd)
+
+        let movedPredicate = NSPredicate(format: "label != %@", startTimeValue)
+        expectation(for: movedPredicate, evaluatedWith: timeLabel)
+        waitForExpectations(timeout: 6)
+
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-touch-keyboard-after-trackpad-drag"
+        )
+        assertTimelineNavigationContextRemainsRouted(
+            app,
+            step: "physical-touch-keyboard-after-trackpad-drag"
+        )
+
+        let beforeNextTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        tapSpecialElement(nextButton, failureMessage: "Missing timeline edit next button after drag")
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-touch-keyboard-after-next"
+        )
+        let afterNextTextInputID = activeTimelineTextInputIdentifier(app, timeout: 4)
+        XCTAssertNotEqual(
+            afterNextTextInputID,
+            beforeNextTextInputID,
+            "Next should move the active inline editor after touch drag: \(keyboardNavigationDebugSummary(app))"
+        )
+
+        let hideButton = keyboardHideButton(app)
+        XCTAssertTrue(hideButton.waitForExistence(timeout: 5), "Missing software keyboard hide button")
+        hideButton.tap()
+        XCTAssertFalse(app.keyboards.firstMatch.waitForExistence(timeout: 2), "Keyboard hide should dismiss the software keyboard")
+        waitForEditorDebugMetric(app, key: "editingTimeline", equals: 0)
+        waitForEditorDebugMetric(app, key: "route", equals: 0)
+
+        let attachment = XCTAttachment(
+            string: [
+                "initialTextInputID=\(initialTextInputID)",
+                "beforeNextTextInputID=\(beforeNextTextInputID)",
+                "afterNextTextInputID=\(afterNextTextInputID)",
+                "startTime=\(startTimeValue)",
+                "settledTime=\(timeLabel.label)"
+            ].joined(separator: "\n")
+        )
+        attachment.name = "physical-touch-keyboard-edit-proof-summary"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
+    func testPhysicalDeviceTrackpadMultiTouchPinchProof() throws {
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "0"
+            ]
+        )
+
+        let trackpad = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@", "trackpad.timeline", "Timeline Trackpad"))
+            .firstMatch
+        let zoomInButton = app.descendants(matching: .any)["button.trackpad.zoom_in"]
+        let timeLabel = app.descendants(matching: .any)["label.video.time"]
+
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 30), "Missing timeline trackpad for physical multi-touch proof")
+        XCTAssertTrue(zoomInButton.waitForExistence(timeout: 30), "Missing zoom widget for physical multi-touch proof")
+        XCTAssertTrue(timeLabel.waitForExistence(timeout: 30), "Missing video time label for physical multi-touch proof")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "Missing software keyboard for physical multi-touch proof")
+
+        let initialHideCount = keyboardHideCount(app)
+        let beforeValue = globalCanvasDebugValue(app, timeout: 10)
+        attachKeyboardAuditSnapshot(app, name: "physical-multitouch-pinch-before")
+
+        trackpad.pinch(withScale: 1.8, velocity: 1.0)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.45))
+        trackpad.pinch(withScale: 0.72, velocity: -1.0)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.45))
+
+        XCTAssertTrue(app.exists, "App should remain alive after physical multi-touch pinch proof")
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-multitouch-pinch-after"
+        )
+        let afterValue = globalCanvasDebugValue(app, timeout: 5)
+        let summary = XCTAttachment(
+            string: [
+                "before_global_canvas=\(beforeValue)",
+                "after_global_canvas=\(afterValue)",
+                "trackpadFrame=\(trackpad.frame)",
+                "timeLabel=\(timeLabel.label)",
+                "keyboardDebug=\(keyboardNavigationDebugSummary(app))"
+            ].joined(separator: "\n")
+        )
+        summary.name = "physical-multitouch-pinch-summary"
+        summary.lifetime = .keepAlways
+        add(summary)
     }
 
     @MainActor

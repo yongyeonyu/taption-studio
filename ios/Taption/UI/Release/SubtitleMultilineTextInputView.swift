@@ -402,7 +402,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             parent.text = clamped
             logTextFocusEvent(
                 phase: "text_changed",
-                textView: textView
+                textView: textView,
+                flush: ProcessInfo.processInfo.environment["TAPTION_XCUI_TOUCH_KEYBOARD_PROOF"] == "1"
             )
         }
 
