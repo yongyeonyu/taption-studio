@@ -444,7 +444,7 @@ struct PlaybackSubtitleSyncTests {
         for criterion_id in [
             "real-device-visual-proof",
             "static-dynamic-layer-split",
-            "v010015-ui-ux-unchanged",
+            "owner-requested-ui-ux-proof",
         ]:
             self.assertNotEqual(criteria_by_id[criterion_id]["status"], "proved")
             self.assertIn(

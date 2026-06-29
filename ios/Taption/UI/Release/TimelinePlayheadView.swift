@@ -568,7 +568,7 @@ struct PlayheadUnifiedOverlayView: View {
                 "playhead_time_widget_min_width": .double(
                     round2(Double(PlayheadUnifiedOverlayPlacementPolicy.minimumTimeWidgetWidth))
                 ),
-                "playhead_widget_width_contract": .string("intrinsic_min_width_01_00_15"),
+                "playhead_widget_width_contract": .string("intrinsic_min_width"),
                 "playhead_time_widget_max_x": .double(round2(Double(timeMaxX))),
                 "viewport_width": .double(round2(Double(viewportWidth))),
                 "playhead_x": .double(round2(Double(clampedXPosition))),

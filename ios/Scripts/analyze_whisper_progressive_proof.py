@@ -263,6 +263,15 @@ def main() -> int:
         latest_completed,
         "recognition_first_visible_draft_latency_sec",
     ) if latest_completed else None
+    elapsed_sec = numeric_float(latest_completed, "elapsed_sec") if latest_completed else None
+    model_prepare_elapsed_sec = (
+        numeric_float(latest_completed, "model_prepare_elapsed_sec") if latest_completed else None
+    )
+    recognition_elapsed_after_prepare_sec = (
+        max(0.0, elapsed_sec - model_prepare_elapsed_sec)
+        if elapsed_sec is not None and model_prepare_elapsed_sec is not None
+        else None
+    )
     if args.max_first_visible_draft_latency_sec is not None:
         if first_visible_draft_latency is None:
             failures.append("missing_first_visible_draft_latency_sec")
@@ -319,7 +328,14 @@ def main() -> int:
         "proof_prewarm_before_timer": bool_field(latest_completed, "proof_prewarm_before_timer") if latest_completed else None,
         "proof_timing_baseline": string_field(latest_completed, "proof_timing_baseline") if latest_completed else "",
         "prestart_prepare_elapsed_sec": numeric_float(latest_completed, "prestart_prepare_elapsed_sec") if latest_completed else None,
-        "model_prepare_elapsed_sec": numeric_float(latest_completed, "model_prepare_elapsed_sec") if latest_completed else None,
+        "model_prepare_elapsed_sec": model_prepare_elapsed_sec,
+        "elapsed_sec": elapsed_sec,
+        "recognition_elapsed_after_prepare_sec": recognition_elapsed_after_prepare_sec,
+        "runtime_audio_extraction_elapsed_sec": numeric_float(latest_completed, "runtime_audio_extraction_elapsed_sec") if latest_completed else None,
+        "runtime_transcription_elapsed_sec": numeric_float(latest_completed, "runtime_transcription_elapsed_sec") if latest_completed else None,
+        "runtime_window_elapsed_sec": numeric_float(latest_completed, "runtime_window_elapsed_sec") if latest_completed else None,
+        "whisper_full_pipeline_elapsed_sec": numeric_float(latest_completed, "whisper_full_pipeline_elapsed_sec") if latest_completed else None,
+        "whisper_real_time_factor": numeric_float(latest_completed, "whisper_real_time_factor") if latest_completed else None,
         "failures": failures,
     }
 

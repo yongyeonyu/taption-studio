@@ -13,8 +13,8 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
 - latest release note: `docs/release_notes/RELEASE_v01.00.46.md`
 - latest NLE snapshot token: C130 boundary-stress gate hardening plus C129
-  playback deferral, C128 playback boundary snapshot, and v01.00.15
-  playhead/widget guard proof.
+  playback deferral, C128 playback boundary snapshot, and playhead/widget guard
+  proof.
 - latest UI regression proof: `01.00.46 (102)` connected-iPad changed-feature
   proof passed `basic_features` and dense snap-on `nle_playback` in
   `ios/Reports/BetaDeviceTest/c130-boundary-stress-gate-changed-feature-20260629T1246Z/`;
@@ -207,7 +207,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     max `288`, dynamic primitive max `5`, pressure score max `3.05`, violation
     sum `0`, and visual snapshots captured. CPU p95 was `77.3` snap-on and
     `80.5` snap-off; next owner is dense subtitle track primitives.
-  - v01.00.15 playhead/time widget intrinsic-contract restoration passed focused
+  - Playhead/time widget intrinsic-contract restoration passed focused
     tests and connected-iPad proof. Changed-feature proof passed `basic_features`
     and dense `nle_playback`:
     `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2/`.
@@ -227,7 +227,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     subtitle preview applied width min `220.0`, handle/grip line desync max
     `0.0`, handle rail violations `0`, idle grip detach count `0`, and visual
     snapshots captured.
-  - 01.00.15-style playhead/time widget intrinsic-width hardening landed in
+  - Playhead/time widget intrinsic-width hardening landed in
     `01.00.30 (86)`. Connected-iPad changed-feature proof passed
     `basic_features` and dense snap-on `nle_playback`:
     `ios/Reports/BetaDeviceTest/playhead-widget-width-108-final-20260629T015103Z/`.

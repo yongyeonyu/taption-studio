@@ -21,8 +21,8 @@ Compact repeat-mistake ledger. Full historical text is archived at
   intrinsic width를 먼저 확보하고, 명시적 두 줄 텍스트만 2줄 wrapping을
   허용한다. 현재 subtitle preview bootstrap/minimum width는 measured max
   `227.5pt`를 덮는 `240pt` 이상이어야 한다.
-- 01.00.15 플레이헤드 UI 복구 acceptance는 좌측 time/frame 위젯, 우측
-  subtitle preview 위젯, 플레이헤드 라인/핸들을 한 묶음으로 본다. 스냅샷만
+- 플레이헤드 UI acceptance는 좌측 time/frame 위젯, 우측 subtitle preview
+  위젯, 플레이헤드 라인/핸들을 한 묶음으로 본다. 스냅샷만
   보고 닫지 말고 intrinsic width, viewport clamp, raw placement transaction
   로그를 함께 확인한다.
 
@@ -40,9 +40,9 @@ Compact repeat-mistake ledger. Full historical text is archived at
   `playhead_line_x`, `playhead_handle_center_x/y`, `playhead_grip_center_x/y`,
   `playhead_drag_intent` 같은 raw 좌표 필드 없이 통과시키지 않는다.
 - 재생 중 base playhead X와 live playback projection X가 벌어지는 것은
-  핸들 비행 증거가 아니다. v01.00.15 플레이헤드/좌우 위젯 회귀 판단은
-  handle-line/grip-line desync, rail 이탈, widget measured/applied width, 현재
-  세션 detachment 이벤트를 함께 필터링해서 닫는다.
+  핸들 비행 증거가 아니다. 플레이헤드/좌우 위젯 회귀 판단은 handle-line/
+  grip-line desync, rail 이탈, widget measured/applied width, 현재 세션
+  detachment 이벤트를 함께 필터링해서 닫는다.
 
 ## STT Proof Rules
 

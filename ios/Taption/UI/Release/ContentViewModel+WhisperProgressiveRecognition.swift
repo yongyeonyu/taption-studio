@@ -449,6 +449,15 @@ extension ContentViewModel {
         )
     }
 
+    func prewarmSelectedWhisperRecognitionModelForEditorReady(environment: [String: String]) {
+        guard Self.whisperEditorReadyPrewarmIsEnabled(environment: environment) else { return }
+        guard installedWhisperMenuModelURL(for: whisperRecognitionMenuState.selectedModelID) != nil else { return }
+        prewarmWhisperMenuModelIfAvailable(
+            whisperRecognitionMenuState.selectedModelID,
+            reason: "editor_ready"
+        )
+    }
+
     func setWhisperRecognitionSTT2CandidateEnabled(_ enabled: Bool) {
         guard !whisperRecognitionMenuState.phase.isBusy else {
             var fields = Self.whisperMenuSTT2CandidateFields(
@@ -806,6 +815,15 @@ extension ContentViewModel {
                 return nil
             }
         }
+    }
+
+    private static func whisperEditorReadyPrewarmIsEnabled(environment: [String: String]) -> Bool {
+        let disabledFlags = [
+            "TAPTION_WHISPER_DEVICE_PROOF",
+            "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF",
+            "TAPTION_BETA_DEVICE_TEST"
+        ]
+        return !disabledFlags.contains { environment[$0] == "1" }
     }
 
     @discardableResult

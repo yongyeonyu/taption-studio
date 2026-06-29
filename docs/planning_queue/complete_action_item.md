@@ -750,7 +750,7 @@
     - `docs/nle_engine/README.md`
     - `docs/speech_stt/README.md`
 
-- `Restore v01.00.15 playhead/time widget intrinsic contract`
+- `Restore playhead/time widget intrinsic behavior`
   - 완료: `TimelinePlayheadView.swift`에서 시간/프레임 위젯과 자막 프리뷰
     위젯을 측정 전 fixed width로 잠그지 않도록 복원했다. Time/frame은 각 줄
     `lineLimit(1)` + intrinsic width를 유지하고, 자막 프리뷰는 단일행 텍스트는
@@ -794,14 +794,14 @@
     header warnings. They are unchanged by this UI restoration batch.
 
 - `Playhead widget intrinsic-width hardening`
-  - 완료: 기존 01.00.15 UI 복원 proof에서 time/frame 위젯 measured max
+  - 완료: 기존 UI 복원 proof에서 time/frame 위젯 measured max
     `100.5` 대비 applied min `92.0`이 남아 있던 것을 확인하고, left
     time/frame widget minimum width를 `108pt`로 상향했다.
   - 완료: analyzer가 viewport 안에 measured width가 들어갈 수 있는데 applied
     width가 더 작으면 실패하도록
     `playhead_time_widget_applied_below_measured_count`와
     `subtitle_preview_widget_applied_below_measured_count`를 추가했다.
-  - 완료: `lesson_n_learned.md`에 01.00.15 playhead UI acceptance를
+  - 완료: `lesson_n_learned.md`에 playhead UI acceptance를
     intrinsic width, viewport clamp, raw placement transaction 로그까지 한
     묶음으로 보도록 보강했다.
   - owner files:

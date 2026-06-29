@@ -13,8 +13,8 @@
   and Jammini handoffs are reference/proof ledgers only. If a future task still
   needs action, copy the action here and keep the other document non-live.
 - UI / UX changes are allowed only when the owner explicitly requested them.
-- Preserve the public first-release UI/UX contract from `v01.00.15` unless the
-  owner explicitly changes it.
+- UI / UX baselines may change when the owner explicitly requests a new
+  direction; preserve unrelated behavior outside that requested scope.
 - Broad simulator/full regression runs are owner-requested only. Default
   validation is focused test/build/log proof for the touched owner path.
 - Connected iPad proof is preferred when the owner reports an iPad-only runtime,
@@ -670,8 +670,8 @@
     boundary snapshots remove repeat active-subtitle boundary lookup work from
     the steady playback hot path without regressing playhead/widget placement.
     `01.00.45` proves the playback deferral policy fields and flush paths are
-    in place while preserving C128, C108/C110/C111, and v01.00.15
-    playhead/widget guards. `01.00.46` proves the boundary-stress gate itself is
+    in place while preserving C128, C108/C110/C111, and playhead/widget guards.
+    `01.00.46` proves the boundary-stress gate itself is
     now tight enough to fail regressions above tick/publish/CPU `70/24/65` while
     still passing current connected-iPad snap-on/off dense playback.
     The next reducer should be selected from fresh proof rather than changing
@@ -865,8 +865,8 @@
   - apply the red dim only behind the `X` indicator, not across the full video or
     subtitle surface.
   - keep the existing hit target, z-order, focus behavior, and close action.
-  - preserve the approved 01.00.15 editor UI/UX except for this owner-requested
-    visual treatment.
+  - preserve unrelated editor behavior outside this owner-requested visual
+    treatment.
 - Remaining actions:
   1. Identify the shared subtitle/video close indicator owner and apply a single
      consistent red 50% dim background style where possible.

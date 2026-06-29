@@ -46,7 +46,7 @@ execution are governed by `docs/nle_engine/NLE_EXECUTION_PROTOCOL.md`.
   `docs/nle_engine/NLE_EXECUTION_PROTOCOL.md` before broad implementation.
 - Parallelize by NLE owner lane, not by vague feature label.
 - Every lane packet must include lane id, allowed files, forbidden files,
-  `v01.00.15` UX baseline, expected evidence, and stop condition.
+  current owner-requested UX baseline, expected evidence, and stop condition.
 - Dex remains root coordinator, final implementer, verifier, merge arbiter, and
   owner-facing reporter.
 - Jammini remains bounded support and must provide physical handoff proof before

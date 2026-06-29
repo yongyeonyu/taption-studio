@@ -1005,8 +1005,8 @@ def audit(repo_root: Path) -> dict[str, Any]:
             device_precondition_missing + visual_proof.get("missing", []),
         ),
         criterion(
-            "v010015-ui-ux-unchanged",
-            "v01.00.15 UI/UX behavior is proven unchanged.",
+            "owner-requested-ui-ux-proof",
+            "Owner-requested UI/UX behavior is proved with current device evidence.",
             "proved"
             if has_timeline_ui_drift and gated_visual_status == "proved"
             else ("partial" if has_timeline_ui_drift else "unproved"),

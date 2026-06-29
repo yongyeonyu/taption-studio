@@ -59,7 +59,7 @@
   - `01.00.27 (83)`는 C114 dense subtitle track primitive reducer local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.28 (84)`는 C105b text-visible playback probe and C114 input-hit-test preservation local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.29 (85)`는 C115 visible-text display-line cache and high-zoom retained playback prewarm local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
-  - `01.00.30 (86)`는 01.00.15-style playhead/time widget intrinsic-width hardening local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
+  - `01.00.30 (86)`는 playhead/time widget intrinsic-width hardening local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.31 (87)`는 C116 retained static subtitle text raster layer and subtitle preview 240pt guard local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.32 (88)`는 C117 boundary position publish reducer and render-clock/compositor attribution local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.33 (89)`는 C118 high-zoom render-clock budget local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
@@ -72,7 +72,7 @@
   - `01.00.40 (96)`는 C125/C126 viewport static text source pruning and high-zoom retained render-window local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
   - 최신 실기기 runtime truth는 `01.00.40 (96)` C125/C126 viewport static text source pruning and high-zoom retained render-window proof다: changed-feature `c126-highzoom-retained-window-changed-feature-20260629T090929Z`에서 `basic_features`와 dense snap-on `nle_playback`이 통과했고, high-zoom text-visible proof `c126-highzoom-retained-window-text-visible-final-20260629T090704Z`도 통과했다. 핵심 fields는 failures `[]`, display/source/observer `120/30/30`, frame drops `0`, CPU p95 `63.2`, visible render nodes max `66`, skipped render nodes max `64`, render packet samples `16`, C125 prepared source max `22`, C125 skipped ratio max `0.47`, cache miss/rebuild/fallback max `0/0/0`, bounded playback cache rebuild events `2`, playhead/widget violations `0`, and visual snapshots captured이다. If more high-zoom NLE CPU work is needed, choose the next owner from fresh post-C126 proof.
-  - latest UI regression proof는 `01.00.40 (96)` C126/playhead live-projection and widget-width guard proof다. Earlier v01.00.15 restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
+  - latest UI regression proof는 `01.00.40 (96)` C126/playhead live-projection and widget-width guard proof다. Earlier playhead/widget restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 

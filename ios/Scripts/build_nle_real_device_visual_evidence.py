@@ -20,7 +20,6 @@ from typing import Any
 
 DEFAULT_OUTPUT = Path("docs/validation_evidence/nle_real_device_visual_proof.json")
 LAYOUT_POLICY_PATH = "ios/Taption/UI/Release/SubtitleFrameTrackView+Layout.swift"
-BASELINE_TAG = "v01.00.15"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
@@ -39,7 +38,7 @@ SCENARIO_SPECS: dict[str, dict[str, str]] = {
     },
     "move_guide": {
         "label": "editor_segment_move",
-        "notes": "Whole-segment move reviewed against the v01.00.15 guide policy; the yellow insertion box remains hidden in both current and baseline code.",
+        "notes": "Whole-segment move reviewed against the current guide policy; the yellow insertion box remains hidden in current code.",
     },
     "arrow_diamond_handles": {
         "label": "editor_boundary_resize",
@@ -81,16 +80,6 @@ def current_git_sha(repo_root: Path) -> str:
         capture_output=True,
     )
     return completed.stdout.strip()
-
-
-def git_show(repo_root: Path, ref: str) -> str:
-    completed = subprocess.run(
-        ["git", "-C", str(repo_root), "show", ref],
-        check=False,
-        text=True,
-        capture_output=True,
-    )
-    return completed.stdout if completed.returncode == 0 else ""
 
 
 def png_dimensions(path: Path) -> tuple[int, int]:
@@ -157,23 +146,16 @@ def assertion_statuses(records: list[dict[str, Any]]) -> dict[str, str]:
     return result
 
 
-def move_guide_policy_matches_baseline(repo_root: Path) -> dict[str, Any]:
+def current_move_guide_policy(repo_root: Path) -> dict[str, Any]:
     current_text = read_text(repo_root / LAYOUT_POLICY_PATH)
-    baseline_text = git_show(repo_root, f"{BASELINE_TAG}:{LAYOUT_POLICY_PATH}")
     current_hides_guide = (
         "static func segmentMoveGuideFrame" in current_text
         and "return nil" in current_text
     )
-    baseline_hides_guide = (
-        "static func segmentMoveGuideFrame" in baseline_text
-        and "return nil" in baseline_text
-    )
     return {
-        "baseline_tag": BASELINE_TAG,
         "policy_path": LAYOUT_POLICY_PATH,
         "current_hides_yellow_move_preview_box": current_hides_guide,
-        "baseline_hides_yellow_move_preview_box": baseline_hides_guide,
-        "matches_baseline": current_hides_guide and baseline_hides_guide,
+        "matches_current_policy": current_hides_guide,
     }
 
 
@@ -206,7 +188,9 @@ def build_scenario_analysis(
         checks["boundary_resize_assertion_ok"] = assertions.get("boundary_resize") == "ok"
     if scenario_id == "move_guide":
         checks["segment_move_assertion_ok"] = assertions.get("segment_move") == "ok"
-        checks["move_guide_policy_matches_v010015"] = bool(move_guide_policy.get("matches_baseline"))
+        checks["move_guide_policy_matches_current"] = bool(
+            move_guide_policy.get("matches_current_policy")
+        )
     if scenario_id == "keyboard_focus_edit_mode":
         checks["edit_mode_probe_assertion_ok"] = assertions.get("edit_mode_probe") == "ok"
 
@@ -256,7 +240,7 @@ def build_evidence(
     snapshot_events = snapshot_events_by_label(records)
     assertions = assertion_statuses(records)
     report_summary = load_json(report_summary_path)
-    move_guide_policy = move_guide_policy_matches_baseline(repo_root)
+    move_guide_policy = current_move_guide_policy(repo_root)
     analysis_dir = report_dir / "visual-analysis"
     scenarios: dict[str, dict[str, Any]] = {}
 

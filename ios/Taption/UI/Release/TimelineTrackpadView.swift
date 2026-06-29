@@ -2,8 +2,6 @@ import SwiftUI
 
 struct TimelineTrackpadView: View {
     private static let trackpadFitPinchThreshold = 0.12
-    // 01.00.15 contract: keep the touch widget slightly damped versus direct
-    // timeline drags so the playhead/widget cluster does not feel like it flies.
     static let globalCanvasPanSensitivity: CGFloat = 0.32
     static let trackpadDetailedPinchSensitivity: Double = 0.56
     private static let playheadDetailDragSensitivity: CGFloat = 1.0 / 3.0
@@ -74,16 +72,18 @@ struct TimelineTrackpadView: View {
                             layout: layout
                         )
                     },
-                    onPanChanged: { _, location in
+                    onPanChanged: { translationX, location in
                         updatePan(
                             at: location,
+                            touchTranslationX: translationX,
                             touchSurfaceWidth: touchSurfaceWidth,
                             layout: layout
                         )
                     },
-                    onPanEnded: { _, location in
+                    onPanEnded: { translationX, location in
                         finishPan(
                             at: location,
+                            touchTranslationX: translationX,
                             touchSurfaceWidth: touchSurfaceWidth,
                             layout: layout
                         )
@@ -214,11 +214,13 @@ struct TimelineTrackpadView: View {
 
     private func updatePan(
         at location: CGPoint,
+        touchTranslationX: CGFloat,
         touchSurfaceWidth: CGFloat,
         layout: TimelineViewportLayout
     ) {
         navigateTrackpadLikeGlobalCanvas(
             at: location,
+            touchTranslationX: touchTranslationX,
             touchSurfaceWidth: touchSurfaceWidth,
             finished: false,
             layout: layout
@@ -227,11 +229,13 @@ struct TimelineTrackpadView: View {
 
     private func finishPan(
         at location: CGPoint,
+        touchTranslationX: CGFloat,
         touchSurfaceWidth: CGFloat,
         layout: TimelineViewportLayout
     ) {
         navigateTrackpadLikeGlobalCanvas(
             at: location,
+            touchTranslationX: touchTranslationX,
             touchSurfaceWidth: touchSurfaceWidth,
             finished: true,
             layout: layout
@@ -377,19 +381,26 @@ struct TimelineTrackpadView: View {
 
     private func navigateTrackpadLikeGlobalCanvas(
         at location: CGPoint,
+        touchTranslationX: CGFloat,
         touchSurfaceWidth: CGFloat,
         finished: Bool,
         layout: TimelineViewportLayout
     ) {
         let resolvedTotalFrames = max(totalFrames, 1)
-        let targetX = trackpadGlobalCanvasX(
+        let locationTargetX = trackpadGlobalCanvasX(
             for: location,
             touchSurfaceWidth: touchSurfaceWidth,
             layout: layout
         )
         let anchor = panGlobalCanvasAnchor ?? (
             frame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: resolvedTotalFrames),
-            x: targetX
+            x: locationTargetX
+        )
+        let targetX = anchor.x + TimelineTrackpadPanDirection.viewportDelta(
+            forTouchTranslation: touchTranslationX,
+            touchWidth: touchSurfaceWidth,
+            viewportWidth: layout.viewportWidth,
+            isInverted: editorInterfaceSettings.invertsTrackpadDirection
         )
         let dampenedScale = pow(zoomState.scale, 0.75)
         let targetFrame = NLEDragSkimmingPolicy.translatedFrame(

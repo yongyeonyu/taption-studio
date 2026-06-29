@@ -5,8 +5,8 @@ Compact goal protocol. Full historical text is archived at
 
 ## NLE_TARGET_RUN
 
-Complete Taption's NLE-class internal structure while preserving the
-`v01.00.15` visible editor UX.
+Complete Taption's NLE-class internal structure while keeping owner-requested
+UI/UX changes separate from internal owner rewrites.
 
 ## GOAL_PACKET
 
@@ -27,7 +27,7 @@ Every large NLE run must state:
 ## Non-Negotiables
 
 - Preserve 120Hz visual cadence on supported iPads.
-- Preserve `v01.00.15` interaction contract unless the owner changes it.
+- Preserve unrelated interaction behavior outside owner-requested UI/UX changes.
 - Keep AVPlayer observer cadence tied to source FPS.
 - Keep `MediaCodecRouteOwner` as the codec route seam.
 

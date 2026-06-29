@@ -366,6 +366,8 @@ final class ContentViewModel: ObservableObject {
     var playbackBoundaryPositionPublishWindowHitCount = 0
     var playbackBoundaryPositionPublishSentCount = 0
     var lastPlaybackBoundaryPositionSuppressionTime: TimeInterval?
+    var lastExplicitSeekUptime: TimeInterval?
+    var lastExplicitSeekFrame: Int?
     var playbackLastSyncWasBoundaryTransaction = false
     var playbackVisualActiveSubtitlePublishCount = 0
     var playbackLocalizedBoundaryVisualTransactionCount = 0
@@ -1288,6 +1290,7 @@ final class ContentViewModel: ObservableObject {
         runWhisperDeviceProofIfRequested(environment: environment)
         runWhisperProgressiveProofIfRequested(environment: environment)
         runBetaDeviceTestIfRequested(environment: environment)
+        prewarmSelectedWhisperRecognitionModelForEditorReady(environment: environment)
     }
 
     func applySpeechAutoCaptionSegments(_ segments: [SubtitleSegment], sourceLabel: String) {

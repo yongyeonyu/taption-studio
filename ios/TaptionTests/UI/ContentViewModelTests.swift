@@ -1194,6 +1194,41 @@ struct ContentViewModelTests {
         #expect(fieldsByEvent["whisper_menu_model_prewarm_started"] == nil)
     }
 
+    @Test func whisperMenuEditorReadySkipsAutomaticPrewarmDuringProofLaunches() throws {
+        let fileManager = FileManager.default
+        let applicationSupportURL = try #require(
+            fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        )
+        let menuBaseURL = applicationSupportURL
+            .appendingPathComponent("WhisperModels", isDirectory: true)
+            .appendingPathComponent("Menu", isDirectory: true)
+        let smallURL = menuBaseURL.appendingPathComponent("openai_whisper-small", isDirectory: true)
+        let requiredArtifactURL = smallURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true)
+
+        try? fileManager.removeItem(at: menuBaseURL)
+        try fileManager.createDirectory(at: requiredArtifactURL, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: menuBaseURL) }
+
+        var events: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            events.append(event)
+        })
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual],
+            phase: .idle,
+            progressFraction: 1,
+            detailText: "Small Multilingual ready"
+        )
+
+        model.prewarmSelectedWhisperRecognitionModelForEditorReady(
+            environment: ["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF": "1"]
+        )
+
+        #expect(model.whisperModelPrewarmTask == nil)
+        #expect(!events.contains("whisper_menu_model_prewarm_started"))
+    }
+
     @Test func whisperMenuDeleteAllowsUnsupportedMediumRuntimeArtifacts() async throws {
         let fileManager = FileManager.default
         let applicationSupportURL = try #require(

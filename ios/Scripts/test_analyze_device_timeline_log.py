@@ -3504,7 +3504,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "timestamp": end.isoformat().replace("+00:00", "Z"),
                         "automation_session_id": "session-c107b",
                         "playhead_time_widget_placement_side": "left",
-                        "playhead_widget_width_contract": "intrinsic_min_width_01_00_15",
+                        "playhead_widget_width_contract": "intrinsic_min_width",
                         "playhead_widget_position_source": "base_visible_playhead",
                         "playhead_live_projection_x": 431,
                         "playhead_live_projection_lead_px": 211,
@@ -6031,7 +6031,11 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "viewport_width": 320,
                         "playhead_x": 220,
                         "playhead_time_widget_placement_side": "left",
-                        "playhead_widget_width_contract": "intrinsic_min_width_01_00_15",
+                        "playhead_widget_width_contract": "intrinsic_min_width",
+                        "playhead_widget_position_source": "base_visible_playhead",
+                        "playhead_live_projection_x": 431,
+                        "playhead_live_projection_lead_px": 211,
+                        "live_projection_visual_position_suppressed": True,
                         "playhead_time_widget_out_of_bounds": False,
                         "playhead_time_widget_unexpected_right_side": False,
                         "playhead_time_widget_overlap_when_space_available": False,
@@ -6058,7 +6062,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertIn('"playhead_time_widget_placement_sample_count": 1', result.stdout)
         self.assertIn('"left": 1', result.stdout)
-        self.assertIn('"intrinsic_min_width_01_00_15": 1', result.stdout)
+        self.assertIn('"intrinsic_min_width": 1', result.stdout)
         self.assertIn('"base_visible_playhead": 1', result.stdout)
         self.assertIn('"playhead_live_projection_visual_position_suppressed_count": 1', result.stdout)
         self.assertIn('"playhead_live_projection_lead_px_max": 211', result.stdout)
@@ -7120,7 +7124,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "follow_dispatch_elapsed_ms": 4.25,
                         "timeline_navigation_focus_matches_target": True,
                         "scroll_follow_source_matches_expected": True,
-                        "trackpad_global_canvas_pan_sensitivity_contract": "01.00.15_damped_0.32",
+                        "trackpad_global_canvas_pan_sensitivity_contract": "damped_0.32",
                     },
                     {
                         "event": "input_editor_trace",
@@ -7160,7 +7164,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             result.stdout,
         )
         self.assertIn('"xcui_touch_keyboard_hide_dismiss_count": 1', result.stdout)
-        self.assertIn('"01.00.15_damped_0.32": 1', result.stdout)
+        self.assertIn('"damped_0.32": 1', result.stdout)
 
     def test_xcui_edit_l_handle_proof_gate_rejects_missing_drag(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

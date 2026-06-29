@@ -31,7 +31,7 @@
       "analysis_ref": "ios/Reports/BetaDeviceTest/20260627T-postcommit-visual-roi/visual-analysis/move_guide-analysis.json",
       "analysis_sha256": "8bae321769a16cb6d6aa501b5ab0d6afc031ed2f5ca62be5e61428b014cb94c9",
       "capture_source": "connected_device",
-      "notes": "Whole-segment move reviewed against the v01.00.15 guide policy; the yellow insertion box remains hidden in both current and baseline code.",
+      "notes": "Whole-segment move reviewed against the current guide policy; the yellow insertion box remains hidden in current code.",
       "reviewer": "Dex",
       "screenshot_ref": "ios/Reports/BetaDeviceTest/20260627T-postcommit-visual-roi/device-test-output/beta-device-test-editor_segment_move.png",
       "screenshot_sha256": "c76a8b127992b76540860d3195546845b4057438565691d4dfe3fccbd554d50b",

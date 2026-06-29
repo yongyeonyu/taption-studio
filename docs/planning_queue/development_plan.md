@@ -21,7 +21,8 @@
   에이전트 프로토콜, evidence ledger, false-done 방지 규칙으로만 완료 판정한다
 - 실제 장시간 실행은 `docs/nle_engine/NLE_EXECUTION_PROTOCOL.md`의 sleep guard,
   clean worktree checkpoint, simulation gate, commit/push checkpoint 규칙을 따른다
-- `v01.00.15`의 자막 타임라인 조작감은 UX source of truth로 보존한다
+- 자막 타임라인 조작감은 owner-requested UI/UX 방향을 source of truth로
+  갱신한다
 - 성능 개선은 Metal/SwiftUI 중 하나를 고르는 문제가 아니라, playback clock,
   render surface, interaction transaction, document commit, text focus owner를
   분리하는 방향으로 진행한다
@@ -31,7 +32,7 @@
 ## NLE 구조 전환 원칙
 - Final Cut Pro, LumaFusion, CapCut, VLLO는 내부 구조 reference class다.
   Taption의 visible UI, 버튼 배치, 자막 편집 시나리오, 터치 제스처, 키보드 흐름은
-  01.00.15 기준을 절대 변경하지 않는다
+  owner-requested UI/UX 방향과 별도 evidence gate로 관리한다
 - 전환 범위는 timeline renderer 하나가 아니라 앱 전체다. media session, playback
   clock, timeline render surface, interaction transaction, document command,
   undo/autosave, text focus, export render, diagnostics/lifecycle owner를 분리한다
@@ -59,7 +60,7 @@
   mutation / undo / autosave를 commit한다
 - Text focus owner는 재생 중 자막 경계 통과만으로 live `UITextView`나 키보드를
   remount/reacquire하지 않는다
-- Metal은 필수 방향이 아니라 render surface 후보 중 하나다. 01.00.15 UX와 실기기
+- Metal은 필수 방향이 아니라 render surface 후보 중 하나다. 실기기
   pixel/input parity를 증명하기 전까지 release default로 올리지 않는다
 - Media/codec owner도 NLE 전환 범위에 포함한다. TaptionEncoder의 route-based
   codec 구조를 참고해 Taption에는 `MediaCodecRouteOwner`를 만들고, 첫 source

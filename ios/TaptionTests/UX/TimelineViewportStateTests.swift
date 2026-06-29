@@ -144,6 +144,35 @@ struct TimelineViewportStateTests {
         #expect(abs(translated - expected) < 0.0001)
     }
 
+    @Test func trackpadPanViewportDeltaPreservesPendingCarryoverForFirstVisualMove() {
+        let delta = TimelineTrackpadPanDirection.viewportDelta(
+            forTouchTranslation: 13.5,
+            touchWidth: 146.2,
+            viewportWidth: 1_016,
+            isInverted: false
+        )
+
+        let expected = CGFloat(13.5) * (CGFloat(1_016) / CGFloat(146.2))
+        #expect(abs(delta - expected) < 0.0001)
+    }
+
+    @Test func trackpadPanViewportDeltaFlipsWithInvertedDirection() {
+        let normal = TimelineTrackpadPanDirection.viewportDelta(
+            forTouchTranslation: 13.5,
+            touchWidth: 146.2,
+            viewportWidth: 1_016,
+            isInverted: false
+        )
+        let inverted = TimelineTrackpadPanDirection.viewportDelta(
+            forTouchTranslation: 13.5,
+            touchWidth: 146.2,
+            viewportWidth: 1_016,
+            isInverted: true
+        )
+
+        #expect(inverted == -normal)
+    }
+
     @Test func trackpadPlayheadDetailDragUsesOneThirdSensitivity() {
         let fullSensitivityFrame = TimelineTrackpadPanDirection.detailPlayheadFrame(
             anchorFrame: 600,
@@ -241,7 +270,7 @@ struct TimelineViewportStateTests {
         #expect(abs(fast - base * fastSettings.trackpadHorizontalSensitivityMultiplier / baseSettings.trackpadHorizontalSensitivityMultiplier) < 0.0001)
     }
 
-    @Test func trackpadDefaultPanSensitivityPreserves010015DampedBaseline() {
+    @Test func trackpadDefaultPanSensitivityUsesDampedBaseline() {
         let baseline = TimelineTrackpadPanDirection.navigationFractionDelta(
             forTouchTranslation: 100,
             touchWidth: 400,

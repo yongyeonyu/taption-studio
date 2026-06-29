@@ -33,6 +33,20 @@ enum TimelineTrackpadPanDirection {
         translationX * viewportScale(touchWidth: touchWidth, viewportWidth: viewportWidth)
     }
 
+    static func viewportDelta(
+        forTouchTranslation translationX: CGFloat,
+        touchWidth: CGFloat,
+        viewportWidth: CGFloat,
+        isInverted: Bool = false
+    ) -> CGFloat {
+        let scaledTranslation = logicalTranslation(
+            forTouchTranslation: translationX,
+            touchWidth: touchWidth,
+            viewportWidth: viewportWidth
+        )
+        return isInverted ? -scaledTranslation : scaledTranslation
+    }
+
     static func navigationFractionDelta(
         forTouchTranslation translationX: CGFloat,
         touchWidth: CGFloat,

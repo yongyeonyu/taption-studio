@@ -12,7 +12,7 @@ ledger was archived to
 
 ## Current NLE Direction
 
-- Preserve the `v01.00.15` visible UI/UX contract.
+- Preserve unrelated visible UI/UX outside owner-requested changes.
 - Preserve supported iPad `display_fps=120`.
 - AVPlayer observer/source cadence follows source FPS, usually around 30/60 Hz.
 - Playback smoothness must come from owner separation:

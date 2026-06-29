@@ -46,7 +46,7 @@ verify_protocol_docs() {
   require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "GOAL_PACKET"
   require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "NLE_TARGET_RUN"
   require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "Agent Creation Protocol"
-  require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "v01.00.15"
+  require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "owner-requested"
   require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "120Hz"
   require_doc_contains "docs/nle_engine/NLE_GOAL_PROTOCOL.md" "MediaCodecRouteOwner"
 

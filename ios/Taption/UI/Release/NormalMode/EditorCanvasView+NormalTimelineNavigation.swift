@@ -194,7 +194,7 @@ extension EditorCanvasView {
                 "trackpad_global_canvas_pan_sensitivity": .double(
                     Double(TimelineTrackpadView.globalCanvasPanSensitivity)
                 ),
-                "trackpad_global_canvas_pan_sensitivity_contract": .string("01.00.15_damped_0.32"),
+                "trackpad_global_canvas_pan_sensitivity_contract": .string("damped_0.32"),
                 "target_frame": .int(targetFrame),
                 "finished": .bool(finished),
                 "follow_dispatch_elapsed_ms": .double(

@@ -97,6 +97,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "edited_text_hash": EDITED_TEXT_HASH,
                 "edited_text_hash_algorithm": "sha256_utf8",
                 "edited_text_hash_matches": True,
+                "elapsed_sec": 5.2,
                 "event": "whisper_progressive_proof_completed",
                 "first_visible_draft_latency_sec": 4.2,
                 "model_prepare_elapsed_sec": 0,
@@ -108,10 +109,15 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "proof_timing_baseline": "post_prepare_start",
                 "protected_row_count": 1,
                 "recognition_first_visible_draft_latency_sec": 1.4,
+                "runtime_audio_extraction_elapsed_sec": 0.2,
+                "runtime_transcription_elapsed_sec": 1.3,
+                "runtime_window_elapsed_sec": 1.6,
                 "snapshot_count": 2,
                 "status": "ok",
                 "subtitle_count": 2,
                 "visible_draft_snapshot_count": 2,
+                "whisper_full_pipeline_elapsed_sec": 1.2,
+                "whisper_real_time_factor": 0.08,
             },
         ]
 
@@ -148,6 +154,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(payload["proof_timing_baseline"], "post_prepare_start")
         self.assertEqual(payload["prestart_prepare_elapsed_sec"], 19.4)
         self.assertEqual(payload["model_prepare_elapsed_sec"], 0.0)
+        self.assertEqual(payload["elapsed_sec"], 5.2)
+        self.assertEqual(payload["recognition_elapsed_after_prepare_sec"], 5.2)
+        self.assertEqual(payload["runtime_transcription_elapsed_sec"], 1.3)
+        self.assertEqual(payload["whisper_real_time_factor"], 0.08)
 
     def test_rejects_missing_user_edit(self) -> None:
         records = [
