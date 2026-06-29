@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.37 (93)`
+- latest local/device behavior checkpoint: `01.00.38 (94)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,20 +42,21 @@
 - remaining live action item count: `22`
 - current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C122 viewport-page static canvas fill cache` completed
-  in `01.00.37 (93)` with connected-iPad changed-feature and high-zoom
-  text-visible proof. Standard dense playback records C122 source fill primitive
-  max `96`, painted fill primitive max `1`, reduction ratio max `0.99`, cache
-  miss/rebuild/fallback max `0/0/0`, owner `viewport_page_static_canvas_cache`,
-  frame drops `0`, playback cache rebuilds `0`, visual snapshots, and CPU p95
-  `56.7`. High-zoom text-visible playback records C121 active ratio `0.94`,
-  C122 active ratio `0.94`, source fill primitive max `96`, painted fill
-  primitive max `23`, reduction count max `73`, reduction ratio max `0.76`,
-  cache hit max `23`, cache miss/rebuild/fallback max `0/0/0`,
-  playhead/widget violations `0`, visual snapshots, and CPU p95 `76.4`. The
-  next evidence-backed NLE owner must be selected from fresh proof after C122;
-  do not return to full-width layer span or static fill Canvas primitives without
-  new evidence.
+- current batch slice: `C123 viewport static canvas surface pruning` completed
+  in `01.00.38 (94)` with connected-iPad changed-feature and high-zoom
+  text-visible proof. Standard dense playback records failures `[]`,
+  display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds
+  `0`, render packet samples `16`, C122 source fill primitive max `96`, painted
+  fill primitive max `1`, C123 resolved/drawn surface max `1/1`, playhead/widget
+  violations `0`, visual snapshots, and CPU p95 `56.4`. High-zoom text-visible
+  playback records failures `[]`, display/source/observer `120/30/30`, frame
+  drops `0`, playback cache rebuilds `0`, render packet samples `16`, C121/C122
+  active ratios `0.94/0.94`, C122 source/painted fill max `96/2`, C123
+  resolved/drawn/pruned surface max `23/2/22`, pruned ratio max `0.96`, cache
+  miss/rebuild/fallback max `0/0/0`, playhead/widget violations `0`, visual
+  snapshots, and CPU p95 `71.3`. The next evidence-backed NLE owner must be
+  selected from fresh post-C123 proof because high-zoom text-visible still
+  exceeds the CPU p95 `65` target.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -440,8 +441,27 @@
     playhead/widget violations `0`, CPU p95 `76.4`, and visual snapshots
     captured. STT/full validation was not run because this slice touched NLE
     render/validation paths only.
+  - C123 viewport static canvas surface pruning landed in `01.00.38 (94)`.
+    Connected-iPad changed-feature proof
+    `ios/Reports/BetaDeviceTest/c123-static-canvas-surface-pruning-final-20260629T1632Z/`
+    passed `basic_features` and dense snap-on `nle_playback`. Standard dense
+    playback recorded failures `[]`, display/source/observer `120/30/30`, frame
+    drops `0`, playback cache rebuilds `0`, render packet samples `16`, C122
+    source/painted fill max `96/1`, C123 resolved/drawn surface max `1/1`,
+    playhead/widget violations `0`, CPU p95 `56.4`, and visual snapshots
+    captured.
+  - Dedicated C123 high-zoom text-visible proof
+    `ios/Reports/BetaDeviceTest/c123-static-canvas-surface-pruning-text-visible-20260629T1636Z/`
+    passed with failures `[]`, display/source/observer `120/30/30`, frame drops
+    `0`, playback cache rebuilds `0`, render packet samples `16`, C121/C122
+    active ratios `0.94/0.94`, C122 source/painted fill max `96/2`, C123
+    active ratio `0.94`, resolved/drawn/pruned surface max `23/2/22`, pruned
+    ratio max `0.96`, cache miss/rebuild/fallback max `0/0/0`,
+    playhead/widget violations `0`, CPU p95 `71.3`, and visual snapshots
+    captured. STT/full validation was not run because this slice touched NLE
+    render/validation paths only.
 - Next implementation slices:
-  1. Select the next NLE owner from fresh post-C122 proof. Do not guess the next
+  1. Select the next NLE owner from fresh post-C123 proof. Do not guess the next
      reducer; compare retained packets, off-main text measurement, overlay layer
      ownership, diagnostics I/O, and any newly measured C122-adjacent owner.
   2. Keep C114 body tap preservation, C116 raster-cache gates, C117 boundary-

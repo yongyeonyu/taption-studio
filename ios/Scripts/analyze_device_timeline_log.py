@@ -206,6 +206,21 @@ C122_STATIC_CANVAS_PAINT_CACHE_OWNER_CANDIDATES = {
     "static_canvas_cache_churn",
     "none",
 }
+C123_VIEWPORT_STATIC_CANVAS_SURFACE_PRUNING_EVIDENCE_FIELDS = (
+    "is_c123_viewport_static_canvas_surface_pruning_active",
+    "c123_static_canvas_resolved_surface_count",
+    "c123_static_canvas_drawn_surface_count",
+    "c123_static_canvas_pruned_surface_count",
+    "c123_static_canvas_surface_pruned_ratio",
+    "c123_static_canvas_viewport_min_x",
+    "c123_static_canvas_viewport_max_x",
+    "c123_viewport_static_canvas_surface_pruning_owner_candidate",
+)
+C123_VIEWPORT_STATIC_CANVAS_SURFACE_PRUNING_OWNER_CANDIDATES = {
+    "viewport_static_canvas_surface_pruning",
+    "static_canvas_surface_pruning_not_needed",
+    "none",
+}
 C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_overlay_packet_stability_key",
     "c106_dynamic_overlay_count",
@@ -1045,6 +1060,54 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=None,
         help="Fail unless C122 active-record ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--require-c123-viewport-static-canvas-surface-pruning-evidence",
+        dest="require_c123_viewport_static_canvas_surface_pruning_evidence",
+        action="store_true",
+        help="Fail unless current-session logs include C123 viewport static canvas surface pruning evidence.",
+    )
+    parser.add_argument(
+        "--min-c123-playback-static-canvas-resolved-surface-count",
+        dest="min_c123_playback_static_canvas_resolved_surface_count",
+        type=float,
+        default=None,
+        help="Fail unless C123 playback resolved static canvas surface count reaches this value.",
+    )
+    parser.add_argument(
+        "--max-c123-playback-static-canvas-drawn-surface-count",
+        dest="max_c123_playback_static_canvas_drawn_surface_count",
+        type=float,
+        default=None,
+        help="Fail when C123 playback drawn static canvas surface count exceeds this value.",
+    )
+    parser.add_argument(
+        "--min-c123-playback-static-canvas-drawn-surface-count",
+        dest="min_c123_playback_static_canvas_drawn_surface_count",
+        type=float,
+        default=None,
+        help="Fail unless C123 playback drawn static canvas surface count reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c123-static-canvas-pruned-surface-count",
+        dest="min_c123_static_canvas_pruned_surface_count",
+        type=float,
+        default=None,
+        help="Fail unless C123 pruned static canvas surface count reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c123-static-canvas-surface-pruned-ratio",
+        dest="min_c123_static_canvas_surface_pruned_ratio",
+        type=float,
+        default=None,
+        help="Fail unless C123 static canvas surface pruning ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c123-viewport-static-canvas-surface-pruning-active-record-ratio",
+        dest="min_c123_viewport_static_canvas_surface_pruning_active_record_ratio",
+        type=float,
+        default=None,
+        help="Fail unless the C123 active-record ratio reaches this value.",
     )
     parser.add_argument(
         "--require-c106-overlay-ownership-evidence",
@@ -1986,6 +2049,17 @@ def main() -> int:
     previous_c122_playback_static_canvas_cache_stability_key: str | None = None
     c122_owner_candidate_counts: Counter[str] = Counter()
     c122_unknown_owner_candidate_counts: Counter[str] = Counter()
+    c123_required_field_counts: Counter[str] = Counter()
+    c123_viewport_static_canvas_surface_pruning_record_count = 0
+    c123_viewport_static_canvas_surface_pruning_active_count = 0
+    c123_static_canvas_resolved_surface_count_values: list[float] = []
+    c123_static_canvas_drawn_surface_count_values: list[float] = []
+    c123_static_canvas_pruned_surface_count_values: list[float] = []
+    c123_static_canvas_surface_pruned_ratio_values: list[float] = []
+    c123_playback_static_canvas_resolved_surface_count_values: list[float] = []
+    c123_playback_static_canvas_drawn_surface_count_values: list[float] = []
+    c123_owner_candidate_counts: Counter[str] = Counter()
+    c123_unknown_owner_candidate_counts: Counter[str] = Counter()
     c106_required_field_counts: Counter[str] = Counter()
     c106_overlay_ownership_event_counts: Counter[str] = Counter()
     c106_overlay_ownership_record_count = 0
@@ -2785,6 +2859,67 @@ def main() -> int:
                 c122_record_has_cache = True
             if c122_record_has_cache:
                 c122_static_canvas_paint_cache_record_count += 1
+            c123_record_has_pruning = False
+            c123_active = bool_value(
+                record,
+                "is_c123_viewport_static_canvas_surface_pruning_active",
+            )
+            if c123_active is not None:
+                c123_required_field_counts[
+                    "is_c123_viewport_static_canvas_surface_pruning_active"
+                ] += 1
+                if c123_active:
+                    c123_viewport_static_canvas_surface_pruning_active_count += 1
+                c123_record_has_pruning = True
+            for field_name, values, playback_values in (
+                (
+                    "c123_static_canvas_resolved_surface_count",
+                    c123_static_canvas_resolved_surface_count_values,
+                    c123_playback_static_canvas_resolved_surface_count_values,
+                ),
+                (
+                    "c123_static_canvas_drawn_surface_count",
+                    c123_static_canvas_drawn_surface_count_values,
+                    c123_playback_static_canvas_drawn_surface_count_values,
+                ),
+                (
+                    "c123_static_canvas_pruned_surface_count",
+                    c123_static_canvas_pruned_surface_count_values,
+                    None,
+                ),
+                (
+                    "c123_static_canvas_surface_pruned_ratio",
+                    c123_static_canvas_surface_pruned_ratio_values,
+                    None,
+                ),
+                ("c123_static_canvas_viewport_min_x", None, None),
+                ("c123_static_canvas_viewport_max_x", None, None),
+            ):
+                value = numeric(record, field_name)
+                if value is not None:
+                    c123_required_field_counts[field_name] += 1
+                    if values is not None:
+                        values.append(value)
+                    if c116_is_playback_record and playback_values is not None:
+                        playback_values.append(value)
+                    c123_record_has_pruning = True
+            c123_owner_candidate = record.get(
+                "c123_viewport_static_canvas_surface_pruning_owner_candidate"
+            )
+            if isinstance(c123_owner_candidate, str) and c123_owner_candidate.strip():
+                c123_required_field_counts[
+                    "c123_viewport_static_canvas_surface_pruning_owner_candidate"
+                ] += 1
+                normalized = (
+                    c123_owner_candidate.strip().lower().replace("-", "_").replace(" ", "_")
+                )
+                if normalized in C123_VIEWPORT_STATIC_CANVAS_SURFACE_PRUNING_OWNER_CANDIDATES:
+                    c123_owner_candidate_counts[normalized] += 1
+                else:
+                    c123_unknown_owner_candidate_counts[normalized] += 1
+                c123_record_has_pruning = True
+            if c123_record_has_pruning:
+                c123_viewport_static_canvas_surface_pruning_record_count += 1
             c117_boundary_record_has_evidence = False
             c117_boundary_active = bool_value(
                 record,
@@ -4319,6 +4454,36 @@ def main() -> int:
         if c122_static_canvas_paint_cache_record_count
         else None
     )
+    c123_static_canvas_resolved_surface_count_max = max(
+        c123_static_canvas_resolved_surface_count_values,
+        default=None,
+    )
+    c123_static_canvas_drawn_surface_count_max = max(
+        c123_static_canvas_drawn_surface_count_values,
+        default=None,
+    )
+    c123_static_canvas_pruned_surface_count_max = max(
+        c123_static_canvas_pruned_surface_count_values,
+        default=None,
+    )
+    c123_static_canvas_surface_pruned_ratio_max = max(
+        c123_static_canvas_surface_pruned_ratio_values,
+        default=None,
+    )
+    c123_playback_static_canvas_resolved_surface_count_max = max(
+        c123_playback_static_canvas_resolved_surface_count_values,
+        default=None,
+    )
+    c123_playback_static_canvas_drawn_surface_count_max = max(
+        c123_playback_static_canvas_drawn_surface_count_values,
+        default=None,
+    )
+    c123_viewport_static_canvas_surface_pruning_active_record_ratio = (
+        c123_viewport_static_canvas_surface_pruning_active_count
+        / c123_viewport_static_canvas_surface_pruning_record_count
+        if c123_viewport_static_canvas_surface_pruning_record_count
+        else None
+    )
     c117_boundary_publish_suppressed_count_max = max(
         c117_boundary_position_publish_suppressed_count_values,
         default=None,
@@ -4901,6 +5066,89 @@ def main() -> int:
                 "C122 static canvas cache stability key changes too high "
                 f"value={c122_static_canvas_cache_stability_key_change_count} "
                 f"max={args.max_c122_static_canvas_cache_stability_key_changes}"
+            )
+    if args.require_c123_viewport_static_canvas_surface_pruning_evidence:
+        if c123_viewport_static_canvas_surface_pruning_record_count == 0:
+            failures.append("missing C123 viewport static canvas surface pruning evidence")
+        for field_name in C123_VIEWPORT_STATIC_CANVAS_SURFACE_PRUNING_EVIDENCE_FIELDS:
+            if c123_required_field_counts[field_name] == 0:
+                failures.append(f"missing C123 evidence field {field_name}")
+        if c123_unknown_owner_candidate_counts:
+            failures.append(
+                "C123 unknown owner candidates "
+                f"values={dict(c123_unknown_owner_candidate_counts)}"
+            )
+    if args.min_c123_viewport_static_canvas_surface_pruning_active_record_ratio is not None:
+        if c123_viewport_static_canvas_surface_pruning_active_record_ratio is None:
+            failures.append("missing C123 viewport static canvas surface pruning active-record ratio")
+        elif (
+            c123_viewport_static_canvas_surface_pruning_active_record_ratio
+            < args.min_c123_viewport_static_canvas_surface_pruning_active_record_ratio
+        ):
+            failures.append(
+                "C123 viewport static canvas surface pruning active-record ratio too low "
+                f"value={c123_viewport_static_canvas_surface_pruning_active_record_ratio:.2f} "
+                f"min={args.min_c123_viewport_static_canvas_surface_pruning_active_record_ratio}"
+            )
+    if args.min_c123_playback_static_canvas_resolved_surface_count is not None:
+        if c123_playback_static_canvas_resolved_surface_count_max is None:
+            failures.append("missing C123 playback static canvas resolved surface count")
+        elif (
+            c123_playback_static_canvas_resolved_surface_count_max
+            < args.min_c123_playback_static_canvas_resolved_surface_count
+        ):
+            failures.append(
+                "C123 playback static canvas resolved surface count too low "
+                f"value={c123_playback_static_canvas_resolved_surface_count_max} "
+                f"min={args.min_c123_playback_static_canvas_resolved_surface_count}"
+            )
+    if args.max_c123_playback_static_canvas_drawn_surface_count is not None:
+        if c123_playback_static_canvas_drawn_surface_count_max is None:
+            failures.append("missing C123 playback static canvas drawn surface count")
+        elif (
+            c123_playback_static_canvas_drawn_surface_count_max
+            > args.max_c123_playback_static_canvas_drawn_surface_count
+        ):
+            failures.append(
+                "C123 playback static canvas drawn surface count too high "
+                f"value={c123_playback_static_canvas_drawn_surface_count_max} "
+                f"max={args.max_c123_playback_static_canvas_drawn_surface_count}"
+            )
+    if args.min_c123_playback_static_canvas_drawn_surface_count is not None:
+        if c123_playback_static_canvas_drawn_surface_count_max is None:
+            failures.append("missing C123 playback static canvas drawn surface count")
+        elif (
+            c123_playback_static_canvas_drawn_surface_count_max
+            < args.min_c123_playback_static_canvas_drawn_surface_count
+        ):
+            failures.append(
+                "C123 playback static canvas drawn surface count too low "
+                f"value={c123_playback_static_canvas_drawn_surface_count_max} "
+                f"min={args.min_c123_playback_static_canvas_drawn_surface_count}"
+            )
+    if args.min_c123_static_canvas_pruned_surface_count is not None:
+        if c123_static_canvas_pruned_surface_count_max is None:
+            failures.append("missing C123 static canvas pruned surface count")
+        elif (
+            c123_static_canvas_pruned_surface_count_max
+            < args.min_c123_static_canvas_pruned_surface_count
+        ):
+            failures.append(
+                "C123 static canvas pruned surface count too low "
+                f"value={c123_static_canvas_pruned_surface_count_max} "
+                f"min={args.min_c123_static_canvas_pruned_surface_count}"
+            )
+    if args.min_c123_static_canvas_surface_pruned_ratio is not None:
+        if c123_static_canvas_surface_pruned_ratio_max is None:
+            failures.append("missing C123 static canvas surface pruned ratio")
+        elif (
+            c123_static_canvas_surface_pruned_ratio_max
+            < args.min_c123_static_canvas_surface_pruned_ratio
+        ):
+            failures.append(
+                "C123 static canvas surface pruned ratio too low "
+                f"value={c123_static_canvas_surface_pruned_ratio_max} "
+                f"min={args.min_c123_static_canvas_surface_pruned_ratio}"
             )
     if args.require_c117_boundary_position_publish_reducer_evidence:
         if c117_boundary_position_publish_reducer_record_count == 0:
@@ -7048,6 +7296,40 @@ def main() -> int:
         ),
         "c122_static_canvas_paint_cache_unknown_candidate_counts": dict(
             c122_unknown_owner_candidate_counts
+        ),
+        "c123_required_field_counts": dict(c123_required_field_counts),
+        "c123_viewport_static_canvas_surface_pruning_record_count": (
+            c123_viewport_static_canvas_surface_pruning_record_count
+        ),
+        "c123_viewport_static_canvas_surface_pruning_active_record_count": (
+            c123_viewport_static_canvas_surface_pruning_active_count
+        ),
+        "c123_viewport_static_canvas_surface_pruning_active_record_ratio": (
+            c123_viewport_static_canvas_surface_pruning_active_record_ratio
+        ),
+        "c123_static_canvas_resolved_surface_count_max": (
+            c123_static_canvas_resolved_surface_count_max
+        ),
+        "c123_static_canvas_drawn_surface_count_max": (
+            c123_static_canvas_drawn_surface_count_max
+        ),
+        "c123_static_canvas_pruned_surface_count_max": (
+            c123_static_canvas_pruned_surface_count_max
+        ),
+        "c123_static_canvas_surface_pruned_ratio_max": (
+            c123_static_canvas_surface_pruned_ratio_max
+        ),
+        "c123_playback_static_canvas_resolved_surface_count_max": (
+            c123_playback_static_canvas_resolved_surface_count_max
+        ),
+        "c123_playback_static_canvas_drawn_surface_count_max": (
+            c123_playback_static_canvas_drawn_surface_count_max
+        ),
+        "c123_viewport_static_canvas_surface_pruning_owner_candidate_counts": dict(
+            c123_owner_candidate_counts
+        ),
+        "c123_viewport_static_canvas_surface_pruning_unknown_candidate_counts": dict(
+            c123_unknown_owner_candidate_counts
         ),
         "c117_boundary_required_field_counts": dict(c117_boundary_required_field_counts),
         "c117_render_clock_required_field_counts": dict(

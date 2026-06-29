@@ -839,20 +839,6 @@ struct SubtitleFrameTrackView: View {
                 0,
                 textLayoutDiagnostics.staticTextBlockCount - c116StaticTextRasterResolution.tiles.count
             )
-            let staticFillSurfaceDiagnostics = SegmentTimelineStaticFillSurfaceDiagnostics(
-                isActive: !c122StaticFillSurfaceResolution.surfaces.isEmpty &&
-                    c122StaticFillSurfaceResolution.fallbackRenderCount == 0,
-                sourcePrimitiveCount: c122StaticFillSurfaceResolution.sourcePrimitiveCount,
-                surfaceCount: c122StaticFillSurfaceResolution.surfaces.count,
-                surfaceDrawCount: c122StaticFillSurfaceResolution.surfaces.count,
-                cacheLookupCount: c122StaticFillSurfaceResolution.lookupCount,
-                cacheHitCount: c122StaticFillSurfaceResolution.hitCount,
-                cacheMissCount: c122StaticFillSurfaceResolution.missCount,
-                cacheRebuildCount: c122StaticFillSurfaceResolution.rebuildCount,
-                cacheFallbackRenderCount: c122StaticFillSurfaceResolution.fallbackRenderCount,
-                cacheEvictionCount: c122StaticFillSurfaceResolution.evictionCount,
-                stabilityKey: c122StaticFillSurfaceResolution.stabilityKey
-            )
             let retainedStaticTextLayerDiagnostics = SegmentTimelineRetainedStaticTextLayerDiagnostics(
                 isActive: !c116StaticTextRasterResolution.tiles.isEmpty,
                 primitiveCount: c116StaticTextRasterResolution.tiles.count,
@@ -989,7 +975,38 @@ struct SubtitleFrameTrackView: View {
                     cacheKey: surface.cacheKey
                 )
             }
-            let viewportStaticFillSurfaces = c122StaticFillSurfaceResolution.surfaces.map { surface in
+            let viewportSurfaceTolerance = 1 / max(1, displayScale)
+            let viewportStaticFillSourceRect = CGRect(
+                x: viewportLayerOriginX,
+                y: 0,
+                width: viewportLayerWidth,
+                height: size.height
+            )
+            .insetBy(dx: -viewportSurfaceTolerance, dy: -viewportSurfaceTolerance)
+            let c123ViewportStaticFillSurfaces = c122StaticFillSurfaceResolution.surfaces.filter { surface in
+                surface.rect.intersects(viewportStaticFillSourceRect)
+            }
+            let viewportStaticFillSurfacePruningDiagnostics = SegmentTimelineViewportStaticFillSurfacePruningDiagnostics(
+                resolvedSurfaceCount: c122StaticFillSurfaceResolution.surfaces.count,
+                drawnSurfaceCount: c123ViewportStaticFillSurfaces.count,
+                viewportMinX: viewportLayerOriginX,
+                viewportMaxX: viewportLayerOriginX + viewportLayerWidth
+            )
+            let staticFillSurfaceDiagnostics = SegmentTimelineStaticFillSurfaceDiagnostics(
+                isActive: !c123ViewportStaticFillSurfaces.isEmpty &&
+                    c122StaticFillSurfaceResolution.fallbackRenderCount == 0,
+                sourcePrimitiveCount: c122StaticFillSurfaceResolution.sourcePrimitiveCount,
+                surfaceCount: c122StaticFillSurfaceResolution.surfaces.count,
+                surfaceDrawCount: c123ViewportStaticFillSurfaces.count,
+                cacheLookupCount: c122StaticFillSurfaceResolution.lookupCount,
+                cacheHitCount: c122StaticFillSurfaceResolution.hitCount,
+                cacheMissCount: c122StaticFillSurfaceResolution.missCount,
+                cacheRebuildCount: c122StaticFillSurfaceResolution.rebuildCount,
+                cacheFallbackRenderCount: c122StaticFillSurfaceResolution.fallbackRenderCount,
+                cacheEvictionCount: c122StaticFillSurfaceResolution.evictionCount,
+                stabilityKey: c122StaticFillSurfaceResolution.stabilityKey
+            )
+            let viewportStaticFillSurfaces = c123ViewportStaticFillSurfaces.map { surface in
                 SegmentTimelineStaticFillSurface(
                     id: surface.id,
                     rect: surface.rect.offsetBy(dx: -viewportLayerOriginX, dy: 0),
@@ -1578,6 +1595,7 @@ struct SubtitleFrameTrackView: View {
                     viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                     viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
                     staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
+                    viewportStaticFillSurfacePruningDiagnostics: viewportStaticFillSurfacePruningDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1636,6 +1654,7 @@ struct SubtitleFrameTrackView: View {
                     viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                     viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
                     staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
+                    viewportStaticFillSurfacePruningDiagnostics: viewportStaticFillSurfacePruningDiagnostics,
                     contentWidth: layout.contentWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained,
@@ -1733,6 +1752,7 @@ struct SubtitleFrameTrackView: View {
         viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics,
         viewportLayerClipDiagnostics: SegmentTimelineViewportLayerClipDiagnostics,
         staticFillSurfaceDiagnostics: SegmentTimelineStaticFillSurfaceDiagnostics,
+        viewportStaticFillSurfacePruningDiagnostics: SegmentTimelineViewportStaticFillSurfacePruningDiagnostics,
         contentWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
@@ -1779,6 +1799,7 @@ struct SubtitleFrameTrackView: View {
                 viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                 viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
                 staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
+                viewportStaticFillSurfacePruningDiagnostics: viewportStaticFillSurfacePruningDiagnostics,
                 surfaceRole: "subtitle_frame_track"
             )
         )

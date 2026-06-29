@@ -123,12 +123,16 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         commands = {command["name"]: command["command"] for command in payload["commands"]}
         self.assertNotIn("--require-c107-diagnostics-io-budget-evidence", commands["device:basic_features"])
         self.assertNotIn("--require-c107b-publish-coalescing-evidence", commands["device:basic_features"])
+        self.assertNotIn(
+            "--require-c123-viewport-static-canvas-surface-pruning-evidence",
+            commands["device:basic_features"],
+        )
         self.assertIn("STAGE_DENSE_SUBTITLE=1", commands["device:nle_playback"])
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.37", commands["device:nle_playback"])
-        self.assertIn("--expected-build 93", commands["device:nle_playback"])
+        self.assertIn("--expected-version 01.00.38", commands["device:nle_playback"])
+        self.assertIn("--expected-build 94", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])
@@ -147,6 +151,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--require-c121-viewport-layer-clipping-evidence", commands["device:nle_playback"])
         self.assertIn(
             "--require-c122-static-canvas-paint-cache-attribution-evidence",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--require-c123-viewport-static-canvas-surface-pruning-evidence",
             commands["device:nle_playback"],
         )
         self.assertIn("--max-c107b-playhead-widget-rate 15", commands["device:nle_playback"])

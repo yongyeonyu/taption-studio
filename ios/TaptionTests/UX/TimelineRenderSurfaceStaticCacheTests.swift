@@ -297,7 +297,7 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 isActive: true,
                 sourcePrimitiveCount: 96,
                 surfaceCount: 3,
-                surfaceDrawCount: 3,
+                surfaceDrawCount: 1,
                 cacheLookupCount: 3,
                 cacheHitCount: 3,
                 cacheMissCount: 0,
@@ -305,6 +305,12 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 cacheFallbackRenderCount: 0,
                 cacheEvictionCount: 0,
                 stabilityKey: "3:a:z"
+            ),
+            viewportStaticFillSurfacePruningDiagnostics: SegmentTimelineViewportStaticFillSurfacePruningDiagnostics(
+                resolvedSurfaceCount: 3,
+                drawnSurfaceCount: 1,
+                viewportMinX: 64_000,
+                viewportMaxX: 65_366
             )
         )
 
@@ -400,10 +406,10 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["is_c122_static_canvas_paint_cache_attribution_active"] == .bool(true))
         #expect(fields["c122_static_canvas_source_fill_primitive_count"] == .int(96))
         #expect(fields["c122_static_canvas_surface_count"] == .int(3))
-        #expect(fields["c122_static_canvas_painted_fill_primitive_count"] == .int(3))
+        #expect(fields["c122_static_canvas_painted_fill_primitive_count"] == .int(1))
         #expect(fields["c122_static_canvas_visible_fill_primitive_count"] == .int(96))
-        #expect(fields["c122_static_canvas_fill_paint_reduction_count"] == .int(93))
-        #expect(fields["c122_static_canvas_fill_paint_reduction_ratio"] == .double(0.97))
+        #expect(fields["c122_static_canvas_fill_paint_reduction_count"] == .int(95))
+        #expect(fields["c122_static_canvas_fill_paint_reduction_ratio"] == .double(0.99))
         #expect(fields["c122_static_canvas_cache_lookup_count"] == .int(3))
         #expect(fields["c122_static_canvas_cache_hit_count"] == .int(3))
         #expect(fields["c122_static_canvas_cache_miss_count"] == .int(0))
@@ -412,6 +418,19 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c122_static_canvas_cache_eviction_count"] == .int(0))
         #expect(fields["c122_static_canvas_cache_stability_key"] == .string("3:a:z"))
         #expect(fields["c122_static_canvas_paint_cache_owner_candidate"] == .string("viewport_page_static_canvas_cache"))
+        #expect(fields["is_c123_viewport_static_canvas_surface_pruning_active"] == .bool(true))
+        #expect(fields["c123_static_canvas_resolved_surface_count"] == .int(3))
+        #expect(fields["c123_static_canvas_drawn_surface_count"] == .int(1))
+        #expect(fields["c123_static_canvas_pruned_surface_count"] == .int(2))
+        #expect(fields["c123_static_canvas_surface_pruned_ratio"] == .double(0.67))
+        #expect(fields["c123_static_canvas_viewport_min_x"] == .double(64000))
+        #expect(fields["c123_static_canvas_viewport_max_x"] == .double(65366))
+        #expect(
+            fields["c123_viewport_static_canvas_surface_pruning_owner_candidate"] ==
+                .string("viewport_static_canvas_surface_pruning")
+        )
+        #expect(fields["c117_static_canvas_draw_count"] == .int(1))
+        #expect(fields["c117_static_text_tile_draw_count"] == .int(2))
         #expect(fields["c106_dynamic_overlay_layer_owner"] == .string("subtitle_frame_track_dynamic_overlay"))
         #expect(fields["c106_dynamic_overlay_count"] == .int(6))
         #expect(fields["c106_dynamic_fill_overlay_count"] == .int(1))

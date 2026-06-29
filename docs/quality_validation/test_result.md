@@ -7,16 +7,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.37 (93)`
+- app version/build: `01.00.38 (94)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.37.md`
-- latest NLE snapshot token: C122 viewport-page static canvas fill cache plus
+- latest release note: `docs/release_notes/RELEASE_v01.00.38.md`
+- latest NLE snapshot token: C123 viewport static canvas surface pruning plus
   v01.00.15 playhead/widget guard.
-- latest UI regression proof: C122 connected-iPad changed-feature proof passed
+- latest UI regression proof: C123 connected-iPad changed-feature proof passed
   `basic_features` and `nle_playback` in
-  `ios/Reports/BetaDeviceTest/c122-static-canvas-surface-cache-final-20260629T1600Z/`.
+  `ios/Reports/BetaDeviceTest/c123-static-canvas-surface-pruning-final-20260629T1632Z/`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -385,6 +385,26 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `0.76`, cache hit max `23`, cache miss/rebuild/fallback max `0/0/0`,
     cache stability key changes `0`, playhead/widget violations `0`, CPU p95
     `76.4`, and visual snapshots captured. STT/full validation was not run
+    because this slice touched NLE render/validation paths only.
+  - C123 viewport static canvas surface pruning landed in `01.00.38 (94)`.
+    Connected-iPad changed-feature proof passed `basic_features` and
+    `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c123-static-canvas-surface-pruning-final-20260629T1632Z/`.
+    Standard dense playback recorded failures `[]`, display/source/observer
+    `120.0/30.0/30.0`, frame drops `0`, playback cache rebuilds `0`, render
+    packet samples `16`, C122 source/painted fill primitive max `96/1`, C123
+    resolved/drawn surface max `1/1`, playhead handle/grip desync max `0`,
+    widget min-width violations `0`, CPU p95 `56.4`, and visual snapshots
+    captured.
+  - Dedicated C123 high-zoom text-visible proof passed:
+    `ios/Reports/BetaDeviceTest/c123-static-canvas-surface-pruning-text-visible-20260629T1636Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`,
+    frame drops `0`, playback cache rebuilds `0`, render packet samples `16`,
+    C121/C122 active-record ratios `0.94/0.94`, C122 source/painted fill
+    primitive max `96/2`, C123 active-record ratio `0.94`, resolved/drawn/pruned
+    surface max `23/2/22`, pruned ratio max `0.96`, C122 cache
+    miss/rebuild/fallback max `0/0/0`, playhead/widget violations `0`, CPU p95
+    `71.3`, and visual snapshots captured. STT/full validation was not run
     because this slice touched NLE render/validation paths only.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:

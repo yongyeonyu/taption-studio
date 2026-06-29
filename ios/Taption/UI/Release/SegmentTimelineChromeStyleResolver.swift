@@ -400,6 +400,40 @@ nonisolated struct SegmentTimelineStaticFillSurfaceDiagnostics: Equatable {
     }
 }
 
+nonisolated struct SegmentTimelineViewportStaticFillSurfacePruningDiagnostics: Equatable {
+    static let zero = SegmentTimelineViewportStaticFillSurfacePruningDiagnostics(
+        resolvedSurfaceCount: 0,
+        drawnSurfaceCount: 0,
+        viewportMinX: 0,
+        viewportMaxX: 0
+    )
+
+    let resolvedSurfaceCount: Int
+    let drawnSurfaceCount: Int
+    let viewportMinX: CGFloat
+    let viewportMaxX: CGFloat
+
+    var isActive: Bool {
+        resolvedSurfaceCount > drawnSurfaceCount
+    }
+
+    var prunedSurfaceCount: Int {
+        max(0, resolvedSurfaceCount - drawnSurfaceCount)
+    }
+
+    var prunedSurfaceRatio: Double {
+        guard resolvedSurfaceCount > 0 else { return 0 }
+        return Double(prunedSurfaceCount) / Double(resolvedSurfaceCount)
+    }
+
+    var ownerCandidate: String {
+        guard resolvedSurfaceCount > 0 else { return "none" }
+        return isActive
+            ? "viewport_static_canvas_surface_pruning"
+            : "static_canvas_surface_pruning_not_needed"
+    }
+}
+
 nonisolated struct SegmentTimelinePrimitivePressureDiagnostics: Equatable {
     static let zero = SegmentTimelinePrimitivePressureDiagnostics(
         staticRenderPrimitiveCount: 0,
@@ -725,6 +759,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics = .zero,
         viewportLayerClipDiagnostics: SegmentTimelineViewportLayerClipDiagnostics = .zero,
         staticFillSurfaceDiagnostics: SegmentTimelineStaticFillSurfaceDiagnostics = .zero,
+        viewportStaticFillSurfacePruningDiagnostics: SegmentTimelineViewportStaticFillSurfacePruningDiagnostics = .zero,
         surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         let windowLower = max(0, renderFrameRange?.lowerBound ?? 0)
@@ -1028,12 +1063,36 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "c122_static_canvas_paint_cache_owner_candidate": .string(
                 staticFillSurfaceDiagnostics.ownerCandidate
             ),
+            "is_c123_viewport_static_canvas_surface_pruning_active": .bool(
+                viewportStaticFillSurfacePruningDiagnostics.isActive
+            ),
+            "c123_static_canvas_resolved_surface_count": .int(
+                max(0, viewportStaticFillSurfacePruningDiagnostics.resolvedSurfaceCount)
+            ),
+            "c123_static_canvas_drawn_surface_count": .int(
+                max(0, viewportStaticFillSurfacePruningDiagnostics.drawnSurfaceCount)
+            ),
+            "c123_static_canvas_pruned_surface_count": .int(
+                max(0, viewportStaticFillSurfacePruningDiagnostics.prunedSurfaceCount)
+            ),
+            "c123_static_canvas_surface_pruned_ratio": .double(
+                round2(viewportStaticFillSurfacePruningDiagnostics.prunedSurfaceRatio)
+            ),
+            "c123_static_canvas_viewport_min_x": .double(
+                round2(Double(viewportStaticFillSurfacePruningDiagnostics.viewportMinX))
+            ),
+            "c123_static_canvas_viewport_max_x": .double(
+                round2(Double(viewportStaticFillSurfacePruningDiagnostics.viewportMaxX))
+            ),
+            "c123_viewport_static_canvas_surface_pruning_owner_candidate": .string(
+                viewportStaticFillSurfacePruningDiagnostics.ownerCandidate
+            ),
             "is_c117_compositor_attribution_active": .bool(isPlaying),
             "c117_static_canvas_draw_count": .int(
                 max(0, c122EffectiveStaticCanvasDrawCount)
             ),
             "c117_static_text_tile_draw_count": .int(
-                max(0, retainedStaticTextLayerDiagnostics.primitiveCount)
+                max(0, retainedStaticTextLayerDiagnostics.effectiveStaticTextDrawCount)
             ),
             "c117_dynamic_overlay_draw_count": .int(
                 max(0, dynamicOverlayDiagnostics.totalDynamicOverlayCount)
@@ -1045,11 +1104,12 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
                 [
                     "\(max(0, primitivePressureDiagnostics.staticRenderPrimitiveCount))",
                     "\(max(0, c122EffectiveStaticCanvasDrawCount))",
-                    "\(max(0, retainedStaticTextLayerDiagnostics.primitiveCount))",
+                    "\(max(0, retainedStaticTextLayerDiagnostics.effectiveStaticTextDrawCount))",
                     "\(max(0, dynamicOverlayDiagnostics.totalDynamicOverlayCount))",
                     "\(max(0, primitivePressureDiagnostics.localizedPlaybackPrimitiveCount))",
                     retainedStaticTextLayerDiagnostics.stabilityKey,
-                    staticFillSurfaceDiagnostics.stabilityKey
+                    staticFillSurfaceDiagnostics.stabilityKey,
+                    viewportStaticFillSurfacePruningDiagnostics.ownerCandidate
                 ].joined(separator: ":")
             ),
             "c117_compositor_owner_candidate": .string(c117CompositorOwnerCandidate),

@@ -27,8 +27,8 @@ BETA_PLAN_ORDER = [
 DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
-EXPECTED_APP_VERSION = "01.00.37"
-EXPECTED_APP_BUILD = "93"
+EXPECTED_APP_VERSION = "01.00.38"
+EXPECTED_APP_BUILD = "94"
 C103_ANALYZER_REQUIREMENT = "--require-c103-visible-range-filtering-evidence"
 C104_ANALYZER_REQUIREMENT = "--require-c104-retained-render-packet-evidence"
 C105_ANALYZER_REQUIREMENT = "--require-c105-text-layout-measurement-evidence"
@@ -91,6 +91,7 @@ C117_ANALYZER_REQUIREMENT = (
 C120_ANALYZER_REQUIREMENT = "--require-c120-viewport-overdraw-evidence"
 C121_ANALYZER_REQUIREMENT = "--require-c121-viewport-layer-clipping-evidence"
 C122_ANALYZER_REQUIREMENT = "--require-c122-static-canvas-paint-cache-attribution-evidence"
+C123_ANALYZER_REQUIREMENT = "--require-c123-viewport-static-canvas-surface-pruning-evidence"
 
 
 @dataclass(frozen=True)
@@ -476,7 +477,8 @@ def command_for_plan(
             f"{C117_ANALYZER_REQUIREMENT} "
             f"{C120_ANALYZER_REQUIREMENT} "
             f"{C121_ANALYZER_REQUIREMENT} "
-            f"{C122_ANALYZER_REQUIREMENT}"
+            f"{C122_ANALYZER_REQUIREMENT} "
+            f"{C123_ANALYZER_REQUIREMENT}"
         )
     log_path = report_root / f"{plan}.log"
     return [str(ios_root / "Scripts/run_beta_device_test.sh")], env, log_path
