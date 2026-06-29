@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.44 (100)`
+- latest local/device behavior checkpoint: `01.00.45 (101)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,27 +42,30 @@
 - remaining live action item count: `22`
 - current active order: `3 / 22`
 - current active item: `subtitle-boundary-playback-hitch`
-- latest completed NLE slice: `C128 playback boundary snapshot` completed in
-  `01.00.44 (100)`. Connected-iPad changed-feature proof passed
+- latest completed NLE slice: `C129 playback deferral` completed in
+  `01.00.45 (101)`. Connected-iPad changed-feature proof passed
   `basic_features` and dense snap-on `nle_playback` at
-  `ios/Reports/BetaDeviceTest/c128-boundary-snapshot-fastpath-changed-feature-20260629T1138Z/`.
+  `ios/Reports/BetaDeviceTest/c129-playback-deferral-changed-feature-20260629T1219Z/`.
   NLE-only snap-on/off proof passed at
-  `ios/Reports/NLEValidationMatrix/c128-boundary-snapshot-fastpath-nle-only-20260629T1140Z/`.
+  `ios/Reports/NLEValidationMatrix/c129-playback-deferral-nle-only-20260629T1221Z/`.
   Changed snap-on recorded failures `[]`, display/source/observer `120/30/30`,
   frame drops `0`, playback cache rebuilds `0`, render packet samples `16`,
   boundary crossings `70`, dense active-syncs per boundary `1.0`,
-  active-subtitle projection reuse `300`, C127 total/full/compact payloads
-  `71/25/46`, C128 hit/miss/hit-ratio `25/0/1.0`, C128 steady reuse `265`,
-  C128 fast-path ratio `0.914`, C128 boundary count `95`, C128 lookup max about
-  `0.0163ms`, SwiftUI publish events `0`, boundary-stress tick/publish
-  `61/18`, playhead handle/grip desync `0.0/0.0`, time widget applied/measured
-  `108.0/100.5`, preview widget applied/measured `240.0/227.5`, widget width
-  violations `0/0`, and visual snapshots captured. Matrix snap-on/off recorded
-  failures `[]/[]`, render packet samples `17/17`, dense active-syncs per
-  boundary `1.0/1.0`, projection reuse `302/302`, C128 hit/miss/hit-ratio
-  `25/0/1.0` / `25/0/1.0`, C128 steady reuse `267/268`, C128 fast-path ratio
-  `0.914/0.915`, C128 boundary count `95/95`, C128 lookup max about
-  `0.0110ms/0.0128ms`, and widget width violations `0/0`.
+  active-subtitle projection reuse `302`, C127 total/full/compact payloads
+  `71/25/46`, C128 hit/miss/hit-ratio `24/0/1.0`, C128 steady reuse `266`,
+  C128 fast-path ratio `0.917`, C128 boundary count `95`, C128 lookup max about
+  `0.0111ms`, C129 active records `10/10`, C129 deferred snap/cache/boundary
+  counts `0/0/0`, SwiftUI publish events `0`, boundary-stress tick/publish/CPU
+  `62/18/55.9`, playhead handle/grip desync `0.0/0.0`, time widget
+  applied/measured `108.0/100.5`, preview widget applied/measured
+  `240.0/227.5`, widget width violations `0/0`, and visual snapshots captured.
+  Matrix snap-on/off recorded failures `[]/[]`, render packet samples `16/16`,
+  dense active-syncs per boundary `1.0/1.0`, projection reuse `302/302`, C128
+  hit/miss/hit-ratio `25/0/1.0` / `25/0/1.0`, C128 steady reuse `268/267`,
+  C128 fast-path ratio `0.915/0.914`, C128 boundary count `95/95`, C128 lookup
+  max about `0.0110ms/0.0107ms`, C129 active records `10/10` / `10/10`, C129
+  deferred snap/cache/boundary counts `0/0/0` / `0/0/0`, CPU p95 `57.3/56.5`,
+  and widget width violations `0/0`.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -607,6 +610,27 @@
     C128 fast-path ratio `0.914/0.915`, C128 boundary count `95/95`, C128 lookup
     max about `0.0110ms/0.0128ms`, frame drops `0/0`, playback cache rebuilds
     `0/0`, and widget width violations `0/0`.
+  - `01.00.45 (101)` C129 playback deferral slice passed connected-iPad
+    changed-feature proof at
+    `ios/Reports/BetaDeviceTest/c129-playback-deferral-changed-feature-20260629T1219Z/`
+    and NLE-only snap-on/off matrix proof at
+    `ios/Reports/NLEValidationMatrix/c129-playback-deferral-nle-only-20260629T1221Z/`.
+    Playback now defers playback-session timeline cache invalidation and
+    playhead snap-candidate refresh while active playback is not scrubbing,
+    dragging, looping, or applying a pending selection override, then flushes
+    deferred work on scrub, timeline interaction, boundary drag, segment move,
+    or playback stop. The analyzer now requires C129 policy fields in dense NLE
+    proof without forcing artificial nonzero counts during ordinary playback.
+    Changed snap-on recorded failures `[]`, display/source/observer
+    `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet
+    samples `16`, boundary crossings `70`, projection reuse `302`, C129 active
+    records `10/10`, C129 deferred snap/cache/boundary counts `0/0/0`, CPU p95
+    `55.9`, playhead handle/grip desync `0.0/0.0`, time widget applied/measured
+    `108.0/100.5`, preview widget applied/measured `240.0/227.5`, and widget
+    width violations `0/0`. Matrix snap-on/off recorded C129 active records
+    `10/10` / `10/10`, deferred snap/cache/boundary counts `0/0/0` / `0/0/0`,
+    frame drops `0/0`, playback cache rebuilds `0/0`, CPU p95 `57.3/56.5`, and
+    widget width violations `0/0`.
   - Current cause hypothesis: dense boundary crossings no longer point to AV
     frame drops, render cache rebuilds, or selected-subtitle SwiftUI publishes.
     C109 proves that batching playback-position anchors helps, C110 proves
@@ -619,16 +643,17 @@
     C108/C110/C111 proof. `01.00.44` proves playback-session timeline and
     boundary snapshots remove repeat active-subtitle boundary lookup work from
     the steady playback hot path without regressing playhead/widget placement.
+    `01.00.45` proves the playback deferral policy fields and flush paths are
+    in place while preserving C128, C108/C110/C111, and v01.00.15
+    playhead/widget guards.
     The next reducer should be selected from fresh proof rather than changing
     visible playback behavior.
 - Remaining actions:
   1. Keep proving snap on/off separately with dense subtitles before blaming snap.
-  2. Defer nonessential boundary analysis, snapping candidate refresh, and cache
-     rebuild work while playback is active.
-  3. Keep logs for boundary crossing timestamps, frame/time widget updates,
+  2. Keep logs for boundary crossing timestamps, frame/time widget updates,
      dropped-frame/stall samples, cache rebuild count, render packet samples, and
      active-subtitle index changes.
-  4. Keep the C108 analyzer gate that correlates each boundary crossing with
+  3. Keep the C108 analyzer gate that correlates each boundary crossing with
      nearby `playback_active_subtitle_synced`, `timeline_render_packet_sample`,
      `playhead_time_widget_placement_sample`, CPU, tick-skip, publish budget,
      and frame-drop samples so a "no dropped frames" run can still fail on

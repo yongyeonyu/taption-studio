@@ -3976,6 +3976,129 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             result.stdout,
         )
 
+    def test_c129_playback_deferral_gate_passes_from_canonical_and_alias_fields(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c129",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (start + timedelta(seconds=1)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c129",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                        "is_c129_playback_deferral_active": True,
+                        "c129_playback_snap_candidate_refresh_deferred_count": 0,
+                        "c129_playback_cache_invalidation_deferred_count": 0,
+                        "c129_playback_boundary_analysis_deferred_count": 0,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (start + timedelta(seconds=2)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c129",
+                        "swiftui_publish_event_count": 0,
+                        "is_c129_playback_deferral_active": True,
+                        "c129_deferred_snapping_refresh_count": 0,
+                        "c129_deferred_cache_rebuild_count": 0,
+                        "c129_deferred_boundary_analysis_count": 0,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-c129-playback-deferral-evidence",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertTrue(payload["is_c129_playback_deferral_active"])
+        self.assertEqual(payload["c129_playback_deferral_record_count"], 2)
+        self.assertEqual(payload["c129_playback_deferral_active_record_count"], 2)
+        self.assertEqual(
+            payload["c129_playback_deferral_event_counts"],
+            {
+                "playback_active_subtitle_synced": 1,
+                "swiftui_playback_publish_budget": 1,
+            },
+        )
+        self.assertEqual(payload["c129_required_field_counts"]["is_c129_playback_deferral_active"], 2)
+        self.assertEqual(
+            payload["c129_required_field_counts"][
+                "c129_playback_snap_candidate_refresh_deferred_count"
+            ],
+            2,
+        )
+        self.assertEqual(
+            payload["c129_playback_snap_candidate_refresh_deferred_count"],
+            0.0,
+        )
+        self.assertEqual(
+            payload["c129_playback_cache_invalidation_deferred_count"],
+            0.0,
+        )
+        self.assertEqual(
+            payload["c129_playback_boundary_analysis_deferred_count"],
+            0.0,
+        )
+
+    def test_c129_playback_deferral_gate_rejects_inactive_and_under_budget_counts(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c129-fail",
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (start + timedelta(seconds=1)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c129-fail",
+                        "swiftui_publish_event_count": 0,
+                        "is_c129_playback_deferral_active": False,
+                        "c129_playback_snap_candidate_refresh_deferred_count": 0,
+                        "c129_playback_cache_invalidation_deferred_count": 1,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-c129-playback-deferral-evidence",
+                "--min-c129-playback-snap-candidate-refresh-deferred-count",
+                "1",
+                "--min-c129-playback-cache-invalidation-deferred-count",
+                "2",
+                "--min-c129-playback-boundary-analysis-deferred-count",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C129 evidence field c129_playback_boundary_analysis_deferred_count", result.stdout)
+        self.assertIn("missing C129 playback deferral active evidence", result.stdout)
+        self.assertIn(
+            "C129 snap candidate refresh deferred count too low value=0.0 min=1",
+            result.stdout,
+        )
+        self.assertIn(
+            "C129 cache invalidation deferred count too low value=1.0 min=2",
+            result.stdout,
+        )
+        self.assertIn("missing C129 boundary analysis deferred count", result.stdout)
+
     def test_c108_evidence_gate_correlates_boundary_transaction_streams(self) -> None:
         start = datetime.now(timezone.utc)
         boundary = start + timedelta(seconds=1)

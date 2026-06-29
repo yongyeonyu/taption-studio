@@ -80,6 +80,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             "--require-c114-dense-subtitle-track-primitive-reducer-evidence",
             commands["device:stt_menu_actions"],
         )
+        self.assertNotIn("--require-c129-playback-deferral-evidence", commands["device:speech_recognition"])
+        self.assertNotIn("--require-c129-playback-deferral-evidence", commands["device:stt_menu_actions"])
 
     def test_l_handle_change_selects_basic_and_editor_workflow(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -135,12 +137,13 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             "--require-c125-viewport-static-text-source-pruning-evidence",
             commands["device:basic_features"],
         )
+        self.assertNotIn("--require-c129-playback-deferral-evidence", commands["device:basic_features"])
         self.assertIn("STAGE_DENSE_SUBTITLE=1", commands["device:nle_playback"])
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.44", commands["device:nle_playback"])
-        self.assertIn("--expected-build 100", commands["device:nle_playback"])
+        self.assertIn("--expected-version 01.00.45", commands["device:nle_playback"])
+        self.assertIn("--expected-build 101", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])
@@ -187,6 +190,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         )
         self.assertIn(
             "--max-c128-playback-boundary-snapshot-lookup-ms 8",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--require-c129-playback-deferral-evidence",
             commands["device:nle_playback"],
         )
         self.assertIn("--require-observer-source-bound", commands["device:nle_playback"])
@@ -408,6 +415,23 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 str(manifest),
                 "--changed-file",
                 "ios/Taption/UX/Common/PlayheadVisualState.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], ["basic_features", "nle_playback"])
+
+    def test_playback_timeline_and_subtitle_drag_map_to_nle(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift",
+                "--changed-file",
+                "ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))

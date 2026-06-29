@@ -8,6 +8,8 @@ extension ContentViewModel {
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary
     ) {
+        flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "boundary_drag_started")
+        flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "boundary_drag_started")
         selectedSubtitleID = segmentID
         let dragSource: [SubtitleSegment]
         let dragContext: SubtitleBoundaryDragContext
@@ -61,6 +63,8 @@ extension ContentViewModel {
 
     func beginSubtitleSegmentMove(segmentID: UUID) {
         guard subtitles.contains(where: { $0.id == segmentID && !$0.isGap }) else { return }
+        flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "segment_move_started")
+        flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "segment_move_started")
         selectedSubtitleID = segmentID
         let moveContext = SubtitleBoundaryAdjustment.dragContext(
             from: subtitles,
@@ -138,6 +142,8 @@ extension ContentViewModel {
               subtitles.contains(where: { selectedIDs.contains($0.id) && !$0.isGap }) else {
             return
         }
+        flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "selection_move_started")
+        flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "selection_move_started")
         selectedSubtitleID = selection.anchorSegmentID
         let moveContext = SubtitleBoundaryAdjustment.dragContext(
             from: subtitles,

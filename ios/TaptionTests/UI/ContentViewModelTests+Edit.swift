@@ -482,6 +482,10 @@ extension ContentViewModelTests {
         #expect(budgetEvents.last?["is_c128_playback_boundary_snapshot_active"] == .bool(true))
         #expect(budgetEvents.last?["c128_playback_boundary_snapshot_hit_count"] == .int(1))
         #expect(budgetEvents.last?["c128_playback_boundary_snapshot_miss_count"] == .int(0))
+        #expect(budgetEvents.last?["is_c129_playback_deferral_active"] == .bool(true))
+        #expect(budgetEvents.last?["c129_playback_snap_candidate_refresh_deferred_count"] == .int(0))
+        #expect(budgetEvents.last?["c129_playback_cache_invalidation_deferred_count"] == .int(0))
+        #expect(budgetEvents.last?["c129_playback_boundary_analysis_deferred_count"] == .int(0))
         #expect(budgetEvents.last?["c107b_deferred_selected_subtitle_change_count"] == .int(1))
         #expect(budgetEvents.last?["c107b_selected_subtitle_publish_count"] == .int(0))
         #expect(budgetEvents.last?["c107b_has_pending_deferred_selected_subtitle"] == .bool(true))
@@ -517,6 +521,88 @@ extension ContentViewModelTests {
 
         model.setPlaybackActive(false)
         #expect(model.playbackTimelineCacheSnapshot == nil)
+    }
+
+    @Test func playbackC129DefersSnapshotAndSnapRefreshUntilScrubStarts() {
+        var flushEvents: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            if event == "playback_deferred_timeline_cache_invalidation_flushed" ||
+                event == "playback_deferred_snap_candidate_refresh_flushed" {
+                flushEvents.append(event)
+            }
+        })
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-c129-scrub-flush.mp4"
+        )
+        model.subtitles = [first, second]
+        model.scrubTimelineNavigation(toFrame: 31, finished: true)
+        #expect(model.playheadSnapCandidateCache != nil)
+
+        model.setPlaybackActive(true)
+        let initialSnapshot = model.playbackTimelineStateForActiveSubtitleSync()
+
+        model.subtitles = [first, second]
+
+        #expect(model.playbackTimelineCacheSnapshot == initialSnapshot)
+        #expect(model.timelineCache == initialSnapshot)
+        #expect(model.playbackHasDeferredTimelineCacheInvalidation == true)
+        #expect(model.playbackDeferredTimelineCacheInvalidationCount == 1)
+        #expect(model.playbackHasDeferredPlayheadSnapCandidateRefresh == true)
+        #expect(model.playbackDeferredPlayheadSnapCandidateRefreshCount == 1)
+        #expect(model.playheadSnapCandidateCache != nil)
+
+        model.scrubTimelineNavigation(toFrame: 35, finished: false)
+
+        #expect(model.playbackTimelineCacheSnapshot == nil)
+        #expect(model.playbackHasDeferredTimelineCacheInvalidation == false)
+        #expect(model.playbackHasDeferredPlayheadSnapCandidateRefresh == false)
+        #expect(model.playheadSnapCandidateCache != nil)
+        #expect(flushEvents.contains("playback_deferred_timeline_cache_invalidation_flushed"))
+        #expect(flushEvents.contains("playback_deferred_snap_candidate_refresh_flushed"))
+    }
+
+    @Test func playbackC129DeferredInvalidationFlushesWhenPlaybackStops() {
+        var flushEvents: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+            if event == "playback_deferred_timeline_cache_invalidation_flushed" ||
+                event == "playback_deferred_snap_candidate_refresh_flushed" {
+                flushEvents.append(event)
+            }
+        })
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-c129-stop-flush.mp4"
+        )
+        model.subtitles = [first, second]
+        model.scrubTimelineNavigation(toFrame: 31, finished: true)
+        model.setPlaybackActive(true)
+        _ = model.playbackTimelineStateForActiveSubtitleSync()
+
+        model.subtitles = [first, second]
+        model.setPlaybackActive(false)
+
+        #expect(model.timelineCache == nil)
+        #expect(model.playbackTimelineCacheSnapshot == nil)
+        #expect(model.playbackHasDeferredTimelineCacheInvalidation == false)
+        #expect(model.playbackHasDeferredPlayheadSnapCandidateRefresh == false)
+        #expect(model.playheadSnapCandidateCache == nil)
+        #expect(flushEvents.contains("playback_deferred_timeline_cache_invalidation_flushed"))
+        #expect(flushEvents.contains("playback_deferred_snap_candidate_refresh_flushed"))
     }
 
     @Test func playbackActiveSubtitleProjectionDoesNotReuseAcrossGapOrOverride() {

@@ -194,12 +194,12 @@ final class ContentViewModel: ObservableObject {
     @Published var waveformLoadState: WaveformLoadState
     @Published var waveformSpeechRanges: [WaveformSpeechRange] {
         didSet {
-            invalidatePlayheadSnapCandidateCache()
+            invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
     }
     @Published var timelineCutBoundaryCandidates: TimelineCutBoundaryCandidateStore {
         didSet {
-            invalidatePlayheadSnapCandidateCache()
+            invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
     }
     @Published var waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
@@ -351,6 +351,10 @@ final class ContentViewModel: ObservableObject {
     var playbackBoundarySnapshotMissCount = 0
     var playbackBoundarySnapshotBoundaryCount = 0
     var playbackBoundarySnapshotLookupMSMax = 0.0
+    var playbackDeferredTimelineCacheInvalidationCount = 0
+    var playbackHasDeferredTimelineCacheInvalidation = false
+    var playbackDeferredPlayheadSnapCandidateRefreshCount = 0
+    var playbackHasDeferredPlayheadSnapCandidateRefresh = false
     var lastPlaybackPositionPublishFrame: Int?
     var lastPlaybackPositionPublishTime: TimeInterval?
     var playbackPositionPublishCount = 0
@@ -739,8 +743,29 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    private func invalidateTimelineCache() {
+    private func invalidateTimelineCache(defersPlaybackSnapshotDuringActivePlayback: Bool = false) {
+        if defersPlaybackSnapshotDuringActivePlayback,
+           shouldDeferPlaybackTimelineCacheInvalidation {
+            playbackHasDeferredTimelineCacheInvalidation = true
+            playbackDeferredTimelineCacheInvalidationCount += 1
+            return
+        }
         timelineCache = nil
+        invalidatePlaybackTimelineSyncState()
+    }
+
+    private var shouldDeferPlaybackTimelineCacheInvalidation: Bool {
+        isPlaying
+            && playbackController.isPlaying
+            && playbackTimelineCacheSnapshot != nil
+            && activeTimelineScrubPreviewFrame == nil
+            && timelineDragSession == nil
+            && pendingPlaybackSelectionOverride == nil
+            && !isSelectedSubtitleLoopPlaybackActive
+    }
+
+    private func invalidatePlaybackTimelineSyncState() {
+        playbackHasDeferredTimelineCacheInvalidation = false
         playbackTimelineCacheSnapshot = nil
         lastPlaybackActiveSubtitleProjection = nil
         pendingPlaybackSelectionSyncID = nil
@@ -750,13 +775,75 @@ final class ContentViewModel: ObservableObject {
         resetPlaybackVisualActiveSubtitleState()
     }
 
-    private func invalidatePlayheadSnapCandidateCache() {
+    @discardableResult
+    func flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: String) -> Bool {
+        guard playbackHasDeferredTimelineCacheInvalidation else { return false }
+        timelineCache = nil
+        playbackTimelineCacheSnapshot = nil
+        playbackHasDeferredTimelineCacheInvalidation = false
+        lastPlaybackActiveSubtitleProjection = nil
+        pendingPlaybackSelectionSyncID = nil
+        logAutomation(
+            "playback_deferred_timeline_cache_invalidation_flushed",
+            fields: [
+                "reason": .string(reason),
+                "current_frame": .int(silentVideoState.currentFrame),
+                "c129_deferred_cache_rebuild_count": .int(max(0, playbackDeferredTimelineCacheInvalidationCount)),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
+    private var shouldDeferPlayheadSnapCandidateRefresh: Bool {
+        isPlaying
+            && playbackController.isPlaying
+            && activeTimelineScrubPreviewFrame == nil
+            && timelineDragSession == nil
+            && pendingPlaybackSelectionOverride == nil
+            && !isSelectedSubtitleLoopPlaybackActive
+    }
+
+    private func invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: Bool = false) {
+        if defersDuringActivePlayback,
+           shouldDeferPlayheadSnapCandidateRefresh {
+            playbackHasDeferredPlayheadSnapCandidateRefresh = true
+            playbackDeferredPlayheadSnapCandidateRefreshCount += 1
+            return
+        }
         playheadSnapCandidateCache = nil
+        playbackHasDeferredPlayheadSnapCandidateRefresh = false
+    }
+
+    @discardableResult
+    func flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: String) -> Bool {
+        guard playbackHasDeferredPlayheadSnapCandidateRefresh else { return false }
+        playheadSnapCandidateCache = nil
+        playbackHasDeferredPlayheadSnapCandidateRefresh = false
+        logAutomation(
+            "playback_deferred_snap_candidate_refresh_flushed",
+            fields: [
+                "reason": .string(reason),
+                "current_frame": .int(silentVideoState.currentFrame),
+                "c129_playback_snap_candidate_refresh_deferred_count": .int(
+                    max(0, playbackDeferredPlayheadSnapCandidateRefreshCount)
+                ),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
+    func resetPlaybackDeferralDiagnostics() {
+        playbackDeferredTimelineCacheInvalidationCount = 0
+        playbackHasDeferredTimelineCacheInvalidation = false
+        playbackDeferredPlayheadSnapCandidateRefreshCount = 0
+        playbackHasDeferredPlayheadSnapCandidateRefresh = false
     }
 
     private func invalidateSubtitleCaches() {
-        invalidateTimelineCache()
-        invalidatePlayheadSnapCandidateCache()
+        invalidateTimelineCache(defersPlaybackSnapshotDuringActivePlayback: true)
+        invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         scriptEditableSegmentsCache = nil
         subtitleIndexByIDCache = nil
     }

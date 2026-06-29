@@ -187,6 +187,8 @@ extension ContentViewModel {
 
     func pausePlaybackForTimelineInteraction() {
         guard isPlaying else { return }
+        flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "timeline_interaction_started")
+        flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "timeline_interaction_started")
         playbackController.pause()
         setPlaybackActive(false)
         logAutomation(
@@ -201,6 +203,8 @@ extension ContentViewModel {
     }
 
     func scrubWaveform(toFrame frame: Int, finished: Bool, timelineIsExpanded: Bool = false) {
+        flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "waveform_scrub_started")
+        flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "waveform_scrub_started")
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         let targetFrame = snapPlayheadFrameToVAD(rawFrame, timelineIsExpanded: timelineIsExpanded)
@@ -295,6 +299,8 @@ extension ContentViewModel {
         avoidEdgeSubtitleSelection: Bool = false,
         bypassesVADSnapping: Bool = false
     ) {
+        flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "timeline_scrub_started")
+        flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "timeline_scrub_started")
         guard editableTimelineTotalFrames > 0 else { return }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         if bypassesVADSnapping {
@@ -395,6 +401,7 @@ extension ContentViewModel {
     }
 
     private func cachedPlayheadSnapCandidateIndex(fps: Double) -> PlayheadSnapCandidateIndex {
+        flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "snap_candidate_lookup")
         let signature = PlayheadSnapCandidateIndex.Signature(
             subtitleFingerprint: Self.timelineSourceFingerprint(for: subtitles),
             speechRangeFingerprint: Self.waveformSpeechRangeFingerprint(for: waveformSpeechRanges),

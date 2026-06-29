@@ -27,8 +27,8 @@ BETA_PLAN_ORDER = [
 DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
-EXPECTED_APP_VERSION = "01.00.44"
-EXPECTED_APP_BUILD = "100"
+EXPECTED_APP_VERSION = "01.00.45"
+EXPECTED_APP_BUILD = "101"
 MIN_ACTIVE_SUBTITLE_PROJECTION_REUSE_COUNT = "100"
 DENSE_PLAYBACK_ACTIVE_SUBTITLE_SYNCS_PER_BOUNDARY_MAX = "2.0"
 MIN_C127_ACTIVE_SUBTITLE_SYNC_DIAGNOSTIC_COMPACT_PAYLOAD_COUNT = "1"
@@ -124,6 +124,7 @@ C128_ANALYZER_REQUIREMENT = (
     "--max-c128-playback-boundary-snapshot-lookup-ms "
     f"{MAX_C128_PLAYBACK_BOUNDARY_SNAPSHOT_LOOKUP_MS}"
 )
+C129_ANALYZER_REQUIREMENT = "--require-c129-playback-deferral-evidence"
 BOUNDARY_STRESS_ANALYZER_REQUIREMENT = (
     "--require-boundary-stress-gate "
     f"--max-boundary-stress-tick-skip-burst {BOUNDARY_STRESS_TICK_SKIP_BURST_MAX} "
@@ -179,6 +180,8 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift",
             "ios/Taption/UI/Release/ContentViewModel.swift",
             "ios/Taption/UI/Release/ContentViewModel+Playback.swift",
+            "ios/Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift",
+            "ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift",
             "ios/Taption/UX/Common/PlaybackSync/PlaybackSubtitleSync.swift",
             "ios/Taption/UX/Release/FrameClockSync.swift",
             "ios/Taption/UX/Release/SubtitleBoundary*.swift",
@@ -496,6 +499,7 @@ def command_for_plan(
             "--min-c127-active-subtitle-sync-diagnostic-compact-payload-count "
             f"{MIN_C127_ACTIVE_SUBTITLE_SYNC_DIAGNOSTIC_COMPACT_PAYLOAD_COUNT} "
             f"{C128_ANALYZER_REQUIREMENT} "
+            f"{C129_ANALYZER_REQUIREMENT} "
             "--min-display-fps 119 "
             "--require-observer-source-bound "
             "--require-display-observer-decoupled "

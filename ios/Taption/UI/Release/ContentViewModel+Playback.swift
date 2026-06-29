@@ -1226,12 +1226,19 @@ extension ContentViewModel {
             ? playbackPerformanceMonitor.start(now: now, context: context, resource: resource)
             : playbackPerformanceMonitor.stop(now: now, context: context, resource: resource)
         resetPlaybackPositionPublisher()
+        if playing {
+            resetPlaybackDeferralDiagnostics()
+        }
         isPlaying = playing
         if !playing {
-            playbackTimelineCacheSnapshot = nil
             resetPlaybackVisualActiveSubtitleState()
             videoState = silentVideoState
             flushDeferredPlaybackSelectionSyncIfNeeded(reason: "playback_stopped")
+            let flushedTimelineCache = flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "playback_stopped")
+            flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "playback_stopped")
+            if !flushedTimelineCache {
+                playbackTimelineCacheSnapshot = nil
+            }
         }
         logPlaybackPerformanceEvent(event)
     }
@@ -1384,6 +1391,23 @@ extension ContentViewModel {
             "c128_playback_boundary_snapshot_steady_reuse_count": .int(activeSubtitleProjectionReuseCount),
             "c128_playback_boundary_snapshot_boundary_count": .int(max(0, playbackBoundarySnapshotBoundaryCount)),
             "c128_playback_boundary_snapshot_lookup_ms_max": .double(max(0, playbackBoundarySnapshotLookupMSMax)),
+            "is_c129_playback_deferral_active": .bool(true),
+            "c129_playback_snap_candidate_refresh_deferred_count": .int(
+                max(0, playbackDeferredPlayheadSnapCandidateRefreshCount)
+            ),
+            "c129_playback_cache_invalidation_deferred_count": .int(
+                max(0, playbackDeferredTimelineCacheInvalidationCount)
+            ),
+            "c129_playback_boundary_analysis_deferred_count": .int(
+                max(0, playbackDeferredTimelineCacheInvalidationCount)
+            ),
+            "c129_deferred_snapping_refresh_count": .int(
+                max(0, playbackDeferredPlayheadSnapCandidateRefreshCount)
+            ),
+            "c129_deferred_boundary_analysis_count": .int(max(0, playbackDeferredTimelineCacheInvalidationCount)),
+            "c129_deferred_cache_rebuild_count": .int(max(0, playbackDeferredTimelineCacheInvalidationCount)),
+            "c129_has_pending_deferred_snap_candidate_refresh": .bool(playbackHasDeferredPlayheadSnapCandidateRefresh),
+            "c129_has_pending_deferred_cache_rebuild": .bool(playbackHasDeferredTimelineCacheInvalidation),
             "c110_visual_active_subtitle_publish_count": .int(max(0, playbackVisualActiveSubtitlePublishCount)),
             "c110_localized_boundary_visual_transaction_count": .int(max(0, playbackLocalizedBoundaryVisualTransactionCount)),
             "c110_boundary_video_state_publish_count": .int(max(0, playbackBoundaryVideoStatePublishCount)),

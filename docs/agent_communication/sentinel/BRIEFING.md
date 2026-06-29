@@ -1,7 +1,7 @@
-# BRIEFING — 2026-06-29T11:45:00Z
+# BRIEFING — 2026-06-29T12:05:00Z
 
 ## Mission
-Coordinate 01.00.44 C128 playback boundary snapshot implementation, proof, and closeout audit.
+Coordinate 01.00.45 C129 playback deferral next-slice QA.
 
 ## 🔒 My Identity
 - Archetype: sentinel
@@ -45,9 +45,14 @@ Coordinate 01.00.44 C128 playback boundary snapshot implementation, proof, and c
   - Dex adopted QA with modifications: steady fast-path reuse and ratio gates
     were added after the audit, C128 miss tolerance was relaxed to `5`, and
     connected-iPad changed-feature plus NLE snap-on/off proof passed.
+  - Review on 01.00.45 C129 playback deferral next-slice QA complete.
+  - Dex adopted QA with modifications: timeline cache deferral order was fixed,
+    snap-candidate deferral and scrub/drag/stop flush paths were added, C129
+    analyzer policy fields were aligned, and connected-iPad changed-feature plus
+    NLE snap-on/off proof passed.
 
 ## Project Status
-- **Phase**: complete (01.00.44 C128 playback boundary snapshot slice)
+- **Phase**: C129 proof complete (01.00.45 playback deferral)
 
 ## Victory Audit Status
 - **Triggered**: yes

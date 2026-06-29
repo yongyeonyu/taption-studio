@@ -260,6 +260,29 @@ C128_PLAYBACK_BOUNDARY_SNAPSHOT_EVIDENCE_FIELDS = (
     "c128_playback_boundary_snapshot_boundary_count",
     "c128_playback_boundary_snapshot_lookup_ms_max",
 )
+C129_PLAYBACK_DEFERRAL_EVIDENCE_FIELD_ALIASES = {
+    "is_c129_playback_deferral_active": (
+        "is_c129_playback_deferral_active",
+    ),
+    "c129_playback_snap_candidate_refresh_deferred_count": (
+        "c129_playback_snap_candidate_refresh_deferred_count",
+        "c129_playback_snapping_candidate_refresh_deferred_count",
+        "c129_deferred_snap_candidate_refresh_count",
+        "c129_deferred_snapping_refresh_count",
+    ),
+    "c129_playback_cache_invalidation_deferred_count": (
+        "c129_playback_cache_invalidation_deferred_count",
+        "c129_playback_cache_rebuild_deferred_count",
+        "c129_deferred_cache_rebuild_count",
+    ),
+    "c129_playback_boundary_analysis_deferred_count": (
+        "c129_playback_boundary_analysis_deferred_count",
+        "c129_deferred_boundary_analysis_count",
+    ),
+}
+C129_PLAYBACK_DEFERRAL_EVIDENCE_FIELDS = tuple(
+    C129_PLAYBACK_DEFERRAL_EVIDENCE_FIELD_ALIASES
+)
 C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_overlay_packet_stability_key",
     "c106_dynamic_overlay_count",
@@ -1391,6 +1414,36 @@ def parse_args() -> argparse.Namespace:
         help="Fail when C128 playback boundary snapshot lookup max ms exceeds this value.",
     )
     parser.add_argument(
+        "--require-c129-playback-deferral-evidence",
+        "--require-c129-evidence",
+        dest="require_c129_playback_deferral_evidence",
+        action="store_true",
+        help=(
+            "Fail unless playback logs include C129 policy fields for "
+            "deferrable snap candidate refresh, cache invalidation, and "
+            "boundary analysis work while playback is active."
+        ),
+    )
+    parser.add_argument(
+        "--min-c129-playback-snap-candidate-refresh-deferred-count",
+        type=int,
+        help=(
+            "Fail unless C129 snap candidate refresh deferrals reach this count."
+        ),
+    )
+    parser.add_argument(
+        "--min-c129-playback-cache-invalidation-deferred-count",
+        type=int,
+        help=(
+            "Fail unless C129 cache invalidation/rebuild deferrals reach this count."
+        ),
+    )
+    parser.add_argument(
+        "--min-c129-playback-boundary-analysis-deferred-count",
+        type=int,
+        help="Fail unless C129 boundary analysis deferrals reach this count.",
+    )
+    parser.add_argument(
         "--require-c108-boundary-transaction-evidence",
         "--require-c108-evidence",
         dest="require_c108_boundary_transaction_evidence",
@@ -2045,6 +2098,13 @@ def main() -> int:
     c128_playback_boundary_snapshot_boundary_count_values: list[float] = []
     c128_playback_boundary_snapshot_lookup_ms_max_values: list[float] = []
     c128_playback_boundary_snapshot_event_counts: Counter[str] = Counter()
+    c129_required_field_counts: Counter[str] = Counter()
+    c129_playback_deferral_record_count = 0
+    c129_playback_deferral_active_record_count = 0
+    c129_playback_snap_candidate_refresh_deferred_count_values: list[float] = []
+    c129_playback_cache_invalidation_deferred_count_values: list[float] = []
+    c129_playback_boundary_analysis_deferred_count_values: list[float] = []
+    c129_playback_deferral_event_counts: Counter[str] = Counter()
     playback_position_publish_count = 0
     playback_position_publish_skip_count = 0
     c107b_playhead_widget_diagnostic_coalesced_count = 0
@@ -4438,6 +4498,44 @@ def main() -> int:
                 c128_playback_boundary_snapshot_record_count += 1
                 c128_playback_boundary_snapshot_event_counts[str(record_event)] += 1
 
+        c129_record_has_deferral = False
+        c129_active = bool_value(
+            record,
+            *C129_PLAYBACK_DEFERRAL_EVIDENCE_FIELD_ALIASES[
+                "is_c129_playback_deferral_active"
+            ],
+        )
+        if c129_active is not None:
+            c129_required_field_counts["is_c129_playback_deferral_active"] += 1
+            c129_record_has_deferral = True
+            if c129_active is True:
+                c129_playback_deferral_active_record_count += 1
+        for field_name, target_values in (
+            (
+                "c129_playback_snap_candidate_refresh_deferred_count",
+                c129_playback_snap_candidate_refresh_deferred_count_values,
+            ),
+            (
+                "c129_playback_cache_invalidation_deferred_count",
+                c129_playback_cache_invalidation_deferred_count_values,
+            ),
+            (
+                "c129_playback_boundary_analysis_deferred_count",
+                c129_playback_boundary_analysis_deferred_count_values,
+            ),
+        ):
+            value = numeric(
+                record,
+                *C129_PLAYBACK_DEFERRAL_EVIDENCE_FIELD_ALIASES[field_name],
+            )
+            if value is not None:
+                c129_required_field_counts[field_name] += 1
+                target_values.append(value)
+                c129_record_has_deferral = True
+        if c129_record_has_deferral:
+            c129_playback_deferral_record_count += 1
+            c129_playback_deferral_event_counts[str(record_event)] += 1
+
         if record_event == "playback_active_subtitle_synced":
             playback_active_subtitle_sync_events += 1
             payload_kind = record.get("c127_active_subtitle_sync_diagnostic_payload")
@@ -5168,6 +5266,18 @@ def main() -> int:
                 / c128_fast_path_total,
                 3,
             )
+    c129_playback_snap_candidate_refresh_deferred_count = max(
+        c129_playback_snap_candidate_refresh_deferred_count_values,
+        default=None,
+    )
+    c129_playback_cache_invalidation_deferred_count = max(
+        c129_playback_cache_invalidation_deferred_count_values,
+        default=None,
+    )
+    c129_playback_boundary_analysis_deferred_count = max(
+        c129_playback_boundary_analysis_deferred_count_values,
+        default=None,
+    )
     c117_boundary_publish_suppressed_count_max = max(
         c117_boundary_position_publish_suppressed_count_values,
         default=None,
@@ -6438,6 +6548,50 @@ def main() -> int:
                 "C128 playback boundary snapshot lookup max ms too high "
                 f"value={c128_playback_boundary_snapshot_lookup_ms_max} "
                 f"max={args.max_c128_playback_boundary_snapshot_lookup_ms}"
+            )
+    if args.require_c129_playback_deferral_evidence:
+        if c129_playback_deferral_record_count == 0:
+            failures.append("missing C129 playback deferral evidence")
+        for field_name in C129_PLAYBACK_DEFERRAL_EVIDENCE_FIELDS:
+            if c129_required_field_counts[field_name] == 0:
+                failures.append(f"missing C129 evidence field {field_name}")
+        if c129_playback_deferral_active_record_count == 0:
+            failures.append("missing C129 playback deferral active evidence")
+    if args.min_c129_playback_snap_candidate_refresh_deferred_count is not None:
+        if c129_playback_snap_candidate_refresh_deferred_count is None:
+            failures.append("missing C129 snap candidate refresh deferred count")
+        elif (
+            c129_playback_snap_candidate_refresh_deferred_count
+            < args.min_c129_playback_snap_candidate_refresh_deferred_count
+        ):
+            failures.append(
+                "C129 snap candidate refresh deferred count too low "
+                f"value={c129_playback_snap_candidate_refresh_deferred_count} "
+                f"min={args.min_c129_playback_snap_candidate_refresh_deferred_count}"
+            )
+    if args.min_c129_playback_cache_invalidation_deferred_count is not None:
+        if c129_playback_cache_invalidation_deferred_count is None:
+            failures.append("missing C129 cache invalidation deferred count")
+        elif (
+            c129_playback_cache_invalidation_deferred_count
+            < args.min_c129_playback_cache_invalidation_deferred_count
+        ):
+            failures.append(
+                "C129 cache invalidation deferred count too low "
+                f"value={c129_playback_cache_invalidation_deferred_count} "
+                f"min={args.min_c129_playback_cache_invalidation_deferred_count}"
+            )
+    if args.min_c129_playback_boundary_analysis_deferred_count is not None:
+        if c129_playback_boundary_analysis_deferred_count is None:
+            failures.append("missing C129 boundary analysis deferred count")
+        elif (
+            c129_playback_boundary_analysis_deferred_count
+            < args.min_c129_playback_boundary_analysis_deferred_count
+        ):
+            failures.append(
+                "C129 boundary analysis deferred count too low "
+                f"value={c129_playback_boundary_analysis_deferred_count} "
+                f"min={args.min_c129_playback_boundary_analysis_deferred_count}"
             )
     c108_window_ms = max(0.0, args.c108_boundary_window_ms)
     c108_active_sync_nearby_count = nearby_count(
@@ -8853,6 +9007,26 @@ def main() -> int:
         ),
         "c128_playback_boundary_snapshot_lookup_ms_max": (
             c128_playback_boundary_snapshot_lookup_ms_max
+        ),
+        "c129_required_field_counts": dict(c129_required_field_counts),
+        "c129_playback_deferral_record_count": c129_playback_deferral_record_count,
+        "c129_playback_deferral_active_record_count": (
+            c129_playback_deferral_active_record_count
+        ),
+        "c129_playback_deferral_event_counts": dict(
+            c129_playback_deferral_event_counts
+        ),
+        "is_c129_playback_deferral_active": (
+            c129_playback_deferral_active_record_count > 0
+        ),
+        "c129_playback_snap_candidate_refresh_deferred_count": (
+            c129_playback_snap_candidate_refresh_deferred_count
+        ),
+        "c129_playback_cache_invalidation_deferred_count": (
+            c129_playback_cache_invalidation_deferred_count
+        ),
+        "c129_playback_boundary_analysis_deferred_count": (
+            c129_playback_boundary_analysis_deferred_count
         ),
         "playback_position_publish_count": playback_position_publish_count,
         "playback_position_publish_skip_count": playback_position_publish_skip_count,
