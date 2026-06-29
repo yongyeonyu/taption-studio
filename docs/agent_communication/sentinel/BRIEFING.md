@@ -1,7 +1,7 @@
-# BRIEFING — 2026-06-29T10:19:00Z
+# BRIEFING — 2026-06-29T10:52:00Z
 
 ## Mission
-Coordinate post-01.00.42 next owner QA review
+Coordinate 01.00.43 active-subtitle sync diagnostic closeout QA and proof review
 
 ## 🔒 My Identity
 - Archetype: sentinel
@@ -15,7 +15,7 @@ Coordinate post-01.00.42 next owner QA review
 - Review/draft only (no code edits, patches, or commits)
 
 ## User Context
-- **Last user request**: Coordinate post-01.00.42 next owner review.
+- **Last user request**: Verify Jammini routing, assign 01.00.43 active-subtitle sync QA, and continue closeout proof.
 - **Pending clarifications**: none
 - **Delivered results**:
   - Playhead snap, trackpad inversion, silence parity, help webview, settings locale reset, editor touch dismiss.
@@ -35,13 +35,19 @@ Coordinate post-01.00.42 next owner QA review
   - Review on C125 viewport static text source pruning QA checklist complete.
   - Review on boundary hitch and validation scripts QA after 01.00.41 complete.
   - Review on 01.00.42 projection-reuse validation gate closeout complete.
+  - Review on post-01.00.42 next owner QA complete.
+  - Review on 01.00.43 active-subtitle sync emission next slice QA complete.
+  - Review on 01.00.43 active subtitle sync diagnostic closeout QA complete.
+  - Dex adopted QA with modifications: boundary evidence stayed intact, C127
+    compact/full payload proof was added, and connected-iPad changed-feature plus
+    NLE snap-on/off proof passed.
 
 ## Project Status
-- **Phase**: complete (post-01.00.42 next owner QA)
+- **Phase**: complete (01.00.43 active subtitle sync diagnostic closeout QA; Dex commit/push pending)
 
 ## Victory Audit Status
 - **Triggered**: yes
-- **Verdict**: Dex 수정채택; next owner queued for active-subtitle diagnostic coalescing
+- **Verdict**: 수정채택
 - **Retry count**: 0
 
 ## Artifact Index

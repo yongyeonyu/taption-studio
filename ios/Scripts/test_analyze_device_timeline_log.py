@@ -3605,6 +3605,217 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn("C107b playhead widget placement rate too high value=0.2 max=0.1", result.stdout)
         self.assertIn("C107b active subtitle sync rate too high value=0.1 max=0.05", result.stdout)
 
+    def test_dense_playback_active_sync_gate_passes_bounded_emissions_per_boundary(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-dense-active-sync-pass",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (start + timedelta(seconds=1)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-dense-active-sync-pass",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (start + timedelta(seconds=2)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-dense-active-sync-pass",
+                        "segment_id": "segment-b",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 1,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (start + timedelta(seconds=3)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-dense-active-sync-pass",
+                        "segment_id": "segment-c",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 2,
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (start + timedelta(seconds=4)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-dense-active-sync-pass",
+                        "segment_id": "segment-d",
+                        "is_playing": True,
+                        "c108_boundary_crossing_index": 3,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--max-dense-playback-active-subtitle-syncs-per-boundary",
+                "2.0",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["dense_playback_active_subtitle_sync_event_count"], 4)
+        self.assertEqual(payload["dense_playback_active_subtitle_syncs_per_boundary"], 1.333)
+
+    def test_dense_playback_active_sync_gate_rejects_duplicate_emissions_per_boundary(self) -> None:
+        start = datetime.now(timezone.utc)
+        records = [
+            {
+                "event": "app_launched",
+                "timestamp": start.isoformat().replace("+00:00", "Z"),
+                "automation_session_id": "session-dense-active-sync-fail",
+            },
+            {
+                "event": "playback_active_subtitle_synced",
+                "timestamp": (start + timedelta(seconds=1)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": "session-dense-active-sync-fail",
+                "segment_id": "segment-a",
+                "is_playing": True,
+            },
+            {
+                "event": "playback_active_subtitle_synced",
+                "timestamp": (start + timedelta(seconds=2)).isoformat().replace("+00:00", "Z"),
+                "automation_session_id": "session-dense-active-sync-fail",
+                "segment_id": "segment-b",
+                "is_playing": True,
+                "c108_boundary_crossing_index": 1,
+            },
+        ]
+        for offset_ms in (100, 200, 300):
+            records.append(
+                {
+                    "event": "playback_active_subtitle_synced",
+                    "timestamp": (
+                        start + timedelta(seconds=2, milliseconds=offset_ms)
+                    ).isoformat().replace("+00:00", "Z"),
+                    "automation_session_id": "session-dense-active-sync-fail",
+                    "segment_id": "segment-b",
+                    "is_playing": True,
+                }
+            )
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(Path(temp), "latest.jsonl", records)
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--max-dense-playback-active-subtitle-syncs-per-boundary",
+                "2.0",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "dense playback active subtitle sync emissions per boundary too high "
+            "value=5.0 max=2.0 count=5 boundaries=1",
+            result.stdout,
+        )
+
+    def test_c127_active_subtitle_sync_diagnostic_coalescing_gate_passes(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c127",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (start + timedelta(seconds=1)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c127",
+                        "c127_active_subtitle_sync_diagnostic_payload": "compact",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (start + timedelta(seconds=2)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c127",
+                        "swiftui_publish_event_count": 0,
+                        "is_c127_active_subtitle_sync_diagnostic_coalescing_active": True,
+                        "c127_active_subtitle_sync_diagnostic_total_count": 8,
+                        "c127_active_subtitle_sync_diagnostic_full_payload_count": 2,
+                        "c127_active_subtitle_sync_diagnostic_compact_payload_count": 6,
+                        "c127_active_subtitle_boundary_crossing_count": 7,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-c127-active-subtitle-sync-diagnostic-coalescing-evidence",
+                "--min-c127-active-subtitle-sync-diagnostic-compact-payload-count",
+                "3",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c127_active_subtitle_sync_diagnostic_record_count"], 1)
+        self.assertEqual(payload["c127_active_subtitle_sync_diagnostic_total_count"], 8)
+        self.assertEqual(payload["c127_active_subtitle_sync_diagnostic_full_payload_count"], 2)
+        self.assertEqual(payload["c127_active_subtitle_sync_diagnostic_compact_payload_count"], 6)
+        self.assertEqual(payload["c127_active_subtitle_boundary_crossing_count"], 7)
+        self.assertEqual(
+            payload["c127_active_subtitle_sync_diagnostic_payload_counts"]["compact"],
+            1,
+        )
+
+    def test_c127_active_subtitle_sync_diagnostic_coalescing_gate_rejects_missing_compact_payloads(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c127-missing",
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (start + timedelta(seconds=2)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c127-missing",
+                        "swiftui_publish_event_count": 0,
+                        "is_c127_active_subtitle_sync_diagnostic_coalescing_active": True,
+                        "c127_active_subtitle_sync_diagnostic_total_count": 8,
+                        "c127_active_subtitle_sync_diagnostic_full_payload_count": 8,
+                        "c127_active_subtitle_sync_diagnostic_compact_payload_count": 0,
+                        "c127_active_subtitle_boundary_crossing_count": 7,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-c127-active-subtitle-sync-diagnostic-coalescing-evidence",
+                "--min-c127-active-subtitle-sync-diagnostic-compact-payload-count",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "missing C127 active subtitle sync compact payload evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "C127 active subtitle sync compact payload count too low value=0 min=1",
+            result.stdout,
+        )
+
     def test_c108_evidence_gate_correlates_boundary_transaction_streams(self) -> None:
         start = datetime.now(timezone.utc)
         boundary = start + timedelta(seconds=1)

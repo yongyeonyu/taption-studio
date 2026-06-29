@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.42 (98)`
+- latest local/device behavior checkpoint: `01.00.43 (99)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,20 +42,24 @@
 - remaining live action item count: `22`
 - current active order: `3 / 22`
 - current active item: `subtitle-boundary-playback-hitch`
-- latest completed NLE slice: `C125/C126 viewport static text source pruning and
-  high-zoom retained render-window tightening` completed in `01.00.40 (96)`.
-  Connected-iPad changed-feature proof passed `basic_features` and dense
-  `nle_playback` at
-  `ios/Reports/BetaDeviceTest/c126-highzoom-retained-window-changed-feature-20260629T090929Z/`.
-  High-zoom text-visible proof passed at
-  `ios/Reports/BetaDeviceTest/c126-highzoom-retained-window-text-visible-final-20260629T090704Z/`
-  with failures `[]`, display/source/observer `120/30/30`, frame drops `0`,
-  CPU p95 `63.2`, visible render nodes max `66`, skipped render nodes max `64`,
-  render packet samples `16`, C125 prepared source max `22`, C125 skipped ratio
-  max `0.47`, cache miss/rebuild/fallback max `0/0/0`, bounded playback cache
-  rebuild events `2`, playhead/widget violations `0`, and visual snapshots
-  captured. The next evidence-backed NLE owner must be selected from fresh
-  post-C126 proof if the CPU target regresses again.
+- latest completed NLE slice: `C127 active-subtitle sync diagnostic coalescing`
+  completed in `01.00.43 (99)`. Connected-iPad changed-feature proof passed
+  `basic_features` and dense snap-on `nle_playback` at
+  `ios/Reports/BetaDeviceTest/c127-active-sync-changed-feature-20260629T1049Z/`.
+  NLE-only snap-on/off proof passed at
+  `ios/Reports/NLEValidationMatrix/c127-active-sync-nle-only-20260629T1050Z/`.
+  Changed snap-on recorded failures `[]`, display/source/observer `120/30/30`,
+  frame drops `0`, playback cache rebuilds `0`, render packet samples `16`,
+  boundary crossings `70`, dense active-syncs per boundary `1.0`,
+  active-subtitle projection reuse `302`, C127 total/full/compact payloads
+  `71/25/46`, C127 boundary count `70`, SwiftUI publish events `0`,
+  boundary-stress tick/publish/CPU `62/17/55.1`, playhead handle/grip desync
+  `0.0/0.0`, time widget applied/measured `108.0/100.5`, preview widget
+  applied/measured `240.0/227.5`, widget width violations `0/0`, and visual
+  snapshots captured. Matrix snap-on/off recorded failures `[]/[]`,
+  render packet samples `16/17`, dense active-syncs per boundary `1.0/1.0`,
+  C127 compact payloads `46/46`, boundary-stress CPU p95 `56.6/56.7`, and
+  widget width violations `0/0`.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -555,15 +559,36 @@
     Matrix snap-on/off recorded projection reuse `300/301`, tick max `61/61`,
     publish max `18/17`, CPU p95 `56.5/55.8`, frame drops `0/0`, playback cache
     rebuilds `0/0`, and widget width violations `0/0`.
+  - `01.00.43 (99)` active-subtitle sync diagnostic coalescing slice passed
+    connected-iPad changed-feature proof at
+    `ios/Reports/BetaDeviceTest/c127-active-sync-changed-feature-20260629T1049Z/`
+    and NLE-only snap-on/off matrix proof at
+    `ios/Reports/NLEValidationMatrix/c127-active-sync-nle-only-20260629T1050Z/`.
+    The analyzer now fails dense NLE playback if boundary records are missing,
+    compact C127 payload evidence is absent, or dense active-subtitle sync
+    emissions exceed `2.0` per subtitle boundary. Changed snap-on recorded
+    failures `[]`, display/source/observer `120/30/30`, frame drops `0`,
+    playback cache rebuilds `0`, render packet samples `16`, boundary crossings
+    `70`, dense active-syncs per boundary `1.0`, active-subtitle projection reuse
+    `302`, C127 total/full/compact payloads `71/25/46`, C127 boundary count
+    `70`, SwiftUI publish events `0`, boundary-stress tick/publish/CPU
+    `62/17/55.1`, playhead handle/grip desync `0.0/0.0`, time widget
+    applied/measured `108.0/100.5`, preview widget applied/measured
+    `240.0/227.5`, and widget width violations `0/0`. Matrix snap-on/off
+    recorded compact C127 payloads `46/46`, dense active-syncs per boundary
+    `1.0/1.0`, render packet samples `16/17`, CPU p95 `56.6/56.7`, frame drops
+    `0/0`, playback cache rebuilds `0/0`, and widget width violations `0/0`.
   - Current cause hypothesis: dense boundary crossings no longer point to AV
     frame drops, render cache rebuilds, or selected-subtitle SwiftUI publishes.
     C109 proves that batching playback-position anchors helps, C110 proves
     whole-surface boundary videoState invalidation is no longer the owner, C111
     proves active-subtitle root publish is no longer the owner, C112 proves
     boundary tick scheduling / overlay fanout are not the next owner, and
-    `01.00.42` proves projection reuse is present and now gated. The next
-    reducer should isolate nonessential boundary diagnostics emission or another
-    freshly measured hot path before changing visible playback behavior.
+    `01.00.42` proves projection reuse is present and now gated. `01.00.43`
+    proves nonessential active-subtitle diagnostic payload detail can be compacted
+    while preserving boundary correlation, playhead/widget placement, and dense
+    C108/C110/C111 proof. The next reducer should be selected from fresh proof
+    rather than changing visible playback behavior.
 - Remaining actions:
   1. Keep proving snap on/off separately with dense subtitles before blaming snap.
   2. Consume stable timeline projections during playback instead of recomputing

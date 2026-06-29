@@ -139,12 +139,24 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.42", commands["device:nle_playback"])
-        self.assertIn("--expected-build 98", commands["device:nle_playback"])
+        self.assertIn("--expected-version 01.00.43", commands["device:nle_playback"])
+        self.assertIn("--expected-build 99", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])
         self.assertIn("--min-active-subtitle-projection-reuse-count 100", commands["device:nle_playback"])
+        self.assertIn(
+            "--max-dense-playback-active-subtitle-syncs-per-boundary 2.0",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--require-c127-active-subtitle-sync-diagnostic-coalescing-evidence",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--min-c127-active-subtitle-sync-diagnostic-compact-payload-count 1",
+            commands["device:nle_playback"],
+        )
         self.assertIn("--require-observer-source-bound", commands["device:nle_playback"])
         self.assertIn("--require-display-observer-decoupled", commands["device:nle_playback"])
         self.assertIn("--max-frame-drop-count 0", commands["device:nle_playback"])
@@ -246,6 +258,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("--require-c106-overlay-ownership-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c107-diagnostics-io-budget-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c107b-publish-coalescing-evidence", commands["device:nle_playback"])
+        self.assertIn(
+            "--max-dense-playback-active-subtitle-syncs-per-boundary 2.0",
+            commands["device:nle_playback"],
+        )
         self.assertIn("--require-c108-boundary-transaction-evidence", commands["device:nle_playback"])
         self.assertIn("--require-c109-boundary-reducer-evidence", commands["device:nle_playback"])
         self.assertIn(
@@ -293,6 +309,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("nle_playback", payload["selected_plans"])
         commands = {command["name"]: command["command"] for command in payload["commands"]}
         self.assertIn("--require-c108-boundary-transaction-evidence", commands["device:nle_playback"])
+        self.assertIn(
+            "--max-dense-playback-active-subtitle-syncs-per-boundary 2.0",
+            commands["device:nle_playback"],
+        )
         self.assertIn("--require-c109-boundary-reducer-evidence", commands["device:nle_playback"])
         self.assertIn(
             "--require-c110-localized-boundary-visual-transaction-evidence",

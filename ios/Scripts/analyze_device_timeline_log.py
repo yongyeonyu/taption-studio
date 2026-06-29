@@ -1306,6 +1306,32 @@ def parse_args() -> argparse.Namespace:
         help="Fail when playback_active_subtitle_synced/sec exceeds this threshold.",
     )
     parser.add_argument(
+        "--max-dense-playback-active-subtitle-syncs-per-boundary",
+        type=float,
+        help=(
+            "Fail when current-session playback_active_subtitle_synced emissions "
+            "per subtitle boundary crossing exceed this threshold."
+        ),
+    )
+    parser.add_argument(
+        "--require-c127-active-subtitle-sync-diagnostic-coalescing-evidence",
+        "--require-c127-active-sync-diagnostic-evidence",
+        dest="require_c127_active_subtitle_sync_diagnostic_coalescing_evidence",
+        action="store_true",
+        help=(
+            "Fail unless playback budget samples prove active-subtitle sync "
+            "diagnostics used compact payloads while preserving boundary records."
+        ),
+    )
+    parser.add_argument(
+        "--min-c127-active-subtitle-sync-diagnostic-compact-payload-count",
+        type=int,
+        help=(
+            "Fail unless active-subtitle sync diagnostics used at least this "
+            "many compact payload records."
+        ),
+    )
+    parser.add_argument(
         "--require-c108-boundary-transaction-evidence",
         "--require-c108-evidence",
         dest="require_c108_boundary_transaction_evidence",
@@ -1944,6 +1970,12 @@ def main() -> int:
     cache_rebuild_events_by_surface: Counter[str] = Counter()
     swiftui_publish_events = 0
     active_subtitle_projection_reuse_count = 0
+    c127_active_subtitle_sync_diagnostic_record_count = 0
+    c127_active_subtitle_sync_diagnostic_total_count = 0
+    c127_active_subtitle_sync_diagnostic_full_payload_count = 0
+    c127_active_subtitle_sync_diagnostic_compact_payload_count = 0
+    c127_active_subtitle_boundary_crossing_count = 0
+    c127_active_subtitle_sync_diagnostic_payload_counts: Counter[str] = Counter()
     playback_position_publish_count = 0
     playback_position_publish_skip_count = 0
     c107b_playhead_widget_diagnostic_coalesced_count = 0
@@ -2056,6 +2088,7 @@ def main() -> int:
     timeline_playback_source_sync_skip_count = 0
     c108_boundary_timestamps: list[dt.datetime] = []
     c108_active_sync_timestamps: list[dt.datetime] = []
+    dense_playback_active_subtitle_sync_event_count = 0
     c108_playhead_widget_timestamps: list[dt.datetime] = []
     c108_render_packet_timestamps: list[dt.datetime] = []
     c108_cpu_samples: list[tuple[dt.datetime, float]] = []
@@ -4280,6 +4313,11 @@ def main() -> int:
 
         if record.get("event") == "playback_active_subtitle_synced":
             playback_active_subtitle_sync_events += 1
+            payload_kind = record.get("c127_active_subtitle_sync_diagnostic_payload")
+            if isinstance(payload_kind, str) and payload_kind:
+                c127_active_subtitle_sync_diagnostic_payload_counts[payload_kind] += 1
+            if session_matches(record, session_id) and record.get("is_playing") is not False:
+                dense_playback_active_subtitle_sync_event_count += 1
             if session_matches(record, session_id) and record_timestamp is not None:
                 c108_active_sync_timestamps.append(record_timestamp)
                 if numeric(record, "c108_boundary_crossing_index") is not None:
@@ -4375,6 +4413,31 @@ def main() -> int:
             value = numeric(record, "active_subtitle_projection_reuse_count")
             if value is not None:
                 active_subtitle_projection_reuse_count += int(value)
+            if bool_value(
+                record,
+                "is_c127_active_subtitle_sync_diagnostic_coalescing_active",
+            ) is True:
+                c127_active_subtitle_sync_diagnostic_record_count += 1
+            value = numeric(record, "c127_active_subtitle_sync_diagnostic_total_count")
+            if value is not None:
+                c127_active_subtitle_sync_diagnostic_total_count += int(value)
+            value = numeric(
+                record,
+                "c127_active_subtitle_sync_diagnostic_full_payload_count",
+                "c127_active_subtitle_sync_diagnostic_logged_count",
+            )
+            if value is not None:
+                c127_active_subtitle_sync_diagnostic_full_payload_count += int(value)
+            value = numeric(
+                record,
+                "c127_active_subtitle_sync_diagnostic_compact_payload_count",
+                "c127_active_subtitle_sync_diagnostic_skipped_count",
+            )
+            if value is not None:
+                c127_active_subtitle_sync_diagnostic_compact_payload_count += int(value)
+            value = numeric(record, "c127_active_subtitle_boundary_crossing_count")
+            if value is not None:
+                c127_active_subtitle_boundary_crossing_count += int(value)
             value = numeric(record, "playback_position_publish_count")
             if value is not None:
                 playback_position_publish_count += int(value)
@@ -6030,6 +6093,59 @@ def main() -> int:
             f"max={args.max_c107b_active_subtitle_sync_rate}"
         )
     c108_boundary_count = len(c108_boundary_timestamps)
+    dense_playback_active_subtitle_syncs_per_boundary = (
+        round(dense_playback_active_subtitle_sync_event_count / c108_boundary_count, 3)
+        if c108_boundary_count > 0
+        else None
+    )
+    if (
+        args.max_dense_playback_active_subtitle_syncs_per_boundary is not None
+        and dense_playback_active_subtitle_syncs_per_boundary is None
+    ):
+        failures.append(
+            "missing dense playback active subtitle sync per-boundary evidence"
+        )
+    if (
+        args.max_dense_playback_active_subtitle_syncs_per_boundary is not None
+        and dense_playback_active_subtitle_syncs_per_boundary is not None
+        and dense_playback_active_subtitle_syncs_per_boundary
+        > args.max_dense_playback_active_subtitle_syncs_per_boundary
+    ):
+        failures.append(
+            "dense playback active subtitle sync emissions per boundary too high "
+            f"value={dense_playback_active_subtitle_syncs_per_boundary} "
+            f"max={args.max_dense_playback_active_subtitle_syncs_per_boundary} "
+            f"count={dense_playback_active_subtitle_sync_event_count} "
+            f"boundaries={c108_boundary_count}"
+        )
+    if args.require_c127_active_subtitle_sync_diagnostic_coalescing_evidence:
+        if c127_active_subtitle_sync_diagnostic_record_count == 0:
+            failures.append(
+                "missing C127 active subtitle sync diagnostic coalescing evidence"
+            )
+        if c127_active_subtitle_sync_diagnostic_total_count == 0:
+            failures.append(
+                "missing C127 active subtitle sync diagnostic total count evidence"
+            )
+        if c127_active_subtitle_sync_diagnostic_compact_payload_count == 0:
+            failures.append(
+                "missing C127 active subtitle sync compact payload evidence"
+            )
+        if c127_active_subtitle_boundary_crossing_count == 0:
+            failures.append(
+                "missing C127 active subtitle boundary crossing count evidence"
+            )
+    if (
+        args.min_c127_active_subtitle_sync_diagnostic_compact_payload_count is not None
+        and c127_active_subtitle_sync_diagnostic_compact_payload_count
+        < args.min_c127_active_subtitle_sync_diagnostic_compact_payload_count
+    ):
+        failures.append(
+            "C127 active subtitle sync compact payload count too low "
+            f"value={c127_active_subtitle_sync_diagnostic_compact_payload_count} "
+            "min="
+            f"{args.min_c127_active_subtitle_sync_diagnostic_compact_payload_count}"
+        )
     c108_window_ms = max(0.0, args.c108_boundary_window_ms)
     c108_active_sync_nearby_count = nearby_count(
         c108_boundary_timestamps,
@@ -8370,6 +8486,12 @@ def main() -> int:
         "magnet_snapping_state_counts": dict(magnet_snapping_state_counts),
         "playback_active_subtitle_sync_event_count": playback_active_subtitle_sync_events,
         "c107b_active_subtitle_sync_rate_per_second": c107b_active_subtitle_sync_rate,
+        "dense_playback_active_subtitle_sync_event_count": (
+            dense_playback_active_subtitle_sync_event_count
+        ),
+        "dense_playback_active_subtitle_syncs_per_boundary": (
+            dense_playback_active_subtitle_syncs_per_boundary
+        ),
         "c107b_playback_active_sync_deferred_count": (
             c107b_playback_active_sync_deferred_count
         ),
@@ -8387,6 +8509,24 @@ def main() -> int:
         "swiftui_publish_event_count": swiftui_publish_events,
         "swiftui_publish_counter_record_count": swiftui_publish_counter_records,
         "active_subtitle_projection_reuse_count": active_subtitle_projection_reuse_count,
+        "c127_active_subtitle_sync_diagnostic_record_count": (
+            c127_active_subtitle_sync_diagnostic_record_count
+        ),
+        "c127_active_subtitle_sync_diagnostic_total_count": (
+            c127_active_subtitle_sync_diagnostic_total_count
+        ),
+        "c127_active_subtitle_sync_diagnostic_full_payload_count": (
+            c127_active_subtitle_sync_diagnostic_full_payload_count
+        ),
+        "c127_active_subtitle_sync_diagnostic_compact_payload_count": (
+            c127_active_subtitle_sync_diagnostic_compact_payload_count
+        ),
+        "c127_active_subtitle_boundary_crossing_count": (
+            c127_active_subtitle_boundary_crossing_count
+        ),
+        "c127_active_subtitle_sync_diagnostic_payload_counts": dict(
+            c127_active_subtitle_sync_diagnostic_payload_counts
+        ),
         "playback_position_publish_count": playback_position_publish_count,
         "playback_position_publish_skip_count": playback_position_publish_skip_count,
         "c107b_deferred_selected_subtitle_change_count": (

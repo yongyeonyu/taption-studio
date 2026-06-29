@@ -342,6 +342,10 @@ final class ContentViewModel: ObservableObject {
     var lastPlaybackActiveSubtitleID: UUID?
     var lastPlaybackActiveSubtitleProjection: FrameClockSegmentProjection?
     var playbackActiveSubtitleProjectionReuseCount = 0
+    var playbackActiveSubtitleSyncDiagnosticTotalCount = 0
+    var playbackActiveSubtitleSyncDiagnosticFullPayloadCount = 0
+    var playbackActiveSubtitleSyncDiagnosticCompactPayloadCount = 0
+    var playbackActiveSubtitleBoundaryCrossingCount = 0
     var lastPlaybackPositionPublishFrame: Int?
     var lastPlaybackPositionPublishTime: TimeInterval?
     var playbackPositionPublishCount = 0
@@ -734,6 +738,7 @@ final class ContentViewModel: ObservableObject {
         lastPlaybackActiveSubtitleProjection = nil
         pendingPlaybackSelectionSyncID = nil
         playbackActiveSubtitleProjectionReuseCount = 0
+        resetPlaybackActiveSubtitleSyncDiagnostics()
         resetPlaybackVisualActiveSubtitleState()
     }
 

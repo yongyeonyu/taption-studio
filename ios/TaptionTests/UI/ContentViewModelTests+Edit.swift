@@ -555,6 +555,76 @@ extension ContentViewModelTests {
         #expect(boundaryFields["c108_transition_kind"] == .string("subtitle_to_subtitle"))
     }
 
+    @Test func playbackActiveSubtitleSyncCompactsBoundaryPayloadWithoutDroppingC108Context() {
+        var syncedEvents: [[String: AutomationLogValue]] = []
+        var budgetEvents: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "playback_active_subtitle_synced" {
+                syncedEvents.append(fields)
+            }
+            if event == "swiftui_playback_publish_budget" {
+                budgetEvents.append(fields)
+            }
+        })
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        let third = SubtitleSegment(index: 3, start: 4, end: 5, text: "Third")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 6,
+            currentFrame: 0,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-c127-compact.mp4"
+        )
+        model.subtitles = [first, second, third]
+        model.isPlaying = true
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75) == true)
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 135) == true)
+        model.logPlaybackSwiftUIPublishBudgetSample()
+
+        #expect(syncedEvents.count == 3)
+        #expect(syncedEvents[0]["c127_active_subtitle_sync_diagnostic_payload"] == .string("full"))
+        #expect(syncedEvents[1]["c127_active_subtitle_sync_diagnostic_payload"] == .string("compact"))
+        #expect(syncedEvents[2]["c127_active_subtitle_sync_diagnostic_payload"] == .string("compact"))
+        #expect(syncedEvents[1]["c108_previous_index"] == .int(1))
+        #expect(syncedEvents[1]["c108_next_index"] == .int(2))
+        #expect(syncedEvents[2]["c108_previous_index"] == .int(2))
+        #expect(syncedEvents[2]["c108_next_index"] == .int(3))
+        #expect(budgetEvents.last?["is_c127_active_subtitle_sync_diagnostic_coalescing_active"] == .bool(true))
+        #expect(budgetEvents.last?["c127_active_subtitle_sync_diagnostic_total_count"] == .int(3))
+        #expect(budgetEvents.last?["c127_active_subtitle_sync_diagnostic_full_payload_count"] == .int(1))
+        #expect(budgetEvents.last?["c127_active_subtitle_sync_diagnostic_compact_payload_count"] == .int(2))
+        #expect(budgetEvents.last?["c127_active_subtitle_boundary_crossing_count"] == .int(2))
+    }
+
+    @Test func playbackDeferredSelectionPreservesPendingOverrideBeforePlaybackReachesIt() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-override-preserve.mp4"
+        )
+        model.subtitles = [first, second]
+        model.isPlaying = true
+        model.selectedSubtitleID = second.id
+        model.armPlaybackSelectionOverride(for: second.id, expectedFrameRange: 60...90)
+
+        #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+
+        #expect(model.selectedSubtitleID == second.id)
+        #expect(model.pendingPlaybackSelectionSyncID == nil)
+    }
+
     @Test func playbackDeferredSelectionFlushesOnceWhenPlaybackStops() {
         var flushEvents: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

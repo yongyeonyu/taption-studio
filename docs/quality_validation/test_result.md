@@ -7,32 +7,34 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.42 (98)`
+- app version/build: `01.00.43 (99)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.42.md`
-- latest NLE snapshot token: enforced active-subtitle projection reuse gate plus
-  boundary-stress and v01.00.15 playhead/widget guard proof.
-- latest UI regression proof: `01.00.42 (98)` connected-iPad changed-feature
+- latest release note: `docs/release_notes/RELEASE_v01.00.43.md`
+- latest NLE snapshot token: C127 active-subtitle sync diagnostic coalescing
+  gate plus boundary-stress and v01.00.15 playhead/widget guard proof.
+- latest UI regression proof: `01.00.43 (99)` connected-iPad changed-feature
   proof passed `basic_features` and dense snap-on `nle_playback` in
-  `ios/Reports/BetaDeviceTest/projection-reuse-gate-changed-feature-20260629T1910Z/`;
+  `ios/Reports/BetaDeviceTest/c127-active-sync-changed-feature-20260629T1049Z/`;
   NLE-only snap-on/off matrix proof passed in
-  `ios/Reports/NLEValidationMatrix/projection-reuse-gate-nle-only-20260629T1912Z/`.
-- latest projection-reuse proof fields: changed snap-on failures `[]`,
+  `ios/Reports/NLEValidationMatrix/c127-active-sync-nle-only-20260629T1050Z/`.
+- latest C127 proof fields: changed snap-on failures `[]`,
   display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds
-  `0`, render packet samples `17`, boundary crossings `70`, projection reuse
-  `301`, boundary-stress tick/publish/CPU `60/17/56.5`, SwiftUI publish events
-  `0`, playhead handle/grip desync `0.0/0.0`, time widget applied/measured
-  `108.0/100.5`, preview widget applied/measured `240.0/227.5`, and widget
-  width violations `0/0`.
+  `0`, render packet samples `16`, boundary crossings `70`, dense active-syncs
+  per boundary `1.0`, projection reuse `302`, C127 total/full/compact payloads
+  `71/25/46`, C127 boundary count `70`, boundary-stress tick/publish/CPU
+  `62/17/55.1`, SwiftUI publish events `0`, playhead handle/grip desync
+  `0.0/0.0`, time widget applied/measured `108.0/100.5`, preview widget
+  applied/measured `240.0/227.5`, and widget width violations `0/0`.
 - latest NLE matrix snap-on/off fields: failures `[]` / `[]`,
   display/source/observer `120/30/30` / `120/30/30`, frame drops `0/0`,
-  playback cache rebuilds `0/0`, render packet samples `16/16`, boundary
-  crossings `70/70`, projection reuse `300/301`, boundary-stress tick max
-  `61/61`, publish max `18/17`, CPU p95 `56.5/55.8`, SwiftUI publish events
-  `0/0`, playhead handle/grip desync `0.0/0.0`, and widget width violations
-  `0/0`.
+  playback cache rebuilds `0/0`, render packet samples `16/17`, boundary
+  crossings `70/70`, dense active-syncs per boundary `1.0/1.0`, projection reuse
+  `300/302`, C127 total/full/compact payloads `71/25/46` / `71/25/46`,
+  boundary-stress tick max `61/59`, publish max `18/18`, CPU p95 `56.6/56.7`,
+  SwiftUI publish events `0/0`, playhead handle/grip desync `0.0/0.0`, and
+  widget width violations `0/0`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.

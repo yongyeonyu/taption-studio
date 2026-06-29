@@ -112,7 +112,31 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
+            "--max-dense-playback-active-subtitle-syncs-per-boundary 2.0",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--require-c127-active-subtitle-sync-diagnostic-coalescing-evidence",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--min-c127-active-subtitle-sync-diagnostic-compact-payload-count 1",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
             "--min-active-subtitle-projection-reuse-count 100",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--max-dense-playback-active-subtitle-syncs-per-boundary 2.0",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--require-c127-active-subtitle-sync-diagnostic-coalescing-evidence",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--min-c127-active-subtitle-sync-diagnostic-compact-payload-count 1",
             commands["device:nle_playback_snap_off"],
         )
         self.assertIn(
@@ -437,6 +461,10 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         self.assertEqual(commands["device:nle_playback_snap_off"]["status"], "dry_run")
         self.assertIn(
             "--require-boundary-stress-gate",
+            commands["device:nle_playback_snap_off"]["command"],
+        )
+        self.assertIn(
+            "--max-dense-playback-active-subtitle-syncs-per-boundary 2.0",
             commands["device:nle_playback_snap_off"]["command"],
         )
 
