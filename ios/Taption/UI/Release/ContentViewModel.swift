@@ -293,6 +293,7 @@ final class ContentViewModel: ObservableObject {
         let timelineSubtitles: [SubtitleSegment]
         let displayedSubtitleFrameIndex: FrameClockSegmentIndex
         let timelineSubtitleFrameIndex: FrameClockSegmentIndex
+        let playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot
         let subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot
         let overlappingSubtitleIDs: Set<UUID>
     }
@@ -346,6 +347,10 @@ final class ContentViewModel: ObservableObject {
     var playbackActiveSubtitleSyncDiagnosticFullPayloadCount = 0
     var playbackActiveSubtitleSyncDiagnosticCompactPayloadCount = 0
     var playbackActiveSubtitleBoundaryCrossingCount = 0
+    var playbackBoundarySnapshotHitCount = 0
+    var playbackBoundarySnapshotMissCount = 0
+    var playbackBoundarySnapshotBoundaryCount = 0
+    var playbackBoundarySnapshotLookupMSMax = 0.0
     var lastPlaybackPositionPublishFrame: Int?
     var lastPlaybackPositionPublishTime: TimeInterval?
     var playbackPositionPublishCount = 0
@@ -442,6 +447,7 @@ final class ContentViewModel: ObservableObject {
     var selectedSubtitleLoopSegmentID: UUID?
     var selectedSubtitleLoopTimeRange: ClosedRange<TimeInterval>?
     var timelineCache: TimelineCache?
+    var playbackTimelineCacheSnapshot: TimelineCache?
     var playheadSnapCandidateCache: PlayheadSnapCandidateCache?
     var dismissedSubtitleImportRepairFingerprint: Int?
     var needsPostMetadataImportedSubtitleNormalization = false
@@ -735,10 +741,12 @@ final class ContentViewModel: ObservableObject {
 
     private func invalidateTimelineCache() {
         timelineCache = nil
+        playbackTimelineCacheSnapshot = nil
         lastPlaybackActiveSubtitleProjection = nil
         pendingPlaybackSelectionSyncID = nil
         playbackActiveSubtitleProjectionReuseCount = 0
         resetPlaybackActiveSubtitleSyncDiagnostics()
+        resetPlaybackBoundarySnapshotDiagnostics()
         resetPlaybackVisualActiveSubtitleState()
     }
 
@@ -836,6 +844,7 @@ final class ContentViewModel: ObservableObject {
             fps: normalizedFPS
         )
 
+        let timelineSubtitles = correctedSubtitles.isEmpty ? [] : rows
         let cache = TimelineCache(
             signature: signature,
             displayedSubtitles: correctedSubtitles,
@@ -843,17 +852,21 @@ final class ContentViewModel: ObservableObject {
             timelineTotalFrames: timelineTotalFrames,
             timelineDurationFrameTime: timelineDurationFrameTime,
             editorSubtitles: rows,
-            timelineSubtitles: correctedSubtitles.isEmpty ? [] : rows,
+            timelineSubtitles: timelineSubtitles,
             displayedSubtitleFrameIndex: FrameClockSegmentIndex(
                 subtitles: correctedSubtitles,
                 fps: normalizedFPS
             ),
             timelineSubtitleFrameIndex: FrameClockSegmentIndex(
-                subtitles: correctedSubtitles.isEmpty ? [] : rows,
+                subtitles: timelineSubtitles,
+                fps: normalizedFPS
+            ),
+            playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
+                subtitles: timelineSubtitles,
                 fps: normalizedFPS
             ),
             subtitleIndexSnapshot: SubtitleSegmentIndexSnapshot(
-                displayRows: correctedSubtitles.isEmpty ? [] : rows,
+                displayRows: timelineSubtitles,
                 exportRows: correctedSubtitles
             ),
             overlappingSubtitleIDs: overlappingIDs

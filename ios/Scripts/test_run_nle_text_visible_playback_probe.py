@@ -38,8 +38,8 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=100", result.stdout)
-        self.assertIn("--expected-version 01.00.43", result.stdout)
-        self.assertIn("--expected-build 99", result.stdout)
+        self.assertIn("--expected-version 01.00.44", result.stdout)
+        self.assertIn("--expected-build 100", result.stdout)
         self.assertIn("--min-c105-text-measurement-static-block-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-line-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-character-count 1", result.stdout)

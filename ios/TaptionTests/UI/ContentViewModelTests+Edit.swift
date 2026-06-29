@@ -479,10 +479,44 @@ extension ContentViewModelTests {
         #expect(syncedEvents.first?["c107b_selection_sync_policy"] == .string("deferred_playback"))
         #expect(syncedEvents.first?["c107b_selected_subtitle_publish_deferred"] == .bool(true))
         #expect(budgetEvents.last?["active_subtitle_projection_reuse_count"] == .int(2))
+        #expect(budgetEvents.last?["is_c128_playback_boundary_snapshot_active"] == .bool(true))
+        #expect(budgetEvents.last?["c128_playback_boundary_snapshot_hit_count"] == .int(1))
+        #expect(budgetEvents.last?["c128_playback_boundary_snapshot_miss_count"] == .int(0))
         #expect(budgetEvents.last?["c107b_deferred_selected_subtitle_change_count"] == .int(1))
         #expect(budgetEvents.last?["c107b_selected_subtitle_publish_count"] == .int(0))
         #expect(budgetEvents.last?["c107b_has_pending_deferred_selected_subtitle"] == .bool(true))
         #expect(model.playbackActiveSubtitleProjectionReuseCount == 0)
+    }
+
+    @Test func playbackTimelineSnapshotReusesDuringPlaybackAndInvalidatesOnMutation() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-session-snapshot.mp4"
+        )
+        model.subtitles = [first, second]
+        model.isPlaying = true
+
+        let initialSnapshot = model.playbackTimelineStateForActiveSubtitleSync()
+        #expect(model.playbackTimelineCacheSnapshot == initialSnapshot)
+        #expect(model.playbackTimelineStateForActiveSubtitleSync() == initialSnapshot)
+
+        model.subtitles = [first]
+
+        #expect(model.playbackTimelineCacheSnapshot == nil)
+        let rebuiltSnapshot = model.playbackTimelineStateForActiveSubtitleSync()
+        #expect(model.playbackTimelineCacheSnapshot == rebuiltSnapshot)
+        #expect(rebuiltSnapshot != initialSnapshot)
+
+        model.setPlaybackActive(false)
+        #expect(model.playbackTimelineCacheSnapshot == nil)
     }
 
     @Test func playbackActiveSubtitleProjectionDoesNotReuseAcrossGapOrOverride() {

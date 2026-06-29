@@ -1,13 +1,13 @@
-# BRIEFING — 2026-06-29T10:52:00Z
+# BRIEFING — 2026-06-29T11:45:00Z
 
 ## Mission
-Coordinate 01.00.43 active-subtitle sync diagnostic closeout QA and proof review
+Coordinate 01.00.44 C128 playback boundary snapshot implementation, proof, and closeout audit.
 
 ## 🔒 My Identity
 - Archetype: sentinel
 - Working directory: /Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel
 - Orchestrator: aa4dc40d-4c66-45ce-ab51-5d55440a5ba6
-- Victory Auditor: TBD
+- Victory Auditor: 서린
 
 ## 🔒 Key Constraints
 - No technical decisions — relay only
@@ -15,7 +15,7 @@ Coordinate 01.00.43 active-subtitle sync diagnostic closeout QA and proof review
 - Review/draft only (no code edits, patches, or commits)
 
 ## User Context
-- **Last user request**: Verify Jammini routing, assign 01.00.43 active-subtitle sync QA, and continue closeout proof.
+- **Last user request**: Restore/check Jammini communication, assign work, and continue ACTION_ITEMS execution for ACTION_ITEMS 3/22 `subtitle-boundary-playback-hitch`.
 - **Pending clarifications**: none
 - **Delivered results**:
   - Playhead snap, trackpad inversion, silence parity, help webview, settings locale reset, editor touch dismiss.
@@ -41,9 +41,13 @@ Coordinate 01.00.43 active-subtitle sync diagnostic closeout QA and proof review
   - Dex adopted QA with modifications: boundary evidence stayed intact, C127
     compact/full payload proof was added, and connected-iPad changed-feature plus
     NLE snap-on/off proof passed.
+  - Review on 01.00.44 C128 closeout false-confidence audit update complete.
+  - Dex adopted QA with modifications: steady fast-path reuse and ratio gates
+    were added after the audit, C128 miss tolerance was relaxed to `5`, and
+    connected-iPad changed-feature plus NLE snap-on/off proof passed.
 
 ## Project Status
-- **Phase**: complete (01.00.43 active subtitle sync diagnostic closeout QA; Dex commit/push pending)
+- **Phase**: complete (01.00.44 C128 playback boundary snapshot slice)
 
 ## Victory Audit Status
 - **Triggered**: yes

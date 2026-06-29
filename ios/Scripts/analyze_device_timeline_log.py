@@ -252,6 +252,14 @@ C125_VIEWPORT_STATIC_TEXT_SOURCE_PRUNING_OWNER_CANDIDATES = {
     "static_text_source_pruning_not_needed",
     "none",
 }
+C128_PLAYBACK_BOUNDARY_SNAPSHOT_EVIDENCE_FIELDS = (
+    "is_c128_playback_boundary_snapshot_active",
+    "c128_playback_boundary_snapshot_hit_count",
+    "c128_playback_boundary_snapshot_miss_count",
+    "c128_playback_boundary_snapshot_steady_reuse_count",
+    "c128_playback_boundary_snapshot_boundary_count",
+    "c128_playback_boundary_snapshot_lookup_ms_max",
+)
 C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_overlay_packet_stability_key",
     "c106_dynamic_overlay_count",
@@ -1332,6 +1340,57 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--require-c128-playback-boundary-snapshot-evidence",
+        "--require-c128-evidence",
+        dest="require_c128_playback_boundary_snapshot_evidence",
+        action="store_true",
+        help=(
+            "Fail unless playback sync or publish budget logs include C128 "
+            "playback boundary snapshot evidence fields."
+        ),
+    )
+    parser.add_argument(
+        "--min-c128-playback-boundary-snapshot-hit-count",
+        type=int,
+        help="Fail unless C128 playback boundary snapshot hit count reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c128-playback-boundary-snapshot-hit-ratio",
+        type=float,
+        help="Fail unless C128 playback boundary snapshot hit ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c128-playback-boundary-snapshot-steady-reuse-count",
+        type=int,
+        help=(
+            "Fail unless C128 steady playback reused the active-subtitle "
+            "projection fast path at least this many times."
+        ),
+    )
+    parser.add_argument(
+        "--min-c128-playback-boundary-snapshot-fast-path-ratio",
+        type=float,
+        help=(
+            "Fail unless C128 steady reuse accounts for at least this share of "
+            "steady playback snapshot attempts."
+        ),
+    )
+    parser.add_argument(
+        "--max-c128-playback-boundary-snapshot-miss-count",
+        type=int,
+        help="Fail when C128 playback boundary snapshot miss count exceeds this value.",
+    )
+    parser.add_argument(
+        "--min-c128-playback-boundary-snapshot-boundary-count",
+        type=int,
+        help="Fail unless C128 playback boundary snapshot boundary count reaches this value.",
+    )
+    parser.add_argument(
+        "--max-c128-playback-boundary-snapshot-lookup-ms",
+        type=float,
+        help="Fail when C128 playback boundary snapshot lookup max ms exceeds this value.",
+    )
+    parser.add_argument(
         "--require-c108-boundary-transaction-evidence",
         "--require-c108-evidence",
         dest="require_c108_boundary_transaction_evidence",
@@ -1976,6 +2035,16 @@ def main() -> int:
     c127_active_subtitle_sync_diagnostic_compact_payload_count = 0
     c127_active_subtitle_boundary_crossing_count = 0
     c127_active_subtitle_sync_diagnostic_payload_counts: Counter[str] = Counter()
+    c128_required_field_counts: Counter[str] = Counter()
+    c128_playback_boundary_snapshot_record_count = 0
+    c128_playback_boundary_snapshot_active_record_count = 0
+    c128_playback_boundary_snapshot_hit_count_values: list[float] = []
+    c128_playback_boundary_snapshot_miss_count_values: list[float] = []
+    c128_playback_boundary_snapshot_steady_reuse_count_values: list[float] = []
+    c128_playback_boundary_snapshot_steady_reuse_count_sum = 0
+    c128_playback_boundary_snapshot_boundary_count_values: list[float] = []
+    c128_playback_boundary_snapshot_lookup_ms_max_values: list[float] = []
+    c128_playback_boundary_snapshot_event_counts: Counter[str] = Counter()
     playback_position_publish_count = 0
     playback_position_publish_skip_count = 0
     c107b_playhead_widget_diagnostic_coalesced_count = 0
@@ -4300,6 +4369,7 @@ def main() -> int:
         if isinstance(subtitle_source, str) and subtitle_source:
             subtitle_source_counts[subtitle_source] += 1
 
+        record_event = record.get("event")
         magnet_snapping = bool_value(
             record,
             "effective_enable_magnet_snapping",
@@ -4311,7 +4381,64 @@ def main() -> int:
             magnet_snapping_states.append(magnet_snapping)
             magnet_snapping_state_counts["on" if magnet_snapping else "off"] += 1
 
-        if record.get("event") == "playback_active_subtitle_synced":
+        if record_event in {
+            "swiftui_playback_publish_budget",
+            "playback_active_subtitle_synced",
+        } and record.get("is_playing") is not False:
+            c128_record_has_snapshot = False
+            c128_active = bool_value(record, "is_c128_playback_boundary_snapshot_active")
+            if c128_active is not None:
+                c128_required_field_counts[
+                    "is_c128_playback_boundary_snapshot_active"
+                ] += 1
+                if c128_active:
+                    c128_playback_boundary_snapshot_active_record_count += 1
+                c128_record_has_snapshot = True
+            for field_name, target_values in (
+                (
+                    "c128_playback_boundary_snapshot_hit_count",
+                    c128_playback_boundary_snapshot_hit_count_values,
+                ),
+                (
+                    "c128_playback_boundary_snapshot_miss_count",
+                    c128_playback_boundary_snapshot_miss_count_values,
+                ),
+                (
+                    "c128_playback_boundary_snapshot_steady_reuse_count",
+                    c128_playback_boundary_snapshot_steady_reuse_count_values,
+                ),
+                (
+                    "c128_playback_boundary_snapshot_boundary_count",
+                    c128_playback_boundary_snapshot_boundary_count_values,
+                ),
+                (
+                    "c128_playback_boundary_snapshot_lookup_ms_max",
+                    c128_playback_boundary_snapshot_lookup_ms_max_values,
+                ),
+            ):
+                value = numeric(record, field_name)
+                if (
+                    value is None
+                    and field_name
+                    == "c128_playback_boundary_snapshot_steady_reuse_count"
+                ):
+                    value = numeric(record, "active_subtitle_projection_reuse_count")
+                if value is not None:
+                    c128_required_field_counts[field_name] += 1
+                    target_values.append(value)
+                    if (
+                        field_name
+                        == "c128_playback_boundary_snapshot_steady_reuse_count"
+                    ):
+                        c128_playback_boundary_snapshot_steady_reuse_count_sum += int(
+                            value
+                        )
+                    c128_record_has_snapshot = True
+            if c128_record_has_snapshot:
+                c128_playback_boundary_snapshot_record_count += 1
+                c128_playback_boundary_snapshot_event_counts[str(record_event)] += 1
+
+        if record_event == "playback_active_subtitle_synced":
             playback_active_subtitle_sync_events += 1
             payload_kind = record.get("c127_active_subtitle_sync_diagnostic_payload")
             if isinstance(payload_kind, str) and payload_kind:
@@ -4989,6 +5116,58 @@ def main() -> int:
         if c125_viewport_static_text_source_pruning_record_count
         else None
     )
+    c128_playback_boundary_snapshot_hit_count = max(
+        c128_playback_boundary_snapshot_hit_count_values,
+        default=None,
+    )
+    c128_playback_boundary_snapshot_miss_count = max(
+        c128_playback_boundary_snapshot_miss_count_values,
+        default=None,
+    )
+    c128_playback_boundary_snapshot_steady_reuse_count = (
+        float(c128_playback_boundary_snapshot_steady_reuse_count_sum)
+        if c128_playback_boundary_snapshot_steady_reuse_count_sum > 0
+        else None
+    )
+    c128_playback_boundary_snapshot_boundary_count = max(
+        c128_playback_boundary_snapshot_boundary_count_values,
+        default=None,
+    )
+    c128_playback_boundary_snapshot_lookup_ms_max = max(
+        c128_playback_boundary_snapshot_lookup_ms_max_values,
+        default=None,
+    )
+    c128_playback_boundary_snapshot_hit_ratio = None
+    if (
+        c128_playback_boundary_snapshot_hit_count is not None
+        and c128_playback_boundary_snapshot_miss_count is not None
+    ):
+        c128_snapshot_total = (
+            c128_playback_boundary_snapshot_hit_count
+            + c128_playback_boundary_snapshot_miss_count
+        )
+        if c128_snapshot_total > 0:
+            c128_playback_boundary_snapshot_hit_ratio = round(
+                c128_playback_boundary_snapshot_hit_count / c128_snapshot_total,
+                3,
+            )
+    c128_playback_boundary_snapshot_fast_path_ratio = None
+    if (
+        c128_playback_boundary_snapshot_steady_reuse_count is not None
+        and c128_playback_boundary_snapshot_hit_count is not None
+        and c128_playback_boundary_snapshot_miss_count is not None
+    ):
+        c128_fast_path_total = (
+            c128_playback_boundary_snapshot_steady_reuse_count
+            + c128_playback_boundary_snapshot_hit_count
+            + c128_playback_boundary_snapshot_miss_count
+        )
+        if c128_fast_path_total > 0:
+            c128_playback_boundary_snapshot_fast_path_ratio = round(
+                c128_playback_boundary_snapshot_steady_reuse_count
+                / c128_fast_path_total,
+                3,
+            )
     c117_boundary_publish_suppressed_count_max = max(
         c117_boundary_position_publish_suppressed_count_values,
         default=None,
@@ -6146,6 +6325,120 @@ def main() -> int:
             "min="
             f"{args.min_c127_active_subtitle_sync_diagnostic_compact_payload_count}"
         )
+    if args.require_c128_playback_boundary_snapshot_evidence:
+        if c128_playback_boundary_snapshot_record_count == 0:
+            failures.append("missing C128 playback boundary snapshot evidence")
+        for field_name in C128_PLAYBACK_BOUNDARY_SNAPSHOT_EVIDENCE_FIELDS:
+            if c128_required_field_counts[field_name] == 0:
+                failures.append(f"missing C128 evidence field {field_name}")
+        if c128_playback_boundary_snapshot_active_record_count == 0:
+            failures.append("missing C128 playback boundary snapshot active evidence")
+        if (
+            c128_playback_boundary_snapshot_hit_count is None
+            or c128_playback_boundary_snapshot_hit_count <= 0
+        ):
+            failures.append("missing C128 playback boundary snapshot hit evidence")
+        if (
+            c128_playback_boundary_snapshot_boundary_count is None
+            or c128_playback_boundary_snapshot_boundary_count <= 0
+        ):
+            failures.append("missing C128 playback boundary snapshot boundary evidence")
+        if (
+            c128_playback_boundary_snapshot_steady_reuse_count is None
+            or c128_playback_boundary_snapshot_steady_reuse_count <= 0
+        ):
+            failures.append(
+                "missing C128 playback boundary snapshot steady reuse evidence"
+            )
+    if args.min_c128_playback_boundary_snapshot_hit_count is not None:
+        if c128_playback_boundary_snapshot_hit_count is None:
+            failures.append("missing C128 playback boundary snapshot hit count")
+        elif (
+            c128_playback_boundary_snapshot_hit_count
+            < args.min_c128_playback_boundary_snapshot_hit_count
+        ):
+            failures.append(
+                "C128 playback boundary snapshot hit count too low "
+                f"value={c128_playback_boundary_snapshot_hit_count} "
+                f"min={args.min_c128_playback_boundary_snapshot_hit_count}"
+            )
+    if args.min_c128_playback_boundary_snapshot_hit_ratio is not None:
+        if c128_playback_boundary_snapshot_hit_ratio is None:
+            failures.append("missing C128 playback boundary snapshot hit ratio")
+        elif (
+            c128_playback_boundary_snapshot_hit_ratio
+            < args.min_c128_playback_boundary_snapshot_hit_ratio
+        ):
+            failures.append(
+                "C128 playback boundary snapshot hit ratio too low "
+                f"value={c128_playback_boundary_snapshot_hit_ratio} "
+                f"min={args.min_c128_playback_boundary_snapshot_hit_ratio}"
+            )
+    if args.min_c128_playback_boundary_snapshot_steady_reuse_count is not None:
+        if c128_playback_boundary_snapshot_steady_reuse_count is None:
+            failures.append(
+                "missing C128 playback boundary snapshot steady reuse count"
+            )
+        elif (
+            c128_playback_boundary_snapshot_steady_reuse_count
+            < args.min_c128_playback_boundary_snapshot_steady_reuse_count
+        ):
+            failures.append(
+                "C128 playback boundary snapshot steady reuse count too low "
+                f"value={c128_playback_boundary_snapshot_steady_reuse_count} "
+                f"min="
+                f"{args.min_c128_playback_boundary_snapshot_steady_reuse_count}"
+            )
+    if args.min_c128_playback_boundary_snapshot_fast_path_ratio is not None:
+        if c128_playback_boundary_snapshot_fast_path_ratio is None:
+            failures.append(
+                "missing C128 playback boundary snapshot fast path ratio"
+            )
+        elif (
+            c128_playback_boundary_snapshot_fast_path_ratio
+            < args.min_c128_playback_boundary_snapshot_fast_path_ratio
+        ):
+            failures.append(
+                "C128 playback boundary snapshot fast path ratio too low "
+                f"value={c128_playback_boundary_snapshot_fast_path_ratio} "
+                f"min={args.min_c128_playback_boundary_snapshot_fast_path_ratio}"
+            )
+    if args.max_c128_playback_boundary_snapshot_miss_count is not None:
+        if c128_playback_boundary_snapshot_miss_count is None:
+            failures.append("missing C128 playback boundary snapshot miss count")
+        elif (
+            c128_playback_boundary_snapshot_miss_count
+            > args.max_c128_playback_boundary_snapshot_miss_count
+        ):
+            failures.append(
+                "C128 playback boundary snapshot miss count too high "
+                f"value={c128_playback_boundary_snapshot_miss_count} "
+                f"max={args.max_c128_playback_boundary_snapshot_miss_count}"
+            )
+    if args.min_c128_playback_boundary_snapshot_boundary_count is not None:
+        if c128_playback_boundary_snapshot_boundary_count is None:
+            failures.append("missing C128 playback boundary snapshot boundary count")
+        elif (
+            c128_playback_boundary_snapshot_boundary_count
+            < args.min_c128_playback_boundary_snapshot_boundary_count
+        ):
+            failures.append(
+                "C128 playback boundary snapshot boundary count too low "
+                f"value={c128_playback_boundary_snapshot_boundary_count} "
+                f"min={args.min_c128_playback_boundary_snapshot_boundary_count}"
+            )
+    if args.max_c128_playback_boundary_snapshot_lookup_ms is not None:
+        if c128_playback_boundary_snapshot_lookup_ms_max is None:
+            failures.append("missing C128 playback boundary snapshot lookup max ms")
+        elif (
+            c128_playback_boundary_snapshot_lookup_ms_max
+            > args.max_c128_playback_boundary_snapshot_lookup_ms
+        ):
+            failures.append(
+                "C128 playback boundary snapshot lookup max ms too high "
+                f"value={c128_playback_boundary_snapshot_lookup_ms_max} "
+                f"max={args.max_c128_playback_boundary_snapshot_lookup_ms}"
+            )
     c108_window_ms = max(0.0, args.c108_boundary_window_ms)
     c108_active_sync_nearby_count = nearby_count(
         c108_boundary_timestamps,
@@ -8526,6 +8819,40 @@ def main() -> int:
         ),
         "c127_active_subtitle_sync_diagnostic_payload_counts": dict(
             c127_active_subtitle_sync_diagnostic_payload_counts
+        ),
+        "c128_required_field_counts": dict(c128_required_field_counts),
+        "c128_playback_boundary_snapshot_record_count": (
+            c128_playback_boundary_snapshot_record_count
+        ),
+        "c128_playback_boundary_snapshot_active_record_count": (
+            c128_playback_boundary_snapshot_active_record_count
+        ),
+        "c128_playback_boundary_snapshot_event_counts": dict(
+            c128_playback_boundary_snapshot_event_counts
+        ),
+        "is_c128_playback_boundary_snapshot_active": (
+            c128_playback_boundary_snapshot_active_record_count > 0
+        ),
+        "c128_playback_boundary_snapshot_hit_count": (
+            c128_playback_boundary_snapshot_hit_count
+        ),
+        "c128_playback_boundary_snapshot_miss_count": (
+            c128_playback_boundary_snapshot_miss_count
+        ),
+        "c128_playback_boundary_snapshot_hit_ratio": (
+            c128_playback_boundary_snapshot_hit_ratio
+        ),
+        "c128_playback_boundary_snapshot_steady_reuse_count": (
+            c128_playback_boundary_snapshot_steady_reuse_count
+        ),
+        "c128_playback_boundary_snapshot_fast_path_ratio": (
+            c128_playback_boundary_snapshot_fast_path_ratio
+        ),
+        "c128_playback_boundary_snapshot_boundary_count": (
+            c128_playback_boundary_snapshot_boundary_count
+        ),
+        "c128_playback_boundary_snapshot_lookup_ms_max": (
+            c128_playback_boundary_snapshot_lookup_ms_max
         ),
         "playback_position_publish_count": playback_position_publish_count,
         "playback_position_publish_skip_count": playback_position_publish_skip_count,

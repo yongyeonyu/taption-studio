@@ -98,6 +98,9 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         self.assertNotIn("--require-c125-viewport-static-text-source-pruning-evidence", commands["device:basic_features"])
         self.assertNotIn("--require-c125-viewport-static-text-source-pruning-evidence", commands["device:speech_recognition"])
         self.assertNotIn("--require-c125-viewport-static-text-source-pruning-evidence", commands["device:stt_menu_actions"])
+        self.assertNotIn("--require-c128-playback-boundary-snapshot-evidence", commands["device:basic_features"])
+        self.assertNotIn("--require-c128-playback-boundary-snapshot-evidence", commands["device:speech_recognition"])
+        self.assertNotIn("--require-c128-playback-boundary-snapshot-evidence", commands["device:stt_menu_actions"])
         self.assertIn("device:nle_playback_snap_on", commands)
         self.assertIn("device:nle_playback_snap_off", commands)
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback_snap_on"])
@@ -124,6 +127,38 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
+            "--require-c128-playback-boundary-snapshot-evidence",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-hit-count 1",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-hit-ratio 0.95",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-steady-reuse-count 100",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-fast-path-ratio 0.90",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-c128-playback-boundary-snapshot-miss-count 5",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-boundary-count 6",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
+            "--max-c128-playback-boundary-snapshot-lookup-ms 8",
+            commands["device:nle_playback_snap_on"],
+        )
+        self.assertIn(
             "--min-active-subtitle-projection-reuse-count 100",
             commands["device:nle_playback_snap_off"],
         )
@@ -137,6 +172,38 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         )
         self.assertIn(
             "--min-c127-active-subtitle-sync-diagnostic-compact-payload-count 1",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--require-c128-playback-boundary-snapshot-evidence",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-hit-count 1",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-hit-ratio 0.95",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-steady-reuse-count 100",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-fast-path-ratio 0.90",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--max-c128-playback-boundary-snapshot-miss-count 5",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-boundary-count 6",
+            commands["device:nle_playback_snap_off"],
+        )
+        self.assertIn(
+            "--max-c128-playback-boundary-snapshot-lookup-ms 8",
             commands["device:nle_playback_snap_off"],
         )
         self.assertIn(
@@ -465,6 +532,18 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         )
         self.assertIn(
             "--max-dense-playback-active-subtitle-syncs-per-boundary 2.0",
+            commands["device:nle_playback_snap_off"]["command"],
+        )
+        self.assertIn(
+            "--require-c128-playback-boundary-snapshot-evidence",
+            commands["device:nle_playback_snap_off"]["command"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-fast-path-ratio 0.90",
+            commands["device:nle_playback_snap_off"]["command"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-boundary-count 6",
             commands["device:nle_playback_snap_off"]["command"],
         )
 

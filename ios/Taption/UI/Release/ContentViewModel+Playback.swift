@@ -741,7 +741,9 @@ extension ContentViewModel {
 
     @discardableResult
     func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
-        let selectionIndex = timelineSubtitleFrameIndex
+        let timelineState = playbackTimelineStateForActiveSubtitleSync()
+        let selectionIndex = timelineState.timelineSubtitleFrameIndex
+        let playbackBoundarySnapshot = timelineState.playbackBoundarySnapshot
         let previousProjection = lastPlaybackActiveSubtitleProjection
         if let projection = lastPlaybackActiveSubtitleProjection,
            timelineDragSession == nil,
@@ -754,15 +756,13 @@ extension ContentViewModel {
             return false
         }
 
-        let projectionLookupStart = CACurrentMediaTime()
-        let projection = PlaybackSubtitleSync.activeSubtitleProjection(
-            in: selectionIndex,
-            currentFrame: currentFrame
+        let lookup = playbackActiveSubtitleProjection(
+            currentFrame: currentFrame,
+            boundarySnapshot: playbackBoundarySnapshot,
+            fallbackIndex: selectionIndex
         )
-        let projectionLookupElapsedMS = max(
-            0,
-            (CACurrentMediaTime() - projectionLookupStart) * 1_000
-        )
+        let projection = lookup.projection
+        let projectionLookupElapsedMS = lookup.lookupElapsedMS
         let nextID = projection?.id
         let previousID = lastPlaybackActiveSubtitleID
         guard nextID != lastPlaybackActiveSubtitleID else {
@@ -851,6 +851,61 @@ extension ContentViewModel {
             projectionLookupElapsedMS: projectionLookupElapsedMS
         )
         return true
+    }
+
+    func playbackTimelineStateForActiveSubtitleSync() -> TimelineCache {
+        guard isPlaying else {
+            return timelineDerivedState()
+        }
+        guard timelineDragSession == nil,
+              pendingPlaybackSelectionOverride == nil else {
+            playbackTimelineCacheSnapshot = nil
+            return timelineDerivedState()
+        }
+        if let snapshot = playbackTimelineCacheSnapshot {
+            return snapshot
+        }
+        let snapshot = timelineDerivedState()
+        playbackTimelineCacheSnapshot = snapshot
+        return snapshot
+    }
+
+    func playbackActiveSubtitleProjection(
+        currentFrame: Int,
+        boundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot,
+        fallbackIndex: FrameClockSegmentIndex
+    ) -> (projection: FrameClockSegmentProjection?, lookupElapsedMS: Double) {
+        let lookupStart = CACurrentMediaTime()
+        let shouldUseBoundarySnapshot = isPlaying
+            && timelineDragSession == nil
+            && pendingPlaybackSelectionOverride == nil
+            && !boundarySnapshot.isEmpty
+        let projection: FrameClockSegmentProjection?
+        playbackBoundarySnapshotBoundaryCount = max(
+            playbackBoundarySnapshotBoundaryCount,
+            boundarySnapshot.boundaryCount
+        )
+        if shouldUseBoundarySnapshot {
+            projection = PlaybackSubtitleSync.activeSubtitleProjection(
+                in: boundarySnapshot,
+                currentFrame: currentFrame
+            )
+            playbackBoundarySnapshotHitCount += 1
+        } else {
+            projection = PlaybackSubtitleSync.activeSubtitleProjection(
+                in: fallbackIndex,
+                currentFrame: currentFrame
+            )
+            if isPlaying {
+                playbackBoundarySnapshotMissCount += 1
+            }
+        }
+        let lookupElapsedMS = max(0, (CACurrentMediaTime() - lookupStart) * 1_000)
+        playbackBoundarySnapshotLookupMSMax = max(
+            playbackBoundarySnapshotLookupMSMax,
+            lookupElapsedMS
+        )
+        return (projection, lookupElapsedMS)
     }
 
     func shouldLogPlaybackActiveSubtitleSyncDiagnostic(
@@ -1173,6 +1228,7 @@ extension ContentViewModel {
         resetPlaybackPositionPublisher()
         isPlaying = playing
         if !playing {
+            playbackTimelineCacheSnapshot = nil
             resetPlaybackVisualActiveSubtitleState()
             videoState = silentVideoState
             flushDeferredPlaybackSelectionSyncIfNeeded(reason: "playback_stopped")
@@ -1288,10 +1344,11 @@ extension ContentViewModel {
     }
 
     func logPlaybackSwiftUIPublishBudgetSample() {
+        let activeSubtitleProjectionReuseCount = max(0, playbackActiveSubtitleProjectionReuseCount)
         var fields: [String: AutomationLogValue] = [
             "current_frame": .int(silentVideoState.currentFrame),
             "swiftui_publish_event_count": .int(max(0, playbackSwiftUIPublishEventCount)),
-            "active_subtitle_projection_reuse_count": .int(max(0, playbackActiveSubtitleProjectionReuseCount)),
+            "active_subtitle_projection_reuse_count": .int(activeSubtitleProjectionReuseCount),
             "playback_position_publish_count": .int(max(0, playbackPositionPublishCount)),
             "playback_position_publish_skip_count": .int(max(0, playbackPositionPublishSkipCount)),
             "is_c109_playback_position_coalescing_active": .bool(true),
@@ -1319,6 +1376,14 @@ extension ContentViewModel {
             "c127_active_subtitle_sync_diagnostic_full_payload_count": .int(max(0, playbackActiveSubtitleSyncDiagnosticFullPayloadCount)),
             "c127_active_subtitle_sync_diagnostic_compact_payload_count": .int(max(0, playbackActiveSubtitleSyncDiagnosticCompactPayloadCount)),
             "c127_active_subtitle_boundary_crossing_count": .int(max(0, playbackActiveSubtitleBoundaryCrossingCount)),
+            "is_c128_playback_boundary_snapshot_active": .bool(
+                playbackBoundarySnapshotHitCount > 0 || playbackBoundarySnapshotBoundaryCount > 0
+            ),
+            "c128_playback_boundary_snapshot_hit_count": .int(max(0, playbackBoundarySnapshotHitCount)),
+            "c128_playback_boundary_snapshot_miss_count": .int(max(0, playbackBoundarySnapshotMissCount)),
+            "c128_playback_boundary_snapshot_steady_reuse_count": .int(activeSubtitleProjectionReuseCount),
+            "c128_playback_boundary_snapshot_boundary_count": .int(max(0, playbackBoundarySnapshotBoundaryCount)),
+            "c128_playback_boundary_snapshot_lookup_ms_max": .double(max(0, playbackBoundarySnapshotLookupMSMax)),
             "c110_visual_active_subtitle_publish_count": .int(max(0, playbackVisualActiveSubtitlePublishCount)),
             "c110_localized_boundary_visual_transaction_count": .int(max(0, playbackLocalizedBoundaryVisualTransactionCount)),
             "c110_boundary_video_state_publish_count": .int(max(0, playbackBoundaryVideoStatePublishCount)),
@@ -1341,6 +1406,7 @@ extension ContentViewModel {
         playbackSwiftUIPublishEventCount = 0
         playbackActiveSubtitleProjectionReuseCount = 0
         resetPlaybackActiveSubtitleSyncDiagnostics()
+        resetPlaybackBoundarySnapshotDiagnostics()
         playbackPositionPublishCount = 0
         playbackPositionPublishSkipCount = 0
         playbackPositionPublishCoalescedCount = 0
@@ -1369,6 +1435,13 @@ extension ContentViewModel {
         playbackActiveSubtitleSyncDiagnosticFullPayloadCount = 0
         playbackActiveSubtitleSyncDiagnosticCompactPayloadCount = 0
         playbackActiveSubtitleBoundaryCrossingCount = 0
+    }
+
+    func resetPlaybackBoundarySnapshotDiagnostics() {
+        playbackBoundarySnapshotHitCount = 0
+        playbackBoundarySnapshotMissCount = 0
+        playbackBoundarySnapshotBoundaryCount = 0
+        playbackBoundarySnapshotLookupMSMax = 0
     }
 
     func logPlaybackDiagnosticEvent(_ event: VideoPlaybackDiagnosticEvent) {

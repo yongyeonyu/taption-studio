@@ -139,8 +139,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.43", commands["device:nle_playback"])
-        self.assertIn("--expected-build 99", commands["device:nle_playback"])
+        self.assertIn("--expected-version 01.00.44", commands["device:nle_playback"])
+        self.assertIn("--expected-build 100", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])
@@ -155,6 +155,38 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         )
         self.assertIn(
             "--min-c127-active-subtitle-sync-diagnostic-compact-payload-count 1",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--require-c128-playback-boundary-snapshot-evidence",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-hit-count 1",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-hit-ratio 0.95",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-steady-reuse-count 100",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-fast-path-ratio 0.90",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--max-c128-playback-boundary-snapshot-miss-count 5",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--min-c128-playback-boundary-snapshot-boundary-count 6",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--max-c128-playback-boundary-snapshot-lookup-ms 8",
             commands["device:nle_playback"],
         )
         self.assertIn("--require-observer-source-bound", commands["device:nle_playback"])

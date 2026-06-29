@@ -3816,6 +3816,166 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             result.stdout,
         )
 
+    def test_c128_playback_boundary_snapshot_gate_passes_from_sync_and_budget_records(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c128",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (start + timedelta(seconds=1)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c128",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                        "is_c128_playback_boundary_snapshot_active": True,
+                        "c128_playback_boundary_snapshot_hit_count": 2,
+                        "c128_playback_boundary_snapshot_miss_count": 0,
+                        "c128_playback_boundary_snapshot_boundary_count": 2,
+                        "c128_playback_boundary_snapshot_lookup_ms_max": 0.25,
+                    },
+                    {
+                        "event": "swiftui_playback_publish_budget",
+                        "timestamp": (start + timedelta(seconds=2)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c128",
+                        "swiftui_publish_event_count": 0,
+                        "is_c128_playback_boundary_snapshot_active": True,
+                        "c128_playback_boundary_snapshot_hit_count": 6,
+                        "c128_playback_boundary_snapshot_miss_count": 0,
+                        "c128_playback_boundary_snapshot_steady_reuse_count": 60,
+                        "c128_playback_boundary_snapshot_boundary_count": 6,
+                        "c128_playback_boundary_snapshot_lookup_ms_max": 0.75,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-c128-playback-boundary-snapshot-evidence",
+                "--min-c128-playback-boundary-snapshot-hit-count",
+                "6",
+                "--min-c128-playback-boundary-snapshot-hit-ratio",
+                "0.95",
+                "--min-c128-playback-boundary-snapshot-steady-reuse-count",
+                "50",
+                "--min-c128-playback-boundary-snapshot-fast-path-ratio",
+                "0.90",
+                "--max-c128-playback-boundary-snapshot-miss-count",
+                "0",
+                "--min-c128-playback-boundary-snapshot-boundary-count",
+                "6",
+                "--max-c128-playback-boundary-snapshot-lookup-ms",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertTrue(payload["is_c128_playback_boundary_snapshot_active"])
+        self.assertEqual(payload["c128_playback_boundary_snapshot_record_count"], 2)
+        self.assertEqual(payload["c128_playback_boundary_snapshot_active_record_count"], 2)
+        self.assertEqual(
+            payload["c128_playback_boundary_snapshot_event_counts"],
+            {
+                "playback_active_subtitle_synced": 1,
+                "swiftui_playback_publish_budget": 1,
+            },
+        )
+        self.assertEqual(payload["c128_playback_boundary_snapshot_hit_count"], 6.0)
+        self.assertEqual(payload["c128_playback_boundary_snapshot_miss_count"], 0.0)
+        self.assertEqual(payload["c128_playback_boundary_snapshot_hit_ratio"], 1.0)
+        self.assertEqual(payload["c128_playback_boundary_snapshot_steady_reuse_count"], 60.0)
+        self.assertEqual(payload["c128_playback_boundary_snapshot_fast_path_ratio"], 0.909)
+        self.assertEqual(payload["c128_playback_boundary_snapshot_boundary_count"], 6.0)
+        self.assertEqual(payload["c128_playback_boundary_snapshot_lookup_ms_max"], 0.75)
+
+    def test_c128_playback_boundary_snapshot_gate_rejects_inactive_misses_and_slow_lookup(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": start.isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c128-fail",
+                    },
+                    {
+                        "event": "playback_active_subtitle_synced",
+                        "timestamp": (start + timedelta(seconds=1)).isoformat().replace("+00:00", "Z"),
+                        "automation_session_id": "session-c128-fail",
+                        "segment_id": "segment-a",
+                        "is_playing": True,
+                        "is_c128_playback_boundary_snapshot_active": False,
+                        "c128_playback_boundary_snapshot_hit_count": 0,
+                        "c128_playback_boundary_snapshot_miss_count": 2,
+                        "c128_playback_boundary_snapshot_boundary_count": 0,
+                        "c128_playback_boundary_snapshot_lookup_ms_max": 12,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-c128-playback-boundary-snapshot-evidence",
+                "--min-c128-playback-boundary-snapshot-hit-count",
+                "1",
+                "--min-c128-playback-boundary-snapshot-hit-ratio",
+                "0.95",
+                "--min-c128-playback-boundary-snapshot-steady-reuse-count",
+                "50",
+                "--min-c128-playback-boundary-snapshot-fast-path-ratio",
+                "0.90",
+                "--max-c128-playback-boundary-snapshot-miss-count",
+                "0",
+                "--min-c128-playback-boundary-snapshot-boundary-count",
+                "1",
+                "--max-c128-playback-boundary-snapshot-lookup-ms",
+                "8",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C128 playback boundary snapshot active evidence", result.stdout)
+        self.assertIn("missing C128 playback boundary snapshot hit evidence", result.stdout)
+        self.assertIn("missing C128 playback boundary snapshot boundary evidence", result.stdout)
+        self.assertIn("missing C128 playback boundary snapshot steady reuse evidence", result.stdout)
+        self.assertIn(
+            "C128 playback boundary snapshot hit count too low value=0.0 min=1",
+            result.stdout,
+        )
+        self.assertIn(
+            "C128 playback boundary snapshot hit ratio too low value=0.0 min=0.95",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C128 playback boundary snapshot steady reuse count",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C128 playback boundary snapshot fast path ratio",
+            result.stdout,
+        )
+        self.assertIn(
+            "C128 playback boundary snapshot miss count too high value=2.0 max=0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C128 playback boundary snapshot boundary count too low value=0.0 min=1",
+            result.stdout,
+        )
+        self.assertIn(
+            "C128 playback boundary snapshot lookup max ms too high value=12.0 max=8.0",
+            result.stdout,
+        )
+
     def test_c108_evidence_gate_correlates_boundary_transaction_streams(self) -> None:
         start = datetime.now(timezone.utc)
         boundary = start + timedelta(seconds=1)
