@@ -471,6 +471,87 @@ nonisolated struct SegmentTimelineViewportStaticTextSurfacePruningDiagnostics: E
     }
 }
 
+nonisolated struct SegmentTimelineViewportStaticTextSourceWindow: Equatable {
+    let minX: CGFloat
+    let maxX: CGFloat
+
+    var width: CGFloat {
+        max(0, maxX - minX)
+    }
+
+    func intersects(_ rect: CGRect) -> Bool {
+        rect.maxX >= minX && rect.minX <= maxX
+    }
+}
+
+nonisolated enum SegmentTimelineViewportStaticTextSourcePruningPolicy {
+    static func sourceWindow(
+        viewportMinX: CGFloat,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        viewportPaddingCount: CGFloat = 1
+    ) -> SegmentTimelineViewportStaticTextSourceWindow {
+        let resolvedContentWidth = max(0, contentWidth)
+        let resolvedViewportWidth = max(1, min(max(1, viewportWidth), max(1, resolvedContentWidth)))
+        let resolvedPadding = max(0, viewportPaddingCount) * resolvedViewportWidth
+        let clampedViewportMinX = min(max(0, viewportMinX), max(0, resolvedContentWidth))
+        let minX = max(0, clampedViewportMinX - resolvedPadding)
+        let maxX = min(
+            resolvedContentWidth,
+            clampedViewportMinX + resolvedViewportWidth + resolvedPadding
+        )
+        return SegmentTimelineViewportStaticTextSourceWindow(
+            minX: minX,
+            maxX: max(minX, maxX)
+        )
+    }
+
+    static func keepsStaticTextSource(
+        segmentID: UUID,
+        rect: CGRect,
+        criticalSegmentIDs: Set<UUID>,
+        sourceWindow: SegmentTimelineViewportStaticTextSourceWindow
+    ) -> Bool {
+        criticalSegmentIDs.contains(segmentID) || sourceWindow.intersects(rect)
+    }
+}
+
+nonisolated struct SegmentTimelineViewportStaticTextSourcePruningDiagnostics: Equatable {
+    static let zero = SegmentTimelineViewportStaticTextSourcePruningDiagnostics(
+        baselineStaticTextBlockCount: 0,
+        preparedStaticTextBlockCount: 0,
+        criticalPreservedStaticTextBlockCount: 0,
+        viewportMinX: 0,
+        viewportMaxX: 0
+    )
+
+    let baselineStaticTextBlockCount: Int
+    let preparedStaticTextBlockCount: Int
+    let criticalPreservedStaticTextBlockCount: Int
+    let viewportMinX: CGFloat
+    let viewportMaxX: CGFloat
+
+    var isActive: Bool {
+        baselineStaticTextBlockCount > preparedStaticTextBlockCount
+    }
+
+    var skippedStaticTextBlockCount: Int {
+        max(0, baselineStaticTextBlockCount - preparedStaticTextBlockCount)
+    }
+
+    var skippedStaticTextBlockRatio: Double {
+        guard baselineStaticTextBlockCount > 0 else { return 0 }
+        return Double(skippedStaticTextBlockCount) / Double(baselineStaticTextBlockCount)
+    }
+
+    var ownerCandidate: String {
+        guard baselineStaticTextBlockCount > 0 else { return "none" }
+        return isActive
+            ? "viewport_static_text_source_pruning"
+            : "static_text_source_pruning_not_needed"
+    }
+}
+
 nonisolated struct SegmentTimelinePrimitivePressureDiagnostics: Equatable {
     static let zero = SegmentTimelinePrimitivePressureDiagnostics(
         staticRenderPrimitiveCount: 0,
@@ -793,6 +874,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         retainedStaticTextLayerDiagnostics: SegmentTimelineRetainedStaticTextLayerDiagnostics = .zero,
         primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics = .zero,
         densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics = .zero,
+        viewportStaticTextSourcePruningDiagnostics: SegmentTimelineViewportStaticTextSourcePruningDiagnostics = .zero,
         viewportStaticTextSurfacePruningDiagnostics: SegmentTimelineViewportStaticTextSurfacePruningDiagnostics = .zero,
         viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics = .zero,
         viewportLayerClipDiagnostics: SegmentTimelineViewportLayerClipDiagnostics = .zero,
@@ -988,6 +1070,33 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             ),
             "c119_static_text_surface_cache_stability_key": .string(
                 retainedStaticTextLayerDiagnostics.surfaceCacheStabilityKey
+            ),
+            "is_c125_viewport_static_text_source_pruning_active": .bool(
+                viewportStaticTextSourcePruningDiagnostics.isActive
+            ),
+            "c125_static_text_baseline_source_block_count": .int(
+                max(0, viewportStaticTextSourcePruningDiagnostics.baselineStaticTextBlockCount)
+            ),
+            "c125_static_text_prepared_source_block_count": .int(
+                max(0, viewportStaticTextSourcePruningDiagnostics.preparedStaticTextBlockCount)
+            ),
+            "c125_static_text_source_block_skipped_count": .int(
+                max(0, viewportStaticTextSourcePruningDiagnostics.skippedStaticTextBlockCount)
+            ),
+            "c125_static_text_source_block_skipped_ratio": .double(
+                round2(viewportStaticTextSourcePruningDiagnostics.skippedStaticTextBlockRatio)
+            ),
+            "c125_static_text_critical_preserved_source_block_count": .int(
+                max(0, viewportStaticTextSourcePruningDiagnostics.criticalPreservedStaticTextBlockCount)
+            ),
+            "c125_static_text_source_window_min_x": .double(
+                round2(Double(viewportStaticTextSourcePruningDiagnostics.viewportMinX))
+            ),
+            "c125_static_text_source_window_max_x": .double(
+                round2(Double(viewportStaticTextSourcePruningDiagnostics.viewportMaxX))
+            ),
+            "c125_viewport_static_text_source_pruning_owner_candidate": .string(
+                viewportStaticTextSourcePruningDiagnostics.ownerCandidate
             ),
             "is_c124_viewport_static_text_surface_pruning_active": .bool(
                 viewportStaticTextSurfacePruningDiagnostics.isActive

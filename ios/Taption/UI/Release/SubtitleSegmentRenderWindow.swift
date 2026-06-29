@@ -8,7 +8,7 @@ struct SubtitleSegmentRenderBounds: Equatable, Sendable {
 
 enum SubtitleSegmentRenderWindow {
     static let playbackRetainedWindowViewportFactor: CGFloat = 8
-    static let highZoomPlaybackRetainedWindowViewportFactor: CGFloat = 32
+    static let highZoomPlaybackRetainedWindowViewportFactor: CGFloat = 4
     static let highZoomPlaybackRetainedWindowScaleThreshold: CGFloat = 64
     static let playbackRetainedWindowPrewarmScaleThreshold: CGFloat = 16
 

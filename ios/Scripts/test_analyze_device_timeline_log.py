@@ -560,6 +560,51 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"frame_time_widget_sync_sample_count_sum": 3', result.stdout)
         self.assertIn('"frame_time_widget_sync_sample_count_max": 2.0', result.stdout)
 
+    def test_c103_render_node_thresholds_gate_visible_and_skipped_counts(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c103-thresholds",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c103-thresholds",
+                        "is_c103_visible_range_filtering_active": True,
+                        "visible_subtitle_render_node_count": 73,
+                        "subtitle_render_node_skipped_count": 47,
+                        "frame_time_widget_sync_sample_count": 1,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c103-evidence",
+                "--max-visible-subtitle-render-node-count",
+                "72",
+                "--min-subtitle-render-node-skipped-count",
+                "48",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "visible subtitle render-node count too high value=73.0 max=72.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "skipped subtitle render-node count too low value=47.0 min=48.0",
+            result.stdout,
+        )
+
     def test_c104_evidence_gate_rejects_missing_fields(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:
@@ -2461,6 +2506,178 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         )
         self.assertIn(
             "C124 static text surface pruned ratio too low value=0.0 min=0.25",
+            result.stdout,
+        )
+
+    def test_c125_viewport_static_text_source_pruning_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c125-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c125-missing",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c125-viewport-static-text-source-pruning-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "missing C125 viewport static text source pruning evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C125 evidence field is_c125_viewport_static_text_source_pruning_active",
+            result.stdout,
+        )
+
+    def test_c125_viewport_static_text_source_pruning_gate_accepts_reduction(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c125",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c125",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c125_viewport_static_text_source_pruning_active": True,
+                        "c125_static_text_baseline_source_block_count": 48,
+                        "c125_static_text_prepared_source_block_count": 8,
+                        "c125_static_text_source_block_skipped_count": 40,
+                        "c125_static_text_source_block_skipped_ratio": 0.83,
+                        "c125_static_text_critical_preserved_source_block_count": 1,
+                        "c125_static_text_source_window_min_x": 11246.5,
+                        "c125_static_text_source_window_max_x": 15344.5,
+                        "c125_viewport_static_text_source_pruning_owner_candidate": "viewport_static_text_source_pruning",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c125-viewport-static-text-source-pruning-evidence",
+                "--min-c125-playback-static-text-baseline-source-block-count",
+                "36",
+                "--max-c125-playback-static-text-prepared-source-block-count",
+                "12",
+                "--min-c125-static-text-source-block-skipped-count",
+                "24",
+                "--min-c125-static-text-source-block-skipped-ratio",
+                "0.5",
+                "--min-c125-viewport-static-text-source-pruning-active-record-ratio",
+                "0.8",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c125_viewport_static_text_source_pruning_record_count"], 1)
+        self.assertEqual(payload["c125_viewport_static_text_source_pruning_active_record_count"], 1)
+        self.assertEqual(payload["c125_viewport_static_text_source_pruning_active_record_ratio"], 1.0)
+        self.assertEqual(payload["c125_static_text_baseline_source_block_count_max"], 48.0)
+        self.assertEqual(payload["c125_static_text_prepared_source_block_count_max"], 8.0)
+        self.assertEqual(payload["c125_static_text_source_block_skipped_count_max"], 40.0)
+        self.assertEqual(payload["c125_static_text_source_block_skipped_ratio_max"], 0.83)
+        self.assertEqual(payload["c125_static_text_critical_preserved_source_block_count_max"], 1.0)
+        self.assertEqual(payload["c125_playback_static_text_baseline_source_block_count_max"], 48.0)
+        self.assertEqual(payload["c125_playback_static_text_prepared_source_block_count_max"], 8.0)
+        self.assertEqual(
+            payload["c125_viewport_static_text_source_pruning_owner_candidate_counts"],
+            {"viewport_static_text_source_pruning": 1},
+        )
+
+    def test_c125_viewport_static_text_source_pruning_gate_rejects_low_reduction_and_unknown_owner(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c125-low",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c125-low",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c125_viewport_static_text_source_pruning_active": False,
+                        "c125_static_text_baseline_source_block_count": 48,
+                        "c125_static_text_prepared_source_block_count": 48,
+                        "c125_static_text_source_block_skipped_count": 0,
+                        "c125_static_text_source_block_skipped_ratio": 0.0,
+                        "c125_static_text_critical_preserved_source_block_count": 0,
+                        "c125_static_text_source_window_min_x": 11246.5,
+                        "c125_static_text_source_window_max_x": 15344.5,
+                        "c125_viewport_static_text_source_pruning_owner_candidate": "mystery_owner",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c125-viewport-static-text-source-pruning-evidence",
+                "--max-c125-playback-static-text-prepared-source-block-count",
+                "12",
+                "--min-c125-static-text-source-block-skipped-count",
+                "24",
+                "--min-c125-static-text-source-block-skipped-ratio",
+                "0.5",
+                "--min-c125-viewport-static-text-source-pruning-active-record-ratio",
+                "0.8",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C125 unknown owner candidates values={'mystery_owner': 1}",
+            result.stdout,
+        )
+        self.assertIn(
+            "C125 viewport static text source pruning active-record ratio too low value=0.00 min=0.8",
+            result.stdout,
+        )
+        self.assertIn(
+            "C125 playback static text prepared source block count too high value=48.0 max=12.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C125 static text source block skipped count too low value=0.0 min=24.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C125 static text source block skipped ratio too low value=0.0 min=0.5",
             result.stdout,
         )
 

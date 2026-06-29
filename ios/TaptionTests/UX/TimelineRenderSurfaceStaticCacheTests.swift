@@ -5,6 +5,51 @@ import Testing
 @testable import Taption
 
 struct TimelineRenderSurfaceStaticCacheTests {
+    @Test func c125StaticTextSourceWindowAddsOneViewportPaddingAndClampsToContent() {
+        let window = SegmentTimelineViewportStaticTextSourcePruningPolicy.sourceWindow(
+            viewportMinX: 1_000,
+            viewportWidth: 200,
+            contentWidth: 1_400
+        )
+
+        #expect(window.minX == 800)
+        #expect(window.maxX == 1_400)
+        #expect(window.width == 600)
+    }
+
+    @Test func c125StaticTextSourcePolicyPreservesCriticalSegmentsOutsideWindow() {
+        let criticalID = UUID()
+        let nonCriticalID = UUID()
+        let window = SegmentTimelineViewportStaticTextSourceWindow(minX: 100, maxX: 200)
+        let outsideRect = CGRect(x: 300, y: 0, width: 40, height: 1)
+        let insideRect = CGRect(x: 150, y: 0, width: 40, height: 1)
+
+        #expect(
+            SegmentTimelineViewportStaticTextSourcePruningPolicy.keepsStaticTextSource(
+                segmentID: criticalID,
+                rect: outsideRect,
+                criticalSegmentIDs: [criticalID],
+                sourceWindow: window
+            )
+        )
+        #expect(
+            SegmentTimelineViewportStaticTextSourcePruningPolicy.keepsStaticTextSource(
+                segmentID: nonCriticalID,
+                rect: insideRect,
+                criticalSegmentIDs: [criticalID],
+                sourceWindow: window
+            )
+        )
+        #expect(
+            !SegmentTimelineViewportStaticTextSourcePruningPolicy.keepsStaticTextSource(
+                segmentID: nonCriticalID,
+                rect: outsideRect,
+                criticalSegmentIDs: [criticalID],
+                sourceWindow: window
+            )
+        )
+    }
+
     @Test func playbackTickKeepsStaticSubtitleSurfaceSignatureStable() {
         let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
         let baseBlock = renderBlock(for: segment, x: 20)
@@ -279,6 +324,13 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 staticGeometryRetainedDuringPlayback: true,
                 dynamicOverlaySeparatedFromStaticGeometry: true
             ),
+            viewportStaticTextSourcePruningDiagnostics: SegmentTimelineViewportStaticTextSourcePruningDiagnostics(
+                baselineStaticTextBlockCount: 48,
+                preparedStaticTextBlockCount: 8,
+                criticalPreservedStaticTextBlockCount: 1,
+                viewportMinX: 62_634,
+                viewportMaxX: 66_732
+            ),
             viewportStaticTextSurfacePruningDiagnostics: SegmentTimelineViewportStaticTextSurfacePruningDiagnostics(
                 resolvedSurfaceCount: 3,
                 drawnSurfaceCount: 2,
@@ -386,6 +438,18 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c119_static_text_surface_cache_fallback_render_count"] == .int(0))
         #expect(fields["c119_static_text_surface_cache_eviction_count"] == .int(0))
         #expect(fields["c119_static_text_surface_cache_stability_key"] == .string("3:a:z"))
+        #expect(fields["is_c125_viewport_static_text_source_pruning_active"] == .bool(true))
+        #expect(fields["c125_static_text_baseline_source_block_count"] == .int(48))
+        #expect(fields["c125_static_text_prepared_source_block_count"] == .int(8))
+        #expect(fields["c125_static_text_source_block_skipped_count"] == .int(40))
+        #expect(fields["c125_static_text_source_block_skipped_ratio"] == .double(0.83))
+        #expect(fields["c125_static_text_critical_preserved_source_block_count"] == .int(1))
+        #expect(fields["c125_static_text_source_window_min_x"] == .double(62634))
+        #expect(fields["c125_static_text_source_window_max_x"] == .double(66732))
+        #expect(
+            fields["c125_viewport_static_text_source_pruning_owner_candidate"] ==
+                .string("viewport_static_text_source_pruning")
+        )
         #expect(fields["is_c124_viewport_static_text_surface_pruning_active"] == .bool(true))
         #expect(fields["c124_static_text_resolved_surface_count"] == .int(3))
         #expect(fields["c124_static_text_drawn_surface_count"] == .int(2))

@@ -8,8 +8,8 @@ Taption 개발 문서 허브입니다. 루트에는 이 네비게이션 파일�
 
 ## Current Snapshot
 
-- Current local/device behavior checkpoint: `01.00.39 (95)`
-- Latest release note: [RELEASE_v01.00.39.md](release_notes/RELEASE_v01.00.39.md)
+- Current local/device behavior checkpoint: `01.00.40 (96)`
+- Latest release note: [RELEASE_v01.00.40.md](release_notes/RELEASE_v01.00.40.md)
 - Latest verification snapshot: [test_result.md](quality_validation/test_result.md)
 - Current live queue: [ACTION_ITEMS.md](planning_queue/ACTION_ITEMS.md)
 - NLE reference/proof folder: [nle_engine/](nle_engine/)
@@ -66,7 +66,7 @@ history before identifying the current owner path.
 - Device support truth: [project_reference/COMPATIBLE_DEVICES.md](project_reference/COMPATIBLE_DEVICES.md)
 - Real-device validation: [real_device_testing/README.md](real_device_testing/README.md)
 - Latest validation log: [quality_validation/test_result.md](quality_validation/test_result.md)
-- Latest release note: [release_notes/RELEASE_v01.00.39.md](release_notes/RELEASE_v01.00.39.md)
+- Latest release note: [release_notes/RELEASE_v01.00.40.md](release_notes/RELEASE_v01.00.40.md)
 
 ---
 

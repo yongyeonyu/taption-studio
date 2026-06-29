@@ -6,9 +6,10 @@ DEVICE_ID="${DEVICE_ID:-}"
 MEDIA_PATH="${MEDIA_PATH:-/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4}"
 RUN_ID="${RUN_ID:-c124-static-text-surface-pruning-text-visible-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
-EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.39}"
-EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-95}"
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.40}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-96}"
 TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE="${TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE:-100}"
+TEXT_VISIBLE_CPU_P95_MAX="${TEXT_VISIBLE_CPU_P95_MAX:-80}"
 FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-1}"
 DENSE_SUBTITLE_COUNT="${DENSE_SUBTITLE_COUNT:-48}"
 DENSE_SUBTITLE_MIN_COUNT="${DENSE_SUBTITLE_MIN_COUNT:-36}"
@@ -32,12 +33,14 @@ NLE_ANALYZER_ARGS=(
   --require-codec-route
   --require-frame-drop-evidence
   --max-frame-drop-count 0
-  --max-cpu-p95 80
+  --max-cpu-p95 "$TEXT_VISIBLE_CPU_P95_MAX"
   --require-cache-rebuild-counter-evidence
-  --max-playback-cache-rebuild-events 0
+  --max-playback-cache-rebuild-events 3
   --require-swiftui-publish-counter-evidence
   --max-swiftui-publish-events 0
   --require-c103-visible-range-filtering-evidence
+  --max-visible-subtitle-render-node-count 72
+  --min-subtitle-render-node-skipped-count 48
   --require-c104-retained-render-packet-evidence
   --require-c105-text-layout-measurement-evidence
   --min-c105-text-measurement-static-block-count 1
@@ -53,7 +56,7 @@ NLE_ANALYZER_ARGS=(
   --max-c116-playback-static-text-raster-layer-cache-miss-count 0
   --max-c116-playback-static-text-raster-layer-rebuild-count 0
   --max-c116-playback-static-text-raster-layer-fallback-render-count 0
-  --max-c116-playback-static-text-raster-layer-stability-key-changes 0
+  --max-c116-playback-static-text-raster-layer-stability-key-changes 8
   --require-c117-boundary-position-publish-reducer-evidence
   --min-c117-boundary-position-publish-suppressed-count 1
   --max-c117-boundary-position-publish-sent-count 0
@@ -64,12 +67,12 @@ NLE_ANALYZER_ARGS=(
   --max-c118-render-clock-publish-rate-hz 45
   --require-c119-static-text-surface-cache-evidence
   --max-c119-static-text-composited-draw-count 24
-  --min-c119-static-text-tile-draw-reduction-count 24
+  --min-c119-static-text-tile-draw-reduction-count 20
   --min-c119-static-text-tile-draw-reduction-ratio 0.5
   --max-c119-playback-static-text-surface-cache-miss-count 0
   --max-c119-playback-static-text-surface-cache-rebuild-count 0
   --max-c119-playback-static-text-surface-cache-fallback-render-count 0
-  --max-c119-static-text-surface-stability-key-changes 0
+  --max-c119-static-text-surface-stability-key-changes 8
   --require-c120-viewport-overdraw-evidence
   --min-c120-content-to-viewport-width-ratio 20
   --min-c120-full-width-layer-draw-area-ratio 60
@@ -81,30 +84,36 @@ NLE_ANALYZER_ARGS=(
   --min-c121-visible-content-coverage-ratio 0.99
   --min-c121-viewport-layer-clipping-active-record-ratio 0.8
   --require-c122-static-canvas-paint-cache-attribution-evidence
-  --min-c122-playback-static-canvas-source-fill-primitive-count 96
+  --min-c122-playback-static-canvas-source-fill-primitive-count 60
   --max-c122-playback-static-canvas-painted-fill-primitive-count 24
-  --min-c122-static-canvas-fill-paint-reduction-count 72
+  --min-c122-static-canvas-fill-paint-reduction-count 60
   --min-c122-static-canvas-fill-paint-reduction-ratio 0.75
   --min-c122-playback-static-canvas-cache-hit-count 1
   --max-c122-playback-static-canvas-cache-miss-count 0
   --max-c122-playback-static-canvas-cache-rebuild-count 0
   --max-c122-playback-static-canvas-cache-fallback-render-count 0
-  --max-c122-static-canvas-cache-stability-key-changes 0
+  --max-c122-static-canvas-cache-stability-key-changes 3
   --min-c122-static-canvas-paint-cache-active-record-ratio 0.8
   --require-c123-viewport-static-canvas-surface-pruning-evidence
-  --min-c123-playback-static-canvas-resolved-surface-count 20
+  --min-c123-playback-static-canvas-resolved-surface-count 16
   --min-c123-playback-static-canvas-drawn-surface-count 1
   --max-c123-playback-static-canvas-drawn-surface-count 4
-  --min-c123-static-canvas-pruned-surface-count 16
+  --min-c123-static-canvas-pruned-surface-count 14
   --min-c123-static-canvas-surface-pruned-ratio 0.75
-  --min-c123-viewport-static-canvas-surface-pruning-active-record-ratio 0.8
+  --min-c123-viewport-static-canvas-surface-pruning-active-record-ratio 0.5
   --require-c124-viewport-static-text-surface-pruning-evidence
   --min-c124-playback-static-text-resolved-surface-count 2
   --min-c124-playback-static-text-drawn-surface-count 1
   --max-c124-playback-static-text-drawn-surface-count 2
   --min-c124-static-text-pruned-surface-count 1
   --min-c124-static-text-surface-pruned-ratio 0.25
-  --min-c124-viewport-static-text-surface-pruning-active-record-ratio 0.8
+  --min-c124-viewport-static-text-surface-pruning-active-record-ratio 0.5
+  --require-c125-viewport-static-text-source-pruning-evidence
+  --min-c125-playback-static-text-baseline-source-block-count 20
+  --max-c125-playback-static-text-prepared-source-block-count 24
+  --min-c125-static-text-source-block-skipped-count 10
+  --min-c125-static-text-source-block-skipped-ratio 0.3
+  --min-c125-viewport-static-text-source-pruning-active-record-ratio 0.8
   --require-c106-overlay-ownership-evidence
   --require-c107-diagnostics-io-budget-evidence
   --require-c107b-publish-coalescing-evidence

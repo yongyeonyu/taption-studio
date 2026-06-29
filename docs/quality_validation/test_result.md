@@ -7,16 +7,17 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.39 (95)`
+- app version/build: `01.00.40 (96)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.39.md`
-- latest NLE snapshot token: C124 viewport static text surface pruning plus
-  v01.00.15 playhead/widget guard.
-- latest UI regression proof: C124 connected-iPad changed-feature proof passed
+- latest release note: `docs/release_notes/RELEASE_v01.00.40.md`
+- latest NLE snapshot token: C125/C126 viewport static text source pruning and
+  high-zoom retained render-window tightening plus v01.00.15 playhead/widget
+  guard.
+- latest UI regression proof: C126 connected-iPad changed-feature proof passed
   `basic_features` and `nle_playback` in
-  `ios/Reports/BetaDeviceTest/c124-static-text-surface-pruning-final-r2-20260629T080959Z/`.
+  `ios/Reports/BetaDeviceTest/c126-highzoom-retained-window-changed-feature-20260629T090929Z/`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -424,6 +425,21 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     playhead/widget violations `0`, CPU p95 `73.4`, and visual snapshots
     captured. STT/full validation was not run because this slice touched NLE
     render/validation paths only.
+  - C125/C126 viewport static text source pruning and high-zoom retained
+    render-window tightening landed in `01.00.40 (96)`.
+    Connected-iPad changed-feature proof passed `basic_features` and
+    `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c126-highzoom-retained-window-changed-feature-20260629T090929Z/`.
+  - Dedicated C126 high-zoom text-visible proof passed:
+    `ios/Reports/BetaDeviceTest/c126-highzoom-retained-window-text-visible-final-20260629T090704Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`,
+    frame drops `0`, CPU p95 `63.2`, visible render nodes max `66`, skipped
+    render nodes max `64`, render packet samples `16`, C125 prepared source max
+    `22`, C125 skipped ratio max `0.47`, C119 source/composited/drawn max
+    `22/3/2`, C122 source fill primitive max `66`, cache miss/rebuild/fallback
+    max `0/0/0`, bounded playback cache rebuild events `2`, playhead/widget
+    violations `0`, and visual snapshots captured. STT/full validation was not
+    run because this slice touched NLE render/validation paths only.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`

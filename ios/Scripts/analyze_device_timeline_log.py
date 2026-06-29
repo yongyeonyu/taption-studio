@@ -236,6 +236,22 @@ C124_VIEWPORT_STATIC_TEXT_SURFACE_PRUNING_OWNER_CANDIDATES = {
     "static_text_surface_pruning_not_needed",
     "none",
 }
+C125_VIEWPORT_STATIC_TEXT_SOURCE_PRUNING_EVIDENCE_FIELDS = (
+    "is_c125_viewport_static_text_source_pruning_active",
+    "c125_static_text_baseline_source_block_count",
+    "c125_static_text_prepared_source_block_count",
+    "c125_static_text_source_block_skipped_count",
+    "c125_static_text_source_block_skipped_ratio",
+    "c125_static_text_critical_preserved_source_block_count",
+    "c125_static_text_source_window_min_x",
+    "c125_static_text_source_window_max_x",
+    "c125_viewport_static_text_source_pruning_owner_candidate",
+)
+C125_VIEWPORT_STATIC_TEXT_SOURCE_PRUNING_OWNER_CANDIDATES = {
+    "viewport_static_text_source_pruning",
+    "static_text_source_pruning_not_needed",
+    "none",
+}
 C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_overlay_packet_stability_key",
     "c106_dynamic_overlay_count",
@@ -627,6 +643,16 @@ def parse_args() -> argparse.Namespace:
             "Fail unless current-session logs include the C103 visible-range "
             "subtitle render-node filtering evidence fields."
         ),
+    )
+    parser.add_argument(
+        "--max-visible-subtitle-render-node-count",
+        type=float,
+        help="Fail when visible subtitle render-node count exceeds this threshold.",
+    )
+    parser.add_argument(
+        "--min-subtitle-render-node-skipped-count",
+        type=float,
+        help="Fail unless skipped subtitle render-node count reaches this threshold.",
     )
     parser.add_argument(
         "--require-c104-retained-render-packet-evidence",
@@ -1171,6 +1197,47 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=None,
         help="Fail unless the C124 active-record ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--require-c125-viewport-static-text-source-pruning-evidence",
+        dest="require_c125_viewport_static_text_source_pruning_evidence",
+        action="store_true",
+        help="Fail unless current-session logs include C125 viewport static text source pruning evidence.",
+    )
+    parser.add_argument(
+        "--min-c125-playback-static-text-baseline-source-block-count",
+        dest="min_c125_playback_static_text_baseline_source_block_count",
+        type=float,
+        default=None,
+        help="Fail unless C125 playback baseline static text source block count reaches this value.",
+    )
+    parser.add_argument(
+        "--max-c125-playback-static-text-prepared-source-block-count",
+        dest="max_c125_playback_static_text_prepared_source_block_count",
+        type=float,
+        default=None,
+        help="Fail when C125 playback prepared static text source block count exceeds this value.",
+    )
+    parser.add_argument(
+        "--min-c125-static-text-source-block-skipped-count",
+        dest="min_c125_static_text_source_block_skipped_count",
+        type=float,
+        default=None,
+        help="Fail unless C125 skipped static text source block count reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c125-static-text-source-block-skipped-ratio",
+        dest="min_c125_static_text_source_block_skipped_ratio",
+        type=float,
+        default=None,
+        help="Fail unless C125 static text source block skipped ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c125-viewport-static-text-source-pruning-active-record-ratio",
+        dest="min_c125_viewport_static_text_source_pruning_active_record_ratio",
+        type=float,
+        default=None,
+        help="Fail unless the C125 active-record ratio reaches this value.",
     )
     parser.add_argument(
         "--require-c106-overlay-ownership-evidence",
@@ -2134,6 +2201,18 @@ def main() -> int:
     c124_playback_static_text_drawn_surface_count_values: list[float] = []
     c124_owner_candidate_counts: Counter[str] = Counter()
     c124_unknown_owner_candidate_counts: Counter[str] = Counter()
+    c125_required_field_counts: Counter[str] = Counter()
+    c125_viewport_static_text_source_pruning_record_count = 0
+    c125_viewport_static_text_source_pruning_active_count = 0
+    c125_static_text_baseline_source_block_count_values: list[float] = []
+    c125_static_text_prepared_source_block_count_values: list[float] = []
+    c125_static_text_source_block_skipped_count_values: list[float] = []
+    c125_static_text_source_block_skipped_ratio_values: list[float] = []
+    c125_static_text_critical_preserved_source_block_count_values: list[float] = []
+    c125_playback_static_text_baseline_source_block_count_values: list[float] = []
+    c125_playback_static_text_prepared_source_block_count_values: list[float] = []
+    c125_owner_candidate_counts: Counter[str] = Counter()
+    c125_unknown_owner_candidate_counts: Counter[str] = Counter()
     c106_required_field_counts: Counter[str] = Counter()
     c106_overlay_ownership_event_counts: Counter[str] = Counter()
     c106_overlay_ownership_record_count = 0
@@ -3055,6 +3134,72 @@ def main() -> int:
                 c124_record_has_pruning = True
             if c124_record_has_pruning:
                 c124_viewport_static_text_surface_pruning_record_count += 1
+            c125_record_has_pruning = False
+            c125_active = bool_value(
+                record,
+                "is_c125_viewport_static_text_source_pruning_active",
+            )
+            if c125_active is not None:
+                c125_required_field_counts[
+                    "is_c125_viewport_static_text_source_pruning_active"
+                ] += 1
+                if c125_active:
+                    c125_viewport_static_text_source_pruning_active_count += 1
+                c125_record_has_pruning = True
+            for field_name, values, playback_values in (
+                (
+                    "c125_static_text_baseline_source_block_count",
+                    c125_static_text_baseline_source_block_count_values,
+                    c125_playback_static_text_baseline_source_block_count_values,
+                ),
+                (
+                    "c125_static_text_prepared_source_block_count",
+                    c125_static_text_prepared_source_block_count_values,
+                    c125_playback_static_text_prepared_source_block_count_values,
+                ),
+                (
+                    "c125_static_text_source_block_skipped_count",
+                    c125_static_text_source_block_skipped_count_values,
+                    None,
+                ),
+                (
+                    "c125_static_text_source_block_skipped_ratio",
+                    c125_static_text_source_block_skipped_ratio_values,
+                    None,
+                ),
+                (
+                    "c125_static_text_critical_preserved_source_block_count",
+                    c125_static_text_critical_preserved_source_block_count_values,
+                    None,
+                ),
+                ("c125_static_text_source_window_min_x", None, None),
+                ("c125_static_text_source_window_max_x", None, None),
+            ):
+                value = numeric(record, field_name)
+                if value is not None:
+                    c125_required_field_counts[field_name] += 1
+                    if values is not None:
+                        values.append(value)
+                    if c116_is_playback_record and playback_values is not None:
+                        playback_values.append(value)
+                    c125_record_has_pruning = True
+            c125_owner_candidate = record.get(
+                "c125_viewport_static_text_source_pruning_owner_candidate"
+            )
+            if isinstance(c125_owner_candidate, str) and c125_owner_candidate.strip():
+                c125_required_field_counts[
+                    "c125_viewport_static_text_source_pruning_owner_candidate"
+                ] += 1
+                normalized = (
+                    c125_owner_candidate.strip().lower().replace("-", "_").replace(" ", "_")
+                )
+                if normalized in C125_VIEWPORT_STATIC_TEXT_SOURCE_PRUNING_OWNER_CANDIDATES:
+                    c125_owner_candidate_counts[normalized] += 1
+                else:
+                    c125_unknown_owner_candidate_counts[normalized] += 1
+                c125_record_has_pruning = True
+            if c125_record_has_pruning:
+                c125_viewport_static_text_source_pruning_record_count += 1
             c117_boundary_record_has_evidence = False
             c117_boundary_active = bool_value(
                 record,
@@ -4369,6 +4514,48 @@ def main() -> int:
             and c103_visible_range_filtering_state_counts["active"] == 0
         ):
             failures.append("C103 visible range filtering never active")
+    visible_subtitle_render_node_count_max = (
+        max(visible_subtitle_render_node_counts)
+        if visible_subtitle_render_node_counts
+        else None
+    )
+    subtitle_render_node_skipped_count_max = (
+        max(subtitle_render_node_skipped_counts)
+        if subtitle_render_node_skipped_counts
+        else None
+    )
+    if (
+        args.max_visible_subtitle_render_node_count is not None
+        and visible_subtitle_render_node_count_max is None
+    ):
+        failures.append("missing visible subtitle render-node count evidence")
+    if (
+        args.max_visible_subtitle_render_node_count is not None
+        and visible_subtitle_render_node_count_max is not None
+        and visible_subtitle_render_node_count_max
+        > args.max_visible_subtitle_render_node_count
+    ):
+        failures.append(
+            "visible subtitle render-node count too high "
+            f"value={visible_subtitle_render_node_count_max} "
+            f"max={args.max_visible_subtitle_render_node_count}"
+        )
+    if (
+        args.min_subtitle_render_node_skipped_count is not None
+        and subtitle_render_node_skipped_count_max is None
+    ):
+        failures.append("missing skipped subtitle render-node count evidence")
+    if (
+        args.min_subtitle_render_node_skipped_count is not None
+        and subtitle_render_node_skipped_count_max is not None
+        and subtitle_render_node_skipped_count_max
+        < args.min_subtitle_render_node_skipped_count
+    ):
+        failures.append(
+            "skipped subtitle render-node count too low "
+            f"value={subtitle_render_node_skipped_count_max} "
+            f"min={args.min_subtitle_render_node_skipped_count}"
+        )
     if args.require_c104_retained_render_packet_evidence:
         for field_name in C104_RETAINED_RENDER_PACKET_EVIDENCE_FIELDS:
             if c104_required_field_counts[field_name] == 0:
@@ -4647,6 +4834,40 @@ def main() -> int:
         c124_viewport_static_text_surface_pruning_active_count
         / c124_viewport_static_text_surface_pruning_record_count
         if c124_viewport_static_text_surface_pruning_record_count
+        else None
+    )
+    c125_static_text_baseline_source_block_count_max = max(
+        c125_static_text_baseline_source_block_count_values,
+        default=None,
+    )
+    c125_static_text_prepared_source_block_count_max = max(
+        c125_static_text_prepared_source_block_count_values,
+        default=None,
+    )
+    c125_static_text_source_block_skipped_count_max = max(
+        c125_static_text_source_block_skipped_count_values,
+        default=None,
+    )
+    c125_static_text_source_block_skipped_ratio_max = max(
+        c125_static_text_source_block_skipped_ratio_values,
+        default=None,
+    )
+    c125_static_text_critical_preserved_source_block_count_max = max(
+        c125_static_text_critical_preserved_source_block_count_values,
+        default=None,
+    )
+    c125_playback_static_text_baseline_source_block_count_max = max(
+        c125_playback_static_text_baseline_source_block_count_values,
+        default=None,
+    )
+    c125_playback_static_text_prepared_source_block_count_max = max(
+        c125_playback_static_text_prepared_source_block_count_values,
+        default=None,
+    )
+    c125_viewport_static_text_source_pruning_active_record_ratio = (
+        c125_viewport_static_text_source_pruning_active_count
+        / c125_viewport_static_text_source_pruning_record_count
+        if c125_viewport_static_text_source_pruning_record_count
         else None
     )
     c117_boundary_publish_suppressed_count_max = max(
@@ -5397,6 +5618,77 @@ def main() -> int:
                 "C124 static text surface pruned ratio too low "
                 f"value={c124_static_text_surface_pruned_ratio_max} "
                 f"min={args.min_c124_static_text_surface_pruned_ratio}"
+            )
+    if args.require_c125_viewport_static_text_source_pruning_evidence:
+        if c125_viewport_static_text_source_pruning_record_count == 0:
+            failures.append("missing C125 viewport static text source pruning evidence")
+        for field_name in C125_VIEWPORT_STATIC_TEXT_SOURCE_PRUNING_EVIDENCE_FIELDS:
+            if c125_required_field_counts[field_name] == 0:
+                failures.append(f"missing C125 evidence field {field_name}")
+        if c125_unknown_owner_candidate_counts:
+            failures.append(
+                "C125 unknown owner candidates "
+                f"values={dict(c125_unknown_owner_candidate_counts)}"
+            )
+    if args.min_c125_viewport_static_text_source_pruning_active_record_ratio is not None:
+        if c125_viewport_static_text_source_pruning_active_record_ratio is None:
+            failures.append("missing C125 viewport static text source pruning active-record ratio")
+        elif (
+            c125_viewport_static_text_source_pruning_active_record_ratio
+            < args.min_c125_viewport_static_text_source_pruning_active_record_ratio
+        ):
+            failures.append(
+                "C125 viewport static text source pruning active-record ratio too low "
+                f"value={c125_viewport_static_text_source_pruning_active_record_ratio:.2f} "
+                f"min={args.min_c125_viewport_static_text_source_pruning_active_record_ratio}"
+            )
+    if args.min_c125_playback_static_text_baseline_source_block_count is not None:
+        if c125_playback_static_text_baseline_source_block_count_max is None:
+            failures.append("missing C125 playback static text baseline source block count")
+        elif (
+            c125_playback_static_text_baseline_source_block_count_max
+            < args.min_c125_playback_static_text_baseline_source_block_count
+        ):
+            failures.append(
+                "C125 playback static text baseline source block count too low "
+                f"value={c125_playback_static_text_baseline_source_block_count_max} "
+                f"min={args.min_c125_playback_static_text_baseline_source_block_count}"
+            )
+    if args.max_c125_playback_static_text_prepared_source_block_count is not None:
+        if c125_playback_static_text_prepared_source_block_count_max is None:
+            failures.append("missing C125 playback static text prepared source block count")
+        elif (
+            c125_playback_static_text_prepared_source_block_count_max
+            > args.max_c125_playback_static_text_prepared_source_block_count
+        ):
+            failures.append(
+                "C125 playback static text prepared source block count too high "
+                f"value={c125_playback_static_text_prepared_source_block_count_max} "
+                f"max={args.max_c125_playback_static_text_prepared_source_block_count}"
+            )
+    if args.min_c125_static_text_source_block_skipped_count is not None:
+        if c125_static_text_source_block_skipped_count_max is None:
+            failures.append("missing C125 static text source block skipped count")
+        elif (
+            c125_static_text_source_block_skipped_count_max
+            < args.min_c125_static_text_source_block_skipped_count
+        ):
+            failures.append(
+                "C125 static text source block skipped count too low "
+                f"value={c125_static_text_source_block_skipped_count_max} "
+                f"min={args.min_c125_static_text_source_block_skipped_count}"
+            )
+    if args.min_c125_static_text_source_block_skipped_ratio is not None:
+        if c125_static_text_source_block_skipped_ratio_max is None:
+            failures.append("missing C125 static text source block skipped ratio")
+        elif (
+            c125_static_text_source_block_skipped_ratio_max
+            < args.min_c125_static_text_source_block_skipped_ratio
+        ):
+            failures.append(
+                "C125 static text source block skipped ratio too low "
+                f"value={c125_static_text_source_block_skipped_ratio_max} "
+                f"min={args.min_c125_static_text_source_block_skipped_ratio}"
             )
     if args.require_c117_boundary_position_publish_reducer_evidence:
         if c117_boundary_position_publish_reducer_record_count == 0:
@@ -7612,6 +7904,43 @@ def main() -> int:
         ),
         "c124_viewport_static_text_surface_pruning_unknown_candidate_counts": dict(
             c124_unknown_owner_candidate_counts
+        ),
+        "c125_required_field_counts": dict(c125_required_field_counts),
+        "c125_viewport_static_text_source_pruning_record_count": (
+            c125_viewport_static_text_source_pruning_record_count
+        ),
+        "c125_viewport_static_text_source_pruning_active_record_count": (
+            c125_viewport_static_text_source_pruning_active_count
+        ),
+        "c125_viewport_static_text_source_pruning_active_record_ratio": (
+            c125_viewport_static_text_source_pruning_active_record_ratio
+        ),
+        "c125_static_text_baseline_source_block_count_max": (
+            c125_static_text_baseline_source_block_count_max
+        ),
+        "c125_static_text_prepared_source_block_count_max": (
+            c125_static_text_prepared_source_block_count_max
+        ),
+        "c125_static_text_source_block_skipped_count_max": (
+            c125_static_text_source_block_skipped_count_max
+        ),
+        "c125_static_text_source_block_skipped_ratio_max": (
+            c125_static_text_source_block_skipped_ratio_max
+        ),
+        "c125_static_text_critical_preserved_source_block_count_max": (
+            c125_static_text_critical_preserved_source_block_count_max
+        ),
+        "c125_playback_static_text_baseline_source_block_count_max": (
+            c125_playback_static_text_baseline_source_block_count_max
+        ),
+        "c125_playback_static_text_prepared_source_block_count_max": (
+            c125_playback_static_text_prepared_source_block_count_max
+        ),
+        "c125_viewport_static_text_source_pruning_owner_candidate_counts": dict(
+            c125_owner_candidate_counts
+        ),
+        "c125_viewport_static_text_source_pruning_unknown_candidate_counts": dict(
+            c125_unknown_owner_candidate_counts
         ),
         "c117_boundary_required_field_counts": dict(c117_boundary_required_field_counts),
         "c117_render_clock_required_field_counts": dict(

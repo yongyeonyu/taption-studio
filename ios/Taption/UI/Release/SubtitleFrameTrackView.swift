@@ -55,6 +55,41 @@ private final class SubtitleSegmentRetainedRenderWindowCache: ObservableObject {
     }
 }
 
+private final class SubtitleTimelineStaticTextSourceWindowCache: ObservableObject {
+    private static let retainedPlaybackViewportPaddingCount: CGFloat = 1
+
+    private var retainedWindow: SegmentTimelineViewportStaticTextSourceWindow?
+
+    func resolve(
+        normalWindow: SegmentTimelineViewportStaticTextSourceWindow,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        retainsDuringPlayback: Bool
+    ) -> SegmentTimelineViewportStaticTextSourceWindow {
+        guard retainsDuringPlayback else {
+            retainedWindow = nil
+            return normalWindow
+        }
+
+        if let retainedWindow,
+           retainedWindow.minX <= normalWindow.minX,
+           retainedWindow.maxX >= normalWindow.maxX {
+            return retainedWindow
+        }
+
+        let resolvedViewportWidth = max(1, viewportWidth)
+        let padding = resolvedViewportWidth * Self.retainedPlaybackViewportPaddingCount
+        let minX = max(0, normalWindow.minX - padding)
+        let maxX = min(max(0, contentWidth), normalWindow.maxX + padding)
+        let nextWindow = SegmentTimelineViewportStaticTextSourceWindow(
+            minX: minX,
+            maxX: max(minX, maxX)
+        )
+        retainedWindow = nextWindow
+        return nextWindow
+    }
+}
+
 private struct SubtitleTimelineDisplayLineCacheKey: Hashable {
     let segmentID: UUID
     let text: String
@@ -104,6 +139,11 @@ private final class SubtitleTimelineDisplayLineCache: ObservableObject {
 private struct SubtitleTimelineTextLayoutPass {
     let diagnostics: SegmentTimelineTextLayoutDiagnostics
     let displayLinesBySegmentID: [UUID: [String]]
+}
+
+private struct SubtitleTimelineStaticTextSourceResolution {
+    let blockLayouts: [SubtitleFrameTrackView.VisibleBlockLayout]
+    let diagnostics: SegmentTimelineViewportStaticTextSourcePruningDiagnostics
 }
 
 private struct SubtitleFrameTrackDynamicFillOverlayPrimitive: Identifiable, Equatable {
@@ -256,6 +296,7 @@ struct SubtitleFrameTrackView: View {
     @State private var lastRenderPacketSampleUptime: TimeInterval = 0
     @State private var renderPacketSampleCount = 0
     @StateObject private var retainedRenderWindowCache = SubtitleSegmentRetainedRenderWindowCache()
+    @StateObject private var staticTextSourceWindowCache = SubtitleTimelineStaticTextSourceWindowCache()
     @StateObject private var displayLineCache = SubtitleTimelineDisplayLineCache()
     @StateObject private var staticTextRasterCache = SubtitleTimelineStaticTextRasterCache()
     @StateObject private var staticTextSurfaceCache = SubtitleTimelineStaticTextSurfaceCache()
@@ -627,6 +668,44 @@ struct SubtitleFrameTrackView: View {
                 }
                 guard gestureManager.activeSegmentDragSelectionAction?.selectionCount ?? 0 >= 2 else { return }
             }
+            let c114InteractionCriticalSegmentIDs: Set<UUID> = {
+                var ids = Set<UUID>()
+                if let activeSubtitleID = context.activeSubtitleID {
+                    ids.insert(activeSubtitleID)
+                }
+                if let selectedSubtitleID = context.selectedSubtitleID {
+                    ids.insert(selectedSubtitleID)
+                }
+                if let editingSubtitleID = context.editingSubtitleID {
+                    ids.insert(editingSubtitleID)
+                }
+                ids.formUnion(renderedOverlapSegmentIDs)
+                ids.formUnion(renderedBoundaryDragAdjustedSegmentIDsForDisplay)
+                ids.formUnion(renderedLongPressSelectionIDs)
+                ids.formUnion(renderedMergePreviewCandidateSegmentIDs)
+                if let selection = context.subtitleSelectionActionState {
+                    ids.formUnion(selection.selectedSegmentIDs)
+                }
+                if let selection = context.subtitleSelectionMoveState {
+                    ids.formUnion(selection.selectedSegmentIDs)
+                }
+                if let selection = gestureManager.activeSegmentDragSelectionAction {
+                    ids.formUnion(selection.selectedSegmentIDs)
+                }
+                if let selection = gestureManager.activeSegmentLongPressSelectionAction {
+                    ids.formUnion(selection.selectedSegmentIDs)
+                }
+                if let id = gestureManager.dragSegmentID(from: gestureManager.activeBoundaryDragKey) {
+                    ids.insert(id)
+                }
+                if let id = gestureManager.dragSegmentID(from: gestureManager.activeSegmentMoveDragKey) {
+                    ids.insert(id)
+                }
+                if let id = gestureManager.dragSegmentID(from: gestureManager.activeSelectionMoveDragKey) {
+                    ids.insert(id)
+                }
+                return ids
+            }()
             let visibleRenderBlocks: [SegmentTimelineRenderBlock] = visibleBlockLayouts.map { blockLayout in
                 let resolvedWidth = max(2, abs(blockLayout.endX - blockLayout.startX))
                 let resolvedX = min(blockLayout.startX, blockLayout.endX)
@@ -641,7 +720,40 @@ struct SubtitleFrameTrackView: View {
                     )
                 )
             }
-            let textLayoutPass = textLayoutPass(for: visibleBlockLayouts)
+            let viewportOverdrawDiagnostics = SegmentTimelineViewportOverdrawDiagnostics(
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth,
+                contentOffsetX: layout.contentOffsetX,
+                fullWidthTimelineLayerCount: 4
+            )
+            let viewportLayerClipDiagnostics = SegmentTimelineViewportLayerClipDiagnostics(
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth,
+                contentOffsetX: layout.contentOffsetX,
+                sourceFullWidthTimelineLayerCount: 4,
+                clippedTimelineLayerCount: 4,
+                hitTestOverlayPreserved: true
+            )
+            let viewportLayerOriginX = viewportLayerClipDiagnostics.layerOriginX
+            let viewportLayerWidth = viewportLayerClipDiagnostics.layerWidth
+            let viewportSurfaceTolerance = 1 / max(1, displayScale)
+            let normalC125StaticTextSourceWindow = SegmentTimelineViewportStaticTextSourcePruningPolicy.sourceWindow(
+                viewportMinX: viewportLayerOriginX,
+                viewportWidth: viewportLayerWidth,
+                contentWidth: layout.contentWidth
+            )
+            let c125StaticTextSourceWindow = staticTextSourceWindowCache.resolve(
+                normalWindow: normalC125StaticTextSourceWindow,
+                viewportWidth: viewportLayerWidth,
+                contentWidth: layout.contentWidth,
+                retainsDuringPlayback: context.isPlaying
+            )
+            let c125StaticTextSourceResolution = staticTextSourceResolution(
+                for: visibleBlockLayouts,
+                sourceWindow: c125StaticTextSourceWindow,
+                criticalSegmentIDs: c114InteractionCriticalSegmentIDs
+            )
+            let textLayoutPass = textLayoutPass(for: c125StaticTextSourceResolution.blockLayouts)
             let textLayoutDiagnostics = textLayoutPass.diagnostics
             let staticRenderSignature = SegmentTimelineStaticRenderSignature.make(
                 renderBlocks: visibleRenderBlocks,
@@ -718,44 +830,6 @@ struct SubtitleFrameTrackView: View {
                       let activeSubtitleID = context.activeSubtitleID else { return 0 }
                 return localizedPlaybackVisualPrimitives.filter { $0.id == activeSubtitleID }.count
             }()
-            let c114InteractionCriticalSegmentIDs: Set<UUID> = {
-                var ids = Set<UUID>()
-                if let activeSubtitleID = context.activeSubtitleID {
-                    ids.insert(activeSubtitleID)
-                }
-                if let selectedSubtitleID = context.selectedSubtitleID {
-                    ids.insert(selectedSubtitleID)
-                }
-                if let editingSubtitleID = context.editingSubtitleID {
-                    ids.insert(editingSubtitleID)
-                }
-                ids.formUnion(renderedOverlapSegmentIDs)
-                ids.formUnion(renderedBoundaryDragAdjustedSegmentIDsForDisplay)
-                ids.formUnion(renderedLongPressSelectionIDs)
-                ids.formUnion(renderedMergePreviewCandidateSegmentIDs)
-                if let selection = context.subtitleSelectionActionState {
-                    ids.formUnion(selection.selectedSegmentIDs)
-                }
-                if let selection = context.subtitleSelectionMoveState {
-                    ids.formUnion(selection.selectedSegmentIDs)
-                }
-                if let selection = gestureManager.activeSegmentDragSelectionAction {
-                    ids.formUnion(selection.selectedSegmentIDs)
-                }
-                if let selection = gestureManager.activeSegmentLongPressSelectionAction {
-                    ids.formUnion(selection.selectedSegmentIDs)
-                }
-                if let id = gestureManager.dragSegmentID(from: gestureManager.activeBoundaryDragKey) {
-                    ids.insert(id)
-                }
-                if let id = gestureManager.dragSegmentID(from: gestureManager.activeSegmentMoveDragKey) {
-                    ids.insert(id)
-                }
-                if let id = gestureManager.dragSegmentID(from: gestureManager.activeSelectionMoveDragKey) {
-                    ids.insert(id)
-                }
-                return ids
-            }()
             let c116StaticTextLayerExclusionIDs: Set<UUID> = {
                 var ids = Set<UUID>()
                 if let editingSubtitleID = context.editingSubtitleID {
@@ -787,7 +861,7 @@ struct SubtitleFrameTrackView: View {
                 }
                 return ids
             }()
-            let c116StaticTextPrimitives: [SegmentTimelineStaticTextPrimitive] = visibleBlockLayouts.compactMap { blockLayout in
+            let c116StaticTextPrimitives: [SegmentTimelineStaticTextPrimitive] = c125StaticTextSourceResolution.blockLayouts.compactMap { blockLayout in
                 let segment = blockLayout.block.segment
                 guard !segment.isGap,
                       !c116StaticTextLayerExclusionIDs.contains(segment.id),
@@ -839,23 +913,6 @@ struct SubtitleFrameTrackView: View {
                 0,
                 textLayoutDiagnostics.staticTextBlockCount - c116StaticTextRasterResolution.tiles.count
             )
-            let viewportOverdrawDiagnostics = SegmentTimelineViewportOverdrawDiagnostics(
-                viewportWidth: layout.viewportWidth,
-                contentWidth: layout.contentWidth,
-                contentOffsetX: layout.contentOffsetX,
-                fullWidthTimelineLayerCount: 4
-            )
-            let viewportLayerClipDiagnostics = SegmentTimelineViewportLayerClipDiagnostics(
-                viewportWidth: layout.viewportWidth,
-                contentWidth: layout.contentWidth,
-                contentOffsetX: layout.contentOffsetX,
-                sourceFullWidthTimelineLayerCount: 4,
-                clippedTimelineLayerCount: 4,
-                hitTestOverlayPreserved: true
-            )
-            let viewportLayerOriginX = viewportLayerClipDiagnostics.layerOriginX
-            let viewportLayerWidth = viewportLayerClipDiagnostics.layerWidth
-            let viewportSurfaceTolerance = 1 / max(1, displayScale)
             let viewportStaticTextSourceRect = CGRect(
                 x: viewportLayerOriginX,
                 y: 0,
@@ -1613,6 +1670,7 @@ struct SubtitleFrameTrackView: View {
                     retainedStaticTextLayerDiagnostics: retainedStaticTextLayerDiagnostics,
                     primitivePressureDiagnostics: primitivePressureDiagnostics,
                     densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
+                    viewportStaticTextSourcePruningDiagnostics: c125StaticTextSourceResolution.diagnostics,
                     viewportStaticTextSurfacePruningDiagnostics: viewportStaticTextSurfacePruningDiagnostics,
                     viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                     viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
@@ -1673,6 +1731,7 @@ struct SubtitleFrameTrackView: View {
                     retainedStaticTextLayerDiagnostics: retainedStaticTextLayerDiagnostics,
                     primitivePressureDiagnostics: primitivePressureDiagnostics,
                     densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
+                    viewportStaticTextSourcePruningDiagnostics: c125StaticTextSourceResolution.diagnostics,
                     viewportStaticTextSurfacePruningDiagnostics: viewportStaticTextSurfacePruningDiagnostics,
                     viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                     viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
@@ -1721,6 +1780,72 @@ struct SubtitleFrameTrackView: View {
             ids.formUnion(selection.selectedSegmentIDs)
         }
         return ids
+    }
+
+    private func staticTextSourceResolution(
+        for visibleBlockLayouts: [VisibleBlockLayout],
+        sourceWindow: SegmentTimelineViewportStaticTextSourceWindow,
+        criticalSegmentIDs: Set<UUID>
+    ) -> SubtitleTimelineStaticTextSourceResolution {
+        var resolvedBlockLayouts: [VisibleBlockLayout] = []
+        resolvedBlockLayouts.reserveCapacity(visibleBlockLayouts.count)
+        var baselineStaticTextBlockCount = 0
+        var preparedStaticTextBlockCount = 0
+        var criticalPreservedStaticTextBlockCount = 0
+
+        for blockLayout in visibleBlockLayouts {
+            let segment = blockLayout.block.segment
+            let displayWidth = segment.isGap ? blockLayout.width : blockLayout.visualWidth
+            let isTextEditing = context.editingSubtitleID == segment.id
+            let shouldRenderText = TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
+                blockDisplayWidth: Double(displayWidth),
+                isTextEditing: isTextEditing,
+                usesAggressivePhoneSegmentSimplification: usesAggressivePhoneSegmentSimplification(
+                    displayWidth: displayWidth
+                )
+            )
+            guard shouldRenderText else { continue }
+
+            let rect = CGRect(
+                x: segment.isGap ? blockLayout.startX : blockLayout.visualX,
+                y: 0,
+                width: max(1, displayWidth),
+                height: 1
+            )
+            let isCritical = criticalSegmentIDs.contains(segment.id)
+            let isInsideSourceWindow = sourceWindow.intersects(rect)
+            let shouldKeep = SegmentTimelineViewportStaticTextSourcePruningPolicy.keepsStaticTextSource(
+                segmentID: segment.id,
+                rect: rect,
+                criticalSegmentIDs: criticalSegmentIDs,
+                sourceWindow: sourceWindow
+            )
+            guard shouldKeep else {
+                if !segment.isGap && !isTextEditing {
+                    baselineStaticTextBlockCount += 1
+                }
+                continue
+            }
+
+            resolvedBlockLayouts.append(blockLayout)
+            guard !segment.isGap, !isTextEditing else { continue }
+            baselineStaticTextBlockCount += 1
+            preparedStaticTextBlockCount += 1
+            if isCritical && !isInsideSourceWindow {
+                criticalPreservedStaticTextBlockCount += 1
+            }
+        }
+
+        return SubtitleTimelineStaticTextSourceResolution(
+            blockLayouts: resolvedBlockLayouts,
+            diagnostics: SegmentTimelineViewportStaticTextSourcePruningDiagnostics(
+                baselineStaticTextBlockCount: baselineStaticTextBlockCount,
+                preparedStaticTextBlockCount: preparedStaticTextBlockCount,
+                criticalPreservedStaticTextBlockCount: criticalPreservedStaticTextBlockCount,
+                viewportMinX: sourceWindow.minX,
+                viewportMaxX: sourceWindow.maxX
+            )
+        )
     }
 
     private func recordStaticRenderSurfaceRebuildIfNeeded(
@@ -1772,6 +1897,7 @@ struct SubtitleFrameTrackView: View {
         retainedStaticTextLayerDiagnostics: SegmentTimelineRetainedStaticTextLayerDiagnostics,
         primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics,
         densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics,
+        viewportStaticTextSourcePruningDiagnostics: SegmentTimelineViewportStaticTextSourcePruningDiagnostics,
         viewportStaticTextSurfacePruningDiagnostics: SegmentTimelineViewportStaticTextSurfacePruningDiagnostics,
         viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics,
         viewportLayerClipDiagnostics: SegmentTimelineViewportLayerClipDiagnostics,
@@ -1820,6 +1946,7 @@ struct SubtitleFrameTrackView: View {
                 retainedStaticTextLayerDiagnostics: retainedStaticTextLayerDiagnostics,
                 primitivePressureDiagnostics: primitivePressureDiagnostics,
                 densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
+                viewportStaticTextSourcePruningDiagnostics: viewportStaticTextSourcePruningDiagnostics,
                 viewportStaticTextSurfacePruningDiagnostics: viewportStaticTextSurfacePruningDiagnostics,
                 viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                 viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,

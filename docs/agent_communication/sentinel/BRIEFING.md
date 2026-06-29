@@ -1,22 +1,22 @@
-# BRIEFING — 2026-06-25T23:27:31+09:00
+# BRIEFING — 2026-06-29T08:20:14Z
 
 ## Mission
-Coordinate resolution of CPU p95 bottlenecks, visual blurring, SwiftUI invalidation issues, and boundary stutter in the subtitle editor.
+Coordinate C125/C126 viewport static text source pruning and high-zoom retained
+render-window QA handoff.
 
 ## 🔒 My Identity
 - Archetype: sentinel
 - Working directory: /Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel
-- Orchestrator: a84a94cd-a3af-43bf-8576-bb4e2122f572
+- Orchestrator: aa4dc40d-4c66-45ce-ab51-5d55440a5ba6
 - Victory Auditor: TBD
 
 ## 🔒 Key Constraints
 - No technical decisions — relay only
 - Victory Audit is MANDATORY before reporting completion
-- Keep context ultra-light
-- Do not write code or make technical decisions
+- Review/draft only (no code edits, patches, or commits)
 
 ## User Context
-- **Last user request**: Optimize playback CPU usage (p95 <= 65%), restore playhead/border blur-free drawing, isolate 120Hz SwiftUI invalidation, organize canvas drawing paths, and eliminate stutter on boundary crossings.
+- **Last user request**: Verify Jammini routing, collect C125 QA handoffs, and execute the NLE high-zoom retained-window proof through iPad validation.
 - **Pending clarifications**: none
 - **Delivered results**:
   - Playhead snap, trackpad inversion, silence parity, help webview, settings locale reset, editor touch dismiss.
@@ -31,9 +31,12 @@ Coordinate resolution of CPU p95 bottlenecks, visual blurring, SwiftUI invalidat
   - Review on subtitle move yellow box vs red dashed insertion UX complete.
   - Review on editor workflow issues complete.
   - Review on drag scaling and move UX reduction complete.
+  - Review on C124 static text surface pruning and iPad proof gate QA skepticism complete.
+  - Review on C125 post-C124 NLE owner selection and QA skepticism complete.
+  - Review on C125 viewport static text source pruning QA checklist complete.
 
 ## Project Status
-- **Phase**: in progress
+- **Phase**: in progress (C125/C126 NLE proof completed; Dex closeout pending)
 
 ## Victory Audit Status
 - **Triggered**: no

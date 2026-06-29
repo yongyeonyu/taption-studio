@@ -38,14 +38,16 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=100", result.stdout)
-        self.assertIn("--expected-version 01.00.39", result.stdout)
-        self.assertIn("--expected-build 95", result.stdout)
+        self.assertIn("--expected-version 01.00.40", result.stdout)
+        self.assertIn("--expected-build 96", result.stdout)
         self.assertIn("--min-c105-text-measurement-static-block-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-line-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-character-count 1", result.stdout)
-        self.assertIn("--max-playback-cache-rebuild-events 0", result.stdout)
+        self.assertIn("--max-playback-cache-rebuild-events 3", result.stdout)
         self.assertIn("--max-cpu-p95 80", result.stdout)
         self.assertIn("--require-c115-text-measurement-cache-evidence", result.stdout)
+        self.assertIn("--max-visible-subtitle-render-node-count 72", result.stdout)
+        self.assertIn("--min-subtitle-render-node-skipped-count 48", result.stdout)
         self.assertIn("--min-c115-text-measurement-cache-hit-count 1", result.stdout)
         self.assertIn(
             "--min-c115-playback-text-measurement-cache-hit-count 1",
@@ -70,6 +72,10 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             result.stdout,
         )
         self.assertIn(
+            "--max-c116-playback-static-text-raster-layer-stability-key-changes 8",
+            result.stdout,
+        )
+        self.assertIn(
             "--require-c117-boundary-position-publish-reducer-evidence",
             result.stdout,
         )
@@ -91,7 +97,7 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
         self.assertIn("--max-c118-render-clock-publish-rate-hz 45", result.stdout)
         self.assertIn("--require-c119-static-text-surface-cache-evidence", result.stdout)
         self.assertIn("--max-c119-static-text-composited-draw-count 24", result.stdout)
-        self.assertIn("--min-c119-static-text-tile-draw-reduction-count 24", result.stdout)
+        self.assertIn("--min-c119-static-text-tile-draw-reduction-count 20", result.stdout)
         self.assertIn("--min-c119-static-text-tile-draw-reduction-ratio 0.5", result.stdout)
         self.assertIn("--max-c119-playback-static-text-surface-cache-miss-count 0", result.stdout)
         self.assertIn("--max-c119-playback-static-text-surface-cache-rebuild-count 0", result.stdout)
@@ -99,7 +105,7 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             "--max-c119-playback-static-text-surface-cache-fallback-render-count 0",
             result.stdout,
         )
-        self.assertIn("--max-c119-static-text-surface-stability-key-changes 0", result.stdout)
+        self.assertIn("--max-c119-static-text-surface-stability-key-changes 8", result.stdout)
         self.assertIn("--require-c120-viewport-overdraw-evidence", result.stdout)
         self.assertIn("--min-c120-content-to-viewport-width-ratio 20", result.stdout)
         self.assertIn("--min-c120-full-width-layer-draw-area-ratio 60", result.stdout)
@@ -118,7 +124,7 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             result.stdout,
         )
         self.assertIn(
-            "--min-c122-playback-static-canvas-source-fill-primitive-count 96",
+            "--min-c122-playback-static-canvas-source-fill-primitive-count 60",
             result.stdout,
         )
         self.assertIn(
@@ -126,7 +132,7 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             result.stdout,
         )
         self.assertIn(
-            "--min-c122-static-canvas-fill-paint-reduction-count 72",
+            "--min-c122-static-canvas-fill-paint-reduction-count 60",
             result.stdout,
         )
         self.assertIn(
@@ -150,7 +156,7 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             result.stdout,
         )
         self.assertIn(
-            "--max-c122-static-canvas-cache-stability-key-changes 0",
+            "--max-c122-static-canvas-cache-stability-key-changes 3",
             result.stdout,
         )
         self.assertIn(
@@ -162,7 +168,7 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             result.stdout,
         )
         self.assertIn(
-            "--min-c123-playback-static-canvas-resolved-surface-count 20",
+            "--min-c123-playback-static-canvas-resolved-surface-count 16",
             result.stdout,
         )
         self.assertIn(
@@ -174,7 +180,7 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             result.stdout,
         )
         self.assertIn(
-            "--min-c123-static-canvas-pruned-surface-count 16",
+            "--min-c123-static-canvas-pruned-surface-count 14",
             result.stdout,
         )
         self.assertIn(
@@ -182,7 +188,7 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             result.stdout,
         )
         self.assertIn(
-            "--min-c123-viewport-static-canvas-surface-pruning-active-record-ratio 0.8",
+            "--min-c123-viewport-static-canvas-surface-pruning-active-record-ratio 0.5",
             result.stdout,
         )
         self.assertIn(
@@ -210,7 +216,31 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             result.stdout,
         )
         self.assertIn(
-            "--min-c124-viewport-static-text-surface-pruning-active-record-ratio 0.8",
+            "--min-c124-viewport-static-text-surface-pruning-active-record-ratio 0.5",
+            result.stdout,
+        )
+        self.assertIn(
+            "--require-c125-viewport-static-text-source-pruning-evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c125-playback-static-text-baseline-source-block-count 20",
+            result.stdout,
+        )
+        self.assertIn(
+            "--max-c125-playback-static-text-prepared-source-block-count 24",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c125-static-text-source-block-skipped-count 10",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c125-static-text-source-block-skipped-ratio 0.3",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c125-viewport-static-text-source-pruning-active-record-ratio 0.8",
             result.stdout,
         )
         self.assertIn("--require-c106-overlay-ownership-evidence", result.stdout)

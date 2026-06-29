@@ -87,7 +87,7 @@ struct SubtitleSegmentRenderWindowTests {
         #expect(first != later)
     }
 
-    @Test func c115HighZoomRetainedPlaybackWindowCoversTextVisiblePlaybackSpan() {
+    @Test func c126HighZoomRetainedPlaybackWindowUsesBoundedPlaybackSpan() {
         let layout = TimelineViewportLayout(
             viewportWidth: 1_366,
             contentWidth: 136_600,
@@ -105,14 +105,17 @@ struct SubtitleSegmentRenderWindowTests {
             layout: layout,
             totalFrames: 1_800
         )
-        let sixteenSecondPlaybackRange = baseRange.lowerBound...(baseRange.lowerBound + 480)
+        let retainedSpan = max(0, retainedRange.upperBound - retainedRange.lowerBound)
+        let baseSpan = max(1, baseRange.upperBound - baseRange.lowerBound)
 
         #expect(
             SubtitleSegmentRenderWindow.playbackRetainedWindowViewportFactor(for: layout) ==
                 SubtitleSegmentRenderWindow.highZoomPlaybackRetainedWindowViewportFactor
         )
-        #expect(retainedRange.lowerBound <= sixteenSecondPlaybackRange.lowerBound)
-        #expect(retainedRange.upperBound >= sixteenSecondPlaybackRange.upperBound)
+        #expect(SubtitleSegmentRenderWindow.highZoomPlaybackRetainedWindowViewportFactor == 4)
+        #expect(retainedRange.lowerBound <= baseRange.lowerBound)
+        #expect(retainedRange.upperBound >= baseRange.upperBound)
+        #expect(retainedSpan <= baseSpan * 2)
     }
 
     @Test func c115HighZoomPrewarmsRetainedPlaybackWindowBeforePlayback() {

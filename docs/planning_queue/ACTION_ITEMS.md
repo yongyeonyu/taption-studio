@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.39 (95)`
+- latest local/device behavior checkpoint: `01.00.40 (96)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,20 +42,20 @@
 - remaining live action item count: `22`
 - current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C124 viewport static text surface pruning` completed
-  in `01.00.39 (95)` with connected-iPad changed-feature and high-zoom
-  text-visible proof. Standard dense playback records failures `[]`,
-  display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds
-  `0`, render packet samples `16`, C124 fields present, playhead/widget
-  violations `0`, visual snapshots, and CPU p95 `56.9`. High-zoom text-visible
-  playback records failures `[]`, display/source/observer `120/30/30`, frame
-  drops `0`, playback cache rebuilds `0`, render packet samples `17`,
-  C119 source/composited/drawn static text surface max `48/3/2`, C124 active
-  ratio `0.94`, resolved/drawn/pruned surface max `3/2/2`, pruned ratio max
-  `0.67`, cache miss/rebuild/fallback max `0/0/0`, playhead/widget violations
-  `0`, visual snapshots, and CPU p95 `73.4`. The next evidence-backed NLE owner
-  must be selected from fresh post-C124 proof because high-zoom text-visible
-  still exceeds the CPU p95 `65` target.
+- current batch slice: `C125/C126 viewport static text source pruning and
+  high-zoom retained render-window tightening` completed in `01.00.40 (96)`.
+  Connected-iPad changed-feature proof passed `basic_features` and dense
+  `nle_playback` at
+  `ios/Reports/BetaDeviceTest/c126-highzoom-retained-window-changed-feature-20260629T090929Z/`.
+  High-zoom text-visible proof passed at
+  `ios/Reports/BetaDeviceTest/c126-highzoom-retained-window-text-visible-final-20260629T090704Z/`
+  with failures `[]`, display/source/observer `120/30/30`, frame drops `0`,
+  CPU p95 `63.2`, visible render nodes max `66`, skipped render nodes max `64`,
+  render packet samples `16`, C125 prepared source max `22`, C125 skipped ratio
+  max `0.47`, cache miss/rebuild/fallback max `0/0/0`, bounded playback cache
+  rebuild events `2`, playhead/widget violations `0`, and visual snapshots
+  captured. The next evidence-backed NLE owner must be selected from fresh
+  post-C126 proof if the CPU target regresses again.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
