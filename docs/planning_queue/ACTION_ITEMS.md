@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.27 (83)`
+- latest local/device behavior checkpoint: `01.00.28 (84)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,8 +42,9 @@
 - remaining live action item count: `22`
 - current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C114 dense subtitle track primitive reducer` completed;
-  next NLE reducer is not selected unless fresh proof reopens a CPU owner.
+- current batch slice: `C105b text-visible playback probe + C114 input
+  hit-test preservation` completed; next NLE reducer is C105b visible-text
+  measurement/cache work only if accepted from the fresh text-visible proof.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -300,9 +301,25 @@
     snapshots captured. CPU p95 is `48.5` snap-on / `48.5` snap-off. C112
     tick-skip burst max `90/91` is expected 120Hz-to-source-FPS coalescing:
     expected-skip flag `true`, unexpected count `0`.
+  - C105b text-visible playback probe and C114 input-hit-test preservation
+    landed in `01.00.28 (84)`. Connected-iPad changed-feature proof
+    `ios/Reports/BetaDeviceTest/c105b-hit-test-pass-20260629T0938Z/` passed
+    `basic_features` and dense snap-on `nle_playback`; the NLE analyzer recorded
+    failures `[]`, display/source/observer `120/30/30`, frame drops `0`,
+    playback cache rebuilds `0`, render packet samples `16`, CPU p95 `55.2`,
+    C114 hit-test-only primitive max `95`, input hit-test primitive max `96`,
+    and input-hit-test preservation violation sum `0`. The dedicated text-visible
+    probe `ios/Reports/BetaDeviceTest/c105b-text-visible-snap-on-pass-20260629T0945Z/`
+    also passed with failures `[]`, display/source/observer `120/30/30`, frame
+    drops `0`, render packet samples `17`, C105 static text block max `48`,
+    line max `48`, character max `1911`, CPU p95 `99.2`, playback cache rebuild
+    events `2`, and cache rebuild events `8`. This reopens C105b visible text
+    measurement/cache behavior as the next evidence-backed owner.
 - Next implementation slices:
-  1. C105b wider-text measurement timing: only if a wider zoom/text-visible
-     fixture shows nonzero C105 text measurement counts during playback.
+  1. C105b visible-text measurement/cache timing: the wider zoom/text-visible
+     fixture now proves nonzero C105 text measurement counts during playback.
+     Optimize only from this proof surface and keep C114 body tap preservation
+     gates enabled.
   2. If C114 proof later regresses or CPU remains above target, choose the next
      owner from fresh proof only: retained packets, off-main text measurement,
      overlay layer ownership, or diagnostics I/O.

@@ -117,6 +117,7 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         interactive_reduction_count: int = 24,
         chrome_reduction_count: int = 18,
         pressure_reduction_count: int = 144,
+        hit_test_violation_count: int = 0,
     ) -> list[dict]:
         records = self.c113_boundary_records(start, include_c113=False)
         if include_c114:
@@ -128,6 +129,9 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                     "c114_static_primitive_count": 144,
                     "c114_static_primitive_reduction_count": pressure_reduction_count,
                     "c114_reduced_static_primitive_pressure_score": 0.42,
+                    "c114_hit_test_only_primitive_count": interactive_reduction_count,
+                    "c114_input_hit_test_primitive_count": 96,
+                    "c114_input_hit_test_preservation_violation_count": hit_test_violation_count,
                     "c114_dense_track_primitive_reducer_owner_candidate": owner_candidate,
                     "c114_dense_track_primitive_reducer_violation_count": violation_count,
                 }
@@ -777,6 +781,99 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"c105_text_measurement_character_count_max": 31.0', result.stdout)
         self.assertIn('"c105_static_text_equatable_reuse_active_record_count": 2', result.stdout)
         self.assertIn('"c105_measurement_separated_from_packet_reuse_record_count": 2', result.stdout)
+
+    def test_c105_nonzero_threshold_rejects_collapsed_text_fixture(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c105-zero",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c105-zero",
+                        "is_playing": True,
+                        "c105_text_measurement_static_block_count": 0,
+                        "c105_text_measurement_editing_block_count": 0,
+                        "c105_text_measurement_line_count": 0,
+                        "c105_text_measurement_character_count": 0,
+                        "c105_static_text_equatable_reuse_active": True,
+                        "c105_measurement_separated_from_packet_reuse": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c105-evidence",
+                "--min-c105-text-measurement-static-block-count",
+                "1",
+                "--min-c105-text-measurement-line-count",
+                "1",
+                "--min-c105-text-measurement-character-count",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("C105 static text block count too low value=0.0 min=1.0", result.stdout)
+        self.assertIn("C105 visible text line count too low value=0.0 min=1.0", result.stdout)
+        self.assertIn(
+            "C105 visible text character count too low value=0.0 min=1.0",
+            result.stdout,
+        )
+
+    def test_c105_nonzero_threshold_accepts_text_visible_fixture(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c105-text-visible",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c105-text-visible",
+                        "is_playing": True,
+                        "c105_text_measurement_static_block_count": 12,
+                        "c105_text_measurement_editing_block_count": 0,
+                        "c105_text_measurement_line_count": 24,
+                        "c105_text_measurement_character_count": 240,
+                        "c105_static_text_equatable_reuse_active": True,
+                        "c105_measurement_separated_from_packet_reuse": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c105-evidence",
+                "--min-c105-text-measurement-static-block-count",
+                "1",
+                "--min-c105-text-measurement-line-count",
+                "1",
+                "--min-c105-text-measurement-character-count",
+                "1",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"c105_text_measurement_static_block_count_max": 12.0', result.stdout)
+        self.assertIn('"c105_text_measurement_line_count_max": 24.0', result.stdout)
+        self.assertIn('"c105_text_measurement_character_count_max": 240.0', result.stdout)
 
     def test_c106_evidence_gate_rejects_missing_fields(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
@@ -2680,6 +2777,12 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             payload["c114_boundary_reduced_static_primitive_pressure_score_nearby_max"],
             0.42,
         )
+        self.assertEqual(payload["c114_hit_test_only_primitive_count_max"], 24.0)
+        self.assertEqual(payload["c114_input_hit_test_primitive_count_max"], 96.0)
+        self.assertEqual(
+            payload["c114_input_hit_test_preservation_violation_count_sum"],
+            0,
+        )
         self.assertEqual(payload["c114_primitive_reducer_violation_count_sum"], 0)
 
     def test_c114_gate_rejects_missing_dense_subtitle_track_primitive_reducer_evidence(self) -> None:
@@ -2747,6 +2850,30 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         )
         self.assertIn(
             "C114 boundary primitive reducer violation count too high value=2.0 max=0.0",
+            result.stdout,
+        )
+
+    def test_c114_gate_rejects_input_hit_test_preservation_violation(self) -> None:
+        start = datetime.now(timezone.utc)
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                self.c114_boundary_records(start, hit_test_violation_count=1),
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c114-evidence",
+                "--c108-boundary-window-ms",
+                "1000",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C114 input hit-test preservation violation count nonzero value=1.0",
             result.stdout,
         )
 

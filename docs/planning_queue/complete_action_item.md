@@ -633,6 +633,46 @@
     `98` and CPU p95 to `48.5`. Further CPU work must start from fresh proof
     instead of guessing the next owner.
 
+- `C105b text-visible playback probe and C114 input-hit-test preservation`
+  - 완료: Debug/Beta device runner에 `TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE` fixture를
+    추가하고, dedicated `run_nle_text_visible_playback_probe.sh`로 C105 text
+    measurement count가 실제로 nonzero인 playback proof를 만들었다.
+  - 완료: dense C114 reducer가 시각적으로 줄인 subtitle body도 tap/select/edit
+    hit-test만은 유지하도록 cheap transparent recognizer layer를 추가했다.
+  - 완료: analyzer가 C105 text measurement min gates와 C114 input hit-test
+    preservation fields를 fail-closed로 검증한다.
+  - connected-iPad proof:
+    - changed-feature:
+      `ios/Reports/BetaDeviceTest/c105b-hit-test-pass-20260629T0938Z/`
+      with `basic_features` and dense snap-on `nle_playback` passed.
+    - text-visible snap-on:
+      `ios/Reports/BetaDeviceTest/c105b-text-visible-snap-on-pass-20260629T0945Z/`
+      passed.
+  - 핵심 fields:
+    - C114 hit-test preservation: `app_version=01.00.28`, `app_build=84`,
+      failures `[]`, display/source/observer `120/30/30`, frame drops `0`,
+      playback cache rebuilds `0`, render packet samples `16`, CPU p95 `55.2`,
+      hit-test-only primitive max `95`, input hit-test primitive max `96`,
+      preservation violation sum `0`.
+    - C105b text-visible: `app_version=01.00.28`, `app_build=84`, failures
+      `[]`, display/source/observer `120/30/30`, frame drops `0`, render packet
+      samples `17`, static text block max `48`, line max `48`, character max
+      `1911`, CPU p95 `99.2`, playback cache rebuild events `2`, cache rebuild
+      events `8`.
+  - local proof:
+    `git diff --check`, focused script unittests, `Scripts/validate_version.sh`,
+    focused simulator XCTest, and generic iOS build passed.
+  - subagent/Jammini 판정: Agent 1 채택 for no fresh owner from standard C114
+    proof, Agent 2 채택 for text-visible fixture trigger, Agent 3 수정채택 for
+    hit-test preservation risk. Jammini handoff
+    `review_taption_c114_render_path_20260629.md` is 수정채택: full chrome for
+    interaction-critical states was already covered, and the body tap loss risk
+    was closed with hit-test-only proof.
+  - residual risk: text-visible playback is intentionally heavier than the
+    collapsed dense viewport. Its nonzero C105 counts and cache rebuild events
+    make C105b visible text measurement/cache behavior the next evidence-backed
+    NLE owner.
+
 - `STT medium force-delete and immediate progress visibility`
   - 완료: unavailable/half-installed `medium_multilingual` model cleanup이
     force-delete path를 타도록 하고, Auto Caption Start tap 직후 popup을 닫은 뒤

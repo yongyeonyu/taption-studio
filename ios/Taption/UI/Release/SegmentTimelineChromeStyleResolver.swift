@@ -311,6 +311,20 @@ nonisolated struct SegmentTimelineDensePrimitiveReducerDiagnostics: Equatable {
         max(0, baselineInteractiveSegmentPrimitiveCount - max(0, actual))
     }
 
+    func hitTestOnlyPrimitiveCount(actualInteractivePrimitiveCount: Int) -> Int {
+        skippedInteractiveSegmentPrimitiveCount(actual: actualInteractivePrimitiveCount)
+    }
+
+    func inputHitTestPrimitiveCount(actualInteractivePrimitiveCount: Int) -> Int {
+        max(0, actualInteractivePrimitiveCount)
+            + hitTestOnlyPrimitiveCount(actualInteractivePrimitiveCount: actualInteractivePrimitiveCount)
+    }
+
+    func inputHitTestPreservationViolationCount(actualInteractivePrimitiveCount: Int) -> Int {
+        guard isActive else { return 0 }
+        return inputHitTestPrimitiveCount(actualInteractivePrimitiveCount: actualInteractivePrimitiveCount) >= max(0, visibleBlockCount) ? 0 : 1
+    }
+
     func skippedChromeOverlayPrimitiveCount(actual: Int) -> Int {
         max(0, baselineChromeOverlayPrimitiveCount - max(0, actual))
     }
@@ -363,6 +377,14 @@ nonisolated enum SegmentTimelineDensePrimitiveReducerPolicy {
     ) -> Bool {
         !isReducerActive || criticalSegmentIDs.contains(segmentID)
     }
+
+    static func needsHitTestOnlyPrimitive(
+        isReducerActive: Bool,
+        segmentID: UUID,
+        criticalSegmentIDs: Set<UUID>
+    ) -> Bool {
+        isReducerActive && !criticalSegmentIDs.contains(segmentID)
+    }
 }
 
 nonisolated enum SegmentTimelineRenderPacketDiagnostics {
@@ -412,6 +434,16 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         let c114InteractiveReductionCount = densePrimitiveReducerDiagnostics.skippedInteractiveSegmentPrimitiveCount(
             actual: primitivePressureDiagnostics.interactiveSegmentPrimitiveCount
         )
+        let c114HitTestOnlyPrimitiveCount = densePrimitiveReducerDiagnostics.hitTestOnlyPrimitiveCount(
+            actualInteractivePrimitiveCount: primitivePressureDiagnostics.interactiveSegmentPrimitiveCount
+        )
+        let c114InputHitTestPrimitiveCount = densePrimitiveReducerDiagnostics.inputHitTestPrimitiveCount(
+            actualInteractivePrimitiveCount: primitivePressureDiagnostics.interactiveSegmentPrimitiveCount
+        )
+        let c114InputHitTestPreservationViolationCount = densePrimitiveReducerDiagnostics
+            .inputHitTestPreservationViolationCount(
+                actualInteractivePrimitiveCount: primitivePressureDiagnostics.interactiveSegmentPrimitiveCount
+            )
         let c114ChromeReductionCount = densePrimitiveReducerDiagnostics.skippedChromeOverlayPrimitiveCount(
             actual: primitivePressureDiagnostics.chromeOverlayPrimitiveCount
         )
@@ -534,6 +566,11 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
                 c114ReducedStaticPrimitivePressureScore
             ),
             "c114_static_primitive_reduction_ratio": .double(c114ReductionRatio),
+            "c114_hit_test_only_primitive_count": .int(c114HitTestOnlyPrimitiveCount),
+            "c114_input_hit_test_primitive_count": .int(c114InputHitTestPrimitiveCount),
+            "c114_input_hit_test_preservation_violation_count": .int(
+                c114InputHitTestPreservationViolationCount
+            ),
             "c114_interaction_critical_segment_count": .int(
                 max(0, densePrimitiveReducerDiagnostics.interactionCriticalSegmentCount)
             ),

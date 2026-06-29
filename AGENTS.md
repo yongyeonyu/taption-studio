@@ -42,9 +42,9 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 로컬/iPad 동작 체크포인트는 `01.00.27 (83)`이다.
+  - 현재 로컬/iPad 동작 체크포인트는 `01.00.28 (84)`이다.
   - latest shipped/TestFlight release: `v01.00.19` / build `75`
-  - latest local/device behavior checkpoint: current `main` `01.00.27 (83)` C114 commit
+  - latest local/device behavior checkpoint: current `main` `01.00.28 (84)` C105b/C114 hit-test commit
   - latest release tag: `v01.00.19`
   - TestFlight build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID `7919fed2-fa94-433b-8ee8-44d4b6384376`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
@@ -57,8 +57,9 @@
   - `01.00.25 (81)`는 C112 boundary tick-skip owner selection local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.26 (82)`는 C113 visible-density primitive-pressure owner selection local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.27 (83)`는 C114 dense subtitle track primitive reducer local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
+  - `01.00.28 (84)`는 C105b text-visible playback probe and C114 input-hit-test preservation local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
-  - 최신 실기기 runtime truth는 C114 dense subtitle track primitive reducer proof다: changed-feature `c114-dense-primitive-pass-20260629T0010Z`와 dense snap-off `c114-dense-primitive-snap-off-20260629T0015Z`에서 display 120Hz / observer-source 30fps decoupling, frame drops 0, playback cache rebuilds 0, render packet samples 16/16, SwiftUI publish events 0, C114 boundary primitive-reducer ratio 1.0, interactive/chrome reduction max 95/95, reduced static primitive max 98, pressure reduction max 190, reduced static pressure score max 1.02, violation sum 0, and visual snapshots를 확인했다. CPU p95는 `48.5` snap-on / `48.5` snap-off이며, C112 tick-skip burst `90/91`은 expected-skip true 및 unexpected count 0인 120Hz-to-source-FPS coalescing으로 판정했다.
+  - 최신 실기기 runtime truth는 C105b text-visible playback probe and C114 input-hit-test preservation proof다: changed-feature `c105b-hit-test-pass-20260629T0938Z`에서 `basic_features`와 `nle_playback`이 통과했고 display 120Hz / observer-source 30fps decoupling, frame drops 0, playback cache rebuilds 0, render packet samples 16, CPU p95 55.2, C114 hit-test-only primitive max 95, input hit-test primitive max 96, preservation violation sum 0을 확인했다. 추가 text-visible snap-on `c105b-text-visible-snap-on-pass-20260629T0945Z`는 C105 static text block max 48, line max 48, character max 1911, CPU p95 99.2, playback cache rebuild events 2, cache rebuild events 8로 통과했으며, 다음 NLE owner는 이 증거 기반 C105b visible text measurement/cache work다.
   - 최신 UI regression proof는 v01.00.15 playhead/time widget intrinsic contract 복원과 raw placement diagnostics proof다: `playhead-widget-contract-20260629-r2` changed-feature에서 `basic_features`와 `nle_playback`이 통과했고, 추가 `playhead-widget-contract-20260629-r2-editor_workflow`에서 scrub/zoom/edit-mode workflow assertions `11`개와 snapshots `3`개가 통과했다. 최신 raw placement proof `playhead-placement-raw-proof-20260629T0830Z`는 `01.00.26 (82)`에서 `basic_features`와 `nle_playback`이 통과했고, 핵심 NLE fields는 time widget applied min `92.0`, subtitle preview applied min `220.0`, min-width violation `0/0`, handle-line desync max `0.0px`, grip-line desync max `0.0px`, handle rail violation `0`, idle grip detach `0`, display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet samples `17`이다.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
@@ -170,7 +171,7 @@ docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 
 4. release/commit/push 직전에는 최소한 build/install 성공 여부와 dirty 범위를 다시 확인한다.
 
 ## 검증 상태 요약
-- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.00.27.md`를 source of truth로 본다.
+- 최신 release proof는 `docs/quality_validation/test_result.md`와 `docs/release_notes/RELEASE_v01.00.28.md`를 source of truth로 본다.
 - `01.00.19 (75)` release prep에서 확인한 증거:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`
@@ -180,9 +181,9 @@ docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 
   - generic iOS build
   - Release generic iOS build
   - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
-- 연결된 iPad runtime behavior proof는 `01.00.27 (83)` C114에서 닫았다.
-  - changed-feature: `ios/Reports/BetaDeviceTest/c114-dense-primitive-pass-20260629T0010Z/`
-  - snap-off: `ios/Reports/BetaDeviceTest/c114-dense-primitive-snap-off-20260629T0015Z/`
+- 연결된 iPad runtime behavior proof는 `01.00.28 (84)` C105b/C114 hit-test에서 닫았다.
+  - changed-feature: `ios/Reports/BetaDeviceTest/c105b-hit-test-pass-20260629T0938Z/`
+  - text-visible snap-on: `ios/Reports/BetaDeviceTest/c105b-text-visible-snap-on-pass-20260629T0945Z/`
   - install/launch: `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`, `ios/Reports/Logs/device-launch.log`
 - 최신 UI regression proof는 `01.00.26 (82)` 빌드 위의 playhead/time widget 복원과 raw placement diagnostics 보강이다.
   - changed-feature: `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2/`
@@ -194,7 +195,7 @@ docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 
   - export: `ios/Reports/TestFlightExport/01.00.19-75/Taption.ipa`
   - upload log: `ios/Reports/Logs/testflight-upload-01.00.19-75.log`
   - delivery UUID: `7919fed2-fa94-433b-8ee8-44d4b6384376`
-- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 `01.00.27 (83)`이며, latest TestFlight accepted build는 `01.00.19 (75)`이다.
+- 이전 01.00.13 build 48은 edit-mode 안정성 비교용 과거 reference로 유지한다. active local/device behavior truth는 `01.00.28 (84)`이며, latest TestFlight accepted build는 `01.00.19 (75)`이다.
 - build/install/upload proof와 실제 UX behavior proof는 분리한다. 사용자가 keyboard hide, overwrite popup, playback hitch, playhead/editor cursor sync 문제를 새로 보고하면 최신 direct iPad automation/input log와 artifact를 먼저 본다.
 - 남은 큰 제품 결정은 paid App Store metadata/privacy/screenshot closeout, iPad portrait refinement, iPhone roadmap이다.
 

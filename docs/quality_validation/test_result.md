@@ -7,13 +7,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.27 (83)`
+- app version/build: `01.00.28 (84)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.27.md`
-- latest NLE snapshot token: C114 dense subtitle track primitive reducer is the latest
-  connected-iPad runtime behavior proof.
+- latest release note: `docs/release_notes/RELEASE_v01.00.28.md`
+- latest NLE snapshot token: C105b text-visible playback probe and C114
+  input-hit-test preservation are the latest connected-iPad runtime behavior
+  proof.
 - latest UI regression proof: v01.00.15 playhead/time widget intrinsic contract
   restored and raw placement diagnostics proved on connected iPad in
   `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2/` plus
@@ -220,6 +221,21 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     snap-off. C112 tick-skip burst max `90/91` was accepted only because
     expected 120Hz-to-source-FPS skip proof was present and unexpected skip count
     was `0`.
+  - C105b text-visible playback probe and C114 input-hit-test preservation
+    landed in `01.00.28 (84)`. Connected-iPad changed-feature proof passed
+    `basic_features` and dense snap-on `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c105b-hit-test-pass-20260629T0938Z/`.
+    The dense NLE analyzer recorded failures `[]`, display/source/observer
+    `120.0/30.0/30.0`, frame drops `0`, playback cache rebuilds `0`, render
+    packet samples `16`, CPU p95 `55.2`, C114 hit-test-only primitive max `95`,
+    input hit-test primitive max `96`, and preservation violation sum `0`.
+  - C105b text-visible snap-on proof passed:
+    `ios/Reports/BetaDeviceTest/c105b-text-visible-snap-on-pass-20260629T0945Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`, frame
+    drops `0`, render packet samples `17`, C105 static text block max `48`, line
+    max `48`, character max `1911`, CPU p95 `99.2`, playback cache rebuild events
+    `2`, and cache rebuild events `8`. This is the next evidence-backed owner
+    for visible text measurement/cache work.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -229,19 +245,17 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/`.
 - latest docs/action queue validation:
   - `git diff --check`
-  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py`
+  - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_nle_text_visible_playback_probe.py`
   - `cd ios && Scripts/validate_version.sh`
   - generic iOS build:
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
   - focused simulator XCTest:
     `TaptionTests`,
-    `TimelineRenderSurfaceStaticCacheTests`,
-    `TimelineRulerRenderDataCacheTests`, and
-    `TimelineRulerTickPolicyTests`.
+    `TimelineRenderSurfaceStaticCacheTests`.
   - connected-iPad changed-feature proof:
-    `c114-dense-primitive-pass-20260629T0010Z`.
-  - connected-iPad dense snap-off proof:
-    `c114-dense-primitive-snap-off-20260629T0015Z`.
+    `c105b-hit-test-pass-20260629T0938Z`.
+  - connected-iPad text-visible snap-on proof:
+    `c105b-text-visible-snap-on-pass-20260629T0945Z`.
   - connected-iPad install/launch proof:
     `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
     and `ios/Reports/Logs/device-launch.log`.

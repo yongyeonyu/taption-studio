@@ -361,7 +361,28 @@ struct TimelineRenderSurfaceStaticCacheTests {
             )
         )
         #expect(
+            SegmentTimelineDensePrimitiveReducerPolicy.needsHitTestOnlyPrimitive(
+                isReducerActive: true,
+                segmentID: normalID,
+                criticalSegmentIDs: criticalIDs
+            )
+        )
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.needsHitTestOnlyPrimitive(
+                isReducerActive: true,
+                segmentID: activeID,
+                criticalSegmentIDs: criticalIDs
+            )
+        )
+        #expect(
             SegmentTimelineDensePrimitiveReducerPolicy.keepsPerBlockPrimitive(
+                isReducerActive: false,
+                segmentID: normalID,
+                criticalSegmentIDs: criticalIDs
+            )
+        )
+        #expect(
+            !SegmentTimelineDensePrimitiveReducerPolicy.needsHitTestOnlyPrimitive(
                 isReducerActive: false,
                 segmentID: normalID,
                 criticalSegmentIDs: criticalIDs
@@ -461,6 +482,9 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c114_static_primitive_reduction_count"] == .int(190))
         #expect(fields["c114_static_primitive_reduction_ratio"] == .double(0.66))
         #expect(fields["c114_reduced_static_primitive_pressure_score"] == .double(1.02))
+        #expect(fields["c114_hit_test_only_primitive_count"] == .int(95))
+        #expect(fields["c114_input_hit_test_primitive_count"] == .int(96))
+        #expect(fields["c114_input_hit_test_preservation_violation_count"] == .int(0))
         #expect(fields["c114_interaction_critical_segment_count"] == .int(1))
         #expect(fields["c114_dense_subtitle_track_primitive_reducer_violation_count"] == .int(0))
         #expect(fields["c114_dense_track_primitive_reducer_violation_count"] == .int(0))

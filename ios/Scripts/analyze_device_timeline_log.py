@@ -143,6 +143,18 @@ C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES = {
         "c114_reduced_static_primitive_pressure_score",
         "c114_static_primitive_pressure_score_after_reducer",
     ),
+    "c114_hit_test_only_primitive_count": (
+        "c114_hit_test_only_primitive_count",
+        "c114_input_hit_test_only_primitive_count",
+    ),
+    "c114_input_hit_test_primitive_count": (
+        "c114_input_hit_test_primitive_count",
+        "c114_preserved_input_hit_test_primitive_count",
+    ),
+    "c114_input_hit_test_preservation_violation_count": (
+        "c114_input_hit_test_preservation_violation_count",
+        "c114_input_hit_test_violation_count",
+    ),
     "c114_dense_subtitle_track_primitive_reducer_owner_candidate": (
         "c114_dense_subtitle_track_primitive_reducer_owner_candidate",
         "c114_dense_track_primitive_reducer_owner_candidate",
@@ -450,6 +462,33 @@ def parse_args() -> argparse.Namespace:
             "Fail unless current-session logs include the C105 text/layout "
             "measurement evidence fields emitted by render packet or adjacent "
             "automation events."
+        ),
+    )
+    parser.add_argument(
+        "--min-c105-text-measurement-static-block-count",
+        type=float,
+        default=None,
+        help=(
+            "Fail unless C105 text/layout measurement evidence includes at "
+            "least this many static text blocks."
+        ),
+    )
+    parser.add_argument(
+        "--min-c105-text-measurement-line-count",
+        type=float,
+        default=None,
+        help=(
+            "Fail unless C105 text/layout measurement evidence includes at "
+            "least this many visible text lines."
+        ),
+    )
+    parser.add_argument(
+        "--min-c105-text-measurement-character-count",
+        type=float,
+        default=None,
+        help=(
+            "Fail unless C105 text/layout measurement evidence includes at "
+            "least this many visible text characters."
         ),
     )
     parser.add_argument(
@@ -1218,6 +1257,12 @@ def main() -> int:
     c114_static_primitive_pressure_reduction_count_samples: list[tuple[dt.datetime, float]] = []
     c114_reduced_static_primitive_pressure_score_values: list[float] = []
     c114_reduced_static_primitive_pressure_score_samples: list[tuple[dt.datetime, float]] = []
+    c114_hit_test_only_primitive_count_values: list[float] = []
+    c114_hit_test_only_primitive_count_samples: list[tuple[dt.datetime, float]] = []
+    c114_input_hit_test_primitive_count_values: list[float] = []
+    c114_input_hit_test_primitive_count_samples: list[tuple[dt.datetime, float]] = []
+    c114_input_hit_test_preservation_violation_count_values: list[float] = []
+    c114_input_hit_test_preservation_violation_count_samples: list[tuple[dt.datetime, float]] = []
     c114_primitive_reducer_violation_count_values: list[float] = []
     c114_primitive_reducer_violation_count_samples: list[tuple[dt.datetime, float]] = []
     debug_av_only_cpu_probe_tick_count = 0
@@ -2148,6 +2193,56 @@ def main() -> int:
                         (record_timestamp, c114_reduced_static_pressure_score)
                     )
                 c114_record_has_evidence = True
+            c114_hit_test_only_count = numeric(
+                record,
+                *C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
+                    "c114_hit_test_only_primitive_count"
+                ],
+            )
+            if c114_hit_test_only_count is not None:
+                c114_required_field_counts["c114_hit_test_only_primitive_count"] += 1
+                c114_hit_test_only_primitive_count_values.append(
+                    c114_hit_test_only_count
+                )
+                if record_timestamp is not None:
+                    c114_hit_test_only_primitive_count_samples.append(
+                        (record_timestamp, c114_hit_test_only_count)
+                    )
+                c114_record_has_evidence = True
+            c114_input_hit_test_count = numeric(
+                record,
+                *C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
+                    "c114_input_hit_test_primitive_count"
+                ],
+            )
+            if c114_input_hit_test_count is not None:
+                c114_required_field_counts["c114_input_hit_test_primitive_count"] += 1
+                c114_input_hit_test_primitive_count_values.append(
+                    c114_input_hit_test_count
+                )
+                if record_timestamp is not None:
+                    c114_input_hit_test_primitive_count_samples.append(
+                        (record_timestamp, c114_input_hit_test_count)
+                    )
+                c114_record_has_evidence = True
+            c114_input_hit_test_violation_count = numeric(
+                record,
+                *C114_DENSE_SUBTITLE_TRACK_PRIMITIVE_REDUCER_EVIDENCE_FIELD_ALIASES[
+                    "c114_input_hit_test_preservation_violation_count"
+                ],
+            )
+            if c114_input_hit_test_violation_count is not None:
+                c114_required_field_counts[
+                    "c114_input_hit_test_preservation_violation_count"
+                ] += 1
+                c114_input_hit_test_preservation_violation_count_values.append(
+                    c114_input_hit_test_violation_count
+                )
+                if record_timestamp is not None:
+                    c114_input_hit_test_preservation_violation_count_samples.append(
+                        (record_timestamp, c114_input_hit_test_violation_count)
+                    )
+                c114_record_has_evidence = True
             c114_violation_detected = bool_value(
                 record,
                 "is_c114_dense_subtitle_track_primitive_reducer_violation_detected",
@@ -2623,6 +2718,45 @@ def main() -> int:
             and c105_measurement_separated_from_packet_reuse_count == 0
         ):
             failures.append("C105 text measurement never separated from packet reuse")
+    c105_static_block_max = max(
+        c105_text_measurement_static_block_count_values,
+        default=None,
+    )
+    c105_line_count_max = max(
+        c105_text_measurement_line_count_values,
+        default=None,
+    )
+    c105_character_count_max = max(
+        c105_text_measurement_character_count_values,
+        default=None,
+    )
+    if args.min_c105_text_measurement_static_block_count is not None:
+        if c105_static_block_max is None:
+            failures.append("missing C105 static text block count for threshold")
+        elif c105_static_block_max < args.min_c105_text_measurement_static_block_count:
+            failures.append(
+                "C105 static text block count too low "
+                f"value={c105_static_block_max} "
+                f"min={args.min_c105_text_measurement_static_block_count}"
+            )
+    if args.min_c105_text_measurement_line_count is not None:
+        if c105_line_count_max is None:
+            failures.append("missing C105 visible text line count for threshold")
+        elif c105_line_count_max < args.min_c105_text_measurement_line_count:
+            failures.append(
+                "C105 visible text line count too low "
+                f"value={c105_line_count_max} "
+                f"min={args.min_c105_text_measurement_line_count}"
+            )
+    if args.min_c105_text_measurement_character_count is not None:
+        if c105_character_count_max is None:
+            failures.append("missing C105 visible text character count for threshold")
+        elif c105_character_count_max < args.min_c105_text_measurement_character_count:
+            failures.append(
+                "C105 visible text character count too low "
+                f"value={c105_character_count_max} "
+                f"min={args.min_c105_text_measurement_character_count}"
+            )
     if args.require_c106_overlay_ownership_evidence:
         if c106_overlay_ownership_record_count == 0:
             failures.append("missing C106 overlay ownership evidence")
@@ -3373,6 +3507,20 @@ def main() -> int:
         elif max(c114_static_primitive_pressure_reduction_count_values) <= 0:
             failures.append(
                 "C114 static primitive pressure reduction count never increments"
+            )
+        if not c114_hit_test_only_primitive_count_values:
+            failures.append("missing C114 hit-test-only primitive evidence")
+        elif max(c114_hit_test_only_primitive_count_values) <= 0:
+            failures.append("C114 hit-test-only primitive count never increments")
+        if not c114_input_hit_test_primitive_count_values:
+            failures.append("missing C114 input hit-test primitive evidence")
+        if (
+            c114_input_hit_test_preservation_violation_count_values
+            and max(c114_input_hit_test_preservation_violation_count_values) > 0
+        ):
+            failures.append(
+                "C114 input hit-test preservation violation count nonzero "
+                f"value={max(c114_input_hit_test_preservation_violation_count_values)}"
             )
         if (
             c108_boundary_count > 0
@@ -5052,6 +5200,32 @@ def main() -> int:
         ),
         "c114_boundary_reduced_static_primitive_pressure_score_nearby_max": (
             c114_boundary_reduced_static_primitive_pressure_score_nearby_max
+        ),
+        "c114_hit_test_only_primitive_count_p95": percentile(
+            c114_hit_test_only_primitive_count_values,
+            95,
+        ),
+        "c114_hit_test_only_primitive_count_max": (
+            max(c114_hit_test_only_primitive_count_values)
+            if c114_hit_test_only_primitive_count_values
+            else None
+        ),
+        "c114_input_hit_test_primitive_count_p95": percentile(
+            c114_input_hit_test_primitive_count_values,
+            95,
+        ),
+        "c114_input_hit_test_primitive_count_max": (
+            max(c114_input_hit_test_primitive_count_values)
+            if c114_input_hit_test_primitive_count_values
+            else None
+        ),
+        "c114_input_hit_test_preservation_violation_count_sum": int(
+            sum(c114_input_hit_test_preservation_violation_count_values)
+        ),
+        "c114_input_hit_test_preservation_violation_count_max": (
+            max(c114_input_hit_test_preservation_violation_count_values)
+            if c114_input_hit_test_preservation_violation_count_values
+            else None
         ),
         "c114_primitive_reducer_violation_count_sum": int(
             sum(c114_primitive_reducer_violation_count_values)

@@ -710,6 +710,13 @@ struct SubtitleFrameTrackView: View {
                     criticalSegmentIDs: c114InteractionCriticalSegmentIDs
                 )
             }
+            let c114HitTestOnlyBlockLayouts = visibleBlockLayouts.filter { blockLayout in
+                SegmentTimelineDensePrimitiveReducerPolicy.needsHitTestOnlyPrimitive(
+                    isReducerActive: isC114DensePrimitiveReducerActive,
+                    segmentID: blockLayout.block.segment.id,
+                    criticalSegmentIDs: c114InteractionCriticalSegmentIDs
+                )
+            }
             let c114ChromeOverlayBlockLayouts = c114InteractiveBlockLayouts
             let c114VisibleInteractionCriticalSegmentCount = visibleBlockLayouts.reduce(into: 0) { count, blockLayout in
                 if c114InteractionCriticalSegmentIDs.contains(blockLayout.block.segment.id) {
@@ -871,6 +878,69 @@ struct SubtitleFrameTrackView: View {
                             : blockLayout.visualX + blockLayout.visualWidth / 2,
                         y: segmentCenterY
                     )
+                }
+                ForEach(c114HitTestOnlyBlockLayouts) { blockLayout in
+                    let block = blockLayout.block
+                    let segmentID = block.segment.id
+                    let isSelectionMoveParticipant = context.subtitleSelectionMoveState?.selectedSegmentIDs.contains(block.segment.id) == true
+                    let isLongPressSelectionMoveParticipant = gestureManager.activeSegmentLongPressSelectionAction?.selectedSegmentIDs.contains(
+                        block.segment.id
+                    ) == true
+                    let displayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
+                    let isInteractionLockedBlock = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
+                    let handleSelectSegment: (UUID, Int?) -> Void = { selectedSegmentID, preferredFrame in
+                        if !isSelectionMoveParticipant && !isLongPressSelectionMoveParticipant {
+                            callbacks.onCancelSubtitleSelectionMove()
+                        }
+                        callbacks.onSelectSubtitleSegment(selectedSegmentID, preferredFrame)
+                    }
+                    let tapFrame: (CGFloat) -> Int = { xLocation in
+                        let boundedX = min(max(xLocation, 0), max(displayWidth, 1))
+                        let frameSpan = max(1, block.endFrame - block.startFrame)
+                        let offsetFrame = Int((boundedX / max(displayWidth, 1) * CGFloat(frameSpan)).rounded())
+                        let frame = block.startFrame + offsetFrame
+                        let upperPlayableFrame = max(block.startFrame, block.endFrame - 1)
+                        return min(max(frame, block.startFrame), upperPlayableFrame)
+                    }
+
+                    TimelineSegmentTapRecognizerOverlay(
+                        onSingleTap: { xLocation in
+                            guard !isInteractionLockedBlock,
+                                  context.editingSubtitleID != segmentID else { return }
+                            if let editingSubtitleID = context.editingSubtitleID,
+                               editingSubtitleID != segmentID {
+                                callbacks.onBeginSubtitleTextEditing(segmentID)
+                                return
+                            }
+                            if block.segment.isGap,
+                               TimelineSubtitleSegmentTouchSelectionPolicy.shouldTreatGapTapAsAddSubtitle(
+                                   locationX: xLocation,
+                                   blockWidth: max(1, displayWidth)
+                               ) {
+                                callbacks.onAddSubtitleFromSilenceSegment(block.segment)
+                                return
+                            }
+                            callbacks.onDismissEditingTouch()
+                            handleSelectSegment(segmentID, tapFrame(xLocation))
+                        },
+                        onDoubleTap: {
+                            guard !isInteractionLockedBlock,
+                                  !block.segment.isGap,
+                                  context.editingSubtitleID != segmentID else { return }
+                            callbacks.onBeginSubtitleTextEditing(segmentID)
+                        }
+                    )
+                    .frame(
+                        width: displayWidth,
+                        height: segmentBlockHeight
+                    )
+                    .position(
+                        x: blockLayout.block.segment.isGap
+                            ? blockLayout.startX + blockLayout.width / 2
+                            : blockLayout.visualX + blockLayout.visualWidth / 2,
+                        y: segmentCenterY
+                    )
+                    .accessibilityHidden(true)
                 }
                 ForEach(c114ChromeOverlayBlockLayouts) { blockLayout in
                     SegmentTimelineChromeOverlayView(

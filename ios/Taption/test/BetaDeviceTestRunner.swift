@@ -31,6 +31,7 @@ private struct BetaDeviceTestConfiguration {
     let sttPrewarmDelaySeconds: TimeInterval
     let visualSnapshotsEnabled: Bool
     let forcedEnableMagnetSnapping: Bool?
+    let textVisiblePlaybackZoomScale: Double?
 
     nonisolated static func make(
         environment: [String: String],
@@ -112,6 +113,10 @@ private struct BetaDeviceTestConfiguration {
             "TAPTION_NLE_PLAYBACK_DEVICE_PROOF_MAGNET_SNAPPING_ENABLED",
             in: environment
         )
+        let textVisiblePlaybackZoomScale = Self.optionalDouble(
+            "TAPTION_BETA_DEVICE_TEST_TEXT_VISIBLE_ZOOM_SCALE",
+            in: environment
+        )
         let mediaURL: URL
         if let path = environment["TAPTION_BETA_DEVICE_TEST_MEDIA_PATH"],
            !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -142,7 +147,8 @@ private struct BetaDeviceTestConfiguration {
             startDelaySeconds: startDelaySeconds,
             sttPrewarmDelaySeconds: sttPrewarmDelaySeconds,
             visualSnapshotsEnabled: visualSnapshotsEnabled,
-            forcedEnableMagnetSnapping: forcedEnableMagnetSnapping
+            forcedEnableMagnetSnapping: forcedEnableMagnetSnapping,
+            textVisiblePlaybackZoomScale: textVisiblePlaybackZoomScale
         )
     }
 
@@ -197,6 +203,19 @@ private struct BetaDeviceTestConfiguration {
         default:
             return defaultValue
         }
+    }
+
+    private nonisolated static func optionalDouble(
+        _ key: String,
+        in environment: [String: String]
+    ) -> Double? {
+        guard let value = environment[key],
+              let parsed = Double(value),
+              parsed.isFinite,
+              parsed > 0 else {
+            return nil
+        }
+        return parsed
     }
 
     private nonisolated static func optionalFlag(
@@ -2612,9 +2631,25 @@ extension ContentViewModel {
                 forcedEnableMagnetSnapping
             )
         }
+        let originalTimelineZoomScale = timelineZoomScale
+        if let textVisiblePlaybackZoomScale = configuration.textVisiblePlaybackZoomScale {
+            timelineZoomScale = textVisiblePlaybackZoomScale
+            let fields: [String: AutomationLogValue] = [
+                "fixture": .string("nle_text_visible_playback"),
+                "ui_timeline_zoom_scale": .double(timelineZoomScale),
+                "original_timeline_zoom_scale": .double(originalTimelineZoomScale),
+                "expected_c105_nonzero_text_measurement": .bool(true),
+                "status": .string("applied")
+            ]
+            logAutomation("beta_device_test_text_visible_fixture_applied", fields: fields)
+            proofLogger.log("beta_device_test_text_visible_fixture_applied", fields: fields)
+        }
         defer {
             if configuration.forcedEnableMagnetSnapping != nil {
                 editorInterfaceSettings = originalEditorInterfaceSettings
+            }
+            if configuration.textVisiblePlaybackZoomScale != nil {
+                timelineZoomScale = originalTimelineZoomScale
             }
         }
 
@@ -3639,6 +3674,12 @@ extension ContentViewModel {
             forceMode = "unset"
         }
         fields["force_magnet_snapping_mode"] = .string(forceMode)
+        fields["text_visible_playback_fixture"] = .bool(
+            configuration.textVisiblePlaybackZoomScale != nil
+        )
+        fields["text_visible_playback_zoom_scale"] = .double(
+            configuration.textVisiblePlaybackZoomScale ?? 0
+        )
         if let pairedSubtitleURL = configuration.pairedSubtitleURL {
             fields["paired_subtitle_filename"] = .string(pairedSubtitleURL.lastPathComponent)
             fields["paired_subtitle_file_exists"] = .bool(

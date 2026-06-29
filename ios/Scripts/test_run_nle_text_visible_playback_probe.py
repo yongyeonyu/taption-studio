@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+from pathlib import Path
+import subprocess
+import unittest
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "ios/Scripts/run_nle_text_visible_playback_probe.sh"
+
+
+class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
+    def test_script_has_valid_bash_syntax(self) -> None:
+        result = subprocess.run(
+            ["bash", "-n", str(SCRIPT)],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_dry_run_contains_text_visible_c105_gate_without_c114_gate(self) -> None:
+        result = subprocess.run(
+            [
+                "env",
+                "DRY_RUN=1",
+                "DEVICE_ID=test-ipad",
+                "RUN_ID=c105b-text-visible-dry-run",
+                str(SCRIPT),
+            ],
+            cwd=REPO_ROOT,
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=100", result.stdout)
+        self.assertIn("--min-c105-text-measurement-static-block-count 1", result.stdout)
+        self.assertIn("--min-c105-text-measurement-line-count 1", result.stdout)
+        self.assertIn("--min-c105-text-measurement-character-count 1", result.stdout)
+        self.assertIn("--require-c106-overlay-ownership-evidence", result.stdout)
+        self.assertNotIn(
+            "--require-c114-dense-subtitle-track-primitive-reducer-evidence",
+            result.stdout,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
