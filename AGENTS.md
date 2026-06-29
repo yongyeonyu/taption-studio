@@ -42,9 +42,9 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 로컬/iPad 동작 체크포인트는 `01.00.29 (85)`이다.
+  - 현재 로컬/iPad 동작 체크포인트는 `01.00.30 (86)`이다.
   - latest shipped/TestFlight release: `v01.00.19` / build `75`
-  - latest local/device behavior checkpoint: current `main` `01.00.29 (85)` C115 visible-text cache/prewarm commit
+  - latest local/device behavior checkpoint: current `main` `01.00.30 (86)` playhead/time widget intrinsic-width hardening commit
   - latest release tag: `v01.00.19`
   - TestFlight build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID `7919fed2-fa94-433b-8ee8-44d4b6384376`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
@@ -59,9 +59,10 @@
   - `01.00.27 (83)`는 C114 dense subtitle track primitive reducer local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.28 (84)`는 C105b text-visible playback probe and C114 input-hit-test preservation local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.29 (85)`는 C115 visible-text display-line cache and high-zoom retained playback prewarm local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
+  - `01.00.30 (86)`는 01.00.15-style playhead/time widget intrinsic-width hardening local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
-  - 최신 실기기 runtime truth는 C115 visible-text display-line cache and high-zoom retained playback prewarm proof다: changed-feature `c115-visible-text-cache-prewarm-pass-20260629T011957Z`에서 `basic_features`와 dense snap-on `nle_playback`이 통과했다. 전용 text-visible snap-on `c115-text-visible-prewarm-snap-on-pass-20260629T012112Z`는 display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet samples `16`, visible subtitle render node max `96`, C115 playback cache hit max `48`, miss max `0`, playhead/widget violation `0`, CPU p95 `98.1`을 확인했다. dense snap-off `c115-dense-nle-snap-off-pass-20260629T012226Z`도 failures `[]`, display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet samples `16`, C114 input-hit preservation violation sum `0`, CPU p95 `54.7`로 통과했다. 다음 NLE CPU owner는 retained/raster static subtitle text layer다.
-  - 최신 UI regression proof는 v01.00.15 playhead/time widget intrinsic contract 복원과 raw placement diagnostics proof다: `playhead-widget-contract-20260629-r2` changed-feature에서 `basic_features`와 `nle_playback`이 통과했고, 추가 `playhead-widget-contract-20260629-r2-editor_workflow`에서 scrub/zoom/edit-mode workflow assertions `11`개와 snapshots `3`개가 통과했다. 최신 raw placement proof `playhead-placement-raw-proof-20260629T0830Z`는 `01.00.26 (82)`에서 `basic_features`와 `nle_playback`이 통과했고, 핵심 NLE fields는 time widget applied min `92.0`, subtitle preview applied min `220.0`, min-width violation `0/0`, handle-line desync max `0.0px`, grip-line desync max `0.0px`, handle rail violation `0`, idle grip detach `0`, display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet samples `17`이다.
+  - 최신 실기기 runtime truth는 `01.00.30 (86)` playhead/time widget intrinsic-width hardening proof다: changed-feature `playhead-widget-width-108-final-20260629T015103Z`에서 `basic_features`와 dense snap-on `nle_playback`이 통과했다. 핵심 NLE fields는 failures `[]`, display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet samples `17`, time widget applied min `108.0`, measured max `100.5`, applied-below-measured `0`, subtitle preview applied min `220.0`, measured max `227.5`, applied-below-measured `0`, handle/grip desync max `0.0`, handle rail violation `0`, idle grip detach `0`, SwiftUI publish events `0`, CPU p95 `55.3`이다. C115 text-visible CPU proof remains the next CPU-owner evidence for retained/raster static subtitle text layer.
+  - latest UI regression proof는 `01.00.30 (86)` playhead/time widget intrinsic-width hardening proof다. Earlier v01.00.15 restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 

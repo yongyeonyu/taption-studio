@@ -163,7 +163,7 @@ enum PlayheadUnifiedOverlayPlacementPolicy {
     static let playheadGap: CGFloat = 2
     static let widgetGap: CGFloat = 4
     static let minimumWidgetWidth: CGFloat = 8
-    static let minimumTimeWidgetWidth: CGFloat = 92
+    static let minimumTimeWidgetWidth: CGFloat = 108
     static let minimumSubtitleWidgetWidth: CGFloat = PlayheadSubtitleMeasurementPolicy.fallbackWidth
 
     static func resolve(

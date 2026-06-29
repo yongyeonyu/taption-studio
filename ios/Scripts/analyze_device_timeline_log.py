@@ -1420,8 +1420,12 @@ def main() -> int:
     playhead_time_widget_width_values: list[float] = []
     playhead_time_widget_measured_width_values: list[float] = []
     playhead_time_widget_applied_width_values: list[float] = []
+    playhead_time_widget_applied_below_measured_count = 0
+    playhead_time_widget_applied_below_measured_deficit_values: list[float] = []
     subtitle_preview_widget_measured_width_values: list[float] = []
     subtitle_preview_widget_applied_width_values: list[float] = []
+    subtitle_preview_widget_applied_below_measured_count = 0
+    subtitle_preview_widget_applied_below_measured_deficit_values: list[float] = []
     subtitle_preview_widget_min_width_violation_count = 0
     playhead_line_x_values: list[float] = []
     playhead_handle_center_x_values: list[float] = []
@@ -2477,6 +2481,17 @@ def main() -> int:
                 )
                 if applied_width is not None:
                     playhead_time_widget_applied_width_values.append(applied_width)
+                viewport_width = numeric(record, "viewport_width")
+                if (
+                    measured_width is not None
+                    and applied_width is not None
+                    and viewport_width is not None
+                ):
+                    available_width = max(0.0, viewport_width - 8.0)
+                    deficit = measured_width - applied_width
+                    if measured_width <= available_width + 0.5 and deficit > 0.5:
+                        playhead_time_widget_applied_below_measured_count += 1
+                        playhead_time_widget_applied_below_measured_deficit_values.append(deficit)
                 subtitle_measured_width = numeric(
                     record,
                     "subtitle_preview_widget_measured_width",
@@ -2489,6 +2504,18 @@ def main() -> int:
                 )
                 if subtitle_applied_width is not None:
                     subtitle_preview_widget_applied_width_values.append(subtitle_applied_width)
+                subtitle_visible = bool_value(record, "subtitle_preview_widget_visible")
+                if (
+                    subtitle_visible is not False
+                    and subtitle_measured_width is not None
+                    and subtitle_applied_width is not None
+                    and viewport_width is not None
+                ):
+                    available_width = max(0.0, viewport_width - 8.0)
+                    deficit = subtitle_measured_width - subtitle_applied_width
+                    if subtitle_measured_width <= available_width + 0.5 and deficit > 0.5:
+                        subtitle_preview_widget_applied_below_measured_count += 1
+                        subtitle_preview_widget_applied_below_measured_deficit_values.append(deficit)
                 line_x = numeric(record, "playhead_line_x", "playhead_x")
                 if line_x is not None:
                     playhead_line_x_values.append(line_x)
@@ -4141,6 +4168,18 @@ def main() -> int:
             "subtitle_preview_widget_min_width_violation "
             f"count={subtitle_preview_widget_min_width_violation_count}"
         )
+    if playhead_time_widget_applied_below_measured_count > 0:
+        failures.append(
+            "playhead_time_widget_applied_below_measured "
+            f"count={playhead_time_widget_applied_below_measured_count} "
+            f"max_deficit={max(playhead_time_widget_applied_below_measured_deficit_values)}"
+        )
+    if subtitle_preview_widget_applied_below_measured_count > 0:
+        failures.append(
+            "subtitle_preview_widget_applied_below_measured "
+            f"count={subtitle_preview_widget_applied_below_measured_count} "
+            f"max_deficit={max(subtitle_preview_widget_applied_below_measured_deficit_values)}"
+        )
     if (
         playhead_handle_line_desync_px_values
         and max(playhead_handle_line_desync_px_values) > 0.5
@@ -4826,6 +4865,14 @@ def main() -> int:
             if playhead_time_widget_applied_width_values
             else None
         ),
+        "playhead_time_widget_applied_below_measured_count": (
+            playhead_time_widget_applied_below_measured_count
+        ),
+        "playhead_time_widget_applied_below_measured_px_max": (
+            max(playhead_time_widget_applied_below_measured_deficit_values)
+            if playhead_time_widget_applied_below_measured_deficit_values
+            else None
+        ),
         "playhead_time_widget_out_of_bounds_count": playhead_time_widget_out_of_bounds_count,
         "playhead_time_widget_unexpected_right_side_count": (
             playhead_time_widget_unexpected_right_side_count
@@ -4844,6 +4891,14 @@ def main() -> int:
         "subtitle_preview_widget_applied_width_min": (
             min(subtitle_preview_widget_applied_width_values)
             if subtitle_preview_widget_applied_width_values
+            else None
+        ),
+        "subtitle_preview_widget_applied_below_measured_count": (
+            subtitle_preview_widget_applied_below_measured_count
+        ),
+        "subtitle_preview_widget_applied_below_measured_px_max": (
+            max(subtitle_preview_widget_applied_below_measured_deficit_values)
+            if subtitle_preview_widget_applied_below_measured_deficit_values
             else None
         ),
         "subtitle_preview_widget_min_width_violation_count": (

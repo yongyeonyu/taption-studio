@@ -20,6 +20,10 @@ Compact repeat-mistake ledger. Full historical text is archived at
   bootstrap/fixed width로 잠그지 않는다. 한 줄 텍스트는 줄바꿈 없이 전체
   intrinsic width를 먼저 확보하고, 명시적 두 줄 텍스트만 2줄 wrapping을
   허용한다.
+- 01.00.15 플레이헤드 UI 복구 acceptance는 좌측 time/frame 위젯, 우측
+  subtitle preview 위젯, 플레이헤드 라인/핸들을 한 묶음으로 본다. 스냅샷만
+  보고 닫지 말고 intrinsic width, viewport clamp, raw placement transaction
+  로그를 함께 확인한다.
 
 ## NLE Proof Rules
 

@@ -160,11 +160,11 @@ struct PlayheadVisualStateTests {
             showSubtitle: false,
             playheadX: 220,
             viewportWidth: 640,
-            measuredTimeWidth: 92,
+            measuredTimeWidth: 108,
             measuredSubtitleWidth: 80
         )
 
-        #expect(placement.timeX == 126)
+        #expect(placement.timeX == 110)
         #expect(placement.timeX + placement.timeWidth <= 220)
     }
 
@@ -179,7 +179,7 @@ struct PlayheadVisualStateTests {
         )
 
         #expect(placement.timeWidth == PlayheadUnifiedOverlayPlacementPolicy.minimumTimeWidgetWidth)
-        #expect(placement.timeWidth > 46)
+        #expect(placement.timeWidth == 108)
         #expect(
             !PlayheadUnifiedOverlayPlacementPolicy.hasMinimumWidthViolation(
                 appliedWidth: placement.timeWidth,

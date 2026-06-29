@@ -3200,6 +3200,48 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn("playhead_time_widget_min_width_violation count=1", result.stdout)
         self.assertIn("subtitle_preview_widget_min_width_violation count=1", result.stdout)
 
+    def test_playhead_widget_applied_width_below_measured_rejects_log(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-widget-clipped-fail",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-widget-clipped-fail",
+                        "playhead_time_widget_origin_x": 96,
+                        "playhead_time_widget_width": 92,
+                        "playhead_time_widget_applied_width": 92,
+                        "playhead_time_widget_measured_width": 118,
+                        "viewport_width": 640,
+                        "playhead_x": 220,
+                        "playhead_time_widget_placement_side": "left",
+                        "playhead_time_widget_out_of_bounds": False,
+                        "playhead_time_widget_unexpected_right_side": False,
+                        "playhead_time_widget_overlap_when_space_available": False,
+                        "playhead_time_widget_min_width_violation": False,
+                        "subtitle_preview_widget_visible": True,
+                        "subtitle_preview_widget_measured_width": 260,
+                        "subtitle_preview_widget_applied_width": 220,
+                        "subtitle_preview_widget_min_width_violation": False,
+                        "playhead_handle_line_desync_px": 0,
+                    },
+                ],
+            )
+
+            result = self.run_script("--latest", str(latest), "--require-fresh")
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("playhead_time_widget_applied_below_measured count=1", result.stdout)
+        self.assertIn("subtitle_preview_widget_applied_below_measured count=1", result.stdout)
+
     def test_playhead_handle_line_desync_rejects_log(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:
@@ -3336,6 +3378,8 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"playhead_time_widget_out_of_bounds_count": 0', result.stdout)
         self.assertIn('"playhead_time_widget_unexpected_right_side_count": 0', result.stdout)
         self.assertIn('"playhead_time_widget_min_width_violation_count": 0', result.stdout)
+        self.assertIn('"playhead_time_widget_applied_below_measured_count": 0', result.stdout)
+        self.assertIn('"subtitle_preview_widget_applied_below_measured_count": 0', result.stdout)
         self.assertIn('"playhead_handle_line_desync_px_max": 0.0', result.stdout)
         self.assertIn('"playhead_grip_line_desync_px_max": 0.0', result.stdout)
         self.assertIn('"playhead_handle_y_out_of_rail_count": 0', result.stdout)

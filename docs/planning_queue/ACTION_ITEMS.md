@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.29 (85)`
+- latest local/device behavior checkpoint: `01.00.30 (86)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,10 +42,10 @@
 - remaining live action item count: `22`
 - current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C115 visible-text display-line cache + high-zoom
-  retained playback prewarm` completed; next NLE owner is retained/raster static
+- current batch slice: `01.00.15 playhead/time widget intrinsic-width hardening`
+  completed in `01.00.30 (86)`; next NLE owner remains retained/raster static
   subtitle text layer work if the owner accepts another CPU reducer, because the
-  text-visible proof still records CPU p95 near `98.1` even with cache hits.
+  C115 text-visible proof still records CPU p95 near `98.1` even with cache hits.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`

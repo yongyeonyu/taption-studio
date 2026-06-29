@@ -793,6 +793,51 @@
   - note: focused Xcode test/build still emit existing GoogleMobileAds umbrella
     header warnings. They are unchanged by this UI restoration batch.
 
+- `Playhead widget intrinsic-width hardening`
+  - 완료: 기존 01.00.15 UI 복원 proof에서 time/frame 위젯 measured max
+    `100.5` 대비 applied min `92.0`이 남아 있던 것을 확인하고, left
+    time/frame widget minimum width를 `108pt`로 상향했다.
+  - 완료: analyzer가 viewport 안에 measured width가 들어갈 수 있는데 applied
+    width가 더 작으면 실패하도록
+    `playhead_time_widget_applied_below_measured_count`와
+    `subtitle_preview_widget_applied_below_measured_count`를 추가했다.
+  - 완료: `lesson_n_learned.md`에 01.00.15 playhead UI acceptance를
+    intrinsic width, viewport clamp, raw placement transaction 로그까지 한
+    묶음으로 보도록 보강했다.
+  - owner files:
+    - `ios/Taption/UI/Release/TimelinePlayheadView.swift`
+    - `ios/TaptionTests/UX/PlayheadVisualStateTests.swift`
+    - `ios/Scripts/analyze_device_timeline_log.py`
+    - `ios/Scripts/test_analyze_device_timeline_log.py`
+    - `ios/Scripts/run_changed_feature_device_validation.py`
+    - `ios/Scripts/run_nle_validation_matrix.sh`
+    - `ios/Scripts/run_nle_text_visible_playback_probe.sh`
+    - `docs/planning_queue/lesson_n_learned.md`
+  - 검증:
+    - `git diff --check`
+    - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_nle_text_visible_playback_probe.py`
+    - `cd ios && Scripts/validate_version.sh`
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath build/FocusedTestDerivedData-playhead-widget-width-108 -parallel-testing-enabled NO -only-testing:TaptionTests/PlayheadVisualStateTests -quiet`
+    - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-playhead-widget-width-108-v2 build -quiet`
+    - connected-iPad changed-feature proof:
+      `ios/Reports/BetaDeviceTest/playhead-widget-width-108-final-20260629T015103Z/`
+      with `basic_features` and `nle_playback` passed.
+  - 핵심 device fields:
+    - app version/build `01.00.30 (86)`, failures `[]`,
+      display/source/observer `120.0/30.0/30.0`, frame drops `0`, playback cache
+      rebuilds `0`, render packet samples `17`, SwiftUI publish events `0`.
+    - `playhead_time_widget_placement_sample_count=68`,
+      `playhead_time_widget_applied_width_min=108.0`,
+      `playhead_time_widget_measured_width_max=100.5`,
+      `playhead_time_widget_applied_below_measured_count=0`.
+    - `subtitle_preview_widget_applied_width_min=220.0`,
+      `subtitle_preview_widget_measured_width_max=227.5`,
+      `subtitle_preview_widget_applied_below_measured_count=0`.
+    - `playhead_handle_line_desync_px_max=0.0`,
+      `playhead_grip_line_desync_px_max=0.0`,
+      `playhead_handle_y_out_of_rail_count=0`,
+      `playhead_grip_detached_while_idle_count=0`, CPU p95 `55.3`.
+
 - `Playhead handle detachment raw placement diagnostics`
   - 완료: 플레이헤드 세로선, 핸들, 빨간 slice grip, 시간/프레임 위젯, 자막
     프리뷰 위젯을 하나의 placement transaction으로 검증하도록 raw 좌표

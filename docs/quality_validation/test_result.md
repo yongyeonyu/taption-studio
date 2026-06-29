@@ -7,20 +7,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.29 (85)`
+- app version/build: `01.00.30 (86)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.29.md`
-- latest NLE snapshot token: C115 visible-text display-line cache and
-  high-zoom retained playback prewarm are the latest connected-iPad runtime
-  behavior proof.
-- latest UI regression proof: v01.00.15 playhead/time widget intrinsic contract
-  restored and raw placement diagnostics proved on connected iPad in
-  `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2/` plus
-  `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2-editor_workflow/`
-  and
-  `ios/Reports/BetaDeviceTest/playhead-placement-raw-proof-20260629T0830Z/`.
+- latest release note: `docs/release_notes/RELEASE_v01.00.30.md`
+- latest NLE snapshot token: 01.00.15-style playhead/time widget
+  intrinsic-width hardening is the latest connected-iPad runtime behavior proof.
+- latest UI regression proof: 01.00.15-style playhead/time widget
+  intrinsic-width hardening passed connected-iPad changed-feature proof in
+  `ios/Reports/BetaDeviceTest/playhead-widget-width-108-final-20260629T015103Z/`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -205,6 +201,18 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     subtitle preview applied width min `220.0`, handle/grip line desync max
     `0.0`, handle rail violations `0`, idle grip detach count `0`, and visual
     snapshots captured.
+  - 01.00.15-style playhead/time widget intrinsic-width hardening landed in
+    `01.00.30 (86)`. Connected-iPad changed-feature proof passed
+    `basic_features` and dense snap-on `nle_playback`:
+    `ios/Reports/BetaDeviceTest/playhead-widget-width-108-final-20260629T015103Z/`.
+    The dense `nle_playback` analyzer recorded failures `[]`,
+    display/source/observer `120.0/30.0/30.0`, frame drops `0`, playback cache
+    rebuilds `0`, render packet samples `17`, time widget applied width min
+    `108.0`, measured width max `100.5`, applied-below-measured count `0`,
+    subtitle preview applied width min `220.0`, measured width max `227.5`,
+    subtitle applied-below-measured count `0`, handle/grip line desync max
+    `0.0`, handle rail violations `0`, idle grip detach count `0`, SwiftUI
+    publish events `0`, CPU p95 `55.3`, and visual snapshots captured.
   - C114 dense subtitle track primitive reducer landed in `01.00.27 (83)`.
     Connected-iPad changed-feature proof passed `basic_features` and dense
     snap-on `nle_playback`:
