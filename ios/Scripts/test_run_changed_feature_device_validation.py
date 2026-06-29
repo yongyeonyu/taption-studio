@@ -127,12 +127,16 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             "--require-c123-viewport-static-canvas-surface-pruning-evidence",
             commands["device:basic_features"],
         )
+        self.assertNotIn(
+            "--require-c124-viewport-static-text-surface-pruning-evidence",
+            commands["device:basic_features"],
+        )
         self.assertIn("STAGE_DENSE_SUBTITLE=1", commands["device:nle_playback"])
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.38", commands["device:nle_playback"])
-        self.assertIn("--expected-build 94", commands["device:nle_playback"])
+        self.assertIn("--expected-version 01.00.39", commands["device:nle_playback"])
+        self.assertIn("--expected-build 95", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])
@@ -155,6 +159,10 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         )
         self.assertIn(
             "--require-c123-viewport-static-canvas-surface-pruning-evidence",
+            commands["device:nle_playback"],
+        )
+        self.assertIn(
+            "--require-c124-viewport-static-text-surface-pruning-evidence",
             commands["device:nle_playback"],
         )
         self.assertIn("--max-c107b-playhead-widget-rate 15", commands["device:nle_playback"])

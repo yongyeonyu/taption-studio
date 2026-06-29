@@ -7,16 +7,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.38 (94)`
+- app version/build: `01.00.39 (95)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.38.md`
-- latest NLE snapshot token: C123 viewport static canvas surface pruning plus
+- latest release note: `docs/release_notes/RELEASE_v01.00.39.md`
+- latest NLE snapshot token: C124 viewport static text surface pruning plus
   v01.00.15 playhead/widget guard.
-- latest UI regression proof: C123 connected-iPad changed-feature proof passed
+- latest UI regression proof: C124 connected-iPad changed-feature proof passed
   `basic_features` and `nle_playback` in
-  `ios/Reports/BetaDeviceTest/c123-static-canvas-surface-pruning-final-20260629T1632Z/`.
+  `ios/Reports/BetaDeviceTest/c124-static-text-surface-pruning-final-r2-20260629T080959Z/`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -406,6 +406,24 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     miss/rebuild/fallback max `0/0/0`, playhead/widget violations `0`, CPU p95
     `71.3`, and visual snapshots captured. STT/full validation was not run
     because this slice touched NLE render/validation paths only.
+  - C124 viewport static text surface pruning landed in `01.00.39 (95)`.
+    Connected-iPad changed-feature proof passed `basic_features` and
+    `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c124-static-text-surface-pruning-final-r2-20260629T080959Z/`.
+    Standard dense playback recorded failures `[]`, display/source/observer
+    `120.0/30.0/30.0`, frame drops `0`, playback cache rebuilds `0`, render
+    packet samples `16`, C124 fields present, playhead/widget violations `0`,
+    CPU p95 `56.9`, and visual snapshots captured.
+  - Dedicated C124 high-zoom text-visible proof passed:
+    `ios/Reports/BetaDeviceTest/c124-static-text-surface-pruning-text-visible-r2-20260629T081118Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`,
+    frame drops `0`, playback cache rebuilds `0`, render packet samples `17`,
+    C119 source/composited/drawn static text surface max `48/3/2`, C124
+    active-record ratio `0.94`, resolved/drawn/pruned surface max `3/2/2`,
+    pruned ratio max `0.67`, C119/C124 cache miss/rebuild/fallback max `0/0/0`,
+    playhead/widget violations `0`, CPU p95 `73.4`, and visual snapshots
+    captured. STT/full validation was not run because this slice touched NLE
+    render/validation paths only.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`

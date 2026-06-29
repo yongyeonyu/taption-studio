@@ -839,6 +839,39 @@ struct SubtitleFrameTrackView: View {
                 0,
                 textLayoutDiagnostics.staticTextBlockCount - c116StaticTextRasterResolution.tiles.count
             )
+            let viewportOverdrawDiagnostics = SegmentTimelineViewportOverdrawDiagnostics(
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth,
+                contentOffsetX: layout.contentOffsetX,
+                fullWidthTimelineLayerCount: 4
+            )
+            let viewportLayerClipDiagnostics = SegmentTimelineViewportLayerClipDiagnostics(
+                viewportWidth: layout.viewportWidth,
+                contentWidth: layout.contentWidth,
+                contentOffsetX: layout.contentOffsetX,
+                sourceFullWidthTimelineLayerCount: 4,
+                clippedTimelineLayerCount: 4,
+                hitTestOverlayPreserved: true
+            )
+            let viewportLayerOriginX = viewportLayerClipDiagnostics.layerOriginX
+            let viewportLayerWidth = viewportLayerClipDiagnostics.layerWidth
+            let viewportSurfaceTolerance = 1 / max(1, displayScale)
+            let viewportStaticTextSourceRect = CGRect(
+                x: viewportLayerOriginX,
+                y: 0,
+                width: viewportLayerWidth,
+                height: size.height
+            )
+            .insetBy(dx: -viewportSurfaceTolerance, dy: -viewportSurfaceTolerance)
+            let c124ViewportStaticTextSurfaces = c119StaticTextSurfaceResolution.surfaces.filter { surface in
+                surface.rect.intersects(viewportStaticTextSourceRect)
+            }
+            let viewportStaticTextSurfacePruningDiagnostics = SegmentTimelineViewportStaticTextSurfacePruningDiagnostics(
+                resolvedSurfaceCount: c119StaticTextSurfaceResolution.surfaces.count,
+                drawnSurfaceCount: c124ViewportStaticTextSurfaces.count,
+                viewportMinX: viewportLayerOriginX,
+                viewportMaxX: viewportLayerOriginX + viewportLayerWidth
+            )
             let retainedStaticTextLayerDiagnostics = SegmentTimelineRetainedStaticTextLayerDiagnostics(
                 isActive: !c116StaticTextRasterResolution.tiles.isEmpty,
                 primitiveCount: c116StaticTextRasterResolution.tiles.count,
@@ -852,7 +885,7 @@ struct SubtitleFrameTrackView: View {
                 rasterCacheEvictionCount: c116StaticTextRasterResolution.evictionCount,
                 stabilityKey: c116StaticTextRasterResolution.stabilityKey,
                 compositedSurfaceCount: c119StaticTextSurfaceResolution.surfaces.count,
-                compositedSurfaceDrawCount: c119StaticTextSurfaceResolution.surfaces.count,
+                compositedSurfaceDrawCount: c124ViewportStaticTextSurfaces.count,
                 compositedSurfaceSourceTileCount: c119StaticTextSurfaceResolution.sourceTileCount,
                 surfaceCacheLookupCount: c119StaticTextSurfaceResolution.lookupCount,
                 surfaceCacheHitCount: c119StaticTextSurfaceResolution.hitCount,
@@ -911,22 +944,6 @@ struct SubtitleFrameTrackView: View {
                 staticGeometryRetainedDuringPlayback: context.isPlaying && retainedRenderWindow.isRetained,
                 dynamicOverlaySeparatedFromStaticGeometry: true
             )
-            let viewportOverdrawDiagnostics = SegmentTimelineViewportOverdrawDiagnostics(
-                viewportWidth: layout.viewportWidth,
-                contentWidth: layout.contentWidth,
-                contentOffsetX: layout.contentOffsetX,
-                fullWidthTimelineLayerCount: 4
-            )
-            let viewportLayerClipDiagnostics = SegmentTimelineViewportLayerClipDiagnostics(
-                viewportWidth: layout.viewportWidth,
-                contentWidth: layout.contentWidth,
-                contentOffsetX: layout.contentOffsetX,
-                sourceFullWidthTimelineLayerCount: 4,
-                clippedTimelineLayerCount: 4,
-                hitTestOverlayPreserved: true
-            )
-            let viewportLayerOriginX = viewportLayerClipDiagnostics.layerOriginX
-            let viewportLayerWidth = viewportLayerClipDiagnostics.layerWidth
             let viewportRenderBlocks = visibleRenderBlocks.map { block in
                 SegmentTimelineRenderBlock(
                     id: block.id,
@@ -957,7 +974,12 @@ struct SubtitleFrameTrackView: View {
                     lineWidth: primitive.lineWidth
                 )
             }
-            let viewportStaticTextTiles = c116StaticTextRasterResolution.tiles.map { tile in
+            let usesStaticTextCompositedSurfaces = !c119StaticTextSurfaceResolution.surfaces.isEmpty &&
+                c119StaticTextSurfaceResolution.fallbackRenderCount == 0
+            let viewportStaticTextSourceTiles = usesStaticTextCompositedSurfaces
+                ? []
+                : c116StaticTextRasterResolution.tiles
+            let viewportStaticTextTiles = viewportStaticTextSourceTiles.map { tile in
                 SegmentTimelineStaticTextRasterTile(
                     id: tile.id,
                     rect: tile.rect.offsetBy(dx: -viewportLayerOriginX, dy: 0),
@@ -966,7 +988,7 @@ struct SubtitleFrameTrackView: View {
                     cacheKey: tile.cacheKey
                 )
             }
-            let viewportStaticTextSurfaces = c119StaticTextSurfaceResolution.surfaces.map { surface in
+            let viewportStaticTextSurfaces = c124ViewportStaticTextSurfaces.map { surface in
                 SegmentTimelineStaticTextCompositedSurface(
                     id: surface.id,
                     rect: surface.rect.offsetBy(dx: -viewportLayerOriginX, dy: 0),
@@ -975,7 +997,6 @@ struct SubtitleFrameTrackView: View {
                     cacheKey: surface.cacheKey
                 )
             }
-            let viewportSurfaceTolerance = 1 / max(1, displayScale)
             let viewportStaticFillSourceRect = CGRect(
                 x: viewportLayerOriginX,
                 y: 0,
@@ -1592,6 +1613,7 @@ struct SubtitleFrameTrackView: View {
                     retainedStaticTextLayerDiagnostics: retainedStaticTextLayerDiagnostics,
                     primitivePressureDiagnostics: primitivePressureDiagnostics,
                     densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
+                    viewportStaticTextSurfacePruningDiagnostics: viewportStaticTextSurfacePruningDiagnostics,
                     viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                     viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
                     staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
@@ -1651,6 +1673,7 @@ struct SubtitleFrameTrackView: View {
                     retainedStaticTextLayerDiagnostics: retainedStaticTextLayerDiagnostics,
                     primitivePressureDiagnostics: primitivePressureDiagnostics,
                     densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
+                    viewportStaticTextSurfacePruningDiagnostics: viewportStaticTextSurfacePruningDiagnostics,
                     viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                     viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
                     staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
@@ -1749,6 +1772,7 @@ struct SubtitleFrameTrackView: View {
         retainedStaticTextLayerDiagnostics: SegmentTimelineRetainedStaticTextLayerDiagnostics,
         primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics,
         densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics,
+        viewportStaticTextSurfacePruningDiagnostics: SegmentTimelineViewportStaticTextSurfacePruningDiagnostics,
         viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics,
         viewportLayerClipDiagnostics: SegmentTimelineViewportLayerClipDiagnostics,
         staticFillSurfaceDiagnostics: SegmentTimelineStaticFillSurfaceDiagnostics,
@@ -1796,6 +1820,7 @@ struct SubtitleFrameTrackView: View {
                 retainedStaticTextLayerDiagnostics: retainedStaticTextLayerDiagnostics,
                 primitivePressureDiagnostics: primitivePressureDiagnostics,
                 densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
+                viewportStaticTextSurfacePruningDiagnostics: viewportStaticTextSurfacePruningDiagnostics,
                 viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
                 viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
                 staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,

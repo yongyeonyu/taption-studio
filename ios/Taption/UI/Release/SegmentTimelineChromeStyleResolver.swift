@@ -328,10 +328,13 @@ nonisolated struct SegmentTimelineRetainedStaticTextLayerDiagnostics: Equatable 
         self.surfaceCacheStabilityKey = surfaceCacheStabilityKey
     }
 
-    var isCompositedSurfaceActive: Bool {
+    var hasCompositedSurfaceCache: Bool {
         compositedSurfaceCount > 0 &&
-            compositedSurfaceDrawCount > 0 &&
             surfaceCacheFallbackRenderCount == 0
+    }
+
+    var isCompositedSurfaceActive: Bool {
+        hasCompositedSurfaceCache && compositedSurfaceDrawCount > 0
     }
 
     var tileDrawReductionCount: Int {
@@ -344,7 +347,7 @@ nonisolated struct SegmentTimelineRetainedStaticTextLayerDiagnostics: Equatable 
     }
 
     var effectiveStaticTextDrawCount: Int {
-        isCompositedSurfaceActive ? compositedSurfaceDrawCount : primitiveCount
+        hasCompositedSurfaceCache ? compositedSurfaceDrawCount : primitiveCount
     }
 }
 
@@ -431,6 +434,40 @@ nonisolated struct SegmentTimelineViewportStaticFillSurfacePruningDiagnostics: E
         return isActive
             ? "viewport_static_canvas_surface_pruning"
             : "static_canvas_surface_pruning_not_needed"
+    }
+}
+
+nonisolated struct SegmentTimelineViewportStaticTextSurfacePruningDiagnostics: Equatable {
+    static let zero = SegmentTimelineViewportStaticTextSurfacePruningDiagnostics(
+        resolvedSurfaceCount: 0,
+        drawnSurfaceCount: 0,
+        viewportMinX: 0,
+        viewportMaxX: 0
+    )
+
+    let resolvedSurfaceCount: Int
+    let drawnSurfaceCount: Int
+    let viewportMinX: CGFloat
+    let viewportMaxX: CGFloat
+
+    var isActive: Bool {
+        resolvedSurfaceCount > drawnSurfaceCount
+    }
+
+    var prunedSurfaceCount: Int {
+        max(0, resolvedSurfaceCount - drawnSurfaceCount)
+    }
+
+    var prunedSurfaceRatio: Double {
+        guard resolvedSurfaceCount > 0 else { return 0 }
+        return Double(prunedSurfaceCount) / Double(resolvedSurfaceCount)
+    }
+
+    var ownerCandidate: String {
+        guard resolvedSurfaceCount > 0 else { return "none" }
+        return isActive
+            ? "viewport_static_text_surface_pruning"
+            : "static_text_surface_pruning_not_needed"
     }
 }
 
@@ -756,6 +793,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         retainedStaticTextLayerDiagnostics: SegmentTimelineRetainedStaticTextLayerDiagnostics = .zero,
         primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics = .zero,
         densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics = .zero,
+        viewportStaticTextSurfacePruningDiagnostics: SegmentTimelineViewportStaticTextSurfacePruningDiagnostics = .zero,
         viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics = .zero,
         viewportLayerClipDiagnostics: SegmentTimelineViewportLayerClipDiagnostics = .zero,
         staticFillSurfaceDiagnostics: SegmentTimelineStaticFillSurfaceDiagnostics = .zero,
@@ -951,6 +989,30 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             "c119_static_text_surface_cache_stability_key": .string(
                 retainedStaticTextLayerDiagnostics.surfaceCacheStabilityKey
             ),
+            "is_c124_viewport_static_text_surface_pruning_active": .bool(
+                viewportStaticTextSurfacePruningDiagnostics.isActive
+            ),
+            "c124_static_text_resolved_surface_count": .int(
+                max(0, viewportStaticTextSurfacePruningDiagnostics.resolvedSurfaceCount)
+            ),
+            "c124_static_text_drawn_surface_count": .int(
+                max(0, viewportStaticTextSurfacePruningDiagnostics.drawnSurfaceCount)
+            ),
+            "c124_static_text_pruned_surface_count": .int(
+                max(0, viewportStaticTextSurfacePruningDiagnostics.prunedSurfaceCount)
+            ),
+            "c124_static_text_surface_pruned_ratio": .double(
+                round2(viewportStaticTextSurfacePruningDiagnostics.prunedSurfaceRatio)
+            ),
+            "c124_static_text_viewport_min_x": .double(
+                round2(Double(viewportStaticTextSurfacePruningDiagnostics.viewportMinX))
+            ),
+            "c124_static_text_viewport_max_x": .double(
+                round2(Double(viewportStaticTextSurfacePruningDiagnostics.viewportMaxX))
+            ),
+            "c124_viewport_static_text_surface_pruning_owner_candidate": .string(
+                viewportStaticTextSurfacePruningDiagnostics.ownerCandidate
+            ),
             "is_c120_viewport_overdraw_attribution_active": .bool(
                 viewportOverdrawDiagnostics.isActive
             ),
@@ -1109,6 +1171,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
                     "\(max(0, primitivePressureDiagnostics.localizedPlaybackPrimitiveCount))",
                     retainedStaticTextLayerDiagnostics.stabilityKey,
                     staticFillSurfaceDiagnostics.stabilityKey,
+                    viewportStaticTextSurfacePruningDiagnostics.ownerCandidate,
                     viewportStaticFillSurfacePruningDiagnostics.ownerCandidate
                 ].joined(separator: ":")
             ),

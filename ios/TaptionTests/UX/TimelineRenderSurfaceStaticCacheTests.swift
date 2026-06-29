@@ -256,16 +256,16 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 rasterCacheFallbackRenderCount: 0,
                 rasterCacheEvictionCount: 0,
                 stabilityKey: "48:a:z",
-                compositedSurfaceCount: 2,
+                compositedSurfaceCount: 3,
                 compositedSurfaceDrawCount: 2,
                 compositedSurfaceSourceTileCount: 48,
-                surfaceCacheLookupCount: 2,
-                surfaceCacheHitCount: 2,
+                surfaceCacheLookupCount: 3,
+                surfaceCacheHitCount: 3,
                 surfaceCacheMissCount: 0,
                 surfaceCacheRebuildCount: 0,
                 surfaceCacheFallbackRenderCount: 0,
                 surfaceCacheEvictionCount: 0,
-                surfaceCacheStabilityKey: "2:a:z"
+                surfaceCacheStabilityKey: "3:a:z"
             ),
             primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics(
                 staticRenderPrimitiveCount: 96,
@@ -278,6 +278,12 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 retainedStaticGeometryFrameSpan: 120,
                 staticGeometryRetainedDuringPlayback: true,
                 dynamicOverlaySeparatedFromStaticGeometry: true
+            ),
+            viewportStaticTextSurfacePruningDiagnostics: SegmentTimelineViewportStaticTextSurfacePruningDiagnostics(
+                resolvedSurfaceCount: 3,
+                drawnSurfaceCount: 2,
+                viewportMinX: 64_000,
+                viewportMaxX: 65_366
             ),
             viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics(
                 viewportWidth: 1_366,
@@ -369,17 +375,28 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c116_static_text_raster_layer_stability_key"] == .string("48:a:z"))
         #expect(fields["is_c119_static_text_surface_cache_active"] == .bool(true))
         #expect(fields["c119_static_text_source_tile_count"] == .int(48))
-        #expect(fields["c119_static_text_composited_surface_count"] == .int(2))
+        #expect(fields["c119_static_text_composited_surface_count"] == .int(3))
         #expect(fields["c119_static_text_composited_draw_count"] == .int(2))
         #expect(fields["c119_static_text_tile_draw_reduction_count"] == .int(46))
         #expect(fields["c119_static_text_tile_draw_reduction_ratio"] == .double(0.96))
-        #expect(fields["c119_static_text_surface_cache_lookup_count"] == .int(2))
-        #expect(fields["c119_static_text_surface_cache_hit_count"] == .int(2))
+        #expect(fields["c119_static_text_surface_cache_lookup_count"] == .int(3))
+        #expect(fields["c119_static_text_surface_cache_hit_count"] == .int(3))
         #expect(fields["c119_static_text_surface_cache_miss_count"] == .int(0))
         #expect(fields["c119_static_text_surface_cache_rebuild_count"] == .int(0))
         #expect(fields["c119_static_text_surface_cache_fallback_render_count"] == .int(0))
         #expect(fields["c119_static_text_surface_cache_eviction_count"] == .int(0))
-        #expect(fields["c119_static_text_surface_cache_stability_key"] == .string("2:a:z"))
+        #expect(fields["c119_static_text_surface_cache_stability_key"] == .string("3:a:z"))
+        #expect(fields["is_c124_viewport_static_text_surface_pruning_active"] == .bool(true))
+        #expect(fields["c124_static_text_resolved_surface_count"] == .int(3))
+        #expect(fields["c124_static_text_drawn_surface_count"] == .int(2))
+        #expect(fields["c124_static_text_pruned_surface_count"] == .int(1))
+        #expect(fields["c124_static_text_surface_pruned_ratio"] == .double(0.33))
+        #expect(fields["c124_static_text_viewport_min_x"] == .double(64000))
+        #expect(fields["c124_static_text_viewport_max_x"] == .double(65366))
+        #expect(
+            fields["c124_viewport_static_text_surface_pruning_owner_candidate"] ==
+                .string("viewport_static_text_surface_pruning")
+        )
         #expect(fields["is_c120_viewport_overdraw_attribution_active"] == .bool(true))
         #expect(fields["c120_viewport_width"] == .double(1366))
         #expect(fields["c120_content_width"] == .double(136600))
@@ -467,6 +484,37 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c113_visible_density_primitive_pressure_owner_candidate"] == .string("dense_subtitle_track_primitives"))
         #expect(fields["c113_primitive_pressure_owner_candidate"] == .string("dense_subtitle_track_primitives"))
         #expect(fields["status"] == .string("ok"))
+    }
+
+    @Test func c124ViewportPruningDoesNotReportTileFallbackWhenSurfaceCacheDrawsZero() {
+        let diagnostics = SegmentTimelineRetainedStaticTextLayerDiagnostics(
+            isActive: true,
+            primitiveCount: 48,
+            swiftUIStaticTextBodyCount: 0,
+            skippedInteractiveTextBodyCount: 0,
+            displayLineCount: 96,
+            rasterCacheLookupCount: 48,
+            rasterCacheHitCount: 48,
+            rasterCacheMissCount: 0,
+            rasterCacheFallbackRenderCount: 0,
+            rasterCacheEvictionCount: 0,
+            stabilityKey: "48:a:z",
+            compositedSurfaceCount: 3,
+            compositedSurfaceDrawCount: 0,
+            compositedSurfaceSourceTileCount: 48,
+            surfaceCacheLookupCount: 3,
+            surfaceCacheHitCount: 3,
+            surfaceCacheMissCount: 0,
+            surfaceCacheRebuildCount: 0,
+            surfaceCacheFallbackRenderCount: 0,
+            surfaceCacheEvictionCount: 0,
+            surfaceCacheStabilityKey: "3:a:z"
+        )
+
+        #expect(!diagnostics.isCompositedSurfaceActive)
+        #expect(diagnostics.effectiveStaticTextDrawCount == 0)
+        #expect(diagnostics.tileDrawReductionCount == 48)
+        #expect(diagnostics.tileDrawReductionRatio == 1.0)
     }
 
     @Test func c114DensePrimitiveReducerKeepsOnlyInteractionCriticalPlaybackBlocks() {

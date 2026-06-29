@@ -38,8 +38,8 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=100", result.stdout)
-        self.assertIn("--expected-version 01.00.38", result.stdout)
-        self.assertIn("--expected-build 94", result.stdout)
+        self.assertIn("--expected-version 01.00.39", result.stdout)
+        self.assertIn("--expected-build 95", result.stdout)
         self.assertIn("--min-c105-text-measurement-static-block-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-line-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-character-count 1", result.stdout)
@@ -183,6 +183,34 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
         )
         self.assertIn(
             "--min-c123-viewport-static-canvas-surface-pruning-active-record-ratio 0.8",
+            result.stdout,
+        )
+        self.assertIn(
+            "--require-c124-viewport-static-text-surface-pruning-evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c124-playback-static-text-resolved-surface-count 2",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c124-playback-static-text-drawn-surface-count 1",
+            result.stdout,
+        )
+        self.assertIn(
+            "--max-c124-playback-static-text-drawn-surface-count 2",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c124-static-text-pruned-surface-count 1",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c124-static-text-surface-pruned-ratio 0.25",
+            result.stdout,
+        )
+        self.assertIn(
+            "--min-c124-viewport-static-text-surface-pruning-active-record-ratio 0.8",
             result.stdout,
         )
         self.assertIn("--require-c106-overlay-ownership-evidence", result.stdout)

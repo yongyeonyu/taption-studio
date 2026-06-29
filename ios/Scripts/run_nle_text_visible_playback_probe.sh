@@ -4,10 +4,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEVICE_ID="${DEVICE_ID:-}"
 MEDIA_PATH="${MEDIA_PATH:-/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4}"
-RUN_ID="${RUN_ID:-c123-static-canvas-surface-pruning-text-visible-$(date -u +%Y%m%dT%H%M%SZ)}"
+RUN_ID="${RUN_ID:-c124-static-text-surface-pruning-text-visible-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
-EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.38}"
-EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-94}"
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.39}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-95}"
 TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE="${TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE:-100}"
 FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-1}"
 DENSE_SUBTITLE_COUNT="${DENSE_SUBTITLE_COUNT:-48}"
@@ -98,6 +98,13 @@ NLE_ANALYZER_ARGS=(
   --min-c123-static-canvas-pruned-surface-count 16
   --min-c123-static-canvas-surface-pruned-ratio 0.75
   --min-c123-viewport-static-canvas-surface-pruning-active-record-ratio 0.8
+  --require-c124-viewport-static-text-surface-pruning-evidence
+  --min-c124-playback-static-text-resolved-surface-count 2
+  --min-c124-playback-static-text-drawn-surface-count 1
+  --max-c124-playback-static-text-drawn-surface-count 2
+  --min-c124-static-text-pruned-surface-count 1
+  --min-c124-static-text-surface-pruned-ratio 0.25
+  --min-c124-viewport-static-text-surface-pruning-active-record-ratio 0.8
   --require-c106-overlay-ownership-evidence
   --require-c107-diagnostics-io-budget-evidence
   --require-c107b-publish-coalescing-evidence

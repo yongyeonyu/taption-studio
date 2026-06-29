@@ -2238,6 +2238,232 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             result.stdout,
         )
 
+    def test_c124_viewport_static_text_surface_pruning_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c124-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c124-missing",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c124-viewport-static-text-surface-pruning-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "missing C124 viewport static text surface pruning evidence",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C124 evidence field is_c124_viewport_static_text_surface_pruning_active",
+            result.stdout,
+        )
+
+    def test_c124_viewport_static_text_surface_pruning_gate_accepts_reduction(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c124",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c124",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c124_viewport_static_text_surface_pruning_active": True,
+                        "c124_static_text_resolved_surface_count": 3,
+                        "c124_static_text_drawn_surface_count": 2,
+                        "c124_static_text_pruned_surface_count": 1,
+                        "c124_static_text_surface_pruned_ratio": 0.33,
+                        "c124_static_text_viewport_min_x": 11246.5,
+                        "c124_static_text_viewport_max_x": 12612.5,
+                        "c124_viewport_static_text_surface_pruning_owner_candidate": "viewport_static_text_surface_pruning",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c124-viewport-static-text-surface-pruning-evidence",
+                "--min-c124-playback-static-text-resolved-surface-count",
+                "2",
+                "--min-c124-playback-static-text-drawn-surface-count",
+                "1",
+                "--max-c124-playback-static-text-drawn-surface-count",
+                "2",
+                "--min-c124-static-text-pruned-surface-count",
+                "1",
+                "--min-c124-static-text-surface-pruned-ratio",
+                "0.25",
+                "--min-c124-viewport-static-text-surface-pruning-active-record-ratio",
+                "0.8",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c124_viewport_static_text_surface_pruning_record_count"], 1)
+        self.assertEqual(payload["c124_viewport_static_text_surface_pruning_active_record_count"], 1)
+        self.assertEqual(payload["c124_viewport_static_text_surface_pruning_active_record_ratio"], 1.0)
+        self.assertEqual(payload["c124_static_text_resolved_surface_count_max"], 3.0)
+        self.assertEqual(payload["c124_static_text_drawn_surface_count_max"], 2.0)
+        self.assertEqual(payload["c124_static_text_pruned_surface_count_max"], 1.0)
+        self.assertEqual(payload["c124_static_text_surface_pruned_ratio_max"], 0.33)
+        self.assertEqual(payload["c124_playback_static_text_resolved_surface_count_max"], 3.0)
+        self.assertEqual(payload["c124_playback_static_text_drawn_surface_count_max"], 2.0)
+        self.assertEqual(
+            payload["c124_viewport_static_text_surface_pruning_owner_candidate_counts"],
+            {"viewport_static_text_surface_pruning": 1},
+        )
+
+    def test_c124_viewport_static_text_surface_pruning_gate_rejects_overpruning_to_zero_drawn(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c124-zero-drawn",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c124-zero-drawn",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c124_viewport_static_text_surface_pruning_active": True,
+                        "c124_static_text_resolved_surface_count": 3,
+                        "c124_static_text_drawn_surface_count": 0,
+                        "c124_static_text_pruned_surface_count": 3,
+                        "c124_static_text_surface_pruned_ratio": 1.0,
+                        "c124_static_text_viewport_min_x": 11246.5,
+                        "c124_static_text_viewport_max_x": 12612.5,
+                        "c124_viewport_static_text_surface_pruning_owner_candidate": "viewport_static_text_surface_pruning",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c124-viewport-static-text-surface-pruning-evidence",
+                "--min-c124-playback-static-text-resolved-surface-count",
+                "2",
+                "--min-c124-playback-static-text-drawn-surface-count",
+                "1",
+                "--max-c124-playback-static-text-drawn-surface-count",
+                "2",
+                "--min-c124-static-text-pruned-surface-count",
+                "1",
+                "--min-c124-static-text-surface-pruned-ratio",
+                "0.25",
+                "--min-c124-viewport-static-text-surface-pruning-active-record-ratio",
+                "0.8",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C124 playback static text drawn surface count too low value=0.0 min=1.0",
+            result.stdout,
+        )
+
+    def test_c124_viewport_static_text_surface_pruning_gate_rejects_low_reduction_and_unknown_owner(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c124-low",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c124-low",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c124_viewport_static_text_surface_pruning_active": False,
+                        "c124_static_text_resolved_surface_count": 3,
+                        "c124_static_text_drawn_surface_count": 3,
+                        "c124_static_text_pruned_surface_count": 0,
+                        "c124_static_text_surface_pruned_ratio": 0.0,
+                        "c124_static_text_viewport_min_x": 11246.5,
+                        "c124_static_text_viewport_max_x": 12612.5,
+                        "c124_viewport_static_text_surface_pruning_owner_candidate": "mystery_owner",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c124-viewport-static-text-surface-pruning-evidence",
+                "--max-c124-playback-static-text-drawn-surface-count",
+                "2",
+                "--min-c124-static-text-pruned-surface-count",
+                "1",
+                "--min-c124-static-text-surface-pruned-ratio",
+                "0.25",
+                "--min-c124-viewport-static-text-surface-pruning-active-record-ratio",
+                "0.8",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C124 unknown owner candidates values={'mystery_owner': 1}",
+            result.stdout,
+        )
+        self.assertIn(
+            "C124 viewport static text surface pruning active-record ratio too low value=0.00 min=0.8",
+            result.stdout,
+        )
+        self.assertIn(
+            "C124 playback static text drawn surface count too high value=3.0 max=2.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C124 static text pruned surface count too low value=0.0 min=1.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C124 static text surface pruned ratio too low value=0.0 min=0.25",
+            result.stdout,
+        )
+
     def test_c117_evidence_gate_rejects_missing_fields(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:
