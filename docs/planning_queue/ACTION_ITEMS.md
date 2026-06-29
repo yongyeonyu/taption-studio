@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.33 (89)`
+- latest local/device behavior checkpoint: `01.00.34 (90)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,14 +42,14 @@
 - remaining live action item count: `22`
 - current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `C118 high-zoom render-clock budget` completed in
-  `01.00.33 (89)` with connected-iPad changed-feature and text-visible proof.
-  High-zoom render-clock publishes are budgeted to source-frame cadence
-  (`target max 30.0Hz`, observed max `28.978Hz`, active records `32`), current-
-  session playhead detachment/widget width violations are `0`, and text-visible
-  CPU p95 improved from C117 `92.6` to C118 `70.3`. If more NLE CPU reduction is
-  needed, select the next owner from retained static text compositor or
-  video/compositor cost using fresh proof, not high-zoom render-clock fanout.
+- current batch slice: `C119 static text composited-surface cache` completed in
+  `01.00.34 (90)` with connected-iPad changed-feature and text-visible proof.
+  Retained static text source tiles max `48` are composited into at most `3`
+  surface draws, tile draw reduction max is `45` with ratio max `0.94`, playback
+  surface cache miss/rebuild/fallback max is `0`, current-session playhead
+  detachment/widget width violations are `0`, and text-visible CPU p95 is
+  `71.1`. Video/compositor was inspected and is not evidence-backed as the
+  current C119 owner.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -360,14 +360,27 @@
     grip desync max `0`, widget applied-below-measured counts `0`, current-
     session `playhead_overlay_detachment_detected` count `0`, CPU p95 `70.3`,
     and visual snapshots captured.
+  - C119 static text composited-surface cache landed in `01.00.34 (90)`.
+    Connected-iPad changed-feature proof
+    `ios/Reports/BetaDeviceTest/c119-static-text-surface-cache-guard-changed-feature-20260629T1344Z/`
+    passed `basic_features` and dense snap-on `nle_playback`.
+  - Dedicated C119 text-visible proof
+    `ios/Reports/BetaDeviceTest/c119-static-text-surface-cache-guard-text-visible-20260629T1345Z/`
+    passed with failures `[]`, display/source/observer `120/30/30`, frame drops
+    `0`, playback cache rebuilds `0`, render packet samples `16`, C119 source
+    tiles max `48`, composited draw max `3`, tile draw reduction max `45`,
+    reduction ratio max `0.94`, playback surface cache miss/rebuild/fallback
+    max `0`, surface stability changes `0`, playhead handle/grip desync max
+    `0`, widget applied-below-measured counts `0`, current-session
+    `playhead_overlay_detachment_detected` count `0`, CPU p95 `71.1`, and
+    visual snapshots captured.
 - Next implementation slices:
-  1. C118 proves high-zoom render-clock fanout is no longer the current CPU
-     owner. If another optimization pass is requested, choose the next owner
-     from fresh proof only: retained static text compositor or video/compositor
-     cost.
+  1. C119 proves retained static text tile draw fanout is reduced. If another
+     optimization pass is requested, choose the next owner from fresh proof only;
+     current video/compositor cost is not yet evidence-backed.
   2. Keep C114 body tap preservation, C116 raster-cache gates, C117 boundary-
-     publish/compositor gates, and C118 high-zoom render-clock gates enabled
-     while selecting any next CPU owner.
+     publish/compositor gates, C118 high-zoom render-clock gates, and C119
+     static text surface gates enabled while selecting any next CPU owner.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
   - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`

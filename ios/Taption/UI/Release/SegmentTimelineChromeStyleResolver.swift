@@ -271,6 +271,81 @@ nonisolated struct SegmentTimelineRetainedStaticTextLayerDiagnostics: Equatable 
     let rasterCacheFallbackRenderCount: Int
     let rasterCacheEvictionCount: Int
     let stabilityKey: String
+    let compositedSurfaceCount: Int
+    let compositedSurfaceDrawCount: Int
+    let compositedSurfaceSourceTileCount: Int
+    let surfaceCacheLookupCount: Int
+    let surfaceCacheHitCount: Int
+    let surfaceCacheMissCount: Int
+    let surfaceCacheRebuildCount: Int
+    let surfaceCacheFallbackRenderCount: Int
+    let surfaceCacheEvictionCount: Int
+    let surfaceCacheStabilityKey: String
+
+    init(
+        isActive: Bool,
+        primitiveCount: Int,
+        swiftUIStaticTextBodyCount: Int,
+        skippedInteractiveTextBodyCount: Int,
+        displayLineCount: Int,
+        rasterCacheLookupCount: Int,
+        rasterCacheHitCount: Int,
+        rasterCacheMissCount: Int,
+        rasterCacheFallbackRenderCount: Int,
+        rasterCacheEvictionCount: Int,
+        stabilityKey: String,
+        compositedSurfaceCount: Int = 0,
+        compositedSurfaceDrawCount: Int = 0,
+        compositedSurfaceSourceTileCount: Int = 0,
+        surfaceCacheLookupCount: Int = 0,
+        surfaceCacheHitCount: Int = 0,
+        surfaceCacheMissCount: Int = 0,
+        surfaceCacheRebuildCount: Int = 0,
+        surfaceCacheFallbackRenderCount: Int = 0,
+        surfaceCacheEvictionCount: Int = 0,
+        surfaceCacheStabilityKey: String = "idle"
+    ) {
+        self.isActive = isActive
+        self.primitiveCount = primitiveCount
+        self.swiftUIStaticTextBodyCount = swiftUIStaticTextBodyCount
+        self.skippedInteractiveTextBodyCount = skippedInteractiveTextBodyCount
+        self.displayLineCount = displayLineCount
+        self.rasterCacheLookupCount = rasterCacheLookupCount
+        self.rasterCacheHitCount = rasterCacheHitCount
+        self.rasterCacheMissCount = rasterCacheMissCount
+        self.rasterCacheFallbackRenderCount = rasterCacheFallbackRenderCount
+        self.rasterCacheEvictionCount = rasterCacheEvictionCount
+        self.stabilityKey = stabilityKey
+        self.compositedSurfaceCount = compositedSurfaceCount
+        self.compositedSurfaceDrawCount = compositedSurfaceDrawCount
+        self.compositedSurfaceSourceTileCount = compositedSurfaceSourceTileCount
+        self.surfaceCacheLookupCount = surfaceCacheLookupCount
+        self.surfaceCacheHitCount = surfaceCacheHitCount
+        self.surfaceCacheMissCount = surfaceCacheMissCount
+        self.surfaceCacheRebuildCount = surfaceCacheRebuildCount
+        self.surfaceCacheFallbackRenderCount = surfaceCacheFallbackRenderCount
+        self.surfaceCacheEvictionCount = surfaceCacheEvictionCount
+        self.surfaceCacheStabilityKey = surfaceCacheStabilityKey
+    }
+
+    var isCompositedSurfaceActive: Bool {
+        compositedSurfaceCount > 0 &&
+            compositedSurfaceDrawCount > 0 &&
+            surfaceCacheFallbackRenderCount == 0
+    }
+
+    var tileDrawReductionCount: Int {
+        max(0, primitiveCount - effectiveStaticTextDrawCount)
+    }
+
+    var tileDrawReductionRatio: Double {
+        guard primitiveCount > 0 else { return 0 }
+        return Double(tileDrawReductionCount) / Double(primitiveCount)
+    }
+
+    var effectiveStaticTextDrawCount: Int {
+        isCompositedSurfaceActive ? compositedSurfaceDrawCount : primitiveCount
+    }
 }
 
 nonisolated struct SegmentTimelinePrimitivePressureDiagnostics: Equatable {
@@ -615,6 +690,45 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             ),
             "c116_static_text_raster_layer_stability_key": .string(
                 retainedStaticTextLayerDiagnostics.stabilityKey
+            ),
+            "is_c119_static_text_surface_cache_active": .bool(
+                retainedStaticTextLayerDiagnostics.isCompositedSurfaceActive
+            ),
+            "c119_static_text_source_tile_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.compositedSurfaceSourceTileCount)
+            ),
+            "c119_static_text_composited_surface_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.compositedSurfaceCount)
+            ),
+            "c119_static_text_composited_draw_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.effectiveStaticTextDrawCount)
+            ),
+            "c119_static_text_tile_draw_reduction_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.tileDrawReductionCount)
+            ),
+            "c119_static_text_tile_draw_reduction_ratio": .double(
+                round2(retainedStaticTextLayerDiagnostics.tileDrawReductionRatio)
+            ),
+            "c119_static_text_surface_cache_lookup_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.surfaceCacheLookupCount)
+            ),
+            "c119_static_text_surface_cache_hit_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.surfaceCacheHitCount)
+            ),
+            "c119_static_text_surface_cache_miss_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.surfaceCacheMissCount)
+            ),
+            "c119_static_text_surface_cache_rebuild_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.surfaceCacheRebuildCount)
+            ),
+            "c119_static_text_surface_cache_fallback_render_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.surfaceCacheFallbackRenderCount)
+            ),
+            "c119_static_text_surface_cache_eviction_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.surfaceCacheEvictionCount)
+            ),
+            "c119_static_text_surface_cache_stability_key": .string(
+                retainedStaticTextLayerDiagnostics.surfaceCacheStabilityKey
             ),
             "is_c117_compositor_attribution_active": .bool(isPlaying),
             "c117_static_canvas_draw_count": .int(
@@ -967,6 +1081,36 @@ struct SubtitleTimelineStaticTextRasterResolution: Equatable {
     let stabilityKey: String
 }
 
+struct SegmentTimelineStaticTextCompositedSurface: Identifiable, Equatable {
+    let id: String
+    let rect: CGRect
+    let cgImage: CGImage
+    let scale: CGFloat
+    let cacheKey: String
+
+    static func == (
+        lhs: SegmentTimelineStaticTextCompositedSurface,
+        rhs: SegmentTimelineStaticTextCompositedSurface
+    ) -> Bool {
+        lhs.id == rhs.id &&
+            lhs.rect == rhs.rect &&
+            lhs.scale == rhs.scale &&
+            lhs.cacheKey == rhs.cacheKey
+    }
+}
+
+struct SubtitleTimelineStaticTextSurfaceResolution: Equatable {
+    let surfaces: [SegmentTimelineStaticTextCompositedSurface]
+    let sourceTileCount: Int
+    let lookupCount: Int
+    let hitCount: Int
+    let missCount: Int
+    let rebuildCount: Int
+    let fallbackRenderCount: Int
+    let evictionCount: Int
+    let stabilityKey: String
+}
+
 @MainActor
 final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
     private struct CacheKey: Hashable {
@@ -1173,21 +1317,252 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
     }
 }
 
+@MainActor
+final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
+    private static let maxSurfacePhysicalPixelWidth = 12_288
+
+    private struct CacheKey: Hashable {
+        let pageIndex: Int
+        let pixelMinX: Int
+        let pixelMinY: Int
+        let pixelWidth: Int
+        let pixelHeight: Int
+        let displayScaleMillis: Int
+        let tileKeys: [String]
+
+        var diagnosticsID: String {
+            let first = tileKeys.first?.prefix(16) ?? "none"
+            let last = tileKeys.last?.prefix(16) ?? "none"
+            return [
+                "\(pageIndex)",
+                "\(pixelMinX),\(pixelMinY)",
+                "\(pixelWidth)x\(pixelHeight)",
+                "\(displayScaleMillis)",
+                "\(tileKeys.count)",
+                String(first),
+                String(last)
+            ].joined(separator: ":")
+        }
+    }
+
+    private struct CachedSurface {
+        let surface: SegmentTimelineStaticTextCompositedSurface
+    }
+
+    private var cache: [CacheKey: CachedSurface] = [:]
+
+    func resolveSurfaces(
+        tiles: [SegmentTimelineStaticTextRasterTile],
+        displayScale: CGFloat
+    ) -> SubtitleTimelineStaticTextSurfaceResolution {
+        guard !tiles.isEmpty else {
+            cache.removeAll(keepingCapacity: true)
+            return SubtitleTimelineStaticTextSurfaceResolution(
+                surfaces: [],
+                sourceTileCount: 0,
+                lookupCount: 0,
+                hitCount: 0,
+                missCount: 0,
+                rebuildCount: 0,
+                fallbackRenderCount: 0,
+                evictionCount: 0,
+                stabilityKey: "idle"
+            )
+        }
+
+        let scale = max(1, displayScale)
+        let pageWidth = max(
+            1,
+            CGFloat(Self.maxSurfacePhysicalPixelWidth) / scale
+        )
+        let pages = Dictionary(grouping: tiles) { tile in
+            Int(floor(max(0, tile.rect.midX) / pageWidth))
+        }
+        var activeKeys = Set<CacheKey>()
+        activeKeys.reserveCapacity(pages.count)
+        var surfaces: [SegmentTimelineStaticTextCompositedSurface] = []
+        surfaces.reserveCapacity(pages.count)
+        var lookupCount = 0
+        var hitCount = 0
+        var missCount = 0
+        var rebuildCount = 0
+        var fallbackRenderCount = 0
+
+        for pageIndex in pages.keys.sorted() {
+            let pageTiles = (pages[pageIndex] ?? []).sorted { lhs, rhs in
+                if lhs.rect.minX == rhs.rect.minX {
+                    return lhs.rect.minY < rhs.rect.minY
+                }
+                return lhs.rect.minX < rhs.rect.minX
+            }
+            guard let bounds = Self.unionRect(for: pageTiles) else { continue }
+            let key = cacheKey(
+                pageIndex: pageIndex,
+                bounds: bounds,
+                tiles: pageTiles,
+                displayScale: scale
+            )
+            activeKeys.insert(key)
+            lookupCount += 1
+
+            if let cached = cache[key] {
+                hitCount += 1
+                surfaces.append(cached.surface)
+                continue
+            }
+            guard let surface = renderSurface(
+                pageIndex: pageIndex,
+                bounds: bounds,
+                tiles: pageTiles,
+                displayScale: scale,
+                cacheKey: key.diagnosticsID
+            ) else {
+                missCount += 1
+                fallbackRenderCount += 1
+                continue
+            }
+            missCount += 1
+            rebuildCount += 1
+            cache[key] = CachedSurface(surface: surface)
+            surfaces.append(surface)
+        }
+
+        let evictionCount = retainOnly(activeKeys)
+        let fallbackCount = fallbackRenderCount > 0 ? lookupCount : 0
+        return SubtitleTimelineStaticTextSurfaceResolution(
+            surfaces: fallbackRenderCount > 0 ? [] : surfaces,
+            sourceTileCount: tiles.count,
+            lookupCount: lookupCount,
+            hitCount: hitCount,
+            missCount: missCount,
+            rebuildCount: rebuildCount,
+            fallbackRenderCount: fallbackCount,
+            evictionCount: evictionCount,
+            stabilityKey: stabilityKey(for: activeKeys)
+        )
+    }
+
+    private static func unionRect(
+        for tiles: [SegmentTimelineStaticTextRasterTile]
+    ) -> CGRect? {
+        tiles.reduce(CGRect?.none) { partial, tile in
+            let rect = tile.rect
+            guard rect.width > 1, rect.height > 1 else { return partial }
+            return partial?.union(rect) ?? rect
+        }
+    }
+
+    private func cacheKey(
+        pageIndex: Int,
+        bounds: CGRect,
+        tiles: [SegmentTimelineStaticTextRasterTile],
+        displayScale: CGFloat
+    ) -> CacheKey {
+        CacheKey(
+            pageIndex: pageIndex,
+            pixelMinX: Int((bounds.minX * displayScale).rounded(.down)),
+            pixelMinY: Int((bounds.minY * displayScale).rounded(.down)),
+            pixelWidth: max(1, Int((bounds.width * displayScale).rounded(.up))),
+            pixelHeight: max(1, Int((bounds.height * displayScale).rounded(.up))),
+            displayScaleMillis: max(1, Int((displayScale * 1_000).rounded())),
+            tileKeys: tiles.map { tile in
+                [
+                    tile.id.uuidString,
+                    Self.roundedRectKey(tile.rect),
+                    tile.cacheKey
+                ].joined(separator: ":")
+            }
+        )
+    }
+
+    private func renderSurface(
+        pageIndex: Int,
+        bounds: CGRect,
+        tiles: [SegmentTimelineStaticTextRasterTile],
+        displayScale: CGFloat,
+        cacheKey: String
+    ) -> SegmentTimelineStaticTextCompositedSurface? {
+        let size = CGSize(
+            width: max(1, bounds.width),
+            height: max(1, bounds.height)
+        )
+        guard size.width * displayScale <= CGFloat(Self.maxSurfacePhysicalPixelWidth),
+              size.height * displayScale <= 4_096 else {
+            return nil
+        }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = max(1, displayScale)
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let image = renderer.image { _ in
+            for tile in tiles {
+                let drawRect = tile.rect.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+                UIImage(cgImage: tile.cgImage, scale: tile.scale, orientation: .up)
+                    .draw(in: drawRect)
+            }
+        }
+        guard let cgImage = image.cgImage else { return nil }
+        return SegmentTimelineStaticTextCompositedSurface(
+            id: "\(pageIndex):\(cacheKey)",
+            rect: bounds,
+            cgImage: cgImage,
+            scale: displayScale,
+            cacheKey: cacheKey
+        )
+    }
+
+    private func retainOnly(_ activeKeys: Set<CacheKey>) -> Int {
+        let previousCount = cache.count
+        cache = cache.filter { activeKeys.contains($0.key) }
+        return max(0, previousCount - cache.count)
+    }
+
+    private func stabilityKey(for keys: Set<CacheKey>) -> String {
+        guard !keys.isEmpty else { return "idle" }
+        let orderedIDs = keys
+            .map(\.diagnosticsID)
+            .sorted()
+        let first = orderedIDs.first?.prefix(16) ?? "none"
+        let last = orderedIDs.last?.prefix(16) ?? "none"
+        return "\(orderedIDs.count):\(first):\(last)"
+    }
+
+    private static func roundedRectKey(_ rect: CGRect) -> String {
+        [
+            rect.minX,
+            rect.minY,
+            rect.width,
+            rect.height
+        ]
+        .map { String(Int(($0 * 100).rounded())) }
+        .joined(separator: ",")
+    }
+}
+
 struct SubtitleSegmentTrackStaticTextLayer: View, Equatable {
     let tiles: [SegmentTimelineStaticTextRasterTile]
+    let surfaces: [SegmentTimelineStaticTextCompositedSurface]
     let usesWhiteMode: Bool
 
     static func == (
         lhs: SubtitleSegmentTrackStaticTextLayer,
         rhs: SubtitleSegmentTrackStaticTextLayer
     ) -> Bool {
-        lhs.tiles == rhs.tiles && lhs.usesWhiteMode == rhs.usesWhiteMode
+        lhs.tiles == rhs.tiles &&
+            lhs.surfaces == rhs.surfaces &&
+            lhs.usesWhiteMode == rhs.usesWhiteMode
     }
 
     var body: some View {
         Canvas(rendersAsynchronously: false) { context, size in
-            for tile in tiles {
-                draw(tile: tile, in: size, context: &context)
+            if surfaces.isEmpty {
+                for tile in tiles {
+                    draw(tile: tile, in: size, context: &context)
+                }
+            } else {
+                for surface in surfaces {
+                    draw(surface: surface, in: size, context: &context)
+                }
             }
         }
         .allowsHitTesting(false)
@@ -1209,6 +1584,24 @@ struct SubtitleSegmentTrackStaticTextLayer: View, Equatable {
             return
         }
         let image = Image(decorative: tile.cgImage, scale: tile.scale, orientation: .up)
+        context.draw(image, in: rect)
+    }
+
+    private func draw(
+        surface: SegmentTimelineStaticTextCompositedSurface,
+        in size: CGSize,
+        context: inout GraphicsContext
+    ) {
+        let rect = surface.rect
+        guard rect.width > 1,
+              rect.height > 1,
+              rect.minX <= size.width,
+              rect.maxX >= 0,
+              rect.minY <= size.height,
+              rect.maxY >= 0 else {
+            return
+        }
+        let image = Image(decorative: surface.cgImage, scale: surface.scale, orientation: .up)
         context.draw(image, in: rect)
     }
 }

@@ -133,6 +133,20 @@ C118_RENDER_CLOCK_OWNER_CANDIDATES = {
     "high_zoom_render_clock_budgeted",
     "not_active",
 }
+C119_STATIC_TEXT_SURFACE_CACHE_EVIDENCE_FIELDS = (
+    "is_c119_static_text_surface_cache_active",
+    "c119_static_text_source_tile_count",
+    "c119_static_text_composited_surface_count",
+    "c119_static_text_composited_draw_count",
+    "c119_static_text_tile_draw_reduction_count",
+    "c119_static_text_tile_draw_reduction_ratio",
+    "c119_static_text_surface_cache_lookup_count",
+    "c119_static_text_surface_cache_hit_count",
+    "c119_static_text_surface_cache_miss_count",
+    "c119_static_text_surface_cache_rebuild_count",
+    "c119_static_text_surface_cache_fallback_render_count",
+    "c119_static_text_surface_cache_stability_key",
+)
 C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_overlay_packet_stability_key",
     "c106_dynamic_overlay_count",
@@ -766,6 +780,61 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=None,
         help="Fail when C118 render-clock publish rate exceeds this threshold.",
+    )
+    parser.add_argument(
+        "--require-c119-static-text-surface-cache-evidence",
+        dest="require_c119_static_text_surface_cache_evidence",
+        action="store_true",
+        help="Fail unless current-session logs include C119 static text surface cache evidence.",
+    )
+    parser.add_argument(
+        "--max-c119-static-text-composited-draw-count",
+        dest="max_c119_static_text_composited_draw_count",
+        type=float,
+        default=None,
+        help="Fail when C119 composited static text draw count exceeds this threshold.",
+    )
+    parser.add_argument(
+        "--min-c119-static-text-tile-draw-reduction-count",
+        dest="min_c119_static_text_tile_draw_reduction_count",
+        type=float,
+        default=None,
+        help="Fail unless C119 static text tile draw reduction reaches this count.",
+    )
+    parser.add_argument(
+        "--min-c119-static-text-tile-draw-reduction-ratio",
+        dest="min_c119_static_text_tile_draw_reduction_ratio",
+        type=float,
+        default=None,
+        help="Fail unless C119 static text tile draw reduction ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--max-c119-playback-static-text-surface-cache-miss-count",
+        dest="max_c119_playback_static_text_surface_cache_miss_count",
+        type=float,
+        default=None,
+        help="Fail when playback C119 static text surface cache misses exceed this count.",
+    )
+    parser.add_argument(
+        "--max-c119-playback-static-text-surface-cache-rebuild-count",
+        dest="max_c119_playback_static_text_surface_cache_rebuild_count",
+        type=float,
+        default=None,
+        help="Fail when playback C119 static text surface cache rebuilds exceed this count.",
+    )
+    parser.add_argument(
+        "--max-c119-playback-static-text-surface-cache-fallback-render-count",
+        dest="max_c119_playback_static_text_surface_cache_fallback_render_count",
+        type=float,
+        default=None,
+        help="Fail when playback C119 static text surface fallback renders exceed this count.",
+    )
+    parser.add_argument(
+        "--max-c119-static-text-surface-stability-key-changes",
+        dest="max_c119_static_text_surface_stability_key_changes",
+        type=float,
+        default=None,
+        help="Fail when C119 static text surface stability key changes during playback exceed this count.",
     )
     parser.add_argument(
         "--require-c106-overlay-ownership-evidence",
@@ -1648,6 +1717,19 @@ def main() -> int:
     c118_render_clock_publish_rate_values: list[float] = []
     c118_render_clock_owner_candidate_counts: Counter[str] = Counter()
     c118_unknown_owner_candidate_counts: Counter[str] = Counter()
+    c119_required_field_counts: Counter[str] = Counter()
+    c119_static_text_surface_cache_record_count = 0
+    c119_static_text_surface_cache_active_count = 0
+    c119_static_text_source_tile_count_values: list[float] = []
+    c119_static_text_composited_surface_count_values: list[float] = []
+    c119_static_text_composited_draw_count_values: list[float] = []
+    c119_static_text_tile_draw_reduction_count_values: list[float] = []
+    c119_static_text_tile_draw_reduction_ratio_values: list[float] = []
+    c119_playback_static_text_surface_cache_miss_count_values: list[float] = []
+    c119_playback_static_text_surface_cache_rebuild_count_values: list[float] = []
+    c119_playback_static_text_surface_cache_fallback_count_values: list[float] = []
+    c119_static_text_surface_stability_key_change_count = 0
+    previous_c119_playback_static_text_surface_stability_key: str | None = None
     c106_required_field_counts: Counter[str] = Counter()
     c106_overlay_ownership_event_counts: Counter[str] = Counter()
     c106_overlay_ownership_record_count = 0
@@ -2130,6 +2212,94 @@ def main() -> int:
                     c116_retained_static_text_layer_playback_record_count += 1
                 event_key = event_name if isinstance(event_name, str) and event_name else "unknown"
                 c116_retained_static_text_layer_event_counts[event_key] += 1
+            c119_record_has_surface_cache = False
+            c119_surface_active = bool_value(
+                record,
+                "is_c119_static_text_surface_cache_active",
+            )
+            if c119_surface_active is not None:
+                c119_required_field_counts[
+                    "is_c119_static_text_surface_cache_active"
+                ] += 1
+                if c119_surface_active:
+                    c119_static_text_surface_cache_active_count += 1
+                c119_record_has_surface_cache = True
+            for field_name, values in (
+                (
+                    "c119_static_text_source_tile_count",
+                    c119_static_text_source_tile_count_values,
+                ),
+                (
+                    "c119_static_text_composited_surface_count",
+                    c119_static_text_composited_surface_count_values,
+                ),
+                (
+                    "c119_static_text_composited_draw_count",
+                    c119_static_text_composited_draw_count_values,
+                ),
+                (
+                    "c119_static_text_tile_draw_reduction_count",
+                    c119_static_text_tile_draw_reduction_count_values,
+                ),
+                (
+                    "c119_static_text_tile_draw_reduction_ratio",
+                    c119_static_text_tile_draw_reduction_ratio_values,
+                ),
+            ):
+                value = numeric(record, field_name)
+                if value is not None:
+                    c119_required_field_counts[field_name] += 1
+                    values.append(value)
+                    c119_record_has_surface_cache = True
+            for field_name, values in (
+                (
+                    "c119_static_text_surface_cache_lookup_count",
+                    None,
+                ),
+                (
+                    "c119_static_text_surface_cache_hit_count",
+                    None,
+                ),
+                (
+                    "c119_static_text_surface_cache_miss_count",
+                    c119_playback_static_text_surface_cache_miss_count_values,
+                ),
+                (
+                    "c119_static_text_surface_cache_rebuild_count",
+                    c119_playback_static_text_surface_cache_rebuild_count_values,
+                ),
+                (
+                    "c119_static_text_surface_cache_fallback_render_count",
+                    c119_playback_static_text_surface_cache_fallback_count_values,
+                ),
+            ):
+                value = numeric(record, field_name)
+                if value is not None:
+                    c119_required_field_counts[field_name] += 1
+                    if c116_is_playback_record and values is not None:
+                        values.append(value)
+                    c119_record_has_surface_cache = True
+            c119_surface_stability_key = record.get(
+                "c119_static_text_surface_cache_stability_key"
+            )
+            if isinstance(c119_surface_stability_key, str) and c119_surface_stability_key:
+                c119_required_field_counts[
+                    "c119_static_text_surface_cache_stability_key"
+                ] += 1
+                if c116_is_playback_record:
+                    if (
+                        previous_c119_playback_static_text_surface_stability_key
+                        is not None
+                        and previous_c119_playback_static_text_surface_stability_key
+                        != c119_surface_stability_key
+                    ):
+                        c119_static_text_surface_stability_key_change_count += 1
+                    previous_c119_playback_static_text_surface_stability_key = (
+                        c119_surface_stability_key
+                    )
+                c119_record_has_surface_cache = True
+            if c119_record_has_surface_cache:
+                c119_static_text_surface_cache_record_count += 1
             c117_boundary_record_has_evidence = False
             c117_boundary_active = bool_value(
                 record,
@@ -3519,6 +3689,38 @@ def main() -> int:
         c116_playback_static_text_raster_layer_fallback_render_count_values,
         default=None,
     )
+    c119_source_tile_count_max = max(
+        c119_static_text_source_tile_count_values,
+        default=None,
+    )
+    c119_composited_surface_count_max = max(
+        c119_static_text_composited_surface_count_values,
+        default=None,
+    )
+    c119_composited_draw_count_max = max(
+        c119_static_text_composited_draw_count_values,
+        default=None,
+    )
+    c119_tile_draw_reduction_count_max = max(
+        c119_static_text_tile_draw_reduction_count_values,
+        default=None,
+    )
+    c119_tile_draw_reduction_ratio_max = max(
+        c119_static_text_tile_draw_reduction_ratio_values,
+        default=None,
+    )
+    c119_playback_surface_cache_miss_count_max = max(
+        c119_playback_static_text_surface_cache_miss_count_values,
+        default=None,
+    )
+    c119_playback_surface_cache_rebuild_count_max = max(
+        c119_playback_static_text_surface_cache_rebuild_count_values,
+        default=None,
+    )
+    c119_playback_surface_cache_fallback_count_max = max(
+        c119_playback_static_text_surface_cache_fallback_count_values,
+        default=None,
+    )
     c117_boundary_publish_suppressed_count_max = max(
         c117_boundary_position_publish_suppressed_count_values,
         default=None,
@@ -3721,6 +3923,98 @@ def main() -> int:
                 "C116 playback static text raster stability key changes too high "
                 f"value={c116_playback_static_text_raster_layer_stability_key_change_count} "
                 f"max={args.max_c116_playback_static_text_raster_layer_stability_key_changes}"
+            )
+    if args.require_c119_static_text_surface_cache_evidence:
+        if c119_static_text_surface_cache_record_count == 0:
+            failures.append("missing C119 static text surface cache evidence")
+        for field_name in C119_STATIC_TEXT_SURFACE_CACHE_EVIDENCE_FIELDS:
+            if c119_required_field_counts[field_name] == 0:
+                failures.append(f"missing C119 evidence field {field_name}")
+        if (
+            c119_required_field_counts[
+                "is_c119_static_text_surface_cache_active"
+            ] > 0
+            and c119_static_text_surface_cache_active_count == 0
+        ):
+            failures.append("C119 static text surface cache never active")
+    if args.max_c119_static_text_composited_draw_count is not None:
+        if c119_composited_draw_count_max is None:
+            failures.append("missing C119 static text composited draw count")
+        elif c119_composited_draw_count_max > args.max_c119_static_text_composited_draw_count:
+            failures.append(
+                "C119 static text composited draw count too high "
+                f"value={c119_composited_draw_count_max} "
+                f"max={args.max_c119_static_text_composited_draw_count}"
+            )
+    if args.min_c119_static_text_tile_draw_reduction_count is not None:
+        if c119_tile_draw_reduction_count_max is None:
+            failures.append("missing C119 static text tile draw reduction count")
+        elif (
+            c119_tile_draw_reduction_count_max
+            < args.min_c119_static_text_tile_draw_reduction_count
+        ):
+            failures.append(
+                "C119 static text tile draw reduction count too low "
+                f"value={c119_tile_draw_reduction_count_max} "
+                f"min={args.min_c119_static_text_tile_draw_reduction_count}"
+            )
+    if args.min_c119_static_text_tile_draw_reduction_ratio is not None:
+        if c119_tile_draw_reduction_ratio_max is None:
+            failures.append("missing C119 static text tile draw reduction ratio")
+        elif (
+            c119_tile_draw_reduction_ratio_max
+            < args.min_c119_static_text_tile_draw_reduction_ratio
+        ):
+            failures.append(
+                "C119 static text tile draw reduction ratio too low "
+                f"value={c119_tile_draw_reduction_ratio_max} "
+                f"min={args.min_c119_static_text_tile_draw_reduction_ratio}"
+            )
+    if args.max_c119_playback_static_text_surface_cache_miss_count is not None:
+        if c119_playback_surface_cache_miss_count_max is None:
+            failures.append("missing C119 playback static text surface cache miss count")
+        elif (
+            c119_playback_surface_cache_miss_count_max
+            > args.max_c119_playback_static_text_surface_cache_miss_count
+        ):
+            failures.append(
+                "C119 playback static text surface cache miss count too high "
+                f"value={c119_playback_surface_cache_miss_count_max} "
+                f"max={args.max_c119_playback_static_text_surface_cache_miss_count}"
+            )
+    if args.max_c119_playback_static_text_surface_cache_rebuild_count is not None:
+        if c119_playback_surface_cache_rebuild_count_max is None:
+            failures.append("missing C119 playback static text surface cache rebuild count")
+        elif (
+            c119_playback_surface_cache_rebuild_count_max
+            > args.max_c119_playback_static_text_surface_cache_rebuild_count
+        ):
+            failures.append(
+                "C119 playback static text surface cache rebuild count too high "
+                f"value={c119_playback_surface_cache_rebuild_count_max} "
+                f"max={args.max_c119_playback_static_text_surface_cache_rebuild_count}"
+            )
+    if args.max_c119_playback_static_text_surface_cache_fallback_render_count is not None:
+        if c119_playback_surface_cache_fallback_count_max is None:
+            failures.append("missing C119 playback static text surface fallback render count")
+        elif (
+            c119_playback_surface_cache_fallback_count_max
+            > args.max_c119_playback_static_text_surface_cache_fallback_render_count
+        ):
+            failures.append(
+                "C119 playback static text surface fallback render count too high "
+                f"value={c119_playback_surface_cache_fallback_count_max} "
+                f"max={args.max_c119_playback_static_text_surface_cache_fallback_render_count}"
+            )
+    if args.max_c119_static_text_surface_stability_key_changes is not None:
+        if (
+            c119_static_text_surface_stability_key_change_count
+            > args.max_c119_static_text_surface_stability_key_changes
+        ):
+            failures.append(
+                "C119 static text surface stability key changes too high "
+                f"value={c119_static_text_surface_stability_key_change_count} "
+                f"max={args.max_c119_static_text_surface_stability_key_changes}"
             )
     if args.require_c117_boundary_position_publish_reducer_evidence:
         if c117_boundary_position_publish_reducer_record_count == 0:
@@ -5711,6 +6005,38 @@ def main() -> int:
         ),
         "c116_playback_static_text_raster_layer_stability_key_change_count": (
             c116_playback_static_text_raster_layer_stability_key_change_count
+        ),
+        "c119_required_field_counts": dict(c119_required_field_counts),
+        "c119_static_text_surface_cache_record_count": (
+            c119_static_text_surface_cache_record_count
+        ),
+        "c119_static_text_surface_cache_active_record_count": (
+            c119_static_text_surface_cache_active_count
+        ),
+        "c119_static_text_source_tile_count_max": c119_source_tile_count_max,
+        "c119_static_text_composited_surface_count_max": (
+            c119_composited_surface_count_max
+        ),
+        "c119_static_text_composited_draw_count_max": (
+            c119_composited_draw_count_max
+        ),
+        "c119_static_text_tile_draw_reduction_count_max": (
+            c119_tile_draw_reduction_count_max
+        ),
+        "c119_static_text_tile_draw_reduction_ratio_max": (
+            c119_tile_draw_reduction_ratio_max
+        ),
+        "c119_playback_static_text_surface_cache_miss_count_max": (
+            c119_playback_surface_cache_miss_count_max
+        ),
+        "c119_playback_static_text_surface_cache_rebuild_count_max": (
+            c119_playback_surface_cache_rebuild_count_max
+        ),
+        "c119_playback_static_text_surface_cache_fallback_render_count_max": (
+            c119_playback_surface_cache_fallback_count_max
+        ),
+        "c119_static_text_surface_stability_key_change_count": (
+            c119_static_text_surface_stability_key_change_count
         ),
         "c117_boundary_required_field_counts": dict(c117_boundary_required_field_counts),
         "c117_render_clock_required_field_counts": dict(

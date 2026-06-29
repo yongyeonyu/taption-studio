@@ -7,16 +7,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.33 (89)`
+- app version/build: `01.00.34 (90)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.33.md`
-- latest NLE snapshot token: C118 high-zoom render-clock budget plus v01.00.15
-  playhead/widget guard.
-- latest UI regression proof: C118 connected-iPad changed-feature proof passed
-  `basic_features`, `editor_workflow`, and `nle_playback` in
-  `ios/Reports/BetaDeviceTest/c118-render-clock-budget-changed-feature-20260629T1301Z/`.
+- latest release note: `docs/release_notes/RELEASE_v01.00.34.md`
+- latest NLE snapshot token: C119 static text composited-surface cache plus
+  v01.00.15 playhead/widget guard.
+- latest UI regression proof: C119 connected-iPad changed-feature proof passed
+  `basic_features` and `nle_playback` in
+  `ios/Reports/BetaDeviceTest/c119-static-text-surface-cache-guard-changed-feature-20260629T1344Z/`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -306,6 +306,21 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     p95 `70.3`, and visual snapshots captured. High-zoom render-clock fanout is
     now budgeted to source-frame cadence; any next CPU owner should be selected
     from retained static text compositor or video/compositor proof.
+  - C119 static text composited-surface cache proof landed in `01.00.34 (90)`.
+    Connected-iPad changed-feature proof passed `basic_features` and
+    `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c119-static-text-surface-cache-guard-changed-feature-20260629T1344Z/`.
+  - C119 text-visible snap-on proof passed:
+    `ios/Reports/BetaDeviceTest/c119-static-text-surface-cache-guard-text-visible-20260629T1345Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`, frame
+    drops `0`, playback cache rebuilds `0`, render packet samples `16`, C119
+    source tiles max `48`, composited draw max `3`, tile draw reduction max
+    `45`, reduction ratio max `0.94`, playback surface cache
+    miss/rebuild/fallback max `0`, surface stability changes `0`, playhead
+    handle/grip desync max `0`, playhead/widget min-width violations `0`,
+    current-session `playhead_overlay_detachment_detected` count `0`, CPU p95
+    `71.1`, and visual snapshots captured. Video/compositor is not the current
+    evidence-backed owner.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -318,15 +333,15 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - `cd ios && Scripts/validate_version.sh`
   - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_nle_text_visible_playback_probe.py`
   - generic iOS build:
-    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-c118 build -quiet`
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-c119-guard build -quiet`
   - focused simulator XCTest:
-    `TaptionTests/TimelinePlaybackRenderClockPublishPolicyTests`.
+    `TaptionTests/TimelineRenderSurfaceStaticCacheTests`.
   - focused simulator XCTest:
-    `TaptionTests/PlayheadVisualStateTests`.
+    `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint`.
   - connected-iPad changed-feature proof:
-    `c118-render-clock-budget-changed-feature-20260629T1301Z`.
+    `c119-static-text-surface-cache-guard-changed-feature-20260629T1344Z`.
   - connected-iPad text-visible snap-on proof:
-    `c118-high-zoom-render-clock-text-visible-20260629T1304Z`.
+    `c119-static-text-surface-cache-guard-text-visible-20260629T1345Z`.
   - connected-iPad install/launch proof:
     `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
     and `ios/Reports/Logs/device-launch.log`.

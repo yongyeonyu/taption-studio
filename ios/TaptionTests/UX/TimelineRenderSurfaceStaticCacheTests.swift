@@ -255,7 +255,17 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 rasterCacheMissCount: 0,
                 rasterCacheFallbackRenderCount: 0,
                 rasterCacheEvictionCount: 0,
-                stabilityKey: "48:a:z"
+                stabilityKey: "48:a:z",
+                compositedSurfaceCount: 2,
+                compositedSurfaceDrawCount: 2,
+                compositedSurfaceSourceTileCount: 48,
+                surfaceCacheLookupCount: 2,
+                surfaceCacheHitCount: 2,
+                surfaceCacheMissCount: 0,
+                surfaceCacheRebuildCount: 0,
+                surfaceCacheFallbackRenderCount: 0,
+                surfaceCacheEvictionCount: 0,
+                surfaceCacheStabilityKey: "2:a:z"
             ),
             primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics(
                 staticRenderPrimitiveCount: 96,
@@ -324,6 +334,19 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c116_static_text_raster_layer_fallback_render_count"] == .int(0))
         #expect(fields["c116_static_text_raster_layer_eviction_count"] == .int(0))
         #expect(fields["c116_static_text_raster_layer_stability_key"] == .string("48:a:z"))
+        #expect(fields["is_c119_static_text_surface_cache_active"] == .bool(true))
+        #expect(fields["c119_static_text_source_tile_count"] == .int(48))
+        #expect(fields["c119_static_text_composited_surface_count"] == .int(2))
+        #expect(fields["c119_static_text_composited_draw_count"] == .int(2))
+        #expect(fields["c119_static_text_tile_draw_reduction_count"] == .int(46))
+        #expect(fields["c119_static_text_tile_draw_reduction_ratio"] == .double(0.96))
+        #expect(fields["c119_static_text_surface_cache_lookup_count"] == .int(2))
+        #expect(fields["c119_static_text_surface_cache_hit_count"] == .int(2))
+        #expect(fields["c119_static_text_surface_cache_miss_count"] == .int(0))
+        #expect(fields["c119_static_text_surface_cache_rebuild_count"] == .int(0))
+        #expect(fields["c119_static_text_surface_cache_fallback_render_count"] == .int(0))
+        #expect(fields["c119_static_text_surface_cache_eviction_count"] == .int(0))
+        #expect(fields["c119_static_text_surface_cache_stability_key"] == .string("2:a:z"))
         #expect(fields["c106_dynamic_overlay_layer_owner"] == .string("subtitle_frame_track_dynamic_overlay"))
         #expect(fields["c106_dynamic_overlay_count"] == .int(6))
         #expect(fields["c106_dynamic_fill_overlay_count"] == .int(1))

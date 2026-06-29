@@ -38,8 +38,8 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=100", result.stdout)
-        self.assertIn("--expected-version 01.00.33", result.stdout)
-        self.assertIn("--expected-build 89", result.stdout)
+        self.assertIn("--expected-version 01.00.34", result.stdout)
+        self.assertIn("--expected-build 90", result.stdout)
         self.assertIn("--min-c105-text-measurement-static-block-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-line-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-character-count 1", result.stdout)
@@ -89,6 +89,17 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
         )
         self.assertIn("--min-c118-high-zoom-scale 50", result.stdout)
         self.assertIn("--max-c118-render-clock-publish-rate-hz 45", result.stdout)
+        self.assertIn("--require-c119-static-text-surface-cache-evidence", result.stdout)
+        self.assertIn("--max-c119-static-text-composited-draw-count 24", result.stdout)
+        self.assertIn("--min-c119-static-text-tile-draw-reduction-count 24", result.stdout)
+        self.assertIn("--min-c119-static-text-tile-draw-reduction-ratio 0.5", result.stdout)
+        self.assertIn("--max-c119-playback-static-text-surface-cache-miss-count 0", result.stdout)
+        self.assertIn("--max-c119-playback-static-text-surface-cache-rebuild-count 0", result.stdout)
+        self.assertIn(
+            "--max-c119-playback-static-text-surface-cache-fallback-render-count 0",
+            result.stdout,
+        )
+        self.assertIn("--max-c119-static-text-surface-stability-key-changes 0", result.stdout)
         self.assertIn("--require-c106-overlay-ownership-evidence", result.stdout)
         self.assertNotIn(
             "--require-c114-dense-subtitle-track-primitive-reducer-evidence",

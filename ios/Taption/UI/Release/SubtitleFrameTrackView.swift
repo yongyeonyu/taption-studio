@@ -258,6 +258,7 @@ struct SubtitleFrameTrackView: View {
     @StateObject private var retainedRenderWindowCache = SubtitleSegmentRetainedRenderWindowCache()
     @StateObject private var displayLineCache = SubtitleTimelineDisplayLineCache()
     @StateObject private var staticTextRasterCache = SubtitleTimelineStaticTextRasterCache()
+    @StateObject private var staticTextSurfaceCache = SubtitleTimelineStaticTextSurfaceCache()
 
     struct VisibleBlockLayout: Identifiable {
         let id: UUID
@@ -815,6 +816,10 @@ struct SubtitleFrameTrackView: View {
                 warningTextColor: editorInterfaceSettings.palette.accentWarning,
                 recognizedVoiceTextColor: editorInterfaceSettings.palette.recognizedVoiceInputTextAccent
             )
+            let c119StaticTextSurfaceResolution = staticTextSurfaceCache.resolveSurfaces(
+                tiles: c116StaticTextRasterResolution.tiles,
+                displayScale: displayScale
+            )
             let c116StaticTextLayerSegmentIDs = Set(c116StaticTextRasterResolution.tiles.map(\.id))
             let c116SkippedInteractiveTextBodyCount = max(
                 0,
@@ -831,7 +836,17 @@ struct SubtitleFrameTrackView: View {
                 rasterCacheMissCount: c116StaticTextRasterResolution.missCount,
                 rasterCacheFallbackRenderCount: c116StaticTextRasterResolution.fallbackRenderCount,
                 rasterCacheEvictionCount: c116StaticTextRasterResolution.evictionCount,
-                stabilityKey: c116StaticTextRasterResolution.stabilityKey
+                stabilityKey: c116StaticTextRasterResolution.stabilityKey,
+                compositedSurfaceCount: c119StaticTextSurfaceResolution.surfaces.count,
+                compositedSurfaceDrawCount: c119StaticTextSurfaceResolution.surfaces.count,
+                compositedSurfaceSourceTileCount: c119StaticTextSurfaceResolution.sourceTileCount,
+                surfaceCacheLookupCount: c119StaticTextSurfaceResolution.lookupCount,
+                surfaceCacheHitCount: c119StaticTextSurfaceResolution.hitCount,
+                surfaceCacheMissCount: c119StaticTextSurfaceResolution.missCount,
+                surfaceCacheRebuildCount: c119StaticTextSurfaceResolution.rebuildCount,
+                surfaceCacheFallbackRenderCount: c119StaticTextSurfaceResolution.fallbackRenderCount,
+                surfaceCacheEvictionCount: c119StaticTextSurfaceResolution.evictionCount,
+                surfaceCacheStabilityKey: c119StaticTextSurfaceResolution.stabilityKey
             )
             let isC114DensePrimitiveReducerActive = SegmentTimelineDensePrimitiveReducerPolicy.isActive(
                 isPlaying: context.isPlaying,
@@ -921,6 +936,7 @@ struct SubtitleFrameTrackView: View {
                 .frame(width: layout.contentWidth, height: size.height)
                 SubtitleSegmentTrackStaticTextLayer(
                     tiles: c116StaticTextRasterResolution.tiles,
+                    surfaces: c119StaticTextSurfaceResolution.surfaces,
                     usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
                 )
                 .equatable()

@@ -1142,6 +1142,146 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             0,
         )
 
+    def test_c119_static_text_surface_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c119-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c119-missing",
+                        "is_playing": True,
+                        "is_c116_retained_static_text_layer_active": True,
+                        "c116_retained_static_text_layer_primitive_count": 48,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c119-static-text-surface-cache-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C119 static text surface cache evidence", result.stdout)
+        self.assertIn(
+            "missing C119 evidence field is_c119_static_text_surface_cache_active",
+            result.stdout,
+        )
+
+    def test_c119_static_text_surface_gate_summarizes_cache_reduction(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c119-surface",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c119-surface",
+                        "reason": "appear",
+                        "is_playing": False,
+                        "is_c119_static_text_surface_cache_active": True,
+                        "c119_static_text_source_tile_count": 48,
+                        "c119_static_text_composited_surface_count": 2,
+                        "c119_static_text_composited_draw_count": 2,
+                        "c119_static_text_tile_draw_reduction_count": 46,
+                        "c119_static_text_tile_draw_reduction_ratio": 0.96,
+                        "c119_static_text_surface_cache_lookup_count": 2,
+                        "c119_static_text_surface_cache_hit_count": 0,
+                        "c119_static_text_surface_cache_miss_count": 2,
+                        "c119_static_text_surface_cache_rebuild_count": 2,
+                        "c119_static_text_surface_cache_fallback_render_count": 0,
+                        "c119_static_text_surface_cache_stability_key": "2:a:z",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c119-surface",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c119_static_text_surface_cache_active": True,
+                        "c119_static_text_source_tile_count": 48,
+                        "c119_static_text_composited_surface_count": 2,
+                        "c119_static_text_composited_draw_count": 2,
+                        "c119_static_text_tile_draw_reduction_count": 46,
+                        "c119_static_text_tile_draw_reduction_ratio": 0.96,
+                        "c119_static_text_surface_cache_lookup_count": 2,
+                        "c119_static_text_surface_cache_hit_count": 2,
+                        "c119_static_text_surface_cache_miss_count": 0,
+                        "c119_static_text_surface_cache_rebuild_count": 0,
+                        "c119_static_text_surface_cache_fallback_render_count": 0,
+                        "c119_static_text_surface_cache_stability_key": "2:a:z",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c119-static-text-surface-cache-evidence",
+                "--max-c119-static-text-composited-draw-count",
+                "24",
+                "--min-c119-static-text-tile-draw-reduction-count",
+                "24",
+                "--min-c119-static-text-tile-draw-reduction-ratio",
+                "0.5",
+                "--max-c119-playback-static-text-surface-cache-miss-count",
+                "0",
+                "--max-c119-playback-static-text-surface-cache-rebuild-count",
+                "0",
+                "--max-c119-playback-static-text-surface-cache-fallback-render-count",
+                "0",
+                "--max-c119-static-text-surface-stability-key-changes",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c119_static_text_surface_cache_record_count"], 2)
+        self.assertEqual(
+            payload["c119_static_text_surface_cache_active_record_count"],
+            2,
+        )
+        self.assertEqual(payload["c119_static_text_source_tile_count_max"], 48.0)
+        self.assertEqual(
+            payload["c119_static_text_composited_draw_count_max"],
+            2.0,
+        )
+        self.assertEqual(
+            payload["c119_static_text_tile_draw_reduction_count_max"],
+            46.0,
+        )
+        self.assertEqual(
+            payload["c119_static_text_tile_draw_reduction_ratio_max"],
+            0.96,
+        )
+        self.assertEqual(
+            payload["c119_playback_static_text_surface_cache_miss_count_max"],
+            0.0,
+        )
+        self.assertEqual(
+            payload["c119_static_text_surface_stability_key_change_count"],
+            0,
+        )
+
     def test_c117_evidence_gate_rejects_missing_fields(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:
