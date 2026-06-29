@@ -1,4 +1,6 @@
 import SwiftUI
+import Combine
+import UIKit
 
 struct SegmentTimelineChromeStyle {
     let fill: Color
@@ -243,6 +245,34 @@ nonisolated struct SegmentTimelineDynamicOverlayDiagnostics: Equatable {
     }
 }
 
+nonisolated struct SegmentTimelineRetainedStaticTextLayerDiagnostics: Equatable {
+    static let zero = SegmentTimelineRetainedStaticTextLayerDiagnostics(
+        isActive: false,
+        primitiveCount: 0,
+        swiftUIStaticTextBodyCount: 0,
+        skippedInteractiveTextBodyCount: 0,
+        displayLineCount: 0,
+        rasterCacheLookupCount: 0,
+        rasterCacheHitCount: 0,
+        rasterCacheMissCount: 0,
+        rasterCacheFallbackRenderCount: 0,
+        rasterCacheEvictionCount: 0,
+        stabilityKey: "idle"
+    )
+
+    let isActive: Bool
+    let primitiveCount: Int
+    let swiftUIStaticTextBodyCount: Int
+    let skippedInteractiveTextBodyCount: Int
+    let displayLineCount: Int
+    let rasterCacheLookupCount: Int
+    let rasterCacheHitCount: Int
+    let rasterCacheMissCount: Int
+    let rasterCacheFallbackRenderCount: Int
+    let rasterCacheEvictionCount: Int
+    let stabilityKey: String
+}
+
 nonisolated struct SegmentTimelinePrimitivePressureDiagnostics: Equatable {
     static let zero = SegmentTimelinePrimitivePressureDiagnostics(
         staticRenderPrimitiveCount: 0,
@@ -437,6 +467,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         staticRenderSignatureID: String? = nil,
         textLayoutDiagnostics: SegmentTimelineTextLayoutDiagnostics = .zero,
         dynamicOverlayDiagnostics: SegmentTimelineDynamicOverlayDiagnostics = .zero,
+        retainedStaticTextLayerDiagnostics: SegmentTimelineRetainedStaticTextLayerDiagnostics = .zero,
         primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics = .zero,
         densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics = .zero,
         surfaceRole: String = "subtitle_frame_track"
@@ -529,6 +560,49 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
                     Double(max(0, textLayoutDiagnostics.displayLineCacheHitCount)) /
                         Double(max(1, textLayoutDiagnostics.displayLineCacheLookupCount))
                 )
+            ),
+            "is_c116_retained_static_text_layer_active": .bool(
+                retainedStaticTextLayerDiagnostics.isActive
+            ),
+            "c116_retained_static_text_layer_primitive_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.primitiveCount)
+            ),
+            "c116_static_text_layer_display_line_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.displayLineCount)
+            ),
+            "c116_swiftui_static_text_body_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.swiftUIStaticTextBodyCount)
+            ),
+            "c116_static_text_layer_skipped_interactive_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.skippedInteractiveTextBodyCount)
+            ),
+            "c116_static_text_layer_reduced_swiftui_text_body_count": .int(
+                max(
+                    0,
+                    textLayoutDiagnostics.staticTextBlockCount -
+                        retainedStaticTextLayerDiagnostics.swiftUIStaticTextBodyCount
+                )
+            ),
+            "c116_static_text_raster_layer_cache_lookup_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.rasterCacheLookupCount)
+            ),
+            "c116_static_text_raster_layer_cache_hit_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.rasterCacheHitCount)
+            ),
+            "c116_static_text_raster_layer_cache_miss_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.rasterCacheMissCount)
+            ),
+            "c116_static_text_raster_layer_rebuild_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.rasterCacheMissCount)
+            ),
+            "c116_static_text_raster_layer_fallback_render_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.rasterCacheFallbackRenderCount)
+            ),
+            "c116_static_text_raster_layer_eviction_count": .int(
+                max(0, retainedStaticTextLayerDiagnostics.rasterCacheEvictionCount)
+            ),
+            "c116_static_text_raster_layer_stability_key": .string(
+                retainedStaticTextLayerDiagnostics.stabilityKey
             ),
             "c106_dynamic_overlay_layer_owner": .string("subtitle_frame_track_dynamic_overlay"),
             "c106_dynamic_overlay_count": .int(dynamicOverlayDiagnostics.totalDynamicOverlayCount),
@@ -845,6 +919,282 @@ struct SubtitleSegmentTrackCanvasLayer: View {
 
     struct BlockVisualStyle {
         let fill: Color
+    }
+}
+
+struct SubtitleTimelineStaticTextRasterResolution: Equatable {
+    let tiles: [SegmentTimelineStaticTextRasterTile]
+    let lookupCount: Int
+    let hitCount: Int
+    let missCount: Int
+    let fallbackRenderCount: Int
+    let evictionCount: Int
+    let stabilityKey: String
+}
+
+@MainActor
+final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
+    private struct CacheKey: Hashable {
+        let segmentID: UUID
+        let displayLines: [String]
+        let pixelWidth: Int
+        let pixelHeight: Int
+        let edgeInsetPixels: Int
+        let fontSizeMillis: Int
+        let displayScaleMillis: Int
+        let textColorSignature: String
+        let hasUnsavedTextChange: Bool
+        let hasRecognizedVoiceInputText: Bool
+
+        var diagnosticsID: String {
+            [
+                segmentID.uuidString,
+                "\(pixelWidth)x\(pixelHeight)",
+                "\(edgeInsetPixels)",
+                "\(fontSizeMillis)",
+                "\(displayScaleMillis)",
+                textColorSignature,
+                hasUnsavedTextChange ? "unsaved" : "clean",
+                hasRecognizedVoiceInputText ? "voice" : "manual",
+                displayLines.joined(separator: "\\n")
+            ].joined(separator: ":")
+        }
+    }
+
+    private struct CachedTile {
+        let cgImage: CGImage
+        let cacheKey: String
+    }
+
+    private var cache: [CacheKey: CachedTile] = [:]
+
+    func resolveTiles(
+        primitives: [SegmentTimelineStaticTextPrimitive],
+        fontSize: CGFloat,
+        displayScale: CGFloat,
+        primaryTextColor: Color,
+        warningTextColor: Color,
+        recognizedVoiceTextColor: Color
+    ) -> SubtitleTimelineStaticTextRasterResolution {
+        let scale = max(1, displayScale)
+        var activeKeys = Set<CacheKey>()
+        activeKeys.reserveCapacity(primitives.count)
+        var tiles: [SegmentTimelineStaticTextRasterTile] = []
+        tiles.reserveCapacity(primitives.count)
+        var lookupCount = 0
+        var hitCount = 0
+        var missCount = 0
+        var fallbackRenderCount = 0
+
+        for primitive in primitives {
+            let textColor = resolvedTextUIColor(
+                primitive: primitive,
+                primaryTextColor: primaryTextColor,
+                warningTextColor: warningTextColor,
+                recognizedVoiceTextColor: recognizedVoiceTextColor
+            )
+            let key = cacheKey(
+                for: primitive,
+                fontSize: fontSize,
+                displayScale: scale,
+                textColor: textColor
+            )
+            activeKeys.insert(key)
+            lookupCount += 1
+            let cachedTile: CachedTile
+            if let cached = cache[key] {
+                hitCount += 1
+                cachedTile = cached
+            } else if let rendered = renderTile(
+                primitive: primitive,
+                fontSize: fontSize,
+                displayScale: scale,
+                textColor: textColor
+            ) {
+                missCount += 1
+                cachedTile = CachedTile(cgImage: rendered, cacheKey: key.diagnosticsID)
+                cache[key] = cachedTile
+            } else {
+                missCount += 1
+                fallbackRenderCount += 1
+                continue
+            }
+
+            tiles.append(SegmentTimelineStaticTextRasterTile(
+                id: primitive.id,
+                rect: primitive.rect,
+                cgImage: cachedTile.cgImage,
+                scale: scale,
+                cacheKey: cachedTile.cacheKey
+            ))
+        }
+
+        let evictionCount = retainOnly(activeKeys)
+        return SubtitleTimelineStaticTextRasterResolution(
+            tiles: tiles,
+            lookupCount: lookupCount,
+            hitCount: hitCount,
+            missCount: missCount,
+            fallbackRenderCount: fallbackRenderCount,
+            evictionCount: evictionCount,
+            stabilityKey: stabilityKey(for: activeKeys)
+        )
+    }
+
+    private func resolvedTextUIColor(
+        primitive: SegmentTimelineStaticTextPrimitive,
+        primaryTextColor: Color,
+        warningTextColor: Color,
+        recognizedVoiceTextColor: Color
+    ) -> UIColor {
+        let color = primitive.hasUnsavedTextChange
+            ? (primitive.hasRecognizedVoiceInputText ? recognizedVoiceTextColor : warningTextColor)
+            : primaryTextColor
+        return UIColor(color).resolvedColor(with: UITraitCollection.current)
+    }
+
+    private func cacheKey(
+        for primitive: SegmentTimelineStaticTextPrimitive,
+        fontSize: CGFloat,
+        displayScale: CGFloat,
+        textColor: UIColor
+    ) -> CacheKey {
+        CacheKey(
+            segmentID: primitive.id,
+            displayLines: primitive.displayLines,
+            pixelWidth: max(1, Int((primitive.rect.width * displayScale).rounded(.up))),
+            pixelHeight: max(1, Int((primitive.rect.height * displayScale).rounded(.up))),
+            edgeInsetPixels: max(0, Int((primitive.edgeInset * displayScale).rounded(.up))),
+            fontSizeMillis: max(1, Int((fontSize * 1_000).rounded())),
+            displayScaleMillis: max(1, Int((displayScale * 1_000).rounded())),
+            textColorSignature: textColor.rgbaDiagnosticsSignature,
+            hasUnsavedTextChange: primitive.hasUnsavedTextChange,
+            hasRecognizedVoiceInputText: primitive.hasRecognizedVoiceInputText
+        )
+    }
+
+    private func renderTile(
+        primitive: SegmentTimelineStaticTextPrimitive,
+        fontSize: CGFloat,
+        displayScale: CGFloat,
+        textColor: UIColor
+    ) -> CGImage? {
+        let size = CGSize(
+            width: max(1, primitive.rect.width),
+            height: max(1, primitive.rect.height)
+        )
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = max(1, displayScale)
+        format.opaque = false
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let image = renderer.image { _ in
+            let paragraphStyle = NSMutableParagraphStyle()
+            paragraphStyle.alignment = .left
+            paragraphStyle.lineBreakMode = .byClipping
+            let font = UIFont.systemFont(ofSize: fontSize, weight: .medium)
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: textColor,
+                .paragraphStyle: paragraphStyle
+            ]
+            let topInset: CGFloat = 6
+            let lineAdvance = fontSize + 3
+            let maxTextWidth = max(1, size.width - primitive.edgeInset * 2)
+            let maxY = size.height - topInset
+            for (index, line) in primitive.displayLines.enumerated() {
+                let y = topInset + CGFloat(index) * lineAdvance
+                guard y <= maxY else { break }
+                let rect = CGRect(
+                    x: primitive.edgeInset,
+                    y: y,
+                    width: maxTextWidth,
+                    height: lineAdvance
+                )
+                (line.isEmpty ? " " : line).draw(
+                    with: rect,
+                    options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                    attributes: attributes,
+                    context: nil
+                )
+            }
+        }
+        return image.cgImage
+    }
+
+    private func retainOnly(_ activeKeys: Set<CacheKey>) -> Int {
+        let previousCount = cache.count
+        cache = cache.filter { activeKeys.contains($0.key) }
+        return max(0, previousCount - cache.count)
+    }
+
+    private func stabilityKey(for keys: Set<CacheKey>) -> String {
+        guard !keys.isEmpty else { return "idle" }
+        let orderedIDs = keys
+            .map(\.diagnosticsID)
+            .sorted()
+        let first = orderedIDs.first?.prefix(16) ?? "none"
+        let last = orderedIDs.last?.prefix(16) ?? "none"
+        return "\(orderedIDs.count):\(first):\(last)"
+    }
+}
+
+struct SubtitleSegmentTrackStaticTextLayer: View, Equatable {
+    let tiles: [SegmentTimelineStaticTextRasterTile]
+    let usesWhiteMode: Bool
+
+    static func == (
+        lhs: SubtitleSegmentTrackStaticTextLayer,
+        rhs: SubtitleSegmentTrackStaticTextLayer
+    ) -> Bool {
+        lhs.tiles == rhs.tiles && lhs.usesWhiteMode == rhs.usesWhiteMode
+    }
+
+    var body: some View {
+        Canvas(rendersAsynchronously: false) { context, size in
+            for tile in tiles {
+                draw(tile: tile, in: size, context: &context)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func draw(
+        tile: SegmentTimelineStaticTextRasterTile,
+        in size: CGSize,
+        context: inout GraphicsContext
+    ) {
+        let rect = tile.rect
+        guard rect.width > 1,
+              rect.height > 1,
+              rect.minX <= size.width,
+              rect.maxX >= 0,
+              rect.minY <= size.height,
+              rect.maxY >= 0 else {
+            return
+        }
+        let image = Image(decorative: tile.cgImage, scale: tile.scale, orientation: .up)
+        context.draw(image, in: rect)
+    }
+}
+
+private extension UIColor {
+    var rgbaDiagnosticsSignature: String {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        guard getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+            return "\(hash)"
+        }
+        return [
+            red,
+            green,
+            blue,
+            alpha
+        ]
+        .map { String(Int(($0 * 255).rounded())) }
+        .joined(separator: "-")
     }
 }
 

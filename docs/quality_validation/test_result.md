@@ -7,16 +7,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.30 (86)`
+- app version/build: `01.00.31 (87)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.30.md`
-- latest NLE snapshot token: 01.00.15-style playhead/time widget
-  intrinsic-width hardening is the latest connected-iPad runtime behavior proof.
-- latest UI regression proof: 01.00.15-style playhead/time widget
-  intrinsic-width hardening passed connected-iPad changed-feature proof in
-  `ios/Reports/BetaDeviceTest/playhead-widget-width-108-final-20260629T015103Z/`.
+- latest release note: `docs/release_notes/RELEASE_v01.00.31.md`
+- latest NLE snapshot token: C116 retained static subtitle text raster layer plus
+  subtitle preview `240pt` intrinsic-width guard.
+- latest UI regression proof: C116 connected-iPad changed-feature proof passed
+  `basic_features` and `nle_playback` in
+  `ios/Reports/BetaDeviceTest/c116-retained-static-text-layer-preview240-changed-feature-final-20260629T023011Z/`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -263,6 +263,19 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     snapshots captured. The remaining CPU owner for text-visible playback is a
     retained/raster static subtitle text layer, not AV playback or diagnostics
     churn.
+  - C116 retained static subtitle text raster layer and subtitle preview `240pt`
+    guard passed connected-iPad changed-feature proof:
+    `ios/Reports/BetaDeviceTest/c116-retained-static-text-layer-preview240-changed-feature-final-20260629T023011Z/`.
+  - C116 text-visible snap-on proof passed:
+    `ios/Reports/BetaDeviceTest/c116-retained-static-text-raster-preview240-snap-on-20260629T022459Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`, frame
+    drops `0`, playback cache rebuilds `0`, render packet samples `16`, C116
+    playback raster cache hit max `48`, miss max `0`, rebuild max `0`, fallback
+    max `0`, stability-key changes `0`, retained static text primitive max
+    `48`, SwiftUI static text body max `0`, subtitle preview applied width min
+    `240.0`, measured width max `227.5`, applied-below-measured count `0`, time
+    widget applied-below-measured count `0`, CPU p95 `93.5`, and visual
+    snapshots captured.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`

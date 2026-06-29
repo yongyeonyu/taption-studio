@@ -16,7 +16,7 @@ struct PlayheadVisualStateTests {
     }
 
     @Test func subtitleWidgetWidthMeasurementCanRecoverDuringPlayback() {
-        #expect(PlayheadSubtitleMeasurementPolicy.fallbackWidth == 220)
+        #expect(PlayheadSubtitleMeasurementPolicy.fallbackWidth == 240)
         #expect(PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(120, isPlaying: false))
         #expect(PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(120, isPlaying: true))
         #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(0, isPlaying: false))

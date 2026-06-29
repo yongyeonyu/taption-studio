@@ -32,6 +32,7 @@ struct SegmentTimelineBlockView: View {
     let isOverlappingSegment: Bool
     let isBoundaryDragAdjustedSegment: Bool
     let staticDisplayLines: [String]?
+    let usesRetainedStaticTextLayer: Bool
     let onTouchSelectSegment: (UUID) -> Void
     let onSelectSegment: (UUID, Int?) -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
@@ -93,6 +94,7 @@ struct SegmentTimelineBlockView: View {
         isOverlappingSegment: Bool,
         isBoundaryDragAdjustedSegment: Bool,
         staticDisplayLines: [String]? = nil,
+        usesRetainedStaticTextLayer: Bool = false,
         onTouchSelectSegment: @escaping (UUID) -> Void,
         onSelectSegment: @escaping (UUID, Int?) -> Void,
         onAddSubtitleFromSilenceSegment: @escaping (SubtitleSegment) -> Void,
@@ -137,6 +139,7 @@ struct SegmentTimelineBlockView: View {
         self.isOverlappingSegment = isOverlappingSegment
         self.isBoundaryDragAdjustedSegment = isBoundaryDragAdjustedSegment
         self.staticDisplayLines = staticDisplayLines
+        self.usesRetainedStaticTextLayer = usesRetainedStaticTextLayer
         self.onTouchSelectSegment = onTouchSelectSegment
         self.onSelectSegment = onSelectSegment
         self.onAddSubtitleFromSilenceSegment = onAddSubtitleFromSilenceSegment
@@ -522,6 +525,10 @@ struct SegmentTimelineBlockView: View {
                         }
                         .accessibilityLabel("Subtitle segment text")
                         .accessibilityIdentifier("field.subtitle_timeline_text.\(segment.index)")
+                } else if usesRetainedStaticTextLayer {
+                    Color.clear
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .accessibilityHidden(true)
                 } else {
                     SegmentTimelineStaticTextBody(
                         text: segment.text,

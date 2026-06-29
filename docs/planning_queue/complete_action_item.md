@@ -1119,3 +1119,57 @@
     - `docs/archive_legacy/whisper_checkpoints_20260628/WHISPER_C09_POST_V1_CORRECTION_CHECKPOINT_20260627.md`
     - `ios/Reports/WhisperProgressiveProof/20260627T-final-whisper-progressive/whisper-progressive-proof-20260627T-final-whisper-progressive.jsonl`
     - `ios/Reports/BetaDeviceTest/20260627T-stt-menu-actions-r2/beta-device-test.jsonl`
+
+## 2026-06-29
+
+- `C116 retained static subtitle text raster layer`
+  - 완료: non-editing static subtitle timeline text를 retained raster tile cache로
+    이동하고, editing/drag/long-press/merge/selection 예외와 hit-test shell은
+    기존 SwiftUI 경로로 보존했다.
+  - 완료: C116 compact automation fields를 추가했다:
+    `is_c116_retained_static_text_layer_active`,
+    `c116_retained_static_text_layer_primitive_count`,
+    `c116_swiftui_static_text_body_count`,
+    `c116_static_text_raster_layer_cache_hit_count`,
+    `c116_static_text_raster_layer_cache_miss_count`,
+    `c116_static_text_raster_layer_rebuild_count`,
+    `c116_static_text_raster_layer_fallback_render_count`,
+    `c116_static_text_raster_layer_stability_key`.
+  - 완료: subtitle preview widget bootstrap/minimum width를 `240pt`로 올려
+    measured max `227.5pt` 한 줄 텍스트가 초기 샘플에서도 잘리지 않게 했다.
+  - 완료: analyzer가 C116 evidence와 compact playhead-widget diagnostics를
+    구분해 검증하도록 확장했다. playhead_widget은 C108에서 0개면 실패하되,
+    coalesced diagnostics를 고려해 correlation ratio failure에서는 제외한다.
+  - owner files:
+    - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
+    - `ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift`
+    - `ios/Taption/UI/Release/SegmentTimelineBlock.swift`
+    - `ios/Taption/UI/Release/SegmentTimelineBlockView.swift`
+    - `ios/Taption/UI/Release/TimelinePlayheadView.swift`
+    - `ios/Scripts/analyze_device_timeline_log.py`
+    - `ios/Scripts/run_nle_text_visible_playback_probe.sh`
+  - 검증:
+    - `git diff --check`
+    - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_nle_text_visible_playback_probe.py`
+    - `cd ios && Scripts/validate_version.sh`
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/TimelineRenderSurfaceStaticCacheTests -quiet`
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/PlayheadVisualStateTests -quiet`
+    - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - connected-iPad proof:
+    - install/launch: `ios/Reports/Logs/c116-device-install-launch.log`
+    - changed-feature final:
+      `ios/Reports/BetaDeviceTest/c116-retained-static-text-layer-preview240-changed-feature-final-20260629T023011Z/`
+      with `basic_features` and `nle_playback` passed.
+    - text-visible C116 snap-on:
+      `ios/Reports/BetaDeviceTest/c116-retained-static-text-raster-preview240-snap-on-20260629T022459Z/`
+  - 핵심 device fields:
+    - app version/build `01.00.31 (87)`, failures `[]`,
+      display/source/observer `120.0/30.0/30.0`, frame drops `0`, playback cache
+      rebuilds `0`, render packet samples `16`, SwiftUI publish events `0`.
+    - C116 raster: playback cache hit max `48`, miss max `0`, rebuild max `0`,
+      fallback max `0`, stability-key changes `0`, retained static text primitive
+      max `48`, SwiftUI static text body max `0`.
+    - widget guard: time widget applied-below-measured `0`, subtitle preview
+      applied min `240.0`, measured max `227.5`, applied-below-measured `0`.
+    - CPU p95 `93.5`; remaining text-visible CPU is no longer explained by
+      static text raster misses or SwiftUI static text bodies.

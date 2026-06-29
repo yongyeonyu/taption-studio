@@ -26,7 +26,7 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.30 (86)`
+- latest local/device behavior checkpoint: `01.00.31 (87)`
 - latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`
 - latest release tag: `v01.00.19`
@@ -42,10 +42,12 @@
 - remaining live action item count: `22`
 - current active order: `2 / 22`
 - current active item: `complete-nle-100-percent-playback-optimization`
-- current batch slice: `01.00.15 playhead/time widget intrinsic-width hardening`
-  completed in `01.00.30 (86)`; next NLE owner remains retained/raster static
-  subtitle text layer work if the owner accepts another CPU reducer, because the
-  C115 text-visible proof still records CPU p95 near `98.1` even with cache hits.
+- current batch slice: `C116 retained static subtitle text raster layer` completed
+  in `01.00.31 (87)` with connected-iPad C116 text-visible proof. Static subtitle
+  text is now cached as raster tiles with playback hits `48`, misses/rebuilds/
+  fallbacks `0`, remaining SwiftUI static text bodies `0`, and CPU p95 `93.5`.
+  Next NLE CPU owner must be selected from the new proof because raster misses
+  and SwiftUI static text bodies are no longer the measured blocker.
 - order:
   1. `paid-upfront no-ads public product`
   2. `complete-nle-100-percent-playback-optimization`
@@ -316,14 +318,26 @@
     line max `48`, character max `1911`, CPU p95 `99.2`, playback cache rebuild
     events `2`, and cache rebuild events `8`. This reopens C105b visible text
     measurement/cache behavior as the next evidence-backed owner.
+  - C116 retained static subtitle text raster layer and subtitle preview `240pt`
+    guard landed in `01.00.31 (87)`. Connected-iPad changed-feature proof
+    `ios/Reports/BetaDeviceTest/c116-retained-static-text-layer-preview240-changed-feature-final-20260629T023011Z/`
+    passed `basic_features` and dense snap-on `nle_playback`.
+  - Dedicated C116 text-visible proof
+    `ios/Reports/BetaDeviceTest/c116-retained-static-text-raster-preview240-snap-on-20260629T022459Z/`
+    passed with failures `[]`, display/source/observer `120/30/30`, frame drops
+    `0`, playback cache rebuilds `0`, render packet samples `16`, C116 playback
+    raster cache hit max `48`, miss/rebuild/fallback max `0`, stability-key
+    changes `0`, retained static text primitive max `48`, SwiftUI static text
+    body max `0`, subtitle preview applied min `240.0`, measured max `227.5`,
+    applied-below-measured count `0`, time widget applied-below-measured count
+    `0`, CPU p95 `93.5`, and visual snapshots captured.
 - Next implementation slices:
-  1. C105b visible-text measurement/cache timing: the wider zoom/text-visible
-     fixture now proves nonzero C105 text measurement counts during playback.
-     Optimize only from this proof surface and keep C114 body tap preservation
-     gates enabled.
-  2. If C114 proof later regresses or CPU remains above target, choose the next
-     owner from fresh proof only: retained packets, off-main text measurement,
-     overlay layer ownership, or diagnostics I/O.
+  1. Remaining text-visible CPU is no longer explained by static text raster
+     cache misses or SwiftUI static text bodies. Choose the next owner from fresh
+     proof only: retained packets, dynamic/overlay fanout, boundary publish
+     correlation, or video/compositor cost.
+  2. Keep C114 body tap preservation and C116 raster-cache gates enabled while
+     selecting the next CPU owner.
 - Owner files:
   - `ios/Taption/UI/Release/SubtitleFrameTrackView.swift`
   - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`

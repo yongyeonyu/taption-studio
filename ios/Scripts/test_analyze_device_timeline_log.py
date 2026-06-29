@@ -1006,6 +1006,142 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             1.0,
         )
 
+    def test_c116_retained_static_text_layer_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c116-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c116-missing",
+                        "is_playing": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c116-retained-static-text-layer-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C116 retained static text layer evidence", result.stdout)
+        self.assertIn(
+            "missing C116 evidence field is_c116_retained_static_text_layer_active",
+            result.stdout,
+        )
+        self.assertIn(
+            "missing C116 evidence field c116_static_text_raster_layer_cache_hit_count",
+            result.stdout,
+        )
+
+    def test_c116_retained_static_text_layer_gate_summarizes_raster_hits(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c116-raster",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c116-raster",
+                        "reason": "appear",
+                        "is_playing": False,
+                        "is_c116_retained_static_text_layer_active": True,
+                        "c116_retained_static_text_layer_primitive_count": 48,
+                        "c116_swiftui_static_text_body_count": 0,
+                        "c116_static_text_raster_layer_cache_lookup_count": 48,
+                        "c116_static_text_raster_layer_cache_hit_count": 0,
+                        "c116_static_text_raster_layer_cache_miss_count": 48,
+                        "c116_static_text_raster_layer_rebuild_count": 48,
+                        "c116_static_text_raster_layer_fallback_render_count": 0,
+                        "c116_static_text_raster_layer_stability_key": "48:a:z",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c116-raster",
+                        "reason": "playback_tick",
+                        "is_playing": True,
+                        "is_c116_retained_static_text_layer_active": True,
+                        "c116_retained_static_text_layer_primitive_count": 48,
+                        "c116_swiftui_static_text_body_count": 0,
+                        "c116_static_text_raster_layer_cache_lookup_count": 48,
+                        "c116_static_text_raster_layer_cache_hit_count": 48,
+                        "c116_static_text_raster_layer_cache_miss_count": 0,
+                        "c116_static_text_raster_layer_rebuild_count": 0,
+                        "c116_static_text_raster_layer_fallback_render_count": 0,
+                        "c116_static_text_raster_layer_stability_key": "48:a:z",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c116-retained-static-text-layer-evidence",
+                "--min-c116-retained-static-text-layer-primitive-count",
+                "1",
+                "--max-c116-swiftui-static-text-body-count",
+                "0",
+                "--min-c116-playback-static-text-raster-layer-cache-hit-count",
+                "1",
+                "--max-c116-playback-static-text-raster-layer-cache-miss-count",
+                "0",
+                "--max-c116-playback-static-text-raster-layer-rebuild-count",
+                "0",
+                "--max-c116-playback-static-text-raster-layer-fallback-render-count",
+                "0",
+                "--max-c116-playback-static-text-raster-layer-stability-key-changes",
+                "0",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c116_retained_static_text_layer_record_count"], 2)
+        self.assertEqual(
+            payload["c116_retained_static_text_layer_playback_record_count"],
+            1,
+        )
+        self.assertEqual(
+            payload["c116_retained_static_text_layer_active_record_count"],
+            2,
+        )
+        self.assertEqual(
+            payload["c116_retained_static_text_layer_primitive_count_max"],
+            48.0,
+        )
+        self.assertEqual(payload["c116_swiftui_static_text_body_count_max"], 0.0)
+        self.assertEqual(
+            payload["c116_playback_static_text_raster_layer_cache_hit_count_max"],
+            48.0,
+        )
+        self.assertEqual(
+            payload["c116_playback_static_text_raster_layer_cache_miss_count_max"],
+            0.0,
+        )
+        self.assertEqual(
+            payload["c116_playback_static_text_raster_layer_stability_key_change_count"],
+            0,
+        )
+
     def test_c115_text_measurement_cache_gate_rejects_inactive_or_churn(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

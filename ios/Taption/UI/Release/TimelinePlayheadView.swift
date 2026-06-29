@@ -10,7 +10,7 @@ struct PlayheadWidgetWidthPreferenceKey: PreferenceKey {
 }
 
 struct PlayheadSubtitleMeasurementPolicy {
-    static let fallbackWidth: CGFloat = 220
+    static let fallbackWidth: CGFloat = 240
 
     static func acceptsWidthMeasurement(_ width: CGFloat, isPlaying: Bool) -> Bool {
         width.isFinite && width > 0

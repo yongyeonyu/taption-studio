@@ -244,6 +244,19 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 frameTimeWidgetOverlayCount: 1,
                 subtitlePreviewWidgetOverlayCount: 1
             ),
+            retainedStaticTextLayerDiagnostics: SegmentTimelineRetainedStaticTextLayerDiagnostics(
+                isActive: true,
+                primitiveCount: 48,
+                swiftUIStaticTextBodyCount: 0,
+                skippedInteractiveTextBodyCount: 0,
+                displayLineCount: 96,
+                rasterCacheLookupCount: 48,
+                rasterCacheHitCount: 48,
+                rasterCacheMissCount: 0,
+                rasterCacheFallbackRenderCount: 0,
+                rasterCacheEvictionCount: 0,
+                stabilityKey: "48:a:z"
+            ),
             primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics(
                 staticRenderPrimitiveCount: 96,
                 interactiveSegmentPrimitiveCount: 96,
@@ -298,6 +311,19 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c115_visible_text_layout_cache_hit_count"] == .int(2))
         #expect(fields["c115_visible_text_layout_cache_miss_count"] == .int(1))
         #expect(fields["c115_visible_text_layout_cache_hit_ratio"] == .double(0.67))
+        #expect(fields["is_c116_retained_static_text_layer_active"] == .bool(true))
+        #expect(fields["c116_retained_static_text_layer_primitive_count"] == .int(48))
+        #expect(fields["c116_static_text_layer_display_line_count"] == .int(96))
+        #expect(fields["c116_swiftui_static_text_body_count"] == .int(0))
+        #expect(fields["c116_static_text_layer_skipped_interactive_count"] == .int(0))
+        #expect(fields["c116_static_text_layer_reduced_swiftui_text_body_count"] == .int(1))
+        #expect(fields["c116_static_text_raster_layer_cache_lookup_count"] == .int(48))
+        #expect(fields["c116_static_text_raster_layer_cache_hit_count"] == .int(48))
+        #expect(fields["c116_static_text_raster_layer_cache_miss_count"] == .int(0))
+        #expect(fields["c116_static_text_raster_layer_rebuild_count"] == .int(0))
+        #expect(fields["c116_static_text_raster_layer_fallback_render_count"] == .int(0))
+        #expect(fields["c116_static_text_raster_layer_eviction_count"] == .int(0))
+        #expect(fields["c116_static_text_raster_layer_stability_key"] == .string("48:a:z"))
         #expect(fields["c106_dynamic_overlay_layer_owner"] == .string("subtitle_frame_track_dynamic_overlay"))
         #expect(fields["c106_dynamic_overlay_count"] == .int(6))
         #expect(fields["c106_dynamic_fill_overlay_count"] == .int(1))

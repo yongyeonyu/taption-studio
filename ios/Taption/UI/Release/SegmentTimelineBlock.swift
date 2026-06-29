@@ -17,6 +17,33 @@ struct SegmentTimelineRenderBlock: Identifiable, Equatable {
     let rect: CGRect
 }
 
+struct SegmentTimelineStaticTextPrimitive: Identifiable, Equatable {
+    let id: UUID
+    let rect: CGRect
+    let displayLines: [String]
+    let hasUnsavedTextChange: Bool
+    let hasRecognizedVoiceInputText: Bool
+    let edgeInset: CGFloat
+}
+
+struct SegmentTimelineStaticTextRasterTile: Identifiable, Equatable {
+    let id: UUID
+    let rect: CGRect
+    let cgImage: CGImage
+    let scale: CGFloat
+    let cacheKey: String
+
+    static func == (
+        lhs: SegmentTimelineStaticTextRasterTile,
+        rhs: SegmentTimelineStaticTextRasterTile
+    ) -> Bool {
+        lhs.id == rhs.id &&
+            lhs.rect == rhs.rect &&
+            lhs.scale == rhs.scale &&
+            lhs.cacheKey == rhs.cacheKey
+    }
+}
+
 struct SegmentTimelineBlockCollection {
     let blocks: [SegmentTimelineBlock]
     let blocksByID: [UUID: SegmentTimelineBlock]

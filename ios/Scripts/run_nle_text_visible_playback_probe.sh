@@ -6,8 +6,8 @@ DEVICE_ID="${DEVICE_ID:-}"
 MEDIA_PATH="${MEDIA_PATH:-/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4}"
 RUN_ID="${RUN_ID:-c105b-text-visible-playback-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
-EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.30}"
-EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-86}"
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.31}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-87}"
 TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE="${TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE:-100}"
 FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-1}"
 DENSE_SUBTITLE_COUNT="${DENSE_SUBTITLE_COUNT:-48}"
@@ -45,6 +45,14 @@ NLE_ANALYZER_ARGS=(
   --require-c115-text-measurement-cache-evidence
   --min-c115-text-measurement-cache-hit-count 1
   --min-c115-playback-text-measurement-cache-hit-count 1
+  --require-c116-retained-static-text-layer-evidence
+  --min-c116-retained-static-text-layer-primitive-count 1
+  --max-c116-swiftui-static-text-body-count 0
+  --min-c116-playback-static-text-raster-layer-cache-hit-count 1
+  --max-c116-playback-static-text-raster-layer-cache-miss-count 0
+  --max-c116-playback-static-text-raster-layer-rebuild-count 0
+  --max-c116-playback-static-text-raster-layer-fallback-render-count 0
+  --max-c116-playback-static-text-raster-layer-stability-key-changes 0
   --require-c106-overlay-ownership-evidence
   --require-c107-diagnostics-io-budget-evidence
   --require-c107b-publish-coalescing-evidence

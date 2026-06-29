@@ -42,9 +42,9 @@
   - project: `ios/taption.xcodeproj`
   - scheme: `Taption`
   - bundle id: `com.taption.app`
-  - 현재 로컬/iPad 동작 체크포인트는 `01.00.30 (86)`이다.
+  - 현재 로컬/iPad 동작 체크포인트는 `01.00.31 (87)`이다.
   - latest shipped/TestFlight release: `v01.00.19` / build `75`
-  - latest local/device behavior checkpoint: current `main` `01.00.30 (86)` playhead/time widget intrinsic-width hardening commit
+  - latest local/device behavior checkpoint: current `main` `01.00.31 (87)` C116 retained static subtitle text raster layer and subtitle preview 240pt guard commit
   - latest release tag: `v01.00.19`
   - TestFlight build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID `7919fed2-fa94-433b-8ee8-44d4b6384376`.
   - connected iPad `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` install / launch proof가 있다.
@@ -60,9 +60,10 @@
   - `01.00.28 (84)`는 C105b text-visible playback probe and C114 input-hit-test preservation local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.29 (85)`는 C115 visible-text display-line cache and high-zoom retained playback prewarm local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - `01.00.30 (86)`는 01.00.15-style playhead/time widget intrinsic-width hardening local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
+  - `01.00.31 (87)`는 C116 retained static subtitle text raster layer and subtitle preview 240pt guard local/iPad behavior checkpoint이며, TestFlight upload는 아직 별도 실행하지 않았다.
   - **최근 완료 세션**: 2026-06-27 기준으로 세션 #115 (Whisper C04 backend alternatives micro-spike review)가 완료되어 sentinel handoff 파일이 제출되었습니다. 덱스 판정은 수정채택이며, same-clip backend proof fields와 release/App Review/privacy blocker 기록은 반영했고 Apple SpeechAnalyzer native API spike, memory peak logging, 실제 third-party package integration은 후속으로 보류했습니다.
-  - 최신 실기기 runtime truth는 `01.00.30 (86)` playhead/time widget intrinsic-width hardening proof다: changed-feature `playhead-widget-width-108-final-20260629T015103Z`에서 `basic_features`와 dense snap-on `nle_playback`이 통과했다. 핵심 NLE fields는 failures `[]`, display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet samples `17`, time widget applied min `108.0`, measured max `100.5`, applied-below-measured `0`, subtitle preview applied min `220.0`, measured max `227.5`, applied-below-measured `0`, handle/grip desync max `0.0`, handle rail violation `0`, idle grip detach `0`, SwiftUI publish events `0`, CPU p95 `55.3`이다. C115 text-visible CPU proof remains the next CPU-owner evidence for retained/raster static subtitle text layer.
-  - latest UI regression proof는 `01.00.30 (86)` playhead/time widget intrinsic-width hardening proof다. Earlier v01.00.15 restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
+  - 최신 실기기 runtime truth는 `01.00.31 (87)` C116 retained static subtitle text raster layer proof다: changed-feature `c116-retained-static-text-layer-preview240-changed-feature-final-20260629T023011Z`에서 `basic_features`와 dense snap-on `nle_playback`이 통과했고, text-visible C116 proof `c116-retained-static-text-raster-preview240-snap-on-20260629T022459Z`도 통과했다. 핵심 fields는 failures `[]`, display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds `0`, render packet samples `16`, C116 playback raster cache hit max `48`, miss/rebuild/fallback max `0`, stability-key changes `0`, retained static text primitive max `48`, SwiftUI static text body max `0`, subtitle preview applied min `240.0`, measured max `227.5`, applied-below-measured `0`, time widget applied-below-measured `0`, SwiftUI publish events `0`, CPU p95 `93.5`이다. Remaining text-visible CPU is no longer explained by raster cache misses or SwiftUI static text bodies.
+  - latest UI regression proof는 `01.00.31 (87)` C116/subtitle preview 240pt proof다. Earlier v01.00.15 restoration proof remains available at `playhead-widget-contract-20260629-r2`, `playhead-widget-contract-20260629-r2-editor_workflow`, and `playhead-placement-raw-proof-20260629T0830Z`.
   - TestFlight `VALID`와 iPad install/launch는 배포/실행 증거일 뿐 behavior proof가 아니다. 새 keyboard/popup/playback/NLE 회귀는 최신 `ios/Reports/Automation/*-input.jsonl`, app-container/iCloud logs, 사용자 artifact를 먼저 확인한다.
   - 구현 우선순위는 여전히 `docs/planning_queue/ACTION_ITEMS.md`가 source of truth다.
 
@@ -183,15 +184,12 @@ docs/agent_communication/scripts/jammini_watchdog.sh --watch --interval-seconds 
   - generic iOS build
   - Release generic iOS build
   - TestFlight archive / export / upload, App Store Connect `VALID` / `INTERNAL_ONLY`
-- 연결된 iPad runtime behavior proof는 `01.00.28 (84)` C105b/C114 hit-test에서 닫았다.
-  - changed-feature: `ios/Reports/BetaDeviceTest/c105b-hit-test-pass-20260629T0938Z/`
-  - text-visible snap-on: `ios/Reports/BetaDeviceTest/c105b-text-visible-snap-on-pass-20260629T0945Z/`
+- 연결된 iPad runtime behavior proof는 `01.00.31 (87)` C116 retained static subtitle text raster layer에서 닫았다.
+  - changed-feature: `ios/Reports/BetaDeviceTest/c116-retained-static-text-layer-preview240-changed-feature-final-20260629T023011Z/`
+  - text-visible snap-on: `ios/Reports/BetaDeviceTest/c116-retained-static-text-raster-preview240-snap-on-20260629T022459Z/`
   - install/launch: `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`, `ios/Reports/Logs/device-launch.log`
-- 최신 UI regression proof는 `01.00.26 (82)` 빌드 위의 playhead/time widget 복원과 raw placement diagnostics 보강이다.
-  - changed-feature: `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2/`
-  - editor workflow: `ios/Reports/BetaDeviceTest/playhead-widget-contract-20260629-r2-editor_workflow/`
-  - raw placement proof: `ios/Reports/BetaDeviceTest/playhead-placement-raw-proof-20260629T0830Z/`
-  - 핵심 fields: time widget applied width min `92.0`, subtitle preview applied width min `220.0`, min-width violation `0/0`, handle-line desync max `0.0px`, grip-line desync max `0.0px`, handle rail violation `0`, idle grip detach `0`.
+- 최신 UI regression proof는 `01.00.31 (87)` 빌드 위의 C116/subtitle preview 240pt proof다.
+  - 핵심 fields: time widget applied width min `108.0`, subtitle preview applied width min `240.0`, subtitle preview measured max `227.5`, applied-below-measured `0/0`, handle-line desync max `0.0px`, grip-line desync max `0.0px`, handle rail violation `0`, idle grip detach `0`.
 - TestFlight delivery proof는 여전히 build `75` 기준이다:
   - archive: `ios/Reports/Archives/Taption-01.00.19-75.xcarchive`
   - export: `ios/Reports/TestFlightExport/01.00.19-75/Taption.ipa`

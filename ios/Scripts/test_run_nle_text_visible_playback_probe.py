@@ -48,6 +48,24 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
             "--min-c115-playback-text-measurement-cache-hit-count 1",
             result.stdout,
         )
+        self.assertIn("--require-c116-retained-static-text-layer-evidence", result.stdout)
+        self.assertIn("--max-c116-swiftui-static-text-body-count 0", result.stdout)
+        self.assertIn(
+            "--min-c116-playback-static-text-raster-layer-cache-hit-count 1",
+            result.stdout,
+        )
+        self.assertIn(
+            "--max-c116-playback-static-text-raster-layer-cache-miss-count 0",
+            result.stdout,
+        )
+        self.assertIn(
+            "--max-c116-playback-static-text-raster-layer-rebuild-count 0",
+            result.stdout,
+        )
+        self.assertIn(
+            "--max-c116-playback-static-text-raster-layer-fallback-render-count 0",
+            result.stdout,
+        )
         self.assertIn("--require-c106-overlay-ownership-evidence", result.stdout)
         self.assertNotIn(
             "--require-c114-dense-subtitle-track-primitive-reducer-evidence",

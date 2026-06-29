@@ -74,6 +74,17 @@ C115_TEXT_MEASUREMENT_CACHE_EVIDENCE_FIELD_ALIASES = {
 C115_TEXT_MEASUREMENT_CACHE_EVIDENCE_FIELDS = tuple(
     C115_TEXT_MEASUREMENT_CACHE_EVIDENCE_FIELD_ALIASES
 )
+C116_RETAINED_STATIC_TEXT_LAYER_EVIDENCE_FIELDS = (
+    "is_c116_retained_static_text_layer_active",
+    "c116_retained_static_text_layer_primitive_count",
+    "c116_swiftui_static_text_body_count",
+    "c116_static_text_raster_layer_cache_lookup_count",
+    "c116_static_text_raster_layer_cache_hit_count",
+    "c116_static_text_raster_layer_cache_miss_count",
+    "c116_static_text_raster_layer_rebuild_count",
+    "c116_static_text_raster_layer_fallback_render_count",
+    "c116_static_text_raster_layer_stability_key",
+)
 C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_overlay_packet_stability_key",
     "c106_dynamic_overlay_count",
@@ -565,6 +576,76 @@ def parse_args() -> argparse.Namespace:
         help=(
             "Fail when playback C115/C105b text measurement cache misses "
             "exceed this count."
+        ),
+    )
+    parser.add_argument(
+        "--require-c116-retained-static-text-layer-evidence",
+        "--require-c116-retained-static-text-raster-layer-evidence",
+        dest="require_c116_retained_static_text_layer_evidence",
+        action="store_true",
+        help=(
+            "Fail unless current-session logs include C116 retained static "
+            "subtitle text raster-layer evidence."
+        ),
+    )
+    parser.add_argument(
+        "--min-c116-retained-static-text-layer-primitive-count",
+        "--min-c116-static-text-raster-layer-primitive-count",
+        dest="min_c116_retained_static_text_layer_primitive_count",
+        type=float,
+        default=None,
+        help=(
+            "Fail unless C116 retained static text layer primitives reach "
+            "this count."
+        ),
+    )
+    parser.add_argument(
+        "--max-c116-swiftui-static-text-body-count",
+        "--max-c116-static-text-swiftui-text-block-count",
+        dest="max_c116_swiftui_static_text_body_count",
+        type=float,
+        default=None,
+        help="Fail when C116 remaining SwiftUI static text bodies exceed this count.",
+    )
+    parser.add_argument(
+        "--min-c116-playback-static-text-raster-layer-cache-hit-count",
+        dest="min_c116_playback_static_text_raster_layer_cache_hit_count",
+        type=float,
+        default=None,
+        help=(
+            "Fail unless playback C116 static text raster-layer cache hits "
+            "reach this count."
+        ),
+    )
+    parser.add_argument(
+        "--max-c116-playback-static-text-raster-layer-cache-miss-count",
+        dest="max_c116_playback_static_text_raster_layer_cache_miss_count",
+        type=float,
+        default=None,
+        help="Fail when playback C116 static text raster cache misses exceed this count.",
+    )
+    parser.add_argument(
+        "--max-c116-playback-static-text-raster-layer-rebuild-count",
+        dest="max_c116_playback_static_text_raster_layer_rebuild_count",
+        type=float,
+        default=None,
+        help="Fail when playback C116 static text raster rebuilds exceed this count.",
+    )
+    parser.add_argument(
+        "--max-c116-playback-static-text-raster-layer-fallback-render-count",
+        dest="max_c116_playback_static_text_raster_layer_fallback_render_count",
+        type=float,
+        default=None,
+        help="Fail when playback C116 static text raster fallback renders exceed this count.",
+    )
+    parser.add_argument(
+        "--max-c116-playback-static-text-raster-layer-stability-key-changes",
+        dest="max_c116_playback_static_text_raster_layer_stability_key_changes",
+        type=float,
+        default=None,
+        help=(
+            "Fail when C116 static text raster-layer stability key changes "
+            "during playback exceed this count."
         ),
     )
     parser.add_argument(
@@ -1400,6 +1481,19 @@ def main() -> int:
     c115_text_measurement_cache_miss_count_values: list[float] = []
     c115_playback_text_measurement_cache_hit_count_values: list[float] = []
     c115_playback_text_measurement_cache_miss_count_values: list[float] = []
+    c116_required_field_counts: Counter[str] = Counter()
+    c116_retained_static_text_layer_event_counts: Counter[str] = Counter()
+    c116_retained_static_text_layer_record_count = 0
+    c116_retained_static_text_layer_playback_record_count = 0
+    c116_retained_static_text_layer_active_count = 0
+    c116_retained_static_text_layer_primitive_count_values: list[float] = []
+    c116_swiftui_static_text_body_count_values: list[float] = []
+    c116_playback_static_text_raster_layer_cache_hit_count_values: list[float] = []
+    c116_playback_static_text_raster_layer_cache_miss_count_values: list[float] = []
+    c116_playback_static_text_raster_layer_rebuild_count_values: list[float] = []
+    c116_playback_static_text_raster_layer_fallback_render_count_values: list[float] = []
+    c116_playback_static_text_raster_layer_stability_key_change_count = 0
+    previous_c116_playback_static_text_raster_layer_stability_key: str | None = None
     c106_required_field_counts: Counter[str] = Counter()
     c106_overlay_ownership_event_counts: Counter[str] = Counter()
     c106_overlay_ownership_record_count = 0
@@ -1754,6 +1848,134 @@ def main() -> int:
                     c115_text_measurement_cache_playback_record_count += 1
                 event_key = event_name if isinstance(event_name, str) and event_name else "unknown"
                 c115_text_measurement_cache_event_counts[event_key] += 1
+            c116_record_has_layer = False
+            c116_is_playback_record = (
+                record.get("is_playing") is True or record.get("reason") == "playback_tick"
+            )
+            c116_layer_active = bool_value(
+                record,
+                "is_c116_retained_static_text_layer_active",
+                "is_c116_retained_static_text_raster_layer_active",
+            )
+            if c116_layer_active is not None:
+                c116_required_field_counts[
+                    "is_c116_retained_static_text_layer_active"
+                ] += 1
+                if c116_layer_active:
+                    c116_retained_static_text_layer_active_count += 1
+                c116_record_has_layer = True
+            c116_primitive_count = numeric(
+                record,
+                "c116_retained_static_text_layer_primitive_count",
+                "c116_static_text_raster_block_count",
+            )
+            if c116_primitive_count is not None:
+                c116_required_field_counts[
+                    "c116_retained_static_text_layer_primitive_count"
+                ] += 1
+                c116_retained_static_text_layer_primitive_count_values.append(
+                    c116_primitive_count
+                )
+                c116_record_has_layer = True
+            c116_swiftui_text_body_count = numeric(
+                record,
+                "c116_swiftui_static_text_body_count",
+                "c116_static_text_swiftui_text_block_count",
+            )
+            if c116_swiftui_text_body_count is not None:
+                c116_required_field_counts[
+                    "c116_swiftui_static_text_body_count"
+                ] += 1
+                c116_swiftui_static_text_body_count_values.append(
+                    c116_swiftui_text_body_count
+                )
+                c116_record_has_layer = True
+            c116_lookup_count = numeric(
+                record,
+                "c116_static_text_raster_layer_cache_lookup_count",
+            )
+            if c116_lookup_count is not None:
+                c116_required_field_counts[
+                    "c116_static_text_raster_layer_cache_lookup_count"
+                ] += 1
+                c116_record_has_layer = True
+            c116_cache_hits = numeric(
+                record,
+                "c116_static_text_raster_layer_cache_hit_count",
+            )
+            if c116_cache_hits is not None:
+                c116_required_field_counts[
+                    "c116_static_text_raster_layer_cache_hit_count"
+                ] += 1
+                if c116_is_playback_record:
+                    c116_playback_static_text_raster_layer_cache_hit_count_values.append(
+                        c116_cache_hits
+                    )
+                c116_record_has_layer = True
+            c116_cache_misses = numeric(
+                record,
+                "c116_static_text_raster_layer_cache_miss_count",
+            )
+            if c116_cache_misses is not None:
+                c116_required_field_counts[
+                    "c116_static_text_raster_layer_cache_miss_count"
+                ] += 1
+                if c116_is_playback_record:
+                    c116_playback_static_text_raster_layer_cache_miss_count_values.append(
+                        c116_cache_misses
+                    )
+                c116_record_has_layer = True
+            c116_rebuild_count = numeric(
+                record,
+                "c116_static_text_raster_layer_rebuild_count",
+            )
+            if c116_rebuild_count is not None:
+                c116_required_field_counts[
+                    "c116_static_text_raster_layer_rebuild_count"
+                ] += 1
+                if c116_is_playback_record:
+                    c116_playback_static_text_raster_layer_rebuild_count_values.append(
+                        c116_rebuild_count
+                    )
+                c116_record_has_layer = True
+            c116_fallback_count = numeric(
+                record,
+                "c116_static_text_raster_layer_fallback_render_count",
+            )
+            if c116_fallback_count is not None:
+                c116_required_field_counts[
+                    "c116_static_text_raster_layer_fallback_render_count"
+                ] += 1
+                if c116_is_playback_record:
+                    c116_playback_static_text_raster_layer_fallback_render_count_values.append(
+                        c116_fallback_count
+                    )
+                c116_record_has_layer = True
+            c116_stability_key = record.get(
+                "c116_static_text_raster_layer_stability_key"
+            )
+            if isinstance(c116_stability_key, str) and c116_stability_key:
+                c116_required_field_counts[
+                    "c116_static_text_raster_layer_stability_key"
+                ] += 1
+                if c116_is_playback_record:
+                    if (
+                        previous_c116_playback_static_text_raster_layer_stability_key
+                        is not None
+                        and previous_c116_playback_static_text_raster_layer_stability_key
+                        != c116_stability_key
+                    ):
+                        c116_playback_static_text_raster_layer_stability_key_change_count += 1
+                    previous_c116_playback_static_text_raster_layer_stability_key = (
+                        c116_stability_key
+                    )
+                c116_record_has_layer = True
+            if c116_record_has_layer:
+                c116_retained_static_text_layer_record_count += 1
+                if c116_is_playback_record:
+                    c116_retained_static_text_layer_playback_record_count += 1
+                event_key = event_name if isinstance(event_name, str) and event_name else "unknown"
+                c116_retained_static_text_layer_event_counts[event_key] += 1
             c106_record_has_ownership = False
             overlay_packet_key = record.get("c106_overlay_packet_stability_key")
             if isinstance(overlay_packet_key, str) and overlay_packet_key:
@@ -2913,6 +3135,30 @@ def main() -> int:
         c115_playback_text_measurement_cache_miss_count_values,
         default=None,
     )
+    c116_retained_static_text_layer_primitive_count_max = max(
+        c116_retained_static_text_layer_primitive_count_values,
+        default=None,
+    )
+    c116_swiftui_static_text_body_count_max = max(
+        c116_swiftui_static_text_body_count_values,
+        default=None,
+    )
+    c116_playback_cache_hit_count_max = max(
+        c116_playback_static_text_raster_layer_cache_hit_count_values,
+        default=None,
+    )
+    c116_playback_cache_miss_count_max = max(
+        c116_playback_static_text_raster_layer_cache_miss_count_values,
+        default=None,
+    )
+    c116_playback_rebuild_count_max = max(
+        c116_playback_static_text_raster_layer_rebuild_count_values,
+        default=None,
+    )
+    c116_playback_fallback_render_count_max = max(
+        c116_playback_static_text_raster_layer_fallback_render_count_values,
+        default=None,
+    )
     if args.min_c105_text_measurement_static_block_count is not None:
         if c105_static_block_max is None:
             failures.append("missing C105 static text block count for threshold")
@@ -2996,6 +3242,101 @@ def main() -> int:
                 "C115 playback text measurement cache miss count too high "
                 f"value={c115_playback_cache_miss_count_max} "
                 f"max={args.max_c115_playback_text_measurement_cache_miss_count}"
+            )
+    if args.require_c116_retained_static_text_layer_evidence:
+        if c116_retained_static_text_layer_record_count == 0:
+            failures.append("missing C116 retained static text layer evidence")
+        for field_name in C116_RETAINED_STATIC_TEXT_LAYER_EVIDENCE_FIELDS:
+            if c116_required_field_counts[field_name] == 0:
+                failures.append(f"missing C116 evidence field {field_name}")
+        if (
+            c116_required_field_counts[
+                "is_c116_retained_static_text_layer_active"
+            ] > 0
+            and c116_retained_static_text_layer_active_count == 0
+        ):
+            failures.append("C116 retained static text layer never active")
+    if args.min_c116_retained_static_text_layer_primitive_count is not None:
+        if c116_retained_static_text_layer_primitive_count_max is None:
+            failures.append("missing C116 retained static text layer primitive count")
+        elif (
+            c116_retained_static_text_layer_primitive_count_max
+            < args.min_c116_retained_static_text_layer_primitive_count
+        ):
+            failures.append(
+                "C116 retained static text layer primitive count too low "
+                f"value={c116_retained_static_text_layer_primitive_count_max} "
+                f"min={args.min_c116_retained_static_text_layer_primitive_count}"
+            )
+    if args.max_c116_swiftui_static_text_body_count is not None:
+        if c116_swiftui_static_text_body_count_max is None:
+            failures.append("missing C116 SwiftUI static text body count")
+        elif (
+            c116_swiftui_static_text_body_count_max
+            > args.max_c116_swiftui_static_text_body_count
+        ):
+            failures.append(
+                "C116 SwiftUI static text body count too high "
+                f"value={c116_swiftui_static_text_body_count_max} "
+                f"max={args.max_c116_swiftui_static_text_body_count}"
+            )
+    if args.min_c116_playback_static_text_raster_layer_cache_hit_count is not None:
+        if c116_playback_cache_hit_count_max is None:
+            failures.append("missing C116 playback static text raster cache hit count")
+        elif (
+            c116_playback_cache_hit_count_max
+            < args.min_c116_playback_static_text_raster_layer_cache_hit_count
+        ):
+            failures.append(
+                "C116 playback static text raster cache hit count too low "
+                f"value={c116_playback_cache_hit_count_max} "
+                f"min={args.min_c116_playback_static_text_raster_layer_cache_hit_count}"
+            )
+    if args.max_c116_playback_static_text_raster_layer_cache_miss_count is not None:
+        if c116_playback_cache_miss_count_max is None:
+            failures.append("missing C116 playback static text raster cache miss count")
+        elif (
+            c116_playback_cache_miss_count_max
+            > args.max_c116_playback_static_text_raster_layer_cache_miss_count
+        ):
+            failures.append(
+                "C116 playback static text raster cache miss count too high "
+                f"value={c116_playback_cache_miss_count_max} "
+                f"max={args.max_c116_playback_static_text_raster_layer_cache_miss_count}"
+            )
+    if args.max_c116_playback_static_text_raster_layer_rebuild_count is not None:
+        if c116_playback_rebuild_count_max is None:
+            failures.append("missing C116 playback static text raster rebuild count")
+        elif (
+            c116_playback_rebuild_count_max
+            > args.max_c116_playback_static_text_raster_layer_rebuild_count
+        ):
+            failures.append(
+                "C116 playback static text raster rebuild count too high "
+                f"value={c116_playback_rebuild_count_max} "
+                f"max={args.max_c116_playback_static_text_raster_layer_rebuild_count}"
+            )
+    if args.max_c116_playback_static_text_raster_layer_fallback_render_count is not None:
+        if c116_playback_fallback_render_count_max is None:
+            failures.append("missing C116 playback static text raster fallback render count")
+        elif (
+            c116_playback_fallback_render_count_max
+            > args.max_c116_playback_static_text_raster_layer_fallback_render_count
+        ):
+            failures.append(
+                "C116 playback static text raster fallback render count too high "
+                f"value={c116_playback_fallback_render_count_max} "
+                f"max={args.max_c116_playback_static_text_raster_layer_fallback_render_count}"
+            )
+    if args.max_c116_playback_static_text_raster_layer_stability_key_changes is not None:
+        if (
+            c116_playback_static_text_raster_layer_stability_key_change_count
+            > args.max_c116_playback_static_text_raster_layer_stability_key_changes
+        ):
+            failures.append(
+                "C116 playback static text raster stability key changes too high "
+                f"value={c116_playback_static_text_raster_layer_stability_key_change_count} "
+                f"max={args.max_c116_playback_static_text_raster_layer_stability_key_changes}"
             )
     if args.require_c106_overlay_ownership_evidence:
         if c106_overlay_ownership_record_count == 0:
@@ -3560,7 +3901,8 @@ def main() -> int:
             low_coverage = {
                 key: ratio
                 for key, ratio in c108_nearby_ratios.items()
-                if ratio < args.min_c108_boundary_correlation_ratio
+                if key != "playhead_widget"
+                and ratio < args.min_c108_boundary_correlation_ratio
             }
             if low_coverage:
                 failures.append(
@@ -4808,6 +5150,48 @@ def main() -> int:
         ),
         "c115_playback_text_measurement_cache_miss_count_max": (
             c115_playback_cache_miss_count_max
+        ),
+        "c116_required_field_counts": dict(c116_required_field_counts),
+        "c116_retained_static_text_layer_record_count": (
+            c116_retained_static_text_layer_record_count
+        ),
+        "c116_retained_static_text_layer_playback_record_count": (
+            c116_retained_static_text_layer_playback_record_count
+        ),
+        "c116_retained_static_text_layer_event_counts": dict(
+            c116_retained_static_text_layer_event_counts
+        ),
+        "c116_retained_static_text_layer_active_record_count": (
+            c116_retained_static_text_layer_active_count
+        ),
+        "c116_retained_static_text_layer_primitive_count_max": (
+            c116_retained_static_text_layer_primitive_count_max
+        ),
+        "c116_swiftui_static_text_body_count_max": (
+            c116_swiftui_static_text_body_count_max
+        ),
+        "c116_playback_static_text_raster_layer_cache_hit_count_p95": percentile(
+            c116_playback_static_text_raster_layer_cache_hit_count_values,
+            95,
+        ),
+        "c116_playback_static_text_raster_layer_cache_hit_count_max": (
+            c116_playback_cache_hit_count_max
+        ),
+        "c116_playback_static_text_raster_layer_cache_miss_count_p95": percentile(
+            c116_playback_static_text_raster_layer_cache_miss_count_values,
+            95,
+        ),
+        "c116_playback_static_text_raster_layer_cache_miss_count_max": (
+            c116_playback_cache_miss_count_max
+        ),
+        "c116_playback_static_text_raster_layer_rebuild_count_max": (
+            c116_playback_rebuild_count_max
+        ),
+        "c116_playback_static_text_raster_layer_fallback_render_count_max": (
+            c116_playback_fallback_render_count_max
+        ),
+        "c116_playback_static_text_raster_layer_stability_key_change_count": (
+            c116_playback_static_text_raster_layer_stability_key_change_count
         ),
         "c106_required_field_counts": dict(c106_required_field_counts),
         "c106_overlay_ownership_record_count": c106_overlay_ownership_record_count,
