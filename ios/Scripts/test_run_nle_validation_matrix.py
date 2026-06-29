@@ -390,15 +390,15 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
-            "--max-boundary-stress-tick-skip-burst 90",
+            "--max-boundary-stress-tick-skip-burst 70",
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
-            "--max-boundary-stress-playback-position-publish-count 32",
+            "--max-boundary-stress-playback-position-publish-count 24",
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
-            "--max-boundary-stress-cpu-p95 80",
+            "--max-boundary-stress-cpu-p95 65",
             commands["device:nle_playback_snap_on"],
         )
         self.assertIn(
@@ -454,7 +454,7 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
             commands["device:nle_playback_snap_off"],
         )
         self.assertIn(
-            "--max-boundary-stress-cpu-p95 80",
+            "--max-boundary-stress-cpu-p95 65",
             commands["device:nle_playback_snap_off"],
         )
         self.assertIn(

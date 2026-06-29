@@ -7,39 +7,41 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.45 (101)`
+- app version/build: `01.00.46 (102)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.45.md`
-- latest NLE snapshot token: C129 playback deferral gate plus C128 playback
-  boundary snapshot, boundary-stress, and v01.00.15 playhead/widget guard proof.
-- latest UI regression proof: `01.00.45 (101)` connected-iPad changed-feature
+- latest release note: `docs/release_notes/RELEASE_v01.00.46.md`
+- latest NLE snapshot token: C130 boundary-stress gate hardening plus C129
+  playback deferral, C128 playback boundary snapshot, and v01.00.15
+  playhead/widget guard proof.
+- latest UI regression proof: `01.00.46 (102)` connected-iPad changed-feature
   proof passed `basic_features` and dense snap-on `nle_playback` in
-  `ios/Reports/BetaDeviceTest/c129-playback-deferral-changed-feature-20260629T1219Z/`;
+  `ios/Reports/BetaDeviceTest/c130-boundary-stress-gate-changed-feature-20260629T1246Z/`;
   NLE-only snap-on/off matrix proof passed in
-  `ios/Reports/NLEValidationMatrix/c129-playback-deferral-nle-only-20260629T1221Z/`.
-- latest C129 changed-feature dense snap-on fields: failures `[]`,
+  `ios/Reports/NLEValidationMatrix/c130-boundary-stress-gate-nle-only-20260629T1248Z/`.
+- latest C130 changed-feature dense snap-on fields: failures `[]`, app
+  version/build `01.00.46/102`,
   display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds
-  `0`, render packet samples `16`, boundary crossings `70`, dense active-syncs
+  `0`, render packet samples `17`, boundary crossings `70`, dense active-syncs
   per boundary `1.0`, projection reuse `302`, C127 total/full/compact payloads
   `71/25/46`, C128 hit/miss/hit-ratio `24/0/1.0`, C128 steady reuse `266`,
   C128 fast-path ratio `0.917`, C128 boundary count `95`, C128 lookup max about
-  `0.0111ms`, C129 active records `10/10`, C129 deferred snap/cache/boundary
-  counts `0/0/0`, boundary-stress tick/publish/CPU `62/18/55.9`, SwiftUI publish
+  `0.0108ms`, C129 active records `10/10`, C129 deferred snap/cache/boundary
+  counts `0/0/0`, boundary-stress tick/publish/CPU `60/18/55.7`, SwiftUI publish
   events `0`, playhead handle/grip desync `0.0/0.0`, time widget
   applied/measured `108.0/100.5`, preview widget applied/measured
   `240.0/227.5`, and widget width violations `0/0`.
 - latest NLE matrix snap-on/off fields: failures `[]` / `[]`,
   display/source/observer `120/30/30` / `120/30/30`, frame drops `0/0`,
-  playback cache rebuilds `0/0`, render packet samples `16/16`, boundary
+  playback cache rebuilds `0/0`, render packet samples `16/17`, boundary
   crossings `70/70`, dense active-syncs per boundary `1.0/1.0`, projection reuse
-  `302/302`, C127 total/full/compact payloads `71/25/46` / `71/25/46`, C128
-  hit/miss/hit-ratio `25/0/1.0` / `25/0/1.0`, C128 steady reuse `268/267`,
-  C128 fast-path ratio `0.915/0.914`, C128 boundary count `95/95`, C128 lookup
-  max about `0.0110ms/0.0107ms`, C129 active records `10/10` / `10/10`, C129
+  `302/300`, C127 total/full/compact payloads `71/25/46` / `71/25/46`, C128
+  hit/miss/hit-ratio `24/0/1.0` / `25/0/1.0`, C128 steady reuse `266/264`,
+  C128 fast-path ratio `0.917/0.913`, C128 boundary count `95/95`, C128 lookup
+  max about `0.0124ms/0.0113ms`, C129 active records `10/10` / `10/10`, C129
   deferred snap/cache/boundary counts `0/0/0` / `0/0/0`, boundary-stress tick max
-  `61/62`, publish max `17/18`, CPU p95 `57.3/56.5`, SwiftUI publish events `0/0`,
+  `60/60`, publish max `18/18`, CPU p95 `56.0/56.2`, SwiftUI publish events `0/0`,
   playhead handle/grip desync `0.0/0.0`, and widget width violations `0/0`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,

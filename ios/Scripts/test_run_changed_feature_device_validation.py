@@ -142,8 +142,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.45", commands["device:nle_playback"])
-        self.assertIn("--expected-build 101", commands["device:nle_playback"])
+        self.assertIn("--expected-version 01.00.46", commands["device:nle_playback"])
+        self.assertIn("--expected-build 102", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])
@@ -226,12 +226,12 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             commands["device:nle_playback"],
         )
         self.assertIn("--require-boundary-stress-gate", commands["device:nle_playback"])
-        self.assertIn("--max-boundary-stress-tick-skip-burst 90", commands["device:nle_playback"])
+        self.assertIn("--max-boundary-stress-tick-skip-burst 70", commands["device:nle_playback"])
         self.assertIn(
-            "--max-boundary-stress-playback-position-publish-count 32",
+            "--max-boundary-stress-playback-position-publish-count 24",
             commands["device:nle_playback"],
         )
-        self.assertIn("--max-boundary-stress-cpu-p95 80", commands["device:nle_playback"])
+        self.assertIn("--max-boundary-stress-cpu-p95 65", commands["device:nle_playback"])
         self.assertIn("--max-c107b-playhead-widget-rate 15", commands["device:nle_playback"])
         self.assertIn("--max-c107b-active-subtitle-sync-rate 6", commands["device:nle_playback"])
         self.assertIn("--require-c108-boundary-transaction-evidence", commands["device:nle_playback"])
