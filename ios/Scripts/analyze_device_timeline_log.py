@@ -165,6 +165,25 @@ C120_VIEWPORT_OVERDRAW_OWNER_CANDIDATES = {
     "viewport_overdraw_watch",
     "none",
 }
+C121_VIEWPORT_LAYER_CLIPPING_EVIDENCE_FIELDS = (
+    "is_c121_viewport_layer_clipping_active",
+    "c121_viewport_layer_origin_x",
+    "c121_viewport_layer_width",
+    "c121_clipped_timeline_layer_count",
+    "c121_full_width_timeline_layer_count_before",
+    "c121_full_width_timeline_layer_count_after",
+    "c121_layer_width_reduction_ratio",
+    "c121_viewport_layer_draw_area_ratio",
+    "c121_full_width_draw_area_reduction_ratio",
+    "c121_visible_content_coverage_ratio",
+    "c121_hit_test_overlay_preserved",
+    "c121_viewport_layer_clipping_owner_candidate",
+)
+C121_VIEWPORT_LAYER_CLIPPING_OWNER_CANDIDATES = {
+    "viewport_layer_clipping_applied",
+    "full_width_layers_remaining",
+    "none",
+}
 C106_OVERLAY_OWNERSHIP_EVIDENCE_FIELDS = (
     "c106_overlay_packet_stability_key",
     "c106_dynamic_overlay_count",
@@ -873,6 +892,47 @@ def parse_args() -> argparse.Namespace:
         type=float,
         default=None,
         help="Fail unless C120 full-width layer draw-area ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--require-c121-viewport-layer-clipping-evidence",
+        dest="require_c121_viewport_layer_clipping_evidence",
+        action="store_true",
+        help="Fail unless current-session logs include C121 viewport layer clipping evidence.",
+    )
+    parser.add_argument(
+        "--min-c121-layer-width-reduction-ratio",
+        dest="min_c121_layer_width_reduction_ratio",
+        type=float,
+        default=None,
+        help="Fail unless C121 layer width reduction ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--min-c121-full-width-draw-area-reduction-ratio",
+        dest="min_c121_full_width_draw_area_reduction_ratio",
+        type=float,
+        default=None,
+        help="Fail unless C121 full-width draw-area reduction ratio reaches this value.",
+    )
+    parser.add_argument(
+        "--max-c121-full-width-timeline-layer-count-after",
+        dest="max_c121_full_width_timeline_layer_count_after",
+        type=float,
+        default=None,
+        help="Fail when C121 post-clipping full-width timeline layer count exceeds this value.",
+    )
+    parser.add_argument(
+        "--max-c121-viewport-layer-draw-area-ratio",
+        dest="max_c121_viewport_layer_draw_area_ratio",
+        type=float,
+        default=None,
+        help="Fail when C121 viewport layer draw-area ratio exceeds this value.",
+    )
+    parser.add_argument(
+        "--min-c121-visible-content-coverage-ratio",
+        dest="min_c121_visible_content_coverage_ratio",
+        type=float,
+        default=None,
+        help="Fail unless C121 visible content coverage ratio reaches this value.",
     )
     parser.add_argument(
         "--require-c106-overlay-ownership-evidence",
@@ -1780,6 +1840,22 @@ def main() -> int:
     c120_full_width_layer_draw_area_ratio_values: list[float] = []
     c120_owner_candidate_counts: Counter[str] = Counter()
     c120_unknown_owner_candidate_counts: Counter[str] = Counter()
+    c121_required_field_counts: Counter[str] = Counter()
+    c121_viewport_layer_clipping_record_count = 0
+    c121_viewport_layer_clipping_active_count = 0
+    c121_viewport_layer_origin_x_values: list[float] = []
+    c121_viewport_layer_width_values: list[float] = []
+    c121_clipped_timeline_layer_count_values: list[float] = []
+    c121_full_width_timeline_layer_count_before_values: list[float] = []
+    c121_full_width_timeline_layer_count_after_values: list[float] = []
+    c121_layer_width_reduction_ratio_values: list[float] = []
+    c121_viewport_layer_draw_area_ratio_values: list[float] = []
+    c121_full_width_draw_area_reduction_ratio_values: list[float] = []
+    c121_visible_content_coverage_ratio_values: list[float] = []
+    c121_hit_test_overlay_preserved_count = 0
+    c121_hit_test_overlay_not_preserved_count = 0
+    c121_owner_candidate_counts: Counter[str] = Counter()
+    c121_unknown_owner_candidate_counts: Counter[str] = Counter()
     c106_required_field_counts: Counter[str] = Counter()
     c106_overlay_ownership_event_counts: Counter[str] = Counter()
     c106_overlay_ownership_record_count = 0
@@ -2402,6 +2478,84 @@ def main() -> int:
                 c120_record_has_overdraw = True
             if c120_record_has_overdraw:
                 c120_viewport_overdraw_record_count += 1
+            c121_record_has_clipping = False
+            c121_layer_clipping_active = bool_value(
+                record,
+                "is_c121_viewport_layer_clipping_active",
+            )
+            if c121_layer_clipping_active is not None:
+                c121_required_field_counts[
+                    "is_c121_viewport_layer_clipping_active"
+                ] += 1
+                if c121_layer_clipping_active:
+                    c121_viewport_layer_clipping_active_count += 1
+                c121_record_has_clipping = True
+            for field_name, values in (
+                ("c121_viewport_layer_origin_x", c121_viewport_layer_origin_x_values),
+                ("c121_viewport_layer_width", c121_viewport_layer_width_values),
+                (
+                    "c121_clipped_timeline_layer_count",
+                    c121_clipped_timeline_layer_count_values,
+                ),
+                (
+                    "c121_full_width_timeline_layer_count_before",
+                    c121_full_width_timeline_layer_count_before_values,
+                ),
+                (
+                    "c121_full_width_timeline_layer_count_after",
+                    c121_full_width_timeline_layer_count_after_values,
+                ),
+                (
+                    "c121_layer_width_reduction_ratio",
+                    c121_layer_width_reduction_ratio_values,
+                ),
+                (
+                    "c121_viewport_layer_draw_area_ratio",
+                    c121_viewport_layer_draw_area_ratio_values,
+                ),
+                (
+                    "c121_full_width_draw_area_reduction_ratio",
+                    c121_full_width_draw_area_reduction_ratio_values,
+                ),
+                (
+                    "c121_visible_content_coverage_ratio",
+                    c121_visible_content_coverage_ratio_values,
+                ),
+            ):
+                value = numeric(record, field_name)
+                if value is not None:
+                    c121_required_field_counts[field_name] += 1
+                    values.append(value)
+                    c121_record_has_clipping = True
+            c121_hit_test_overlay_preserved = bool_value(
+                record,
+                "c121_hit_test_overlay_preserved",
+            )
+            if c121_hit_test_overlay_preserved is not None:
+                c121_required_field_counts[
+                    "c121_hit_test_overlay_preserved"
+                ] += 1
+                if c121_hit_test_overlay_preserved:
+                    c121_hit_test_overlay_preserved_count += 1
+                else:
+                    c121_hit_test_overlay_not_preserved_count += 1
+                c121_record_has_clipping = True
+            c121_owner_candidate = record.get(
+                "c121_viewport_layer_clipping_owner_candidate"
+            )
+            if isinstance(c121_owner_candidate, str) and c121_owner_candidate:
+                c121_required_field_counts[
+                    "c121_viewport_layer_clipping_owner_candidate"
+                ] += 1
+                c121_owner_candidate_counts[c121_owner_candidate] += 1
+                if (
+                    c121_owner_candidate
+                    not in C121_VIEWPORT_LAYER_CLIPPING_OWNER_CANDIDATES
+                ):
+                    c121_unknown_owner_candidate_counts[c121_owner_candidate] += 1
+                c121_record_has_clipping = True
+            if c121_record_has_clipping:
+                c121_viewport_layer_clipping_record_count += 1
             c117_boundary_record_has_evidence = False
             c117_boundary_active = bool_value(
                 record,
@@ -3845,6 +3999,42 @@ def main() -> int:
         c120_full_width_layer_draw_area_ratio_values,
         default=None,
     )
+    c121_viewport_layer_origin_x_max = max(
+        c121_viewport_layer_origin_x_values,
+        default=None,
+    )
+    c121_viewport_layer_width_max = max(
+        c121_viewport_layer_width_values,
+        default=None,
+    )
+    c121_clipped_timeline_layer_count_max = max(
+        c121_clipped_timeline_layer_count_values,
+        default=None,
+    )
+    c121_full_width_timeline_layer_count_before_max = max(
+        c121_full_width_timeline_layer_count_before_values,
+        default=None,
+    )
+    c121_full_width_timeline_layer_count_after_max = max(
+        c121_full_width_timeline_layer_count_after_values,
+        default=None,
+    )
+    c121_layer_width_reduction_ratio_max = max(
+        c121_layer_width_reduction_ratio_values,
+        default=None,
+    )
+    c121_viewport_layer_draw_area_ratio_max = max(
+        c121_viewport_layer_draw_area_ratio_values,
+        default=None,
+    )
+    c121_full_width_draw_area_reduction_ratio_max = max(
+        c121_full_width_draw_area_reduction_ratio_values,
+        default=None,
+    )
+    c121_visible_content_coverage_ratio_min = min(
+        c121_visible_content_coverage_ratio_values,
+        default=None,
+    )
     c117_boundary_publish_suppressed_count_max = max(
         c117_boundary_position_publish_suppressed_count_values,
         default=None,
@@ -4185,6 +4375,93 @@ def main() -> int:
                 "C120 full-width layer draw-area ratio too low "
                 f"value={c120_full_width_layer_draw_area_ratio_max} "
                 f"min={args.min_c120_full_width_layer_draw_area_ratio}"
+            )
+    if args.require_c121_viewport_layer_clipping_evidence:
+        if c121_viewport_layer_clipping_record_count == 0:
+            failures.append("missing C121 viewport layer clipping evidence")
+        for field_name in C121_VIEWPORT_LAYER_CLIPPING_EVIDENCE_FIELDS:
+            if c121_required_field_counts[field_name] == 0:
+                failures.append(f"missing C121 evidence field {field_name}")
+        if (
+            c121_required_field_counts[
+                "is_c121_viewport_layer_clipping_active"
+            ] > 0
+            and c121_viewport_layer_clipping_active_count == 0
+            and (
+                args.min_c121_layer_width_reduction_ratio is not None
+                or args.min_c121_full_width_draw_area_reduction_ratio is not None
+            )
+        ):
+            failures.append("C121 viewport layer clipping never active")
+        if c121_hit_test_overlay_not_preserved_count > 0:
+            failures.append(
+                "C121 hit-test overlay not preserved "
+                f"count={c121_hit_test_overlay_not_preserved_count}"
+            )
+        if c121_unknown_owner_candidate_counts:
+            failures.append(
+                "C121 unknown owner candidates "
+                f"values={dict(c121_unknown_owner_candidate_counts)}"
+            )
+    if args.min_c121_layer_width_reduction_ratio is not None:
+        if c121_layer_width_reduction_ratio_max is None:
+            failures.append("missing C121 layer width reduction ratio")
+        elif (
+            c121_layer_width_reduction_ratio_max
+            < args.min_c121_layer_width_reduction_ratio
+        ):
+            failures.append(
+                "C121 layer width reduction ratio too low "
+                f"value={c121_layer_width_reduction_ratio_max} "
+                f"min={args.min_c121_layer_width_reduction_ratio}"
+            )
+    if args.min_c121_full_width_draw_area_reduction_ratio is not None:
+        if c121_full_width_draw_area_reduction_ratio_max is None:
+            failures.append("missing C121 full-width draw-area reduction ratio")
+        elif (
+            c121_full_width_draw_area_reduction_ratio_max
+            < args.min_c121_full_width_draw_area_reduction_ratio
+        ):
+            failures.append(
+                "C121 full-width draw-area reduction ratio too low "
+                f"value={c121_full_width_draw_area_reduction_ratio_max} "
+                f"min={args.min_c121_full_width_draw_area_reduction_ratio}"
+            )
+    if args.max_c121_full_width_timeline_layer_count_after is not None:
+        if c121_full_width_timeline_layer_count_after_max is None:
+            failures.append("missing C121 full-width layer count after clipping")
+        elif (
+            c121_full_width_timeline_layer_count_after_max
+            > args.max_c121_full_width_timeline_layer_count_after
+        ):
+            failures.append(
+                "C121 full-width timeline layer count after clipping too high "
+                f"value={c121_full_width_timeline_layer_count_after_max} "
+                f"max={args.max_c121_full_width_timeline_layer_count_after}"
+            )
+    if args.max_c121_viewport_layer_draw_area_ratio is not None:
+        if c121_viewport_layer_draw_area_ratio_max is None:
+            failures.append("missing C121 viewport layer draw-area ratio")
+        elif (
+            c121_viewport_layer_draw_area_ratio_max
+            > args.max_c121_viewport_layer_draw_area_ratio
+        ):
+            failures.append(
+                "C121 viewport layer draw-area ratio too high "
+                f"value={c121_viewport_layer_draw_area_ratio_max} "
+                f"max={args.max_c121_viewport_layer_draw_area_ratio}"
+            )
+    if args.min_c121_visible_content_coverage_ratio is not None:
+        if c121_visible_content_coverage_ratio_min is None:
+            failures.append("missing C121 visible content coverage ratio")
+        elif (
+            c121_visible_content_coverage_ratio_min
+            < args.min_c121_visible_content_coverage_ratio
+        ):
+            failures.append(
+                "C121 visible content coverage ratio too low "
+                f"value={c121_visible_content_coverage_ratio_min} "
+                f"min={args.min_c121_visible_content_coverage_ratio}"
             )
     if args.require_c117_boundary_position_publish_reducer_evidence:
         if c117_boundary_position_publish_reducer_record_count == 0:
@@ -6235,6 +6512,48 @@ def main() -> int:
         ),
         "c120_viewport_overdraw_unknown_candidate_counts": dict(
             c120_unknown_owner_candidate_counts
+        ),
+        "c121_required_field_counts": dict(c121_required_field_counts),
+        "c121_viewport_layer_clipping_record_count": (
+            c121_viewport_layer_clipping_record_count
+        ),
+        "c121_viewport_layer_clipping_active_record_count": (
+            c121_viewport_layer_clipping_active_count
+        ),
+        "c121_viewport_layer_origin_x_max": c121_viewport_layer_origin_x_max,
+        "c121_viewport_layer_width_max": c121_viewport_layer_width_max,
+        "c121_clipped_timeline_layer_count_max": (
+            c121_clipped_timeline_layer_count_max
+        ),
+        "c121_full_width_timeline_layer_count_before_max": (
+            c121_full_width_timeline_layer_count_before_max
+        ),
+        "c121_full_width_timeline_layer_count_after_max": (
+            c121_full_width_timeline_layer_count_after_max
+        ),
+        "c121_layer_width_reduction_ratio_max": (
+            c121_layer_width_reduction_ratio_max
+        ),
+        "c121_viewport_layer_draw_area_ratio_max": (
+            c121_viewport_layer_draw_area_ratio_max
+        ),
+        "c121_full_width_draw_area_reduction_ratio_max": (
+            c121_full_width_draw_area_reduction_ratio_max
+        ),
+        "c121_visible_content_coverage_ratio_min": (
+            c121_visible_content_coverage_ratio_min
+        ),
+        "c121_hit_test_overlay_preserved_count": (
+            c121_hit_test_overlay_preserved_count
+        ),
+        "c121_hit_test_overlay_not_preserved_count": (
+            c121_hit_test_overlay_not_preserved_count
+        ),
+        "c121_viewport_layer_clipping_owner_candidate_counts": dict(
+            c121_owner_candidate_counts
+        ),
+        "c121_viewport_layer_clipping_unknown_candidate_counts": dict(
+            c121_unknown_owner_candidate_counts
         ),
         "c117_boundary_required_field_counts": dict(c117_boundary_required_field_counts),
         "c117_render_clock_required_field_counts": dict(

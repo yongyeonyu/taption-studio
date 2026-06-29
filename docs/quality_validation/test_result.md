@@ -7,16 +7,16 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-06-29`
 - branch: `main`
-- app version/build: `01.00.35 (91)`
+- app version/build: `01.00.36 (92)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.35.md`
-- latest NLE snapshot token: C120 viewport-overdraw attribution plus
+- latest release note: `docs/release_notes/RELEASE_v01.00.36.md`
+- latest NLE snapshot token: C121 viewport layer clipping/reduction plus
   v01.00.15 playhead/widget guard.
-- latest UI regression proof: C120 connected-iPad changed-feature proof passed
+- latest UI regression proof: C121 connected-iPad changed-feature proof passed
   `basic_features` and `nle_playback` in
-  `ios/Reports/BetaDeviceTest/c120-viewport-overdraw-changed-feature-pass-20260629T1421Z/`.
+  `ios/Reports/BetaDeviceTest/c121-viewport-layer-clipping-final-20260629T1502Z/`.
 - current NLE conclusion:
   - C101 AV-only proof passed with CPU p95 `5.3` / `5.9`, display `120.0`,
     observer/source `30.0`, frame drops `0`, failures `[]`.
@@ -339,8 +339,31 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     layer draw-area ratio max `400.0`, owner candidates
     `full_width_timeline_layers:15, none:1`, playhead handle/grip desync max
     `0`, playhead/widget min-width violations `0`, CPU p95 `73.7`, and visual
-    snapshots captured. The next evidence-backed NLE owner is full-width timeline
-    layer clipping/reduction.
+    snapshots captured. C120 selected full-width timeline layer
+    clipping/reduction as the next evidence-backed NLE owner.
+  - C121 viewport layer clipping/reduction proof landed in `01.00.36 (92)`.
+    Connected-iPad changed-feature proof passed `basic_features` and
+    `nle_playback`:
+    `ios/Reports/BetaDeviceTest/c121-viewport-layer-clipping-final-20260629T1502Z/`.
+    Standard dense playback recorded failures `[]`, display/source/observer
+    `120.0/30.0/30.0`, frame drops `0`, playback cache rebuilds `0`, render
+    packet samples `16`, C121 field counts present, after full-width layer count
+    max `0`, viewport layer draw-area ratio max `4.0`, hit-test overlay
+    not-preserved count `0`, owner candidate `none`, and CPU p95 `54.3`.
+  - C121 text-visible snap-on proof passed:
+    `ios/Reports/BetaDeviceTest/c121-viewport-layer-clipping-final-text-visible-20260629T1504Z/`.
+    It recorded failures `[]`, display/source/observer `120.0/30.0/30.0`, frame
+    drops `0`, playback cache rebuilds `0`, render packet samples `16`, C120
+    content/viewport ratio max `100.0`, C120 full-width layer draw-area ratio max
+    `400.0`, C121 active records `15`, clipped layer count max `4`, after
+    full-width layer count max `0`, layer width reduction ratio max `0.99`,
+    viewport layer draw-area ratio max `4.0`, full-width draw-area reduction
+    ratio max `0.99`, visible content coverage min `1.0`, hit-test overlay
+    not-preserved count `0`, C114 input-hit-test violation sum `0`, playhead
+    handle/grip desync max `0`, widget applied-below-measured counts `0`, CPU
+    p95 `72.0`, and visual snapshots captured. The next NLE owner is remaining
+    viewport-local static canvas paint/cache attribution, not full-width layer
+    span.
 - current Recognition/STT conclusion:
   - latest medium force-delete and immediate progress proof:
     `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
@@ -353,15 +376,17 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - `cd ios && Scripts/validate_version.sh`
   - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_validation_matrix.py ios/Scripts/test_run_nle_text_visible_playback_probe.py`
   - generic iOS build:
-    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-c119-guard build -quiet`
+    `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -derivedDataPath build/GenericBuildDerivedData-c121-layer-clipping build -quiet`
   - focused simulator XCTest:
-    `TaptionTests/TimelineRenderSurfaceStaticCacheTests`.
+    `TaptionTests/TimelineRenderSurfaceStaticCacheTests` with
+    `build/DerivedData-c121-layer-clipping-test`.
   - focused simulator XCTest:
-    `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint`.
+    `TaptionTests/TaptionTests/versionMatchesCurrentReleaseCheckpoint` with
+    `build/DerivedData-c121-version-test-rerun`.
   - connected-iPad changed-feature proof:
-    `c120-viewport-overdraw-changed-feature-pass-20260629T1421Z`.
+    `c121-viewport-layer-clipping-final-20260629T1502Z`.
   - connected-iPad text-visible snap-on proof:
-    `c120-viewport-overdraw-text-visible-20260629T1423Z`.
+    `c121-viewport-layer-clipping-final-text-visible-20260629T1504Z`.
   - connected-iPad install/launch proof:
     `ios/Reports/Logs/device-build.log`, `ios/Reports/Logs/device-install.log`,
     and `ios/Reports/Logs/device-launch.log`.

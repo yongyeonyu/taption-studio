@@ -4,10 +4,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEVICE_ID="${DEVICE_ID:-}"
 MEDIA_PATH="${MEDIA_PATH:-/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4}"
-RUN_ID="${RUN_ID:-c120-viewport-overdraw-text-visible-$(date -u +%Y%m%dT%H%M%SZ)}"
+RUN_ID="${RUN_ID:-c121-viewport-layer-clipping-text-visible-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
-EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.35}"
-EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-91}"
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.36}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-92}"
 TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE="${TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE:-100}"
 FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-1}"
 DENSE_SUBTITLE_COUNT="${DENSE_SUBTITLE_COUNT:-48}"
@@ -73,6 +73,12 @@ NLE_ANALYZER_ARGS=(
   --require-c120-viewport-overdraw-evidence
   --min-c120-content-to-viewport-width-ratio 20
   --min-c120-full-width-layer-draw-area-ratio 60
+  --require-c121-viewport-layer-clipping-evidence
+  --min-c121-layer-width-reduction-ratio 0.9
+  --min-c121-full-width-draw-area-reduction-ratio 0.9
+  --max-c121-full-width-timeline-layer-count-after 0
+  --max-c121-viewport-layer-draw-area-ratio 8
+  --min-c121-visible-content-coverage-ratio 0.99
   --require-c106-overlay-ownership-evidence
   --require-c107-diagnostics-io-budget-evidence
   --require-c107b-publish-coalescing-evidence

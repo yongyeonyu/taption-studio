@@ -1479,6 +1479,255 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
             result.stdout,
         )
 
+    def test_c121_viewport_layer_clipping_gate_rejects_missing_fields(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c121-missing",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c121-missing",
+                        "is_playing": True,
+                        "visible_segment_count": 48,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c121-viewport-layer-clipping-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing C121 viewport layer clipping evidence", result.stdout)
+        self.assertIn(
+            "missing C121 evidence field is_c121_viewport_layer_clipping_active",
+            result.stdout,
+        )
+
+    def test_c121_viewport_layer_clipping_gate_summarizes_reduction(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c121-clipping",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c121-clipping",
+                        "is_playing": True,
+                        "is_c120_viewport_overdraw_attribution_active": True,
+                        "c120_viewport_width": 1366,
+                        "c120_content_width": 136600,
+                        "c120_visible_content_start_x": 64000,
+                        "c120_visible_content_end_x": 65366,
+                        "c120_visible_content_width": 1366,
+                        "c120_content_to_viewport_width_ratio": 100,
+                        "c120_full_width_timeline_layer_count": 4,
+                        "c120_full_width_layer_excess_width": 135234,
+                        "c120_full_width_layer_draw_area_ratio": 400,
+                        "c120_viewport_overdraw_owner_candidate": "full_width_timeline_layers",
+                        "is_c121_viewport_layer_clipping_active": True,
+                        "c121_viewport_layer_origin_x": 64000,
+                        "c121_viewport_layer_width": 1366,
+                        "c121_clipped_timeline_layer_count": 4,
+                        "c121_full_width_timeline_layer_count_before": 4,
+                        "c121_full_width_timeline_layer_count_after": 0,
+                        "c121_layer_width_reduction_ratio": 0.99,
+                        "c121_viewport_layer_draw_area_ratio": 4,
+                        "c121_full_width_draw_area_reduction_ratio": 0.99,
+                        "c121_visible_content_coverage_ratio": 1,
+                        "c121_hit_test_overlay_preserved": True,
+                        "c121_viewport_layer_clipping_owner_candidate": "viewport_layer_clipping_applied",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c120-viewport-overdraw-evidence",
+                "--min-c120-content-to-viewport-width-ratio",
+                "20",
+                "--min-c120-full-width-layer-draw-area-ratio",
+                "60",
+                "--require-c121-viewport-layer-clipping-evidence",
+                "--min-c121-layer-width-reduction-ratio",
+                "0.9",
+                "--min-c121-full-width-draw-area-reduction-ratio",
+                "0.9",
+                "--max-c121-full-width-timeline-layer-count-after",
+                "0",
+                "--max-c121-viewport-layer-draw-area-ratio",
+                "8",
+                "--min-c121-visible-content-coverage-ratio",
+                "0.99",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        payload = self.parse_summary(result.stdout)
+        self.assertEqual(payload["c120_full_width_layer_draw_area_ratio_max"], 400.0)
+        self.assertEqual(payload["c121_viewport_layer_clipping_record_count"], 1)
+        self.assertEqual(payload["c121_viewport_layer_clipping_active_record_count"], 1)
+        self.assertEqual(payload["c121_viewport_layer_origin_x_max"], 64000.0)
+        self.assertEqual(payload["c121_viewport_layer_width_max"], 1366.0)
+        self.assertEqual(payload["c121_clipped_timeline_layer_count_max"], 4.0)
+        self.assertEqual(payload["c121_full_width_timeline_layer_count_before_max"], 4.0)
+        self.assertEqual(payload["c121_full_width_timeline_layer_count_after_max"], 0.0)
+        self.assertEqual(payload["c121_layer_width_reduction_ratio_max"], 0.99)
+        self.assertEqual(payload["c121_viewport_layer_draw_area_ratio_max"], 4.0)
+        self.assertEqual(payload["c121_full_width_draw_area_reduction_ratio_max"], 0.99)
+        self.assertEqual(payload["c121_visible_content_coverage_ratio_min"], 1.0)
+        self.assertEqual(payload["c121_hit_test_overlay_preserved_count"], 1)
+        self.assertEqual(payload["c121_hit_test_overlay_not_preserved_count"], 0)
+        self.assertEqual(
+            payload["c121_viewport_layer_clipping_owner_candidate_counts"],
+            {"viewport_layer_clipping_applied": 1},
+        )
+        self.assertEqual(
+            payload["c121_viewport_layer_clipping_unknown_candidate_counts"],
+            {},
+        )
+
+    def test_c121_viewport_layer_clipping_gate_rejects_unknown_owner_candidate(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c121-unknown",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c121-unknown",
+                        "is_playing": True,
+                        "is_c121_viewport_layer_clipping_active": True,
+                        "c121_viewport_layer_origin_x": 64000,
+                        "c121_viewport_layer_width": 1366,
+                        "c121_clipped_timeline_layer_count": 4,
+                        "c121_full_width_timeline_layer_count_before": 4,
+                        "c121_full_width_timeline_layer_count_after": 0,
+                        "c121_layer_width_reduction_ratio": 0.99,
+                        "c121_viewport_layer_draw_area_ratio": 4,
+                        "c121_full_width_draw_area_reduction_ratio": 0.99,
+                        "c121_visible_content_coverage_ratio": 1,
+                        "c121_hit_test_overlay_preserved": True,
+                        "c121_viewport_layer_clipping_owner_candidate": "mystery_owner",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c121-viewport-layer-clipping-evidence",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C121 unknown owner candidates values={'mystery_owner': 1}",
+            result.stdout,
+        )
+
+    def test_c121_viewport_layer_clipping_gate_rejects_low_reduction(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-c121-low",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-c121-low",
+                        "is_playing": True,
+                        "is_c121_viewport_layer_clipping_active": True,
+                        "c121_viewport_layer_origin_x": 64000,
+                        "c121_viewport_layer_width": 60000,
+                        "c121_clipped_timeline_layer_count": 1,
+                        "c121_full_width_timeline_layer_count_before": 4,
+                        "c121_full_width_timeline_layer_count_after": 2,
+                        "c121_layer_width_reduction_ratio": 0.56,
+                        "c121_viewport_layer_draw_area_ratio": 44,
+                        "c121_full_width_draw_area_reduction_ratio": 0.2,
+                        "c121_visible_content_coverage_ratio": 0.8,
+                        "c121_hit_test_overlay_preserved": False,
+                        "c121_viewport_layer_clipping_owner_candidate": "full_width_layers_remaining",
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-c121-viewport-layer-clipping-evidence",
+                "--min-c121-layer-width-reduction-ratio",
+                "0.9",
+                "--min-c121-full-width-draw-area-reduction-ratio",
+                "0.9",
+                "--max-c121-full-width-timeline-layer-count-after",
+                "0",
+                "--max-c121-viewport-layer-draw-area-ratio",
+                "8",
+                "--min-c121-visible-content-coverage-ratio",
+                "0.99",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn(
+            "C121 hit-test overlay not preserved count=1",
+            result.stdout,
+        )
+        self.assertIn(
+            "C121 layer width reduction ratio too low value=0.56 min=0.9",
+            result.stdout,
+        )
+        self.assertIn(
+            "C121 full-width draw-area reduction ratio too low value=0.2 min=0.9",
+            result.stdout,
+        )
+        self.assertIn(
+            "C121 full-width timeline layer count after clipping too high value=2.0 max=0.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C121 viewport layer draw-area ratio too high value=44.0 max=8.0",
+            result.stdout,
+        )
+        self.assertIn(
+            "C121 visible content coverage ratio too low value=0.8 min=0.99",
+            result.stdout,
+        )
+
     def test_c117_evidence_gate_rejects_missing_fields(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

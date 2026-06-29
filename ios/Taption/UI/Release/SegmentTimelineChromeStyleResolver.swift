@@ -569,6 +569,81 @@ nonisolated struct SegmentTimelineViewportOverdrawDiagnostics: Equatable {
     }
 }
 
+nonisolated struct SegmentTimelineViewportLayerClipDiagnostics: Equatable {
+    static let zero = SegmentTimelineViewportLayerClipDiagnostics(
+        viewportWidth: 0,
+        contentWidth: 0,
+        contentOffsetX: 0,
+        sourceFullWidthTimelineLayerCount: 0,
+        clippedTimelineLayerCount: 0,
+        hitTestOverlayPreserved: true
+    )
+
+    let viewportWidth: CGFloat
+    let contentWidth: CGFloat
+    let contentOffsetX: CGFloat
+    let sourceFullWidthTimelineLayerCount: Int
+    let clippedTimelineLayerCount: Int
+    let hitTestOverlayPreserved: Bool
+
+    var isActive: Bool {
+        viewportWidth > 1 &&
+            contentWidth > viewportWidth &&
+            sourceFullWidthTimelineLayerCount > 0 &&
+            clippedTimelineLayerCount > 0
+    }
+
+    var layerOriginX: CGFloat {
+        let maximumOriginX = max(0, contentWidth - layerWidth)
+        return min(max(0, -contentOffsetX), maximumOriginX)
+    }
+
+    var layerWidth: CGFloat {
+        let maxContentWidth = max(1, contentWidth)
+        return max(1, min(max(1, viewportWidth), maxContentWidth))
+    }
+
+    var fullWidthTimelineLayerCountAfter: Int {
+        guard isActive else {
+            return max(0, sourceFullWidthTimelineLayerCount - clippedTimelineLayerCount)
+        }
+        return 0
+    }
+
+    var layerWidthReductionRatio: Double {
+        guard contentWidth > 1 else { return 0 }
+        return max(
+            0,
+            min(1, Double(max(0, contentWidth - layerWidth)) / Double(contentWidth))
+        )
+    }
+
+    var viewportLayerDrawAreaRatio: Double {
+        Double(max(0, clippedTimelineLayerCount)) *
+            Double(max(1, layerWidth)) / Double(max(1, viewportWidth))
+    }
+
+    var fullWidthDrawAreaReductionRatio: Double {
+        let baseline = Double(max(0, sourceFullWidthTimelineLayerCount)) *
+            Double(max(1, contentWidth)) / Double(max(1, viewportWidth))
+        guard baseline > 0 else { return 0 }
+        return max(0, min(1, (baseline - viewportLayerDrawAreaRatio) / baseline))
+    }
+
+    var visibleContentCoverageRatio: Double {
+        let contentRight = max(0, contentWidth)
+        let visibleWidth = max(1, min(layerOriginX + viewportWidth, contentRight) - layerOriginX)
+        return max(0, min(1, Double(layerWidth) / Double(visibleWidth)))
+    }
+
+    var ownerCandidate: String {
+        guard isActive else { return "none" }
+        return fullWidthTimelineLayerCountAfter == 0
+            ? "viewport_layer_clipping_applied"
+            : "full_width_layers_remaining"
+    }
+}
+
 nonisolated enum SegmentTimelineRenderPacketDiagnostics {
     static func fields(
         reason: String,
@@ -596,6 +671,7 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         primitivePressureDiagnostics: SegmentTimelinePrimitivePressureDiagnostics = .zero,
         densePrimitiveReducerDiagnostics: SegmentTimelineDensePrimitiveReducerDiagnostics = .zero,
         viewportOverdrawDiagnostics: SegmentTimelineViewportOverdrawDiagnostics = .zero,
+        viewportLayerClipDiagnostics: SegmentTimelineViewportLayerClipDiagnostics = .zero,
         surfaceRole: String = "subtitle_frame_track"
     ) -> [String: AutomationLogValue] {
         let windowLower = max(0, renderFrameRange?.lowerBound ?? 0)
@@ -813,6 +889,42 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
             ),
             "c120_viewport_overdraw_owner_candidate": .string(
                 viewportOverdrawDiagnostics.ownerCandidate
+            ),
+            "is_c121_viewport_layer_clipping_active": .bool(
+                viewportLayerClipDiagnostics.isActive
+            ),
+            "c121_viewport_layer_origin_x": .double(
+                round2(Double(viewportLayerClipDiagnostics.layerOriginX))
+            ),
+            "c121_viewport_layer_width": .double(
+                round2(Double(viewportLayerClipDiagnostics.layerWidth))
+            ),
+            "c121_clipped_timeline_layer_count": .int(
+                max(0, viewportLayerClipDiagnostics.clippedTimelineLayerCount)
+            ),
+            "c121_full_width_timeline_layer_count_before": .int(
+                max(0, viewportLayerClipDiagnostics.sourceFullWidthTimelineLayerCount)
+            ),
+            "c121_full_width_timeline_layer_count_after": .int(
+                max(0, viewportLayerClipDiagnostics.fullWidthTimelineLayerCountAfter)
+            ),
+            "c121_layer_width_reduction_ratio": .double(
+                round2(viewportLayerClipDiagnostics.layerWidthReductionRatio)
+            ),
+            "c121_viewport_layer_draw_area_ratio": .double(
+                round2(viewportLayerClipDiagnostics.viewportLayerDrawAreaRatio)
+            ),
+            "c121_full_width_draw_area_reduction_ratio": .double(
+                round2(viewportLayerClipDiagnostics.fullWidthDrawAreaReductionRatio)
+            ),
+            "c121_visible_content_coverage_ratio": .double(
+                round2(viewportLayerClipDiagnostics.visibleContentCoverageRatio)
+            ),
+            "c121_hit_test_overlay_preserved": .bool(
+                viewportLayerClipDiagnostics.hitTestOverlayPreserved
+            ),
+            "c121_viewport_layer_clipping_owner_candidate": .string(
+                viewportLayerClipDiagnostics.ownerCandidate
             ),
             "is_c117_compositor_attribution_active": .bool(isPlaying),
             "c117_static_canvas_draw_count": .int(

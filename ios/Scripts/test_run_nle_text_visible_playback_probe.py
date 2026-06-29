@@ -38,8 +38,8 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=100", result.stdout)
-        self.assertIn("--expected-version 01.00.35", result.stdout)
-        self.assertIn("--expected-build 91", result.stdout)
+        self.assertIn("--expected-version 01.00.36", result.stdout)
+        self.assertIn("--expected-build 92", result.stdout)
         self.assertIn("--min-c105-text-measurement-static-block-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-line-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-character-count 1", result.stdout)
@@ -103,6 +103,12 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
         self.assertIn("--require-c120-viewport-overdraw-evidence", result.stdout)
         self.assertIn("--min-c120-content-to-viewport-width-ratio 20", result.stdout)
         self.assertIn("--min-c120-full-width-layer-draw-area-ratio 60", result.stdout)
+        self.assertIn("--require-c121-viewport-layer-clipping-evidence", result.stdout)
+        self.assertIn("--min-c121-layer-width-reduction-ratio 0.9", result.stdout)
+        self.assertIn("--min-c121-full-width-draw-area-reduction-ratio 0.9", result.stdout)
+        self.assertIn("--max-c121-full-width-timeline-layer-count-after 0", result.stdout)
+        self.assertIn("--max-c121-viewport-layer-draw-area-ratio 8", result.stdout)
+        self.assertIn("--min-c121-visible-content-coverage-ratio 0.99", result.stdout)
         self.assertIn("--require-c106-overlay-ownership-evidence", result.stdout)
         self.assertNotIn(
             "--require-c114-dense-subtitle-track-primitive-reducer-evidence",

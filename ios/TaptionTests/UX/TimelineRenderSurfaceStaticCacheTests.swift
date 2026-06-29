@@ -284,6 +284,14 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 contentWidth: 136_600,
                 contentOffsetX: -64_000,
                 fullWidthTimelineLayerCount: 4
+            ),
+            viewportLayerClipDiagnostics: SegmentTimelineViewportLayerClipDiagnostics(
+                viewportWidth: 1_366,
+                contentWidth: 136_600,
+                contentOffsetX: -64_000,
+                sourceFullWidthTimelineLayerCount: 4,
+                clippedTimelineLayerCount: 4,
+                hitTestOverlayPreserved: true
             )
         )
 
@@ -364,6 +372,18 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(fields["c120_full_width_layer_excess_width"] == .double(135234))
         #expect(fields["c120_full_width_layer_draw_area_ratio"] == .double(400))
         #expect(fields["c120_viewport_overdraw_owner_candidate"] == .string("full_width_timeline_layers"))
+        #expect(fields["is_c121_viewport_layer_clipping_active"] == .bool(true))
+        #expect(fields["c121_viewport_layer_origin_x"] == .double(64000))
+        #expect(fields["c121_viewport_layer_width"] == .double(1366))
+        #expect(fields["c121_clipped_timeline_layer_count"] == .int(4))
+        #expect(fields["c121_full_width_timeline_layer_count_before"] == .int(4))
+        #expect(fields["c121_full_width_timeline_layer_count_after"] == .int(0))
+        #expect(fields["c121_layer_width_reduction_ratio"] == .double(0.99))
+        #expect(fields["c121_viewport_layer_draw_area_ratio"] == .double(4))
+        #expect(fields["c121_full_width_draw_area_reduction_ratio"] == .double(0.99))
+        #expect(fields["c121_visible_content_coverage_ratio"] == .double(1))
+        #expect(fields["c121_hit_test_overlay_preserved"] == .bool(true))
+        #expect(fields["c121_viewport_layer_clipping_owner_candidate"] == .string("viewport_layer_clipping_applied"))
         #expect(fields["c106_dynamic_overlay_layer_owner"] == .string("subtitle_frame_track_dynamic_overlay"))
         #expect(fields["c106_dynamic_overlay_count"] == .int(6))
         #expect(fields["c106_dynamic_fill_overlay_count"] == .int(1))
