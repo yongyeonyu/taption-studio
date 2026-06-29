@@ -1375,6 +1375,14 @@ def parse_args() -> argparse.Namespace:
         help="Fail unless playhead placement logs include the active width contract marker.",
     )
     parser.add_argument(
+        "--require-playhead-widget-position-source-contract",
+        action="store_true",
+        help=(
+            "Fail unless playhead placement logs prove widgets use the visible "
+            "playhead position source."
+        ),
+    )
+    parser.add_argument(
         "--max-c107b-active-subtitle-sync-rate",
         type=float,
         help="Fail when playback_active_subtitle_synced/sec exceeds this threshold.",
@@ -2469,6 +2477,9 @@ def main() -> int:
     playhead_time_widget_overlap_when_space_available_count = 0
     playhead_time_widget_min_width_violation_count = 0
     playhead_widget_width_contract_counts: Counter[str] = Counter()
+    playhead_widget_position_source_counts: Counter[str] = Counter()
+    playhead_live_projection_visual_position_suppressed_count = 0
+    playhead_live_projection_lead_px_values: list[float] = []
     playhead_time_widget_origin_x_values: list[float] = []
     playhead_time_widget_width_values: list[float] = []
     playhead_time_widget_measured_width_values: list[float] = []
@@ -4437,6 +4448,14 @@ def main() -> int:
                 width_contract = record.get("playhead_widget_width_contract")
                 if isinstance(width_contract, str) and width_contract:
                     playhead_widget_width_contract_counts[width_contract] += 1
+                position_source = record.get("playhead_widget_position_source")
+                if isinstance(position_source, str) and position_source:
+                    playhead_widget_position_source_counts[position_source] += 1
+                if bool_value(record, "live_projection_visual_position_suppressed") is True:
+                    playhead_live_projection_visual_position_suppressed_count += 1
+                live_projection_lead_px = numeric(record, "playhead_live_projection_lead_px")
+                if live_projection_lead_px is not None:
+                    playhead_live_projection_lead_px_values.append(live_projection_lead_px)
                 origin_x = numeric(record, "playhead_time_widget_origin_x")
                 if origin_x is not None:
                     playhead_time_widget_origin_x_values.append(origin_x)
@@ -6482,6 +6501,19 @@ def main() -> int:
         and not playhead_widget_width_contract_counts
     ):
         failures.append("missing playhead widget width contract evidence")
+    if args.require_playhead_widget_position_source_contract:
+        if playhead_widget_position_source_counts["base_visible_playhead"] == 0:
+            failures.append("missing playhead widget visible-position source evidence")
+        unexpected_position_sources = {
+            key: value
+            for key, value in playhead_widget_position_source_counts.items()
+            if key != "base_visible_playhead"
+        }
+        if unexpected_position_sources:
+            failures.append(
+                "unexpected playhead widget position source "
+                f"counts={unexpected_position_sources}"
+            )
     if (
         args.max_c107b_playhead_widget_rate is not None
         and c107b_playhead_widget_rate is not None
@@ -9116,6 +9148,15 @@ def main() -> int:
         "playhead_time_widget_placement_sample_count": playhead_time_widget_placement_samples,
         "playhead_time_widget_placement_side_counts": dict(playhead_time_widget_side_counts),
         "playhead_widget_width_contract_counts": dict(playhead_widget_width_contract_counts),
+        "playhead_widget_position_source_counts": dict(playhead_widget_position_source_counts),
+        "playhead_live_projection_visual_position_suppressed_count": (
+            playhead_live_projection_visual_position_suppressed_count
+        ),
+        "playhead_live_projection_lead_px_max": (
+            max(playhead_live_projection_lead_px_values)
+            if playhead_live_projection_lead_px_values
+            else None
+        ),
         "playhead_time_widget_origin_x_min": (
             min(playhead_time_widget_origin_x_values)
             if playhead_time_widget_origin_x_values

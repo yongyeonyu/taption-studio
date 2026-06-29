@@ -120,6 +120,7 @@ NLE_ANALYZER_ARGS=(
   --max-c107-records-per-second 15
   --max-c107-hot-event-rate 15
   --max-c107b-playhead-widget-rate 15
+  --require-playhead-widget-position-source-contract
   --max-c107b-active-subtitle-sync-rate 6
 )
 

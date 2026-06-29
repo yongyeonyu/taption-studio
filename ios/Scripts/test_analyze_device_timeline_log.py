@@ -3505,6 +3505,10 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "automation_session_id": "session-c107b",
                         "playhead_time_widget_placement_side": "left",
                         "playhead_widget_width_contract": "intrinsic_min_width_01_00_15",
+                        "playhead_widget_position_source": "base_visible_playhead",
+                        "playhead_live_projection_x": 431,
+                        "playhead_live_projection_lead_px": 211,
+                        "live_projection_visual_position_suppressed": True,
                         "playhead_time_widget_out_of_bounds": False,
                         "playhead_time_widget_unexpected_right_side": False,
                         "playhead_time_widget_overlap_when_space_available": False,
@@ -6055,6 +6059,9 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"playhead_time_widget_placement_sample_count": 1', result.stdout)
         self.assertIn('"left": 1', result.stdout)
         self.assertIn('"intrinsic_min_width_01_00_15": 1', result.stdout)
+        self.assertIn('"base_visible_playhead": 1', result.stdout)
+        self.assertIn('"playhead_live_projection_visual_position_suppressed_count": 1', result.stdout)
+        self.assertIn('"playhead_live_projection_lead_px_max": 211', result.stdout)
         self.assertIn('"playhead_time_widget_out_of_bounds_count": 0', result.stdout)
         self.assertIn('"playhead_time_widget_unexpected_right_side_count": 0', result.stdout)
         self.assertIn('"playhead_time_widget_min_width_violation_count": 0', result.stdout)
@@ -6064,6 +6071,50 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"playhead_grip_line_desync_px_max": 0.0', result.stdout)
         self.assertIn('"playhead_handle_y_out_of_rail_count": 0', result.stdout)
         self.assertIn('"playhead_grip_detached_while_idle_count": 0', result.stdout)
+
+    def test_playhead_widget_position_source_contract_requires_visible_source(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            latest = self.write_jsonl(
+                Path(temp),
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-widget-source-missing",
+                    },
+                    {
+                        "event": "playhead_time_widget_placement_sample",
+                        "timestamp": now,
+                        "automation_session_id": "session-widget-source-missing",
+                        "playhead_time_widget_origin_x": 140,
+                        "playhead_time_widget_width": 92,
+                        "viewport_width": 320,
+                        "playhead_x": 220,
+                        "playhead_time_widget_placement_side": "left",
+                        "playhead_time_widget_out_of_bounds": False,
+                        "playhead_time_widget_unexpected_right_side": False,
+                        "playhead_time_widget_overlap_when_space_available": False,
+                        "playhead_time_widget_min_width_violation": False,
+                        "subtitle_preview_widget_min_width_violation": False,
+                        "playhead_handle_line_desync_px": 0,
+                        "playhead_grip_line_desync_px": 0,
+                        "playhead_handle_y_out_of_rail": False,
+                        "playhead_grip_detached_while_idle": False,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--require-fresh",
+                "--require-playhead-widget-position-source-contract",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing playhead widget visible-position source evidence", result.stdout)
 
     def test_min_playback_samples_rejects_launch_only_log(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

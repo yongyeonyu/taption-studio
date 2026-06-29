@@ -62,6 +62,39 @@ struct PlayheadPlacementTransactionDiagnostics: Equatable {
     let expectedRailMinY: CGFloat
     let expectedRailMaxY: CGFloat
     let dragIntent: String
+    let visualPositionSource: String
+    let liveProjectionX: CGFloat
+    let liveProjectionVisualPositionSuppressed: Bool
+
+    init(
+        lineX: CGFloat,
+        handleCenterX: CGFloat,
+        handleCenterY: CGFloat,
+        gripCenterX: CGFloat,
+        gripCenterY: CGFloat,
+        gripRestingCenterY: CGFloat,
+        handleTouchCenterY: CGFloat,
+        expectedRailMinY: CGFloat,
+        expectedRailMaxY: CGFloat,
+        dragIntent: String,
+        visualPositionSource: String = "base_visible_playhead",
+        liveProjectionX: CGFloat? = nil,
+        liveProjectionVisualPositionSuppressed: Bool = false
+    ) {
+        self.lineX = lineX
+        self.handleCenterX = handleCenterX
+        self.handleCenterY = handleCenterY
+        self.gripCenterX = gripCenterX
+        self.gripCenterY = gripCenterY
+        self.gripRestingCenterY = gripRestingCenterY
+        self.handleTouchCenterY = handleTouchCenterY
+        self.expectedRailMinY = expectedRailMinY
+        self.expectedRailMaxY = expectedRailMaxY
+        self.dragIntent = dragIntent
+        self.visualPositionSource = visualPositionSource
+        self.liveProjectionX = liveProjectionX ?? lineX
+        self.liveProjectionVisualPositionSuppressed = liveProjectionVisualPositionSuppressed
+    }
 
     var handleLineDesyncPx: CGFloat {
         abs(handleCenterX - lineX)
@@ -69,6 +102,10 @@ struct PlayheadPlacementTransactionDiagnostics: Equatable {
 
     var gripLineDesyncPx: CGFloat {
         abs(gripCenterX - lineX)
+    }
+
+    var liveProjectionLeadPx: CGFloat {
+        abs(liveProjectionX - lineX)
     }
 
     var handleYOutOfRail: Bool {
@@ -535,6 +572,12 @@ struct PlayheadUnifiedOverlayView: View {
                 "playhead_time_widget_max_x": .double(round2(Double(timeMaxX))),
                 "viewport_width": .double(round2(Double(viewportWidth))),
                 "playhead_x": .double(round2(Double(clampedXPosition))),
+                "playhead_widget_position_source": .string(placementDiagnostics.visualPositionSource),
+                "playhead_live_projection_x": .double(round2(Double(placementDiagnostics.liveProjectionX))),
+                "playhead_live_projection_lead_px": .double(round2(Double(placementDiagnostics.liveProjectionLeadPx))),
+                "live_projection_visual_position_suppressed": .bool(
+                    placementDiagnostics.liveProjectionVisualPositionSuppressed
+                ),
                 "playhead_time_widget_placement_side": .string(placementSide),
                 "playhead_time_widget_out_of_bounds": .bool(isOutOfBounds),
                 "playhead_time_widget_unexpected_right_side": .bool(isUnexpectedRightSide),

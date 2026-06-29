@@ -35,7 +35,8 @@ struct TimelinePlayheadBridgeView: View {
 
 struct PlayheadOverlayDetachmentDiagnostic: Equatable {
     let baseX: CGFloat
-    let liveX: CGFloat
+    let visualX: CGFloat
+    let liveProjectionX: CGFloat
     let viewportWidth: CGFloat
     let currentFrame: Int
     let totalFrames: Int
@@ -44,18 +45,20 @@ struct PlayheadOverlayDetachmentDiagnostic: Equatable {
     let isPlaying: Bool
 
     var deltaX: CGFloat {
-        abs(baseX - liveX)
+        abs(baseX - visualX)
+    }
+
+    var liveProjectionDeltaX: CGFloat {
+        abs(baseX - liveProjectionX)
     }
 
     var isAnomalous: Bool {
         guard baseX.isFinite,
-              liveX.isFinite,
+              visualX.isFinite,
+              liveProjectionX.isFinite,
               viewportWidth.isFinite,
               viewportWidth > 0 else {
             return true
-        }
-        if isPlaying && isLivePlaybackProjection {
-            return false
         }
         return deltaX > max(24, viewportWidth * 0.08)
     }
@@ -66,6 +69,7 @@ struct PlayheadOverlayDetachmentDiagnostic: Equatable {
         return [
             Int(baseX.rounded()),
             deltaBucket,
+            Int(visualX.rounded()),
             Int(viewportWidth.rounded()),
             frameBucket,
             totalFrames,
@@ -80,8 +84,12 @@ struct PlayheadOverlayDetachmentDiagnostic: Equatable {
     var automationFields: [String: AutomationLogValue] {
         [
             "base_x": .double(Double(baseX)),
-            "live_x": .double(Double(liveX)),
-            "delta_x": .double(Double(deltaX)),
+            "visual_x": .double(Double(visualX)),
+            "live_projection_x": .double(Double(liveProjectionX)),
+            "visual_delta_x": .double(Double(deltaX)),
+            "live_projection_delta_x": .double(Double(liveProjectionDeltaX)),
+            "playhead_widget_position_source": .string("base_visible_playhead"),
+            "live_projection_visual_position_suppressed": .bool(isLivePlaybackProjection),
             "viewport_width": .double(Double(viewportWidth)),
             "current_frame": .int(currentFrame),
             "total_frames": .int(totalFrames),
@@ -178,10 +186,12 @@ struct TimelinePlayheadOverlayView: View {
     var body: some View {
         GeometryReader { proxy in
             let positionState = playbackPositionState
-            let positionBridge = playbackPlayheadBridge(for: positionState)
+            let liveProjectedBridge = playbackPlayheadBridge(for: positionState)
+            let positionBridge = playheadBridge
             let detachmentDiagnostic = PlayheadOverlayDetachmentDiagnostic(
                 baseX: playheadBridge.xPosition,
-                liveX: positionBridge.xPosition,
+                visualX: positionBridge.xPosition,
+                liveProjectionX: liveProjectedBridge.xPosition,
                 viewportWidth: proxy.size.width,
                 currentFrame: positionState.currentFrame,
                 totalFrames: timelineTotalFrames,
@@ -192,7 +202,9 @@ struct TimelinePlayheadOverlayView: View {
             let sliceLayout = interactiveSliceLayout()
             let placementDiagnostics = playheadPlacementDiagnostics(
                 positionBridge: positionBridge,
-                sliceLayout: sliceLayout
+                sliceLayout: sliceLayout,
+                liveProjectedBridge: liveProjectedBridge,
+                isLiveProjectionActive: livePlaybackPosition != nil
             )
             let isPositionVisible = positionBridge.xPosition >= 0 && positionBridge.xPosition <= proxy.size.width
             ZStack(alignment: .topLeading) {
@@ -204,7 +216,7 @@ struct TimelinePlayheadOverlayView: View {
                     interactiveSliceOverlay(
                         positionBridge: positionBridge,
                         positionFrame: FrameClockSync.clampedFrame(
-                            positionState.currentFrame,
+                            videoState.currentFrame,
                             totalFrames: timelineTotalFrames
                         ),
                         layout: sliceLayout
@@ -325,7 +337,9 @@ struct TimelinePlayheadOverlayView: View {
 
     private func playheadPlacementDiagnostics(
         positionBridge: TimelinePlayheadBridge,
-        sliceLayout: PlayheadInteractiveSliceLayout
+        sliceLayout: PlayheadInteractiveSliceLayout,
+        liveProjectedBridge: TimelinePlayheadBridge,
+        isLiveProjectionActive: Bool
     ) -> PlayheadPlacementTransactionDiagnostics {
         let dragIntent = PlayheadPlacementTransactionDiagnosticPolicy.dragIntent(
             visualState: currentPlayheadVisualState,
@@ -345,7 +359,10 @@ struct TimelinePlayheadOverlayView: View {
             handleTouchCenterY: sliceLayout.ovalHandleCenterY,
             expectedRailMinY: waveformWidgetFrame.minY,
             expectedRailMaxY: waveformWidgetFrame.maxY,
-            dragIntent: dragIntent
+            dragIntent: dragIntent,
+            visualPositionSource: "base_visible_playhead",
+            liveProjectionX: liveProjectedBridge.xPosition,
+            liveProjectionVisualPositionSuppressed: isLiveProjectionActive
         )
     }
 

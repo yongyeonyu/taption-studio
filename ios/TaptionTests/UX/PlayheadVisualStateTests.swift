@@ -71,10 +71,11 @@ struct PlayheadVisualStateTests {
         #expect(diagnostics.gripDetachedWhileIdle)
     }
 
-    @Test func playheadDetachmentDiagnosticIgnoresLivePlaybackProjectionDelta() {
+    @Test func playheadDetachmentDiagnosticSuppressesLivePlaybackProjectionLead() {
         let diagnostics = PlayheadOverlayDetachmentDiagnostic(
             baseX: 683,
-            liveX: 1_114,
+            visualX: 683,
+            liveProjectionX: 1_114,
             viewportWidth: 1_366,
             currentFrame: 17,
             totalFrames: 5_400,
@@ -84,12 +85,17 @@ struct PlayheadVisualStateTests {
         )
 
         #expect(!diagnostics.isAnomalous)
+        #expect(diagnostics.automationFields["visual_delta_x"] == .double(0))
+        #expect(diagnostics.automationFields["live_projection_delta_x"] == .double(431))
+        #expect(diagnostics.automationFields["playhead_widget_position_source"] == .string("base_visible_playhead"))
+        #expect(diagnostics.automationFields["live_projection_visual_position_suppressed"] == .bool(true))
     }
 
     @Test func playheadDetachmentDiagnosticStillFlagsIdleBaseLiveSeparation() {
         let diagnostics = PlayheadOverlayDetachmentDiagnostic(
             baseX: 683,
-            liveX: 1_114,
+            visualX: 1_114,
+            liveProjectionX: 1_114,
             viewportWidth: 1_366,
             currentFrame: 17,
             totalFrames: 5_400,
@@ -783,7 +789,8 @@ struct PlayheadVisualStateTests {
     @Test func playheadDetachmentDiagnosticIgnoresSmallLiveFrameDelta() {
         let diagnostic = PlayheadOverlayDetachmentDiagnostic(
             baseX: 240,
-            liveX: 255,
+            visualX: 255,
+            liveProjectionX: 255,
             viewportWidth: 800,
             currentFrame: 30,
             totalFrames: 1_800,
@@ -798,7 +805,8 @@ struct PlayheadVisualStateTests {
     @Test func playheadDetachmentDiagnosticFlagsSeparatedOverlayCoordinates() {
         let diagnostic = PlayheadOverlayDetachmentDiagnostic(
             baseX: 120,
-            liveX: 260,
+            visualX: 260,
+            liveProjectionX: 260,
             viewportWidth: 800,
             currentFrame: 360,
             totalFrames: 1_800,
