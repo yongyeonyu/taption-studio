@@ -1351,6 +1351,46 @@ struct WhisperRecognitionSkeletonTests {
         #expect(high.batchesDraftSubtitlePublishes)
     }
 
+    @Test func liveDraftPublishingUsesSmallUnbatchedProgressiveWindows() {
+        let highProfile = DeviceResourceManager.currentProfile(
+            processInfo: WhisperStubProcessInfo(
+                physicalMemory: 12_000_000_000,
+                processorCount: 10,
+                activeProcessorCount: 8,
+                lowPowerModeEnabled: false,
+                thermalState: .nominal
+            ),
+            device: WhisperStubDevice(idiom: .pad, systemVersion: "18.0")
+        )
+        let proofProfile = WhisperRecognitionPerformanceProfile.progressiveProof(
+            for: highProfile,
+            modelID: .largeMultilingual,
+            duration: 60
+        )
+        let liveProfile = proofProfile.liveDraftPublishing()
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 12,
+            windowDuration: liveProfile.firstStableWindowDuration,
+            performanceProfile: liveProfile,
+            windowStrategy: .adaptiveWindow
+        )
+
+        #expect(proofProfile.batchesDraftSubtitlePublishes)
+        #expect(!liveProfile.batchesDraftSubtitlePublishes)
+        #expect(liveProfile.transcriptionWorkerCount == proofProfile.transcriptionWorkerCount)
+        #expect(liveProfile.firstStableWindowDuration == 2)
+        #expect(plan.effectiveWindowDuration == 2)
+        #expect(plan.firstStableWindowDuration == nil)
+        #expect(plan.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 2),
+            RecognitionTimeRange(start: 2, end: 4),
+            RecognitionTimeRange(start: 4, end: 6),
+            RecognitionTimeRange(start: 6, end: 8),
+            RecognitionTimeRange(start: 8, end: 10),
+            RecognitionTimeRange(start: 10, end: 12)
+        ])
+    }
+
     @Test func packagingAndDraftTimelineProduceSegmentsForContentViewModelCommitPath() {
         let packet = RecognitionDraftSubtitlePacket(
             id: UUID(),

@@ -1,13 +1,15 @@
-# BRIEFING — 2026-06-29T12:50:31Z
+# BRIEFING — 2026-06-30T15:00:23Z
 
 ## Mission
-Coordinate 01.00.46 C130 boundary-stress gate proof closeout.
+Dispatch and monitor NLE/STT parallel architecture audit (Hankyeol) and Large STT model lifecycle audit (Seorin).
 
 ## 🔒 My Identity
 - Archetype: sentinel
 - Working directory: /Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel
 - Orchestrator: aa4dc40d-4c66-45ce-ab51-5d55440a5ba6
-- Victory Auditor: 서린
+- Subagent Hangyeol: 0156aaf9-cb9b-4335-b6cb-4f052f08ce48
+- Subagent Seorin: 514e4337-941f-4a0e-94cc-6a8019d647ca
+- Victory Auditor: [to be spawned on victory claim]
 
 ## 🔒 Key Constraints
 - No technical decisions — relay only
@@ -15,7 +17,7 @@ Coordinate 01.00.46 C130 boundary-stress gate proof closeout.
 - Review/draft only (no code edits, patches, or commits)
 
 ## User Context
-- **Last user request**: Restore/check Jammini communication, assign work, and close C130 boundary-stress proof hardening.
+- **Last user request**: Parallel NLE/STT architecture audit (Hankyeol) and Large STT model lifecycle audit (Seorin).
 - **Pending clarifications**: none
 - **Delivered results**:
   - Playhead snap, trackpad inversion, silence parity, help webview, settings locale reset, editor touch dismiss.

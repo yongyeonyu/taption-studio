@@ -768,7 +768,7 @@ extension ContentViewModel {
             for: resourceProfile,
             modelID: modelID,
             duration: duration
-        )
+        ).liveDraftPublishing()
         let recognitionStartedUptime = ProcessInfo.processInfo.systemUptime
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .on : .off
@@ -786,6 +786,8 @@ extension ContentViewModel {
             "clip_limit_sec": .double(performanceProfile.firstProofClipLimit),
             "duration_policy": .string("full_video"),
             "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+            "live_draft_window_sec": .double(performanceProfile.firstStableWindowDuration),
+            "draft_publish_batching_enabled": .bool(performanceProfile.batchesDraftSubtitlePublishes),
             "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
             "progress_visible": .bool(true),
             "status": .string("started")
@@ -1386,7 +1388,7 @@ extension ContentViewModel {
                 modelFolder: modelURL,
                 scratchDirectory: scratchURL,
                 duration: duration,
-                windowDuration: WhisperRecognitionWindowStrategyID.defaultStrategy.defaultWindowDuration,
+                windowDuration: performanceProfile.firstStableWindowDuration,
                 localeIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier ?? "ko-KR",
                 sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
                 performanceProfile: performanceProfile,
@@ -1421,6 +1423,8 @@ extension ContentViewModel {
                 "model_id": .string(modelID.rawValue),
                 "snapshot_count": .int(snapshotCount),
                 "subtitle_count": .int(subtitles.count),
+                "live_draft_window_sec": .double(performanceProfile.firstStableWindowDuration),
+                "draft_publish_batching_enabled": .bool(performanceProfile.batchesDraftSubtitlePublishes),
                 "whisperkit_prepare_elapsed_sec": .double(whisperKitPrepare.elapsed),
                 "whisperkit_cache_hit": .bool(whisperKitPrepare.cacheHit),
                 "model_prepare_includes_whisperkit_load": .bool(true),

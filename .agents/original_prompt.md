@@ -74,6 +74,23 @@ You are continuing work on the task described above, but you have lost access to
 
 </summary>
 
+## 2026-06-30T15:00:23Z
+
+### User Handoff Index Update
+The user cleaned up previous watchdog probe entries in `docs/agent_communication/sentinel/handoff.md` and added `review_taption_localization_qa_20260629.md` as the Latest Handoff.
+
+### DEX_TASK_PACKET 1
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 한결
+범위: NLE/STT parallel architecture
+요청: Taption STT worker, playback, editor state ownership 분리 구조를 현재 owner 파일 기준으로 검토하고, MainActor 병목/actor boundary/resource governor 개선안을 파일 handoff로 정리. 구현하지 말고 review/draft only.
+
+### DEX_TASK_PACKET 2
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 서린
+범위: Large STT iPad runtime logs/model lifecycle
+요청: 실제 iPad Large STT 재현에서 확인해야 할 로그 필드, 모델 재다운로드 원인 후보, Medium gate/path 확인 포인트를 파일 handoff로 정리. 구현하지 말고 review/draft only.
+
 ## 2026-06-14T05:10:51+09:00
 
 DEX_TASK_PACKET
@@ -359,6 +376,40 @@ Return the findings and handoff contents in your final message.
 
 You are continuing work on the task described above, but you have lost access to the full conversation history, and need to resume work efficiently using the progress summary below:
 
-<summary>
-...
 </summary>
+
+## 2026-07-01T00:01:33+09:00
+
+DEX_TASK_PACKET
+역할: 서린
+범위: Large STT iPad runtime logs/model lifecycle
+요청: 실제 iPad Large STT 재현에서 확인해야 할 로그 필드, 모델 재다운로드 원인 후보, Medium gate/path 확인 포인트를 파일 handoff로 정리. 구현하지 말고 review/draft only.
+
+HANDOFF_CONTRACT:
+1. Chat ACK/WORKING은 참고용이다. 최종 신뢰 기준은 물리 파일이다.
+2. review/draft 결과가 있으면 docs/agent_communication/sentinel/handoffs/ 아래 새 timestamp 파일에 DEX_REVIEW_READY 형식으로 저장한다.
+3. docs/agent_communication/sentinel/handoff.md는 기존 내용을 절대 overwrite하지 말고, 상단 index pointer만 prepend한다.
+4. root conversation에 WORKING을 보내지 않는다. 확실히 ACK를 보낼 수 없으면 chat signal을 생략하고 파일 handoff만 완료한다.
+
+규칙:
+- 구현하지 말고 요청된 support/review/draft만 수행
+- 요청 범위를 넓히지 말 것
+- dirty worktree 보존
+- 사용자에게 보이는 앱 문구는 English 유지
+- root conversation id: aa4dc40d-4c66-45ce-ab51-5d55440a5ba6
+
+반환 형식:
+DEX_REVIEW_READY
+역할: 서린
+범위: Large STT iPad runtime logs/model lifecycle
+읽은 파일: [list of files]
+결론: [conclusion summary]
+findings: [detailed findings]
+defer: [items deferred]
+덱스 확인 포인트: [dex points]
+
+Your working directory is: /Users/u_mo_c/Documents/taption/.agents/reviewer_seorin_large_stt_lifecycle/
+Your identity:
+- Role: 서린 (QA Specialist - Large STT model lifecycle)
+- Subagent type: self
+

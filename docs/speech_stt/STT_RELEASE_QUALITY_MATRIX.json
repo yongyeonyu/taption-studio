@@ -1,0 +1,317 @@
+{
+  "schema": "taption.stt_release_quality_matrix.v1",
+  "description": "Release-readiness matrix for on-device Recognition/STT quality, STT2/VAD, model lifecycle, and release wording proof.",
+  "default_required_fields": [
+    "subtitle_count",
+    "recognized_subtitle_count",
+    "first_visible_draft_latency_sec",
+    "recognition_first_visible_draft_latency_sec",
+    "elapsed_sec",
+    "model_prepare_elapsed_sec",
+    "proof_timing_baseline",
+    "one_line_violation_count_max",
+    "progressive_update_count",
+    "whisper_real_time_factor",
+    "runtime_audio_extraction_elapsed_sec",
+    "runtime_transcription_elapsed_sec",
+    "runtime_window_elapsed_sec",
+    "subtitle_duration_min_sec",
+    "subtitle_duration_p50_sec",
+    "subtitle_duration_p95_sec",
+    "subtitle_duration_max_sec",
+    "peak_memory_mb",
+    "memory_peak_sample_source",
+    "battery_delta_percent",
+    "battery_level_status",
+    "thermal_state_max",
+    "cancellation_latency_sec",
+    "cancellation_status",
+    "playback_stutter_count",
+    "playback_stutter_status",
+    "scrub_stutter_count",
+    "scrub_stutter_status",
+    "edit_responsiveness_sample_count",
+    "edit_responsiveness_p95_ms"
+  ],
+  "cases": [
+    {
+      "id": "ko_small_warm_short",
+      "required": true,
+      "language": "ko",
+      "fixture_class": "korean_clean_short",
+      "clip_duration_class": "short",
+      "model_id": "small_multilingual",
+      "proof_log": "ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/whisper-progressive-proof-stt-first-visible-warm-ko-20260628T064313Z.jsonl",
+      "quality": {
+        "thresholds": {
+          "subtitle_count": {
+            "min": 1
+          },
+          "one_line_violation_count_max": {
+            "max": 0
+          },
+          "recognition_first_visible_draft_latency_sec": {
+            "max": 2.0
+          },
+          "whisper_real_time_factor": {
+            "max": 1.0
+          }
+        }
+      }
+    },
+    {
+      "id": "en_taption_owned_short",
+      "required": true,
+      "language": "en",
+      "fixture_class": "english_taption_owned_short",
+      "clip_duration_class": "short",
+      "model_id": "small_multilingual",
+      "proof_log": "",
+      "quality": {
+        "required_fields": [
+          "media_ownership",
+          "media_sha256",
+          "media_filename",
+          "subtitle_count",
+          "recognized_subtitle_count",
+          "first_visible_draft_latency_sec",
+          "recognition_first_visible_draft_latency_sec",
+          "elapsed_sec",
+          "model_prepare_elapsed_sec",
+          "proof_timing_baseline",
+          "one_line_violation_count_max",
+          "progressive_update_count",
+          "whisper_real_time_factor",
+          "runtime_audio_extraction_elapsed_sec",
+          "runtime_transcription_elapsed_sec",
+          "runtime_window_elapsed_sec",
+          "subtitle_duration_min_sec",
+          "subtitle_duration_p50_sec",
+          "subtitle_duration_p95_sec",
+          "subtitle_duration_max_sec",
+          "peak_memory_mb",
+          "memory_peak_sample_source",
+          "battery_delta_percent",
+          "battery_level_status",
+          "thermal_state_max",
+          "cancellation_latency_sec",
+          "cancellation_status",
+          "playback_stutter_count",
+          "playback_stutter_status",
+          "scrub_stutter_count",
+          "scrub_stutter_status",
+          "edit_responsiveness_sample_count",
+          "edit_responsiveness_p95_ms"
+        ],
+        "expected": {
+          "language_code": "en",
+          "media_ownership": "taption_owned"
+        },
+        "thresholds": {
+          "recognized_subtitle_count": {
+            "min": 1
+          },
+          "one_line_violation_count_max": {
+            "max": 0
+          },
+          "recognition_first_visible_draft_latency_sec": {
+            "max": 2.0
+          },
+          "whisper_real_time_factor": {
+            "max": 1.0
+          }
+        }
+      }
+    },
+    {
+      "id": "ko_large_60s_clear_voice",
+      "required": true,
+      "language": "ko",
+      "fixture_class": "korean_clear_voice",
+      "clip_duration_class": "medium",
+      "model_id": "large_multilingual",
+      "proof_log": "ios/Reports/WhisperProgressiveProof/heydealer-large-60s-clearvoice-20260630T110852Z/whisper-progressive-proof-heydealer-large-60s-clearvoice-20260630T110852Z.jsonl",
+      "quality": {
+        "expected": {
+          "language_code": "ko",
+          "audio_preprocessing_mode": "clear_voice_only"
+        },
+        "thresholds": {
+          "recognized_subtitle_count": {
+            "min": 1
+          },
+          "one_line_violation_count_max": {
+            "max": 0
+          },
+          "recognition_first_visible_draft_latency_sec": {
+            "max": 2.0
+          },
+          "whisper_real_time_factor": {
+            "max": 1.0
+          }
+        }
+      }
+    },
+    {
+      "id": "ko_large_60s_filter_off",
+      "required": true,
+      "language": "ko",
+      "fixture_class": "korean_filter_off_quality_delta",
+      "clip_duration_class": "medium",
+      "model_id": "large_multilingual",
+      "proof_log": "ios/Reports/WhisperProgressiveProof/heydealer-large-60s-filteroff-20260630T110224Z/whisper-progressive-proof-heydealer-large-60s-filteroff-20260630T110224Z.jsonl",
+      "quality": {
+        "expected": {
+          "language_code": "ko",
+          "audio_preprocessing_mode": "filter_off"
+        },
+        "thresholds": {
+          "recognized_subtitle_count": {
+            "min": 1
+          },
+          "one_line_violation_count_max": {
+            "max": 0
+          },
+          "recognition_first_visible_draft_latency_sec": {
+            "max": 2.0
+          },
+          "whisper_real_time_factor": {
+            "max": 1.0
+          }
+        }
+      }
+    },
+    {
+      "id": "noisy_low_volume",
+      "required": true,
+      "language": "mixed",
+      "fixture_class": "noisy_low_volume",
+      "clip_duration_class": "short_or_medium",
+      "model_id": "small_or_large_multilingual",
+      "proof_log": "",
+      "quality": {
+        "thresholds": {
+          "recognized_subtitle_count": {
+            "min": 1
+          },
+          "one_line_violation_count_max": {
+            "max": 0
+          },
+          "whisper_real_time_factor": {
+            "max": 1.0
+          }
+        }
+      }
+    },
+    {
+      "id": "mixed_silence_dialogue",
+      "required": true,
+      "language": "mixed",
+      "fixture_class": "silence_dialogue_mixed",
+      "clip_duration_class": "medium",
+      "model_id": "small_or_large_multilingual",
+      "proof_log": "",
+      "quality": {
+        "thresholds": {
+          "recognized_subtitle_count": {
+            "min": 1
+          },
+          "one_line_violation_count_max": {
+            "max": 0
+          },
+          "whisper_real_time_factor": {
+            "max": 1.0
+          }
+        }
+      }
+    },
+    {
+      "id": "ko_large_long_full",
+      "required": true,
+      "language": "ko",
+      "fixture_class": "korean_long_form",
+      "clip_duration_class": "long",
+      "model_id": "large_multilingual",
+      "proof_log": "ios/Reports/WhisperProgressiveProof/heydealer-full-large-filteroff-20260630T110430Z/whisper-progressive-proof-heydealer-full-large-filteroff-20260630T110430Z.jsonl",
+      "quality": {
+        "expected": {
+          "language_code": "ko",
+          "audio_preprocessing_mode": "filter_off"
+        },
+        "thresholds": {
+          "recognized_subtitle_count": {
+            "min": 1
+          },
+          "one_line_violation_count_max": {
+            "max": 0
+          },
+          "recognition_first_visible_draft_latency_sec": {
+            "max": 2.0
+          },
+          "whisper_real_time_factor": {
+            "max": 1.0
+          }
+        }
+      }
+    }
+  ],
+  "comparisons": [
+    {
+      "id": "large_60s_filter_off_quality_delta",
+      "baseline_case_id": "ko_large_60s_clear_voice",
+      "candidate_case_id": "ko_large_60s_filter_off",
+      "metrics": {
+        "subtitle_count": {
+          "max_delta_ratio": 0.2
+        },
+        "recognized_subtitle_count": {
+          "max_delta_ratio": 0.2
+        },
+        "whisper_real_time_factor": {
+          "max_regression_ratio": 0.25
+        },
+        "one_line_violation_count_max": {
+          "max_delta": 0
+        }
+      }
+    }
+  ],
+  "evidence_gates": [
+    {
+      "id": "stt2_off_matches_single_progressive",
+      "required": true,
+      "description": "STT2 off must prove identical behavior to the current single_whisperkit_progressive runtime.",
+      "evidence_paths": []
+    },
+    {
+      "id": "stt2_on_resource_and_soft_fail",
+      "required": true,
+      "description": "STT2 on must include memory, thermal, battery, latency, cancellation, and edit/playback stutter soft-fail proof.",
+      "evidence_paths": []
+    },
+    {
+      "id": "model_lifecycle_manifest_checksum_storage",
+      "required": true,
+      "description": "Medium/Large public download must have manifest, checksum, expected byte count, partial-download rollback, repair, and storage-pressure cleanup proof.",
+      "evidence_paths": []
+    },
+    {
+      "id": "medium_model_unavailable_until_manifest",
+      "required": true,
+      "description": "Medium must remain intentionally unavailable until Taption-controlled manifest/checksum/download proof is present.",
+      "evidence_paths": [
+        "docs/planning_queue/ACTION_ITEMS.md"
+      ],
+      "expected_text_tokens": [
+        "Medium remains runtime-download unavailable",
+        "Keep Medium unavailable until a Taption-controlled manifest entry"
+      ]
+    },
+    {
+      "id": "release_wording_local_ml_resource",
+      "required": true,
+      "description": "Help, App Review, and privacy wording must keep cold-start prepare latency visible and describe downloaded models as local ML resources.",
+      "evidence_paths": []
+    }
+  ]
+}

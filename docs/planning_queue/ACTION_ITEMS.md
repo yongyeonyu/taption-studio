@@ -767,13 +767,36 @@
      latency visible instead of hiding it behind warm metrics.
   4. Keep video+subtitle-pair STT tests starting from subtitle editor `[x]` blank
      state while preserving the loaded video.
+- Mechanical release gate:
+  - `docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json` is the fixture matrix for
+    Korean/English, noisy/low-volume, mixed silence/dialogue, medium/long clip,
+    filter-off quality delta, STT2/VAD, model lifecycle, and release wording
+    proof.
+  - Run
+    `python3 ios/Scripts/analyze_stt_release_quality_matrix.py --matrix docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json --summary ios/Reports/WhisperProgressiveProof/release-quality-matrix-summary.json`.
+  - This gate is expected to fail until Taption-owned English proof,
+    duration-distribution fields, memory/battery/thermal/cancellation and
+    playback/scrub/edit responsiveness fields, STT2 on/off proof, lifecycle
+    manifest/checksum/storage proof, and Help/App Review/privacy wording proof
+    are attached.
+  - New proof logs must include duration distribution
+    (`subtitle_duration_*`), start/end resource sampling
+    (`peak_memory_mb`, `memory_peak_sample_source`, battery and thermal fields),
+    and simulated edit responsiveness (`edit_responsiveness_*`). Current legacy
+    proof logs do not contain these fields, so the release matrix should keep
+    failing until fresh connected-iPad proof is captured.
+  - Do not satisfy cancellation/playback/scrub stutter by writing default zeroes.
+    They require real cancellation and playback/scrub stress evidence; until
+    then the proof log may only report `not_run` / `not_measured` status fields.
 - Owner files:
   - `ios/Taption/Core/Release/Speech/*`
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift`
   - `ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveProof.swift`
   - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
   - `ios/Scripts/analyze_whisper_progressive_proof.py`
+  - `ios/Scripts/analyze_stt_release_quality_matrix.py`
   - `ios/Scripts/analyze_beta_device_test.py`
+  - `docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json`
 
 ### `vad-on-and-fixed-stt2-candidate`
 
@@ -796,6 +819,10 @@
   2. Prove STT2 off path is identical to single-model Recognition.
   3. If playback/editing stutters, STT2 must pause/skip/fail soft before STT1 or
      editor UI degrades.
+- Mechanical release gate:
+  - `STT_RELEASE_QUALITY_MATRIX.json` must keep `stt2_off_matches_single_progressive`
+    and `stt2_on_resource_and_soft_fail` failing until real connected-iPad
+    evidence paths are attached.
 
 ### `recognition-model-lifecycle-hardening`
 
@@ -820,6 +847,11 @@
   4. Add focused tests and connected-iPad proof for Medium download rejection,
      manifest-accepted enablement, partial-download cleanup, storage-pressure
      rollback, and post-delete `extra_remaining_file_count=0`.
+- Mechanical release gate:
+  - `STT_RELEASE_QUALITY_MATRIX.json` must keep
+    `model_lifecycle_manifest_checksum_storage` and
+    `release_wording_local_ml_resource` failing until manifest/checksum/storage
+    proof and Help/App Review/privacy wording proof are attached.
 
 ### `recognition-backend-alternatives-benchmark`
 

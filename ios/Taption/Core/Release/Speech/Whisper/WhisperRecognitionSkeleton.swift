@@ -805,6 +805,18 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
         return makeFirstProof(for: profile, effectiveTier: .medium)
     }
 
+    func liveDraftPublishing() -> WhisperRecognitionPerformanceProfile {
+        WhisperRecognitionPerformanceProfile(
+            deviceTier: deviceTier,
+            transcriptionWorkerCount: transcriptionWorkerCount,
+            stagePublishMinimumInterval: stagePublishMinimumInterval,
+            firstProofClipLimit: firstProofClipLimit,
+            firstStableWindowDuration: firstStableWindowDuration,
+            keepsPlaybackLaneIndependent: keepsPlaybackLaneIndependent,
+            batchesDraftSubtitlePublishes: false
+        )
+    }
+
     private static func makeFirstProof(
         for profile: DeviceResourceProfile,
         effectiveTier: DevicePerformanceTier

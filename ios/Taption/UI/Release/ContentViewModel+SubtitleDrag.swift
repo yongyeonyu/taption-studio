@@ -522,7 +522,7 @@ extension ContentViewModel {
             segmentID: segmentID,
             targetStartFrame: targetStartFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: editableTimelineTotalFrames,
+            totalFrames: subtitleSegmentMoveTotalFrames(from: source, segmentID: segmentID),
             context: timelineDragSession?.segmentMove?.moveContext,
             enableMagnetSnapping: useWholeSegmentMoveMagnets,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
@@ -540,11 +540,32 @@ extension ContentViewModel {
             segmentID: segmentID,
             targetStartFrame: targetStartFrame,
             fps: videoState.normalizedFPS,
-            totalFrames: editableTimelineTotalFrames,
+            totalFrames: subtitleSegmentMoveTotalFrames(from: source, segmentID: segmentID),
             context: timelineDragSession?.segmentMove?.moveContext,
             enableMagnetSnapping: useWholeSegmentMoveMagnets,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         )
+    }
+
+    private func subtitleSegmentMoveTotalFrames(from source: [SubtitleSegment], segmentID: UUID) -> Int {
+        guard let targetIndex = source.firstIndex(where: { $0.id == segmentID }),
+              source[targetIndex].source == Self.whisperProgressiveRecognitionSourceLabel
+        else {
+            return editableTimelineTotalFrames
+        }
+
+        if targetIndex + 1 < source.endIndex {
+            let hasFollowingRealSubtitle = source[(targetIndex + 1)...].contains { !$0.isGap }
+            if hasFollowingRealSubtitle {
+                return editableTimelineTotalFrames
+            }
+        }
+
+        let fps = videoState.normalizedFPS
+        let realRows = source.filter { !$0.isGap }
+        let lastRealFrame = FrameClockSync.maxUpperFrame(for: realRows, fps: fps)
+        let targetEndFrame = FrameClockSync.segmentFrameRange(for: source[targetIndex], fps: fps).upperBound
+        return max(lastRealFrame, targetEndFrame)
     }
 
     func movedSubtitleSelectionRows(

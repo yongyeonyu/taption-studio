@@ -9,6 +9,37 @@ nonisolated enum WhisperProgressiveProofMetricPolicy {
         segments.filter { $0.text.contains("\n") || $0.text.contains("\r") }.count
     }
 
+    static func subtitleDurationStats(in segments: [SubtitleSegment]) -> WhisperProgressiveSubtitleDurationStats {
+        let durations = segments
+            .filter { !$0.isGap }
+            .map { max(0, $0.end - $0.start) }
+            .sorted()
+        guard !durations.isEmpty else {
+            return WhisperProgressiveSubtitleDurationStats(
+                rowCount: 0,
+                total: 0,
+                minimum: 0,
+                p50: 0,
+                p95: 0,
+                maximum: 0,
+                shortRowCount: 0,
+                longRowCount: 0
+            )
+        }
+        let minimumDuration = WhisperSubtitlePackagingProfile.koreanInitial.minDurationSec
+        let maximumDuration = WhisperSubtitlePackagingProfile.koreanInitial.hardMaxDurationSec
+        return WhisperProgressiveSubtitleDurationStats(
+            rowCount: durations.count,
+            total: durations.reduce(0, +),
+            minimum: durations.first ?? 0,
+            p50: percentile(durations, 0.50),
+            p95: percentile(durations, 0.95),
+            maximum: durations.last ?? 0,
+            shortRowCount: durations.filter { $0 < minimumDuration - 0.001 }.count,
+            longRowCount: durations.filter { $0 > maximumDuration + 0.001 }.count
+        )
+    }
+
     static func progressIsVisible(fraction: Double) -> Bool {
         fraction.isFinite && fraction >= 0 && fraction <= 1
     }
@@ -16,6 +47,27 @@ nonisolated enum WhisperProgressiveProofMetricPolicy {
     static func progressiveUpdateCount(visibleDraftSnapshotCount: Int) -> Int {
         max(0, visibleDraftSnapshotCount - 1)
     }
+
+    static func percentile(_ sortedValues: [Double], _ percentile: Double) -> Double {
+        guard !sortedValues.isEmpty else { return 0 }
+        let clamped = max(0, min(1, percentile))
+        let index = min(
+            sortedValues.count - 1,
+            max(0, Int(ceil(clamped * Double(sortedValues.count))) - 1)
+        )
+        return sortedValues[index]
+    }
+}
+
+nonisolated struct WhisperProgressiveSubtitleDurationStats: Equatable {
+    let rowCount: Int
+    let total: TimeInterval
+    let minimum: TimeInterval
+    let p50: TimeInterval
+    let p95: TimeInterval
+    let maximum: TimeInterval
+    let shortRowCount: Int
+    let longRowCount: Int
 }
 
 nonisolated enum WhisperProgressiveProofAuditPolicy {
@@ -127,6 +179,16 @@ private struct WhisperProgressiveProofEditAudit {
 private struct WhisperProgressiveProofInteractiveSample {
     let editAudit: WhisperProgressiveProofEditAudit
     let fields: [String: AutomationLogValue]
+    let editElapsedMilliseconds: Double
+    let seekElapsedMilliseconds: Double
+    let playbackToggleElapsedMilliseconds: Double
+}
+
+private struct WhisperProgressiveProofResourceSample {
+    let resource: PlaybackResourceSample
+    let batteryLevel: Double?
+    let batteryState: UIDevice.BatteryState
+    let thermalState: ProcessInfo.ThermalState
 }
 
 extension ContentViewModel {
@@ -280,6 +342,7 @@ extension ContentViewModel {
         proofLogger: WhisperDeviceProofFileEventLogger
     ) async {
         do {
+            let proofResourceStart = Self.whisperProgressiveProofResourceSample()
             let coldStartedAt = prewarmBeforeTimer ? nil : Date()
             let coldStartedUptime = prewarmBeforeTimer ? nil : ProcessInfo.processInfo.systemUptime
             let runtime = WhisperKitRecognitionRuntime()
@@ -367,6 +430,9 @@ extension ContentViewModel {
             var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
             var lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
             var editAudit: WhisperProgressiveProofEditAudit?
+            var editElapsedSamples: [Double] = []
+            var seekElapsedSamples: [Double] = []
+            var playbackToggleElapsedSamples: [Double] = []
             for try await packet in stream {
                 snapshotCount += 1
                 lastPacket = packet
@@ -417,6 +483,9 @@ extension ContentViewModel {
                         packet: packet
                     )
                     editAudit = sample.editAudit
+                    editElapsedSamples.append(sample.editElapsedMilliseconds)
+                    seekElapsedSamples.append(sample.seekElapsedMilliseconds)
+                    playbackToggleElapsedSamples.append(sample.playbackToggleElapsedMilliseconds)
                     didSimulateEdit = true
                     logAutomation("whisper_progressive_proof_user_edit_simulated", fields: sample.fields)
                     proofLogger.log("whisper_progressive_proof_user_edit_simulated", fields: sample.fields)
@@ -452,6 +521,7 @@ extension ContentViewModel {
                 visibleDraftSnapshotCount: visibleDraftSnapshotCount
             )
             let elapsed = Date().timeIntervalSince(startedAt)
+            let proofResourceEnd = Self.whisperProgressiveProofResourceSample()
             var fields: [String: AutomationLogValue] = [
                 "snapshot_count": .int(snapshotCount),
                 "visible_draft_snapshot_count": .int(visibleDraftSnapshotCount),
@@ -480,6 +550,26 @@ extension ContentViewModel {
                 "elapsed_sec": .double(elapsed),
                 "status": .string("ok")
             ]
+            fields.merge(
+                Self.whisperProgressiveSubtitleDurationFields(in: subtitles),
+                uniquingKeysWith: { _, new in new }
+            )
+            fields.merge(
+                Self.whisperProgressiveProofResourceFields(
+                    start: proofResourceStart,
+                    end: proofResourceEnd
+                ),
+                uniquingKeysWith: { _, new in new }
+            )
+            fields.merge(
+                Self.whisperProgressiveProofInteractionSummaryFields(
+                    editElapsedMilliseconds: editElapsedSamples,
+                    seekElapsedMilliseconds: seekElapsedSamples,
+                    playbackToggleElapsedMilliseconds: playbackToggleElapsedSamples,
+                    simulateEditRequested: shouldSimulateEdit
+                ),
+                uniquingKeysWith: { _, new in new }
+            )
             if let editAudit {
                 fields.merge(
                     whisperProgressiveProofEditAuditFields(editAudit),
@@ -638,7 +728,13 @@ extension ContentViewModel {
             "status": .string("ok")
         ]
         fields.merge(whisperProgressiveProofEditAuditFields(editAudit), uniquingKeysWith: { _, new in new })
-        return WhisperProgressiveProofInteractiveSample(editAudit: editAudit, fields: fields)
+        return WhisperProgressiveProofInteractiveSample(
+            editAudit: editAudit,
+            fields: fields,
+            editElapsedMilliseconds: editElapsed * 1_000,
+            seekElapsedMilliseconds: seekElapsed * 1_000,
+            playbackToggleElapsedMilliseconds: playbackElapsed * 1_000
+        )
     }
 
     private func whisperProgressiveProofEditAuditFields(
@@ -657,6 +753,170 @@ extension ContentViewModel {
             "current_edited_text_hash": .string(currentEditedTextHash),
             "edited_text_hash_matches": .bool(currentEditedTextHash == editAudit.editedTextHash)
         ]
+    }
+
+    private static func whisperProgressiveSubtitleDurationFields(
+        in segments: [SubtitleSegment]
+    ) -> [String: AutomationLogValue] {
+        let stats = WhisperProgressiveProofMetricPolicy.subtitleDurationStats(in: segments)
+        return [
+            "subtitle_duration_row_count": .int(stats.rowCount),
+            "subtitle_duration_total_sec": .double(stats.total),
+            "subtitle_duration_min_sec": .double(stats.minimum),
+            "subtitle_duration_p50_sec": .double(stats.p50),
+            "subtitle_duration_p95_sec": .double(stats.p95),
+            "subtitle_duration_max_sec": .double(stats.maximum),
+            "short_duration_row_count": .int(stats.shortRowCount),
+            "long_duration_row_count": .int(stats.longRowCount)
+        ]
+    }
+
+    private static func whisperProgressiveProofResourceSample() -> WhisperProgressiveProofResourceSample {
+        let device = UIDevice.current
+        let wasBatteryMonitoringEnabled = device.isBatteryMonitoringEnabled
+        device.isBatteryMonitoringEnabled = true
+        let batteryLevel = Double(device.batteryLevel)
+        let sampledBatteryLevel = batteryLevel >= 0 ? batteryLevel : nil
+        let batteryState = device.batteryState
+        if !wasBatteryMonitoringEnabled {
+            device.isBatteryMonitoringEnabled = false
+        }
+        return WhisperProgressiveProofResourceSample(
+            resource: PlaybackResourceSampler.sample(),
+            batteryLevel: sampledBatteryLevel,
+            batteryState: batteryState,
+            thermalState: ProcessInfo.processInfo.thermalState
+        )
+    }
+
+    private static func whisperProgressiveProofResourceFields(
+        start: WhisperProgressiveProofResourceSample,
+        end: WhisperProgressiveProofResourceSample
+    ) -> [String: AutomationLogValue] {
+        let peakRSSBytes = max(start.resource.processRSSBytes, end.resource.processRSSBytes)
+        let batteryDeltaPercent: Double
+        let batteryLevelStatus: String
+        if let startBattery = start.batteryLevel,
+           let endBattery = end.batteryLevel {
+            batteryDeltaPercent = (endBattery - startBattery) * 100
+            batteryLevelStatus = "sampled"
+        } else {
+            batteryDeltaPercent = -1
+            batteryLevelStatus = "unavailable"
+        }
+        return [
+            "physical_memory_bytes": .int(end.resource.memoryBytes),
+            "available_memory_start_bytes": .int(start.resource.availableMemoryBytes),
+            "available_memory_end_bytes": .int(end.resource.availableMemoryBytes),
+            "available_memory_ratio_start": .double(start.resource.availableMemoryRatio),
+            "available_memory_ratio_end": .double(end.resource.availableMemoryRatio),
+            "process_rss_start_bytes": .int(start.resource.processRSSBytes),
+            "process_rss_end_bytes": .int(end.resource.processRSSBytes),
+            "process_rss_peak_bytes": .int(peakRSSBytes),
+            "process_rss_peak_mb": .double(Double(peakRSSBytes) / 1_048_576),
+            "peak_memory_mb": .double(Double(peakRSSBytes) / 1_048_576),
+            "memory_peak_sample_source": .string("start_end_process_rss"),
+            "process_cpu_percent_end": .double(end.resource.processCPUPercent),
+            "memory_pressure_stage_start": .string(start.resource.pressureStage),
+            "memory_pressure_stage_end": .string(end.resource.pressureStage),
+            "battery_level_start": .double(start.batteryLevel ?? -1),
+            "battery_level_end": .double(end.batteryLevel ?? -1),
+            "battery_delta_percent": .double(batteryDeltaPercent),
+            "battery_level_status": .string(batteryLevelStatus),
+            "battery_state_start": .string(whisperProgressiveProofBatteryStateName(start.batteryState)),
+            "battery_state_end": .string(whisperProgressiveProofBatteryStateName(end.batteryState)),
+            "thermal_state_start": .string(whisperProgressiveProofThermalStateName(start.thermalState)),
+            "thermal_state_end": .string(whisperProgressiveProofThermalStateName(end.thermalState)),
+            "thermal_state_max": .string(whisperProgressiveProofThermalStateName(
+                maxThermalState(start.thermalState, end.thermalState)
+            ))
+        ]
+    }
+
+    private static func whisperProgressiveProofInteractionSummaryFields(
+        editElapsedMilliseconds: [Double],
+        seekElapsedMilliseconds: [Double],
+        playbackToggleElapsedMilliseconds: [Double],
+        simulateEditRequested: Bool
+    ) -> [String: AutomationLogValue] {
+        var fields: [String: AutomationLogValue] = [
+            "proof_interaction_sample_source": .string("proof_simulated_edit_seek_playback_toggle"),
+            "simulate_user_edit": .bool(simulateEditRequested),
+            "edit_responsiveness_sample_count": .int(editElapsedMilliseconds.count),
+            "seek_responsiveness_sample_count": .int(seekElapsedMilliseconds.count),
+            "playback_toggle_sample_count": .int(playbackToggleElapsedMilliseconds.count),
+            "cancellation_status": .string("not_run"),
+            "playback_stutter_status": .string("not_measured"),
+            "scrub_stutter_status": .string("not_measured")
+        ]
+        if !editElapsedMilliseconds.isEmpty {
+            fields["edit_responsiveness_p95_ms"] = .double(
+                WhisperProgressiveProofMetricPolicy.percentile(editElapsedMilliseconds.sorted(), 0.95)
+            )
+        }
+        if !seekElapsedMilliseconds.isEmpty {
+            fields["seek_responsiveness_p95_ms"] = .double(
+                WhisperProgressiveProofMetricPolicy.percentile(seekElapsedMilliseconds.sorted(), 0.95)
+            )
+        }
+        if !playbackToggleElapsedMilliseconds.isEmpty {
+            fields["playback_toggle_responsiveness_p95_ms"] = .double(
+                WhisperProgressiveProofMetricPolicy.percentile(playbackToggleElapsedMilliseconds.sorted(), 0.95)
+            )
+        }
+        return fields
+    }
+
+    private static func maxThermalState(
+        _ lhs: ProcessInfo.ThermalState,
+        _ rhs: ProcessInfo.ThermalState
+    ) -> ProcessInfo.ThermalState {
+        thermalStateRank(lhs) >= thermalStateRank(rhs) ? lhs : rhs
+    }
+
+    private static func thermalStateRank(_ state: ProcessInfo.ThermalState) -> Int {
+        switch state {
+        case .nominal:
+            return 0
+        case .fair:
+            return 1
+        case .serious:
+            return 2
+        case .critical:
+            return 3
+        @unknown default:
+            return -1
+        }
+    }
+
+    private static func whisperProgressiveProofThermalStateName(_ state: ProcessInfo.ThermalState) -> String {
+        switch state {
+        case .nominal:
+            return "nominal"
+        case .fair:
+            return "fair"
+        case .serious:
+            return "serious"
+        case .critical:
+            return "critical"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
+    private static func whisperProgressiveProofBatteryStateName(_ state: UIDevice.BatteryState) -> String {
+        switch state {
+        case .unknown:
+            return "unknown"
+        case .unplugged:
+            return "unplugged"
+        case .charging:
+            return "charging"
+        case .full:
+            return "full"
+        @unknown default:
+            return "unknown"
+        }
     }
 
     private static func whisperProgressiveProofSnapshotFields(

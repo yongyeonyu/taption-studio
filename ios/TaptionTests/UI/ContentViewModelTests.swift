@@ -763,6 +763,8 @@ struct ContentViewModelTests {
     @Test func whisperProgressiveProofMetricPolicyCountsVisibleDraftProofFields() {
         let clean = SubtitleSegment(index: 1, start: 0, end: 1, text: "single line")
         let multiline = SubtitleSegment(index: 2, start: 1, end: 2, text: "two\nlines")
+        let gap = SubtitleSegment(index: 3, start: 2, end: 3, text: "", isGap: true)
+        let long = SubtitleSegment(index: 4, start: 3, end: 14, text: "long row")
 
         #expect(WhisperProgressiveProofMetricPolicy.oneLineViolationCount(in: [clean, multiline]) == 1)
         #expect(WhisperProgressiveProofMetricPolicy.progressIsVisible(fraction: 0.02))
@@ -770,6 +772,16 @@ struct ContentViewModelTests {
         #expect(!WhisperProgressiveProofMetricPolicy.progressIsVisible(fraction: 1.2))
         #expect(WhisperProgressiveProofMetricPolicy.progressiveUpdateCount(visibleDraftSnapshotCount: 0) == 0)
         #expect(WhisperProgressiveProofMetricPolicy.progressiveUpdateCount(visibleDraftSnapshotCount: 3) == 2)
+        let stats = WhisperProgressiveProofMetricPolicy.subtitleDurationStats(
+            in: [clean, multiline, gap, long]
+        )
+        #expect(stats.rowCount == 3)
+        #expect(stats.minimum == 1)
+        #expect(stats.p50 == 1)
+        #expect(stats.p95 == 11)
+        #expect(stats.maximum == 11)
+        #expect(stats.total == 13)
+        #expect(stats.longRowCount == 1)
     }
 
     @Test func whisperProgressiveProofAuditPolicyHashesEditedTextWithoutLoggingText() {

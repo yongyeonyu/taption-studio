@@ -199,3 +199,22 @@ playback tick마다 SwiftUI 뷰 트리 전체가 무효화되는 구조를 개�
 - [ ] `xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet` 성공
 - [ ] 기존 단위 테스트 모두 통과
 - [ ] 실기기 iPad 설치 및 60초 재생 테스트 성공
+
+
+## 2026-06-30T15:00:23Z
+
+### User Handoff Index Update
+The user cleaned up previous watchdog probe entries in `docs/agent_communication/sentinel/handoff.md` and added `review_taption_localization_qa_20260629.md` as the Latest Handoff.
+
+### DEX_TASK_PACKET 1
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 한결
+범위: NLE/STT parallel architecture
+요청: Taption STT worker, playback, editor state ownership 분리 구조를 현재 owner 파일 기준으로 검토하고, MainActor 병목/actor boundary/resource governor 개선안을 파일 handoff로 정리. 구현하지 말고 review/draft only.
+
+### DEX_TASK_PACKET 2
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 서린
+범위: Large STT iPad runtime logs/model lifecycle
+요청: 실제 iPad Large STT 재현에서 확인해야 할 로그 필드, 모델 재다운로드 원인 후보, Medium gate/path 확인 포인트를 파일 handoff로 정리. 구현하지 말고 review/draft only.
+
