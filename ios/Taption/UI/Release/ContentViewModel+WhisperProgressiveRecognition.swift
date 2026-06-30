@@ -759,10 +759,15 @@ extension ContentViewModel {
         }
 
         let resourceProfile = DeviceResourceManager.currentProfile()
-        let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
+        let basePerformanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
         let duration = Self.whisperMenuRecognitionDuration(
             videoDuration: videoState.duration,
-            proofClipLimit: performanceProfile.firstProofClipLimit
+            proofClipLimit: basePerformanceProfile.firstProofClipLimit
+        )
+        let performanceProfile = WhisperRecognitionPerformanceProfile.progressiveProof(
+            for: resourceProfile,
+            modelID: modelID,
+            duration: duration
         )
         let recognitionStartedUptime = ProcessInfo.processInfo.systemUptime
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
