@@ -39,6 +39,7 @@ COPY_MEDIA_JSON_PATH="$REPORT_DIR/device-copy-media.json"
 REMOTE_AUTOMATION_DIR="${REMOTE_AUTOMATION_DIR:-tmp/TaptionTemporaryWorkspace/Diagnostics/Automation}"
 REMOTE_AUTOMATION_LOG_PATH="${REMOTE_AUTOMATION_LOG_PATH:-$REMOTE_AUTOMATION_DIR/latest.jsonl}"
 REMOTE_INPUT_LOG_PATH="${REMOTE_INPUT_LOG_PATH:-$REMOTE_AUTOMATION_DIR/input.jsonl}"
+REMOTE_TEST_DIR="${REMOTE_TEST_DIR:-Library/Caches/TaptionBetaDeviceTest/$RUN_ID}"
 AUTOMATION_LOG_COPY_PATH="$REPORT_DIR/automation-latest.jsonl"
 INPUT_LOG_COPY_PATH="$REPORT_DIR/automation-input.jsonl"
 PROOF_TIMEOUT_SECONDS="${PROOF_TIMEOUT_SECONDS:-150}"
@@ -52,6 +53,9 @@ DEBUG_AV_ONLY_CPU_PROBE="${TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE:-0}"
 
 if [[ "$TEST_PLAN" == "stt_installed_small_prewarm" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
   BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-source prewarm_task --require-whisper-menu-prepare-cache-hit --expected-whisper-menu-prepare-model-id small_multilingual --max-whisper-menu-prepare-wait-sec 0.5 --require-whisper-menu-recognition-progress-visible --require-whisper-menu-prewarm-ui-responsiveness --max-whisper-menu-prewarm-heartbeat-p95-ms 50 --max-whisper-menu-prewarm-heartbeat-max-ms 120 --require-whisper-progressive-live-snapshot --require-whisper-progressive-one-line-clean --require-whisper-progressive-live-editable"
+fi
+if [[ "$TEST_PLAN" == "stt_large_document_picker_repro" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
+  BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-model-id large_multilingual --require-whisper-menu-recognition-progress-visible --require-whisper-model-version-info --require-whisper-progressive-live-snapshot --require-whisper-progressive-one-line-clean --require-whisper-progressive-live-editable --require-stt-large-post-completion-playback --max-stt-large-playback-start-latency-ms 250 --max-stt-large-playback-heartbeat-p95-ms 50 --max-stt-large-playback-heartbeat-max-ms 120"
 fi
 
 if [[ "$STAGE_DENSE_SUBTITLE" == "1" ]]; then
@@ -235,7 +239,7 @@ xcrun devicectl device copy to \
   --domain-type appDataContainer \
   --domain-identifier "$BUNDLE_ID" \
   --source "$STAGING_DIR/test" \
-  --destination "Documents/test" \
+  --destination "$REMOTE_TEST_DIR" \
   --json-output "$COPY_MEDIA_JSON_PATH" \
   --log-output "$COPY_MEDIA_LOG_PATH" >/dev/null
 
@@ -244,7 +248,7 @@ if device_is_locked; then
   exit 3
 fi
 
-ENV_JSON=$(printf '{"AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","TAPTION_BETA_DEVICE_TEST":"1","TAPTION_BETA_DEVICE_TEST_PLAN":"%s","TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_DURATION":"%s","TAPTION_BETA_DEVICE_TEST_PLAY_SECONDS":"%s","TAPTION_BETA_DEVICE_TEST_START_DELAY":"%s","TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS":"%s","TAPTION_BETA_DEVICE_TEST_FORCE_MAGNET_SNAPPING":"%s","TAPTION_BETA_DEVICE_TEST_TEXT_VISIBLE_ZOOM_SCALE":"%s","TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE":"%s"}' "$TEST_PLAN" "$MEDIA_FILENAME" "$SUBTITLE_FILENAME" "$PROOF_LOG_FILENAME" "$DURATION_SECONDS" "$PLAYBACK_SECONDS" "$START_DELAY_SECONDS" "$VISUAL_SNAPSHOTS" "$FORCE_MAGNET_SNAPPING" "$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE" "$DEBUG_AV_ONLY_CPU_PROBE")
+ENV_JSON=$(printf '{"AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","TAPTION_BETA_DEVICE_TEST":"1","TAPTION_BETA_DEVICE_TEST_PLAN":"%s","TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_DIRECTORY":"%s","TAPTION_BETA_DEVICE_TEST_DURATION":"%s","TAPTION_BETA_DEVICE_TEST_PLAY_SECONDS":"%s","TAPTION_BETA_DEVICE_TEST_START_DELAY":"%s","TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS":"%s","TAPTION_BETA_DEVICE_TEST_FORCE_MAGNET_SNAPPING":"%s","TAPTION_BETA_DEVICE_TEST_TEXT_VISIBLE_ZOOM_SCALE":"%s","TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE":"%s"}' "$TEST_PLAN" "$MEDIA_FILENAME" "$SUBTITLE_FILENAME" "$PROOF_LOG_FILENAME" "$REMOTE_TEST_DIR" "$DURATION_SECONDS" "$PLAYBACK_SECONDS" "$START_DELAY_SECONDS" "$VISUAL_SNAPSHOTS" "$FORCE_MAGNET_SNAPPING" "$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE" "$DEBUG_AV_ONLY_CPU_PROBE")
 
 xcrun devicectl device process launch \
   --device "$DEVICE_ID" \
@@ -274,7 +278,7 @@ if [[ -n "$LAUNCHED_PID" ]]; then
   trap cleanup_launched_app EXIT
 fi
 
-REMOTE_LOG_PATH="Documents/test/$PROOF_LOG_FILENAME"
+REMOTE_LOG_PATH="$REMOTE_TEST_DIR/$PROOF_LOG_FILENAME"
 COLLECT_DIR="$REPORT_DIR/collected"
 mkdir -p "$COLLECT_DIR"
 COLLECTED_LOG_PATH="$COLLECT_DIR/$PROOF_LOG_FILENAME"
@@ -318,7 +322,7 @@ xcrun devicectl device info files \
   --device "$DEVICE_ID" \
   --domain-type appDataContainer \
   --domain-identifier "$BUNDLE_ID" \
-  --subdirectory "Documents/test" \
+  --subdirectory "$REMOTE_TEST_DIR" \
   --json-output "$REPORT_DIR/device-test-output-files.json" \
   >"$REPORT_DIR/device-test-output-files.txt" 2>&1 || true
 xcrun devicectl device copy from \
@@ -326,7 +330,7 @@ xcrun devicectl device copy from \
   --device "$DEVICE_ID" \
   --domain-type appDataContainer \
   --domain-identifier "$BUNDLE_ID" \
-  --source "Documents/test" \
+  --source "$REMOTE_TEST_DIR" \
   --destination "$OUTPUT_COPY_DIR" \
   >"$REPORT_DIR/device-copy-test-output.out" 2>"$REPORT_DIR/device-copy-test-output.err" || true
 echo "output_dir=$OUTPUT_COPY_DIR"

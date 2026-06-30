@@ -37,18 +37,46 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
     def whisper_recognition_started_record(
         self,
         *,
+        model_id: str = "small_multilingual",
         progress_fraction: float = 0.08,
         progress_visible: bool = True,
+        installed_version: str | None = None,
+        available_version: str | None = None,
     ) -> dict:
-        return {
+        record = {
             "event": "whisper_recognition_started",
-            "model_id": "small_multilingual",
+            "model_id": model_id,
             "progress_accessibility_id": "progress.stt_recognition",
             "progress_fraction": progress_fraction,
             "progress_sample_after_render_turn": True,
             "progress_surface": "bottom_menu",
             "progress_visible": progress_visible,
             "status": "success",
+        }
+        if installed_version is not None:
+            record["installed_version"] = installed_version
+        if available_version is not None:
+            record["available_version"] = available_version
+        return record
+
+    def blank_subtitle_assertion(
+        self,
+        *,
+        close_required: bool = True,
+        used_paired_subtitle: bool = True,
+        subtitle_count_before_close: int = 4,
+        subtitle_count_after_close: int = 0,
+    ) -> dict:
+        return {
+            "assertion": "stt_menu_pair_subtitles_closed_before_generation",
+            "blank_state_status": "blank_state_ready",
+            "close_required": close_required,
+            "event": "beta_device_test_assertion",
+            "status": "ok",
+            "subtitle_count_after_close": subtitle_count_after_close,
+            "subtitle_count_before_close": subtitle_count_before_close,
+            "used_paired_subtitle": used_paired_subtitle,
+            "video_still_loaded": True,
         }
 
     def test_speech_recognition_requires_blank_subtitle_assertion(self) -> None:
@@ -721,6 +749,152 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertEqual(payload["whisper_menu_prepare_wait_elapsed_sec_max"], 1.25)
         self.assertIn(
             "whisper_menu_prepare_wait_elapsed_sec too high value=1.25 max=0.5",
+            payload["failures"],
+        )
+
+    def test_large_stt_gate_accepts_version_and_post_completion_playback(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_large_document_picker_repro",
+                    "status": "started",
+                },
+                self.blank_subtitle_assertion(
+                    close_required=False,
+                    used_paired_subtitle=False,
+                    subtitle_count_before_close=24,
+                ),
+                {
+                    "assertion": "stt_installed_small_model_available",
+                    "event": "beta_device_test_assertion",
+                    "installed_before_test": True,
+                    "model_id": "large_multilingual",
+                    "status": "ok",
+                },
+                self.whisper_recognition_started_record(
+                    model_id="large_multilingual",
+                    progress_fraction=0.12,
+                    installed_version="CoreML-large_multilingual-v1",
+                    available_version="CoreML-large_multilingual-v1",
+                ),
+                {
+                    "event": "whisper_progressive_review_snapshot",
+                    "live_snapshot_elapsed_sec": 8.4,
+                    "one_line_violation_count": 0,
+                    "progress_fraction": 0.3,
+                    "recognition_task_active": True,
+                    "status": "ok",
+                    "visible_generated_row_count": 3,
+                },
+                {
+                    "assertion": "stt_installed_small_live_subtitle_editable_before_final",
+                    "edited_segment_found": True,
+                    "edited_segment_protected": True,
+                    "edited_text_hash_matches": True,
+                    "event": "beta_device_test_assertion",
+                    "recognition_task_active": True,
+                    "status": "ok",
+                },
+                {
+                    "assertion": "stt_large_post_completion_playback_responsive",
+                    "event": "beta_device_test_assertion",
+                    "main_actor_heartbeat_max_ms": 42.0,
+                    "main_actor_heartbeat_p95_ms": 20.0,
+                    "playback_active_after_start": True,
+                    "playback_start_latency_ms": 180.0,
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--expected-whisper-menu-prepare-model-id",
+            "large_multilingual",
+            "--require-whisper-menu-recognition-progress-visible",
+            "--require-whisper-model-installed-before-test",
+            "--require-whisper-model-version-info",
+            "--require-whisper-progressive-live-snapshot",
+            "--require-whisper-progressive-one-line-clean",
+            "--require-whisper-progressive-live-editable",
+            "--require-stt-large-post-completion-playback",
+            "--max-stt-large-playback-start-latency-ms",
+            "250",
+            "--max-stt-large-playback-heartbeat-p95-ms",
+            "50",
+            "--max-stt-large-playback-heartbeat-max-ms",
+            "120",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["required_blank_state_assertions"], [
+            "stt_menu_pair_subtitles_closed_before_generation",
+        ])
+        self.assertEqual(payload["whisper_model_installed_before_test_record_count"], 1)
+        self.assertEqual(payload["whisper_model_version_info_record_count"], 1)
+        self.assertEqual(payload["matching_stt_large_post_completion_playback_record_count"], 1)
+        self.assertEqual(payload["stt_large_playback_start_latency_ms_max"], 180.0)
+
+    def test_large_stt_gate_rejects_missing_persisted_model_and_slow_playback(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_large_document_picker_repro",
+                    "status": "started",
+                },
+                self.blank_subtitle_assertion(
+                    close_required=False,
+                    used_paired_subtitle=False,
+                    subtitle_count_before_close=24,
+                ),
+                self.whisper_recognition_started_record(
+                    model_id="large_multilingual",
+                    progress_fraction=0.2,
+                ),
+                {
+                    "assertion": "stt_large_post_completion_playback_responsive",
+                    "event": "beta_device_test_assertion",
+                    "main_actor_heartbeat_max_ms": 160.0,
+                    "main_actor_heartbeat_p95_ms": 61.0,
+                    "playback_active_after_start": True,
+                    "playback_start_latency_ms": 310.0,
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--expected-whisper-menu-prepare-model-id",
+            "large_multilingual",
+            "--require-whisper-model-installed-before-test",
+            "--require-whisper-model-version-info",
+            "--require-stt-large-post-completion-playback",
+            "--max-stt-large-playback-start-latency-ms",
+            "250",
+            "--max-stt-large-playback-heartbeat-p95-ms",
+            "50",
+            "--max-stt-large-playback-heartbeat-max-ms",
+            "120",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_whisper_model_installed_before_test", payload["failures"])
+        self.assertIn("missing_whisper_model_version_info", payload["failures"])
+        self.assertIn(
+            "stt_large_playback_start_latency_ms too high value=310.0 max=250.0",
+            payload["failures"],
+        )
+        self.assertIn(
+            "stt_large_playback_heartbeat_p95_ms too high value=61.0 max=50.0",
+            payload["failures"],
+        )
+        self.assertIn(
+            "stt_large_playback_heartbeat_max_ms too high value=160.0 max=120.0",
             payload["failures"],
         )
 

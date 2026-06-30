@@ -143,6 +143,10 @@ struct STTRecognitionMenuButton: View {
         state.phase == .downloading
     }
 
+    private var progressTint: Color {
+        isDownloadingSelectedModel ? Color.pink : Color.blue
+    }
+
     var body: some View {
         Button(action: onPresentMenu) {
             BottomMenuTextLabel(
@@ -154,13 +158,13 @@ struct STTRecognitionMenuButton: View {
                 progressAccessibilityID: isDownloadingSelectedModel
                     ? "progress.stt_model_download"
                     : "progress.stt_recognition",
-                progressTint: Color.cyan,
+                progressTint: progressTint,
                 showsActivityDot: state.isRecognitionRunning,
-                activityDotColor: Color.cyan
+                activityDotColor: Color.blue
             )
         }
         .buttonStyle(BottomMenuTextButtonStyle(isEnabled: true, isSelected: selectedMenuID == .stt))
-        .environment(\.bottomMenuOverrideColor, state.isRecognitionRunning ? Color.cyan : nil)
+        .environment(\.bottomMenuOverrideColor, state.isRecognitionRunning ? Color.blue : nil)
         .accessibilityLabel("Auto Caption")
         .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier("button.stt_recognition")
@@ -184,6 +188,7 @@ struct STTRecognitionPopupView: View {
     let state: WhisperRecognitionMenuState
     let onSelectModel: (WhisperRecognitionModelID) -> Void
     let onDownloadModel: () -> Void
+    let onUpdateModel: () -> Void
     let onCancelDownload: () -> Void
     let onDeleteModel: () -> Void
     let onToggleSTT2Candidate: (Bool) -> Void
@@ -305,11 +310,11 @@ struct STTRecognitionPopupView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     ProgressView(value: visibleProgress)
                         .progressViewStyle(.linear)
-                        .tint(Color.cyan)
+                        .tint(Color.pink)
                         .accessibilityIdentifier("progress.stt_popup_model_download")
                     Text("Download \(Int((visibleProgress * 100).rounded()))%")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                        .foregroundStyle(Color.pink)
                 }
             }
             HStack(spacing: 8) {
@@ -322,6 +327,16 @@ struct STTRecognitionPopupView: View {
                         && !state.isSelectedModelInstalled,
                     action: onDownloadModel
                 )
+                if state.isSelectedModelUpdateAvailable {
+                    STTPopupCommandButton(
+                        title: "Update",
+                        systemImage: "arrow.triangle.2.circlepath",
+                        isEnabled: selectedModelCanDownload
+                            && !isModelOperationBusy
+                            && !state.isRecognitionRunning,
+                        action: onUpdateModel
+                    )
+                }
                 STTPopupCommandButton(
                     title: "Cancel",
                     systemImage: "xmark.circle",
@@ -386,14 +401,21 @@ struct STTRecognitionPopupView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
+            if let modelVersionStatusText {
+                Text(modelVersionStatusText)
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
             if state.isRecognitionRunning {
                 ProgressView(value: min(max(state.progressFraction, 0.02), 1))
                     .progressViewStyle(.linear)
-                    .tint(Color.cyan)
+                    .tint(Color.blue)
                     .accessibilityIdentifier("progress.stt_popup_recognition")
                 Text("\(Int((state.progressFraction * 100).rounded()))%")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(Color.cyan)
+                    .foregroundStyle(Color.blue)
             }
         }
         .padding(10)
@@ -426,7 +448,18 @@ struct STTRecognitionPopupView: View {
         return "\(name) · not downloaded"
     }
 
+    private var modelVersionStatusText: String? {
+        guard let info = state.selectedModelInstallInfo else { return nil }
+        if info.isUpdateAvailable {
+            return "Version \(info.installedVersion) · update \(info.availableVersion)"
+        }
+        return "Version \(info.installedVersion)"
+    }
+
     private func modelRowTrailingText(for descriptor: WhisperRecognitionModelDescriptor) -> String? {
+        if state.modelInstallInfosByID[descriptor.id]?.isUpdateAvailable == true {
+            return "Update"
+        }
         if state.installedModelIDs.contains(descriptor.id) {
             return "Downloaded"
         }
@@ -751,35 +784,36 @@ struct BottomMenuTextLabel: View {
     var activityDotColor: Color = Color.cyan
 
     var body: some View {
-        VStack(spacing: 3) {
-            Text(title)
-                .font(.system(size: fontSize, weight: .bold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-            if let progressFraction {
-                ProgressView(value: min(max(progressFraction, 0.02), 1))
-                    .progressViewStyle(.linear)
-                    .frame(width: max(42, minWidth - 2))
-                    .tint(progressTint)
-                    .accessibilityIdentifier(progressAccessibilityID ?? "progress.bottom_menu")
+        Text(title)
+            .font(.system(size: fontSize, weight: .bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.78)
+            .frame(minWidth: minWidth, minHeight: minHeight)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) {
+                if let progressFraction {
+                    ProgressView(value: min(max(progressFraction, 0.02), 1))
+                        .progressViewStyle(.linear)
+                        .frame(width: max(42, minWidth - 2), height: 3)
+                        .tint(progressTint)
+                        .padding(.bottom, 1)
+                        .accessibilityIdentifier(progressAccessibilityID ?? "progress.bottom_menu")
+                }
             }
-        }
-        .frame(minWidth: minWidth, minHeight: minHeight)
-        .contentShape(Rectangle())
-        .overlay(alignment: .topLeading) {
-            if showsPremiumBadge {
-                PremiumCrownBadgeView(compact: true)
-                    .offset(x: -3, y: -2)
+            .overlay(alignment: .topLeading) {
+                if showsPremiumBadge {
+                    PremiumCrownBadgeView(compact: true)
+                        .offset(x: -3, y: -2)
+                }
             }
-        }
-        .overlay(alignment: .topTrailing) {
-            if showsActivityDot {
-                Circle()
-                    .fill(activityDotColor)
-                    .frame(width: 6, height: 6)
-                    .offset(x: 2, y: -1)
+            .overlay(alignment: .topTrailing) {
+                if showsActivityDot {
+                    Circle()
+                        .fill(activityDotColor)
+                        .frame(width: 6, height: 6)
+                        .offset(x: 2, y: -1)
+                }
             }
-        }
     }
 }
 

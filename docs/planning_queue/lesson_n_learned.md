@@ -49,4 +49,9 @@ Compact repeat-mistake ledger. Full historical text is archived at
 - Auto Caption Start는 즉시 popup을 닫고 bottom-menu progress를 보여야 한다.
 - Progressive rows는 최종 결과를 기다리지 않고 보이며, 바로 편집 가능해야 한다.
 - Medium/partial model cleanup은 force-delete path를 유지한다.
+- Medium/partial model cleanup은 base URL 직하만 보지 않는다. 모델 저장소가
+  Documents로 이동하면 실제 잔여물은
+  `WhisperModels/Menu/models/<repo>/.cache/huggingface/download/openai_whisper-medium`
+  같은 깊은 cache 경로에 남을 수 있으므로, force-delete 후보와 테스트는
+  repository cache depth까지 포함해야 한다.
 - STT proof에서 raw edited text는 로그에 남기지 않고 hash만 남긴다.

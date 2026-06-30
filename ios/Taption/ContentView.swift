@@ -384,6 +384,9 @@ struct ContentView: View {
             onDownloadWhisperRecognitionModel: {
                 model.downloadSelectedWhisperRecognitionModel()
             },
+            onUpdateWhisperRecognitionModel: {
+                model.updateSelectedWhisperRecognitionModel()
+            },
             onCancelWhisperRecognitionModelDownload: {
                 model.cancelWhisperRecognitionModelDownload()
             },

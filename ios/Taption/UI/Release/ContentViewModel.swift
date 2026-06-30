@@ -482,6 +482,7 @@ final class ContentViewModel: ObservableObject {
     var whisperProgressiveRecognitionDuration: TimeInterval?
     var whisperProgressiveRecognitionStartUptime: TimeInterval?
     var whisperProgressivePlaceholderInstalledUptime: TimeInterval?
+    var whisperProgressiveLastAppliedSnapshotUptime: TimeInterval?
     let whisperRecognitionRuntime = WhisperKitRecognitionRuntime()
     let srtSaveAdRandomValueProvider: @MainActor () -> Double
     let srtSaveAdIgnoreTestDefault: Bool
@@ -1291,6 +1292,7 @@ final class ContentViewModel: ObservableObject {
         }
         preloadLocalFixturesIfNeeded()
         requestForcedSRTExportAdGateIfNeeded()
+        hydrateWhisperMenuInstalledModelsFromDisk(reason: "editor_appear")
         runWhisperDeviceProofIfRequested(environment: environment)
         runWhisperProgressiveProofIfRequested(environment: environment)
         runBetaDeviceTestIfRequested(environment: environment)

@@ -205,6 +205,7 @@ extension EditorCanvasView {
                     whisperMenuState: whisperRecognitionMenuState,
                     onSelectWhisperModel: onSelectWhisperRecognitionModel,
                     onDownloadWhisperModel: onDownloadWhisperRecognitionModel,
+                    onUpdateWhisperModel: onUpdateWhisperRecognitionModel,
                     onDeleteWhisperModel: onDeleteWhisperRecognitionModel,
                     onToggleWhisperSTT2Candidate: onToggleWhisperRecognitionSTT2Candidate,
                     onStartWhisperRecognition: onStartWhisperRecognition,

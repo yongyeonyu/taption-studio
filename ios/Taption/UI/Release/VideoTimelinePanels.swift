@@ -12,6 +12,7 @@ struct SubtitleSegmentsPanelView: View {
     let whisperMenuState: WhisperRecognitionMenuState
     let onSelectWhisperModel: (WhisperRecognitionModelID) -> Void
     let onDownloadWhisperModel: () -> Void
+    let onUpdateWhisperModel: () -> Void
     let onDeleteWhisperModel: () -> Void
     let onToggleWhisperSTT2Candidate: (Bool) -> Void
     let onStartWhisperRecognition: () -> Void
@@ -25,6 +26,7 @@ struct SubtitleSegmentsPanelView: View {
         whisperMenuState: WhisperRecognitionMenuState = WhisperRecognitionMenuState(),
         onSelectWhisperModel: @escaping (WhisperRecognitionModelID) -> Void = { _ in },
         onDownloadWhisperModel: @escaping () -> Void = {},
+        onUpdateWhisperModel: @escaping () -> Void = {},
         onDeleteWhisperModel: @escaping () -> Void = {},
         onToggleWhisperSTT2Candidate: @escaping (Bool) -> Void = { _ in },
         onStartWhisperRecognition: @escaping () -> Void = {},
@@ -35,6 +37,7 @@ struct SubtitleSegmentsPanelView: View {
         self.whisperMenuState = whisperMenuState
         self.onSelectWhisperModel = onSelectWhisperModel
         self.onDownloadWhisperModel = onDownloadWhisperModel
+        self.onUpdateWhisperModel = onUpdateWhisperModel
         self.onDeleteWhisperModel = onDeleteWhisperModel
         self.onToggleWhisperSTT2Candidate = onToggleWhisperSTT2Candidate
         self.onStartWhisperRecognition = onStartWhisperRecognition
@@ -1148,6 +1151,7 @@ private struct WhisperRecognitionMenuButton: View {
     let state: WhisperRecognitionMenuState
     let onSelectModel: (WhisperRecognitionModelID) -> Void
     let onDownloadModel: () -> Void
+    let onUpdateModel: () -> Void
     let onDeleteModel: () -> Void
     let onToggleSTT2Candidate: (Bool) -> Void
     let onStartRecognition: () -> Void
@@ -1190,6 +1194,17 @@ private struct WhisperRecognitionMenuButton: View {
         return nil
     }
 
+    private var progressTint: Color {
+        state.phase == .downloading ? Color.pink : Color.blue
+    }
+
+    private var iconTint: Color {
+        if state.phase == .downloading {
+            return Color.pink
+        }
+        return state.isRecognitionRunning ? Color.blue : editorInterfaceSettings.palette.primaryText
+    }
+
     var body: some View {
         Menu {
             Section("Whisper Model") {
@@ -1211,6 +1226,15 @@ private struct WhisperRecognitionMenuButton: View {
                     Label("Download Model", systemImage: "arrow.down.circle")
                 }
                 .disabled(!selectedModelIsEnabled || isModelOperationBusy || state.isRecognitionRunning)
+
+                if state.isSelectedModelUpdateAvailable {
+                    Button {
+                        onUpdateModel()
+                    } label: {
+                        Label("Update Model", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .disabled(!selectedModelIsEnabled || isModelOperationBusy || state.isRecognitionRunning)
+                }
 
                 Button(role: .destructive) {
                     onDeleteModel()
@@ -1245,6 +1269,9 @@ private struct WhisperRecognitionMenuButton: View {
             }
             Section {
                 Text(selectedModelStatusText)
+                if let modelVersionStatusText {
+                    Text(modelVersionStatusText)
+                }
                 Text(state.detailText)
                 Text(state.compactEnsembleStatusText)
                 if state.isRecognitionRunning {
@@ -1252,10 +1279,10 @@ private struct WhisperRecognitionMenuButton: View {
                 }
             }
         } label: {
-            VStack(spacing: 2) {
+            ZStack(alignment: .bottom) {
                 Image(systemName: state.isRecognitionRunning ? "waveform.badge.mic" : "waveform")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(state.isRecognitionRunning ? Color.cyan : editorInterfaceSettings.palette.primaryText)
+                    .foregroundStyle(iconTint)
                     .frame(width: 32, height: 28)
                     .background(
                         Circle()
@@ -1268,7 +1295,7 @@ private struct WhisperRecognitionMenuButton: View {
                 if let visibleProgressFraction {
                     ProgressView(value: visibleProgressFraction)
                         .progressViewStyle(.linear)
-                        .tint(Color.cyan)
+                        .tint(progressTint)
                         .frame(width: 30)
                         .accessibilityIdentifier(state.isRecognitionRunning ? "progress.stt_recognition" : "progress.stt_model_download")
                 }
@@ -1295,6 +1322,9 @@ private struct WhisperRecognitionMenuButton: View {
         guard whisperModelIsDownloadEnabled(descriptor.id) else {
             return "\(descriptor.displayName) · unavailable"
         }
+        if state.modelInstallInfosByID[descriptor.id]?.isUpdateAvailable == true {
+            return "\(descriptor.displayName) · update"
+        }
         if state.installedModelIDs.contains(descriptor.id) {
             return "\(descriptor.displayName) · downloaded"
         }
@@ -1310,6 +1340,14 @@ private struct WhisperRecognitionMenuButton: View {
             return "\(name) · downloaded"
         }
         return "\(name) · not downloaded"
+    }
+
+    private var modelVersionStatusText: String? {
+        guard let info = state.selectedModelInstallInfo else { return nil }
+        if info.isUpdateAvailable {
+            return "Version \(info.installedVersion) · update \(info.availableVersion)"
+        }
+        return "Version \(info.installedVersion)"
     }
 
     private func whisperModelIsDownloadEnabled(_ modelID: WhisperRecognitionModelID) -> Bool {

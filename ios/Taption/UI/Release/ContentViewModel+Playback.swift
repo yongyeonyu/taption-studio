@@ -1276,6 +1276,7 @@ extension ContentViewModel {
         }
         isPlaying = playing
         if !playing {
+            flushPendingWhisperProgressiveSnapshotAfterPlayback(reason: "playback_stopped")
             resetPlaybackVisualActiveSubtitleState()
             videoState = silentVideoState
             flushDeferredPlaybackSelectionSyncIfNeeded(reason: "playback_stopped")

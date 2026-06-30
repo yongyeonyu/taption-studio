@@ -60,25 +60,38 @@ def first_assertion(assertions: list[dict], name: str) -> dict | None:
     return next((record for record in assertions if field(record, "assertion") == name), None)
 
 
-def validate_blank_state_assertion(record: dict | None, assertion: str, failures: list[str]) -> bool:
+def validate_blank_state_assertion(
+    record: dict | None,
+    assertion: str,
+    failures: list[str],
+    *,
+    expects_paired_close: bool = True,
+) -> bool:
     if record is None:
         failures.append(f"missing_assertion_{assertion}")
         return False
     passed = True
     required = {
         "status": "ok",
-        "close_required": True,
-        "used_paired_subtitle": True,
         "subtitle_count_after_close": 0,
         "video_still_loaded": True,
         "blank_state_status": "blank_state_ready",
     }
+    if expects_paired_close:
+        required["close_required"] = True
+        required["used_paired_subtitle"] = True
+    else:
+        required["close_required"] = False
+        required["used_paired_subtitle"] = False
     for key, expected in required.items():
         if field(record, key) != expected:
             failures.append(f"{assertion}_{key}_{field(record, key, 'missing')}")
             passed = False
     before_close = field(record, "subtitle_count_before_close")
-    if not isinstance(before_close, int) or before_close <= 0:
+    if expects_paired_close and (not isinstance(before_close, int) or before_close <= 0):
+        failures.append(f"{assertion}_subtitle_count_before_close_{before_close}")
+        passed = False
+    elif not expects_paired_close and (not isinstance(before_close, int) or before_close < 0):
         failures.append(f"{assertion}_subtitle_count_before_close_{before_close}")
         passed = False
     return passed
@@ -108,6 +121,12 @@ def main() -> int:
     parser.add_argument("--require-whisper-progressive-one-line-clean", action="store_true")
     parser.add_argument("--require-whisper-progressive-live-editable", action="store_true")
     parser.add_argument("--max-whisper-progressive-live-snapshot-sec", type=float)
+    parser.add_argument("--require-whisper-model-installed-before-test", action="store_true")
+    parser.add_argument("--require-whisper-model-version-info", action="store_true")
+    parser.add_argument("--require-stt-large-post-completion-playback", action="store_true")
+    parser.add_argument("--max-stt-large-playback-start-latency-ms", type=float)
+    parser.add_argument("--max-stt-large-playback-heartbeat-p95-ms", type=float)
+    parser.add_argument("--max-stt-large-playback-heartbeat-max-ms", type=float)
     args = parser.parse_args()
 
     records = list(iter_records(args.log))
@@ -183,6 +202,21 @@ def main() -> int:
         for record in assertions
         if field(record, "assertion") == "stt_installed_small_prewarm_ui_responsiveness"
     ]
+    model_available_records = [
+        record
+        for record in assertions
+        if field(record, "assertion") == "stt_installed_small_model_available"
+    ]
+    matching_model_available_records = list(model_available_records)
+    if args.expected_whisper_menu_prepare_model_id:
+        matching_model_available_records = [
+            record for record in matching_model_available_records
+            if field(record, "model_id") == args.expected_whisper_menu_prepare_model_id
+        ]
+    installed_before_test_records = [
+        record for record in matching_model_available_records
+        if field(record, "status") == "ok" and field(record, "installed_before_test") is True
+    ]
     matching_prewarm_ui_responsiveness_records = [
         record
         for record in prewarm_ui_responsiveness_records
@@ -253,6 +287,53 @@ def main() -> int:
         and field(record, "edited_text_hash_matches") is True
         and field(record, "edited_segment_protected") is True
     ]
+    model_version_records = [
+        record
+        for record in matching_whisper_menu_recognition_started_records
+        if field(record, "installed_version") not in (None, "")
+        and field(record, "available_version") not in (None, "")
+    ]
+    stt_large_playback_records = [
+        record
+        for record in assertions
+        if field(record, "assertion") == "stt_large_post_completion_playback_responsive"
+    ]
+    matching_stt_large_playback_records = [
+        record
+        for record in stt_large_playback_records
+        if field(record, "status") == "ok"
+        and field(record, "playback_active_after_start") is True
+    ]
+    stt_large_playback_start_latency_values = [
+        value
+        for record in matching_stt_large_playback_records
+        for value in (numeric_float(record, "playback_start_latency_ms"),)
+        if value is not None
+    ]
+    stt_large_playback_heartbeat_p95_values = [
+        value
+        for record in matching_stt_large_playback_records
+        for value in (numeric_float(record, "main_actor_heartbeat_p95_ms"),)
+        if value is not None
+    ]
+    stt_large_playback_heartbeat_max_values = [
+        value
+        for record in matching_stt_large_playback_records
+        for value in (numeric_float(record, "main_actor_heartbeat_max_ms"),)
+        if value is not None
+    ]
+    stt_large_playback_start_latency_max = (
+        max(stt_large_playback_start_latency_values)
+        if stt_large_playback_start_latency_values else None
+    )
+    stt_large_playback_heartbeat_p95_max = (
+        max(stt_large_playback_heartbeat_p95_values)
+        if stt_large_playback_heartbeat_p95_values else None
+    )
+    stt_large_playback_heartbeat_max_max = (
+        max(stt_large_playback_heartbeat_max_values)
+        if stt_large_playback_heartbeat_max_values else None
+    )
 
     failures: list[str] = []
     if not completed:
@@ -351,16 +432,58 @@ def main() -> int:
             f"value={whisper_progressive_live_snapshot_elapsed_min} "
             f"max={args.max_whisper_progressive_live_snapshot_sec}"
         )
+    if args.require_whisper_model_installed_before_test and not installed_before_test_records:
+        failures.append("missing_whisper_model_installed_before_test")
+    if args.require_whisper_model_version_info and not model_version_records:
+        failures.append("missing_whisper_model_version_info")
+    if args.require_stt_large_post_completion_playback and not matching_stt_large_playback_records:
+        failures.append("missing_stt_large_post_completion_playback")
+    if args.max_stt_large_playback_start_latency_ms is not None and (
+        stt_large_playback_start_latency_max is None
+        or stt_large_playback_start_latency_max > args.max_stt_large_playback_start_latency_ms
+    ):
+        failures.append(
+            "stt_large_playback_start_latency_ms too high "
+            f"value={stt_large_playback_start_latency_max} "
+            f"max={args.max_stt_large_playback_start_latency_ms}"
+        )
+    if args.max_stt_large_playback_heartbeat_p95_ms is not None and (
+        stt_large_playback_heartbeat_p95_max is None
+        or stt_large_playback_heartbeat_p95_max > args.max_stt_large_playback_heartbeat_p95_ms
+    ):
+        failures.append(
+            "stt_large_playback_heartbeat_p95_ms too high "
+            f"value={stt_large_playback_heartbeat_p95_max} "
+            f"max={args.max_stt_large_playback_heartbeat_p95_ms}"
+        )
+    if args.max_stt_large_playback_heartbeat_max_ms is not None and (
+        stt_large_playback_heartbeat_max_max is None
+        or stt_large_playback_heartbeat_max_max > args.max_stt_large_playback_heartbeat_max_ms
+    ):
+        failures.append(
+            "stt_large_playback_heartbeat_max_ms too high "
+            f"value={stt_large_playback_heartbeat_max_max} "
+            f"max={args.max_stt_large_playback_heartbeat_max_ms}"
+        )
 
     required_blank_state_assertions: list[str] = []
     if test_plan == "speech_recognition":
         required_blank_state_assertions.append("speech_recognition_blank_subtitle_state_before_generation")
-    elif test_plan in ("stt_menu_actions", "stt_installed_small_prewarm"):
+    elif test_plan in (
+        "stt_menu_actions",
+        "stt_installed_small_prewarm",
+        "stt_large_document_picker_repro",
+    ):
         required_blank_state_assertions.append("stt_menu_pair_subtitles_closed_before_generation")
 
     blank_state_failures_before = len(failures)
     for assertion in required_blank_state_assertions:
-        validate_blank_state_assertion(first_assertion(assertions, assertion), assertion, failures)
+        validate_blank_state_assertion(
+            first_assertion(assertions, assertion),
+            assertion,
+            failures,
+            expects_paired_close=test_plan != "stt_large_document_picker_repro",
+        )
     blank_state_required_passed = len(failures) == blank_state_failures_before
 
     summary = {
@@ -405,6 +528,10 @@ def main() -> int:
             if args.require_whisper_menu_recognition_progress_visible else None
         ),
         "whisper_menu_prewarm_ui_responsiveness_record_count": len(prewarm_ui_responsiveness_records),
+        "whisper_model_available_record_count": len(model_available_records),
+        "matching_whisper_model_available_record_count": len(matching_model_available_records),
+        "whisper_model_installed_before_test_record_count": len(installed_before_test_records),
+        "whisper_model_version_info_record_count": len(model_version_records),
         "matching_whisper_menu_prewarm_ui_responsiveness_record_count": (
             len(matching_prewarm_ui_responsiveness_records)
         ),
@@ -432,6 +559,22 @@ def main() -> int:
         "whisper_progressive_live_editable_record_count": len(whisper_progressive_live_edit_records),
         "matching_whisper_progressive_live_editable_record_count": (
             len(matching_whisper_progressive_live_edit_records)
+        ),
+        "stt_large_post_completion_playback_record_count": len(stt_large_playback_records),
+        "matching_stt_large_post_completion_playback_record_count": (
+            len(matching_stt_large_playback_records)
+        ),
+        "stt_large_playback_start_latency_ms_max": stt_large_playback_start_latency_max,
+        "stt_large_playback_start_latency_ms_required_max": (
+            args.max_stt_large_playback_start_latency_ms
+        ),
+        "stt_large_playback_heartbeat_p95_ms_max": stt_large_playback_heartbeat_p95_max,
+        "stt_large_playback_heartbeat_p95_ms_required_max": (
+            args.max_stt_large_playback_heartbeat_p95_ms
+        ),
+        "stt_large_playback_heartbeat_max_ms_max": stt_large_playback_heartbeat_max_max,
+        "stt_large_playback_heartbeat_max_ms_required_max": (
+            args.max_stt_large_playback_heartbeat_max_ms
         ),
         "required_blank_state_assertions": required_blank_state_assertions,
         "blank_state_required_passed": blank_state_required_passed,

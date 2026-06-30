@@ -1,14 +1,20 @@
-# BRIEFING — 2026-07-01T00:05:23Z
+# BRIEFING — 2026-07-01T02:20:00Z
 
 ## Mission
-Collate and deliver NLE/STT parallel architecture audit (Hankyeol) and Large STT model lifecycle audit (Seorin) to parent.
+Dispatch, monitor, and collate:
+- NLE/STT parallel architecture audit (Hankyeol) - Completed
+- Large STT model lifecycle audit (Seorin) - Completed
+- STT Medium stuck delete/install state audit (Seorin) - Completed
+- Subtitle Frame Track splitting refactoring plan (Hankyeol) - Completed
 
 ## 🔒 My Identity
 - Archetype: sentinel
 - Working directory: /Users/u_mo_c/Documents/taption/docs/agent_communication/sentinel
 - Orchestrator: aa4dc40d-4c66-45ce-ab51-5d55440a5ba6
-- Subagent Hangyeol: 0156aaf9-cb9b-4335-b6cb-4f052f08ce48
-- Subagent Seorin: 514e4337-941f-4a0e-94cc-6a8019d647ca
+- Subagent Hangyeol: 0156aaf9-cb9b-4335-b6cb-4f052f08ce48 (Completed)
+- Subagent Seorin (Large): 514e4337-941f-4a0e-94cc-6a8019d647ca (Completed)
+- Subagent Seorin (Medium stuck): d3a1691f-57e7-4060-bdef-092d78cde9b8 (Completed)
+- Subagent Hangyeol (Subtitle Frame Track Split): a75f9e48-3a81-405d-b287-1b5cf9923143 (Completed)
 - Victory Auditor: [to be spawned on victory claim]
 
 ## 🔒 Key Constraints
@@ -17,13 +23,13 @@ Collate and deliver NLE/STT parallel architecture audit (Hankyeol) and Large STT
 - Review/draft only (no code edits, patches, or commits)
 
 ## User Context
-- **Last user request**: Parallel NLE/STT architecture audit (Hankyeol) and Large STT model lifecycle audit (Seorin).
+- **Last user request**: Subtitle Frame Track splitting refactoring plan design review.
 - **Pending clarifications**: none
 - **Delivered results**:
-  - Combined NLE/STT Parallel Architecture Review (Hankyeol) and Large STT Model Lifecycle Review (Seorin) submitted via DEX_REVIEW_READY.
+  - Combined NLE/STT Parallel Architecture, Large STT Model Lifecycle, STT Medium Stuck Delete/Install State, Large File Refactoring Splitting Plan, and SubtitleFrameTrackView Split Design reviews submitted.
 
 ## Project Status
-- **Phase**: complete (reviews delivered)
+- **Phase**: complete (all reviews delivered)
 
 ## Victory Audit Status
 - **Triggered**: no (not an implementation task)

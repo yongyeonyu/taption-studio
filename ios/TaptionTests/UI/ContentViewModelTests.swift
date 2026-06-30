@@ -965,6 +965,157 @@ struct ContentViewModelTests {
         #expect(events.contains("whisper_menu_action_rejected"))
     }
 
+    @Test func whisperMenuHydratesInstalledModelCacheAndVersionInfoFromDisk() throws {
+        let fileManager = FileManager.default
+        let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+        let legacyModelURL = ContentViewModel.legacyWhisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: modelURL)
+        try? fileManager.removeItem(at: legacyModelURL)
+        defer { try? fileManager.removeItem(at: modelURL) }
+        defer { try? fileManager.removeItem(at: legacyModelURL) }
+        try fileManager.createDirectory(
+            at: modelURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        let installInfo = WhisperRecognitionModelInstallInfo(
+            modelID: .smallMultilingual,
+            runtimeVariant: "openai_whisper-small",
+            modelRepository: "argmaxinc/whisperkit-coreml",
+            installedVersion: "openai_whisper-small-previous",
+            availableVersion: "openai_whisper-small-previous",
+            checksum: "abc123",
+            installedAtISO8601: "2026-07-01T00:00:00Z",
+            localPathTail: modelURL.lastPathComponent
+        )
+        let infoURL = modelURL.appendingPathComponent(
+            ContentViewModel.whisperMenuModelInstallInfoFilename,
+            isDirectory: false
+        )
+        try JSONEncoder().encode(installInfo).write(to: infoURL)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
+
+        let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual])
+        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
+        #expect(restoredInfo.installedVersion == "openai_whisper-small-previous")
+        #expect(restoredInfo.availableVersion == "openai_whisper-small")
+        #expect(restoredInfo.isUpdateAvailable)
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_model_cache_restored"
+                && fields["restored_model_count"] == .int(1)
+        })
+    }
+
+    @Test func whisperMenuHydratesLegacyModelCacheIntoUserVisibleDocumentsFolder() throws {
+        let fileManager = FileManager.default
+        let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+        let legacyModelURL = ContentViewModel.legacyWhisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: modelURL)
+        try? fileManager.removeItem(at: legacyModelURL)
+        defer { try? fileManager.removeItem(at: modelURL) }
+        defer { try? fileManager.removeItem(at: legacyModelURL) }
+        try fileManager.createDirectory(
+            at: legacyModelURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
+
+        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
+        #expect(fileManager.fileExists(
+            atPath: modelURL
+                .appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true)
+                .path
+        ))
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_model_cache_restored"
+                && fields["migrated_model_count"] == .int(1)
+        })
+    }
+
+    @Test func whisperMenuDownloadButtonUsesCompleteLocalCacheWithoutNetworkTask() throws {
+        let fileManager = FileManager.default
+        let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+        let legacyModelURL = ContentViewModel.legacyWhisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: modelURL)
+        try? fileManager.removeItem(at: legacyModelURL)
+        defer { try? fileManager.removeItem(at: modelURL) }
+        defer { try? fileManager.removeItem(at: legacyModelURL) }
+        try fileManager.createDirectory(
+            at: modelURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        model.downloadSelectedWhisperRecognitionModel()
+
+        #expect(model.whisperRecognitionMenuState.phase == .installed)
+        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
+        #expect(model.whisperModelDownloadTask == nil)
+        #expect(fileManager.fileExists(
+            atPath: modelURL
+                .appendingPathComponent(ContentViewModel.whisperMenuModelInstallInfoFilename, isDirectory: false)
+                .path
+        ))
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_model_download_skipped_local_cache"
+                && fields["model_id"] == .string(WhisperRecognitionModelID.smallMultilingual.rawValue)
+        })
+    }
+
+    @Test func whisperMenuPartialModelDirectoryDoesNotHydrateAsInstalled() throws {
+        let fileManager = FileManager.default
+        let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: modelURL)
+        defer { try? fileManager.removeItem(at: modelURL) }
+        try fileManager.createDirectory(at: modelURL, withIntermediateDirectories: true)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
+
+        #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
+        #expect(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual] == nil)
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_model_cache_restore_skipped"
+                && fields["restored_model_count"] == .int(0)
+        })
+    }
+
     @Test func whisperMenuRecognitionDurationUsesFullVideoOutsideProofMode() {
         #expect(ContentViewModel.whisperMenuRecognitionDuration(videoDuration: 420, proofClipLimit: 60) == 420.0)
         #expect(ContentViewModel.whisperMenuRecognitionDuration(videoDuration: 60, proofClipLimit: 60) == 60.0)
@@ -1183,13 +1334,10 @@ struct ContentViewModelTests {
 
     @Test func whisperMenuCancelDownloadUpdatesStateAndKeepsRecognitionTaskSeparate() throws {
         let fileManager = FileManager.default
-        let applicationSupportURL = try #require(
-            fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let partialLargeURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .largeMultilingual,
+            fileManager: fileManager
         )
-        let menuBaseURL = applicationSupportURL
-            .appendingPathComponent("WhisperModels", isDirectory: true)
-            .appendingPathComponent("Menu", isDirectory: true)
-        let partialLargeURL = menuBaseURL.appendingPathComponent("openai_whisper-large-v3-v20240930_626MB", isDirectory: true)
 
         try? fileManager.removeItem(at: partialLargeURL)
         try fileManager.createDirectory(at: partialLargeURL, withIntermediateDirectories: true)
@@ -1221,12 +1369,7 @@ struct ContentViewModelTests {
 
     @Test func whisperMenuDeleteRemovesSelectedModelDirectoryOnly() async throws {
         let fileManager = FileManager.default
-        let applicationSupportURL = try #require(
-            fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        )
-        let menuBaseURL = applicationSupportURL
-            .appendingPathComponent("WhisperModels", isDirectory: true)
-            .appendingPathComponent("Menu", isDirectory: true)
+        let menuBaseURL = ContentViewModel.whisperMenuModelBaseURL(fileManager: fileManager)
         let smallURL = menuBaseURL.appendingPathComponent("openai_whisper-small", isDirectory: true)
         let mediumURL = menuBaseURL.appendingPathComponent("openai_whisper-medium", isDirectory: true)
 
@@ -1255,17 +1398,14 @@ struct ContentViewModelTests {
 
     @Test func whisperMenuPrewarmIgnoresPartialModelDirectory() throws {
         let fileManager = FileManager.default
-        let applicationSupportURL = try #require(
-            fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let partialSmallURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
         )
-        let menuBaseURL = applicationSupportURL
-            .appendingPathComponent("WhisperModels", isDirectory: true)
-            .appendingPathComponent("Menu", isDirectory: true)
-        let partialSmallURL = menuBaseURL.appendingPathComponent("openai_whisper-small", isDirectory: true)
 
-        try? fileManager.removeItem(at: menuBaseURL)
+        try? fileManager.removeItem(at: partialSmallURL)
         try fileManager.createDirectory(at: partialSmallURL, withIntermediateDirectories: true)
-        defer { try? fileManager.removeItem(at: menuBaseURL) }
+        defer { try? fileManager.removeItem(at: partialSmallURL) }
 
         var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -1289,18 +1429,15 @@ struct ContentViewModelTests {
 
     @Test func whisperMenuEditorReadySkipsAutomaticPrewarmDuringProofLaunches() throws {
         let fileManager = FileManager.default
-        let applicationSupportURL = try #require(
-            fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        let smallURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
         )
-        let menuBaseURL = applicationSupportURL
-            .appendingPathComponent("WhisperModels", isDirectory: true)
-            .appendingPathComponent("Menu", isDirectory: true)
-        let smallURL = menuBaseURL.appendingPathComponent("openai_whisper-small", isDirectory: true)
         let requiredArtifactURL = smallURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true)
 
-        try? fileManager.removeItem(at: menuBaseURL)
+        try? fileManager.removeItem(at: smallURL)
         try fileManager.createDirectory(at: requiredArtifactURL, withIntermediateDirectories: true)
-        defer { try? fileManager.removeItem(at: menuBaseURL) }
+        defer { try? fileManager.removeItem(at: smallURL) }
 
         var events: [String] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
@@ -1324,14 +1461,17 @@ struct ContentViewModelTests {
 
     @Test func whisperMenuDeleteAllowsUnsupportedMediumRuntimeArtifacts() async throws {
         let fileManager = FileManager.default
-        let applicationSupportURL = try #require(
-            fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        )
-        let menuBaseURL = applicationSupportURL
-            .appendingPathComponent("WhisperModels", isDirectory: true)
-            .appendingPathComponent("Menu", isDirectory: true)
+        let menuBaseURL = ContentViewModel.whisperMenuModelBaseURL(fileManager: fileManager)
         let smallURL = menuBaseURL.appendingPathComponent("openai_whisper-small", isDirectory: true)
         let largeURL = menuBaseURL.appendingPathComponent("openai_whisper-large-v3-v20240930_626MB", isDirectory: true)
+        let nestedMediumCacheURL = menuBaseURL
+            .appendingPathComponent("models", isDirectory: true)
+            .appendingPathComponent("argmaxinc", isDirectory: true)
+            .appendingPathComponent("whisperkit-coreml", isDirectory: true)
+            .appendingPathComponent(".cache", isDirectory: true)
+            .appendingPathComponent("huggingface", isDirectory: true)
+            .appendingPathComponent("download", isDirectory: true)
+            .appendingPathComponent("openai_whisper-medium", isDirectory: true)
         let mediumURLs = [
             menuBaseURL.appendingPathComponent("openai_whisper-medium", isDirectory: true),
             menuBaseURL.appendingPathComponent("Medium Multilingual", isDirectory: true),
@@ -1344,6 +1484,12 @@ struct ContentViewModelTests {
                 .appendingPathComponent("argmaxinc", isDirectory: true)
                 .appendingPathComponent("whisperkit-coreml", isDirectory: true)
                 .appendingPathComponent("openai_whisper-medium", isDirectory: true),
+            menuBaseURL
+                .appendingPathComponent("models", isDirectory: true)
+                .appendingPathComponent("argmaxinc", isDirectory: true)
+                .appendingPathComponent("whisperkit-coreml", isDirectory: true)
+                .appendingPathComponent("openai_whisper-medium", isDirectory: true),
+            nestedMediumCacheURL,
             menuBaseURL
                 .appendingPathComponent("models--argmaxinc--whisperkit-coreml", isDirectory: true)
                 .appendingPathComponent("snapshots", isDirectory: true)
@@ -1389,6 +1535,8 @@ struct ContentViewModelTests {
         #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual deleted")
         #expect(fieldsByEvent["whisper_menu_model_delete_started"]?.last?["runtime_download_supported"] == .bool(false))
         #expect(fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["deleted_artifact_count"] == .int(mediumURLs.count))
+        #expect(fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["pruned_parent_directory_count"] != .int(0))
+        #expect(!fileManager.fileExists(atPath: nestedMediumCacheURL.deletingLastPathComponent().path))
     }
 
     @Test func whisperMenuDownloadRejectsUnsupportedMediumVariantBeforeRuntimeDownload() {
@@ -1403,11 +1551,12 @@ struct ContentViewModelTests {
         model.downloadSelectedWhisperRecognitionModel()
 
         #expect(model.whisperRecognitionMenuState.phase == .failed)
-        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual is not available for runtime download in this build")
+        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual is not enabled yet · manifest/checksum proof required")
         #expect(model.whisperModelDownloadTask == nil)
         #expect(rejectedFields.last?["action"] == .string("download_model"))
         #expect(rejectedFields.last?["model_id"] == .string(WhisperRecognitionModelID.mediumMultilingual.rawValue))
         #expect(rejectedFields.last?["reason"] == .string("model_gate"))
+        #expect(rejectedFields.last?["model_gate_reason"] == .string("medium_manifest_missing"))
     }
 
     private func makeWhisperProgressiveSnapshotPacket(

@@ -433,6 +433,7 @@ nonisolated struct WhisperRecognitionEnsembleIndicator: Equatable, Codable, Send
 nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
     var selectedModelID: WhisperRecognitionModelID
     var installedModelIDs: Set<WhisperRecognitionModelID>
+    var modelInstallInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo]
     var usesSTT2Candidate: Bool
     var phase: WhisperRecognitionMenuPhase
     var progressFraction: Double
@@ -442,6 +443,7 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
     init(
         selectedModelID: WhisperRecognitionModelID = .smallMultilingual,
         installedModelIDs: Set<WhisperRecognitionModelID> = [],
+        modelInstallInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo] = [:],
         usesSTT2Candidate: Bool = false,
         phase: WhisperRecognitionMenuPhase = .idle,
         progressFraction: Double = 0,
@@ -450,6 +452,7 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
     ) {
         self.selectedModelID = selectedModelID
         self.installedModelIDs = installedModelIDs
+        self.modelInstallInfosByID = modelInstallInfosByID
         self.usesSTT2Candidate = usesSTT2Candidate
         self.phase = phase
         self.progressFraction = min(1, max(0, progressFraction))
@@ -465,6 +468,14 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
         installedModelIDs.contains(selectedModelID)
     }
 
+    var selectedModelInstallInfo: WhisperRecognitionModelInstallInfo? {
+        modelInstallInfosByID[selectedModelID]
+    }
+
+    var isSelectedModelUpdateAvailable: Bool {
+        selectedModelInstallInfo?.isUpdateAvailable == true
+    }
+
     static let defaultEnsembleIndicators: [WhisperRecognitionEnsembleIndicator] = [
         WhisperRecognitionEnsembleIndicator(lane: .stt1, status: .off),
         WhisperRecognitionEnsembleIndicator(lane: .stt2, status: .off),
@@ -473,6 +484,23 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
 
     var compactEnsembleStatusText: String {
         ensembleIndicators.map(\.compactLabel).joined(separator: " · ")
+    }
+}
+
+nonisolated struct WhisperRecognitionModelInstallInfo: Equatable, Codable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let runtimeVariant: String
+    let modelRepository: String
+    let installedVersion: String
+    let availableVersion: String
+    let checksum: String
+    let installedAtISO8601: String
+    let localPathTail: String
+
+    var isUpdateAvailable: Bool {
+        !installedVersion.isEmpty
+            && !availableVersion.isEmpty
+            && installedVersion != availableVersion
     }
 }
 
@@ -517,6 +545,10 @@ nonisolated struct WhisperRecognitionModelDescriptor: Equatable, Codable, Sendab
 
     var isEnabledForFirstProof: Bool {
         gate == .firstProof
+    }
+
+    var availableVersion: String {
+        runtimeVariant
     }
 }
 
@@ -810,6 +842,18 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
             deviceTier: deviceTier,
             transcriptionWorkerCount: transcriptionWorkerCount,
             stagePublishMinimumInterval: stagePublishMinimumInterval,
+            firstProofClipLimit: firstProofClipLimit,
+            firstStableWindowDuration: firstStableWindowDuration,
+            keepsPlaybackLaneIndependent: keepsPlaybackLaneIndependent,
+            batchesDraftSubtitlePublishes: false
+        )
+    }
+
+    func throttledForInteractivePlayback() -> WhisperRecognitionPerformanceProfile {
+        WhisperRecognitionPerformanceProfile(
+            deviceTier: deviceTier,
+            transcriptionWorkerCount: 1,
+            stagePublishMinimumInterval: max(stagePublishMinimumInterval, 0.45),
             firstProofClipLimit: firstProofClipLimit,
             firstStableWindowDuration: firstStableWindowDuration,
             keepsPlaybackLaneIndependent: keepsPlaybackLaneIndependent,

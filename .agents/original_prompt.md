@@ -73,7 +73,6 @@ You are continuing work on the task described above, but you have lost access to
 - Keep context light and remain purely in a coordination/sentinel role.
 
 </summary>
-
 ## 2026-06-30T15:00:23Z
 
 ### User Handoff Index Update
@@ -422,4 +421,60 @@ You are continuing work on the task described above, but you have lost access to
 
 <summary>
 ...
+</summary>
+
+
+## 2026-06-30T16:44:47Z
+
+DEX_TASK_PACKET
+프로젝트: /Users/u_mo_c/Documents/taption
+역할: 서린
+범위: STT Medium stuck delete/install state
+요청: Medium multilingual partial artifacts can remain after the model cache moved to Documents/WhisperModels/Menu/models/<repo>/<variant>. Review only ContentViewModel+WhisperProgressiveRecognition.swift delete candidates and tests. Confirm whether .cache/huggingface/download/openai_whisper-medium under repository cache depth can escape current force-delete, and suggest minimal proof/test additions. Write file handoff only.
+
+
+## 2026-07-01T02:00:00Z
+
+# Resuming from a compaction
+
+You are continuing work on the task described above, but you have lost access to the full conversation history, and need to resume work efficiently using the progress summary below:
+
+<summary>
+
+### 1. Task Overview
+- **Core Request**: Coordinate and compile reviews on:
+  1. **NLE/STT Parallel Architecture**: `@MainActor` bottlenecks, actor boundaries, and resource governors.
+  2. **Large STT Model Lifecycle**: Model download/prewarm, loop causes, and Medium model gate eligibility.
+  3. **STT Medium Stuck Delete/Install State**: Cleaning dot-directories and empty parent folders on delete.
+  4. **SubtitleFrameTrackView Splitting Design Draft**: Splitting the 2,073-line file to prevent merge conflicts.
+- **Success Criteria**: Generate and save reviews under `docs/agent_communication/sentinel/handoffs/`, prepend pointers in `docs/agent_communication/sentinel/handoff.md`, and relay `DEX_REVIEW_READY` reports to the parent `aa4dc40d-4c66-45ce-ab51-5d55440a5ba6`.
+- **Constraints**: Review/draft only (no production code edits). Maintain a dirty worktree.
+
+### 2. Progress
+- **Completed**:
+  - Spawned and received reports from subagents **한결** and **서린** for NLE/STT parallel architecture, Large STT lifecycle, Medium stuck delete state, and `SubtitleFrameTrackView.swift` split design.
+  - Written compiled sentinel handoff report: `docs/agent_communication/sentinel/handoffs/review_taption_sentinel_compiled_20260701.md`.
+  - Updated Handoff Index: `docs/agent_communication/sentinel/handoff.md` with links to the compiled report and individual review files.
+  - Appended request logs to `.agents/original_prompt.md`.
+  - Sent final `DEX_REVIEW_READY` messages to the parent agent `aa4dc40d-4c66-45ce-ab51-5d55440a5ba6`.
+
+### 3. Key Findings
+- **NLE/STT Parallel Architecture**: Playback stutter is caused by `@MainActor` doing O(N log N) segment merging, renumbering, and overlap checks during progressive STT updates. The proposed three-tier architecture involves a background `STTWorkerActor`, a background `SubtitleRepositoryActor`, and a main-thread `ContentViewModel` consuming immutable cache snapshots. A `Dynamic Concurrency Governor` will reduce STT worker threads when playback is active or frame drops occur.
+- **Large STT Lifecycle & Stuck State**: Re-download loops are triggered because `isCompleteWhisperMenuModelDirectory` checks only for `MelSpectrogram.mlmodelc`. Interrupted compiles leave folders empty or invalid. Hidden `.cache/huggingface` dot-folders escape delete scans due to `.skipsHiddenFiles` in `fileManager.enumerator`. Parents are left empty on variant deletion.
+- **SubtitleFrameTrackView Splitting**: Splitting target identified as `SubtitleFrameTrackView.swift` (2,073 lines). Plan splits it into 4 parts: Cache (`+Cache.swift`), Subviews (`+Subviews.swift`), Helpers (`+Helpers.swift`), and Main Body (`SubtitleFrameTrackView.swift` ~600 lines) using `internal` visibility to bridge private structures.
+
+### 4. Active Context
+- **Subagents**:
+  - `hangyeol` (Systems Architect / Architecture): `0156aaf9-cb9b-4335-b6cb-4f052f08ce48` / `a75f9e48-3a81-405d-b287-1b5cf9923143` (both completed task iterations).
+  - `seorin` (QA Specialist): `514e4337-941f-4a0e-94cc-6a8019d647ca` / `d3a1691f-57e7-4060-bdef-092d78cde9b8` (both completed task iterations).
+- **Worktree State**: Dirty (contains updated request logs and handoff files, no production code edits).
+
+### 5. Next Steps
+1. **Await Parent Decision**: Await instruction or implementation execution feedback from parent agent `aa4dc40d-4c66-45ce-ab51-5d55440a5ba6`.
+2. **Victory Auditing**: If parent requests completion of this milestone, trigger a Victory Auditor subagent to perform mandatory validation.
+
+### 6. Commitments & Constraints
+- Review/draft only (no production code modifications).
+- User-visible text and coordinates must remain in English.
+
 </summary>
