@@ -898,6 +898,33 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
             payload["failures"],
         )
 
+    def test_required_media_filename_prefix_rejects_default_fixture(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "media_filename": "taption-heydealer-first180s.mp4",
+                    "test_plan": "stt_large_document_picker_repro",
+                    "status": "started",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--required-media-filename-prefix",
+            "디자인_주행성능_안정성까지",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "media_filename_prefix_mismatch "
+            "filename=taption-heydealer-first180s.mp4 "
+            "prefix=디자인_주행성능_안정성까지",
+            payload["failures"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

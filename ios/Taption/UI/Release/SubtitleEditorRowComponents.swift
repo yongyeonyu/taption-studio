@@ -144,12 +144,17 @@ extension SubtitleEditorRowView {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let detail = segment.detail, !detail.isEmpty {
-                Text(detail)
+            if let editLogText = SubtitleEditLogDisplayPolicy.displayText(
+                forSource: segment.detail,
+                hasUnsavedTimingChange: hasUnsavedTimingChange,
+                hasUnsavedTextChange: hasUnsavedTextChange
+            ) {
+                Text(editLogText)
                     .font(.system(size: 13, weight: .regular, design: .default))
                     .foregroundStyle(isTimingOverlapping ? overlapAccent.opacity(0.86) : Color.white.opacity(0.62))
                     .lineLimit(1)
                     .frame(maxWidth: 120, alignment: .leading)
+                    .accessibilityIdentifier("label.subtitle_segment_edit_log.\(segment.index)")
             }
 
             Spacer(minLength: 8)

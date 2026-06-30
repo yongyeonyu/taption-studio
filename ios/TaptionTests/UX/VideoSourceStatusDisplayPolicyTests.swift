@@ -63,4 +63,19 @@ struct VideoSourceStatusDisplayPolicyTests {
 
         #expect(!hitRect.intersects(videoInfoButtonRect))
     }
+
+    @Test func videoPanelPlaybackRoutesMustUseInfoSafeHitArea() {
+        let panelSize = CGSize(width: 620, height: 320)
+        let videoInfoButtonRect = CGRect(
+            x: panelSize.width - 250,
+            y: panelSize.height - 36,
+            width: 250,
+            height: 36
+        )
+        let routeAHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: panelSize)
+        let routeBHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: panelSize)
+
+        #expect(!routeAHitRect.intersects(videoInfoButtonRect))
+        #expect(!routeBHitRect.intersects(videoInfoButtonRect))
+    }
 }

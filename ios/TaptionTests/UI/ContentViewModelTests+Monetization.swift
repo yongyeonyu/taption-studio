@@ -980,6 +980,18 @@ extension ContentViewModelTests {
         #expect(state == .removeAdsActive)
     }
 
+    @Test func launchInterstitialEnvironmentRespectsDisableOverride() {
+        let env = [
+            "AISS_APP_CHANNEL": "internal",
+            "AISS_ACCESS_MODE": "paid",
+            "AISS_FORCE_LAUNCH_AD_MODE": "0"
+        ]
+
+        let launchEnvironment = ContentViewModel.launchInterstitialEnvironmentForStart(environment: env)
+
+        #expect(launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] == "0")
+    }
+
     @Test func onAppearLaunchInterstitialForcesLaunchAdPathForReleasePaidState() async {
         let recorder = AutomationEventRecorder()
         let adProbe = SequencedAdMobAdServingProbe(statuses: [.completed])

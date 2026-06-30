@@ -124,6 +124,7 @@ def main() -> int:
     parser.add_argument("--require-whisper-model-installed-before-test", action="store_true")
     parser.add_argument("--require-whisper-model-version-info", action="store_true")
     parser.add_argument("--require-stt-large-post-completion-playback", action="store_true")
+    parser.add_argument("--required-media-filename-prefix")
     parser.add_argument("--max-stt-large-playback-start-latency-ms", type=float)
     parser.add_argument("--max-stt-large-playback-heartbeat-p95-ms", type=float)
     parser.add_argument("--max-stt-large-playback-heartbeat-max-ms", type=float)
@@ -136,6 +137,7 @@ def main() -> int:
     snapshots = [record for _, record in records if field(record, "event") == "beta_device_test_visual_snapshot"]
     requested = [record for _, record in records if field(record, "event") == "beta_device_test_requested"]
     test_plan = str(field(requested[-1], "test_plan", "")) if requested else ""
+    requested_media_filename = str(field(requested[-1], "media_filename", "")) if requested else ""
     subtitle_counts = [
         value
         for _, record in records
@@ -438,6 +440,15 @@ def main() -> int:
         failures.append("missing_whisper_model_version_info")
     if args.require_stt_large_post_completion_playback and not matching_stt_large_playback_records:
         failures.append("missing_stt_large_post_completion_playback")
+    if args.required_media_filename_prefix:
+        if not requested:
+            failures.append("missing_requested_event_for_required_media_filename_prefix")
+        elif not requested_media_filename.startswith(args.required_media_filename_prefix):
+            failures.append(
+                "media_filename_prefix_mismatch "
+                f"filename={requested_media_filename} "
+                f"prefix={args.required_media_filename_prefix}"
+            )
     if args.max_stt_large_playback_start_latency_ms is not None and (
         stt_large_playback_start_latency_max is None
         or stt_large_playback_start_latency_max > args.max_stt_large_playback_start_latency_ms
@@ -490,6 +501,8 @@ def main() -> int:
         "log": str(args.log),
         "artifact_dir": str(args.artifact_dir) if args.artifact_dir else "",
         "test_plan": test_plan,
+        "media_filename": requested_media_filename,
+        "required_media_filename_prefix": args.required_media_filename_prefix or "",
         "record_count": len(records),
         "completed_count": len(completed),
         "completed_status": field(completed[-1], "status") if completed else "",

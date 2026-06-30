@@ -25,6 +25,14 @@ Compact repeat-mistake ledger. Full historical text is archived at
   위젯, 플레이헤드 라인/핸들을 한 묶음으로 본다. 스냅샷만
   보고 닫지 말고 intrinsic width, viewport clamp, raw placement transaction
   로그를 함께 확인한다.
+- 2026-07-01 KST: 비디오 정보 팝업은 수정불가 UI 계약이다. 비디오 플레이어의
+  `button.video.info` / `popup.video.info` 경로는 항상 동작해야 하며,
+  중앙 재생/일시정지 tap overlay(Route A SwiftUI, Route B UIKit keyboard-preserving)
+  와 `EditorCanvasView+Widgets`의 외부 center playback button은
+  `VideoCenterPlaybackHitAreaPolicy`의 중앙 제한 rect를 사용해 우측 정보 버튼
+  영역을 덮지 않는다. 중앙 playback hit layer를 XCUITest용 accessibility button으로
+  되살리지 말고, center coordinate tap 또는 `video_center_playback_button_tapped`
+  로그로 검증한다.
 
 ## NLE Proof Rules
 
@@ -55,3 +63,9 @@ Compact repeat-mistake ledger. Full historical text is archived at
   같은 깊은 cache 경로에 남을 수 있으므로, force-delete 후보와 테스트는
   repository cache depth까지 포함해야 한다.
 - STT proof에서 raw edited text는 로그에 남기지 않고 hash만 남긴다.
+- Large STT 실기기 proof는 iPad Downloads fixture인
+  `디자인_주행성능_안정성까지*` 영상으로만 닫는다. 기본
+  `/tmp/taption-heydealer-first180s.mp4` 또는 임의 fixture로
+  `stt_large_document_picker_repro`를 통과시키지 말고,
+  `required_media_filename_prefix` / `stt_large_downloads_fixture_filename_prefix`
+  로그를 확인한다.

@@ -119,6 +119,10 @@ final class TaptionUITests: XCTestCase {
             "TAPTION_XCUI_STAGED_PROOF_LOG_FILENAME",
             defaultValue: "beta-device-test-stt_installed_small_prewarm.jsonl"
         )
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_DIRECTORY"] = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_TEST_DIRECTORY",
+            defaultValue: "Documents/test"
+        )
         app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_STT_PREWARM_DELAY_SECONDS"] = physicalDeviceStagedEnvironmentValue(
             "TAPTION_XCUI_STT_PREWARM_DELAY_SECONDS",
             defaultValue: "4.0"
@@ -1598,6 +1602,70 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testVideoInfoButtonTapOpensPopupWithLocalFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_DEBUG_PREMIUM_OVERRIDE": "premium",
+                "AISS_FORCE_LAUNCH_AD_MODE": "0",
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"
+            ]
+        )
+
+        let filenameLabel = app.descendants(matching: .any)["label.video.filename"]
+        XCTAssertTrue(filenameLabel.waitForExistence(timeout: 15), "Missing video filename label")
+
+        let infoButton = app.descendants(matching: .any)["button.video.info"]
+        XCTAssertTrue(infoButton.waitForExistence(timeout: 10), "Missing video info button")
+        let volumeSlider = app.descendants(matching: .any)["slider.video_panel.volume"]
+        XCTAssertFalse(
+            infoButton.frame.intersects(volumeSlider.frame),
+            "Video info button overlaps volume slider: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
+        )
+        infoButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        let infoPopup = app.descendants(matching: .any)["popup.video.info"]
+        XCTAssertTrue(
+            infoPopup.waitForExistence(timeout: 5),
+            "Video info popup did not open after tapping button.video.info: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
+        )
+    }
+
+    @MainActor
+    func testPhysicalDeviceVideoInfoButtonTapOpensPopup() throws {
+        let app = launchAppWithStagedBetaDeviceFixture(
+            extraEnvironment: [
+                "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
+                "TAPTION_BETA_DEVICE_TEST_PLAN": "nle_playback",
+                "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"
+            ]
+        )
+
+        let filenameLabel = app.descendants(matching: .any)["label.video.filename"]
+        XCTAssertTrue(filenameLabel.waitForExistence(timeout: 20), "Missing video filename label")
+
+        let infoButton = app.descendants(matching: .any)["button.video.info"]
+        XCTAssertTrue(infoButton.waitForExistence(timeout: 10), "Missing video info button")
+        let volumeSlider = app.descendants(matching: .any)["slider.video_panel.volume"]
+        XCTAssertFalse(
+            infoButton.frame.intersects(volumeSlider.frame),
+            "Video info button overlaps volume slider: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
+        )
+        infoButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        let infoPopup = app.descendants(matching: .any)["popup.video.info"]
+        XCTAssertTrue(
+            infoPopup.waitForExistence(timeout: 5),
+            "Video info popup did not open after tapping button.video.info: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
+        )
+
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "video-info-button-tap-popup"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor
     func testGlobalCanvasAccessibilityReportsOverlapCountForCulpritRowsOnly() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
@@ -2102,7 +2170,6 @@ final class TaptionUITests: XCTestCase {
         let nextButton = specialElement(app, id: "button.trackpad.special.next")
         let cursorLeftButton = specialElement(app, id: "button.trackpad.special.cursor_left")
         let cursorRightButton = specialElement(app, id: "button.trackpad.special.cursor_right")
-        let videoPanel = app.descendants(matching: .any)["panel.video_player"]
         let playbackTransport = app.descendants(matching: .any)["group.video.transport"]
         let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
         let touchpadFrame = app.descendants(matching: .any)["frame.landscape.touchpad"].firstMatch
@@ -2121,7 +2188,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(nextButton.waitForExistence(timeout: 8), "Missing special next button for landscape video-rail audit")
         XCTAssertTrue(cursorLeftButton.waitForExistence(timeout: 8), "Missing special cursor-left button for landscape video-rail audit")
         XCTAssertTrue(cursorRightButton.waitForExistence(timeout: 8), "Missing special cursor-right button for landscape video-rail audit")
-        XCTAssertTrue(videoPanel.waitForExistence(timeout: 8), "Missing video panel for landscape video-rail audit")
+        XCTAssertTrue(videoPlayerFrame.waitForExistence(timeout: 8), "Missing video player frame for landscape video-rail audit")
         XCTAssertTrue(globalCanvas.waitForExistence(timeout: 8), "Missing global canvas for landscape video-rail audit")
         XCTAssertTrue(playbackTransport.waitForExistence(timeout: 8), "Missing playback transport for keyboard-edge audit")
         XCTAssertTrue(touchpadFrame.waitForExistence(timeout: 8), "Missing landscape touchpad frame")
@@ -2158,7 +2225,6 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(specialButtonsFrame.frame.contains(nextButton.frame), "Next button should stay inside the special frame")
         XCTAssertTrue(specialButtonsFrame.frame.contains(cursorLeftButton.frame), "Cursor-left button should stay inside the special frame")
         XCTAssertTrue(specialButtonsFrame.frame.contains(cursorRightButton.frame), "Cursor-right button should stay inside the special frame")
-        XCTAssertTrue(videoPlayerFrame.frame.contains(videoPanel.frame), "Video panel should stay inside the video player frame")
         XCTAssertLessThanOrEqual(
             videoPlayerFrame.frame.maxY,
             keyboard.frame.minY + 1,
@@ -2173,27 +2239,27 @@ final class TaptionUITests: XCTestCase {
 
         let initialVideoMinX = videoPlayerFrame.frame.minX
         let initialVideoMinY = videoPlayerFrame.frame.minY
-        let visibleVideoBottom = min(videoPanel.frame.maxY, keyboard.frame.minY)
+        let visibleVideoBottom = min(videoPlayerFrame.frame.maxY, keyboard.frame.minY)
         let expectedHandleCornerY = visibleVideoBottom - 32
         XCTAssertLessThanOrEqual(
             resizeHandle.frame.minX,
             initialVideoMinX,
-            "Landscape edit resize handle touch frame should begin at or left of the video rail's lower-left corner: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) | \(keyboardNavigationDebugSummary(app))"
+            "Landscape edit resize handle touch frame should begin at or left of the video rail's lower-left corner: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPlayerFrame.frame) | \(keyboardNavigationDebugSummary(app))"
         )
         XCTAssertGreaterThanOrEqual(
             resizeHandle.frame.maxX,
             initialVideoMinX,
-            "Landscape edit resize handle touch frame should contain the video rail's left edge: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
+            "Landscape edit resize handle touch frame should contain the video rail's left edge: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPlayerFrame.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
         )
         XCTAssertLessThanOrEqual(
             resizeHandle.frame.minY,
             expectedHandleCornerY,
-            "Landscape edit resize handle touch frame should begin above the keyboard-safe lower-left corner: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) keyboardFrame=\(keyboard.frame) | \(keyboardNavigationDebugSummary(app))"
+            "Landscape edit resize handle touch frame should begin above the keyboard-safe lower-left corner: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPlayerFrame.frame) keyboardFrame=\(keyboard.frame) | \(keyboardNavigationDebugSummary(app))"
         )
         XCTAssertGreaterThanOrEqual(
             resizeHandle.frame.maxY,
             expectedHandleCornerY,
-            "Landscape edit resize handle touch frame should contain the keyboard-safe lower-left corner instead of floating away: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPanel.frame) keyboardFrame=\(keyboard.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
+            "Landscape edit resize handle touch frame should contain the keyboard-safe lower-left corner instead of floating away: handleFrame=\(resizeHandle.frame) videoFrame=\(videoPlayerFrame.frame) keyboardFrame=\(keyboard.frame) beforeY=\(initialVideoMinY) | \(keyboardNavigationDebugSummary(app))"
         )
     }
 
@@ -3724,22 +3790,18 @@ final class TaptionUITests: XCTestCase {
         // Wait for AVPlayer to be ready before tapping; without this, togglePlayback() may
         // return early (player == nil) and waitForPlaybackToggle would time out (F4 risk).
         XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15), "Missing video filename - player not ready")
-        let videoPanel = app.descendants(matching: .any)["panel.video_player"]
-        XCTAssertTrue(videoPanel.waitForExistence(timeout: 8), "Missing video panel")
-        let centerPlaybackButton = app.buttons["button.video.center_toggle"].firstMatch
-        XCTAssertTrue(centerPlaybackButton.waitForExistence(timeout: 8), "Missing center video playback tap target")
-        XCTAssertTrue(centerPlaybackButton.isHittable, "Center video playback tap target is not hittable: \(centerPlaybackButton.frame)")
-        XCTAssertTrue(centerPlaybackButton.isEnabled, "Center video playback tap target is disabled")
+        let videoPanelFrame = app.descendants(matching: .any)["frame.landscape.video_player"]
+        XCTAssertTrue(videoPanelFrame.waitForExistence(timeout: 8), "Missing video player frame")
         let playPauseButton = app.buttons["button.video.playPause"].firstMatch
         XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), "Missing footer play button")
         let initialHideCount = keyboardHideCount(app)
         let initialPlaybackToggleCount = playbackToggleEntries().count
 
-        centerPlaybackButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        videoPanelFrame.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
         let playbackToggleCountAfterPlayTap = waitForPlaybackToggle(
             after: initialPlaybackToggleCount,
             isPlaying: true,
-            step: "landscape-after-video-widget-play-tap frame=\(centerPlaybackButton.frame)"
+            step: "landscape-after-video-widget-play-tap frame=\(videoPanelFrame.frame)"
         )
         assertKeyboardRemainsVisibleWithoutHideEvent(
             app,
@@ -3749,7 +3811,7 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(playPauseButton.exists, "The play button should remain available")
 
         let hideCountAfterPlayTap = keyboardHideCount(app)
-        centerPlaybackButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        videoPanelFrame.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
         _ = waitForPlaybackToggle(
             after: playbackToggleCountAfterPlayTap,
             isPlaying: false,
@@ -3782,15 +3844,14 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing editor screen")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "Missing timeline software keyboard")
         XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15), "Missing video filename - player not ready")
-        let centerPlaybackButton = app.buttons["button.video.center_toggle"].firstMatch
-        XCTAssertTrue(centerPlaybackButton.waitForExistence(timeout: 8), "Missing center video playback tap target")
-        XCTAssertTrue(centerPlaybackButton.isEnabled, "Center video playback tap target is disabled")
+        let videoPanelFrame = app.descendants(matching: .any)["frame.landscape.video_player"]
+        XCTAssertTrue(videoPanelFrame.waitForExistence(timeout: 8), "Missing video player frame")
 
         let initialHideCount = keyboardHideCount(app)
         let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
         let initialPlaybackToggleCount = playbackToggleEntries().count
 
-        centerPlaybackButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        videoPanelFrame.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
         let playbackToggleCountAfterPlayTap = waitForPlaybackToggle(
             after: initialPlaybackToggleCount,
             isPlaying: true,
@@ -3810,7 +3871,7 @@ final class TaptionUITests: XCTestCase {
             step: "timeline-inline-playback-focus-owner-after-boundaries"
         )
 
-        centerPlaybackButton.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        videoPanelFrame.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
         _ = waitForPlaybackToggle(
             after: playbackToggleCountAfterPlayTap,
             isPlaying: false,

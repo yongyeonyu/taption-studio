@@ -837,13 +837,16 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
         return makeFirstProof(for: profile, effectiveTier: .medium)
     }
 
-    func liveDraftPublishing() -> WhisperRecognitionPerformanceProfile {
+    func accuracyFirstLiveDraftPublishing(modelID: WhisperRecognitionModelID) -> WhisperRecognitionPerformanceProfile {
         WhisperRecognitionPerformanceProfile(
             deviceTier: deviceTier,
             transcriptionWorkerCount: transcriptionWorkerCount,
             stagePublishMinimumInterval: stagePublishMinimumInterval,
             firstProofClipLimit: firstProofClipLimit,
-            firstStableWindowDuration: firstStableWindowDuration,
+            firstStableWindowDuration: max(
+                firstStableWindowDuration,
+                Self.accuracyFirstMinimumLiveWindowDuration(for: modelID, tier: deviceTier)
+            ),
             keepsPlaybackLaneIndependent: keepsPlaybackLaneIndependent,
             batchesDraftSubtitlePublishes: false
         )
@@ -892,6 +895,20 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
             keepsPlaybackLaneIndependent: true,
             batchesDraftSubtitlePublishes: true
         )
+    }
+
+    private static func accuracyFirstMinimumLiveWindowDuration(
+        for modelID: WhisperRecognitionModelID,
+        tier: DevicePerformanceTier
+    ) -> TimeInterval {
+        switch modelID {
+        case .smallMultilingual:
+            return tier == .low ? 8 : 5
+        case .mediumMultilingual:
+            return tier == .low ? 10 : 8
+        case .largeMultilingual:
+            return tier == .low ? 12 : 8
+        }
     }
 
     static let balancedFirstProof = WhisperRecognitionPerformanceProfile(

@@ -1351,7 +1351,7 @@ struct WhisperRecognitionSkeletonTests {
         #expect(high.batchesDraftSubtitlePublishes)
     }
 
-    @Test func liveDraftPublishingUsesSmallUnbatchedProgressiveWindows() {
+    @Test func accuracyFirstLiveDraftPublishingUsesStableUnbatchedProgressiveWindows() {
         let highProfile = DeviceResourceManager.currentProfile(
             processInfo: WhisperStubProcessInfo(
                 physicalMemory: 12_000_000_000,
@@ -1367,7 +1367,7 @@ struct WhisperRecognitionSkeletonTests {
             modelID: .largeMultilingual,
             duration: 60
         )
-        let liveProfile = proofProfile.liveDraftPublishing()
+        let liveProfile = proofProfile.accuracyFirstLiveDraftPublishing(modelID: .largeMultilingual)
         let plan = WhisperRecognitionProgressivePlanner.plan(
             duration: 12,
             windowDuration: liveProfile.firstStableWindowDuration,
@@ -1378,16 +1378,12 @@ struct WhisperRecognitionSkeletonTests {
         #expect(proofProfile.batchesDraftSubtitlePublishes)
         #expect(!liveProfile.batchesDraftSubtitlePublishes)
         #expect(liveProfile.transcriptionWorkerCount == proofProfile.transcriptionWorkerCount)
-        #expect(liveProfile.firstStableWindowDuration == 2)
-        #expect(plan.effectiveWindowDuration == 2)
+        #expect(liveProfile.firstStableWindowDuration == 8)
+        #expect(plan.effectiveWindowDuration == 8)
         #expect(plan.firstStableWindowDuration == nil)
         #expect(plan.windows.map(\.timeRange) == [
-            RecognitionTimeRange(start: 0, end: 2),
-            RecognitionTimeRange(start: 2, end: 4),
-            RecognitionTimeRange(start: 4, end: 6),
-            RecognitionTimeRange(start: 6, end: 8),
-            RecognitionTimeRange(start: 8, end: 10),
-            RecognitionTimeRange(start: 10, end: 12)
+            RecognitionTimeRange(start: 0, end: 8),
+            RecognitionTimeRange(start: 8, end: 12)
         ])
     }
 

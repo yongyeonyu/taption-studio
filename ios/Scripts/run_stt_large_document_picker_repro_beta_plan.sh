@@ -12,10 +12,32 @@ export SUBTITLE_FILENAME="${SUBTITLE_FILENAME:-}"
 export DURATION_SECONDS="${DURATION_SECONDS:-60}"
 export PROOF_TIMEOUT_SECONDS="${PROOF_TIMEOUT_SECONDS:-1200}"
 export VISUAL_SNAPSHOTS="${VISUAL_SNAPSHOTS:-1}"
+export REQUIRED_MEDIA_FILENAME_PREFIX="${REQUIRED_MEDIA_FILENAME_PREFIX:-${DOWNLOADS_MEDIA_FILENAME_PREFIX:-디자인_주행성능_안정성까지}}"
+
+if [[ -z "${MEDIA_PATH:-}" ]]; then
+  media_candidate=""
+  while IFS= read -r -d '' candidate; do
+    media_candidate="$candidate"
+    break
+  done < <(
+    find "$HOME/Downloads" "$HOME/Library/Mobile Documents" \
+      -type f \
+      -name "${REQUIRED_MEDIA_FILENAME_PREFIX}*" \
+      -print0 2>/dev/null
+  )
+  if [[ -n "$media_candidate" ]]; then
+    export MEDIA_PATH="$media_candidate"
+  else
+    echo "MEDIA_PATH is required and must point to the iPad Downloads STT fixture prefix: $REQUIRED_MEDIA_FILENAME_PREFIX" >&2
+    echo "No matching local/iCloud copy was found under \$HOME/Downloads or iCloud Drive." >&2
+    exit 2
+  fi
+fi
 
 DEFAULT_BETA_ANALYZER_ARGS=(
   --require-whisper-menu-prepare-proof
   --expected-whisper-menu-prepare-model-id large_multilingual
+  --required-media-filename-prefix "$REQUIRED_MEDIA_FILENAME_PREFIX"
   --require-whisper-menu-recognition-progress-visible
   --require-whisper-model-version-info
   --require-whisper-progressive-live-snapshot

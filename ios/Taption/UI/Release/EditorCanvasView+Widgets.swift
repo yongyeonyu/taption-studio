@@ -431,20 +431,16 @@ extension EditorCanvasView {
             .overlay {
                 GeometryReader { proxy in
                     if isVideoLoaded {
-                        let hitAreaSize = VideoCenterPlaybackHitAreaPolicy.size(for: proxy.size)
-                        Button(action: handleVideoCenterPlaybackTap) {
-                            Rectangle()
-                                .fill(Color.white.opacity(0.001))
-                        }
-                        .frame(
-                            width: hitAreaSize.width,
-                            height: hitAreaSize.height
-                        )
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-                        .contentShape(Rectangle())
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(AppUIStrings.videoCenterPlaybackToggleTitle)
-                        .accessibilityIdentifier("button.video.center_toggle")
+                        let hitAreaRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: proxy.size)
+                        Rectangle()
+                            .fill(Color.white.opacity(0.001))
+                            .frame(
+                                width: hitAreaRect.width,
+                                height: hitAreaRect.height
+                            )
+                            .position(x: hitAreaRect.midX, y: hitAreaRect.midY)
+                            .contentShape(Rectangle())
+                            .onTapGesture(perform: handleVideoCenterPlaybackTap)
                     }
                 }
             }

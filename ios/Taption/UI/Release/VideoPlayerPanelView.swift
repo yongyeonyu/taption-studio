@@ -147,6 +147,7 @@ struct VideoPlayerPanelView: View {
                 .overlay {
                     ZStack {
                         if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
+                            let centerPlaybackHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: proxy.size)
                             // Route A (SwiftUI Button): active when preservesKeyboardOnTouch == false
                             // (i.e. no text editing session is live). When route B (UIKit overlay
                             // below) takes over, allowsHitTesting(false) disables this button so
@@ -156,19 +157,15 @@ struct VideoPlayerPanelView: View {
                             // non-editing mode; in editing mode route B owns all touch events.
                             // Tap path evidence: AutomationLogger "video_center_playback_button_tapped"
                             // includes preserves_keyboard_on_touch field for real-device log verification.
-                            Button(action: handleCenterPlaybackToggle) {
-                                Rectangle()
-                                    .fill(Color.white.opacity(0.001))
-                                    .frame(width: videoContentRect.width, height: videoContentRect.height)
-                                    .position(x: videoContentRect.midX, y: videoContentRect.midY)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
+                            Rectangle()
+                                .fill(Color.white.opacity(0.001))
+                                .frame(width: centerPlaybackHitRect.width, height: centerPlaybackHitRect.height)
+                                .position(x: centerPlaybackHitRect.midX, y: centerPlaybackHitRect.midY)
+                                .contentShape(Rectangle())
+                                .onTapGesture(perform: handleCenterPlaybackToggle)
                             .simultaneousGesture(keyboardPreservingTouchGesture)
                             .disabled(!isVideoLoaded)
                             .allowsHitTesting(!preservesKeyboardOnTouch)
-                            .accessibilityLabel(AppUIStrings.videoCenterPlaybackToggleTitle)
-                            .accessibilityIdentifier("button.video.center_toggle_panel")
                         }
 
                         if let symbolName = effectiveCenterOverlaySymbolName {
@@ -206,13 +203,11 @@ struct VideoPlayerPanelView: View {
                         VideoSourceStatusView(
                             videoState: videoState,
                             isVideoLoaded: isVideoLoaded,
+                            availableWidth: Self.sourceStatusWidth(containerWidth: proxy.size.width, compact: compact),
                             compact: compact,
                             onRequestVideoInfo: onRequestVideoInfo
                         )
-                        .frame(
-                            width: min(max(proxy.size.width * 0.42, compact ? 120 : 148), compact ? 170 : 250),
-                            alignment: .trailing
-                        )
+                        .frame(width: Self.sourceStatusWidth(containerWidth: proxy.size.width, compact: compact), alignment: .trailing)
                     }
                     .padding(.trailing, compact ? 8 : 10)
                     .padding(.bottom, compact ? 8 : 10)
@@ -257,6 +252,7 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay {
                     if isVideoLoaded && videoContentRect.width > 0 && videoContentRect.height > 0 {
+                        let centerPlaybackHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: proxy.size)
                         // Route B (UIKit overlay): active when preservesKeyboardOnTouch == true
                         // (text editing session live). isActive=false sets isUserInteractionEnabled=false
                         // so this overlay is completely inert in non-editing mode and route A owns the tap.
@@ -269,13 +265,11 @@ struct VideoPlayerPanelView: View {
                             onTouchEnded: endKeyboardPreservingTouchIfNeeded,
                             onTap: handleCenterPlaybackToggle
                         )
-                        .frame(width: videoContentRect.width, height: videoContentRect.height)
-                        .position(x: videoContentRect.midX, y: videoContentRect.midY)
+                        .frame(width: centerPlaybackHitRect.width, height: centerPlaybackHitRect.height)
+                        .position(x: centerPlaybackHitRect.midX, y: centerPlaybackHitRect.midY)
                     }
                 }
                 .simultaneousGesture(keyboardPreservingTouchGesture)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("panel.video_player")
                 .onDisappear {
                     endKeyboardPreservingTouchIfNeeded()
                 }
@@ -304,6 +298,10 @@ struct VideoPlayerPanelView: View {
 
     private var compactOverlay: Bool {
         UIScreen.main.bounds.width < 760
+    }
+
+    private static func sourceStatusWidth(containerWidth: CGFloat, compact: Bool) -> CGFloat {
+        min(max(containerWidth * 0.42, compact ? 120 : 148), compact ? 170 : 250)
     }
 
     private var keyboardPreservingTouchGesture: some Gesture {
@@ -854,6 +852,7 @@ struct PlaybackPositionBadgeView: View {
 struct VideoSourceStatusView: View {
     let videoState: VideoPresentationState
     let isVideoLoaded: Bool
+    let availableWidth: CGFloat
     var compact = false
     let onRequestVideoInfo: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -861,37 +860,29 @@ struct VideoSourceStatusView: View {
 
     var body: some View {
         Button(action: onRequestVideoInfo) {
-            GeometryReader { proxy in
-                let displayContent = VideoSourceStatusDisplayPolicy.content(
-                    infoText: videoState.sourceInfoText,
-                    sourceName: videoState.sourceName,
-                    availableWidth: proxy.size.width
-                )
+            VStack(alignment: .trailing, spacing: displayContent.infoText == nil ? 0 : 2) {
+                if let infoText = displayContent.infoText {
+                    Text(uiText(infoText))
+                        .font(.system(size: 9, weight: .medium, design: .monospaced))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .accessibilityIdentifier("label.video.info")
+                }
 
-                VStack(alignment: .trailing, spacing: displayContent.infoText == nil ? 0 : 2) {
-                    if let infoText = displayContent.infoText {
-                        Text(uiText(infoText))
-                            .font(.system(size: 9, weight: .medium, design: .monospaced))
-                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.78)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .accessibilityIdentifier("label.video.info")
-                    }
-
-                    if !displayContent.sourceNameText.isEmpty {
-                        Text(displayContent.sourceNameText)
-                            .font(.system(size: 10, weight: .bold, design: .default))
-                            .foregroundStyle(isVideoLoaded ? editorInterfaceSettings.palette.primaryText.opacity(0.94) : editorInterfaceSettings.palette.mutedText)
-                            .lineLimit(1)
-                            .minimumScaleFactor(displayContent.usesTruncatedSourceName ? 1 : 0.78)
-                            .truncationMode(.tail)
-                            .multilineTextAlignment(.trailing)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .layoutPriority(1)
-                            .accessibilityIdentifier("label.video.filename")
-                    }
+                if !displayContent.sourceNameText.isEmpty {
+                    Text(displayContent.sourceNameText)
+                        .font(.system(size: 10, weight: .bold, design: .default))
+                        .foregroundStyle(isVideoLoaded ? editorInterfaceSettings.palette.primaryText.opacity(0.94) : editorInterfaceSettings.palette.mutedText)
+                        .lineLimit(1)
+                        .minimumScaleFactor(displayContent.usesTruncatedSourceName ? 1 : 0.78)
+                        .truncationMode(.tail)
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .layoutPriority(1)
+                        .accessibilityIdentifier("label.video.filename")
                 }
             }
         }
@@ -906,6 +897,14 @@ struct VideoSourceStatusView: View {
 
     private func uiText(_ source: String) -> String {
         appUILocalization.text(source)
+    }
+
+    private var displayContent: VideoSourceStatusDisplayContent {
+        VideoSourceStatusDisplayPolicy.content(
+            infoText: videoState.sourceInfoText,
+            sourceName: videoState.sourceName,
+            availableWidth: availableWidth
+        )
     }
 }
 

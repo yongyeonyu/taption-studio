@@ -27,7 +27,7 @@ struct LargeProgressiveGeneratedSegmentEditingTests {
                 start: 0,
                 end: 1,
                 text: "large first",
-                state: .recognizing,
+                state: .stableDraft,
                 sourceWindowID: UUID()
             ),
             WhisperRecognitionDraftRow(
@@ -35,7 +35,7 @@ struct LargeProgressiveGeneratedSegmentEditingTests {
                 start: 2,
                 end: 3,
                 text: "large middle",
-                state: .recognizing,
+                state: .stableDraft,
                 sourceWindowID: UUID()
             ),
             WhisperRecognitionDraftRow(
@@ -43,7 +43,7 @@ struct LargeProgressiveGeneratedSegmentEditingTests {
                 start: 4,
                 end: 5,
                 text: "large trailing",
-                state: .recognizing,
+                state: .stableDraft,
                 sourceWindowID: UUID()
             )
         ]))
@@ -141,7 +141,7 @@ struct LargeProgressiveGeneratedSegmentEditingTests {
                 start: 0,
                 end: 1,
                 text: "large first",
-                state: .recognizing,
+                state: .stableDraft,
                 sourceWindowID: UUID()
             ),
             WhisperRecognitionDraftRow(
@@ -149,7 +149,7 @@ struct LargeProgressiveGeneratedSegmentEditingTests {
                 start: 2,
                 end: 3,
                 text: "large middle",
-                state: .recognizing,
+                state: .stableDraft,
                 sourceWindowID: UUID()
             ),
             WhisperRecognitionDraftRow(
@@ -157,7 +157,7 @@ struct LargeProgressiveGeneratedSegmentEditingTests {
                 start: 4,
                 end: 5,
                 text: "large trailing",
-                state: .recognizing,
+                state: .stableDraft,
                 sourceWindowID: UUID()
             )
         ]))
@@ -190,7 +190,7 @@ struct LargeProgressiveGeneratedSegmentEditingTests {
                 start: 4,
                 end: 5,
                 text: "large final",
-                state: .recognizing,
+                state: .stableDraft,
                 sourceWindowID: UUID()
             )
         ]))

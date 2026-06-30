@@ -187,7 +187,7 @@ struct ContentViewModelTests {
         #expect(model.burnedSubtitleVideoExportSource == .fileURL(preparedExportURL))
     }
 
-    @Test func whisperProgressiveSnapshotPublishesRecognizingRowsIntoEditorImmediately() {
+    @Test func whisperProgressiveSnapshotPublishesStableRowsAndHidesRecognizingRows() {
         var events: [String] = []
         var reviewFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -219,17 +219,17 @@ struct ContentViewModelTests {
 
         model.applyWhisperProgressiveSnapshot(packet)
 
-        #expect(model.subtitles.count == 2)
+        #expect(model.subtitles.count == 1)
         #expect(model.subtitles[0].id == stableID)
         #expect(model.subtitles[0].text == "stable row")
-        #expect(model.subtitles[1].id == recognizingID)
-        #expect(model.subtitles[1].text == "recognizing row")
         #expect(model.subtitles.allSatisfy { $0.source == ContentViewModel.whisperProgressiveRecognitionSourceLabel })
         #expect(model.statusMessage.contains("Auto Caption"))
         #expect(events.contains("whisper_progressive_review_snapshot"))
         #expect(reviewFields.last?["stable_row_count"] == .int(1))
         #expect(reviewFields.last?["recognizing_row_count"] == .int(1))
-        #expect(reviewFields.last?["visible_generated_row_count"] == .int(2))
+        #expect(reviewFields.last?["recognizing_rows_hidden_for_accuracy"] == .int(1))
+        #expect(reviewFields.last?["published_recognizing_row_count"] == .int(0))
+        #expect(reviewFields.last?["visible_generated_row_count"] == .int(1))
     }
 
     @Test func whisperProgressiveStartInstallsFullDurationSilencePlaceholder() {
@@ -293,7 +293,7 @@ struct ContentViewModelTests {
                 start: 0,
                 end: 2,
                 text: "recognized front",
-                state: .recognizing,
+                state: .stableDraft,
                 sourceWindowID: UUID()
             )
         ]))
@@ -311,7 +311,7 @@ struct ContentViewModelTests {
         #expect(reviewFields.last?["placeholder_gap_coverage_sec"] == .double(8))
     }
 
-    @Test func whisperProgressiveSnapshotPublishesRecognizingOnlyFirstDraft() {
+    @Test func whisperProgressiveSnapshotHidesRecognizingDraftUntilStable() {
         var reviewFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             if event == "whisper_progressive_review_snapshot" {
@@ -331,14 +331,15 @@ struct ContentViewModelTests {
             )
         ]))
 
-        #expect(model.subtitles.map(\.id) == [rowID])
-        #expect(model.subtitles[0].text == "recognizing first row")
+        #expect(model.subtitles.isEmpty)
         #expect(reviewFields.last?["stable_row_count"] == .int(0))
         #expect(reviewFields.last?["recognizing_row_count"] == .int(1))
-        #expect(reviewFields.last?["visible_generated_row_count"] == .int(1))
+        #expect(reviewFields.last?["recognizing_rows_hidden_for_accuracy"] == .int(1))
+        #expect(reviewFields.last?["published_recognizing_row_count"] == .int(0))
+        #expect(reviewFields.last?["visible_generated_row_count"] == .int(0))
     }
 
-    @Test func whisperProgressiveRecognizingRowsPublishAsOneLineEditorSubtitles() {
+    @Test func whisperProgressiveStableRowsPublishAsOneLineEditorSubtitles() {
         var reviewFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             if event == "whisper_progressive_review_snapshot" {
@@ -353,7 +354,7 @@ struct ContentViewModelTests {
                 start: 0,
                 end: 2,
                 text: "first line\nsecond line",
-                state: .recognizing,
+                state: .stableDraft,
                 sourceWindowID: UUID()
             )
         ]))
@@ -361,12 +362,13 @@ struct ContentViewModelTests {
         #expect(model.subtitles.map(\.id) == [rowID])
         #expect(model.subtitles[0].text == "first line second line")
         #expect(model.subtitles.allSatisfy { !$0.text.contains("\n") && !$0.text.contains("\r") })
-        #expect(reviewFields.last?["recognizing_row_count"] == .int(1))
+        #expect(reviewFields.last?["stable_row_count"] == .int(1))
+        #expect(reviewFields.last?["recognizing_row_count"] == .int(0))
         #expect(reviewFields.last?["visible_generated_row_count"] == .int(1))
         #expect(reviewFields.last?["one_line_violation_count"] == .int(0))
     }
 
-    @Test func whisperProgressiveRecognizingRowsCanBeEditedBeforeFinalSnapshot() {
+    @Test func whisperProgressiveStableRowsCanBeEditedBeforeFinalSnapshot() {
         let model = ContentViewModel(previewMode: false)
         let rowID = UUID()
 
@@ -376,7 +378,7 @@ struct ContentViewModelTests {
                 start: 0,
                 end: 2,
                 text: "live draft",
-                state: .recognizing,
+                state: .stableDraft,
                 sourceWindowID: UUID()
             )
         ]))
@@ -399,7 +401,7 @@ struct ContentViewModelTests {
         #expect(model.whisperProgressiveProtectedRanges[rowID] == RecognitionTimeRange(start: 0, end: 2))
     }
 
-    @Test func whisperProgressiveCleanupRemovesOnlyUnprotectedRecognizingRows() {
+    @Test func whisperProgressiveCleanupIgnoresHiddenRecognizingRows() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
@@ -435,19 +437,17 @@ struct ContentViewModelTests {
             )
         ]))
 
-        model.updateSubtitleText(for: protectedID, to: "test입니다")
         let removedCount = model.cleanupWhisperProgressiveTemporaryRows(reason: "test_cancelled")
 
-        #expect(removedCount == 1)
-        #expect(model.subtitles.map(\.id) == [stableID, protectedID])
+        #expect(removedCount == 0)
+        #expect(model.subtitles.map(\.id) == [stableID])
         #expect(model.subtitles[0].text == "stable draft")
-        #expect(model.subtitles[1].text == "test입니다")
-        #expect(model.whisperProgressiveProtectedRanges[protectedID] == RecognitionTimeRange(start: 4, end: 6))
+        #expect(model.whisperProgressiveProtectedRanges.isEmpty)
         let cleanup = recorder.events.last { $0.0 == "whisper_progressive_temp_rows_cleanup" }?.1
         #expect(cleanup?["reason"] == .string("test_cancelled"))
-        #expect(cleanup?["candidate_recognizing_row_count"] == .int(1))
-        #expect(cleanup?["removed_row_count"] == .int(1))
-        #expect(cleanup?["preserved_protected_row_count"] == .int(1))
+        #expect(cleanup?["candidate_recognizing_row_count"] == .int(0))
+        #expect(cleanup?["removed_row_count"] == .int(0))
+        #expect(cleanup?["preserved_protected_row_count"] == .int(0))
         #expect(cleanup?["status"] == .string("cleaned"))
     }
 
@@ -471,8 +471,8 @@ struct ContentViewModelTests {
                 id: rowID,
                 start: 0,
                 end: 2,
-                text: "dragging recognizing row",
-                state: .recognizing,
+                text: "dragging stable row",
+                state: .stableDraft,
                 sourceWindowID: UUID()
             )
         ]))
@@ -482,10 +482,10 @@ struct ContentViewModelTests {
 
         #expect(removedCount == 0)
         #expect(model.subtitles.map(\.id) == [rowID])
-        #expect(model.subtitles[0].text == "dragging recognizing row")
+        #expect(model.subtitles[0].text == "dragging stable row")
         let cleanup = recorder.events.last { $0.0 == "whisper_progressive_temp_rows_cleanup" }?.1
         #expect(cleanup?["reason"] == .string("test_cancelled_during_drag"))
-        #expect(cleanup?["candidate_recognizing_row_count"] == .int(1))
+        #expect(cleanup?["candidate_recognizing_row_count"] == .int(0))
         #expect(cleanup?["removed_row_count"] == .int(0))
         #expect(cleanup?["active_drag_session"] == .string("boundary"))
         #expect(cleanup?["status"] == .string("deferred_for_drag"))

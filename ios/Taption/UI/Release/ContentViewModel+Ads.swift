@@ -16,6 +16,14 @@ extension ContentViewModel {
             launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
             return launchEnvironment
         }
+        if Self.shouldForceLaunchInterstitialAdMode(
+            environment: environment,
+            appEnvironment: AppEnvironment(environment: environment)
+        ) == false,
+           environment["AISS_FORCE_LAUNCH_AD_MODE"] != nil {
+            launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+            return launchEnvironment
+        }
         launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "1"
         return launchEnvironment
     }

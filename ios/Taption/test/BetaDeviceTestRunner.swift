@@ -33,6 +33,7 @@ private struct BetaDeviceTestConfiguration {
     let visualSnapshotsEnabled: Bool
     let forcedEnableMagnetSnapping: Bool?
     let textVisiblePlaybackZoomScale: Double?
+    let requiredMediaFilenamePrefix: String?
 
     nonisolated static func make(
         environment: [String: String],
@@ -118,6 +119,10 @@ private struct BetaDeviceTestConfiguration {
             "TAPTION_BETA_DEVICE_TEST_TEXT_VISIBLE_ZOOM_SCALE",
             in: environment
         )
+        let requiredMediaFilenamePrefix = Self.optionalString(
+            "TAPTION_BETA_DEVICE_TEST_REQUIRED_MEDIA_FILENAME_PREFIX",
+            in: environment
+        )
         let mediaURL: URL
         if let path = environment["TAPTION_BETA_DEVICE_TEST_MEDIA_PATH"],
            !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -149,7 +154,8 @@ private struct BetaDeviceTestConfiguration {
             sttPrewarmDelaySeconds: sttPrewarmDelaySeconds,
             visualSnapshotsEnabled: visualSnapshotsEnabled,
             forcedEnableMagnetSnapping: forcedEnableMagnetSnapping,
-            textVisiblePlaybackZoomScale: textVisiblePlaybackZoomScale
+            textVisiblePlaybackZoomScale: textVisiblePlaybackZoomScale,
+            requiredMediaFilenamePrefix: requiredMediaFilenamePrefix
         )
     }
 
@@ -188,6 +194,17 @@ private struct BetaDeviceTestConfiguration {
         guard let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
               !value.isEmpty else {
             return defaultValue
+        }
+        return value
+    }
+
+    private nonisolated static func optionalString(
+        _ key: String,
+        in environment: [String: String]
+    ) -> String? {
+        guard let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else {
+            return nil
         }
         return value
     }
@@ -2311,6 +2328,25 @@ extension ContentViewModel {
         logAutomation("beta_device_test_stt_installed_small_prewarm_started", fields: startFields)
         proofLogger.log("beta_device_test_stt_installed_small_prewarm_started", fields: startFields)
 
+        if let requiredMediaFilenamePrefix = configuration.requiredMediaFilenamePrefix {
+            let mediaFilename = configuration.mediaURL.lastPathComponent
+            recordAssertion(
+                "stt_large_downloads_fixture_filename_prefix",
+                passed: mediaFilename.hasPrefix(requiredMediaFilenamePrefix),
+                fields: [
+                    "workflow": .string(workflow),
+                    "media_filename": .string(mediaFilename),
+                    "required_media_filename_prefix": .string(requiredMediaFilenamePrefix),
+                    "fixture_source": .string("ipad_downloads_required"),
+                    "status_detail": .string(
+                        mediaFilename.hasPrefix(requiredMediaFilenamePrefix)
+                            ? "downloads_fixture_matched"
+                            : "downloads_fixture_mismatch"
+                    )
+                ]
+            )
+        }
+
         let preparedMedia = prepareBetaDeviceTestMedia(
             mediaURL: configuration.mediaURL,
             duration: configuration.duration,
@@ -3855,6 +3891,14 @@ extension ContentViewModel {
         )
         fields["text_visible_playback_zoom_scale"] = .double(
             configuration.textVisiblePlaybackZoomScale ?? 0
+        )
+        fields["required_media_filename_prefix"] = .string(
+            configuration.requiredMediaFilenamePrefix ?? ""
+        )
+        fields["required_media_filename_prefix_passed"] = .bool(
+            configuration.requiredMediaFilenamePrefix.map {
+                configuration.mediaURL.lastPathComponent.hasPrefix($0)
+            } ?? true
         )
         if let pairedSubtitleURL = configuration.pairedSubtitleURL {
             fields["paired_subtitle_filename"] = .string(pairedSubtitleURL.lastPathComponent)

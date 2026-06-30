@@ -155,6 +155,9 @@ extension ContentViewModel {
             "effective_window_sec": .double(packet.effectiveWindowDuration),
             "stable_row_count": .int(stableDraftRowCount),
             "recognizing_row_count": .int(recognizingDraftRowCount),
+            "recognizing_rows_hidden_for_accuracy": .int(recognizingDraftRowCount),
+            "published_recognizing_row_count": .int(0),
+            "live_accuracy_policy": .string("stable_rows_only"),
             "visible_generated_row_count": .int(generatedSegments.count),
             "recognized_subtitle_count": .int(recognizedSegments.filter { !$0.isGap }.count),
             "placeholder_gap_count": .int(whisperProgressivePlaceholderSegmentIDs.count),
@@ -372,9 +375,9 @@ extension ContentViewModel {
         let visiblePackets = snapshot.rows
             .filter { row in
                 switch row.state {
-                case .stableDraft, .userEdited, .finalized, .recognizing:
+                case .stableDraft, .userEdited, .finalized:
                     return !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                case .pending, .failedRange:
+                case .pending, .recognizing, .failedRange:
                     return false
                 }
             }
@@ -388,7 +391,7 @@ extension ContentViewModel {
                     end: row.end,
                     text: row.text,
                     speakerID: row.speakerID,
-                    isStable: row.state != .recognizing,
+                    isStable: true,
                     sequence: offset + 1
                 )
             }
@@ -933,7 +936,7 @@ extension ContentViewModel {
             for: resourceProfile,
             modelID: modelID,
             duration: duration
-        ).liveDraftPublishing()
+        ).accuracyFirstLiveDraftPublishing(modelID: modelID)
         let resourceGovernorPlaybackActive = isPlaying || playbackController.isPlaying
         let resourceGovernorEditActive = timelineDragSession != nil
         let resourceGovernorThrottled = modelID == .largeMultilingual
@@ -971,6 +974,8 @@ extension ContentViewModel {
             "duration_policy": .string("full_video"),
             "base_worker_count": .int(livePerformanceProfile.transcriptionWorkerCount),
             "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+            "live_accuracy_policy": .string("stable_rows_only"),
+            "recognizing_rows_published": .bool(false),
             "resource_governor_policy": .string(resourceGovernorThrottled ? "large_interactive_throttle" : "standard"),
             "resource_governor_playback_active": .bool(resourceGovernorPlaybackActive),
             "resource_governor_edit_active": .bool(resourceGovernorEditActive),
