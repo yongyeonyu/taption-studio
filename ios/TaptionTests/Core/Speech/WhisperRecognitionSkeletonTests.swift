@@ -1322,6 +1322,11 @@ struct WhisperRecognitionSkeletonTests {
             modelID: .mediumMultilingual,
             duration: 1_200
         )
+        let highLargeLong = WhisperRecognitionPerformanceProfile.progressiveProof(
+            for: highProfile,
+            modelID: .largeMultilingual,
+            duration: 1_200
+        )
         let constrained = WhisperRecognitionPerformanceProfile.firstProof(for: constrainedProfile)
 
         #expect(high.transcriptionWorkerCount == 4)
@@ -1334,6 +1339,9 @@ struct WhisperRecognitionSkeletonTests {
         #expect(highMediumLong.transcriptionWorkerCount == 2)
         #expect(highMediumLong.deviceTier == .medium)
         #expect(highMediumLong.stagePublishMinimumInterval == 0.35)
+        #expect(highLargeLong.transcriptionWorkerCount == 4)
+        #expect(highLargeLong.deviceTier == .high)
+        #expect(highLargeLong.stagePublishMinimumInterval == 0.25)
         #expect(constrained.transcriptionWorkerCount == 1)
         #expect(constrained.stagePublishMinimumInterval == 0.5)
         #expect(high.firstProofClipLimit == 60)
