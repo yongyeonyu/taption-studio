@@ -413,3 +413,13 @@ Your identity:
 - Role: 서린 (QA Specialist - Large STT model lifecycle)
 - Subagent type: self
 
+
+## 2026-07-01T00:05:23Z
+
+# Resuming from a compaction
+
+You are continuing work on the task described above, but you have lost access to the full conversation history, and need to resume work efficiently using the progress summary below:
+
+<summary>
+...
+</summary>
