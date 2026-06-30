@@ -43,10 +43,33 @@ actor WhisperKitRecognitionRuntime {
         _ modelID: WhisperRecognitionModelID,
         downloadBase: URL
     ) async throws -> WhisperRecognitionModelRecord {
+        try await downloadModel(
+            modelID,
+            downloadBase: downloadBase,
+            allowsUnsupportedRuntimeVariantForProof: false
+        )
+    }
+
+    func downloadModelForProgressiveProof(
+        _ modelID: WhisperRecognitionModelID,
+        downloadBase: URL
+    ) async throws -> WhisperRecognitionModelRecord {
+        try await downloadModel(
+            modelID,
+            downloadBase: downloadBase,
+            allowsUnsupportedRuntimeVariantForProof: true
+        )
+    }
+
+    private func downloadModel(
+        _ modelID: WhisperRecognitionModelID,
+        downloadBase: URL,
+        allowsUnsupportedRuntimeVariantForProof: Bool
+    ) async throws -> WhisperRecognitionModelRecord {
         guard let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID) else {
             throw WhisperKitRecognitionRuntimeError.unsupportedModel
         }
-        guard descriptor.isRuntimeDownloadSupported else {
+        guard descriptor.isRuntimeDownloadSupported || allowsUnsupportedRuntimeVariantForProof else {
             throw WhisperKitRecognitionRuntimeError.unsupportedRuntimeVariant(descriptor.runtimeVariant)
         }
         await store.markDownloading(descriptor.id)

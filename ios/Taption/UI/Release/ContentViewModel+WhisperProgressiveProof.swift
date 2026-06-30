@@ -179,6 +179,8 @@ extension ContentViewModel {
             in: environment,
             defaultValue: windowStrategy.defaultWindowDuration
         )
+        let proofModelID = Self.whisperProgressiveProofModelID(environment: environment)
+        let proofModelDescriptor = WhisperRecognitionModelCatalog.descriptor(for: proofModelID)
         let shouldSimulateEdit = Self.progressiveEnvironmentFlag(
             "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_SIMULATE_EDIT",
             in: environment,
@@ -211,6 +213,10 @@ extension ContentViewModel {
             "window_strategy": .string(windowStrategy.rawValue),
             "first_stable_window_sec": .double(profile.firstStableWindowDuration),
             "worker_count": .int(profile.transcriptionWorkerCount),
+            "model_id": .string(proofModelID.rawValue),
+            "runtime_variant": .string(proofModelDescriptor?.runtimeVariant ?? ""),
+            "runtime_download_supported": .bool(proofModelDescriptor?.isRuntimeDownloadSupported == true),
+            "proof_allows_unsupported_runtime_variant": .bool(true),
             "simulate_user_edit": .bool(shouldSimulateEdit),
             "proof_prewarm_before_timer": .bool(prewarmBeforeTimer),
             "playback_preview_ready": .bool(player != nil),
@@ -235,6 +241,7 @@ extension ContentViewModel {
             await self?.performWhisperProgressiveProof(
                 mediaURL: mediaURL,
                 modelBaseURL: modelBaseURL,
+                modelID: proofModelID,
                 scratchURL: scratchURL,
                 duration: duration,
                 windowDuration: windowDuration,
@@ -252,6 +259,7 @@ extension ContentViewModel {
     private func performWhisperProgressiveProof(
         mediaURL: URL,
         modelBaseURL: URL,
+        modelID: WhisperRecognitionModelID,
         scratchURL: URL,
         duration: TimeInterval,
         windowDuration: TimeInterval,
@@ -267,10 +275,14 @@ extension ContentViewModel {
             let coldStartedAt = prewarmBeforeTimer ? nil : Date()
             let coldStartedUptime = prewarmBeforeTimer ? nil : ProcessInfo.processInfo.systemUptime
             let runtime = WhisperKitRecognitionRuntime()
-            let install = try await runtime.downloadSmallModel(downloadBase: modelBaseURL)
+            let install = try await runtime.downloadModelForProgressiveProof(
+                modelID,
+                downloadBase: modelBaseURL
+            )
             guard let modelURL = install.localURL else {
                 throw WhisperKitRecognitionRuntimeError.unsupportedModel
             }
+            let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
             let startedAt: Date
             let startedUptime: TimeInterval
             let modelPreparedUptime: TimeInterval
@@ -286,6 +298,8 @@ extension ContentViewModel {
                     ProcessInfo.processInfo.systemUptime - prestartPrepareStarted
                 )
                 let prewarmFields: [String: AutomationLogValue] = [
+                    "model_id": .string(modelID.rawValue),
+                    "runtime_variant": .string(descriptor?.runtimeVariant ?? ""),
                     "model_folder": .string(modelURL.lastPathComponent),
                     "prestart_prepare_elapsed_sec": .double(prestartPrepareElapsed ?? 0),
                     "whisperkit_prepare_elapsed_sec": .double(whisperKitPrepare.elapsed),
@@ -439,6 +453,8 @@ extension ContentViewModel {
                 "protected_row_count": .int(whisperProgressiveProtectedRanges.count),
                 "one_line_violation_count": .int(maxOneLineViolationCount),
                 "progress_visible": .bool(snapshotCount > 0),
+                "model_id": .string(modelID.rawValue),
+                "runtime_variant": .string(descriptor?.runtimeVariant ?? ""),
                 "model_prepare_elapsed_sec": .double(modelPrepareElapsed),
                 "whisperkit_prepare_elapsed_sec": .double(whisperKitPrepare.elapsed),
                 "whisperkit_cache_hit": .bool(whisperKitPrepare.cacheHit),
@@ -484,6 +500,8 @@ extension ContentViewModel {
             proofLogger.log("whisper_progressive_proof_completed", fields: fields)
         } catch {
             var fields: [String: AutomationLogValue] = [
+                "model_id": .string(modelID.rawValue),
+                "runtime_variant": .string(WhisperRecognitionModelCatalog.descriptor(for: modelID)?.runtimeVariant ?? ""),
                 "error": .string(String(describing: error)),
                 "status": .string("failed")
             ]
@@ -710,6 +728,19 @@ extension ContentViewModel {
         return progressiveDocumentsDirectory(fileManager: fileManager)
             .appendingPathComponent("WhisperProof", isDirectory: true)
             .appendingPathComponent(filename, isDirectory: false)
+    }
+
+    private static func whisperProgressiveProofModelID(
+        environment: [String: String]
+    ) -> WhisperRecognitionModelID {
+        let rawValue = environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MODEL_ID"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let rawValue,
+              !rawValue.isEmpty,
+              let modelID = WhisperRecognitionModelID(rawValue: rawValue) else {
+            return .smallMultilingual
+        }
+        return modelID
     }
 
     private static func whisperProgressiveProofLogURL(
