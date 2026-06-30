@@ -2160,6 +2160,7 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
     let transcriptionElapsed: TimeInterval
     let packagingElapsed: TimeInterval
     let windowElapsed: TimeInterval
+    let batchWindowCount: Int
     let whisperAudioLoadingElapsed: TimeInterval?
     let whisperLogmelElapsed: TimeInterval?
     let whisperEncodingElapsed: TimeInterval?
@@ -2173,6 +2174,7 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
         transcriptionElapsed: TimeInterval,
         packagingElapsed: TimeInterval,
         windowElapsed: TimeInterval,
+        batchWindowCount: Int = 1,
         whisperAudioLoadingElapsed: TimeInterval? = nil,
         whisperLogmelElapsed: TimeInterval? = nil,
         whisperEncodingElapsed: TimeInterval? = nil,
@@ -2185,6 +2187,7 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
         self.transcriptionElapsed = transcriptionElapsed
         self.packagingElapsed = packagingElapsed
         self.windowElapsed = windowElapsed
+        self.batchWindowCount = max(1, batchWindowCount)
         self.whisperAudioLoadingElapsed = whisperAudioLoadingElapsed
         self.whisperLogmelElapsed = whisperLogmelElapsed
         self.whisperEncodingElapsed = whisperEncodingElapsed

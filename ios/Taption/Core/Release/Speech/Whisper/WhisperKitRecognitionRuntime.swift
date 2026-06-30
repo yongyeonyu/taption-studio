@@ -7,6 +7,13 @@ nonisolated struct WhisperKitRecognitionPreparationResult: Equatable, Sendable {
     let cacheHit: Bool
 }
 
+private struct WhisperRecognitionProgressiveWindowAudio {
+    let window: WhisperRecognitionProgressiveWindow
+    let windowStartedAt: TimeInterval
+    let audioResult: WhisperRecognitionAudioExtractionResult
+    let extractionElapsed: TimeInterval
+}
+
 nonisolated struct WhisperKitRecognitionComputePolicy: Equatable, Sendable {
     let melCompute: String
     let audioEncoderCompute: String
@@ -170,8 +177,108 @@ actor WhisperKitRecognitionRuntime {
                         concurrentWorkerCount: performanceProfile.transcriptionWorkerCount
                     )
 
-                    for window in plan.windows {
+                    var windowIndex = 0
+                    while windowIndex < plan.windows.count {
                         try Task.checkCancellation()
+                        if Self.shouldBatchRemainingProgressiveWindows(
+                            startingAt: windowIndex,
+                            plan: plan,
+                            performanceProfile: performanceProfile
+                        ) {
+                            let batchWindows = Array(plan.windows[windowIndex...])
+                            var batchAudio: [WhisperRecognitionProgressiveWindowAudio] = []
+                            do {
+                                for window in batchWindows {
+                                    let windowStartedAt = ProcessInfo.processInfo.systemUptime
+                                    _ = coordinator.startWindow(window, jobID: jobID)
+                                    let extractionStartedAt = ProcessInfo.processInfo.systemUptime
+                                    let audioResult = try await extractor.extractAudio(
+                                        request: WhisperRecognitionAudioExtractionRequest(
+                                            sourceMediaURL: mediaURL,
+                                            outputDirectory: scratchDirectory,
+                                            maximumDuration: window.timeRange.duration,
+                                            startTime: window.timeRange.start
+                                        )
+                                    )
+                                    batchAudio.append(WhisperRecognitionProgressiveWindowAudio(
+                                        window: window,
+                                        windowStartedAt: windowStartedAt,
+                                        audioResult: audioResult,
+                                        extractionElapsed: ProcessInfo.processInfo.systemUptime - extractionStartedAt
+                                    ))
+                                }
+                            } catch {
+                                batchAudio.forEach { removeTemporaryRecognitionAudio($0.audioResult) }
+                                throw error
+                            }
+                            defer {
+                                batchAudio.forEach { removeTemporaryRecognitionAudio($0.audioResult) }
+                            }
+
+                            let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
+                            let results = await whisperKit.transcribeWithResults(
+                                audioPaths: batchAudio.map { $0.audioResult.audioURL.path },
+                                decodeOptions: options
+                            )
+                            let batchTranscriptionElapsed = ProcessInfo.processInfo.systemUptime - transcriptionStartedAt
+                            try Task.checkCancellation()
+
+                            for (batchIndex, item) in batchAudio.enumerated() {
+                                let transcriptionResults = try results[batchIndex].get()
+                                let packagingStartedAt = ProcessInfo.processInfo.systemUptime
+                                let packets = makeDraftPackets(
+                                    from: transcriptionResults,
+                                    sourceLabel: "",
+                                    jobID: jobID,
+                                    windowID: item.window.id,
+                                    timeOffset: item.window.timeRange.start,
+                                    isStable: false
+                                )
+                                for packet in WhisperSubtitlePackagingPolicy.sanitizedDrafts(from: packets) {
+                                    _ = coordinator.applyDraftPacket(packet)
+                                }
+                                let snapshot = coordinator.completeWindow(item.window, jobID: jobID)
+                                let packagingElapsed = ProcessInfo.processInfo.systemUptime - packagingStartedAt
+                                let isFinal = item.window.sequence == plan.windows.count
+                                let progress = progressController.update(
+                                    stage: isFinal ? .packaging : .recognizing,
+                                    completedDuration: item.window.timeRange.end,
+                                    totalDuration: duration,
+                                    assemblySucceeded: isFinal
+                                )
+                                continuation.yield(WhisperRecognitionProgressiveSnapshotPacket(
+                                    jobID: jobID,
+                                    windowID: item.window.id,
+                                    windowRange: item.window.timeRange,
+                                    snapshot: snapshot,
+                                    progress: progress,
+                                    sequence: item.window.sequence,
+                                    isFinal: isFinal,
+                                    windowStrategyID: plan.windowStrategyID,
+                                    plannedWindowCount: plan.windows.count,
+                                    effectiveWindowDuration: plan.effectiveWindowDuration,
+                                    audioPreprocessingMetrics: item.audioResult.preprocessingMetrics,
+                                    runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
+                                        audioExtractionElapsed: item.extractionElapsed,
+                                        transcriptionElapsed: batchTranscriptionElapsed,
+                                        packagingElapsed: packagingElapsed,
+                                        windowElapsed: ProcessInfo.processInfo.systemUptime - item.windowStartedAt,
+                                        batchWindowCount: batchAudio.count,
+                                        whisperAudioLoadingElapsed: transcriptionResults.last?.timings.audioLoading,
+                                        whisperLogmelElapsed: transcriptionResults.last?.timings.logmels,
+                                        whisperEncodingElapsed: transcriptionResults.last?.timings.encoding,
+                                        whisperDecodingLoopElapsed: transcriptionResults.last?.timings.decodingLoop,
+                                        whisperDecodingWindowingElapsed: transcriptionResults.last?.timings.decodingWindowing,
+                                        whisperFullPipelineElapsed: transcriptionResults.last?.timings.fullPipeline,
+                                        whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor
+                                    )
+                                ))
+                            }
+                            windowIndex = plan.windows.count
+                            continue
+                        }
+
+                        let window = plan.windows[windowIndex]
                         let windowStartedAt = ProcessInfo.processInfo.systemUptime
                         _ = coordinator.startWindow(window, jobID: jobID)
                         let extractionStartedAt = ProcessInfo.processInfo.systemUptime
@@ -234,6 +341,7 @@ actor WhisperKitRecognitionRuntime {
                                 transcriptionElapsed: transcriptionElapsed,
                                 packagingElapsed: packagingElapsed,
                                 windowElapsed: windowElapsed,
+                                batchWindowCount: 1,
                                 whisperAudioLoadingElapsed: transcriptionResults.last?.timings.audioLoading,
                                 whisperLogmelElapsed: transcriptionResults.last?.timings.logmels,
                                 whisperEncodingElapsed: transcriptionResults.last?.timings.encoding,
@@ -243,6 +351,7 @@ actor WhisperKitRecognitionRuntime {
                                 whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor
                             )
                         ))
+                        windowIndex += 1
                     }
                     continuation.finish()
                 } catch {
@@ -287,6 +396,17 @@ actor WhisperKitRecognitionRuntime {
             audioEncoderCompute: .cpuAndNeuralEngine,
             textDecoderCompute: .cpuAndNeuralEngine
         )
+    }
+
+    private nonisolated static func shouldBatchRemainingProgressiveWindows(
+        startingAt index: Int,
+        plan: WhisperRecognitionProgressivePlan,
+        performanceProfile: WhisperRecognitionPerformanceProfile
+    ) -> Bool {
+        index == 1
+            && performanceProfile.batchesDraftSubtitlePublishes
+            && plan.windowStrategyID == .adaptiveWindow
+            && plan.windows.count <= 3
     }
 
     private nonisolated func removeTemporaryRecognitionAudio(

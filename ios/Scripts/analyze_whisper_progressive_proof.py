@@ -369,6 +369,7 @@ def main() -> int:
         "runtime_audio_extraction_elapsed_sec": numeric_float(latest_completed, "runtime_audio_extraction_elapsed_sec") if latest_completed else None,
         "runtime_transcription_elapsed_sec": numeric_float(latest_completed, "runtime_transcription_elapsed_sec") if latest_completed else None,
         "runtime_window_elapsed_sec": numeric_float(latest_completed, "runtime_window_elapsed_sec") if latest_completed else None,
+        "runtime_batch_window_count": numeric_int(latest_completed, "runtime_batch_window_count") if latest_completed else None,
         "whisper_full_pipeline_elapsed_sec": numeric_float(latest_completed, "whisper_full_pipeline_elapsed_sec") if latest_completed else None,
         "whisper_real_time_factor": numeric_float(latest_completed, "whisper_real_time_factor") if latest_completed else None,
         "failures": failures,

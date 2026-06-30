@@ -119,6 +119,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "recognized_subtitle_count": 2,
                 "recognition_first_visible_draft_latency_sec": 1.4,
                 "runtime_audio_extraction_elapsed_sec": 0.2,
+                "runtime_batch_window_count": 2,
                 "runtime_transcription_elapsed_sec": 1.3,
                 "runtime_window_elapsed_sec": 1.6,
                 "snapshot_count": 2,
@@ -169,6 +170,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(payload["elapsed_sec"], 5.2)
         self.assertEqual(payload["recognition_elapsed_after_prepare_sec"], 5.2)
         self.assertEqual(payload["runtime_transcription_elapsed_sec"], 1.3)
+        self.assertEqual(payload["runtime_batch_window_count"], 2)
         self.assertEqual(payload["whisper_real_time_factor"], 0.08)
         self.assertEqual(payload["placeholder_installed_count"], 1)
         self.assertEqual(payload["placeholder_gap_count"], 1)

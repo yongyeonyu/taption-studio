@@ -812,7 +812,8 @@ struct ContentViewModelTests {
             audioExtractionElapsed: 0.4,
             transcriptionElapsed: 1.5,
             packagingElapsed: 0.03,
-            windowElapsed: 1.95
+            windowElapsed: 1.95,
+            batchWindowCount: 2
         )
         let fields = ContentViewModel.whisperProgressiveRuntimeFields(metrics)
 
@@ -820,6 +821,7 @@ struct ContentViewModelTests {
         #expect(fields["runtime_transcription_elapsed_sec"] == .double(1.5))
         #expect(fields["runtime_packaging_elapsed_sec"] == .double(0.03))
         #expect(fields["runtime_window_elapsed_sec"] == .double(1.95))
+        #expect(fields["runtime_batch_window_count"] == .int(2))
     }
 
     @Test func whisperProgressiveUserEditSuppressesLaterOverlappingNewIDRows() {

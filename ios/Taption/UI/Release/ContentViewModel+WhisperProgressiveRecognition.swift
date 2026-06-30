@@ -495,7 +495,8 @@ extension ContentViewModel {
             "runtime_audio_extraction_elapsed_sec": .double(metrics.audioExtractionElapsed),
             "runtime_transcription_elapsed_sec": .double(metrics.transcriptionElapsed),
             "runtime_packaging_elapsed_sec": .double(metrics.packagingElapsed),
-            "runtime_window_elapsed_sec": .double(metrics.windowElapsed)
+            "runtime_window_elapsed_sec": .double(metrics.windowElapsed),
+            "runtime_batch_window_count": .int(metrics.batchWindowCount)
         ]
         if let elapsed = metrics.whisperAudioLoadingElapsed {
             fields["whisper_audio_loading_elapsed_sec"] = .double(elapsed)
