@@ -232,6 +232,85 @@ struct ContentViewModelTests {
         #expect(reviewFields.last?["visible_generated_row_count"] == .int(2))
     }
 
+    @Test func whisperProgressiveStartInstallsFullDurationSilencePlaceholder() {
+        var placeholderFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_placeholder_timeline_installed" {
+                placeholderFields.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+
+        model.installWhisperProgressivePlaceholderTimeline(
+            duration: 10,
+            reason: "test",
+            startedUptime: ProcessInfo.processInfo.systemUptime
+        )
+
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles[0].isGap)
+        #expect(model.subtitles[0].source == ContentViewModel.whisperProgressivePlaceholderSourceLabel)
+        #expect(model.subtitles[0].start == 0)
+        #expect(abs(model.subtitles[0].end - 10) < 0.0001)
+        #expect(placeholderFields.last?["placeholder_gap_count"] == .int(1))
+        #expect(placeholderFields.last?["placeholder_gap_coverage_sec"] == .double(10))
+    }
+
+    @Test func whisperProgressiveSnapshotFillsFromFrontAndKeepsTrailingPlaceholder() {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.installWhisperProgressivePlaceholderTimeline(
+            duration: 10,
+            reason: "test",
+            startedUptime: ProcessInfo.processInfo.systemUptime
+        )
+        let rowID = UUID()
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "recognized front",
+                state: .recognizing,
+                sourceWindowID: UUID()
+            )
+        ]))
+
+        #expect(model.subtitles.count == 2)
+        #expect(model.subtitles[0].id == rowID)
+        #expect(model.subtitles[0].text == "recognized front")
+        #expect(!model.subtitles[0].isGap)
+        #expect(model.subtitles[1].isGap)
+        #expect(model.subtitles[1].source == ContentViewModel.whisperProgressivePlaceholderSourceLabel)
+        #expect(abs(model.subtitles[1].start - 2) < 0.0001)
+        #expect(abs(model.subtitles[1].end - 10) < 0.0001)
+        #expect(reviewFields.last?["recognized_subtitle_count"] == .int(1))
+        #expect(reviewFields.last?["placeholder_gap_count"] == .int(1))
+        #expect(reviewFields.last?["placeholder_gap_coverage_sec"] == .double(8))
+    }
+
     @Test func whisperProgressiveSnapshotPublishesRecognizingOnlyFirstDraft() {
         var reviewFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in

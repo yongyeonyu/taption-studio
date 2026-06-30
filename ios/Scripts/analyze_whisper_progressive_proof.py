@@ -86,10 +86,12 @@ def main() -> int:
     parser.add_argument("--require-edited-text-hash-match", action="store_true")
     parser.add_argument("--require-progress-visible", action="store_true")
     parser.add_argument("--require-one-line-clean", action="store_true")
+    parser.add_argument("--require-placeholder-timeline", action="store_true")
     parser.add_argument("--min-snapshot-count", type=int, default=0)
     parser.add_argument("--min-progressive-update-count", type=int, default=0)
     parser.add_argument("--max-first-visible-draft-latency-sec", type=float)
     parser.add_argument("--max-recognition-first-visible-draft-latency-sec", type=float)
+    parser.add_argument("--max-placeholder-latency-sec", type=float)
     args = parser.parse_args()
 
     if not args.log.is_file():
@@ -108,6 +110,11 @@ def main() -> int:
         (line, record)
         for line, record in numbered_records
         if field(record, "event") == "whisper_progressive_review_snapshot"
+    ]
+    placeholders = [
+        record
+        for record in records
+        if field(record, "event") == "whisper_progressive_placeholder_timeline_installed"
     ]
     completed = [record for record in records if field(record, "event") == "whisper_progressive_proof_completed"]
     failed = [record for record in records if field(record, "event") == "whisper_progressive_proof_failed"]
@@ -243,6 +250,28 @@ def main() -> int:
     if args.require_progress_visible and not (progress_visible_records and completed_progress_visible):
         failures.append("missing_progress_visible")
 
+    latest_placeholder = placeholders[-1] if placeholders else None
+    placeholder_gap_count = numeric_int(latest_placeholder, "placeholder_gap_count") if latest_placeholder else None
+    placeholder_gap_coverage_sec = numeric_float(latest_placeholder, "placeholder_gap_coverage_sec") if latest_placeholder else None
+    placeholder_latency_sec = numeric_float(latest_placeholder, "placeholder_latency_sec") if latest_placeholder else None
+    if args.require_placeholder_timeline:
+        if latest_placeholder is None:
+            failures.append("missing_whisper_progressive_placeholder_timeline_installed")
+        elif field(latest_placeholder, "status") != "ok":
+            failures.append(f"placeholder_timeline_status_{field(latest_placeholder, 'status', 'missing')}")
+        if placeholder_gap_count is None or placeholder_gap_count < 1:
+            failures.append(f"placeholder_gap_count_{placeholder_gap_count}")
+        if placeholder_gap_coverage_sec is None or placeholder_gap_coverage_sec <= 0:
+            failures.append(f"placeholder_gap_coverage_sec_{placeholder_gap_coverage_sec}")
+    if args.max_placeholder_latency_sec is not None:
+        if placeholder_latency_sec is None:
+            failures.append("missing_placeholder_latency_sec")
+        elif placeholder_latency_sec > args.max_placeholder_latency_sec:
+            failures.append(
+                "placeholder_latency_sec_too_high_"
+                f"value_{placeholder_latency_sec}_max_{args.max_placeholder_latency_sec}"
+            )
+
     snapshot_count = len(snapshots)
     if args.min_snapshot_count and snapshot_count < args.min_snapshot_count:
         failures.append(f"snapshot_count_below_min_{snapshot_count}_min_{args.min_snapshot_count}")
@@ -297,6 +326,10 @@ def main() -> int:
         "log": str(args.log),
         "record_count": len(records),
         "requested_count": len(requested),
+        "placeholder_installed_count": len(placeholders),
+        "placeholder_gap_count": placeholder_gap_count,
+        "placeholder_gap_coverage_sec": placeholder_gap_coverage_sec,
+        "placeholder_latency_sec": placeholder_latency_sec,
         "requested_simulate_user_edit": requested_simulate_edit,
         "user_edit_simulated_count": len(edits),
         "matching_user_edit_simulated_count": len(matching_edits),
@@ -323,6 +356,8 @@ def main() -> int:
         "completed_progress_visible": completed_progress_visible,
         "one_line_violation_count_max": one_line_violation_max,
         "subtitle_count": numeric_int(latest_completed, "subtitle_count") if latest_completed else None,
+        "recognized_subtitle_count": numeric_int(latest_completed, "recognized_subtitle_count") if latest_completed else None,
+        "completed_placeholder_gap_count": numeric_int(latest_completed, "placeholder_gap_count") if latest_completed else None,
         "first_visible_draft_latency_sec": first_visible_draft_latency,
         "recognition_first_visible_draft_latency_sec": recognition_first_visible_draft_latency,
         "proof_prewarm_before_timer": bool_field(latest_completed, "proof_prewarm_before_timer") if latest_completed else None,

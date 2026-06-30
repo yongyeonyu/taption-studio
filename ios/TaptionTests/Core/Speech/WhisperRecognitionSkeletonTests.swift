@@ -1314,7 +1314,7 @@ struct WhisperRecognitionSkeletonTests {
         #expect(constrained.transcriptionWorkerCount == 1)
         #expect(constrained.stagePublishMinimumInterval == 0.5)
         #expect(high.firstProofClipLimit == 60)
-        #expect(high.firstStableWindowDuration == 3)
+        #expect(high.firstStableWindowDuration == 2)
         #expect(constrained.firstStableWindowDuration == 8)
         #expect(high.keepsPlaybackLaneIndependent)
         #expect(high.batchesDraftSubtitlePublishes)

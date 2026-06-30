@@ -39,6 +39,7 @@ TERMINATE_AFTER_TEST="${TERMINATE_AFTER_TEST:-1}"
 PREWARM_BEFORE_TIMER="${PREWARM_BEFORE_TIMER:-1}"
 MAX_FIRST_VISIBLE_DRAFT_LATENCY_SEC="${MAX_FIRST_VISIBLE_DRAFT_LATENCY_SEC:-12}"
 MAX_RECOGNITION_FIRST_VISIBLE_DRAFT_LATENCY_SEC="${MAX_RECOGNITION_FIRST_VISIBLE_DRAFT_LATENCY_SEC:-8}"
+MAX_PLACEHOLDER_LATENCY_SEC="${MAX_PLACEHOLDER_LATENCY_SEC:-0.25}"
 
 mkdir -p "$REPORT_DIR" "$LOG_DIR"
 
@@ -253,8 +254,10 @@ run_progressive_analyzer() {
       --require-edited-text-hash-match
       --require-progress-visible
       --require-one-line-clean
+      --require-placeholder-timeline
       --min-snapshot-count 1
       --min-progressive-update-count 1
+      --max-placeholder-latency-sec "$MAX_PLACEHOLDER_LATENCY_SEC"
       --max-first-visible-draft-latency-sec "$MAX_FIRST_VISIBLE_DRAFT_LATENCY_SEC"
       --max-recognition-first-visible-draft-latency-sec "$MAX_RECOGNITION_FIRST_VISIBLE_DRAFT_LATENCY_SEC"
     )
@@ -264,6 +267,8 @@ run_progressive_analyzer() {
       --require-progress-visible
       --require-one-line-clean
       --min-snapshot-count 1
+      --require-placeholder-timeline
+      --max-placeholder-latency-sec "$MAX_PLACEHOLDER_LATENCY_SEC"
       --max-first-visible-draft-latency-sec "$MAX_FIRST_VISIBLE_DRAFT_LATENCY_SEC"
       --max-recognition-first-visible-draft-latency-sec "$MAX_RECOGNITION_FIRST_VISIBLE_DRAFT_LATENCY_SEC"
     )

@@ -300,11 +300,23 @@ extension ContentViewModel {
                 modelPreparedUptime = startedUptime
                 modelPrepareElapsed = 0
                 proofTimingBaseline = "post_prepare_start"
+                let placeholderFields = installWhisperProgressivePlaceholderTimeline(
+                    duration: duration,
+                    reason: "proof_started",
+                    startedUptime: startedUptime
+                )
+                proofLogger.log("whisper_progressive_placeholder_timeline_installed", fields: placeholderFields)
             } else {
                 prestartPrepareElapsed = nil
                 proofTimingBaseline = "cold_start"
                 startedAt = coldStartedAt ?? Date()
                 startedUptime = coldStartedUptime ?? ProcessInfo.processInfo.systemUptime
+                let placeholderFields = installWhisperProgressivePlaceholderTimeline(
+                    duration: duration,
+                    reason: "proof_started",
+                    startedUptime: startedUptime
+                )
+                proofLogger.log("whisper_progressive_placeholder_timeline_installed", fields: placeholderFields)
                 whisperKitPrepare = try await runtime.prepareSmallModel(from: modelURL)
                 modelPreparedUptime = ProcessInfo.processInfo.systemUptime
                 modelPrepareElapsed = modelPreparedUptime - startedUptime
@@ -346,7 +358,14 @@ extension ContentViewModel {
                 let progressVisible = WhisperProgressiveProofMetricPolicy.progressIsVisible(
                     fraction: packet.progress.fraction
                 )
-                let hasVisibleDraft = !subtitles.isEmpty
+                let recognizedSubtitleCount = subtitles.filter { !$0.isGap }.count
+                let placeholderGapCount = subtitles.filter {
+                    $0.isGap && $0.source == Self.whisperProgressivePlaceholderSourceLabel
+                }.count
+                let placeholderGapCoverage = subtitles
+                    .filter { $0.isGap && $0.source == Self.whisperProgressivePlaceholderSourceLabel }
+                    .reduce(0) { partial, segment in partial + max(0, segment.end - segment.start) }
+                let hasVisibleDraft = recognizedSubtitleCount > 0
                 let hasStableDraft = packet.snapshot.rows.contains { row in
                     switch row.state {
                     case .stableDraft, .userEdited, .finalized:
@@ -367,7 +386,9 @@ extension ContentViewModel {
                     firstStableLatency = proofElapsed
                     recognitionFirstStableLatency = recognitionElapsed
                 }
-                if shouldSimulateEdit, !didSimulateEdit, let first = subtitles.first {
+                if shouldSimulateEdit,
+                   !didSimulateEdit,
+                   let first = subtitles.first(where: { !$0.isGap }) {
                     let sample = await performWhisperProgressiveInteractiveProofSample(
                         segment: first,
                         packet: packet
@@ -390,7 +411,11 @@ extension ContentViewModel {
                     firstStableLatency: firstStableLatency,
                     recognitionFirstStableLatency: recognitionFirstStableLatency,
                     firstVisibleDraftLatency: firstVisibleDraftLatency,
-                    recognitionFirstVisibleDraftLatency: recognitionFirstVisibleDraftLatency
+                    recognitionFirstVisibleDraftLatency: recognitionFirstVisibleDraftLatency,
+                    recognizedSubtitleCount: recognizedSubtitleCount,
+                    placeholderGapCount: placeholderGapCount,
+                    placeholderGapCoverage: placeholderGapCoverage,
+                    placeholderLatency: whisperProgressivePlaceholderLatency()
                 )
                 if let editAudit {
                     fields.merge(
@@ -409,6 +434,8 @@ extension ContentViewModel {
                 "visible_draft_snapshot_count": .int(visibleDraftSnapshotCount),
                 "progressive_update_count": .int(progressiveUpdateCount),
                 "subtitle_count": .int(subtitles.count),
+                "recognized_subtitle_count": .int(subtitles.filter { !$0.isGap }.count),
+                "placeholder_gap_count": .int(subtitles.filter { $0.isGap && $0.source == Self.whisperProgressivePlaceholderSourceLabel }.count),
                 "protected_row_count": .int(whisperProgressiveProtectedRanges.count),
                 "one_line_violation_count": .int(maxOneLineViolationCount),
                 "progress_visible": .bool(snapshotCount > 0),
@@ -424,6 +451,7 @@ extension ContentViewModel {
                 "recognition_first_stable_latency_sec": .double(recognitionFirstStableLatency ?? 0),
                 "first_visible_draft_latency_sec": .double(firstVisibleDraftLatency ?? 0),
                 "recognition_first_visible_draft_latency_sec": .double(recognitionFirstVisibleDraftLatency ?? 0),
+                "placeholder_latency_sec": .double(whisperProgressivePlaceholderLatency() ?? 0),
                 "elapsed_sec": .double(elapsed),
                 "status": .string("ok")
             ]
@@ -617,7 +645,11 @@ extension ContentViewModel {
         firstStableLatency: TimeInterval?,
         recognitionFirstStableLatency: TimeInterval?,
         firstVisibleDraftLatency: TimeInterval?,
-        recognitionFirstVisibleDraftLatency: TimeInterval?
+        recognitionFirstVisibleDraftLatency: TimeInterval?,
+        recognizedSubtitleCount: Int,
+        placeholderGapCount: Int,
+        placeholderGapCoverage: TimeInterval,
+        placeholderLatency: TimeInterval?
     ) -> [String: AutomationLogValue] {
         var fields: [String: AutomationLogValue] = [
             "window_sequence": .int(packet.sequence),
@@ -630,6 +662,9 @@ extension ContentViewModel {
             "planned_window_count": .int(packet.plannedWindowCount),
             "effective_window_sec": .double(packet.effectiveWindowDuration),
             "subtitle_count": .int(subtitleCount),
+            "recognized_subtitle_count": .int(recognizedSubtitleCount),
+            "placeholder_gap_count": .int(placeholderGapCount),
+            "placeholder_gap_coverage_sec": .double(placeholderGapCoverage),
             "protected_row_count": .int(protectedCount),
             "visible_draft_snapshot_count": .int(visibleDraftSnapshotCount),
             "one_line_violation_count": .int(oneLineViolationCount),
@@ -650,6 +685,9 @@ extension ContentViewModel {
         }
         if let recognitionFirstVisibleDraftLatency {
             fields["recognition_first_visible_draft_latency_sec"] = .double(recognitionFirstVisibleDraftLatency)
+        }
+        if let placeholderLatency {
+            fields["placeholder_latency_sec"] = .double(placeholderLatency)
         }
         if let metrics = packet.audioPreprocessingMetrics {
             fields.merge(Self.whisperAudioPreprocessingFields(metrics), uniquingKeysWith: { _, new in new })

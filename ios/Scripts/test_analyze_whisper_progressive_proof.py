@@ -46,6 +46,14 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "status": "started",
             },
             {
+                "duration_sec": 60,
+                "event": "whisper_progressive_placeholder_timeline_installed",
+                "placeholder_gap_count": 1,
+                "placeholder_gap_coverage_sec": 60,
+                "placeholder_latency_sec": 0.03,
+                "status": "ok",
+            },
+            {
                 "current_edited_text_hash": EDITED_TEXT_HASH,
                 "edited_segment_found": True,
                 "edited_segment_id": "11111111-1111-1111-1111-111111111111",
@@ -108,6 +116,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "proof_prewarm_before_timer": True,
                 "proof_timing_baseline": "post_prepare_start",
                 "protected_row_count": 1,
+                "recognized_subtitle_count": 2,
                 "recognition_first_visible_draft_latency_sec": 1.4,
                 "runtime_audio_extraction_elapsed_sec": 0.2,
                 "runtime_transcription_elapsed_sec": 1.3,
@@ -131,6 +140,9 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "--require-edited-text-hash-match",
             "--require-progress-visible",
             "--require-one-line-clean",
+            "--require-placeholder-timeline",
+            "--max-placeholder-latency-sec",
+            "0.1",
             "--min-snapshot-count",
             "2",
             "--min-progressive-update-count",
@@ -158,6 +170,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(payload["recognition_elapsed_after_prepare_sec"], 5.2)
         self.assertEqual(payload["runtime_transcription_elapsed_sec"], 1.3)
         self.assertEqual(payload["whisper_real_time_factor"], 0.08)
+        self.assertEqual(payload["placeholder_installed_count"], 1)
+        self.assertEqual(payload["placeholder_gap_count"], 1)
+        self.assertEqual(payload["placeholder_latency_sec"], 0.03)
+        self.assertEqual(payload["recognized_subtitle_count"], 2)
 
     def test_rejects_missing_user_edit(self) -> None:
         records = [
@@ -174,7 +190,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
 
     def test_rejects_edit_after_stream_is_inactive(self) -> None:
         records = self.proof_records()
-        records[1]["recognition_stream_active"] = False
+        records[2]["recognition_stream_active"] = False
 
         result = self.run_analyzer(records, *self.strict_args())
 
@@ -184,8 +200,8 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
 
     def test_rejects_missing_later_protected_snapshot(self) -> None:
         records = self.proof_records()
-        records[2]["protected_row_count"] = 0
         records[3]["protected_row_count"] = 0
+        records[4]["protected_row_count"] = 0
 
         result = self.run_analyzer(records, *self.strict_args())
 
@@ -195,8 +211,8 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
 
     def test_rejects_missing_final_protected_row(self) -> None:
         records = self.proof_records()
-        records[3]["protected_row_count"] = 0
         records[4]["protected_row_count"] = 0
+        records[5]["protected_row_count"] = 0
 
         result = self.run_analyzer(records, *self.strict_args())
 
@@ -206,7 +222,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
 
     def test_rejects_one_line_violation(self) -> None:
         records = self.proof_records()
-        records[2]["one_line_violation_count"] = 1
+        records[3]["one_line_violation_count"] = 1
 
         result = self.run_analyzer(records, *self.strict_args())
 
@@ -216,9 +232,9 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
 
     def test_rejects_missing_progress_visible(self) -> None:
         records = self.proof_records()
-        records[2]["progress_visible"] = False
         records[3]["progress_visible"] = False
         records[4]["progress_visible"] = False
+        records[5]["progress_visible"] = False
 
         result = self.run_analyzer(records, *self.strict_args())
 
@@ -228,8 +244,8 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
 
     def test_rejects_slow_first_visible_draft_latency(self) -> None:
         records = self.proof_records()
-        records[4]["first_visible_draft_latency_sec"] = 30.06
-        records[4]["recognition_first_visible_draft_latency_sec"] = 25.06
+        records[5]["first_visible_draft_latency_sec"] = 30.06
+        records[5]["recognition_first_visible_draft_latency_sec"] = 25.06
 
         result = self.run_analyzer(
             records,
@@ -253,7 +269,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
 
     def test_rejects_missing_edit_hash(self) -> None:
         records = self.proof_records()
-        records[1].pop("edited_text_hash")
+        records[2].pop("edited_text_hash")
 
         result = self.run_analyzer(records, *self.strict_args())
 
@@ -263,8 +279,8 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
 
     def test_rejects_later_edit_hash_mismatch(self) -> None:
         records = self.proof_records()
-        records[2]["edited_text_hash_matches"] = False
         records[3]["edited_text_hash_matches"] = False
+        records[4]["edited_text_hash_matches"] = False
 
         result = self.run_analyzer(records, *self.strict_args())
 
@@ -274,10 +290,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
 
     def test_rejects_later_current_hash_mismatch_even_when_boolean_claims_match(self) -> None:
         records = self.proof_records()
-        records[2]["current_edited_text_hash"] = hashlib.sha256(b"machine overwrite").hexdigest()
-        records[2]["edited_text_hash_matches"] = True
         records[3]["current_edited_text_hash"] = hashlib.sha256(b"machine overwrite").hexdigest()
         records[3]["edited_text_hash_matches"] = True
+        records[4]["current_edited_text_hash"] = hashlib.sha256(b"machine overwrite").hexdigest()
+        records[4]["edited_text_hash_matches"] = True
 
         result = self.run_analyzer(records, *self.strict_args())
 
@@ -287,10 +303,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
 
     def test_rejects_later_segment_id_mismatch_even_when_boolean_claims_match(self) -> None:
         records = self.proof_records()
-        records[2]["edited_segment_id"] = "22222222-2222-2222-2222-222222222222"
-        records[2]["edited_text_hash_matches"] = True
         records[3]["edited_segment_id"] = "22222222-2222-2222-2222-222222222222"
         records[3]["edited_text_hash_matches"] = True
+        records[4]["edited_segment_id"] = "22222222-2222-2222-2222-222222222222"
+        records[4]["edited_text_hash_matches"] = True
 
         result = self.run_analyzer(records, *self.strict_args())
 
@@ -300,7 +316,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
 
     def test_rejects_final_completion_edit_hash_mismatch(self) -> None:
         records = self.proof_records()
-        records[4]["edited_text_hash_matches"] = False
+        records[5]["edited_text_hash_matches"] = False
 
         result = self.run_analyzer(records, *self.strict_args())
 
@@ -310,8 +326,8 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
 
     def test_rejects_final_current_hash_mismatch_even_when_boolean_claims_match(self) -> None:
         records = self.proof_records()
-        records[4]["current_edited_text_hash"] = hashlib.sha256(b"final overwrite").hexdigest()
-        records[4]["edited_text_hash_matches"] = True
+        records[5]["current_edited_text_hash"] = hashlib.sha256(b"final overwrite").hexdigest()
+        records[5]["edited_text_hash_matches"] = True
 
         result = self.run_analyzer(records, *self.strict_args())
 

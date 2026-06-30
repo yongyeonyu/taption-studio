@@ -795,7 +795,7 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
         case .high:
             workerCount = min(4, max(2, profile.activeProcessorCount - 2))
             publishInterval = 0.25
-            firstWindowDuration = 3
+            firstWindowDuration = 2
         case .medium:
             workerCount = min(2, max(1, profile.activeProcessorCount - 2))
             publishInterval = 0.35

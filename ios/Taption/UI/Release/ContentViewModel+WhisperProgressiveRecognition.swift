@@ -3,6 +3,7 @@ import UIKit
 
 extension ContentViewModel {
     nonisolated static let whisperProgressiveRecognitionSourceLabel = "WhisperKit Progressive Draft"
+    nonisolated static let whisperProgressivePlaceholderSourceLabel = "WhisperKit Progressive Silence"
     nonisolated private static let whisperMenuInitialDownloadProgress = 0.02
     nonisolated private static let whisperMenuInitialRecognitionProgress = 0.12
 
@@ -80,8 +81,22 @@ extension ContentViewModel {
             in: packet.snapshot,
             matching: [.recognizing]
         )
+        let recognizedSegments = (generatedSegments + protectedSegments).sorted { lhs, rhs in
+            if lhs.start != rhs.start { return lhs.start < rhs.start }
+            if lhs.end != rhs.end { return lhs.end < rhs.end }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        let maintainsPlaceholderTimeline = whisperProgressiveRecognitionDuration != nil
+            || !whisperProgressivePlaceholderSegmentIDs.isEmpty
+        let placeholderSegments = maintainsPlaceholderTimeline
+            ? Self.whisperProgressivePlaceholderSegments(
+                around: recognizedSegments,
+                duration: whisperProgressiveRecognitionDuration ?? max(videoState.duration, packet.windowRange.end),
+                fps: videoState.normalizedFPS
+            )
+            : []
         let merged = SubtitleTimelineRows.renumber(
-            (generatedSegments + protectedSegments).sorted { lhs, rhs in
+            (recognizedSegments + placeholderSegments).sorted { lhs, rhs in
                 if lhs.start != rhs.start { return lhs.start < rhs.start }
                 if lhs.end != rhs.end { return lhs.end < rhs.end }
                 return lhs.id.uuidString < rhs.id.uuidString
@@ -89,6 +104,11 @@ extension ContentViewModel {
         )
         subtitles = merged
         let currentIDs = Set(merged.map(\.id))
+        whisperProgressivePlaceholderSegmentIDs = Set(
+            merged
+                .filter { $0.isGap && $0.source == Self.whisperProgressivePlaceholderSourceLabel }
+                .map(\.id)
+        )
         whisperProgressiveRecognizingSegmentIDs = recognizingRowIDs
             .intersection(currentIDs)
             .subtracting(Set(whisperProgressiveProtectedRanges.keys))
@@ -115,6 +135,9 @@ extension ContentViewModel {
             "stable_row_count": .int(stableDraftRowCount),
             "recognizing_row_count": .int(recognizingDraftRowCount),
             "visible_generated_row_count": .int(generatedSegments.count),
+            "recognized_subtitle_count": .int(recognizedSegments.filter { !$0.isGap }.count),
+            "placeholder_gap_count": .int(whisperProgressivePlaceholderSegmentIDs.count),
+            "placeholder_gap_coverage_sec": .double(Self.coverageDuration(of: placeholderSegments)),
             "one_line_violation_count": .int(Self.oneLineViolationCount(in: generatedSegments)),
             "short_duration_row_count": .int(Self.shortDurationRowCount(in: generatedSegments)),
             "long_duration_row_count": .int(Self.longDurationRowCount(in: generatedSegments)),
@@ -126,6 +149,10 @@ extension ContentViewModel {
             "playhead_frame_after": .int(videoState.currentFrame),
             "status": .string("ok")
         ]
+        if let recognitionStartUptime = whisperProgressiveRecognitionStartUptime,
+           let placeholderInstalledUptime = whisperProgressivePlaceholderInstalledUptime {
+            fields["placeholder_latency_sec"] = .double(max(0, placeholderInstalledUptime - recognitionStartUptime))
+        }
         if let metrics = packet.audioPreprocessingMetrics {
             fields.merge(Self.whisperAudioPreprocessingFields(metrics), uniquingKeysWith: { _, new in new })
         }
@@ -164,6 +191,7 @@ extension ContentViewModel {
         let activeDragSession = timelineDragSession.map(Self.whisperProgressiveDragSessionName)
         let beforeCount = subtitles.count
         let candidateIDs = whisperProgressiveRecognizingSegmentIDs
+        let candidatePlaceholderIDs = whisperProgressivePlaceholderSegmentIDs
         let preservedProtectedCount = subtitles.filter { segment in
             segment.source == Self.whisperProgressiveRecognitionSourceLabel &&
                 whisperProgressiveProtectedRanges[segment.id] != nil
@@ -175,7 +203,7 @@ extension ContentViewModel {
                       candidateIDs.contains(segment.id),
                       whisperProgressiveProtectedRanges[segment.id] == nil
                 else {
-                    return true
+                    return !(segment.isGap && candidatePlaceholderIDs.contains(segment.id))
                 }
                 return false
             }
@@ -184,12 +212,14 @@ extension ContentViewModel {
         let removedCount = beforeCount - subtitles.count
         let currentIDs = Set(subtitles.map(\.id))
         whisperProgressiveRecognizingSegmentIDs = whisperProgressiveRecognizingSegmentIDs.intersection(currentIDs)
+        whisperProgressivePlaceholderSegmentIDs = whisperProgressivePlaceholderSegmentIDs.intersection(currentIDs)
         whisperProgressiveProtectedRanges = whisperProgressiveProtectedRanges.filter { currentIDs.contains($0.key) }
         logAutomation(
             "whisper_progressive_temp_rows_cleanup",
             fields: [
                 "reason": .string(reason),
                 "candidate_recognizing_row_count": .int(candidateIDs.count),
+                "candidate_placeholder_gap_count": .int(candidatePlaceholderIDs.count),
                 "removed_row_count": .int(removedCount),
                 "preserved_protected_row_count": .int(preservedProtectedCount),
                 "active_drag_session": .string(activeDragSession ?? ""),
@@ -199,6 +229,45 @@ extension ContentViewModel {
             ]
         )
         return removedCount
+    }
+
+    @discardableResult
+    func installWhisperProgressivePlaceholderTimeline(
+        duration: TimeInterval,
+        reason: String,
+        startedUptime: TimeInterval?
+    ) -> [String: AutomationLogValue] {
+        let placeholderStarted = ProcessInfo.processInfo.systemUptime
+        whisperProgressiveRecognitionDuration = max(1, duration)
+        whisperProgressiveRecognitionStartUptime = startedUptime ?? placeholderStarted
+        let placeholderSegments = Self.whisperProgressivePlaceholderSegments(
+            around: [],
+            duration: whisperProgressiveRecognitionDuration ?? duration,
+            fps: videoState.normalizedFPS
+        )
+        subtitles = SubtitleTimelineRows.renumber(placeholderSegments)
+        selectedSubtitleID = nil
+        pendingWhisperProgressiveSnapshot = nil
+        whisperProgressiveProtectedRanges.removeAll()
+        whisperProgressiveRecognizingSegmentIDs.removeAll()
+        whisperProgressivePlaceholderSegmentIDs = Set(subtitles.map(\.id))
+        whisperProgressivePlaceholderInstalledUptime = ProcessInfo.processInfo.systemUptime
+        let latency = max(
+            0,
+            (whisperProgressivePlaceholderInstalledUptime ?? placeholderStarted)
+                - (whisperProgressiveRecognitionStartUptime ?? placeholderStarted)
+        )
+        let fields: [String: AutomationLogValue] = [
+            "reason": .string(reason),
+            "duration_sec": .double(whisperProgressiveRecognitionDuration ?? duration),
+            "placeholder_gap_count": .int(whisperProgressivePlaceholderSegmentIDs.count),
+            "placeholder_gap_coverage_sec": .double(Self.coverageDuration(of: subtitles)),
+            "subtitle_count": .int(subtitles.count),
+            "placeholder_latency_sec": .double(latency),
+            "status": .string("ok")
+        ]
+        logAutomation("whisper_progressive_placeholder_timeline_installed", fields: fields)
+        return fields
     }
 
     func markWhisperProgressiveSegmentEditedIfNeeded(segmentID: UUID) {
@@ -280,6 +349,85 @@ extension ContentViewModel {
                     source: sourceLabel
                 )
             }
+    }
+
+    private static func whisperProgressivePlaceholderSegments(
+        around recognizedSegments: [SubtitleSegment],
+        duration: TimeInterval,
+        fps: Double
+    ) -> [SubtitleSegment] {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let totalFrames = max(1, FrameClockSync.frameCount(duration: max(1, duration), fps: normalizedFPS))
+        let sortedRecognized = recognizedSegments
+            .filter { !$0.isGap }
+            .sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.end != rhs.end { return lhs.end < rhs.end }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+        var gaps: [SubtitleSegment] = []
+        var cursorFrame = 0
+        for segment in sortedRecognized {
+            let startFrame = max(0, min(
+                totalFrames,
+                FrameClockSync.frame(for: segment.start, fps: normalizedFPS, mode: .nearest)
+            ))
+            let endFrame = max(startFrame, min(
+                totalFrames,
+                FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .nearest)
+            ))
+            if startFrame > cursorFrame {
+                gaps.append(whisperProgressivePlaceholderSegment(
+                    startFrame: cursorFrame,
+                    endFrame: startFrame,
+                    fps: normalizedFPS,
+                    index: gaps.count + 1
+                ))
+            }
+            cursorFrame = max(cursorFrame, endFrame)
+        }
+        if cursorFrame < totalFrames {
+            gaps.append(whisperProgressivePlaceholderSegment(
+                startFrame: cursorFrame,
+                endFrame: totalFrames,
+                fps: normalizedFPS,
+                index: gaps.count + 1
+            ))
+        }
+        return gaps
+    }
+
+    private static func whisperProgressivePlaceholderSegment(
+        startFrame: Int,
+        endFrame: Int,
+        fps: Double,
+        index: Int
+    ) -> SubtitleSegment {
+        let start = FrameClockSync.time(for: max(0, startFrame), fps: fps)
+        let end = FrameClockSync.time(for: max(startFrame + 1, endFrame), fps: fps)
+        return SubtitleSegment(
+            index: index,
+            start: start,
+            end: end,
+            text: "",
+            isGap: true,
+            source: whisperProgressivePlaceholderSourceLabel
+        )
+    }
+
+    private static func coverageDuration(of segments: [SubtitleSegment]) -> TimeInterval {
+        segments.reduce(0) { partial, segment in
+            partial + max(0, segment.end - segment.start)
+        }
+    }
+
+    func whisperProgressivePlaceholderLatency() -> TimeInterval? {
+        guard let start = whisperProgressiveRecognitionStartUptime,
+              let installed = whisperProgressivePlaceholderInstalledUptime
+        else {
+            return nil
+        }
+        return max(0, installed - start)
     }
 
     private static func oneLineViolationCount(in segments: [SubtitleSegment]) -> Int {
@@ -615,6 +763,7 @@ extension ContentViewModel {
             videoDuration: videoState.duration,
             proofClipLimit: performanceProfile.firstProofClipLimit
         )
+        let recognitionStartedUptime = ProcessInfo.processInfo.systemUptime
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .on : .off
         updateWhisperRecognitionMenuState(
@@ -650,7 +799,16 @@ extension ContentViewModel {
         logAutomation("whisper_menu_recognition_started", fields: fields)
         pendingWhisperProgressiveSnapshot = nil
         whisperProgressiveRecognizingSegmentIDs.removeAll()
+        whisperProgressivePlaceholderSegmentIDs.removeAll()
+        whisperProgressiveRecognitionDuration = duration
+        whisperProgressiveRecognitionStartUptime = recognitionStartedUptime
+        whisperProgressivePlaceholderInstalledUptime = nil
         pendingSpeechAutoCaptionReplacement = nil
+        installWhisperProgressivePlaceholderTimeline(
+            duration: duration,
+            reason: "recognition_started",
+            startedUptime: recognitionStartedUptime
+        )
 
         whisperUserRecognitionTask = Task { @MainActor [weak self] in
             await self?.performWhisperMenuRecognition(
