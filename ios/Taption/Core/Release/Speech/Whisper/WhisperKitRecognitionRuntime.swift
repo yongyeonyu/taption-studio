@@ -172,7 +172,8 @@ actor WhisperKitRecognitionRuntime {
         localeIdentifier: String,
         sourceLabel _: String = "WhisperKit Small Progressive",
         performanceProfile: WhisperRecognitionPerformanceProfile = .balancedFirstProof,
-        windowStrategy: WhisperRecognitionWindowStrategyID = .defaultStrategy
+        windowStrategy: WhisperRecognitionWindowStrategyID = .defaultStrategy,
+        preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice
     ) -> AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
@@ -222,7 +223,8 @@ actor WhisperKitRecognitionRuntime {
                                             sourceMediaURL: mediaURL,
                                             outputDirectory: scratchDirectory,
                                             maximumDuration: window.timeRange.duration,
-                                            startTime: window.timeRange.start
+                                            startTime: window.timeRange.start,
+                                            preprocessingMode: preprocessingMode
                                         )
                                     )
                                     batchAudio.append(WhisperRecognitionProgressiveWindowAudio(
@@ -312,7 +314,8 @@ actor WhisperKitRecognitionRuntime {
                                 sourceMediaURL: mediaURL,
                                 outputDirectory: scratchDirectory,
                                 maximumDuration: window.timeRange.duration,
-                                startTime: window.timeRange.start
+                                startTime: window.timeRange.start,
+                                preprocessingMode: preprocessingMode
                             )
                         )
                         let extractionElapsed = ProcessInfo.processInfo.systemUptime - extractionStartedAt

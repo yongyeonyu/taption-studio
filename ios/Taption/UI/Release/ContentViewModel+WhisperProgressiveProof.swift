@@ -195,6 +195,7 @@ extension ContentViewModel {
             in: environment,
             defaultValue: false
         )
+        let preprocessingMode = Self.whisperProgressiveProofPreprocessingMode(environment: environment)
         let locale = WhisperProgressiveProofAuditPolicy.normalizedLocaleIdentifier(
             environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LOCALE"]
         )
@@ -221,6 +222,7 @@ extension ContentViewModel {
             "runtime_variant": .string(proofModelDescriptor?.runtimeVariant ?? ""),
             "runtime_download_supported": .bool(proofModelDescriptor?.isRuntimeDownloadSupported == true),
             "proof_allows_unsupported_runtime_variant": .bool(true),
+            "audio_preprocessing_mode_requested": .string(preprocessingMode.rawValue),
             "simulate_user_edit": .bool(shouldSimulateEdit),
             "proof_prewarm_before_timer": .bool(prewarmBeforeTimer),
             "playback_preview_ready": .bool(player != nil),
@@ -253,6 +255,7 @@ extension ContentViewModel {
                 localeIdentifier: locale,
                 auditFields: auditFields,
                 performanceProfile: profile,
+                preprocessingMode: preprocessingMode,
                 shouldSimulateEdit: shouldSimulateEdit,
                 prewarmBeforeTimer: prewarmBeforeTimer,
                 proofLogger: proofLogger
@@ -271,6 +274,7 @@ extension ContentViewModel {
         localeIdentifier: String,
         auditFields: [String: AutomationLogValue],
         performanceProfile: WhisperRecognitionPerformanceProfile,
+        preprocessingMode: WhisperAudioPreprocessingMode,
         shouldSimulateEdit: Bool,
         prewarmBeforeTimer: Bool,
         proofLogger: WhisperDeviceProofFileEventLogger
@@ -348,7 +352,8 @@ extension ContentViewModel {
                 localeIdentifier: localeIdentifier,
                 sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
                 performanceProfile: performanceProfile,
-                windowStrategy: windowStrategy
+                windowStrategy: windowStrategy,
+                preprocessingMode: preprocessingMode
             )
             var didSimulateEdit = false
             var snapshotCount = 0
@@ -745,6 +750,19 @@ extension ContentViewModel {
             return .smallMultilingual
         }
         return modelID
+    }
+
+    private static func whisperProgressiveProofPreprocessingMode(
+        environment: [String: String]
+    ) -> WhisperAudioPreprocessingMode {
+        let rawValue = environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_PREPROCESSING_MODE"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let rawValue,
+              !rawValue.isEmpty,
+              let mode = WhisperAudioPreprocessingMode(rawValue: rawValue) else {
+            return .denoisePlusClearVoice
+        }
+        return mode
     }
 
     private static func whisperProgressiveProofLogURL(
