@@ -1307,19 +1307,10 @@ struct WhisperRecognitionSkeletonTests {
         )
 
         let high = WhisperRecognitionPerformanceProfile.firstProof(for: highProfile)
-        let highMedium = WhisperRecognitionPerformanceProfile.firstProof(
-            for: highProfile,
-            modelID: .mediumMultilingual
-        )
         let constrained = WhisperRecognitionPerformanceProfile.firstProof(for: constrainedProfile)
 
         #expect(high.transcriptionWorkerCount == 4)
         #expect(high.stagePublishMinimumInterval == 0.25)
-        #expect(high.deviceTier == .high)
-        #expect(highMedium.transcriptionWorkerCount == 2)
-        #expect(highMedium.stagePublishMinimumInterval == 0.35)
-        #expect(highMedium.deviceTier == .medium)
-        #expect(highMedium.firstStableWindowDuration == 2)
         #expect(constrained.transcriptionWorkerCount == 1)
         #expect(constrained.stagePublishMinimumInterval == 0.5)
         #expect(high.firstProofClipLimit == 60)

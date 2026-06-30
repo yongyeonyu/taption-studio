@@ -788,42 +788,26 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
     let batchesDraftSubtitlePublishes: Bool
 
     static func firstProof(for profile: DeviceResourceProfile) -> WhisperRecognitionPerformanceProfile {
-        firstProof(for: profile, modelID: .smallMultilingual)
-    }
-
-    static func firstProof(
-        for profile: DeviceResourceProfile,
-        modelID: WhisperRecognitionModelID
-    ) -> WhisperRecognitionPerformanceProfile {
         let workerCount: Int
         let publishInterval: TimeInterval
         let firstWindowDuration: TimeInterval
-        let effectiveTier: DevicePerformanceTier
-        switch (profile.performanceTier, modelID) {
-        case (.high, .mediumMultilingual):
-            effectiveTier = .medium
-            workerCount = min(2, max(1, profile.activeProcessorCount - 4))
-            publishInterval = 0.35
-            firstWindowDuration = 2
-        case (.high, _):
-            effectiveTier = .high
+        switch profile.performanceTier {
+        case .high:
             workerCount = min(4, max(2, profile.activeProcessorCount - 2))
             publishInterval = 0.25
             firstWindowDuration = 2
-        case (.medium, _):
-            effectiveTier = .medium
+        case .medium:
             workerCount = min(2, max(1, profile.activeProcessorCount - 2))
             publishInterval = 0.35
             firstWindowDuration = 5
-        case (.low, _):
-            effectiveTier = .low
+        case .low:
             workerCount = 1
             publishInterval = 0.5
             firstWindowDuration = 8
         }
 
         return WhisperRecognitionPerformanceProfile(
-            deviceTier: effectiveTier,
+            deviceTier: profile.performanceTier,
             transcriptionWorkerCount: workerCount,
             stagePublishMinimumInterval: publishInterval,
             firstProofClipLimit: 60,

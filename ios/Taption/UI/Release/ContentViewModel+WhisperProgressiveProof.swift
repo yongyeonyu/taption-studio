@@ -165,6 +165,7 @@ extension ContentViewModel {
         let scratchURL = TaptionTemporaryWorkspace
             .voiceDirectory(fileManager: fileManager)
             .appendingPathComponent("WhisperProgressiveProof", isDirectory: true)
+        let profile = WhisperRecognitionPerformanceProfile.firstProof(for: DeviceResourceManager.currentProfile())
         let windowStrategy = WhisperRecognitionWindowStrategyID.normalized(
             environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_WINDOW_STRATEGY"]
         ) ?? .defaultStrategy
@@ -180,10 +181,6 @@ extension ContentViewModel {
         )
         let proofModelID = Self.whisperProgressiveProofModelID(environment: environment)
         let proofModelDescriptor = WhisperRecognitionModelCatalog.descriptor(for: proofModelID)
-        let profile = WhisperRecognitionPerformanceProfile.firstProof(
-            for: DeviceResourceManager.currentProfile(),
-            modelID: proofModelID
-        )
         let shouldSimulateEdit = Self.progressiveEnvironmentFlag(
             "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_SIMULATE_EDIT",
             in: environment,
