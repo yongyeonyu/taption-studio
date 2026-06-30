@@ -161,7 +161,7 @@ xcrun devicectl device copy to \
   --device "$DEVICE_ID" \
   --domain-type appDataContainer \
   --domain-identifier "$BUNDLE_ID" \
-  --source "$STAGING_DIR/WhisperProof" \
+  --source "$STAGING_DIR" \
   --destination "Documents" \
   --json-output "$COPY_MEDIA_JSON_PATH" \
   --log-output "$COPY_MEDIA_LOG_PATH" >/dev/null

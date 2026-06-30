@@ -1082,15 +1082,15 @@ struct WhisperRecognitionSkeletonTests {
             RecognitionTimeRange(start: 600, end: 1_200)
         ])
         #expect(adaptive.windowStrategyID == .adaptiveWindow)
-        #expect(adaptive.effectiveWindowDuration == 30)
+        #expect(adaptive.effectiveWindowDuration == 180)
         #expect(adaptive.windows.prefix(4).map(\.timeRange) == [
             RecognitionTimeRange(start: 0, end: 15),
-            RecognitionTimeRange(start: 15, end: 30),
-            RecognitionTimeRange(start: 30, end: 60),
-            RecognitionTimeRange(start: 60, end: 90)
+            RecognitionTimeRange(start: 15, end: 180),
+            RecognitionTimeRange(start: 180, end: 360),
+            RecognitionTimeRange(start: 360, end: 540)
         ])
-        #expect(adaptive.windows.last?.timeRange == RecognitionTimeRange(start: 1_170, end: 1_200))
-        #expect(adaptive.windows.allSatisfy { $0.timeRange.duration <= 30 })
+        #expect(adaptive.windows.last?.timeRange == RecognitionTimeRange(start: 1_080, end: 1_200))
+        #expect(adaptive.windows.allSatisfy { $0.timeRange.duration <= 180 })
         #expect(WhisperRecognitionWindowStrategyID.normalized("window-180s") == .window180Seconds)
     }
 

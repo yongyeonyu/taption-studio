@@ -2313,6 +2313,10 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
         case .window600Seconds:
             return min(duration, 600)
         case .adaptiveWindow:
+            let requested = min(duration, max(1, requestedWindowDuration))
+            if duration > requested {
+                return min(requested, adaptiveLongFormWindowDuration(for: performanceProfile.deviceTier))
+            }
             return min(
                 duration,
                 min(
@@ -2320,6 +2324,17 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
                     adaptiveLiveDraftWindowDuration(for: performanceProfile.deviceTier)
                 )
             )
+        }
+    }
+
+    private static func adaptiveLongFormWindowDuration(for tier: DevicePerformanceTier) -> TimeInterval {
+        switch tier {
+        case .high:
+            return 180
+        case .medium:
+            return 120
+        case .low:
+            return 60
         }
     }
 

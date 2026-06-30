@@ -180,12 +180,14 @@ actor WhisperKitRecognitionRuntime {
                     var windowIndex = 0
                     while windowIndex < plan.windows.count {
                         try Task.checkCancellation()
-                        if Self.shouldBatchRemainingProgressiveWindows(
+                        let batchWindowCount = Self.progressiveBatchWindowCount(
                             startingAt: windowIndex,
                             plan: plan,
                             performanceProfile: performanceProfile
-                        ) {
-                            let batchWindows = Array(plan.windows[windowIndex...])
+                        )
+                        if batchWindowCount > 1 {
+                            let batchEndIndex = min(plan.windows.count, windowIndex + batchWindowCount)
+                            let batchWindows = Array(plan.windows[windowIndex..<batchEndIndex])
                             var batchAudio: [WhisperRecognitionProgressiveWindowAudio] = []
                             do {
                                 for window in batchWindows {
@@ -274,7 +276,7 @@ actor WhisperKitRecognitionRuntime {
                                     )
                                 ))
                             }
-                            windowIndex = plan.windows.count
+                            windowIndex = batchEndIndex
                             continue
                         }
 
@@ -398,15 +400,31 @@ actor WhisperKitRecognitionRuntime {
         )
     }
 
-    private nonisolated static func shouldBatchRemainingProgressiveWindows(
+    private nonisolated static func progressiveBatchWindowCount(
         startingAt index: Int,
         plan: WhisperRecognitionProgressivePlan,
         performanceProfile: WhisperRecognitionPerformanceProfile
-    ) -> Bool {
-        index == 1
-            && performanceProfile.batchesDraftSubtitlePublishes
-            && plan.windowStrategyID == .adaptiveWindow
-            && plan.windows.count <= 3
+    ) -> Int {
+        guard index >= 1,
+              performanceProfile.batchesDraftSubtitlePublishes,
+              plan.windowStrategyID == .adaptiveWindow else {
+            return 1
+        }
+        let remainingWindowCount = plan.windows.count - index
+        guard remainingWindowCount > 1 else {
+            return 1
+        }
+        if plan.windows.count <= 3 {
+            return remainingWindowCount
+        }
+        switch performanceProfile.deviceTier {
+        case .high:
+            return min(4, remainingWindowCount)
+        case .medium:
+            return min(2, remainingWindowCount)
+        case .low:
+            return 1
+        }
     }
 
     private nonisolated func removeTemporaryRecognitionAudio(
