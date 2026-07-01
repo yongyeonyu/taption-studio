@@ -323,6 +323,12 @@ def main() -> int:
         and (numeric_int(record, "vad_range_count") or 0) > 0
         and numeric_float(record, "runtime_vad_elapsed_sec") is not None
     ]
+    whisper_vad_shared_clip_audio_cache_records = [
+        record
+        for record in whisper_vad_runtime_complete_records
+        if field(record, "vad_uses_shared_clip_audio_cache") is True
+        and numeric_float(record, "vad_shared_clip_audio_cache_elapsed_sec") is not None
+    ]
     whisper_vad_runtime_not_run_records = [
         record
         for record in whisper_vad_runtime_records
@@ -558,8 +564,11 @@ def main() -> int:
             failures.append(
                 f"whisper_runtime_metric_missing_field_count_{len(whisper_runtime_metric_missing_records)}"
             )
-    if args.require_whisper_vad_runtime and not whisper_vad_runtime_complete_records:
-        failures.append("missing_whisper_vad_runtime_complete_record")
+    if args.require_whisper_vad_runtime:
+        if not whisper_vad_runtime_complete_records:
+            failures.append("missing_whisper_vad_runtime_complete_record")
+        elif not whisper_vad_shared_clip_audio_cache_records:
+            failures.append("missing_whisper_vad_shared_clip_audio_cache_record")
     if args.require_whisper_resource_governor_throttle and not whisper_resource_governor_throttle_records:
         failures.append("missing_whisper_resource_governor_throttle_record")
     if args.require_stt_large_post_completion_playback and not measured_stt_large_playback_records:
@@ -718,6 +727,9 @@ def main() -> int:
         "whisper_vad_runtime_record_count": len(whisper_vad_runtime_records),
         "whisper_vad_runtime_complete_record_count": len(whisper_vad_runtime_complete_records),
         "whisper_vad_runtime_not_run_record_count": len(whisper_vad_runtime_not_run_records),
+        "whisper_vad_shared_clip_audio_cache_record_count": (
+            len(whisper_vad_shared_clip_audio_cache_records)
+        ),
         "whisper_resource_governor_throttle_record_count": (
             len(whisper_resource_governor_throttle_records)
         ),

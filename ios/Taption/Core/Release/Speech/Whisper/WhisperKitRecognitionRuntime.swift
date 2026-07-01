@@ -177,6 +177,8 @@ actor WhisperKitRecognitionRuntime {
         preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice,
         vadSpeechRanges: [RecognitionTimeRange] = [],
         vadElapsed: TimeInterval = 0,
+        cachedClipAudioResult: WhisperRecognitionAudioExtractionResult? = nil,
+        cachedClipAudioElapsed: TimeInterval = 0,
         resourceGovernorStateProvider: (@MainActor @Sendable () -> WhisperRecognitionResourceGovernorState)? = nil
     ) -> AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error> {
         AsyncThrowingStream { continuation in
@@ -196,21 +198,33 @@ actor WhisperKitRecognitionRuntime {
                     var progressController = WhisperRecognitionProgressController()
                     let extractor = WhisperRecognitionMediaAudioExtractor()
                     let languageCode = localeIdentifier.split(separator: "-").first.map(String.init)
-                    let clipAudioCacheStartedAt = ProcessInfo.processInfo.systemUptime
-                    let clipAudioResult = try await extractor.extractAudio(
-                        request: WhisperRecognitionAudioExtractionRequest(
-                            sourceMediaURL: mediaURL,
-                            outputDirectory: scratchDirectory,
-                            maximumDuration: duration > 0 ? duration : nil,
-                            startTime: 0,
-                            preprocessingMode: preprocessingMode
+                    let clipAudioResult: WhisperRecognitionAudioExtractionResult
+                    let clipAudioCacheElapsed: TimeInterval
+                    let ownsClipAudioResult: Bool
+                    if let cachedClipAudioResult {
+                        clipAudioResult = cachedClipAudioResult
+                        clipAudioCacheElapsed = max(0, cachedClipAudioElapsed)
+                        ownsClipAudioResult = false
+                    } else {
+                        let clipAudioCacheStartedAt = ProcessInfo.processInfo.systemUptime
+                        clipAudioResult = try await extractor.extractAudio(
+                            request: WhisperRecognitionAudioExtractionRequest(
+                                sourceMediaURL: mediaURL,
+                                outputDirectory: scratchDirectory,
+                                maximumDuration: duration > 0 ? duration : nil,
+                                startTime: 0,
+                                preprocessingMode: preprocessingMode
+                            )
                         )
-                    )
-                    let clipAudioCacheElapsed = ProcessInfo.processInfo.systemUptime - clipAudioCacheStartedAt
+                        clipAudioCacheElapsed = ProcessInfo.processInfo.systemUptime - clipAudioCacheStartedAt
+                        ownsClipAudioResult = true
+                    }
                     let recognitionAudioURL = clipAudioResult.audioURL
                     let recognitionAudioPreprocessingMetrics = clipAudioResult.preprocessingMetrics
                     defer {
-                        removeTemporaryRecognitionAudio(clipAudioResult)
+                        if ownsClipAudioResult {
+                            removeTemporaryRecognitionAudio(clipAudioResult)
+                        }
                     }
 
                     var windowIndex = 0

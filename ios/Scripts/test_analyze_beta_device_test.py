@@ -803,6 +803,8 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
                     "status": "ok",
                     "vad_range_count": 3,
                     "vad_runtime_status": "complete",
+                    "vad_shared_clip_audio_cache_elapsed_sec": 0.3,
+                    "vad_uses_shared_clip_audio_cache": True,
                     "visible_generated_row_count": 3,
                 },
                 {
@@ -874,6 +876,7 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertEqual(payload["whisper_clip_audio_cache_used_record_count"], 1)
         self.assertEqual(payload["whisper_clip_audio_cache_elapsed_sec_max"], 0.3)
         self.assertEqual(payload["whisper_vad_runtime_complete_record_count"], 1)
+        self.assertEqual(payload["whisper_vad_shared_clip_audio_cache_record_count"], 1)
         self.assertEqual(payload["whisper_resource_governor_throttle_record_count"], 1)
         self.assertEqual(payload["stt_playback_subtitle_editor_follow_record_count"], 2)
         self.assertEqual(
