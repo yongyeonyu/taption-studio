@@ -1185,9 +1185,44 @@ struct WhisperRecognitionSkeletonTests {
         #expect(plan.effectiveWindowDuration == 30)
         #expect(roundedWindows == [
             RecognitionTimeRange(start: 8.75, end: 26.25),
-            RecognitionTimeRange(start: 68.75, end: 73.25)
+            RecognitionTimeRange(start: 68.5, end: 73.5)
         ])
         #expect(plan.windows.map(\.sequence) == [1, 2])
+    }
+
+    @Test func vadSpeechRangesExpandShortWindowsToFirstStableDuration() {
+        let profile = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 180,
+            firstStableWindowDuration: 8,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 60,
+            windowDuration: 30,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0.2, end: 0.5),
+                RecognitionTimeRange(start: 55.0, end: 55.4)
+            ]
+        )
+
+        let roundedWindows = plan.windows.map { window in
+            RecognitionTimeRange(
+                start: (window.timeRange.start * 100).rounded() / 100,
+                end: (window.timeRange.end * 100).rounded() / 100
+            )
+        }
+
+        #expect(roundedWindows == [
+            RecognitionTimeRange(start: 0, end: 8),
+            RecognitionTimeRange(start: 51.2, end: 59.2)
+        ])
     }
 
     @Test func emptyVADSpeechRangesFallbackToDurationWindowPlan() {

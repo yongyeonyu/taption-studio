@@ -2453,7 +2453,8 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
         let speechWindows = speechRangeWindows(
             duration: duration,
             effectiveWindowDuration: effectiveWindowDuration,
-            vadSpeechRanges: vadSpeechRanges
+            vadSpeechRanges: vadSpeechRanges,
+            minimumWindowDuration: firstWindowDuration ?? min(effectiveWindowDuration, 5)
         )
         if !speechWindows.isEmpty {
             return speechWindows
@@ -2488,6 +2489,7 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
         duration: TimeInterval,
         effectiveWindowDuration: TimeInterval,
         vadSpeechRanges: [RecognitionTimeRange],
+        minimumWindowDuration: TimeInterval,
         padding: TimeInterval = 1.25,
         mergeGapTolerance: TimeInterval = 2.0
     ) -> [WhisperRecognitionProgressiveWindow] {
@@ -2522,12 +2524,30 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
             }
         }
 
+        let speechWindowMinimumDuration = min(
+            effectiveWindowDuration,
+            max(1, minimumWindowDuration)
+        )
+        let expandedRanges = mergeSpeechRanges(
+            merged.map {
+                expandedSpeechRange(
+                    $0,
+                    duration: duration,
+                    minimumDuration: speechWindowMinimumDuration
+                )
+            },
+            gapTolerance: 0
+        )
+
         var windows: [WhisperRecognitionProgressiveWindow] = []
         var sequence = 1
-        for range in merged {
+        for range in expandedRanges {
             var start = range.start
             while start < range.end {
-                let end = min(range.end, start + effectiveWindowDuration)
+                var end = min(range.end, start + effectiveWindowDuration)
+                if range.end - end > 0, range.end - end < speechWindowMinimumDuration {
+                    end = range.end
+                }
                 windows.append(WhisperRecognitionProgressiveWindow(
                     id: UUID(),
                     timeRange: RecognitionTimeRange(start: start, end: end),
@@ -2538,6 +2558,58 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
             }
         }
         return windows
+    }
+
+    private static func mergeSpeechRanges(
+        _ ranges: [RecognitionTimeRange],
+        gapTolerance: TimeInterval
+    ) -> [RecognitionTimeRange] {
+        var merged: [RecognitionTimeRange] = []
+        for range in ranges.sorted(by: { lhs, rhs in
+            lhs.start == rhs.start ? lhs.end < rhs.end : lhs.start < rhs.start
+        }) {
+            guard range.end > range.start else { continue }
+            guard let last = merged.last else {
+                merged.append(range)
+                continue
+            }
+            if range.start - last.end <= gapTolerance {
+                merged[merged.count - 1] = RecognitionTimeRange(
+                    start: last.start,
+                    end: max(last.end, range.end)
+                )
+            } else {
+                merged.append(range)
+            }
+        }
+        return merged
+    }
+
+    private static func expandedSpeechRange(
+        _ range: RecognitionTimeRange,
+        duration: TimeInterval,
+        minimumDuration: TimeInterval
+    ) -> RecognitionTimeRange {
+        let targetDuration = min(duration, max(0, minimumDuration))
+        guard targetDuration > 0 else { return range }
+        var start = max(0, min(duration, range.start))
+        var end = max(start, min(duration, range.end))
+        guard end - start < targetDuration else {
+            return RecognitionTimeRange(start: start, end: end)
+        }
+
+        let halfDeficit = (targetDuration - (end - start)) / 2
+        start = max(0, start - halfDeficit)
+        end = min(duration, end + halfDeficit)
+        let remainingDeficit = targetDuration - (end - start)
+        if remainingDeficit > 0 {
+            if start <= 0 {
+                end = min(duration, end + remainingDeficit)
+            } else if end >= duration {
+                start = max(0, start - remainingDeficit)
+            }
+        }
+        return RecognitionTimeRange(start: start, end: end)
     }
 
     private static func effectiveWindowDuration(
