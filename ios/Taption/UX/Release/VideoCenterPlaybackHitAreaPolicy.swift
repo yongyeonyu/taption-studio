@@ -3,7 +3,7 @@ import CoreGraphics
 enum VideoCenterPlaybackHitAreaPolicy {
     static let minimumSide: CGFloat = 44
     static let horizontalReservedEdgeWidth: CGFloat = 160
-    static let verticalReservedEdgeHeight: CGFloat = 42
+    static let verticalReservedEdgeHeight: CGFloat = 72
 
     static func size(for containerSize: CGSize) -> CGSize {
         CGSize(

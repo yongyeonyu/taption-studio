@@ -47,6 +47,28 @@ struct ContentViewModelTests {
         #expect(model.srtExportAdDecision.format == .shortInterstitial)
     }
 
+    @Test func postSTTPlaybackTimeUpdateDeferralDropsPlayingSyncUpdates() {
+        let model = ContentViewModel(previewMode: false)
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 10,
+            currentFrame: 0,
+            totalFrames: 300,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "clip.mp4"
+        )
+        model.silentVideoState = model.videoState
+        model.isPlaying = true
+        model.postSTTPlaybackTimeUpdateDeferredUntilUptime = ProcessInfo.processInfo.systemUptime + 1
+
+        model.syncPlaybackState(currentTime: 2)
+
+        #expect(model.silentVideoState.currentTime == 2)
+        #expect(model.playbackPositionPublishCoalescedCount == 1)
+        #expect(model.playbackPositionPublishCount == 0)
+    }
+
     @Test func closeCurrentSubtitlesCreatesBlankSubtitleStateAndKeepsLoadedVideo() {
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
@@ -822,6 +844,8 @@ struct ContentViewModelTests {
     @Test func whisperProgressiveRuntimeFieldsExposeFastProofBreakdown() {
         let metrics = WhisperRecognitionProgressiveRuntimeMetrics(
             audioExtractionElapsed: 0.4,
+            clipAudioCacheElapsed: 0.7,
+            usesClipAudioCache: true,
             transcriptionElapsed: 1.5,
             packagingElapsed: 0.03,
             windowElapsed: 1.95,
@@ -830,10 +854,102 @@ struct ContentViewModelTests {
         let fields = ContentViewModel.whisperProgressiveRuntimeFields(metrics)
 
         #expect(fields["runtime_audio_extraction_elapsed_sec"] == .double(0.4))
+        #expect(fields["runtime_clip_audio_cache_elapsed_sec"] == .double(0.7))
+        #expect(fields["runtime_clip_audio_cache_used"] == .bool(true))
+        #expect(fields["runtime_vad_elapsed_sec"] == .double(0))
         #expect(fields["runtime_transcription_elapsed_sec"] == .double(1.5))
         #expect(fields["runtime_packaging_elapsed_sec"] == .double(0.03))
         #expect(fields["runtime_window_elapsed_sec"] == .double(1.95))
         #expect(fields["runtime_batch_window_count"] == .int(2))
+        #expect(fields["resource_governor_policy"] == .string("standard"))
+        #expect(fields["resource_governor_throttled"] == .bool(false))
+        #expect(fields["real_time_factor"] == .double(0))
+    }
+
+    @Test func whisperProgressiveRuntimeFieldsExposeDynamicResourceGovernor() {
+        let metrics = WhisperRecognitionProgressiveRuntimeMetrics(
+            audioExtractionElapsed: 0.1,
+            transcriptionElapsed: 0.8,
+            packagingElapsed: 0.02,
+            windowElapsed: 0.95,
+            resourceGovernorPolicyID: "interactive_throttle",
+            resourceGovernorThrottled: true,
+            resourceGovernorWorkerCount: 1,
+            resourceGovernorPublishMinimumInterval: 0.45,
+            resourceGovernorPlaybackActive: true,
+            resourceGovernorEditActive: false
+        )
+        let fields = ContentViewModel.whisperProgressiveRuntimeFields(metrics)
+
+        #expect(fields["resource_governor_policy"] == .string("interactive_throttle"))
+        #expect(fields["resource_governor_throttled"] == .bool(true))
+        #expect(fields["resource_governor_worker_count"] == .int(1))
+        #expect(fields["resource_governor_publish_interval_sec"] == .double(0.45))
+        #expect(fields["resource_governor_playback_active"] == .bool(true))
+        #expect(fields["resource_governor_edit_active"] == .bool(false))
+    }
+
+    @Test func whisperProgressiveRuntimeMetricMergePreservesObservedThrottle() {
+        let throttled = ContentViewModel.whisperProgressiveRuntimeFields(
+            WhisperRecognitionProgressiveRuntimeMetrics(
+                audioExtractionElapsed: 0.1,
+                transcriptionElapsed: 0.8,
+                packagingElapsed: 0.02,
+                windowElapsed: 0.95,
+                resourceGovernorPolicyID: "interactive_throttle",
+                resourceGovernorThrottled: true,
+                resourceGovernorWorkerCount: 1,
+                resourceGovernorPublishMinimumInterval: 0.45,
+                resourceGovernorPlaybackActive: true,
+                resourceGovernorEditActive: false
+            )
+        )
+        let idle = ContentViewModel.whisperProgressiveRuntimeFields(
+            WhisperRecognitionProgressiveRuntimeMetrics(
+                audioExtractionElapsed: 0.1,
+                transcriptionElapsed: 0.8,
+                packagingElapsed: 0.02,
+                windowElapsed: 0.95,
+                resourceGovernorPolicyID: "standard",
+                resourceGovernorThrottled: false,
+                resourceGovernorWorkerCount: 2,
+                resourceGovernorPublishMinimumInterval: 0.35,
+                resourceGovernorPlaybackActive: false,
+                resourceGovernorEditActive: false
+            )
+        )
+        let observed = ContentViewModel.mergedWhisperProgressiveRuntimeMetricFields(
+            previous: ContentViewModel.mergedWhisperProgressiveRuntimeMetricFields(
+                previous: [:],
+                current: throttled
+            ),
+            current: idle
+        )
+
+        #expect(observed["resource_governor_throttled"] == .bool(false))
+        #expect(observed["resource_governor_throttled_during_recognition"] == .bool(true))
+        #expect(
+            observed["resource_governor_throttle_policy_during_recognition"]
+                == .string("interactive_throttle")
+        )
+        #expect(observed["resource_governor_worker_count_during_recognition"] == .int(1))
+        #expect(observed["resource_governor_playback_active_during_recognition"] == .bool(true))
+    }
+
+    @Test func whisperRecognitionVADSpeechRangesClampToRecognitionDuration() {
+        let ranges = ContentViewModel.whisperRecognitionVADSpeechRanges(
+            from: [
+                WaveformSpeechRange(start: -2, end: 1),
+                WaveformSpeechRange(start: 4, end: 8),
+                WaveformSpeechRange(start: 10, end: 12)
+            ],
+            duration: 10
+        )
+
+        #expect(ranges == [
+            RecognitionTimeRange(start: 0, end: 1),
+            RecognitionTimeRange(start: 4, end: 8)
+        ])
     }
 
     @Test func whisperProgressiveUserEditSuppressesLaterOverlappingNewIDRows() {
@@ -1459,7 +1575,7 @@ struct ContentViewModelTests {
         #expect(!events.contains("whisper_menu_model_prewarm_started"))
     }
 
-    @Test func whisperMenuDeleteAllowsUnsupportedMediumRuntimeArtifacts() async throws {
+    @Test func whisperMenuDeleteCleansMediumRuntimeArtifacts() async throws {
         let fileManager = FileManager.default
         let menuBaseURL = ContentViewModel.whisperMenuModelBaseURL(fileManager: fileManager)
         let smallURL = menuBaseURL.appendingPathComponent("openai_whisper-small", isDirectory: true)
@@ -1519,7 +1635,7 @@ struct ContentViewModelTests {
             installedModelIDs: [.mediumMultilingual],
             phase: .failed,
             progressFraction: 0,
-            detailText: "Medium Multilingual is not available for runtime download in this build"
+            detailText: "Medium Multilingual ready"
         )
 
         model.deleteSelectedWhisperRecognitionModel()
@@ -1533,30 +1649,105 @@ struct ContentViewModelTests {
         #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.mediumMultilingual))
         #expect(model.whisperRecognitionMenuState.phase == .idle)
         #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual deleted")
-        #expect(fieldsByEvent["whisper_menu_model_delete_started"]?.last?["runtime_download_supported"] == .bool(false))
+        #expect(fieldsByEvent["whisper_menu_model_delete_started"]?.last?["runtime_download_supported"] == .bool(true))
         #expect(fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["deleted_artifact_count"] == .int(mediumURLs.count))
         #expect(fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["pruned_parent_directory_count"] != .int(0))
         #expect(!fileManager.fileExists(atPath: nestedMediumCacheURL.deletingLastPathComponent().path))
     }
 
-    @Test func whisperMenuDownloadRejectsUnsupportedMediumVariantBeforeRuntimeDownload() {
+    @Test func whisperMenuDownloadStartsMediumRuntimeDownload() {
+        var startedFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_menu_model_download_started" {
+                startedFields.append(fields)
+            }
+        })
+        model.selectWhisperRecognitionModel(.mediumMultilingual)
+        defer { model.cancelWhisperRecognitionModelDownload() }
+
+        model.downloadSelectedWhisperRecognitionModel()
+
+        #expect(model.whisperRecognitionMenuState.phase == .downloading)
+        #expect(model.whisperRecognitionMenuState.detailText == "Downloading Medium Multilingual")
+        #expect(model.whisperModelDownloadTask != nil)
+        #expect(startedFields.last?["model_id"] == .string(WhisperRecognitionModelID.mediumMultilingual.rawValue))
+        #expect(startedFields.last?["runtime_variant"] == .string("openai_whisper-medium"))
+        #expect(startedFields.last?["model_gate_reason"] == .string("runtime_download_supported"))
+        #expect(startedFields.last?["manifest_gate_reason"] == .string("medium_manifest_missing"))
+        #expect(startedFields.last?["manifest_gate_blocks_current_operation"] == .bool(false))
+        #expect(startedFields.last?["status"] == .string("started"))
+    }
+
+    @Test func mediumInstalledUsableLogSeparatesRuntimeUsabilityFromManifestGate() throws {
+        let fileManager = FileManager.default
+        let mediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: mediumURL)
+        try fileManager.createDirectory(
+            at: mediumURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        defer { try? fileManager.removeItem(at: mediumURL) }
+
         var rejectedFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             if event == "whisper_menu_action_rejected" {
                 rejectedFields.append(fields)
             }
         })
-        model.selectWhisperRecognitionModel(.mediumMultilingual)
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .mediumMultilingual,
+            installedModelIDs: [.mediumMultilingual],
+            phase: .idle,
+            progressFraction: 0,
+            detailText: "Medium Multilingual ready"
+        )
+        model.whisperMenuModelURLsByID[.mediumMultilingual] = mediumURL
 
-        model.downloadSelectedWhisperRecognitionModel()
+        model.startWhisperRecognition()
 
-        #expect(model.whisperRecognitionMenuState.phase == .failed)
-        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual is not enabled yet · manifest/checksum proof required")
-        #expect(model.whisperModelDownloadTask == nil)
-        #expect(rejectedFields.last?["action"] == .string("download_model"))
-        #expect(rejectedFields.last?["model_id"] == .string(WhisperRecognitionModelID.mediumMultilingual.rawValue))
-        #expect(rejectedFields.last?["reason"] == .string("model_gate"))
-        #expect(rejectedFields.last?["model_gate_reason"] == .string("medium_manifest_missing"))
+        #expect(rejectedFields.last?["reason"] == .string("missing_video"))
+        #expect(rejectedFields.last?["model_gate_reason"] == .string("installed_usable"))
+        #expect(rejectedFields.last?["model_installed_usable"] == .bool(true))
+        #expect(rejectedFields.last?["manifest_gate_reason"] == .string("local_model_installed_manifest_not_required"))
+        #expect(rejectedFields.last?["manifest_gate_original_reason"] == .string("medium_manifest_missing"))
+        #expect(rejectedFields.last?["manifest_gate_blocks_current_operation"] == .bool(false))
+    }
+
+    @Test func mediumPartialDirectoryReportsArtifactMissingInsteadOfUsable() throws {
+        let fileManager = FileManager.default
+        let mediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: mediumURL)
+        try fileManager.createDirectory(at: mediumURL, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: mediumURL) }
+
+        var rejectedFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_menu_action_rejected" {
+                rejectedFields.append(fields)
+            }
+        })
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .mediumMultilingual,
+            installedModelIDs: [.mediumMultilingual],
+            phase: .idle,
+            progressFraction: 0,
+            detailText: "Medium Multilingual ready"
+        )
+        model.whisperMenuModelURLsByID[.mediumMultilingual] = mediumURL
+
+        model.startWhisperRecognition()
+
+        #expect(rejectedFields.last?["reason"] == .string("missing_video"))
+        #expect(rejectedFields.last?["model_gate_reason"] == .string("installed_artifact_missing"))
+        #expect(rejectedFields.last?["model_installed_usable"] == .bool(false))
+        #expect(rejectedFields.last?["manifest_gate_reason"] == .string("medium_manifest_missing"))
+        #expect(rejectedFields.last?["manifest_gate_blocks_current_operation"] == .bool(false))
     }
 
     private func makeWhisperProgressiveSnapshotPacket(

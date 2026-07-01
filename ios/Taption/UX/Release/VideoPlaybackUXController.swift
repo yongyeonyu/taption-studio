@@ -19,6 +19,10 @@ final class VideoPlaybackUXController {
     private(set) var player: AVPlayer?
     private(set) var isPlaying = false
     private var timeObserverToken: Any?
+    private let timeObserverQueue = DispatchQueue(
+        label: "com.taption.playback.time-observer",
+        qos: .userInteractive
+    )
     private var playbackEndObserver: NSObjectProtocol?
     private var playbackStalledObserver: NSObjectProtocol?
     private var playbackFailedObserver: NSObjectProtocol?
@@ -80,7 +84,10 @@ final class VideoPlaybackUXController {
         return newPlayer
     }
 
-    func play() {
+    func play(
+        emitsStartupDiagnostic: Bool = true,
+        startsImmediately: Bool = false
+    ) {
         guard let player else { return }
         // CORE UX FEATURE: voice capture paths switch the shared audio session to
         // record mode. Playback must always restore a movie-playback session before
@@ -88,13 +95,24 @@ final class VideoPlaybackUXController {
         // 삭제 금지: this is the recovery path that keeps video playback working after
         // voice recognition / live VAD sessions finish or fail.
         activatePlaybackAudioSessionIfNeeded()
-        if VideoPreviewPerformancePolicy.minimizesStartupLatency {
+        if startsImmediately || VideoPreviewPerformancePolicy.minimizesStartupLatency {
+            player.automaticallyWaitsToMinimizeStalling = false
             player.playImmediately(atRate: 1)
         } else {
             player.play()
         }
         isPlaying = true
-        emitPlaybackDiagnostic(reason: "play_requested")
+        if emitsStartupDiagnostic {
+            emitPlaybackDiagnostic(reason: "play_requested", includeAccessLog: false)
+        }
+    }
+
+    @discardableResult
+    func prerollForImmediatePlayback(rate: Float = 1) -> Bool {
+        guard let player else { return false }
+        activatePlaybackAudioSessionIfNeeded()
+        player.preroll(atRate: max(0.1, rate)) { _ in }
+        return true
     }
 
     func pause() {
@@ -198,21 +216,21 @@ final class VideoPlaybackUXController {
             object: player.currentItem,
             queue: .main
         ) { [weak self] _ in
-            self?.emitPlaybackDiagnostic(reason: "playback_stalled")
+            self?.emitPlaybackDiagnostic(reason: "playback_stalled", includeAccessLog: true)
         }
         playbackFailedObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemFailedToPlayToEndTime,
             object: player.currentItem,
             queue: .main
         ) { [weak self] _ in
-            self?.emitPlaybackDiagnostic(reason: "failed_to_play_to_end")
+            self?.emitPlaybackDiagnostic(reason: "failed_to_play_to_end", includeAccessLog: true)
         }
         playbackAccessLogObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemNewAccessLogEntry,
             object: player.currentItem,
             queue: .main
         ) { [weak self] _ in
-            self?.emitPlaybackDiagnostic(reason: "access_log")
+            self?.emitPlaybackDiagnostic(reason: "access_log", includeAccessLog: true)
         }
     }
 
@@ -234,17 +252,18 @@ final class VideoPlaybackUXController {
             self.timeObserverToken = nil
         }
         let interval = PlaybackRefreshClock.observerInterval(forSourceFPS: sourceFPS)
-        timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
-            guard let self else { return }
-            onTimeUpdate(time.seconds, self.isPlaying)
+        timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: timeObserverQueue) { [weak player] time in
+            let activelyPlaying = (player?.rate ?? 0) > 0 ||
+                player?.timeControlStatus == .playing
+            onTimeUpdate(time.seconds, activelyPlaying)
         }
     }
 
-    private func emitPlaybackDiagnostic(reason: String) {
+    private func emitPlaybackDiagnostic(reason: String, includeAccessLog: Bool = true) {
         guard let player,
               let onPlaybackDiagnostic else { return }
         let item = player.currentItem
-        let accessLogEvent = item?.accessLog()?.events.last
+        let accessLogEvent = includeAccessLog ? item?.accessLog()?.events.last : nil
         let event = VideoPlaybackDiagnosticEvent(
             reason: reason,
             timeControlStatus: Self.timeControlStatusDescription(player.timeControlStatus),

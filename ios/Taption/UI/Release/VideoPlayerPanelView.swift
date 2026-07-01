@@ -179,38 +179,27 @@ struct VideoPlayerPanelView: View {
                     }
                 }
                 .overlay(alignment: .bottomTrailing) {
-                    VStack(alignment: .trailing, spacing: 6) {
-                        if isVideoLoaded {
-                            Button(action: onCloseVideo) {
-                                Image(systemName: "xmark")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundStyle(chromeStyle.secondaryText)
-                                    .frame(width: 34, height: 34)
-                                    .background(chromeStyle.panelBackground.opacity(0.86))
-                                    .clipShape(Circle())
-                                    .overlay(
-                                        Circle()
-                                            .stroke(chromeStyle.border.opacity(0.75), lineWidth: 1)
-                                    )
-                            }
-                            .buttonStyle(.plain)
-                            .contentShape(Circle())
-                            .zIndex(60)
-                            .accessibilityLabel(AppUIStrings.closeVideoButtonTitle)
-                            .accessibilityIdentifier("button.video.close")
+                    if isVideoLoaded {
+                        Button(action: onCloseVideo) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 13, weight: .bold))
+                                .foregroundStyle(chromeStyle.secondaryText)
+                                .frame(width: 34, height: 34)
+                                .background(chromeStyle.panelBackground.opacity(0.86))
+                                .clipShape(Circle())
+                                .overlay(
+                                    Circle()
+                                        .stroke(chromeStyle.border.opacity(0.75), lineWidth: 1)
+                                )
                         }
-
-                        VideoSourceStatusView(
-                            videoState: videoState,
-                            isVideoLoaded: isVideoLoaded,
-                            availableWidth: Self.sourceStatusWidth(containerWidth: proxy.size.width, compact: compact),
-                            compact: compact,
-                            onRequestVideoInfo: onRequestVideoInfo
-                        )
-                        .frame(width: Self.sourceStatusWidth(containerWidth: proxy.size.width, compact: compact), alignment: .trailing)
+                        .buttonStyle(.plain)
+                        .contentShape(Circle())
+                        .padding(.trailing, compact ? 8 : 10)
+                        .padding(.bottom, compact ? 8 : 10)
+                        .zIndex(60)
+                        .accessibilityLabel(AppUIStrings.closeVideoButtonTitle)
+                        .accessibilityIdentifier("button.video.close")
                     }
-                    .padding(.trailing, compact ? 8 : 10)
-                    .padding(.bottom, compact ? 8 : 10)
                 }
                 .overlay(alignment: .topLeading) {
                     Button(AppUIStrings.seekZeroTitle) {
@@ -269,6 +258,23 @@ struct VideoPlayerPanelView: View {
                         .position(x: centerPlaybackHitRect.midX, y: centerPlaybackHitRect.midY)
                     }
                 }
+                .overlay(alignment: .topTrailing) {
+                    Group {
+                        if isVideoLoaded {
+                            VideoSourceStatusView(
+                                videoState: videoState,
+                                isVideoLoaded: isVideoLoaded,
+                                availableWidth: Self.sourceStatusWidth(containerWidth: proxy.size.width, compact: compact),
+                                compact: compact,
+                                onRequestVideoInfo: onRequestVideoInfo
+                            )
+                            .frame(width: Self.sourceStatusWidth(containerWidth: proxy.size.width, compact: compact), alignment: .trailing)
+                        }
+                    }
+                    .padding(.top, compact ? 8 : 10)
+                    .padding(.trailing, compact ? 8 : 10)
+                    .zIndex(70)
+                }
                 .simultaneousGesture(keyboardPreservingTouchGesture)
                 .onDisappear {
                     endKeyboardPreservingTouchIfNeeded()
@@ -301,7 +307,9 @@ struct VideoPlayerPanelView: View {
     }
 
     private static func sourceStatusWidth(containerWidth: CGFloat, compact: Bool) -> CGFloat {
-        min(max(containerWidth * 0.42, compact ? 120 : 148), compact ? 170 : 250)
+        let horizontalInset: CGFloat = compact ? 20 : 28
+        let maximumWidth: CGFloat = compact ? 380 : 560
+        return min(max(120, containerWidth - horizontalInset), maximumWidth)
     }
 
     private var keyboardPreservingTouchGesture: some Gesture {
@@ -339,6 +347,14 @@ struct VideoPlayerPanelView: View {
 
     private func handleCenterPlaybackToggle() {
         guard isVideoLoaded else { return }
+        AutomationLogger.shared.log(
+            "video_center_playback_button_tapped",
+            fields: [
+                "has_player": .bool(player != nil),
+                "is_video_loaded": .bool(isVideoLoaded),
+                "preserves_keyboard_on_touch": .bool(preservesKeyboardOnTouch)
+            ]
+        )
         showCenterPlaybackOverlay(symbolName: isPlaying ? "pause.fill" : "play.fill")
         onTogglePlayback()
     }
@@ -876,15 +892,23 @@ struct VideoSourceStatusView: View {
                     Text(displayContent.sourceNameText)
                         .font(.system(size: 10, weight: .bold, design: .default))
                         .foregroundStyle(isVideoLoaded ? editorInterfaceSettings.palette.primaryText.opacity(0.94) : editorInterfaceSettings.palette.mutedText)
-                        .lineLimit(1)
-                        .minimumScaleFactor(displayContent.usesTruncatedSourceName ? 1 : 0.78)
-                        .truncationMode(.tail)
+                        .lineLimit(compact ? 3 : 2)
+                        .minimumScaleFactor(0.68)
                         .multilineTextAlignment(.trailing)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .layoutPriority(1)
                         .accessibilityIdentifier("label.video.filename")
                 }
             }
+            .padding(.horizontal, compact ? 8 : 10)
+            .padding(.vertical, compact ? 5 : 6)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .background(editorInterfaceSettings.palette.panelBackground.opacity(0.72))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .stroke(editorInterfaceSettings.palette.border.opacity(0.52), lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(!isVideoLoaded)

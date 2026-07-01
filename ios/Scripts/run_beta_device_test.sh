@@ -7,8 +7,16 @@ SCHEME="${SCHEME:-Taption}"
 CONFIGURATION="${CONFIGURATION:-Debug}"
 BUNDLE_ID="${BUNDLE_ID:-com.taption.app}"
 TEST_PLAN="${TEST_PLAN:-nle_playback}"
+WHISPER_MODEL_ID="${WHISPER_MODEL_ID:-${TAPTION_BETA_DEVICE_TEST_MODEL_ID:-}}"
+USE_CURRENT_IPAD_VIDEO="${USE_CURRENT_IPAD_VIDEO:-${TAPTION_BETA_DEVICE_TEST_USE_CURRENT_VIDEO:-0}}"
 MEDIA_PATH="${MEDIA_PATH:-/tmp/taption-heydealer-first180s.mp4}"
+if [[ "$USE_CURRENT_IPAD_VIDEO" == "1" && "${MEDIA_PATH:-}" == "/tmp/taption-heydealer-first180s.mp4" ]]; then
+  MEDIA_PATH=""
+fi
 MEDIA_FILENAME="${MEDIA_FILENAME:-$(basename "$MEDIA_PATH")}"
+if [[ "$USE_CURRENT_IPAD_VIDEO" == "1" && -z "$MEDIA_FILENAME" ]]; then
+  MEDIA_FILENAME="current-ipad-video.mp4"
+fi
 SUBTITLE_PATH="${SUBTITLE_PATH:-}"
 SUBTITLE_FILENAME="${SUBTITLE_FILENAME:-${MEDIA_FILENAME%.*}.srt}"
 STAGE_PAIRED_SUBTITLE="${STAGE_PAIRED_SUBTITLE:-0}"
@@ -21,6 +29,7 @@ START_DELAY_SECONDS="${START_DELAY_SECONDS:-4}"
 FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-${MAGNET_SNAPPING_ENABLED:-}}"
 TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE="${TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE:-${TAPTION_BETA_DEVICE_TEST_TEXT_VISIBLE_ZOOM_SCALE:-}}"
 REQUIRED_MEDIA_FILENAME_PREFIX="${REQUIRED_MEDIA_FILENAME_PREFIX:-${TAPTION_BETA_DEVICE_TEST_REQUIRED_MEDIA_FILENAME_PREFIX:-}}"
+STT_PLAYBACK_DURING_RECOGNITION="${STT_PLAYBACK_DURING_RECOGNITION:-${TAPTION_BETA_DEVICE_TEST_STT_PLAYBACK_DURING_RECOGNITION:-0}}"
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
 LOG_DIR="$ROOT_DIR/Reports/Logs"
@@ -53,10 +62,12 @@ TERMINATE_AFTER_TEST="${TERMINATE_AFTER_TEST:-1}"
 DEBUG_AV_ONLY_CPU_PROBE="${TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE:-0}"
 
 if [[ "$TEST_PLAN" == "stt_installed_small_prewarm" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
-  BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-source prewarm_task --require-whisper-menu-prepare-cache-hit --expected-whisper-menu-prepare-model-id small_multilingual --max-whisper-menu-prepare-wait-sec 0.5 --require-whisper-menu-recognition-progress-visible --require-whisper-menu-prewarm-ui-responsiveness --max-whisper-menu-prewarm-heartbeat-p95-ms 50 --max-whisper-menu-prewarm-heartbeat-max-ms 120 --require-whisper-progressive-live-snapshot --require-whisper-progressive-one-line-clean --require-whisper-progressive-live-editable"
+  expected_model_id="${WHISPER_MODEL_ID:-small_multilingual}"
+  BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-source prewarm_task --require-whisper-menu-prepare-cache-hit --expected-whisper-menu-prepare-model-id $expected_model_id --max-whisper-menu-prepare-wait-sec 0.5 --require-whisper-menu-recognition-progress-visible --require-whisper-menu-prewarm-ui-responsiveness --max-whisper-menu-prewarm-heartbeat-p95-ms 50 --max-whisper-menu-prewarm-heartbeat-max-ms 120 --require-whisper-progressive-live-snapshot --require-whisper-progressive-one-line-clean --require-whisper-progressive-live-editable"
 fi
 if [[ "$TEST_PLAN" == "stt_large_document_picker_repro" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
-  BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-model-id large_multilingual --require-whisper-menu-recognition-progress-visible --require-whisper-model-version-info --require-whisper-progressive-live-snapshot --require-whisper-progressive-one-line-clean --require-whisper-progressive-live-editable --require-stt-large-post-completion-playback --max-stt-large-playback-start-latency-ms 250 --max-stt-large-playback-heartbeat-p95-ms 50 --max-stt-large-playback-heartbeat-max-ms 120"
+  expected_model_id="${WHISPER_MODEL_ID:-large_multilingual}"
+  BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-model-id $expected_model_id --require-whisper-menu-recognition-progress-visible --require-whisper-model-version-info --require-whisper-progressive-live-snapshot --require-whisper-progressive-one-line-clean --require-whisper-progressive-live-editable --require-stt-large-post-completion-playback --max-stt-large-playback-start-latency-ms 250 --max-stt-large-playback-heartbeat-p95-ms 50 --max-stt-large-playback-heartbeat-max-ms 120"
 fi
 
 if [[ "$STAGE_DENSE_SUBTITLE" == "1" ]]; then
@@ -114,17 +125,17 @@ if [[ -z "${DEVICE_ID:-}" ]]; then
   exit 2
 fi
 
-if [[ ! -f "$MEDIA_PATH" ]]; then
+if [[ "$USE_CURRENT_IPAD_VIDEO" != "1" && ! -f "$MEDIA_PATH" ]]; then
   echo "MEDIA_PATH does not exist: $MEDIA_PATH" >&2
   exit 2
 fi
 
-if [[ "$MEDIA_FILENAME" == *\"* || "$MEDIA_FILENAME" == *\\* || "$PROOF_LOG_FILENAME" == *\"* || "$PROOF_LOG_FILENAME" == *\\* || "$SUBTITLE_FILENAME" == *\"* || "$SUBTITLE_FILENAME" == *\\* || "$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE" == *\"* || "$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE" == *\\* || "$REQUIRED_MEDIA_FILENAME_PREFIX" == *\"* || "$REQUIRED_MEDIA_FILENAME_PREFIX" == *\\* ]]; then
-  echo "MEDIA_FILENAME, SUBTITLE_FILENAME, PROOF_LOG_FILENAME, TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE, and REQUIRED_MEDIA_FILENAME_PREFIX must not contain quotes or backslashes." >&2
+if [[ "$MEDIA_FILENAME" == *\"* || "$MEDIA_FILENAME" == *\\* || "$PROOF_LOG_FILENAME" == *\"* || "$PROOF_LOG_FILENAME" == *\\* || "$SUBTITLE_FILENAME" == *\"* || "$SUBTITLE_FILENAME" == *\\* || "$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE" == *\"* || "$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE" == *\\* || "$REQUIRED_MEDIA_FILENAME_PREFIX" == *\"* || "$REQUIRED_MEDIA_FILENAME_PREFIX" == *\\* || "$USE_CURRENT_IPAD_VIDEO" == *\"* || "$USE_CURRENT_IPAD_VIDEO" == *\\* || "$WHISPER_MODEL_ID" == *\"* || "$WHISPER_MODEL_ID" == *\\* ]]; then
+  echo "MEDIA_FILENAME, SUBTITLE_FILENAME, PROOF_LOG_FILENAME, TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE, REQUIRED_MEDIA_FILENAME_PREFIX, USE_CURRENT_IPAD_VIDEO, and WHISPER_MODEL_ID must not contain quotes or backslashes." >&2
   exit 2
 fi
 
-if [[ -n "$REQUIRED_MEDIA_FILENAME_PREFIX" && "$MEDIA_FILENAME" != "$REQUIRED_MEDIA_FILENAME_PREFIX"* ]]; then
+if [[ "$USE_CURRENT_IPAD_VIDEO" != "1" && -n "$REQUIRED_MEDIA_FILENAME_PREFIX" && "$MEDIA_FILENAME" != "$REQUIRED_MEDIA_FILENAME_PREFIX"* ]]; then
   echo "MEDIA_FILENAME must start with REQUIRED_MEDIA_FILENAME_PREFIX: filename=$MEDIA_FILENAME prefix=$REQUIRED_MEDIA_FILENAME_PREFIX" >&2
   exit 2
 fi
@@ -185,7 +196,11 @@ fi
 
 STAGING_DIR="$REPORT_DIR/staging"
 mkdir -p "$STAGING_DIR/test"
-cp "$MEDIA_PATH" "$STAGING_DIR/test/$MEDIA_FILENAME"
+if [[ "$USE_CURRENT_IPAD_VIDEO" == "1" ]]; then
+  printf 'use_current_ipad_video=1\n' >"$STAGING_DIR/test/current-ipad-video-request.txt"
+else
+  cp "$MEDIA_PATH" "$STAGING_DIR/test/$MEDIA_FILENAME"
+fi
 if [[ "$STAGE_PAIRED_SUBTITLE" == "1" ]]; then
   if [[ -n "$SUBTITLE_PATH" ]]; then
     if [[ ! -f "$SUBTITLE_PATH" ]]; then
@@ -254,7 +269,7 @@ if device_is_locked; then
   exit 3
 fi
 
-ENV_JSON=$(printf '{"AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","TAPTION_BETA_DEVICE_TEST":"1","TAPTION_BETA_DEVICE_TEST_PLAN":"%s","TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_DIRECTORY":"%s","TAPTION_BETA_DEVICE_TEST_DURATION":"%s","TAPTION_BETA_DEVICE_TEST_PLAY_SECONDS":"%s","TAPTION_BETA_DEVICE_TEST_START_DELAY":"%s","TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS":"%s","TAPTION_BETA_DEVICE_TEST_FORCE_MAGNET_SNAPPING":"%s","TAPTION_BETA_DEVICE_TEST_TEXT_VISIBLE_ZOOM_SCALE":"%s","TAPTION_BETA_DEVICE_TEST_REQUIRED_MEDIA_FILENAME_PREFIX":"%s","TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE":"%s"}' "$TEST_PLAN" "$MEDIA_FILENAME" "$SUBTITLE_FILENAME" "$PROOF_LOG_FILENAME" "$REMOTE_TEST_DIR" "$DURATION_SECONDS" "$PLAYBACK_SECONDS" "$START_DELAY_SECONDS" "$VISUAL_SNAPSHOTS" "$FORCE_MAGNET_SNAPPING" "$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE" "$REQUIRED_MEDIA_FILENAME_PREFIX" "$DEBUG_AV_ONLY_CPU_PROBE")
+ENV_JSON=$(printf '{"AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","TAPTION_BETA_DEVICE_TEST":"1","TAPTION_BETA_DEVICE_TEST_PLAN":"%s","TAPTION_BETA_DEVICE_TEST_MODEL_ID":"%s","TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_DIRECTORY":"%s","TAPTION_BETA_DEVICE_TEST_DURATION":"%s","TAPTION_BETA_DEVICE_TEST_PLAY_SECONDS":"%s","TAPTION_BETA_DEVICE_TEST_START_DELAY":"%s","TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS":"%s","TAPTION_BETA_DEVICE_TEST_FORCE_MAGNET_SNAPPING":"%s","TAPTION_BETA_DEVICE_TEST_TEXT_VISIBLE_ZOOM_SCALE":"%s","TAPTION_BETA_DEVICE_TEST_REQUIRED_MEDIA_FILENAME_PREFIX":"%s","TAPTION_BETA_DEVICE_TEST_USE_CURRENT_VIDEO":"%s","TAPTION_BETA_DEVICE_TEST_STT_PLAYBACK_DURING_RECOGNITION":"%s","TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE":"%s"}' "$TEST_PLAN" "$WHISPER_MODEL_ID" "$MEDIA_FILENAME" "$SUBTITLE_FILENAME" "$PROOF_LOG_FILENAME" "$REMOTE_TEST_DIR" "$DURATION_SECONDS" "$PLAYBACK_SECONDS" "$START_DELAY_SECONDS" "$VISUAL_SNAPSHOTS" "$FORCE_MAGNET_SNAPPING" "$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE" "$REQUIRED_MEDIA_FILENAME_PREFIX" "$USE_CURRENT_IPAD_VIDEO" "$STT_PLAYBACK_DURING_RECOGNITION" "$DEBUG_AV_ONLY_CPU_PROBE")
 
 xcrun devicectl device process launch \
   --device "$DEVICE_ID" \

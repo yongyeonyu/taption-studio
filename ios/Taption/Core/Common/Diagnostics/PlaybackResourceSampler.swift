@@ -47,6 +47,14 @@ struct PlaybackResourceSample: Equatable, Sendable {
 
 enum PlaybackResourceSampler {
     static func sample() -> PlaybackResourceSample {
+        sample(includeThreadCPU: true)
+    }
+
+    static func memoryOnlySample() -> PlaybackResourceSample {
+        sample(includeThreadCPU: false)
+    }
+
+    private static func sample(includeThreadCPU: Bool) -> PlaybackResourceSample {
         let memoryBytes = intBytes(ProcessInfo.processInfo.physicalMemory)
         let availableBytes = availableMemoryBytes(physicalMemoryBytes: UInt64(max(0, memoryBytes)))
         let process = processMemorySnapshot()
@@ -55,7 +63,7 @@ enum PlaybackResourceSampler {
             availableMemoryBytes: intBytes(availableBytes),
             processRSSBytes: intBytes(process.rssBytes),
             processVirtualBytes: intBytes(process.virtualBytes),
-            processCPUPercent: processCPUPercent()
+            processCPUPercent: includeThreadCPU ? processCPUPercent() : 0
         )
     }
 

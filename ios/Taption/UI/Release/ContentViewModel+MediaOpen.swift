@@ -173,6 +173,7 @@ extension ContentViewModel {
             loadedMediaRuntimeOverrides = nil
             _ = url.startAccessingSecurityScopedResource()
             selectedVideoURL = url
+            recordBetaDeviceTestCurrentMediaReferenceIfNeeded(url: url)
         }
     
         func replaceSelectedPhotoLibraryVideo(with localIdentifier: String) {
@@ -424,6 +425,7 @@ extension ContentViewModel {
                 for: asset,
                 disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
                 onTimeUpdate: { [weak self] currentTime, _ in
+                    guard !TimelineRenderPerformanceTuning.shouldDeferPlaybackTimeUpdates() else { return }
                     Task { @MainActor in
                         guard let self else { return }
                         self.syncPlaybackState(currentTime: currentTime)

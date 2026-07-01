@@ -68,3 +68,13 @@ enum BottomMenuItemPresentation {
         return SpeakerPalette.color(hex: normalTextHex)
     }
 }
+
+enum BottomMenuProgressPresentation {
+    static let barHeight: CGFloat = 4
+    static let minimumVisibleFillFraction: CGFloat = 0.22
+
+    static func visibleFillFraction(_ progressFraction: Double) -> CGFloat {
+        guard progressFraction.isFinite else { return minimumVisibleFillFraction }
+        return min(1, max(minimumVisibleFillFraction, CGFloat(progressFraction)))
+    }
+}

@@ -792,10 +792,11 @@ struct BottomMenuTextLabel: View {
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) {
                 if let progressFraction {
-                    ProgressView(value: min(max(progressFraction, 0.02), 1))
-                        .progressViewStyle(.linear)
-                        .frame(width: max(42, minWidth - 2), height: 3)
-                        .tint(progressTint)
+                    BottomMenuInlineProgressBar(
+                        progressFraction: progressFraction,
+                        tint: progressTint
+                    )
+                    .frame(width: max(42, minWidth - 2), height: BottomMenuProgressPresentation.barHeight)
                         .padding(.bottom, 1)
                         .accessibilityIdentifier(progressAccessibilityID ?? "progress.bottom_menu")
                 }
@@ -814,6 +815,35 @@ struct BottomMenuTextLabel: View {
                         .offset(x: 2, y: -1)
                 }
             }
+    }
+}
+
+private struct BottomMenuInlineProgressBar: View {
+    let progressFraction: Double
+    let tint: Color
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    private var trackColor: Color {
+        editorInterfaceSettings.whiteModeEnabled
+            ? Color.black.opacity(0.18)
+            : Color.white.opacity(0.24)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let fillWidth = max(
+                BottomMenuProgressPresentation.barHeight,
+                proxy.size.width * BottomMenuProgressPresentation.visibleFillFraction(progressFraction)
+            )
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: BottomMenuProgressPresentation.barHeight / 2)
+                    .fill(trackColor)
+                RoundedRectangle(cornerRadius: BottomMenuProgressPresentation.barHeight / 2)
+                    .fill(tint)
+                    .frame(width: fillWidth)
+            }
+        }
     }
 }
 

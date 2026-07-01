@@ -469,15 +469,15 @@ extension ContentViewModelTests {
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 17) == false)
         model.logPlaybackSwiftUIPublishBudgetSample()
 
-        #expect(model.selectedSubtitleID == nil)
-        #expect(model.pendingPlaybackSelectionSyncID == first.id)
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.pendingPlaybackSelectionSyncID == nil)
         #expect(model.activeSubtitleID == first.id)
         #expect(syncedEvents.count == 1)
         #expect(syncedEvents.first?["segment_id"] == .string(first.id.uuidString))
         #expect(syncedEvents.first?["start_frame"] == .int(0))
         #expect(syncedEvents.first?["end_frame"] == .int(30))
-        #expect(syncedEvents.first?["c107b_selection_sync_policy"] == .string("deferred_playback"))
-        #expect(syncedEvents.first?["c107b_selected_subtitle_publish_deferred"] == .bool(true))
+        #expect(syncedEvents.first?["c107b_selection_sync_policy"] == .string("immediate"))
+        #expect(syncedEvents.first?["c107b_selected_subtitle_publish_deferred"] == .bool(false))
         #expect(budgetEvents.last?["active_subtitle_projection_reuse_count"] == .int(2))
         #expect(budgetEvents.last?["is_c128_playback_boundary_snapshot_active"] == .bool(true))
         #expect(budgetEvents.last?["c128_playback_boundary_snapshot_hit_count"] == .int(1))
@@ -486,9 +486,9 @@ extension ContentViewModelTests {
         #expect(budgetEvents.last?["c129_playback_snap_candidate_refresh_deferred_count"] == .int(0))
         #expect(budgetEvents.last?["c129_playback_cache_invalidation_deferred_count"] == .int(0))
         #expect(budgetEvents.last?["c129_playback_boundary_analysis_deferred_count"] == .int(0))
-        #expect(budgetEvents.last?["c107b_deferred_selected_subtitle_change_count"] == .int(1))
-        #expect(budgetEvents.last?["c107b_selected_subtitle_publish_count"] == .int(0))
-        #expect(budgetEvents.last?["c107b_has_pending_deferred_selected_subtitle"] == .bool(true))
+        #expect(budgetEvents.last?["c107b_deferred_selected_subtitle_change_count"] == .int(0))
+        #expect(budgetEvents.last?["c107b_selected_subtitle_publish_count"] == .int(1))
+        #expect(budgetEvents.last?["c107b_has_pending_deferred_selected_subtitle"] == .bool(false))
         #expect(model.playbackActiveSubtitleProjectionReuseCount == 0)
     }
 
@@ -745,7 +745,7 @@ extension ContentViewModelTests {
         #expect(model.pendingPlaybackSelectionSyncID == nil)
     }
 
-    @Test func playbackDeferredSelectionFlushesOnceWhenPlaybackStops() {
+    @Test func playbackSelectionFollowsActiveSubtitleImmediatelyWhilePlaying() {
         var flushEvents: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             if event == "playback_deferred_selected_subtitle_sync_flushed" {
@@ -783,18 +783,50 @@ extension ContentViewModelTests {
         )
 
         withExtendedLifetime(cancellable) {
-            #expect(publishedIDs.isEmpty)
-            #expect(model.selectedSubtitleID == nil)
-            #expect(model.pendingPlaybackSelectionSyncID == second.id)
+            #expect(publishedIDs == [second.id])
+            #expect(model.selectedSubtitleID == second.id)
+            #expect(model.pendingPlaybackSelectionSyncID == nil)
 
             model.setPlaybackActive(false)
 
             #expect(publishedIDs == [second.id])
             #expect(model.selectedSubtitleID == second.id)
             #expect(model.pendingPlaybackSelectionSyncID == nil)
-            #expect(flushEvents.count == 1)
-            #expect(flushEvents.first?["reason"] == .string("playback_stopped"))
-            #expect(flushEvents.first?["selected_subtitle_id"] == .string(second.id.uuidString))
+            #expect(flushEvents.isEmpty)
+        }
+    }
+
+    @Test func playbackSelectionFollowsActiveSubtitleDuringSTTDeferral() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "playback-stt-follow.mp4"
+        )
+        model.silentVideoState = model.videoState
+        model.subtitles = [first, second]
+        model.isPlaying = true
+        model.whisperProgressiveRecognitionStartUptime = ProcessInfo.processInfo.systemUptime - 1
+        model.postSTTPlaybackTimeUpdateDeferredUntilUptime = ProcessInfo.processInfo.systemUptime + 1
+        var publishedPositions: [(currentTime: TimeInterval, currentFrame: Int)] = []
+        let cancellable = model.playTimePublisher
+            .sink { publishedPositions.append($0) }
+
+        model.syncPlaybackState(currentTime: 2.5)
+
+        withExtendedLifetime(cancellable) {
+            #expect(model.silentVideoState.currentFrame == 75)
+            #expect(model.videoState.currentFrame == 0)
+            #expect(model.activeSubtitleID == second.id)
+            #expect(model.selectedSubtitleID == second.id)
+            #expect(model.pendingPlaybackSelectionSyncID == nil)
+            #expect(publishedPositions.isEmpty)
         }
     }
 
@@ -834,10 +866,10 @@ extension ContentViewModelTests {
 
         #expect(model.lastPlaybackActiveSubtitleProjection == nil)
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
-        #expect(model.selectedSubtitleID == nil)
+        #expect(model.selectedSubtitleID == first.id)
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 75) == true)
-        #expect(model.selectedSubtitleID == nil)
-        #expect(model.pendingPlaybackSelectionSyncID == first.id)
+        #expect(model.selectedSubtitleID == first.id)
+        #expect(model.pendingPlaybackSelectionSyncID == nil)
         #expect(model.lastPlaybackActiveSubtitleProjection?.lowerBound == 60)
     }
 

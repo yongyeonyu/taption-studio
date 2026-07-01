@@ -121,7 +121,11 @@ extension ContentViewModel {
             if !preservingSelectionForEditing {
                 selectedSubtitleID = nil
             }
-            playbackController.play()
+            let postSTTStartup = isPostSTTPlaybackPublishThrottleActive
+            playbackController.play(
+                emitsStartupDiagnostic: !postSTTStartup,
+                startsImmediately: postSTTStartup
+            )
             setPlaybackActive(true)
         }
         logAutomation(

@@ -378,21 +378,6 @@ extension EditorCanvasView {
             .environment(\.editorInterfaceSettings, editorInterfaceSettings)
         case .videoPlayer:
             let preservesVideoKeyboardOnTouch = isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
-            let handleVideoCenterPlaybackTap = {
-                AutomationLogger.shared.log(
-                    "video_center_playback_button_tapped",
-                    fields: [
-                        "has_player": .bool(player != nil),
-                        "is_video_loaded": .bool(isVideoLoaded),
-                        "preserves_keyboard_on_touch": .bool(preservesVideoKeyboardOnTouch)
-                    ]
-                )
-                if preservesVideoKeyboardOnTouch {
-                    togglePlaybackFromSubtitleEditingTimeline()
-                } else {
-                    togglePlaybackFromNormalTimeline(source: "video_center")
-                }
-            }
             VideoPlayerPanelView(
                 player: player,
                 videoState: videoState,
@@ -428,22 +413,6 @@ extension EditorCanvasView {
                 }
             )
             // .clipped() removed: blocks UIKit gesture delivery to volume slider
-            .overlay {
-                GeometryReader { proxy in
-                    if isVideoLoaded {
-                        let hitAreaRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: proxy.size)
-                        Rectangle()
-                            .fill(Color.white.opacity(0.001))
-                            .frame(
-                                width: hitAreaRect.width,
-                                height: hitAreaRect.height
-                            )
-                            .position(x: hitAreaRect.midX, y: hitAreaRect.midY)
-                            .contentShape(Rectangle())
-                            .onTapGesture(perform: handleVideoCenterPlaybackTap)
-                    }
-                }
-            }
             .overlay {
                 if isPendingSliceDraftInteractionPresented {
                     EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)

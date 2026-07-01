@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import unicodedata
 from pathlib import Path
 
 
@@ -20,6 +21,10 @@ def iter_records(path: Path):
 
 def field(record, name, default=None):
     return record.get(name, default)
+
+
+def normalized_text(value) -> str:
+    return unicodedata.normalize("NFC", str(value or ""))
 
 
 def find_artifact(artifact_dir: Path | None, filename: str) -> Path | None:
@@ -123,6 +128,9 @@ def main() -> int:
     parser.add_argument("--max-whisper-progressive-live-snapshot-sec", type=float)
     parser.add_argument("--require-whisper-model-installed-before-test", action="store_true")
     parser.add_argument("--require-whisper-model-version-info", action="store_true")
+    parser.add_argument("--require-whisper-runtime-metrics", action="store_true")
+    parser.add_argument("--require-whisper-vad-runtime", action="store_true")
+    parser.add_argument("--require-whisper-resource-governor-throttle", action="store_true")
     parser.add_argument("--require-stt-large-post-completion-playback", action="store_true")
     parser.add_argument("--required-media-filename-prefix")
     parser.add_argument("--max-stt-large-playback-start-latency-ms", type=float)
@@ -275,6 +283,86 @@ def main() -> int:
         if whisper_progressive_live_snapshot_elapsed_values
         else None
     )
+    runtime_metric_required_fields = [
+        "runtime_audio_extraction_elapsed_sec",
+        "runtime_clip_audio_cache_elapsed_sec",
+        "runtime_vad_elapsed_sec",
+        "runtime_transcription_elapsed_sec",
+        "real_time_factor",
+    ]
+    runtime_metric_required_true_fields = [
+        "runtime_clip_audio_cache_used",
+    ]
+    whisper_runtime_metric_records = [
+        record
+        for _, record in records
+        if any(numeric_float(record, required) is not None for required in runtime_metric_required_fields)
+        or any(field(record, required) is True for required in runtime_metric_required_true_fields)
+    ]
+    whisper_runtime_metric_complete_records = [
+        record
+        for record in whisper_runtime_metric_records
+        if all(numeric_float(record, required) is not None for required in runtime_metric_required_fields)
+        and all(field(record, required) is True for required in runtime_metric_required_true_fields)
+    ]
+    whisper_runtime_metric_missing_records = [
+        record
+        for record in whisper_runtime_metric_records
+        if any(numeric_float(record, required) is None for required in runtime_metric_required_fields)
+        or any(field(record, required) is not True for required in runtime_metric_required_true_fields)
+    ]
+    whisper_vad_runtime_records = [
+        record
+        for _, record in records
+        if field(record, "vad_runtime_status") not in (None, "")
+    ]
+    whisper_vad_runtime_complete_records = [
+        record
+        for record in whisper_vad_runtime_records
+        if field(record, "vad_runtime_status") == "complete"
+        and (numeric_int(record, "vad_range_count") or 0) > 0
+        and numeric_float(record, "runtime_vad_elapsed_sec") is not None
+    ]
+    whisper_vad_runtime_not_run_records = [
+        record
+        for record in whisper_vad_runtime_records
+        if field(record, "vad_runtime_status") == "not_run"
+    ]
+    whisper_clip_audio_cache_used_records = [
+        record
+        for record in whisper_runtime_metric_records
+        if field(record, "runtime_clip_audio_cache_used") is True
+    ]
+    whisper_clip_audio_cache_elapsed_values = [
+        value
+        for record in whisper_clip_audio_cache_used_records
+        for value in (numeric_float(record, "runtime_clip_audio_cache_elapsed_sec"),)
+        if value is not None
+    ]
+    whisper_resource_governor_throttle_records = [
+        record
+        for record in whisper_runtime_metric_complete_records
+        if (
+            field(record, "resource_governor_throttled") is True
+            and field(record, "resource_governor_policy") == "interactive_throttle"
+            and (numeric_int(record, "resource_governor_worker_count") or 0) == 1
+            and (
+                field(record, "resource_governor_playback_active") is True
+                or field(record, "resource_governor_edit_active") is True
+            )
+        )
+        or (
+            field(record, "resource_governor_throttled_during_recognition") is True
+            and field(record, "resource_governor_throttle_policy_during_recognition")
+            == "interactive_throttle"
+            and (numeric_int(record, "resource_governor_worker_count_during_recognition") or 0)
+            == 1
+            and (
+                field(record, "resource_governor_playback_active_during_recognition") is True
+                or field(record, "resource_governor_edit_active_during_recognition") is True
+            )
+        )
+    ]
     whisper_progressive_live_edit_records = [
         record
         for record in assertions
@@ -300,27 +388,52 @@ def main() -> int:
         for record in assertions
         if field(record, "assertion") == "stt_large_post_completion_playback_responsive"
     ]
+    stt_playback_subtitle_follow_records = [
+        record
+        for record in assertions
+        if field(record, "assertion")
+        in {
+            "stt_playback_subtitle_editor_follow_during_recognition",
+            "stt_large_post_completion_playback_responsive",
+        }
+        and field(record, "playback_subtitle_editor_follow_active") is True
+        and field(record, "playback_follow_active_subtitle_id")
+        == field(record, "playback_follow_selected_subtitle_id")
+        and field(record, "playback_follow_selected_subtitle_id") not in (None, "")
+    ]
+    stt_playback_subtitle_follow_during_recognition_records = [
+        record
+        for record in stt_playback_subtitle_follow_records
+        if field(record, "assertion")
+        == "stt_playback_subtitle_editor_follow_during_recognition"
+        and field(record, "recognition_task_active") is True
+    ]
     matching_stt_large_playback_records = [
         record
         for record in stt_large_playback_records
         if field(record, "status") == "ok"
         and field(record, "playback_active_after_start") is True
     ]
+    measured_stt_large_playback_records = [
+        record
+        for record in stt_large_playback_records
+        if field(record, "playback_active_after_start") is True
+    ]
     stt_large_playback_start_latency_values = [
         value
-        for record in matching_stt_large_playback_records
+        for record in measured_stt_large_playback_records
         for value in (numeric_float(record, "playback_start_latency_ms"),)
         if value is not None
     ]
     stt_large_playback_heartbeat_p95_values = [
         value
-        for record in matching_stt_large_playback_records
+        for record in measured_stt_large_playback_records
         for value in (numeric_float(record, "main_actor_heartbeat_p95_ms"),)
         if value is not None
     ]
     stt_large_playback_heartbeat_max_values = [
         value
-        for record in matching_stt_large_playback_records
+        for record in measured_stt_large_playback_records
         for value in (numeric_float(record, "main_actor_heartbeat_max_ms"),)
         if value is not None
     ]
@@ -438,12 +551,32 @@ def main() -> int:
         failures.append("missing_whisper_model_installed_before_test")
     if args.require_whisper_model_version_info and not model_version_records:
         failures.append("missing_whisper_model_version_info")
-    if args.require_stt_large_post_completion_playback and not matching_stt_large_playback_records:
+    if args.require_whisper_runtime_metrics:
+        if not whisper_runtime_metric_complete_records:
+            failures.append("missing_whisper_runtime_metric_records")
+        elif whisper_runtime_metric_missing_records:
+            failures.append(
+                f"whisper_runtime_metric_missing_field_count_{len(whisper_runtime_metric_missing_records)}"
+            )
+    if args.require_whisper_vad_runtime and not whisper_vad_runtime_complete_records:
+        failures.append("missing_whisper_vad_runtime_complete_record")
+    if args.require_whisper_resource_governor_throttle and not whisper_resource_governor_throttle_records:
+        failures.append("missing_whisper_resource_governor_throttle_record")
+    if args.require_stt_large_post_completion_playback and not measured_stt_large_playback_records:
         failures.append("missing_stt_large_post_completion_playback")
+    if args.require_stt_large_post_completion_playback and not stt_playback_subtitle_follow_records:
+        failures.append("missing_stt_playback_subtitle_editor_follow_record")
+    if (
+        args.require_whisper_resource_governor_throttle
+        and not stt_playback_subtitle_follow_during_recognition_records
+    ):
+        failures.append("missing_stt_playback_subtitle_editor_follow_during_recognition_record")
     if args.required_media_filename_prefix:
+        normalized_requested_media_filename = normalized_text(requested_media_filename)
+        normalized_required_media_filename_prefix = normalized_text(args.required_media_filename_prefix)
         if not requested:
             failures.append("missing_requested_event_for_required_media_filename_prefix")
-        elif not requested_media_filename.startswith(args.required_media_filename_prefix):
+        elif not normalized_requested_media_filename.startswith(normalized_required_media_filename_prefix):
             failures.append(
                 "media_filename_prefix_mismatch "
                 f"filename={requested_media_filename} "
@@ -489,11 +622,15 @@ def main() -> int:
 
     blank_state_failures_before = len(failures)
     for assertion in required_blank_state_assertions:
+        blank_state_record = first_assertion(assertions, assertion)
+        expects_paired_close = test_plan != "stt_large_document_picker_repro"
+        if test_plan == "stt_installed_small_prewarm" and blank_state_record is not None:
+            expects_paired_close = field(blank_state_record, "close_required") is True
         validate_blank_state_assertion(
-            first_assertion(assertions, assertion),
+            blank_state_record,
             assertion,
             failures,
-            expects_paired_close=test_plan != "stt_large_document_picker_repro",
+            expects_paired_close=expects_paired_close,
         )
     blank_state_required_passed = len(failures) == blank_state_failures_before
 
@@ -569,6 +706,21 @@ def main() -> int:
         "whisper_progressive_one_line_violation_count_max": (
             whisper_progressive_one_line_violation_max
         ),
+        "whisper_runtime_metric_record_count": len(whisper_runtime_metric_records),
+        "whisper_runtime_metric_complete_record_count": len(whisper_runtime_metric_complete_records),
+        "whisper_runtime_metric_missing_record_count": len(whisper_runtime_metric_missing_records),
+        "whisper_clip_audio_cache_used_record_count": len(whisper_clip_audio_cache_used_records),
+        "whisper_clip_audio_cache_elapsed_sec_max": (
+            max(whisper_clip_audio_cache_elapsed_values)
+            if whisper_clip_audio_cache_elapsed_values
+            else None
+        ),
+        "whisper_vad_runtime_record_count": len(whisper_vad_runtime_records),
+        "whisper_vad_runtime_complete_record_count": len(whisper_vad_runtime_complete_records),
+        "whisper_vad_runtime_not_run_record_count": len(whisper_vad_runtime_not_run_records),
+        "whisper_resource_governor_throttle_record_count": (
+            len(whisper_resource_governor_throttle_records)
+        ),
         "whisper_progressive_live_editable_record_count": len(whisper_progressive_live_edit_records),
         "matching_whisper_progressive_live_editable_record_count": (
             len(matching_whisper_progressive_live_edit_records)
@@ -576,6 +728,15 @@ def main() -> int:
         "stt_large_post_completion_playback_record_count": len(stt_large_playback_records),
         "matching_stt_large_post_completion_playback_record_count": (
             len(matching_stt_large_playback_records)
+        ),
+        "measured_stt_large_post_completion_playback_record_count": (
+            len(measured_stt_large_playback_records)
+        ),
+        "stt_playback_subtitle_editor_follow_record_count": (
+            len(stt_playback_subtitle_follow_records)
+        ),
+        "stt_playback_subtitle_editor_follow_during_recognition_record_count": (
+            len(stt_playback_subtitle_follow_during_recognition_records)
         ),
         "stt_large_playback_start_latency_ms_max": stt_large_playback_start_latency_max,
         "stt_large_playback_start_latency_ms_required_max": (

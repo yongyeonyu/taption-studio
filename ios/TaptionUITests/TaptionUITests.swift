@@ -170,6 +170,24 @@ final class TaptionUITests: XCTestCase {
         return app
     }
 
+    private func launchAppForRealDocumentPicker(extraEnvironment: [String: String] = [:]) -> XCUIApplication {
+        let app = XCUIApplication()
+        currentDiagnosticsRootURL = nil
+        app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "0"
+        for (key, value) in extraEnvironment {
+            app.launchEnvironment[key] = value
+        }
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
+        app.launch()
+        return app
+    }
+
     private func physicalDeviceStagedEnvironmentValue(_ key: String, defaultValue: String) -> String {
         if let value = ProcessInfo.processInfo.environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
            !value.isEmpty {
@@ -1586,7 +1604,7 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testNarrowVideoPlayerKeepsTruncatedFilenameVisible() throws {
+    func testNarrowVideoPlayerKeepsFullFilenameVisible() throws {
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
@@ -1594,9 +1612,9 @@ final class TaptionUITests: XCTestCase {
             ]
         )
 
-        let truncatedFilename = app.descendants(matching: .any)["label.video.filename"]
-        XCTAssertTrue(truncatedFilename.waitForExistence(timeout: 12), "Missing video filename label in narrow player layout")
-        XCTAssertEqual(truncatedFilename.label, "subtitle_be...mp4", "Narrow player should keep a prefix-preserving truncated filename visible")
+        let filename = app.descendants(matching: .any)["label.video.filename"]
+        XCTAssertTrue(filename.waitForExistence(timeout: 12), "Missing video filename label in narrow player layout")
+        XCTAssertEqual(filename.label, "subtitle_bench_60s_1080p.mp4", "Narrow player should keep the full filename visible")
 
         XCTAssertFalse(app.descendants(matching: .any)["label.video.info"].exists, "Narrow player should drop the metadata line before hiding the filename")
     }
@@ -1620,6 +1638,11 @@ final class TaptionUITests: XCTestCase {
         XCTAssertFalse(
             infoButton.frame.intersects(volumeSlider.frame),
             "Video info button overlaps volume slider: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
+        )
+        XCTAssertLessThan(
+            infoButton.frame.minY,
+            volumeSlider.frame.minY,
+            "Video info button should stay in the upper-right player area: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
         )
         infoButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
@@ -1649,6 +1672,11 @@ final class TaptionUITests: XCTestCase {
         XCTAssertFalse(
             infoButton.frame.intersects(volumeSlider.frame),
             "Video info button overlaps volume slider: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
+        )
+        XCTAssertLessThan(
+            infoButton.frame.minY,
+            volumeSlider.frame.minY,
+            "Video info button should stay in the upper-right player area: info=\(infoButton.frame) slider=\(volumeSlider.frame)"
         )
         infoButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
 
@@ -4720,6 +4748,259 @@ final class TaptionUITests: XCTestCase {
         attachment.name = "bottom-stt-recognition-popup"
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    @MainActor
+    func testSelectIPadDownloadsVideoByPrefix() throws {
+        let prefixes = downloadsVideoPrefixCandidates()
+        XCTAssertFalse(prefixes.isEmpty, "TAPTION_XCUI_DOWNLOADS_VIDEO_PREFIXES resolved to an empty prefix list")
+        let app = launchAppForRealDocumentPicker()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 10),
+            "Missing editor screen before opening the document picker"
+        )
+
+        let videoButton = app.buttons["button.openVideo"].firstMatch
+        let fallbackVideoButton = app.buttons[videoTitle].firstMatch
+        if videoButton.waitForExistence(timeout: 5) {
+            videoButton.tap()
+        } else {
+            XCTAssertTrue(fallbackVideoButton.waitForExistence(timeout: 5), "Missing Video button")
+            fallbackVideoButton.tap()
+        }
+
+        var pickerApps = waitForDocumentPicker(primary: app, timeout: 10)
+        tapDocumentPickerDownloadsLocation(in: pickerApps)
+        pickerApps = foregroundDocumentPickerApps(primary: app)
+
+        let matchedPrefix = tapDownloadsVideoByPrefix(prefixes, in: pickerApps, timeout: 20)
+            ?? searchAndTapDownloadsVideo(prefixes: prefixes, in: pickerApps, timeout: 20)
+        XCTAssertNotNil(
+            matchedPrefix,
+            "Could not select an iPad Downloads video by prefixes: \(prefixes.joined(separator: " | "))"
+        )
+
+        _ = app.wait(for: .runningForeground, timeout: 20)
+        let filenameLabel = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        XCTAssertTrue(
+            waitForDownloadsFilename(prefixes: prefixes, in: app, timeout: 20),
+            "Video was not loaded after selecting Downloads file; matchedPrefix=\(matchedPrefix ?? "nil")"
+        )
+
+        let proof = XCTAttachment(
+            string: "prefixes=\(prefixes.joined(separator: " | "))\nmatched_prefix=\(matchedPrefix ?? "nil")\nfilename_label=\(filenameLabel.label)"
+        )
+        proof.name = "ipad-downloads-video-picker-proof"
+        proof.lifetime = .keepAlways
+        add(proof)
+
+        let screenshot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
+        attachment.name = "ipad-downloads-video-selected"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func downloadsVideoPrefixCandidates() -> [String] {
+        let defaultPrefixes = "디자인_주행성능_안정성까지|디자인, 주행 성능, 안정성까지|디자인"
+        let rawValue = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_DOWNLOADS_VIDEO_PREFIXES",
+            defaultValue: physicalDeviceStagedEnvironmentValue(
+                "TAPTION_XCUI_DOWNLOADS_VIDEO_PREFIX",
+                defaultValue: defaultPrefixes
+            )
+        )
+        let rawCandidates = rawValue
+            .split(separator: "|", omittingEmptySubsequences: true)
+            .map { String($0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        var candidates: [String] = []
+        for candidate in rawCandidates {
+            if !candidates.contains(candidate) {
+                candidates.append(candidate)
+            }
+            let spacedCandidate = candidate.replacingOccurrences(of: "_", with: " ")
+            if spacedCandidate != candidate, !candidates.contains(spacedCandidate) {
+                candidates.append(spacedCandidate)
+            }
+        }
+        return candidates
+    }
+
+    private func waitForDownloadsFilename(
+        prefixes: [String],
+        in app: XCUIApplication,
+        timeout: TimeInterval
+    ) -> Bool {
+        let filenameLabel = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if filenameLabel.exists,
+               prefixes.contains(where: { !$0.isEmpty && filenameLabel.label.contains($0) }) {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return false
+    }
+
+    private func documentPickerCandidateApps(primary app: XCUIApplication) -> [XCUIApplication] {
+        [
+            app,
+            XCUIApplication(bundleIdentifier: "com.apple.DocumentsApp"),
+            XCUIApplication(bundleIdentifier: "com.apple.DocumentManager")
+        ]
+    }
+
+    private func foregroundDocumentPickerApps(primary app: XCUIApplication) -> [XCUIApplication] {
+        documentPickerCandidateApps(primary: app).filter {
+            $0 === app || $0.state == .runningForeground
+        }
+    }
+
+    private func waitForDocumentPicker(primary app: XCUIApplication, timeout: TimeInterval = 8) -> [XCUIApplication] {
+        let candidates = documentPickerCandidateApps(primary: app)
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            let foregroundApps = candidates.filter { $0 === app || $0.state == .runningForeground }
+            if foregroundApps.contains(where: { pickerChromeExists(in: $0) }) {
+                return foregroundApps
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return foregroundDocumentPickerApps(primary: app)
+    }
+
+    private func pickerChromeExists(in app: XCUIApplication) -> Bool {
+        let chromeLabels = [
+            "Browse",
+            "Recents",
+            "Downloads",
+            "Search",
+            "둘러보기",
+            "최근 항목",
+            "다운로드",
+            "검색"
+        ]
+        return chromeLabels.contains { label in
+            app.descendants(matching: .any)[label].firstMatch.exists
+        } || app.searchFields.firstMatch.exists
+    }
+
+    private func tapDocumentPickerDownloadsLocation(in apps: [XCUIApplication]) {
+        _ = tapFirstMatchingLabel(["Browse", "둘러보기"], in: apps, timeout: 1)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        _ = tapFirstMatchingLabel(["Downloads", "다운로드"], in: apps, timeout: 1.5)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+    }
+
+    private func tapFirstMatchingLabel(
+        _ labels: [String],
+        in apps: [XCUIApplication],
+        timeout: TimeInterval
+    ) -> Bool {
+        for label in labels {
+            let predicate = NSPredicate(format: "label == %@ OR identifier == %@ OR value == %@", label, label, label)
+            for app in apps {
+                let element = app.descendants(matching: .any).matching(predicate).firstMatch
+                if tapElementIfAvailable(element, timeout: timeout) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private func tapDownloadsVideoByPrefix(
+        _ prefixes: [String],
+        in apps: [XCUIApplication],
+        timeout: TimeInterval
+    ) -> String? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if let matchedPrefix = tapVisibleDownloadsVideoByPrefix(prefixes, in: apps, perQueryTimeout: 0.6) {
+                return matchedPrefix
+            }
+            if !swipeScrollableDocumentPickerContent(in: apps) {
+                RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+            }
+        }
+        return nil
+    }
+
+    private func tapVisibleDownloadsVideoByPrefix(
+        _ prefixes: [String],
+        in apps: [XCUIApplication],
+        perQueryTimeout: TimeInterval
+    ) -> String? {
+        for prefix in prefixes {
+            let predicate = NSPredicate(
+                format: "label CONTAINS %@ OR identifier CONTAINS %@ OR value CONTAINS %@",
+                prefix,
+                prefix,
+                prefix
+            )
+            for app in apps {
+                let element = app.descendants(matching: .any).matching(predicate).firstMatch
+                if tapElementIfAvailable(element, timeout: perQueryTimeout) {
+                    return prefix
+                }
+            }
+        }
+        return nil
+    }
+
+    private func searchAndTapDownloadsVideo(
+        prefixes: [String],
+        in apps: [XCUIApplication],
+        timeout: TimeInterval
+    ) -> String? {
+        guard let searchText = prefixes.first else { return nil }
+        for app in apps {
+            let searchField = app.searchFields.firstMatch
+            if tapElementIfAvailable(searchField, timeout: 1.5) {
+                searchField.typeText(searchText)
+                RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+                return tapDownloadsVideoByPrefix(prefixes, in: apps, timeout: timeout)
+            }
+        }
+        if tapFirstMatchingLabel(["Search", "검색"], in: apps, timeout: 1.5) {
+            for app in apps {
+                let searchField = app.searchFields.firstMatch
+                if tapElementIfAvailable(searchField, timeout: 2) {
+                    searchField.typeText(searchText)
+                    RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+                    return tapDownloadsVideoByPrefix(prefixes, in: apps, timeout: timeout)
+                }
+            }
+        }
+        return nil
+    }
+
+    private func swipeScrollableDocumentPickerContent(in apps: [XCUIApplication]) -> Bool {
+        for app in apps {
+            let scrollables = [
+                app.collectionViews.firstMatch,
+                app.tables.firstMatch,
+                app.scrollViews.firstMatch
+            ]
+            for scrollable in scrollables where scrollable.exists && scrollable.isHittable {
+                scrollable.swipeUp()
+                return true
+            }
+        }
+        return false
+    }
+
+    private func tapElementIfAvailable(_ element: XCUIElement, timeout: TimeInterval) -> Bool {
+        guard element.waitForExistence(timeout: timeout) else { return false }
+        if element.isHittable {
+            element.tap()
+        } else {
+            element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        return true
     }
 
     private func formattedBenchmark(_ value: Double) -> String {

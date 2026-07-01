@@ -34,6 +34,9 @@ private struct BetaDeviceTestConfiguration {
     let forcedEnableMagnetSnapping: Bool?
     let textVisiblePlaybackZoomScale: Double?
     let requiredMediaFilenamePrefix: String?
+    let useCurrentOpenedVideo: Bool
+    let whisperModelID: WhisperRecognitionModelID
+    let sttPlaybackDuringRecognition: Bool
 
     nonisolated static func make(
         environment: [String: String],
@@ -123,6 +126,24 @@ private struct BetaDeviceTestConfiguration {
             "TAPTION_BETA_DEVICE_TEST_REQUIRED_MEDIA_FILENAME_PREFIX",
             in: environment
         )
+        let useCurrentOpenedVideo = Self.flag(
+            "TAPTION_BETA_DEVICE_TEST_USE_CURRENT_VIDEO",
+            in: environment,
+            defaultValue: false
+        )
+        let defaultWhisperModelID: WhisperRecognitionModelID = plan == .sttLargeDocumentPickerRepro
+            ? .largeMultilingual
+            : WhisperRecognitionModelCatalog.firstProofModel.id
+        let whisperModelID = Self.whisperModelID(
+            "TAPTION_BETA_DEVICE_TEST_MODEL_ID",
+            in: environment,
+            defaultValue: defaultWhisperModelID
+        )
+        let sttPlaybackDuringRecognition = Self.flag(
+            "TAPTION_BETA_DEVICE_TEST_STT_PLAYBACK_DURING_RECOGNITION",
+            in: environment,
+            defaultValue: false
+        )
         let mediaURL: URL
         if let path = environment["TAPTION_BETA_DEVICE_TEST_MEDIA_PATH"],
            !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -155,7 +176,31 @@ private struct BetaDeviceTestConfiguration {
             visualSnapshotsEnabled: visualSnapshotsEnabled,
             forcedEnableMagnetSnapping: forcedEnableMagnetSnapping,
             textVisiblePlaybackZoomScale: textVisiblePlaybackZoomScale,
-            requiredMediaFilenamePrefix: requiredMediaFilenamePrefix
+            requiredMediaFilenamePrefix: requiredMediaFilenamePrefix,
+            useCurrentOpenedVideo: useCurrentOpenedVideo,
+            whisperModelID: whisperModelID,
+            sttPlaybackDuringRecognition: sttPlaybackDuringRecognition
+        )
+    }
+
+    nonisolated func replacingMediaURL(_ mediaURL: URL) -> BetaDeviceTestConfiguration {
+        BetaDeviceTestConfiguration(
+            plan: plan,
+            testDirectory: testDirectory,
+            mediaURL: mediaURL,
+            pairedSubtitleURL: pairedSubtitleURL,
+            proofLogURL: proofLogURL,
+            duration: duration,
+            playbackSeconds: playbackSeconds,
+            startDelaySeconds: startDelaySeconds,
+            sttPrewarmDelaySeconds: sttPrewarmDelaySeconds,
+            visualSnapshotsEnabled: visualSnapshotsEnabled,
+            forcedEnableMagnetSnapping: forcedEnableMagnetSnapping,
+            textVisiblePlaybackZoomScale: textVisiblePlaybackZoomScale,
+            requiredMediaFilenamePrefix: requiredMediaFilenamePrefix,
+            useCurrentOpenedVideo: useCurrentOpenedVideo,
+            whisperModelID: whisperModelID,
+            sttPlaybackDuringRecognition: sttPlaybackDuringRecognition
         )
     }
 
@@ -266,6 +311,18 @@ private struct BetaDeviceTestConfiguration {
             return nil
         }
     }
+
+    private nonisolated static func whisperModelID(
+        _ key: String,
+        in environment: [String: String],
+        defaultValue: WhisperRecognitionModelID
+    ) -> WhisperRecognitionModelID {
+        guard let value = environment[key]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else {
+            return defaultValue
+        }
+        return WhisperRecognitionModelID(rawValue: value) ?? defaultValue
+    }
 }
 
 private final class BetaDeviceTestFileEventLogger: @unchecked Sendable {
@@ -334,9 +391,17 @@ private struct BetaDeviceTestPreparedMediaSummary {
     let subtitleSource: String
 }
 
+private nonisolated struct BetaDeviceTestCurrentMediaReference: Codable, Equatable, Sendable {
+    let path: String
+    let filename: String
+    let bookmarkData: Data?
+    let recordedAt: Date
+}
+
 private struct BetaDeviceTestMainActorHeartbeatSummary {
     let sampleCount: Int
     let intervalMs: Double
+    let samplesMS: [Double]
     let p50Ms: Double
     let p95Ms: Double
     let maxMs: Double
@@ -344,11 +409,49 @@ private struct BetaDeviceTestMainActorHeartbeatSummary {
 
 extension ContentViewModel {
     private static var didStartBetaDeviceTest = false
+    nonisolated private static let betaDeviceTestCurrentMediaReferenceFilename = "current-open-video.json"
 
     nonisolated static func isBetaDeviceTestRequested(environment: [String: String]) -> Bool {
         betaDeviceTestFlag("TAPTION_BETA_DEVICE_TEST", in: environment)
             || betaDeviceTestFlag("TAPTION_DEVICE_TEST", in: environment)
             || betaDeviceTestFlag("TAPTION_NLE_PLAYBACK_DEVICE_PROOF", in: environment)
+    }
+
+    func recordBetaDeviceTestCurrentMediaReferenceIfNeeded(url: URL) {
+        guard appEnvironment.channel == .internalBuild else { return }
+        guard !Self.isBetaDeviceTestRequested(environment: ProcessInfo.processInfo.environment) else { return }
+        let referenceURL = Self.betaDeviceTestCurrentMediaReferenceURL(fileManager: .default)
+        let reference = BetaDeviceTestCurrentMediaReference(
+            path: url.standardizedFileURL.path,
+            filename: url.lastPathComponent,
+            bookmarkData: Self.betaDeviceTestBookmarkData(for: url),
+            recordedAt: Date()
+        )
+        do {
+            try FileManager.default.createDirectory(
+                at: referenceURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            let data = try JSONEncoder().encode(reference)
+            try data.write(to: referenceURL, options: .atomic)
+            logAutomation(
+                "beta_device_test_current_video_reference_saved",
+                fields: [
+                    "media_filename": .string(reference.filename),
+                    "has_bookmark": .bool(reference.bookmarkData != nil),
+                    "status": .string("ok")
+                ]
+            )
+        } catch {
+            logAutomation(
+                "beta_device_test_current_video_reference_failed",
+                fields: [
+                    "media_filename": .string(url.lastPathComponent),
+                    "error": .string(error.localizedDescription),
+                    "status": .string("failed")
+                ]
+            )
+        }
     }
 
     func runBetaDeviceTestIfRequested(environment: [String: String]) {
@@ -373,12 +476,12 @@ extension ContentViewModel {
         }
         Self.didStartBetaDeviceTest = true
 
-        let configuration = BetaDeviceTestConfiguration.make(environment: environment)
+        let initialConfiguration = BetaDeviceTestConfiguration.make(environment: environment)
         Self.cleanBetaDeviceTestArtifacts(
-            in: configuration.testDirectory,
-            preservingMediaFilename: configuration.mediaURL.lastPathComponent
+            in: initialConfiguration.testDirectory,
+            preservingMediaFilename: initialConfiguration.mediaURL.lastPathComponent
         )
-        let proofLogger = BetaDeviceTestFileEventLogger(outputURL: configuration.proofLogURL)
+        let proofLogger = BetaDeviceTestFileEventLogger(outputURL: initialConfiguration.proofLogURL)
         do {
             try proofLogger.reset()
         } catch {
@@ -392,6 +495,12 @@ extension ContentViewModel {
             )
             return
         }
+        guard let configuration = resolveBetaDeviceTestConfiguration(
+            initialConfiguration,
+            proofLogger: proofLogger
+        ) else {
+            return
+        }
 
         Task { [weak self] in
             await self?.performBetaDeviceTest(
@@ -399,6 +508,63 @@ extension ContentViewModel {
                 proofLogger: proofLogger
             )
         }
+    }
+
+    private func resolveBetaDeviceTestConfiguration(
+        _ configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) -> BetaDeviceTestConfiguration? {
+        guard configuration.useCurrentOpenedVideo else {
+            return configuration
+        }
+
+        guard let mediaURL = resolveBetaDeviceTestCurrentOpenedVideoURL() else {
+            let fields = betaDeviceTestFailureFields(
+                stage: "current_opened_video_missing",
+                error: "No current iPad video reference is available. Open the video once with this build, then rerun with USE_CURRENT_IPAD_VIDEO=1.",
+                configuration: configuration
+            )
+            logAutomation("beta_device_test_failed", fields: fields)
+            proofLogger.log("beta_device_test_failed", fields: fields)
+            return nil
+        }
+
+        let resolvedConfiguration = configuration.replacingMediaURL(mediaURL)
+        var fields = betaDeviceTestFields(configuration: resolvedConfiguration)
+        fields["media_input_mode"] = .string("current_opened_ipad_video")
+        fields["current_video_reference_status"] = .string("resolved")
+        fields["selected_video_filename"] = .string(selectedVideoURL?.lastPathComponent ?? "")
+        logAutomation("beta_device_test_current_video_resolved", fields: fields)
+        proofLogger.log("beta_device_test_current_video_resolved", fields: fields)
+        return resolvedConfiguration
+    }
+
+    private func resolveBetaDeviceTestCurrentOpenedVideoURL() -> URL? {
+        if let selectedVideoURL,
+           FileManager.default.fileExists(atPath: selectedVideoURL.path) {
+            return selectedVideoURL
+        }
+
+        guard let reference = Self.readBetaDeviceTestCurrentMediaReference(fileManager: .default) else {
+            return nil
+        }
+        if let bookmarkData = reference.bookmarkData {
+            var isStale = false
+            if let resolved = try? URL(
+                resolvingBookmarkData: bookmarkData,
+                options: [.withoutUI],
+                relativeTo: nil,
+                bookmarkDataIsStale: &isStale
+            ),
+               FileManager.default.fileExists(atPath: resolved.path) {
+                return resolved.standardizedFileURL
+            }
+        }
+        let storedURL = URL(fileURLWithPath: reference.path)
+        guard FileManager.default.fileExists(atPath: storedURL.path) else {
+            return nil
+        }
+        return storedURL.standardizedFileURL
     }
 
     private func performBetaDeviceTest(
@@ -478,14 +644,15 @@ extension ContentViewModel {
         case .sttInstalledSmallPrewarm:
             await performSTTInstalledSmallPrewarmBetaDeviceTest(
                 configuration: configuration,
-                proofLogger: proofLogger
+                proofLogger: proofLogger,
+                modelID: configuration.whisperModelID
             )
         case .sttLargeDocumentPickerRepro:
             await performSTTInstalledSmallPrewarmBetaDeviceTest(
                 configuration: configuration,
                 proofLogger: proofLogger,
                 workflow: "stt_large_document_picker_repro",
-                modelID: .largeMultilingual
+                modelID: configuration.whisperModelID
             )
         case .av1Route:
             await performAV1RouteBetaDeviceTest(
@@ -2355,24 +2522,24 @@ extension ContentViewModel {
         try? await Task.sleep(nanoseconds: 300_000_000)
         let subtitleCountBeforeBlankState = subtitles.count
         let blankStateCloseRequired = preparedMedia.usedPairedSubtitle && subtitleCountBeforeBlankState > 0
-        let blankSyntheticSubtitlesRequired = workflow == "stt_large_document_picker_repro"
-            && !preparedMedia.usedPairedSubtitle
+        let blankSyntheticSubtitlesRequired = !preparedMedia.usedPairedSubtitle
             && subtitleCountBeforeBlankState > 0
         if blankStateCloseRequired {
             closeCurrentSubtitlesForRegeneration(source: "subtitle_editor_x_before_auto_caption")
         } else if blankSyntheticSubtitlesRequired {
-            closeCurrentSubtitlesForRegeneration(source: "stt_large_synthetic_subtitle_reset")
+            closeCurrentSubtitlesForRegeneration(source: "\(workflow)_synthetic_subtitle_reset")
         }
         if blankStateCloseRequired || blankSyntheticSubtitlesRequired {
             try? await Task.sleep(nanoseconds: 500_000_000)
         }
+        let blankStateResetRequired = blankStateCloseRequired || blankSyntheticSubtitlesRequired
         let blankStatePassed: Bool
         if workflow == "stt_large_document_picker_repro" {
             blankStatePassed = subtitles.isEmpty
                 && isVideoLoaded
                 && selectedVideoURL == configuration.mediaURL
         } else {
-            blankStatePassed = !blankStateCloseRequired
+            blankStatePassed = !blankStateResetRequired
                 || (subtitles.isEmpty && isVideoLoaded && selectedVideoURL == configuration.mediaURL)
         }
         recordAssertion(
@@ -2399,26 +2566,50 @@ extension ContentViewModel {
             fallbackURL: modelURL,
             fileManager: fileManager
         )
+        let runtimeDownloadSupported = WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
         if !modelWasInstalled {
-            if fileManager.fileExists(atPath: modelURL.path) {
-                try? fileManager.removeItem(at: modelURL)
-            }
-            whisperMenuModelURLsByID[modelID] = nil
-            whisperRecognitionMenuState = WhisperRecognitionMenuState(
-                selectedModelID: modelID,
-                installedModelIDs: [],
-                phase: .idle,
-                progressFraction: 0,
-                detailText: "\(modelDisplayName) selected"
-            )
-            downloadSelectedWhisperRecognitionModel()
-            let installCompleted = await waitForBetaDeviceTestWhisperModelInstall(
-                modelID: modelID,
-                modelURL: modelURL,
-                timeout: 600
-            )
-            if !installCompleted {
-                cancelWhisperRecognitionModelDownload()
+            if runtimeDownloadSupported {
+                if fileManager.fileExists(atPath: modelURL.path) {
+                    try? fileManager.removeItem(at: modelURL)
+                }
+                whisperMenuModelURLsByID[modelID] = nil
+                whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                    selectedModelID: modelID,
+                    installedModelIDs: [],
+                    phase: .idle,
+                    progressFraction: 0,
+                    detailText: "\(modelDisplayName) selected"
+                )
+                downloadSelectedWhisperRecognitionModel()
+                let installCompleted = await waitForBetaDeviceTestWhisperModelInstall(
+                    modelID: modelID,
+                    modelURL: modelURL,
+                    timeout: 600
+                )
+                if !installCompleted {
+                    cancelWhisperRecognitionModelDownload()
+                }
+            } else {
+                selectWhisperRecognitionModel(modelID)
+                downloadSelectedWhisperRecognitionModel()
+                let rejectedByGate = whisperRecognitionMenuState.phase == .failed
+                    && whisperModelDownloadTask == nil
+                recordAssertion(
+                    "stt_installed_small_model_download_unavailable_\(modelID.rawValue)",
+                    passed: rejectedByGate,
+                    fields: [
+                        "workflow": .string(workflow),
+                        "model_id": .string(modelID.rawValue),
+                        "runtime_download_supported": .bool(false),
+                        "model_gate_reason": .string(Self.betaDeviceTestWhisperModelGateReason(modelID)),
+                        "manifest_gate_reason": .string(
+                            WhisperRecognitionModelExpansionGate.decision(for: modelID).reason
+                        ),
+                        "phase": .string(whisperRecognitionMenuState.phase.rawValue),
+                        "download_task_present": .bool(whisperModelDownloadTask != nil),
+                        "status_detail": .string("download_blocked_without_wait")
+                    ]
+                )
             }
         }
         let installedModelURL = betaDeviceTestResolvedWhisperMenuModelURL(
@@ -2440,6 +2631,13 @@ extension ContentViewModel {
                 for: modelID,
                 modelURL: installedModelURL
             )
+        let modelAvailabilityGateReason = modelInstalled
+            ? "installed_usable"
+            : Self.betaDeviceTestWhisperModelGateReason(modelID)
+        let manifestGateOriginalReason = WhisperRecognitionModelExpansionGate.decision(for: modelID).reason
+        let manifestGateReason = modelInstalled
+            ? "local_model_installed_manifest_not_required"
+            : manifestGateOriginalReason
         recordAssertion(
             "stt_installed_small_model_available",
             passed: modelInstalled,
@@ -2450,6 +2648,11 @@ extension ContentViewModel {
                 "installed_version": .string(modelInstallInfo.installedVersion),
                 "available_version": .string(modelInstallInfo.availableVersion),
                 "required_artifact": .string("MelSpectrogram.mlmodelc"),
+                "runtime_download_supported": .bool(runtimeDownloadSupported),
+                "model_gate_reason": .string(modelAvailabilityGateReason),
+                "manifest_gate_reason": .string(manifestGateReason),
+                "manifest_gate_original_reason": .string(manifestGateOriginalReason),
+                "manifest_gate_blocks_current_operation": .bool(!modelInstalled && !runtimeDownloadSupported),
                 "installed_before_test": .bool(modelWasInstalled),
                 "install_attempted": .bool(!modelWasInstalled),
                 "model_directory_complete": .bool(modelDirectoryComplete),
@@ -2593,6 +2796,33 @@ extension ContentViewModel {
                 ]
             )
 
+            var playbackDuringRecognitionStarted = false
+            if configuration.sttPlaybackDuringRecognition {
+                seek(toFrame: 0, exact: true, clearsSelection: false)
+                if !isPlaying {
+                    togglePlayback(preservingSelectionForEditing: true)
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                playbackDuringRecognitionStarted = isPlaying
+                recordAssertion(
+                    "stt_resource_governor_playback_active_during_recognition",
+                    passed: playbackDuringRecognitionStarted && whisperUserRecognitionTask != nil,
+                    fields: [
+                        "workflow": .string(workflow),
+                        "model_id": .string(modelID.rawValue),
+                        "recognition_task_active": .bool(whisperUserRecognitionTask != nil),
+                        "playback_active": .bool(isPlaying),
+                        "playback_controller_active": .bool(playbackController.isPlaying),
+                        "phase": .string(whisperRecognitionMenuState.phase.rawValue),
+                        "status": .string(
+                            playbackDuringRecognitionStarted && whisperUserRecognitionTask != nil
+                                ? "ok"
+                                : "failed"
+                        )
+                    ]
+                )
+            }
+
             let prepareProof = await waitForBetaDeviceTestWhisperRecognitionPrepareProof(
                 timeout: 120
             )
@@ -2648,6 +2878,20 @@ extension ContentViewModel {
                let editedSegment = subtitles.first(where: {
                    $0.source == Self.whisperProgressiveRecognitionSourceLabel
                }) {
+                if playbackDuringRecognitionStarted {
+                    let followProbe = await performBetaDeviceTestPlaybackSubtitleFollowProbe(
+                        segment: editedSegment,
+                        workflow: workflow,
+                        modelID: modelID,
+                        assertionName: "stt_playback_subtitle_editor_follow_during_recognition",
+                        requiresRecognitionActive: true
+                    )
+                    recordAssertion(
+                        "stt_playback_subtitle_editor_follow_during_recognition",
+                        passed: followProbe.passed,
+                        fields: followProbe.fields
+                    )
+                }
                 let editProbe = performBetaDeviceTestWhisperLiveEditProbe(
                     segment: editedSegment,
                     workflow: workflow,
@@ -2683,6 +2927,10 @@ extension ContentViewModel {
                     passed: completion.passed,
                     fields: completion.fields
                 )
+                if playbackDuringRecognitionStarted && isPlaying {
+                    togglePlayback(preservingSelectionForEditing: true)
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                }
                 if completion.passed {
                     let playbackProbe = await performBetaDeviceTestPostSTTPlaybackProbe(
                         workflow: workflow,
@@ -3494,6 +3742,8 @@ extension ContentViewModel {
                 "recognition_task_active": .bool(whisperUserRecognitionTask != nil),
                 "status": .string(completed ? "ok" : "waiting")
             ]
+            latestFields.merge(whisperProgressiveLatestRuntimeMetricFields, uniquingKeysWith: { _, new in new })
+            latestFields.merge(whisperProgressiveLatestVADMetricFields, uniquingKeysWith: { _, new in new })
             if completed {
                 return (true, latestFields)
             }
@@ -3509,6 +3759,8 @@ extension ContentViewModel {
                 "completion_wait_elapsed_sec": .double(ProcessInfo.processInfo.systemUptime - started),
                 "recognition_task_active": .bool(whisperUserRecognitionTask != nil)
             ]
+            latestFields.merge(whisperProgressiveLatestRuntimeMetricFields, uniquingKeysWith: { _, new in new })
+            latestFields.merge(whisperProgressiveLatestVADMetricFields, uniquingKeysWith: { _, new in new })
         }
         latestFields["status"] = .string("failed")
         return (false, latestFields)
@@ -3520,13 +3772,23 @@ extension ContentViewModel {
         configuration: BetaDeviceTestConfiguration,
         proofLogger: BetaDeviceTestFileEventLogger
     ) async -> (passed: Bool, fields: [String: AutomationLogValue]) {
-        seek(toFrame: 0, exact: true, clearsSelection: false)
+        let focusSegment = betaDeviceTestPlaybackFollowSegment()
+        let focusFrame = focusSegment.map { betaDeviceTestPlaybackFollowFrame(for: $0) } ?? 0
+        seek(toFrame: focusFrame, exact: true, clearsSelection: false)
         try? await Task.sleep(nanoseconds: 250_000_000)
         let start = ProcessInfo.processInfo.systemUptime
         togglePlayback(preservingSelectionForEditing: true)
         let playbackStartLatencyMs = max(0, ProcessInfo.processInfo.systemUptime - start) * 1_000
         let playbackActiveAfterStart = isPlaying
         let heartbeat = await measureBetaDeviceTestMainActorHeartbeat(sampleCount: 24)
+        if focusSegment != nil {
+            syncPlaybackActiveSubtitleIfNeeded(currentFrame: focusFrame)
+        }
+        let followActiveID = activeSubtitleID
+        let followSelectedID = selectedSubtitleID
+        let subtitleFollowPassed = focusSegment.map {
+            followActiveID == $0.id && followSelectedID == $0.id
+        } ?? false
         if isPlaying {
             togglePlayback(preservingSelectionForEditing: true)
         }
@@ -3536,15 +3798,26 @@ extension ContentViewModel {
         fields["model_id"] = .string(modelID.rawValue)
         fields["playback_start_latency_ms"] = .double(playbackStartLatencyMs)
         fields["playback_active_after_start"] = .bool(playbackActiveAfterStart)
+        fields["playback_follow_focus_frame"] = .int(focusFrame)
+        fields["playback_follow_segment_id"] = .string(focusSegment?.id.uuidString ?? "")
+        fields["playback_follow_active_subtitle_id"] = .string(followActiveID?.uuidString ?? "")
+        fields["playback_follow_selected_subtitle_id"] = .string(followSelectedID?.uuidString ?? "")
+        fields["playback_subtitle_editor_follow_active"] = .bool(subtitleFollowPassed)
         fields["main_actor_heartbeat_sample_count"] = .int(heartbeat.sampleCount)
         fields["main_actor_heartbeat_interval_ms"] = .double(heartbeat.intervalMs)
         fields["main_actor_heartbeat_p50_ms"] = .double(heartbeat.p50Ms)
         fields["main_actor_heartbeat_p95_ms"] = .double(heartbeat.p95Ms)
         fields["main_actor_heartbeat_max_ms"] = .double(heartbeat.maxMs)
+        fields["main_actor_heartbeat_samples_ms"] = .string(
+            heartbeat.samplesMS
+                .map { String(format: "%.3f", $0) }
+                .joined(separator: ",")
+        )
         fields["subtitle_count"] = .int(subtitles.count)
         fields["status"] = .string(
             playbackStartLatencyMs <= 250
                 && playbackActiveAfterStart
+                && subtitleFollowPassed
                 && heartbeat.p95Ms <= 50
                 && heartbeat.maxMs <= 120
                 ? "ok"
@@ -3553,6 +3826,60 @@ extension ContentViewModel {
         logAutomation("beta_device_test_stt_large_post_completion_playback_probe", fields: fields)
         proofLogger.log("beta_device_test_stt_large_post_completion_playback_probe", fields: fields)
         return (fields["status"] == .string("ok"), fields)
+    }
+
+    private func performBetaDeviceTestPlaybackSubtitleFollowProbe(
+        segment: SubtitleSegment,
+        workflow: String,
+        modelID: WhisperRecognitionModelID,
+        assertionName: String,
+        requiresRecognitionActive: Bool
+    ) async -> (passed: Bool, fields: [String: AutomationLogValue]) {
+        let focusFrame = betaDeviceTestPlaybackFollowFrame(for: segment)
+        seek(toFrame: focusFrame, exact: true, clearsSelection: false)
+        if !isPlaying {
+            togglePlayback(preservingSelectionForEditing: true)
+        }
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        syncPlaybackActiveSubtitleIfNeeded(currentFrame: focusFrame)
+        let recognitionActive = whisperUserRecognitionTask != nil
+        let activeID = activeSubtitleID
+        let selectedID = selectedSubtitleID
+        let passed = isPlaying
+            && activeID == segment.id
+            && selectedID == segment.id
+            && (!requiresRecognitionActive || recognitionActive)
+        return (
+            passed,
+            [
+                "workflow": .string(workflow),
+                "model_id": .string(modelID.rawValue),
+                "assertion_name": .string(assertionName),
+                "recognition_task_active": .bool(recognitionActive),
+                "playback_active": .bool(isPlaying),
+                "playback_controller_active": .bool(playbackController.isPlaying),
+                "playback_follow_focus_frame": .int(focusFrame),
+                "playback_follow_segment_id": .string(segment.id.uuidString),
+                "playback_follow_active_subtitle_id": .string(activeID?.uuidString ?? ""),
+                "playback_follow_selected_subtitle_id": .string(selectedID?.uuidString ?? ""),
+                "playback_subtitle_editor_follow_active": .bool(passed),
+                "status": .string(passed ? "ok" : "failed")
+            ]
+        )
+    }
+
+    private func betaDeviceTestPlaybackFollowSegment() -> SubtitleSegment? {
+        subtitles
+            .filter { !$0.isGap && $0.end > $0.start }
+            .max { lhs, rhs in
+                (lhs.end - lhs.start) < (rhs.end - rhs.start)
+            }
+    }
+
+    private func betaDeviceTestPlaybackFollowFrame(for segment: SubtitleSegment) -> Int {
+        let duration = max(0, segment.end - segment.start)
+        let focusTime = segment.start + min(max(0.05, duration * 0.5), max(0.05, duration - 0.05))
+        return FrameClockSync.frame(for: focusTime, fps: videoState.normalizedFPS)
     }
 
     private func measureBetaDeviceTestMainActorHeartbeat(
@@ -3572,6 +3899,7 @@ extension ContentViewModel {
         return BetaDeviceTestMainActorHeartbeatSummary(
             sampleCount: elapsedValues.count,
             intervalMs: intervalMs,
+            samplesMS: elapsedValues,
             p50Ms: Self.betaDeviceTestPercentile(elapsedValues, percentile: 50),
             p95Ms: Self.betaDeviceTestPercentile(elapsedValues, percentile: 95),
             maxMs: elapsedValues.max() ?? 0
@@ -3753,6 +4081,18 @@ extension ContentViewModel {
         )
     }
 
+    private static func betaDeviceTestWhisperModelGateReason(
+        _ modelID: WhisperRecognitionModelID
+    ) -> String {
+        if modelID == .mediumMultilingual {
+            return WhisperRecognitionModelExpansionGate.decision(for: modelID).reason
+        }
+        guard WhisperRecognitionModelCatalog.descriptor(for: modelID)?.isRuntimeDownloadSupported == true else {
+            return "runtime_download_unsupported"
+        }
+        return WhisperRecognitionModelExpansionGate.decision(for: modelID).reason
+    }
+
     private static func betaDeviceTestExtraWhisperDeleteURLs(
         for modelID: WhisperRecognitionModelID,
         fileManager: FileManager
@@ -3873,6 +4213,9 @@ extension ContentViewModel {
                 "playback_seconds": .double(configuration.playbackSeconds),
                 "start_delay_sec": .double(configuration.startDelaySeconds),
                 "stt_prewarm_delay_sec": .double(configuration.sttPrewarmDelaySeconds),
+                "use_current_opened_video": .bool(configuration.useCurrentOpenedVideo),
+                "media_input_mode": .string(configuration.useCurrentOpenedVideo ? "current_opened_ipad_video" : "staged_media"),
+                "requested_whisper_model_id": .string(configuration.whisperModelID.rawValue),
                 "status": .string("started")
             ],
             sourceCodecLabel: sourceCodecLabel,
@@ -4991,6 +5334,34 @@ extension ContentViewModel {
         return SubtitleTimelineRows.renumber(rows)
     }
 
+    private nonisolated static func betaDeviceTestCurrentMediaReferenceURL(
+        fileManager: FileManager
+    ) -> URL {
+        let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        return caches
+            .appendingPathComponent("TaptionBetaDeviceTest", isDirectory: true)
+            .appendingPathComponent(betaDeviceTestCurrentMediaReferenceFilename, isDirectory: false)
+    }
+
+    private nonisolated static func betaDeviceTestBookmarkData(for url: URL) -> Data? {
+        try? url.bookmarkData(
+            options: [.minimalBookmark],
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil
+        )
+    }
+
+    private nonisolated static func readBetaDeviceTestCurrentMediaReference(
+        fileManager: FileManager
+    ) -> BetaDeviceTestCurrentMediaReference? {
+        let referenceURL = betaDeviceTestCurrentMediaReferenceURL(fileManager: fileManager)
+        guard let data = try? Data(contentsOf: referenceURL) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(BetaDeviceTestCurrentMediaReference.self, from: data)
+    }
+
     private nonisolated static func betaDeviceTestFileSize(_ url: URL) -> Int? {
         guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]) else {
             return nil
@@ -5054,5 +5425,7 @@ extension ContentViewModel {
     }
 
     func runBetaDeviceTestIfRequested(environment: [String: String]) {}
+
+    func recordBetaDeviceTestCurrentMediaReferenceIfNeeded(url: URL) {}
 }
 #endif

@@ -11,6 +11,13 @@ nonisolated enum TimelineRenderPerformanceTuning {
     nonisolated static let defaultUsesSubtitleStaticRenderDiagnosticsLogging = true
     nonisolated static let defaultUsesAsyncWaveformCanvas = false
     nonisolated static let defaultUsesAsyncTimelineRulerCanvas = false
+    nonisolated static let postSTTPlaybackRenderClockDisplayFPS = 30
+    nonisolated static let postSTTPlaybackRenderClockStartDelay: TimeInterval = 0.55
+    nonisolated static let postSTTPlaybackVisualActivationDelay: TimeInterval = 1.25
+    nonisolated(unsafe) private static var subtitleStaticRenderDiagnosticsSuppressedUntilUptime: TimeInterval = 0
+    nonisolated(unsafe) private static var playbackRenderClockThrottledUntilUptime: TimeInterval = 0
+    nonisolated(unsafe) private static var playbackRenderClockDeferredUntilUptime: TimeInterval = 0
+    nonisolated(unsafe) private static var playbackTimeUpdatesDeferredUntilUptime: TimeInterval = 0
 
     nonisolated static var usesSubtitleSegmentDrawingGroup: Bool {
         boolValue(
@@ -20,10 +27,64 @@ nonisolated enum TimelineRenderPerformanceTuning {
     }
 
     nonisolated static var usesSubtitleStaticRenderDiagnosticsLogging: Bool {
-        boolValue(
+        guard ProcessInfo.processInfo.systemUptime >= subtitleStaticRenderDiagnosticsSuppressedUntilUptime else {
+            return false
+        }
+        return boolValue(
             name: "AISS_SUBTITLE_STATIC_RENDER_DIAGNOSTICS",
             defaultValue: defaultUsesSubtitleStaticRenderDiagnosticsLogging
         )
+    }
+
+    nonisolated static func suppressSubtitleStaticRenderDiagnostics(until uptime: TimeInterval) {
+        subtitleStaticRenderDiagnosticsSuppressedUntilUptime = max(
+            subtitleStaticRenderDiagnosticsSuppressedUntilUptime,
+            uptime
+        )
+    }
+
+    nonisolated static func throttlePlaybackRenderClock(until uptime: TimeInterval) {
+        playbackRenderClockThrottledUntilUptime = max(
+            playbackRenderClockThrottledUntilUptime,
+            uptime
+        )
+    }
+
+    nonisolated static func deferPlaybackRenderClockStart(until uptime: TimeInterval) {
+        playbackRenderClockDeferredUntilUptime = max(
+            playbackRenderClockDeferredUntilUptime,
+            uptime
+        )
+    }
+
+    nonisolated static func shouldDeferPlaybackRenderClockStart(
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> Bool {
+        now < playbackRenderClockDeferredUntilUptime
+    }
+
+    nonisolated static func deferPlaybackTimeUpdates(until uptime: TimeInterval) {
+        playbackTimeUpdatesDeferredUntilUptime = max(
+            playbackTimeUpdatesDeferredUntilUptime,
+            uptime
+        )
+    }
+
+    nonisolated static func shouldDeferPlaybackTimeUpdates(
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> Bool {
+        now < playbackTimeUpdatesDeferredUntilUptime
+    }
+
+    nonisolated static func playbackRenderClockDisplayFPS(
+        baseDisplayFPS: Int,
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> Int {
+        let normalizedBase = max(1, baseDisplayFPS)
+        guard now < playbackRenderClockThrottledUntilUptime else {
+            return normalizedBase
+        }
+        return max(1, min(normalizedBase, postSTTPlaybackRenderClockDisplayFPS))
     }
 
     nonisolated static var usesAsyncWaveformCanvas: Bool {

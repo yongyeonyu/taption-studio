@@ -46,7 +46,7 @@ struct WhisperRecognitionSkeletonTests {
         #expect(enabled.map(\.id) == [.smallMultilingual])
         #expect(WhisperRecognitionModelCatalog.firstProofModel.requiresChecksum)
         #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .smallMultilingual))
-        #expect(!WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .mediumMultilingual))
+        #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .mediumMultilingual))
         #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .largeMultilingual))
         #expect(WhisperRecognitionModelCatalog.descriptor(for: .largeMultilingual)?.runtimeVariant == "openai_whisper-large-v3-v20240930_626MB")
     }
@@ -1152,6 +1152,71 @@ struct WhisperRecognitionSkeletonTests {
         #expect(plan.effectiveWindowDuration == 30)
     }
 
+    @Test func vadSpeechRangesDriveProgressiveWindowsAndSkipSilence() {
+        let profile = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 180,
+            firstStableWindowDuration: 5,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 120,
+            windowDuration: 30,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 10, end: 20),
+                RecognitionTimeRange(start: 20.5, end: 25),
+                RecognitionTimeRange(start: 70, end: 72)
+            ]
+        )
+
+        let roundedWindows = plan.windows.map { window in
+            RecognitionTimeRange(
+                start: (window.timeRange.start * 100).rounded() / 100,
+                end: (window.timeRange.end * 100).rounded() / 100
+            )
+        }
+
+        #expect(plan.effectiveWindowDuration == 30)
+        #expect(roundedWindows == [
+            RecognitionTimeRange(start: 8.75, end: 26.25),
+            RecognitionTimeRange(start: 68.75, end: 73.25)
+        ])
+        #expect(plan.windows.map(\.sequence) == [1, 2])
+    }
+
+    @Test func emptyVADSpeechRangesFallbackToDurationWindowPlan() {
+        let profile = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 180,
+            firstStableWindowDuration: 5,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 65,
+            windowDuration: 30,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow,
+            vadSpeechRanges: []
+        )
+
+        #expect(plan.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 5),
+            RecognitionTimeRange(start: 5, end: 30),
+            RecognitionTimeRange(start: 30, end: 60),
+            RecognitionTimeRange(start: 60, end: 65)
+        ])
+    }
+
     @Test func progressiveCoordinatorStabilizesCompletedWindowOnly() {
         let jobID = UUID()
         let firstWindow = WhisperRecognitionProgressiveWindow(
@@ -1349,6 +1414,54 @@ struct WhisperRecognitionSkeletonTests {
         #expect(constrained.firstStableWindowDuration == 8)
         #expect(high.keepsPlaybackLaneIndependent)
         #expect(high.batchesDraftSubtitlePublishes)
+    }
+
+    @Test func resourceGovernorThrottlesMediumAndLargeDuringInteractivePlayback() {
+        let base = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 60,
+            firstStableWindowDuration: 8,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: false
+        )
+
+        let medium = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .mediumMultilingual,
+            playbackActive: true,
+            editActive: false
+        )
+        let large = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .largeMultilingual,
+            playbackActive: false,
+            editActive: true
+        )
+        let small = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .smallMultilingual,
+            playbackActive: true,
+            editActive: true
+        )
+        let idleLarge = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .largeMultilingual,
+            playbackActive: false,
+            editActive: false
+        )
+
+        #expect(medium.isThrottled)
+        #expect(medium.policyID == "interactive_throttle")
+        #expect(medium.profile.transcriptionWorkerCount == 1)
+        #expect(medium.profile.stagePublishMinimumInterval == 0.45)
+        #expect(large.isThrottled)
+        #expect(large.profile.transcriptionWorkerCount == 1)
+        #expect(!small.isThrottled)
+        #expect(small.profile == base)
+        #expect(!idleLarge.isThrottled)
+        #expect(idleLarge.profile == base)
     }
 
     @Test func accuracyFirstLiveDraftPublishingUsesStableUnbatchedProgressiveWindows() {

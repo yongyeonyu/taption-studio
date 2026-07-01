@@ -27,12 +27,16 @@ Compact repeat-mistake ledger. Full historical text is archived at
   로그를 함께 확인한다.
 - 2026-07-01 KST: 비디오 정보 팝업은 수정불가 UI 계약이다. 비디오 플레이어의
   `button.video.info` / `popup.video.info` 경로는 항상 동작해야 하며,
-  중앙 재생/일시정지 tap overlay(Route A SwiftUI, Route B UIKit keyboard-preserving)
-  와 `EditorCanvasView+Widgets`의 외부 center playback button은
-  `VideoCenterPlaybackHitAreaPolicy`의 중앙 제한 rect를 사용해 우측 정보 버튼
-  영역을 덮지 않는다. 중앙 playback hit layer를 XCUITest용 accessibility button으로
-  되살리지 말고, center coordinate tap 또는 `video_center_playback_button_tapped`
-  로그로 검증한다.
+  파일명/정보 버튼은 플레이어 오른쪽 상단에서 전체 파일명을 표시하는
+  primary affordance다. 폭이 좁아도 filename 문자열을 임의 축약하지 말고
+  줄바꿈/축소로 보존하며, 이 버튼의 `onRequestVideoInfo` 액션을 삭제하거나
+  닫기/재생/키보드 보존 overlay로 대체하지 않는다.
+  중앙 재생/일시정지 tap overlay는 `VideoPlayerPanelView` 내부 Route A SwiftUI /
+  Route B UIKit keyboard-preserving 경로만 사용하고, `EditorCanvasView+Widgets`에
+  별도 외부 center playback hit overlay를 다시 올려 우측 상단 정보 버튼을 덮지
+  않는다. 중앙 playback hit layer를 XCUITest용 accessibility button으로 되살리지
+  말고, center coordinate tap 또는 `video_center_playback_button_tapped` 로그로
+  검증한다.
 
 ## NLE Proof Rules
 

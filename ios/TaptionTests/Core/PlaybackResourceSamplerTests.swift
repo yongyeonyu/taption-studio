@@ -15,6 +15,17 @@ struct PlaybackResourceSamplerTests {
         #expect(["normal", "warning", "critical"].contains(sample.pressureStage))
     }
 
+    @Test func memoryOnlySampleSkipsThreadCPUScanForStartupCriticalPaths() {
+        let sample = PlaybackResourceSampler.memoryOnlySample()
+
+        #expect(sample.memoryBytes >= 0)
+        #expect(sample.availableMemoryBytes >= 0)
+        #expect(sample.processRSSBytes >= 0)
+        #expect(sample.processVirtualBytes >= 0)
+        #expect(sample.processCPUPercent == 0)
+        #expect(["normal", "warning", "critical"].contains(sample.pressureStage))
+    }
+
     @Test func pressureStageMatchesDesktopLikeThresholds() {
         #expect(
             PlaybackResourceSample.pressureStage(

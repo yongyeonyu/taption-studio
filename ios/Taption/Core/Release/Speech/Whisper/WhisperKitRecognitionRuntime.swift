@@ -170,10 +170,14 @@ actor WhisperKitRecognitionRuntime {
         duration: TimeInterval,
         windowDuration: TimeInterval,
         localeIdentifier: String,
+        modelID: WhisperRecognitionModelID = .smallMultilingual,
         sourceLabel _: String = "WhisperKit Small Progressive",
         performanceProfile: WhisperRecognitionPerformanceProfile = .balancedFirstProof,
         windowStrategy: WhisperRecognitionWindowStrategyID = .defaultStrategy,
-        preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice
+        preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice,
+        vadSpeechRanges: [RecognitionTimeRange] = [],
+        vadElapsed: TimeInterval = 0,
+        resourceGovernorStateProvider: (@MainActor @Sendable () -> WhisperRecognitionResourceGovernorState)? = nil
     ) -> AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
@@ -185,21 +189,29 @@ actor WhisperKitRecognitionRuntime {
                         duration: duration,
                         windowDuration: windowDuration,
                         performanceProfile: performanceProfile,
-                        windowStrategy: windowStrategy
+                        windowStrategy: windowStrategy,
+                        vadSpeechRanges: vadSpeechRanges
                     )
                     var coordinator = WhisperRecognitionProgressiveDraftCoordinator()
                     var progressController = WhisperRecognitionProgressController()
                     let extractor = WhisperRecognitionMediaAudioExtractor()
                     let languageCode = localeIdentifier.split(separator: "-").first.map(String.init)
-                    let options = DecodingOptions(
-                        task: .transcribe,
-                        language: languageCode,
-                        usePrefillPrompt: true,
-                        skipSpecialTokens: true,
-                        withoutTimestamps: false,
-                        wordTimestamps: false,
-                        concurrentWorkerCount: performanceProfile.transcriptionWorkerCount
+                    let clipAudioCacheStartedAt = ProcessInfo.processInfo.systemUptime
+                    let clipAudioResult = try await extractor.extractAudio(
+                        request: WhisperRecognitionAudioExtractionRequest(
+                            sourceMediaURL: mediaURL,
+                            outputDirectory: scratchDirectory,
+                            maximumDuration: duration > 0 ? duration : nil,
+                            startTime: 0,
+                            preprocessingMode: preprocessingMode
+                        )
                     )
+                    let clipAudioCacheElapsed = ProcessInfo.processInfo.systemUptime - clipAudioCacheStartedAt
+                    let recognitionAudioURL = clipAudioResult.audioURL
+                    let recognitionAudioPreprocessingMetrics = clipAudioResult.preprocessingMetrics
+                    defer {
+                        removeTemporaryRecognitionAudio(clipAudioResult)
+                    }
 
                     var windowIndex = 0
                     while windowIndex < plan.windows.count {
@@ -220,11 +232,11 @@ actor WhisperKitRecognitionRuntime {
                                     let extractionStartedAt = ProcessInfo.processInfo.systemUptime
                                     let audioResult = try await extractor.extractAudio(
                                         request: WhisperRecognitionAudioExtractionRequest(
-                                            sourceMediaURL: mediaURL,
+                                            sourceMediaURL: recognitionAudioURL,
                                             outputDirectory: scratchDirectory,
                                             maximumDuration: window.timeRange.duration,
                                             startTime: window.timeRange.start,
-                                            preprocessingMode: preprocessingMode
+                                            preprocessingMode: .filterOff
                                         )
                                     )
                                     batchAudio.append(WhisperRecognitionProgressiveWindowAudio(
@@ -242,6 +254,17 @@ actor WhisperKitRecognitionRuntime {
                                 batchAudio.forEach { removeTemporaryRecognitionAudio($0.audioResult) }
                             }
 
+                            let governorState = await resourceGovernorStateProvider?() ?? .idle
+                            let governorDecision = WhisperRecognitionResourceGovernor.governedProfile(
+                                baseProfile: performanceProfile,
+                                modelID: modelID,
+                                playbackActive: governorState.playbackActive,
+                                editActive: governorState.editActive
+                            )
+                            let options = Self.progressiveDecodingOptions(
+                                languageCode: languageCode,
+                                workerCount: governorDecision.profile.transcriptionWorkerCount
+                            )
                             let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
                             let results = await whisperKit.transcribeWithResults(
                                 audioPaths: batchAudio.map { $0.audioResult.audioURL.path },
@@ -284,9 +307,12 @@ actor WhisperKitRecognitionRuntime {
                                     windowStrategyID: plan.windowStrategyID,
                                     plannedWindowCount: plan.windows.count,
                                     effectiveWindowDuration: plan.effectiveWindowDuration,
-                                    audioPreprocessingMetrics: item.audioResult.preprocessingMetrics,
+                                    audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                                     runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                                         audioExtractionElapsed: item.extractionElapsed,
+                                        clipAudioCacheElapsed: clipAudioCacheElapsed,
+                                        usesClipAudioCache: true,
+                                        vadElapsed: vadElapsed,
                                         transcriptionElapsed: batchTranscriptionElapsed,
                                         packagingElapsed: packagingElapsed,
                                         windowElapsed: ProcessInfo.processInfo.systemUptime - item.windowStartedAt,
@@ -297,7 +323,13 @@ actor WhisperKitRecognitionRuntime {
                                         whisperDecodingLoopElapsed: transcriptionResults.last?.timings.decodingLoop,
                                         whisperDecodingWindowingElapsed: transcriptionResults.last?.timings.decodingWindowing,
                                         whisperFullPipelineElapsed: transcriptionResults.last?.timings.fullPipeline,
-                                        whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor
+                                        whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor,
+                                        resourceGovernorPolicyID: governorDecision.policyID,
+                                        resourceGovernorThrottled: governorDecision.isThrottled,
+                                        resourceGovernorWorkerCount: governorDecision.profile.transcriptionWorkerCount,
+                                        resourceGovernorPublishMinimumInterval: governorDecision.profile.stagePublishMinimumInterval,
+                                        resourceGovernorPlaybackActive: governorState.playbackActive,
+                                        resourceGovernorEditActive: governorState.editActive
                                     )
                                 ))
                             }
@@ -311,17 +343,28 @@ actor WhisperKitRecognitionRuntime {
                         let extractionStartedAt = ProcessInfo.processInfo.systemUptime
                         let audioResult = try await extractor.extractAudio(
                             request: WhisperRecognitionAudioExtractionRequest(
-                                sourceMediaURL: mediaURL,
+                                sourceMediaURL: recognitionAudioURL,
                                 outputDirectory: scratchDirectory,
                                 maximumDuration: window.timeRange.duration,
                                 startTime: window.timeRange.start,
-                                preprocessingMode: preprocessingMode
+                                preprocessingMode: .filterOff
                             )
                         )
                         let extractionElapsed = ProcessInfo.processInfo.systemUptime - extractionStartedAt
                         defer {
                             removeTemporaryRecognitionAudio(audioResult)
                         }
+                        let governorState = await resourceGovernorStateProvider?() ?? .idle
+                        let governorDecision = WhisperRecognitionResourceGovernor.governedProfile(
+                            baseProfile: performanceProfile,
+                            modelID: modelID,
+                            playbackActive: governorState.playbackActive,
+                            editActive: governorState.editActive
+                        )
+                        let options = Self.progressiveDecodingOptions(
+                            languageCode: languageCode,
+                            workerCount: governorDecision.profile.transcriptionWorkerCount
+                        )
                         let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
                         let results = await whisperKit.transcribeWithResults(
                             audioPaths: [audioResult.audioURL.path],
@@ -363,9 +406,12 @@ actor WhisperKitRecognitionRuntime {
                             windowStrategyID: plan.windowStrategyID,
                             plannedWindowCount: plan.windows.count,
                             effectiveWindowDuration: plan.effectiveWindowDuration,
-                            audioPreprocessingMetrics: audioResult.preprocessingMetrics,
+                            audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
                             runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
                                 audioExtractionElapsed: extractionElapsed,
+                                clipAudioCacheElapsed: clipAudioCacheElapsed,
+                                usesClipAudioCache: true,
+                                vadElapsed: vadElapsed,
                                 transcriptionElapsed: transcriptionElapsed,
                                 packagingElapsed: packagingElapsed,
                                 windowElapsed: windowElapsed,
@@ -376,7 +422,13 @@ actor WhisperKitRecognitionRuntime {
                                 whisperDecodingLoopElapsed: transcriptionResults.last?.timings.decodingLoop,
                                 whisperDecodingWindowingElapsed: transcriptionResults.last?.timings.decodingWindowing,
                                 whisperFullPipelineElapsed: transcriptionResults.last?.timings.fullPipeline,
-                                whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor
+                                whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor,
+                                resourceGovernorPolicyID: governorDecision.policyID,
+                                resourceGovernorThrottled: governorDecision.isThrottled,
+                                resourceGovernorWorkerCount: governorDecision.profile.transcriptionWorkerCount,
+                                resourceGovernorPublishMinimumInterval: governorDecision.profile.stagePublishMinimumInterval,
+                                resourceGovernorPlaybackActive: governorState.playbackActive,
+                                resourceGovernorEditActive: governorState.editActive
                             )
                         ))
                         windowIndex += 1
@@ -390,6 +442,21 @@ actor WhisperKitRecognitionRuntime {
                 task.cancel()
             }
         }
+    }
+
+    private nonisolated static func progressiveDecodingOptions(
+        languageCode: String?,
+        workerCount: Int
+    ) -> DecodingOptions {
+        DecodingOptions(
+            task: .transcribe,
+            language: languageCode,
+            usePrefillPrompt: true,
+            skipSpecialTokens: true,
+            withoutTimestamps: false,
+            wordTimestamps: false,
+            concurrentWorkerCount: max(1, workerCount)
+        )
     }
 
     private func whisperKit(for modelFolder: URL) async throws -> (kit: WhisperKit, cacheHit: Bool) {

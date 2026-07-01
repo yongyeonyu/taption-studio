@@ -9,9 +9,6 @@ struct VideoSourceStatusDisplayContent: Equatable {
 
 enum VideoSourceStatusDisplayPolicy {
     static let fullMetadataMinimumWidth: CGFloat = 168
-    static let compactFilenameMinimumWidth: CGFloat = 136
-    private static let mediumStemPrefixCount = 11
-    private static let narrowStemPrefixCount = 9
 
     static func content(
         infoText: String,
@@ -29,23 +26,9 @@ enum VideoSourceStatusDisplayPolicy {
         if trimmedName.isEmpty {
             filenameText = trimmedInfo
             usesTruncatedSourceName = false
-        } else if width >= fullMetadataMinimumWidth {
+        } else {
             filenameText = trimmedName
             usesTruncatedSourceName = false
-        } else if width >= compactFilenameMinimumWidth {
-            filenameText = compactFilename(
-                from: trimmedName,
-                stemPrefixCount: mediumStemPrefixCount,
-                includeExtension: true
-            )
-            usesTruncatedSourceName = filenameText != trimmedName
-        } else {
-            filenameText = compactFilename(
-                from: trimmedName,
-                stemPrefixCount: narrowStemPrefixCount,
-                includeExtension: false
-            )
-            usesTruncatedSourceName = filenameText != trimmedName
         }
 
         return VideoSourceStatusDisplayContent(
@@ -53,25 +36,5 @@ enum VideoSourceStatusDisplayPolicy {
             sourceNameText: filenameText,
             usesTruncatedSourceName: usesTruncatedSourceName
         )
-    }
-
-    private static func compactFilename(
-        from sourceName: String,
-        stemPrefixCount: Int,
-        includeExtension: Bool
-    ) -> String {
-        let sourceURL = URL(fileURLWithPath: sourceName)
-        let fileExtension = sourceURL.pathExtension
-        let stem = sourceURL.deletingPathExtension().lastPathComponent
-
-        guard stem.count > stemPrefixCount else {
-            return sourceName
-        }
-
-        let prefix = String(stem.prefix(stemPrefixCount))
-        if includeExtension, !fileExtension.isEmpty {
-            return "\(prefix)...\(fileExtension)"
-        }
-        return "\(prefix)..."
     }
 }

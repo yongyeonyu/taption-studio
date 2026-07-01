@@ -1079,10 +1079,12 @@ struct TimelineViewportCanvas<Content: View>: View {
                 var updatedState = videoState
                 updatedState.currentTime = timeInfo.currentTime
                 updatedState.currentFrame = timeInfo.currentFrame
+                configurePlaybackRenderClock(viewportWidth: layout.viewportWidth)
+                let shouldStartRenderClock = !TimelineRenderPerformanceTuning.shouldDeferPlaybackRenderClockStart()
                 playbackRenderClock.sync(
                     videoState: updatedState,
                     totalFrames: totalFrames,
-                    isPlaying: isInterpolatingPlayback
+                    isPlaying: isInterpolatingPlayback && shouldStartRenderClock
                 )
             }
         }
@@ -1091,8 +1093,11 @@ struct TimelineViewportCanvas<Content: View>: View {
     private func configurePlaybackRenderClock(viewportWidth: CGFloat) {
         let safeViewportWidth = max(1, viewportWidth)
         let contentWidth = zoomState.contentWidth(fitting: safeViewportWidth)
+        let baseDisplayFPS = PlaybackRefreshClock.supportedDisplayFPS()
         playbackRenderClock.configure(
-            displayFPS: PlaybackRefreshClock.supportedDisplayFPS(),
+            displayFPS: TimelineRenderPerformanceTuning.playbackRenderClockDisplayFPS(
+                baseDisplayFPS: baseDisplayFPS
+            ),
             minimumPublishTimeDelta: TimelinePlaybackRenderClockPublishPolicy.minimumTimeDeltaForPixelChange(
                 viewportWidth: safeViewportWidth,
                 zoomState: zoomState,

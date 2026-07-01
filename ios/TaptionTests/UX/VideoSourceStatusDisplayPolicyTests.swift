@@ -15,7 +15,7 @@ struct VideoSourceStatusDisplayPolicyTests {
         #expect(content.usesTruncatedSourceName == false)
     }
 
-    @Test func mediumWidthDropsInfoButKeepsExtensionAwareIdentifier() {
+    @Test func mediumWidthDropsInfoButKeepsFullFilename() {
         let content = VideoSourceStatusDisplayPolicy.content(
             infoText: "3840x2160 | 59.94fps",
             sourceName: "subtitle_bench_60s_1080p.mp4",
@@ -23,11 +23,11 @@ struct VideoSourceStatusDisplayPolicyTests {
         )
 
         #expect(content.infoText == nil)
-        #expect(content.sourceNameText == "subtitle_be...mp4")
-        #expect(content.usesTruncatedSourceName)
+        #expect(content.sourceNameText == "subtitle_bench_60s_1080p.mp4")
+        #expect(content.usesTruncatedSourceName == false)
     }
 
-    @Test func narrowWidthKeepsLeadingFilenameIdentity() {
+    @Test func narrowWidthKeepsFullFilename() {
         let content = VideoSourceStatusDisplayPolicy.content(
             infoText: "3840x2160 | 59.94fps",
             sourceName: "subtitle_bench_60s_1080p.mp4",
@@ -35,8 +35,8 @@ struct VideoSourceStatusDisplayPolicyTests {
         )
 
         #expect(content.infoText == nil)
-        #expect(content.sourceNameText == "subtitle_...")
-        #expect(content.usesTruncatedSourceName)
+        #expect(content.sourceNameText == "subtitle_bench_60s_1080p.mp4")
+        #expect(content.usesTruncatedSourceName == false)
     }
 
     @Test func emptyFilenameFallsBackToInfoText() {
@@ -56,9 +56,9 @@ struct VideoSourceStatusDisplayPolicyTests {
         let hitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: panelSize)
         let videoInfoButtonRect = CGRect(
             x: panelSize.width - 250,
-            y: panelSize.height - 36,
+            y: 0,
             width: 250,
-            height: 36
+            height: 58
         )
 
         #expect(!hitRect.intersects(videoInfoButtonRect))
@@ -68,9 +68,9 @@ struct VideoSourceStatusDisplayPolicyTests {
         let panelSize = CGSize(width: 620, height: 320)
         let videoInfoButtonRect = CGRect(
             x: panelSize.width - 250,
-            y: panelSize.height - 36,
+            y: 0,
             width: 250,
-            height: 36
+            height: 58
         )
         let routeAHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: panelSize)
         let routeBHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: panelSize)

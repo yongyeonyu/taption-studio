@@ -25,6 +25,8 @@ enum PlaybackActiveSubtitleVisualTransactionBus {
 // MARK: - Playback Extension
 extension ContentViewModel {
     static let playbackPositionPublishMinimumInterval: TimeInterval = 1.0 / 15.0
+    static let postSTTPlaybackPositionPublishMinimumInterval: TimeInterval = 1.0 / 8.0
+    static let postSTTPlaybackPublishThrottleWindow: TimeInterval = 2.5
     static let playbackBoundaryPositionPublishSuppressionWindow: TimeInterval = 1.0 / 12.0
     static let playbackActiveSubtitleSyncDiagnosticSampleStride = 4
     static let pausedSeekStaleObserverSuppressionWindow: TimeInterval = 0.35
@@ -439,6 +441,18 @@ extension ContentViewModel {
         if isPlayheadSnapped {
             isPlayheadSnapped = false
         }
+        if isPlaying && isPostSTTPlaybackTimeUpdateDeferralActive {
+            let deferredState = TimelinePlayerSync.synchronizedState(
+                from: silentVideoState,
+                currentTime: currentTime,
+                preservingScrubPreviewFrame: activeTimelineScrubPreviewFrame
+            )
+            _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: deferredState.currentFrame)
+            silentVideoState = deferredState
+            playbackPositionPublishCoalescedCount += 1
+            playbackLastSyncWasBoundaryTransaction = false
+            return
+        }
         if shouldSuppressPausedSeekTimeObserverUpdate(currentTime: currentTime) {
             return
         }
@@ -649,7 +663,27 @@ extension ContentViewModel {
             return false
         }
         return abs(state.currentTime - lastPlaybackPositionPublishTime) <
-            Self.playbackPositionPublishMinimumInterval
+            playbackPositionPublishMinimumIntervalForCurrentState()
+    }
+
+    func playbackPositionPublishMinimumIntervalForCurrentState(
+        now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> TimeInterval {
+        if let throttleUntil = postSTTPlaybackPublishThrottleUntilUptime,
+           now < throttleUntil {
+            return Self.postSTTPlaybackPositionPublishMinimumInterval
+        }
+        return Self.playbackPositionPublishMinimumInterval
+    }
+
+    var isPostSTTPlaybackPublishThrottleActive: Bool {
+        guard let throttleUntil = postSTTPlaybackPublishThrottleUntilUptime else { return false }
+        return ProcessInfo.processInfo.systemUptime < throttleUntil
+    }
+
+    var isPostSTTPlaybackTimeUpdateDeferralActive: Bool {
+        guard let deferredUntil = postSTTPlaybackTimeUpdateDeferredUntilUptime else { return false }
+        return ProcessInfo.processInfo.systemUptime < deferredUntil
     }
 
     func shouldSuppressPlaybackPositionPublishAfterBoundary(
@@ -1087,9 +1121,11 @@ extension ContentViewModel {
 
     var shouldDeferPlaybackSelectionSync: Bool {
         isPlaying
-            && timelineDragSession == nil
-            && pendingPlaybackSelectionOverride == nil
-            && !isSelectedSubtitleLoopPlaybackActive
+            && (
+                timelineDragSession != nil
+                || pendingPlaybackSelectionOverride != nil
+                || isSelectedSubtitleLoopPlaybackActive
+            )
     }
 
     func shouldLogPlaybackActiveSubtitleSync(
@@ -1266,7 +1302,7 @@ extension ContentViewModel {
         guard isPlaying != playing else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let context = playbackPerformanceContext(for: videoState)
-        let resource = playbackResourceSampler()
+        let resource = playbackResourceSampleForCurrentState()
         let event = playing
             ? playbackPerformanceMonitor.start(now: now, context: context, resource: resource)
             : playbackPerformanceMonitor.stop(now: now, context: context, resource: resource)
@@ -1275,6 +1311,7 @@ extension ContentViewModel {
             resetPlaybackDeferralDiagnostics()
         }
         isPlaying = playing
+        updatePlaybackVisualPresentationAfterPlaybackStateChange(playing: playing)
         if !playing {
             flushPendingWhisperProgressiveSnapshotAfterPlayback(reason: "playback_stopped")
             resetPlaybackVisualActiveSubtitleState()
@@ -1287,6 +1324,57 @@ extension ContentViewModel {
             }
         }
         logPlaybackPerformanceEvent(event)
+    }
+
+    func updatePlaybackVisualPresentationAfterPlaybackStateChange(playing: Bool) {
+        playbackVisualActivationTask?.cancel()
+        playbackVisualActivationTask = nil
+        guard playing else {
+            if playbackVisualIsPlaying {
+                playbackVisualIsPlaying = false
+            }
+            return
+        }
+
+        guard isPostSTTPlaybackPublishThrottleActive else {
+            if !playbackVisualIsPlaying {
+                playbackVisualIsPlaying = true
+            }
+            return
+        }
+
+        if playbackVisualIsPlaying {
+            playbackVisualIsPlaying = false
+        }
+        let delay = TimelineRenderPerformanceTuning.postSTTPlaybackVisualActivationDelay
+        logAutomation(
+            "post_stt_playback_visual_activation_deferred",
+            fields: [
+                "status": .string("scheduled"),
+                "delay_ms": .double(delay * 1_000),
+                "post_stt_playback_publish_throttle_active": .bool(true)
+            ]
+        )
+        playbackVisualActivationTask = Task { @MainActor [weak self] in
+            let nanoseconds = UInt64(max(0, delay) * 1_000_000_000)
+            try? await Task.sleep(nanoseconds: nanoseconds)
+            guard !Task.isCancelled,
+                  let self,
+                  self.isPlaying,
+                  self.playbackController.isPlaying else {
+                return
+            }
+            if !self.playbackVisualIsPlaying {
+                self.playbackVisualIsPlaying = true
+            }
+            self.logAutomation(
+                "post_stt_playback_visual_activation_deferred",
+                fields: [
+                    "status": .string("activated"),
+                    "delay_ms": .double(delay * 1_000)
+                ]
+            )
+        }
     }
 
     func refreshPlaybackAfterExternalPresentation(reason: String) {
@@ -1385,9 +1473,16 @@ extension ContentViewModel {
         let event = playbackPerformanceMonitor.sampleIfNeeded(
             now: ProcessInfo.processInfo.systemUptime,
             context: playbackPerformanceContext(for: state),
-            resource: playbackResourceSampler()
+            resource: playbackResourceSampleForCurrentState()
         )
         logPlaybackPerformanceEvent(event)
+    }
+
+    func playbackResourceSampleForCurrentState() -> PlaybackResourceSample {
+        if isPostSTTPlaybackPublishThrottleActive {
+            return PlaybackResourceSampler.memoryOnlySample()
+        }
+        return playbackResourceSampler()
     }
 
     func logPlaybackPerformanceEvent(_ event: PlaybackPerformanceEvent?) {
@@ -1405,7 +1500,14 @@ extension ContentViewModel {
             "playback_position_publish_count": .int(max(0, playbackPositionPublishCount)),
             "playback_position_publish_skip_count": .int(max(0, playbackPositionPublishSkipCount)),
             "is_c109_playback_position_coalescing_active": .bool(true),
-            "c109_playback_position_publish_interval_ms": .double(Self.playbackPositionPublishMinimumInterval * 1_000),
+            "c109_playback_position_publish_interval_ms": .double(
+                playbackPositionPublishMinimumIntervalForCurrentState() * 1_000
+            ),
+            "post_stt_playback_publish_throttle_active": .bool(isPostSTTPlaybackPublishThrottleActive),
+            "post_stt_playback_time_update_deferral_active": .bool(isPostSTTPlaybackTimeUpdateDeferralActive),
+            "post_stt_playback_publish_throttle_interval_ms": .double(
+                Self.postSTTPlaybackPositionPublishMinimumInterval * 1_000
+            ),
             "c109_playback_position_publish_coalesced_count": .int(max(0, playbackPositionPublishCoalescedCount)),
             "c109_boundary_position_publish_coalesced_count": .int(max(0, playbackBoundaryPositionPublishCoalescedCount)),
             "is_c117_boundary_position_publish_reducer_active": .bool(true),

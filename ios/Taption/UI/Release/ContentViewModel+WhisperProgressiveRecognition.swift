@@ -1,6 +1,39 @@
 import Foundation
 import UIKit
 
+nonisolated private struct WhisperProgressiveSnapshotApplyPlan: Sendable {
+    let merged: [SubtitleSegment]
+    let placeholderSegmentIDs: Set<UUID>
+    let recognizingSegmentIDs: Set<UUID>
+    let generatedSegmentCount: Int
+    let recognizedSubtitleCount: Int
+    let protectedSegmentCount: Int
+    let stableDraftRowCount: Int
+    let recognizingDraftRowCount: Int
+    let placeholderGapCoverage: TimeInterval
+    let oneLineViolationCount: Int
+    let shortDurationRowCount: Int
+    let longDurationRowCount: Int
+}
+
+nonisolated private struct WhisperRecognitionVADWindowPlan: Sendable {
+    let runtimeStatus: String
+    let source: String
+    let speechRanges: [RecognitionTimeRange]
+    let rawRangeCount: Int
+    let rangeCount: Int
+    let coverage: TimeInterval
+    let duration: TimeInterval
+    let elapsed: TimeInterval
+    let detectorLabel: String
+    let detectorSource: String
+
+    var coverageRatio: Double {
+        guard duration > 0 else { return 0 }
+        return max(0, min(1, coverage / duration))
+    }
+}
+
 extension ContentViewModel {
     nonisolated static let whisperProgressiveRecognitionSourceLabel = "WhisperKit Progressive Draft"
     nonisolated static let whisperProgressivePlaceholderSourceLabel = "WhisperKit Progressive Silence"
@@ -65,7 +98,7 @@ extension ContentViewModel {
                     "progress_fraction": .double(packet.progress.fraction),
                     "playback_active": .bool(isPlaying || playbackController.isPlaying),
                     "replaced_pending_snapshot": .bool(replacedPending),
-                    "coalesce_interval_sec": .double(Self.whisperProgressivePlaybackCoalesceInterval),
+                    "coalesce_interval_sec": .double(whisperProgressivePlaybackCoalesceInterval(for: packet)),
                     "status": .string("coalesced")
                 ]
             )
@@ -74,75 +107,149 @@ extension ContentViewModel {
 
         let selectedBefore = selectedSubtitleID
         let playheadFrameBefore = videoState.currentFrame
-        let protectedSegments = subtitles.filter { segment in
-            whisperProgressiveProtectedRanges[segment.id] != nil
-        }
-        let protectedRanges = Array(whisperProgressiveProtectedRanges.values)
-        let generatedSegments = Self.subtitleSegments(
-            from: packet.snapshot,
-            sourceLabel: sourceLabel
+        let plan = Self.makeWhisperProgressiveSnapshotApplyPlan(
+            packet: packet,
+            sourceLabel: sourceLabel,
+            currentSubtitles: subtitles,
+            protectedRangesByID: whisperProgressiveProtectedRanges,
+            maintainsPlaceholderTimeline: whisperProgressiveRecognitionDuration != nil
+                || !whisperProgressivePlaceholderSegmentIDs.isEmpty,
+            recognitionDuration: whisperProgressiveRecognitionDuration,
+            fallbackDuration: videoState.duration,
+            fps: videoState.normalizedFPS
         )
-        .filter { segment in
-            guard whisperProgressiveProtectedRanges[segment.id] == nil else { return false }
-            return !protectedRanges.contains { Self.rangesOverlap(segment, $0) }
-        }
-        let recognizingRowIDs = Set(packet.snapshot.rows.compactMap { row -> UUID? in
-            guard row.state == .recognizing,
-                  !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            else {
-                return nil
-            }
-            return row.id
-        })
-        let stableDraftRowCount = Self.visibleWhisperDraftRowCount(
-            in: packet.snapshot,
-            matching: [.stableDraft, .userEdited, .finalized]
+        applyWhisperProgressiveSnapshotPlan(
+            plan,
+            packet: packet,
+            selectedBefore: selectedBefore,
+            playheadFrameBefore: playheadFrameBefore,
+            now: now,
+            preparationElapsed: 0,
+            applyMode: "inline_main_actor"
         )
-        let recognizingDraftRowCount = Self.visibleWhisperDraftRowCount(
-            in: packet.snapshot,
-            matching: [.recognizing]
-        )
-        let recognizedSegments = (generatedSegments + protectedSegments).sorted { lhs, rhs in
-            if lhs.start != rhs.start { return lhs.start < rhs.start }
-            if lhs.end != rhs.end { return lhs.end < rhs.end }
-            return lhs.id.uuidString < rhs.id.uuidString
+    }
+
+    func applyWhisperProgressiveSnapshotPreparingOffMain(
+        _ packet: WhisperRecognitionProgressiveSnapshotPacket,
+        sourceLabel: String = ContentViewModel.whisperProgressiveRecognitionSourceLabel
+    ) async {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let dragSession = timelineDragSession {
+            let replacedPending = pendingWhisperProgressiveSnapshot != nil
+            pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
+            statusMessage = "Auto Caption waiting for edit to finish"
+            logAutomation(
+                "whisper_progressive_snapshot_deferred_for_drag",
+                fields: [
+                    "window_sequence": .int(packet.sequence),
+                    "window_start": .double(packet.windowRange.start),
+                    "window_end": .double(packet.windowRange.end),
+                    "is_final": .bool(packet.isFinal),
+                    "progress_fraction": .double(packet.progress.fraction),
+                    "active_drag_session": .string(Self.whisperProgressiveDragSessionName(dragSession)),
+                    "replaced_pending_snapshot": .bool(replacedPending),
+                    "subtitle_count": .int(subtitles.count),
+                    "status": .string("deferred")
+                ]
+            )
+            return
         }
+        if shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(packet: packet, now: now) {
+            let replacedPending = pendingWhisperProgressiveSnapshot != nil
+            pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
+            logAutomation(
+                "whisper_progressive_snapshot_coalesced_for_playback",
+                fields: [
+                    "window_sequence": .int(packet.sequence),
+                    "window_start": .double(packet.windowRange.start),
+                    "window_end": .double(packet.windowRange.end),
+                    "is_final": .bool(packet.isFinal),
+                    "progress_fraction": .double(packet.progress.fraction),
+                    "playback_active": .bool(isPlaying || playbackController.isPlaying),
+                    "replaced_pending_snapshot": .bool(replacedPending),
+                    "coalesce_interval_sec": .double(whisperProgressivePlaybackCoalesceInterval(for: packet)),
+                    "status": .string("coalesced")
+                ]
+            )
+            return
+        }
+
+        let selectedBefore = selectedSubtitleID
+        let playheadFrameBefore = videoState.currentFrame
+        let currentSubtitles = subtitles
+        let protectedRangesByID = whisperProgressiveProtectedRanges
         let maintainsPlaceholderTimeline = whisperProgressiveRecognitionDuration != nil
             || !whisperProgressivePlaceholderSegmentIDs.isEmpty
-        let placeholderSegments = maintainsPlaceholderTimeline
-            ? Self.whisperProgressivePlaceholderSegments(
-                around: recognizedSegments,
-                duration: whisperProgressiveRecognitionDuration ?? max(videoState.duration, packet.windowRange.end),
-                fps: videoState.normalizedFPS
+        let recognitionDuration = whisperProgressiveRecognitionDuration
+        let fallbackDuration = videoState.duration
+        let fps = videoState.normalizedFPS
+        let preparationStarted = ProcessInfo.processInfo.systemUptime
+        let plan = await Task.detached(priority: .utility) {
+            Self.makeWhisperProgressiveSnapshotApplyPlan(
+                packet: packet,
+                sourceLabel: sourceLabel,
+                currentSubtitles: currentSubtitles,
+                protectedRangesByID: protectedRangesByID,
+                maintainsPlaceholderTimeline: maintainsPlaceholderTimeline,
+                recognitionDuration: recognitionDuration,
+                fallbackDuration: fallbackDuration,
+                fps: fps
             )
-            : []
-        let merged = SubtitleTimelineRows.renumber(
-            (recognizedSegments + placeholderSegments).sorted { lhs, rhs in
-                if lhs.start != rhs.start { return lhs.start < rhs.start }
-                if lhs.end != rhs.end { return lhs.end < rhs.end }
-                return lhs.id.uuidString < rhs.id.uuidString
-            }
+        }.value
+        let preparationElapsed = max(0, ProcessInfo.processInfo.systemUptime - preparationStarted)
+
+        guard timelineDragSession == nil else {
+            let replacedPending = pendingWhisperProgressiveSnapshot != nil
+            pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
+            statusMessage = "Auto Caption waiting for edit to finish"
+            logAutomation(
+                "whisper_progressive_snapshot_deferred_after_background_prepare",
+                fields: [
+                    "window_sequence": .int(packet.sequence),
+                    "is_final": .bool(packet.isFinal),
+                    "replaced_pending_snapshot": .bool(replacedPending),
+                    "snapshot_prepare_elapsed_ms": .double(preparationElapsed * 1_000),
+                    "status": .string("deferred")
+                ]
+            )
+            return
+        }
+
+        applyWhisperProgressiveSnapshotPlan(
+            plan,
+            packet: packet,
+            selectedBefore: selectedBefore,
+            playheadFrameBefore: playheadFrameBefore,
+            now: now,
+            preparationElapsed: preparationElapsed,
+            applyMode: "detached_worker"
         )
-        subtitles = merged
-        let currentIDs = Set(merged.map(\.id))
-        whisperProgressivePlaceholderSegmentIDs = Set(
-            merged
-                .filter { $0.isGap && $0.source == Self.whisperProgressivePlaceholderSourceLabel }
-                .map(\.id)
-        )
-        whisperProgressiveRecognizingSegmentIDs = recognizingRowIDs
-            .intersection(currentIDs)
-            .subtracting(Set(whisperProgressiveProtectedRanges.keys))
+    }
+
+    private func applyWhisperProgressiveSnapshotPlan(
+        _ plan: WhisperProgressiveSnapshotApplyPlan,
+        packet: WhisperRecognitionProgressiveSnapshotPacket,
+        selectedBefore: UUID?,
+        playheadFrameBefore: Int,
+        now: TimeInterval,
+        preparationElapsed: TimeInterval,
+        applyMode: String
+    ) {
+        let publishStarted = ProcessInfo.processInfo.systemUptime
+        subtitles = plan.merged
+        whisperProgressivePlaceholderSegmentIDs = plan.placeholderSegmentIDs
+        whisperProgressiveRecognizingSegmentIDs = plan.recognizingSegmentIDs
         if let selectedBefore,
-           merged.contains(where: { $0.id == selectedBefore }) {
+           plan.merged.contains(where: { $0.id == selectedBefore }) {
             selectedSubtitleID = selectedBefore
         } else {
             selectedSubtitleID = nil
         }
         statusMessage = Self.whisperProgressiveStatusMessage(
             progress: packet.progress,
-            subtitleCount: merged.count
+            subtitleCount: plan.merged.count
         )
+        let publishElapsed = max(0, ProcessInfo.processInfo.systemUptime - publishStarted)
         var fields: [String: AutomationLogValue] = [
             "window_sequence": .int(packet.sequence),
             "window_start": .double(packet.windowRange.start),
@@ -153,24 +260,27 @@ extension ContentViewModel {
             "window_strategy": .string(packet.windowStrategyID.rawValue),
             "planned_window_count": .int(packet.plannedWindowCount),
             "effective_window_sec": .double(packet.effectiveWindowDuration),
-            "stable_row_count": .int(stableDraftRowCount),
-            "recognizing_row_count": .int(recognizingDraftRowCount),
-            "recognizing_rows_hidden_for_accuracy": .int(recognizingDraftRowCount),
+            "stable_row_count": .int(plan.stableDraftRowCount),
+            "recognizing_row_count": .int(plan.recognizingDraftRowCount),
+            "recognizing_rows_hidden_for_accuracy": .int(plan.recognizingDraftRowCount),
             "published_recognizing_row_count": .int(0),
             "live_accuracy_policy": .string("stable_rows_only"),
-            "visible_generated_row_count": .int(generatedSegments.count),
-            "recognized_subtitle_count": .int(recognizedSegments.filter { !$0.isGap }.count),
+            "visible_generated_row_count": .int(plan.generatedSegmentCount),
+            "recognized_subtitle_count": .int(plan.recognizedSubtitleCount),
             "placeholder_gap_count": .int(whisperProgressivePlaceholderSegmentIDs.count),
-            "placeholder_gap_coverage_sec": .double(Self.coverageDuration(of: placeholderSegments)),
-            "one_line_violation_count": .int(Self.oneLineViolationCount(in: generatedSegments)),
-            "short_duration_row_count": .int(Self.shortDurationRowCount(in: generatedSegments)),
-            "long_duration_row_count": .int(Self.longDurationRowCount(in: generatedSegments)),
-            "protected_row_count": .int(protectedSegments.count),
-            "subtitle_count": .int(merged.count),
+            "placeholder_gap_coverage_sec": .double(plan.placeholderGapCoverage),
+            "one_line_violation_count": .int(plan.oneLineViolationCount),
+            "short_duration_row_count": .int(plan.shortDurationRowCount),
+            "long_duration_row_count": .int(plan.longDurationRowCount),
+            "protected_row_count": .int(plan.protectedSegmentCount),
+            "subtitle_count": .int(plan.merged.count),
             "selected_before": .string(selectedBefore?.uuidString ?? ""),
             "selected_after": .string(selectedSubtitleID?.uuidString ?? ""),
             "playhead_frame_before": .int(playheadFrameBefore),
             "playhead_frame_after": .int(videoState.currentFrame),
+            "snapshot_apply_mode": .string(applyMode),
+            "snapshot_prepare_elapsed_ms": .double(preparationElapsed * 1_000),
+            "snapshot_main_actor_publish_elapsed_ms": .double(publishElapsed * 1_000),
             "status": .string("ok")
         ]
         if let recognitionStartUptime = whisperProgressiveRecognitionStartUptime,
@@ -181,10 +291,73 @@ extension ContentViewModel {
             fields.merge(Self.whisperAudioPreprocessingFields(metrics), uniquingKeysWith: { _, new in new })
         }
         if let metrics = packet.runtimeMetrics {
-            fields.merge(Self.whisperProgressiveRuntimeFields(metrics), uniquingKeysWith: { _, new in new })
+            let runtimeFields = Self.whisperProgressiveRuntimeFields(metrics)
+            whisperProgressiveLatestRuntimeMetricFields = Self.mergedWhisperProgressiveRuntimeMetricFields(
+                previous: whisperProgressiveLatestRuntimeMetricFields,
+                current: runtimeFields
+            )
+            fields.merge(runtimeFields, uniquingKeysWith: { _, new in new })
         }
         logAutomation("whisper_progressive_review_snapshot", fields: fields)
         whisperProgressiveLastAppliedSnapshotUptime = now
+    }
+
+    @discardableResult
+    private func prewarmWhisperPostRecognitionPlaybackTimelineCache(
+        modelID: WhisperRecognitionModelID,
+        snapshotCount: Int
+    ) -> [String: AutomationLogValue] {
+        let started = ProcessInfo.processInfo.systemUptime
+        let cache = timelineDerivedState()
+        playbackTimelineCacheSnapshot = cache
+        let finished = ProcessInfo.processInfo.systemUptime
+        postSTTPlaybackPublishThrottleUntilUptime = finished + Self.postSTTPlaybackPublishThrottleWindow
+        TimelineRenderPerformanceTuning.suppressSubtitleStaticRenderDiagnostics(
+            until: postSTTPlaybackPublishThrottleUntilUptime ?? finished
+        )
+        TimelineRenderPerformanceTuning.throttlePlaybackRenderClock(
+            until: postSTTPlaybackPublishThrottleUntilUptime ?? finished
+        )
+        TimelineRenderPerformanceTuning.deferPlaybackRenderClockStart(
+            until: finished + TimelineRenderPerformanceTuning.postSTTPlaybackRenderClockStartDelay
+        )
+        TimelineRenderPerformanceTuning.deferPlaybackTimeUpdates(
+            until: finished + TimelineRenderPerformanceTuning.postSTTPlaybackVisualActivationDelay
+        )
+        postSTTPlaybackTimeUpdateDeferredUntilUptime =
+            finished + TimelineRenderPerformanceTuning.postSTTPlaybackVisualActivationDelay
+        let prerollRequested = playbackController.prerollForImmediatePlayback()
+        let elapsed = max(0, finished - started)
+        let fields: [String: AutomationLogValue] = [
+            "post_stt_timeline_cache_prewarm_elapsed_ms": .double(elapsed * 1_000),
+            "post_stt_timeline_cache_prewarmed": .bool(true),
+            "post_stt_playback_snapshot_installed": .bool(true),
+            "post_stt_static_render_diagnostics_suppressed": .bool(true),
+            "post_stt_playback_render_clock_throttled": .bool(true),
+            "post_stt_playback_render_clock_display_fps": .int(
+                TimelineRenderPerformanceTuning.postSTTPlaybackRenderClockDisplayFPS
+            ),
+            "post_stt_playback_render_clock_start_delay_ms": .double(
+                TimelineRenderPerformanceTuning.postSTTPlaybackRenderClockStartDelay * 1_000
+            ),
+            "post_stt_playback_time_updates_deferred_ms": .double(
+                TimelineRenderPerformanceTuning.postSTTPlaybackVisualActivationDelay * 1_000
+            ),
+            "post_stt_playback_preroll_requested": .bool(prerollRequested),
+            "post_stt_playback_publish_throttle_window_sec": .double(Self.postSTTPlaybackPublishThrottleWindow),
+            "post_stt_playback_publish_throttle_interval_ms": .double(
+                Self.postSTTPlaybackPositionPublishMinimumInterval * 1_000
+            ),
+            "post_stt_snapshot_count": .int(snapshotCount),
+            "post_stt_displayed_subtitle_count": .int(cache.displayedSubtitles.count),
+            "post_stt_timeline_subtitle_count": .int(cache.timelineSubtitles.count),
+            "post_stt_editor_subtitle_count": .int(cache.editorSubtitles.count)
+        ]
+        var logFields = fields
+        logFields["model_id"] = .string(modelID.rawValue)
+        logFields["status"] = .string("ok")
+        logAutomation("whisper_post_stt_playback_timeline_cache_prewarmed", fields: logFields)
+        return fields
     }
 
     private func shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(
@@ -197,7 +370,23 @@ extension ContentViewModel {
             return false
         }
         return now - (whisperProgressiveLastAppliedSnapshotUptime ?? 0)
-            < Self.whisperProgressivePlaybackCoalesceInterval
+            < whisperProgressivePlaybackCoalesceInterval(for: packet)
+    }
+
+    private func whisperProgressivePlaybackCoalesceInterval(
+        for packet: WhisperRecognitionProgressiveSnapshotPacket
+    ) -> TimeInterval {
+        max(
+            Self.whisperProgressivePlaybackCoalesceInterval,
+            packet.runtimeMetrics?.resourceGovernorPublishMinimumInterval ?? 0
+        )
+    }
+
+    private func whisperRecognitionResourceGovernorState() -> WhisperRecognitionResourceGovernorState {
+        WhisperRecognitionResourceGovernorState(
+            playbackActive: isPlaying || playbackController.isPlaying,
+            editActive: timelineDragSession != nil
+        )
     }
 
     func flushPendingWhisperProgressiveSnapshotAfterDrag(reason: String) {
@@ -367,7 +556,90 @@ extension ContentViewModel {
         }
     }
 
-    private static func subtitleSegments(
+    nonisolated private static func makeWhisperProgressiveSnapshotApplyPlan(
+        packet: WhisperRecognitionProgressiveSnapshotPacket,
+        sourceLabel: String,
+        currentSubtitles: [SubtitleSegment],
+        protectedRangesByID: [UUID: RecognitionTimeRange],
+        maintainsPlaceholderTimeline: Bool,
+        recognitionDuration: TimeInterval?,
+        fallbackDuration: TimeInterval,
+        fps: Double
+    ) -> WhisperProgressiveSnapshotApplyPlan {
+        let protectedSegments = currentSubtitles.filter { segment in
+            protectedRangesByID[segment.id] != nil
+        }
+        let protectedRanges = Array(protectedRangesByID.values)
+        let generatedSegments = subtitleSegments(
+            from: packet.snapshot,
+            sourceLabel: sourceLabel
+        )
+        .filter { segment in
+            guard protectedRangesByID[segment.id] == nil else { return false }
+            return !protectedRanges.contains { rangesOverlap(segment, $0) }
+        }
+        let recognizingRowIDs = Set(packet.snapshot.rows.compactMap { row -> UUID? in
+            guard row.state == .recognizing,
+                  !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
+                return nil
+            }
+            return row.id
+        })
+        let stableDraftRowCount = visibleWhisperDraftRowCount(
+            in: packet.snapshot,
+            matching: [.stableDraft, .userEdited, .finalized]
+        )
+        let recognizingDraftRowCount = visibleWhisperDraftRowCount(
+            in: packet.snapshot,
+            matching: [.recognizing]
+        )
+        let recognizedSegments = (generatedSegments + protectedSegments).sorted { lhs, rhs in
+            if lhs.start != rhs.start { return lhs.start < rhs.start }
+            if lhs.end != rhs.end { return lhs.end < rhs.end }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        let placeholderSegments = maintainsPlaceholderTimeline
+            ? whisperProgressivePlaceholderSegments(
+                around: recognizedSegments,
+                duration: recognitionDuration ?? max(fallbackDuration, packet.windowRange.end),
+                fps: fps
+            )
+            : []
+        let merged = SubtitleTimelineRows.renumber(
+            (recognizedSegments + placeholderSegments).sorted { lhs, rhs in
+                if lhs.start != rhs.start { return lhs.start < rhs.start }
+                if lhs.end != rhs.end { return lhs.end < rhs.end }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+        )
+        let currentIDs = Set(merged.map(\.id))
+        let placeholderSegmentIDs = Set(
+            merged
+                .filter { $0.isGap && $0.source == whisperProgressivePlaceholderSourceLabel }
+                .map(\.id)
+        )
+        let recognizingSegmentIDs = recognizingRowIDs
+            .intersection(currentIDs)
+            .subtracting(Set(protectedRangesByID.keys))
+
+        return WhisperProgressiveSnapshotApplyPlan(
+            merged: merged,
+            placeholderSegmentIDs: placeholderSegmentIDs,
+            recognizingSegmentIDs: recognizingSegmentIDs,
+            generatedSegmentCount: generatedSegments.count,
+            recognizedSubtitleCount: recognizedSegments.filter { !$0.isGap }.count,
+            protectedSegmentCount: protectedSegments.count,
+            stableDraftRowCount: stableDraftRowCount,
+            recognizingDraftRowCount: recognizingDraftRowCount,
+            placeholderGapCoverage: coverageDuration(of: placeholderSegments),
+            oneLineViolationCount: oneLineViolationCount(in: generatedSegments),
+            shortDurationRowCount: shortDurationRowCount(in: generatedSegments),
+            longDurationRowCount: longDurationRowCount(in: generatedSegments)
+        )
+    }
+
+    nonisolated private static func subtitleSegments(
         from snapshot: WhisperRecognitionDraftTimelineSnapshot,
         sourceLabel: String
     ) -> [SubtitleSegment] {
@@ -412,7 +684,7 @@ extension ContentViewModel {
             }
     }
 
-    private static func whisperProgressivePlaceholderSegments(
+    nonisolated private static func whisperProgressivePlaceholderSegments(
         around recognizedSegments: [SubtitleSegment],
         duration: TimeInterval,
         fps: Double
@@ -458,7 +730,7 @@ extension ContentViewModel {
         return gaps
     }
 
-    private static func whisperProgressivePlaceholderSegment(
+    nonisolated private static func whisperProgressivePlaceholderSegment(
         startFrame: Int,
         endFrame: Int,
         fps: Double,
@@ -476,7 +748,7 @@ extension ContentViewModel {
         )
     }
 
-    private static func coverageDuration(of segments: [SubtitleSegment]) -> TimeInterval {
+    nonisolated private static func coverageDuration(of segments: [SubtitleSegment]) -> TimeInterval {
         segments.reduce(0) { partial, segment in
             partial + max(0, segment.end - segment.start)
         }
@@ -491,21 +763,21 @@ extension ContentViewModel {
         return max(0, installed - start)
     }
 
-    private static func oneLineViolationCount(in segments: [SubtitleSegment]) -> Int {
+    nonisolated private static func oneLineViolationCount(in segments: [SubtitleSegment]) -> Int {
         segments.filter { $0.text.contains("\n") || $0.text.contains("\r") }.count
     }
 
-    private static func shortDurationRowCount(in segments: [SubtitleSegment]) -> Int {
+    nonisolated private static func shortDurationRowCount(in segments: [SubtitleSegment]) -> Int {
         let minimumDuration = WhisperSubtitlePackagingProfile.koreanInitial.minDurationSec
         return segments.filter { $0.end - $0.start < minimumDuration - 0.001 }.count
     }
 
-    private static func longDurationRowCount(in segments: [SubtitleSegment]) -> Int {
+    nonisolated private static func longDurationRowCount(in segments: [SubtitleSegment]) -> Int {
         let maximumDuration = WhisperSubtitlePackagingProfile.koreanInitial.hardMaxDurationSec
         return segments.filter { $0.end - $0.start > maximumDuration + 0.001 }.count
     }
 
-    private static func visibleWhisperDraftRowCount(
+    nonisolated private static func visibleWhisperDraftRowCount(
         in snapshot: WhisperRecognitionDraftTimelineSnapshot,
         matching states: Set<WhisperRecognitionDraftState>
     ) -> Int {
@@ -515,7 +787,7 @@ extension ContentViewModel {
         }.count
     }
 
-    private static func rangesOverlap(
+    nonisolated private static func rangesOverlap(
         _ segment: SubtitleSegment,
         _ range: RecognitionTimeRange
     ) -> Bool {
@@ -554,10 +826,19 @@ extension ContentViewModel {
     ) -> [String: AutomationLogValue] {
         var fields: [String: AutomationLogValue] = [
             "runtime_audio_extraction_elapsed_sec": .double(metrics.audioExtractionElapsed),
+            "runtime_clip_audio_cache_elapsed_sec": .double(metrics.clipAudioCacheElapsed),
+            "runtime_clip_audio_cache_used": .bool(metrics.usesClipAudioCache),
+            "runtime_vad_elapsed_sec": .double(metrics.vadElapsed),
             "runtime_transcription_elapsed_sec": .double(metrics.transcriptionElapsed),
             "runtime_packaging_elapsed_sec": .double(metrics.packagingElapsed),
             "runtime_window_elapsed_sec": .double(metrics.windowElapsed),
-            "runtime_batch_window_count": .int(metrics.batchWindowCount)
+            "runtime_batch_window_count": .int(metrics.batchWindowCount),
+            "resource_governor_policy": .string(metrics.resourceGovernorPolicyID),
+            "resource_governor_throttled": .bool(metrics.resourceGovernorThrottled),
+            "resource_governor_worker_count": .int(metrics.resourceGovernorWorkerCount),
+            "resource_governor_publish_interval_sec": .double(metrics.resourceGovernorPublishMinimumInterval),
+            "resource_governor_playback_active": .bool(metrics.resourceGovernorPlaybackActive),
+            "resource_governor_edit_active": .bool(metrics.resourceGovernorEditActive)
         ]
         if let elapsed = metrics.whisperAudioLoadingElapsed {
             fields["whisper_audio_loading_elapsed_sec"] = .double(elapsed)
@@ -579,9 +860,72 @@ extension ContentViewModel {
         }
         if let realTimeFactor = metrics.whisperRealTimeFactor,
            realTimeFactor.isFinite {
+            fields["real_time_factor"] = .double(realTimeFactor)
             fields["whisper_real_time_factor"] = .double(realTimeFactor)
+        } else {
+            fields["real_time_factor"] = .double(0)
         }
         return fields
+    }
+
+    static func mergedWhisperProgressiveRuntimeMetricFields(
+        previous: [String: AutomationLogValue],
+        current: [String: AutomationLogValue]
+    ) -> [String: AutomationLogValue] {
+        var merged = current
+        let currentThrottled = automationBool(current["resource_governor_throttled"])
+        let previousThrottled = automationBool(previous["resource_governor_throttled"])
+        let previousAggregateThrottled = automationBool(
+            previous["resource_governor_throttled_during_recognition"]
+        )
+        let observedThrottle = currentThrottled || previousThrottled || previousAggregateThrottled
+        merged["resource_governor_throttled_during_recognition"] = .bool(observedThrottle)
+        guard observedThrottle else { return merged }
+
+        if currentThrottled {
+            merged["resource_governor_throttle_policy_during_recognition"] =
+                current["resource_governor_policy"] ?? .string("")
+            merged["resource_governor_worker_count_during_recognition"] =
+                current["resource_governor_worker_count"] ?? .int(0)
+            merged["resource_governor_publish_interval_during_recognition_sec"] =
+                current["resource_governor_publish_interval_sec"] ?? .double(0)
+            merged["resource_governor_playback_active_during_recognition"] =
+                current["resource_governor_playback_active"] ?? .bool(false)
+            merged["resource_governor_edit_active_during_recognition"] =
+                current["resource_governor_edit_active"] ?? .bool(false)
+            return merged
+        }
+
+        if previousAggregateThrottled {
+            merged["resource_governor_throttle_policy_during_recognition"] =
+                previous["resource_governor_throttle_policy_during_recognition"] ?? .string("")
+            merged["resource_governor_worker_count_during_recognition"] =
+                previous["resource_governor_worker_count_during_recognition"] ?? .int(0)
+            merged["resource_governor_publish_interval_during_recognition_sec"] =
+                previous["resource_governor_publish_interval_during_recognition_sec"] ?? .double(0)
+            merged["resource_governor_playback_active_during_recognition"] =
+                previous["resource_governor_playback_active_during_recognition"] ?? .bool(false)
+            merged["resource_governor_edit_active_during_recognition"] =
+                previous["resource_governor_edit_active_during_recognition"] ?? .bool(false)
+            return merged
+        }
+
+        merged["resource_governor_throttle_policy_during_recognition"] =
+            previous["resource_governor_policy"] ?? .string("")
+        merged["resource_governor_worker_count_during_recognition"] =
+            previous["resource_governor_worker_count"] ?? .int(0)
+        merged["resource_governor_publish_interval_during_recognition_sec"] =
+            previous["resource_governor_publish_interval_sec"] ?? .double(0)
+        merged["resource_governor_playback_active_during_recognition"] =
+            previous["resource_governor_playback_active"] ?? .bool(false)
+        merged["resource_governor_edit_active_during_recognition"] =
+            previous["resource_governor_edit_active"] ?? .bool(false)
+        return merged
+    }
+
+    private static func automationBool(_ value: AutomationLogValue?) -> Bool {
+        guard case .bool(let boolValue) = value else { return false }
+        return boolValue
     }
 
     private func protectWhisperProgressiveSegment(
@@ -717,7 +1061,10 @@ extension ContentViewModel {
                 runtimeStatus: "not_run"
             )
             fields.merge(
-                Self.whisperMenuRuntimeContextFields(resourceProfile: DeviceResourceManager.currentProfile()),
+                Self.whisperMenuRuntimeContextFields(
+                    resourceProfile: DeviceResourceManager.currentProfile(),
+                    vadRuntimeStatus: "not_run"
+                ),
                 uniquingKeysWith: { _, new in new }
             )
             fields["requested_stt2_candidate_enabled"] = .bool(enabled)
@@ -748,7 +1095,10 @@ extension ContentViewModel {
             runtimeStatus: enabled ? "gated_not_run" : "off"
         )
         fields.merge(
-            Self.whisperMenuRuntimeContextFields(resourceProfile: DeviceResourceManager.currentProfile()),
+            Self.whisperMenuRuntimeContextFields(
+                resourceProfile: DeviceResourceManager.currentProfile(),
+                vadRuntimeStatus: "not_run"
+            ),
             uniquingKeysWith: { _, new in new }
         )
         fields["phase"] = .string(whisperRecognitionMenuState.phase.rawValue)
@@ -776,16 +1126,21 @@ extension ContentViewModel {
                 detailText: "\(whisperMenuModelDisplayName(modelID)) ready",
                 installInfo: installInfo
             )
-            logAutomation(
-                "whisper_menu_model_download_skipped_local_cache",
-                fields: [
+            var fields = whisperMenuModelAvailabilityFields(modelID)
+            fields.merge(
+                [
                     "model_id": .string(modelID.rawValue),
                     "runtime_variant": .string(installInfo.runtimeVariant),
                     "installed_version": .string(installInfo.installedVersion),
                     "available_version": .string(installInfo.availableVersion),
                     "model_folder": .string(modelURL.lastPathComponent),
                     "status": .string("ready")
-                ]
+                ],
+                uniquingKeysWith: { _, new in new }
+            )
+            logAutomation(
+                "whisper_menu_model_download_skipped_local_cache",
+                fields: fields
             )
             prewarmWhisperMenuModelIfAvailable(modelID, reason: "local_cache_restored")
             return
@@ -796,16 +1151,18 @@ extension ContentViewModel {
             progressFraction: Self.whisperMenuInitialDownloadProgress,
             detailText: "Downloading \(whisperMenuModelDisplayName(modelID))"
         )
-        logAutomation(
-            "whisper_menu_model_download_started",
-            fields: [
+        var fields = whisperMenuModelAvailabilityFields(modelID)
+        fields.merge(
+            [
                 "model_id": .string(modelID.rawValue),
                 "runtime_variant": .string(
                     WhisperRecognitionModelCatalog.descriptor(for: modelID)?.runtimeVariant ?? ""
                 ),
                 "status": .string("started")
-            ]
+            ],
+            uniquingKeysWith: { _, new in new }
         )
+        logAutomation("whisper_menu_model_download_started", fields: fields)
 
         startWhisperModelDownloadProgressTicker(modelID: modelID)
         whisperModelDownloadTask = Task { @MainActor [weak self] in
@@ -939,11 +1296,13 @@ extension ContentViewModel {
         ).accuracyFirstLiveDraftPublishing(modelID: modelID)
         let resourceGovernorPlaybackActive = isPlaying || playbackController.isPlaying
         let resourceGovernorEditActive = timelineDragSession != nil
-        let resourceGovernorThrottled = modelID == .largeMultilingual
-            && (resourceGovernorPlaybackActive || resourceGovernorEditActive)
-        let performanceProfile = resourceGovernorThrottled
-            ? livePerformanceProfile.throttledForInteractivePlayback()
-            : livePerformanceProfile
+        let resourceGovernorDecision = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: livePerformanceProfile,
+            modelID: modelID,
+            playbackActive: resourceGovernorPlaybackActive,
+            editActive: resourceGovernorEditActive
+        )
+        let performanceProfile = resourceGovernorDecision.profile
         let recognitionStartedUptime = ProcessInfo.processInfo.systemUptime
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .on : .off
@@ -976,7 +1335,8 @@ extension ContentViewModel {
             "worker_count": .int(performanceProfile.transcriptionWorkerCount),
             "live_accuracy_policy": .string("stable_rows_only"),
             "recognizing_rows_published": .bool(false),
-            "resource_governor_policy": .string(resourceGovernorThrottled ? "large_interactive_throttle" : "standard"),
+            "resource_governor_policy": .string(resourceGovernorDecision.policyID),
+            "resource_governor_throttled": .bool(resourceGovernorDecision.isThrottled),
             "resource_governor_playback_active": .bool(resourceGovernorPlaybackActive),
             "resource_governor_edit_active": .bool(resourceGovernorEditActive),
             "live_draft_window_sec": .double(performanceProfile.firstStableWindowDuration),
@@ -985,11 +1345,13 @@ extension ContentViewModel {
             "progress_visible": .bool(true),
             "status": .string("started")
         ]
+        fields.merge(whisperMenuModelAvailabilityFields(modelID), uniquingKeysWith: { _, new in new })
         fields.merge(Self.whisperMenuEnsembleFields(stt1: .running, stt2: stt2Status, vad: .running), uniquingKeysWith: { _, new in new })
         fields.merge(
             Self.whisperMenuRecognitionRuntimeFields(
                 stt2CandidateEnabled: stt2CandidateEnabled,
-                resourceProfile: resourceProfile
+                resourceProfile: resourceProfile,
+                vadRuntimeStatus: "pending"
             ),
             uniquingKeysWith: { _, new in new }
         )
@@ -1005,6 +1367,8 @@ extension ContentViewModel {
         whisperProgressiveRecognitionStartUptime = recognitionStartedUptime
         whisperProgressivePlaceholderInstalledUptime = nil
         whisperProgressiveLastAppliedSnapshotUptime = nil
+        whisperProgressiveLatestRuntimeMetricFields = [:]
+        whisperProgressiveLatestVADMetricFields = [:]
         pendingSpeechAutoCaptionReplacement = nil
         installWhisperProgressivePlaceholderTimeline(
             duration: duration,
@@ -1482,17 +1846,42 @@ extension ContentViewModel {
         guard !whisperRecognitionMenuState.installedModelIDs.contains(modelID) else { return }
         let fileManager = FileManager.default
         let directoryURL = Self.whisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager)
-        guard fileManager.fileExists(atPath: directoryURL.path) else { return }
+        let deleteURLs = Self.whisperMenuModelDeleteCandidateURLs(
+            for: modelID,
+            recordedURL: whisperMenuModelURLsByID[modelID],
+            fileManager: fileManager
+        )
+        .filter { fileManager.fileExists(atPath: $0.path) }
+        guard !deleteURLs.isEmpty || fileManager.fileExists(atPath: directoryURL.path) else { return }
 
-            do {
+        do {
+            var deletedParentURLs: [URL] = []
+            var deletedPathTails: [String] = []
+            for deleteURL in deleteURLs {
+                try fileManager.removeItem(at: deleteURL)
+                deletedParentURLs.append(deleteURL.deletingLastPathComponent())
+                deletedPathTails.append(deleteURL.lastPathComponent)
+                Task { await whisperRecognitionRuntime.clearCachedModel(at: deleteURL) }
+            }
+            if deleteURLs.isEmpty {
                 try fileManager.removeItem(at: directoryURL)
-                whisperMenuModelURLsByID[modelID] = nil
+                deletedParentURLs.append(directoryURL.deletingLastPathComponent())
+                deletedPathTails.append(directoryURL.lastPathComponent)
                 Task { await whisperRecognitionRuntime.clearCachedModel(at: directoryURL) }
-                logAutomation(
-                    "whisper_menu_model_partial_download_removed",
-                    fields: [
+            }
+            let prunedParentDirectoryCount = Self.pruneEmptyWhisperMenuParentDirectories(
+                startingAt: deletedParentURLs,
+                baseURLs: Self.whisperMenuModelDeleteBaseURLs(fileManager: fileManager),
+                fileManager: fileManager
+            )
+            whisperMenuModelURLsByID[modelID] = nil
+            logAutomation(
+                "whisper_menu_model_partial_download_removed",
+                fields: [
                     "model_id": .string(modelID.rawValue),
-                    "path_tail": .string(directoryURL.lastPathComponent),
+                    "path_tail": .string(deletedPathTails.joined(separator: ",")),
+                    "deleted_artifact_count": .int(deletedPathTails.count),
+                    "pruned_parent_directory_count": .int(prunedParentDirectoryCount),
                     "status": .string("ok")
                 ]
             )
@@ -1599,10 +1988,30 @@ extension ContentViewModel {
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .running)
             )
 
+            let vadTask = Task { @MainActor [weak self] in
+                await self?.prepareWhisperRecognitionVADWindowPlan(
+                    mediaURL: mediaURL,
+                    duration: duration
+                ) ?? WhisperRecognitionVADWindowPlan(
+                    runtimeStatus: "unavailable",
+                    source: "view_model_released",
+                    speechRanges: [],
+                    rawRangeCount: 0,
+                    rangeCount: 0,
+                    coverage: 0,
+                    duration: duration,
+                    elapsed: 0,
+                    detectorLabel: "",
+                    detectorSource: ""
+                )
+            }
+            defer { vadTask.cancel() }
             let whisperKitPrepare = try await prepareWhisperMenuModelForRecognition(
                 modelID: modelID,
                 modelURL: modelURL
             )
+            let vadPlan = await vadTask.value
+            try Task.checkCancellation()
             let scratchURL = TaptionTemporaryWorkspace
                 .voiceDirectory(fileManager: .default)
                 .appendingPathComponent("WhisperMenuRecognition", isDirectory: true)
@@ -1613,9 +2022,15 @@ extension ContentViewModel {
                 duration: duration,
                 windowDuration: performanceProfile.firstStableWindowDuration,
                 localeIdentifier: editorInterfaceSettings.voiceInputLocaleIdentifier ?? "ko-KR",
+                modelID: modelID,
                 sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
                 performanceProfile: performanceProfile,
-                windowStrategy: .defaultStrategy
+                windowStrategy: .defaultStrategy,
+                vadSpeechRanges: vadPlan.speechRanges,
+                vadElapsed: vadPlan.elapsed,
+                resourceGovernorStateProvider: { [weak self] in
+                    self?.whisperRecognitionResourceGovernorState() ?? .idle
+                }
             )
             var snapshotCount = 0
             var lastAudioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
@@ -1625,7 +2040,7 @@ extension ContentViewModel {
                 snapshotCount += 1
                 lastPacket = packet
                 lastAudioPreprocessingMetrics = packet.audioPreprocessingMetrics
-                applyWhisperProgressiveSnapshot(packet)
+                await applyWhisperProgressiveSnapshotPreparingOffMain(packet)
                 updateWhisperRecognitionMenuState(
                     phase: .recognizing,
                     progressFraction: packet.progress.fraction,
@@ -1635,6 +2050,10 @@ extension ContentViewModel {
                     )
                 )
             }
+            let timelinePrewarmFields = prewarmWhisperPostRecognitionPlaybackTimelineCache(
+                modelID: modelID,
+                snapshotCount: snapshotCount
+            )
             updateWhisperRecognitionMenuState(
                 phase: .installed,
                 progressFraction: 1,
@@ -1653,14 +2072,17 @@ extension ContentViewModel {
                 "model_prepare_includes_whisperkit_load": .bool(true),
                 "status": .string("ok")
             ]
+            fields.merge(timelinePrewarmFields, uniquingKeysWith: { _, new in new })
             fields.merge(Self.whisperMenuEnsembleFields(stt1: .complete, stt2: stt2Status, vad: .complete), uniquingKeysWith: { _, new in new })
             fields.merge(
                 Self.whisperMenuRecognitionRuntimeFields(
                     stt2CandidateEnabled: stt2CandidateEnabled,
-                    resourceProfile: DeviceResourceManager.currentProfile()
+                    resourceProfile: DeviceResourceManager.currentProfile(),
+                    vadRuntimeStatus: vadPlan.runtimeStatus
                 ),
                 uniquingKeysWith: { _, new in new }
             )
+            fields.merge(Self.whisperRecognitionVADFields(vadPlan), uniquingKeysWith: { _, new in new })
             fields.merge(
                 Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
                 uniquingKeysWith: { _, new in new }
@@ -1673,6 +2095,12 @@ extension ContentViewModel {
             if let lastAudioPreprocessingMetrics {
                 fields.merge(
                     Self.whisperAudioPreprocessingFields(lastAudioPreprocessingMetrics),
+                    uniquingKeysWith: { _, new in new }
+                )
+            }
+            if let runtimeMetrics = lastPacket?.runtimeMetrics {
+                fields.merge(
+                    Self.whisperProgressiveRuntimeFields(runtimeMetrics),
                     uniquingKeysWith: { _, new in new }
                 )
             }
@@ -1695,7 +2123,8 @@ extension ContentViewModel {
             fields.merge(
                 Self.whisperMenuRecognitionRuntimeFields(
                     stt2CandidateEnabled: stt2CandidateEnabled,
-                    resourceProfile: DeviceResourceManager.currentProfile()
+                    resourceProfile: DeviceResourceManager.currentProfile(),
+                    vadRuntimeStatus: "cancelled"
                 ),
                 uniquingKeysWith: { _, new in new }
             )
@@ -1726,7 +2155,8 @@ extension ContentViewModel {
             fields.merge(
                 Self.whisperMenuRecognitionRuntimeFields(
                     stt2CandidateEnabled: stt2CandidateEnabled,
-                    resourceProfile: DeviceResourceManager.currentProfile()
+                    resourceProfile: DeviceResourceManager.currentProfile(),
+                    vadRuntimeStatus: "failed"
                 ),
                 uniquingKeysWith: { _, new in new }
             )
@@ -1736,6 +2166,120 @@ extension ContentViewModel {
             )
             logAutomation("whisper_menu_recognition_failed", fields: fields)
         }
+    }
+
+    private func prepareWhisperRecognitionVADWindowPlan(
+        mediaURL: URL,
+        duration: TimeInterval
+    ) async -> WhisperRecognitionVADWindowPlan {
+        let cachedRanges = Self.whisperRecognitionVADSpeechRanges(
+            from: waveformSpeechRanges,
+            duration: duration
+        )
+        if !cachedRanges.isEmpty {
+            let plan = Self.whisperRecognitionVADWindowPlan(
+                source: "waveform_loaded_ranges",
+                rawRanges: waveformSpeechRanges,
+                speechRanges: cachedRanges,
+                duration: duration,
+                elapsed: 0,
+                detectorLabel: "Waveform VAD",
+                detectorSource: "waveform_cache"
+            )
+            let fields = Self.whisperRecognitionVADFields(plan)
+            whisperProgressiveLatestVADMetricFields = fields
+            logAutomation("whisper_menu_vad_completed", fields: fields)
+            return plan
+        }
+
+        if case .loading = waveformSpeechRegionLoadState,
+           let existingTask = waveformSpeechRegionSession.loadTask {
+            logAutomation(
+                "whisper_menu_vad_started",
+                fields: [
+                    "vad_source": .string("waveform_existing_task"),
+                    "status": .string("started")
+                ]
+            )
+            let startedAt = ProcessInfo.processInfo.systemUptime
+            let result = await existingTask.value
+            return applyWhisperRecognitionVADResult(
+                result,
+                source: "waveform_existing_task",
+                duration: duration,
+                elapsedOverride: ProcessInfo.processInfo.systemUptime - startedAt
+            )
+        }
+
+        let requestID = UUID()
+        let request = WaveformSpeechRegionLoadRequest(
+            requestID: requestID,
+            url: mediaURL,
+            sourceID: mediaURL.lastPathComponent,
+            durationHint: duration > 0 ? duration : nil,
+            sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings
+        )
+        logAutomation(
+            "whisper_menu_vad_started",
+            fields: [
+                "vad_source": .string("speech_region_loader"),
+                "media_filename": .string(mediaURL.lastPathComponent),
+                "status": .string("started")
+            ]
+        )
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let result = await speechRegionLoader(request).value
+        return applyWhisperRecognitionVADResult(
+            result,
+            source: "speech_region_loader",
+            duration: duration,
+            elapsedOverride: ProcessInfo.processInfo.systemUptime - startedAt
+        )
+    }
+
+    private func applyWhisperRecognitionVADResult(
+        _ result: WaveformSpeechRegionLoadResult,
+        source: String,
+        duration: TimeInterval,
+        elapsedOverride: TimeInterval? = nil
+    ) -> WhisperRecognitionVADWindowPlan {
+        let elapsed = max(0, elapsedOverride ?? (Double(result.elapsedMilliseconds) / 1000))
+        if result.isCancelled {
+            let plan = WhisperRecognitionVADWindowPlan(
+                runtimeStatus: "cancelled",
+                source: source,
+                speechRanges: [],
+                rawRangeCount: result.extraction.speechRanges.count,
+                rangeCount: 0,
+                coverage: 0,
+                duration: max(0, duration),
+                elapsed: elapsed,
+                detectorLabel: result.extraction.detectorLabel,
+                detectorSource: result.extraction.detectorSource
+            )
+            let fields = Self.whisperRecognitionVADFields(plan)
+            whisperProgressiveLatestVADMetricFields = fields
+            logAutomation("whisper_menu_vad_cancelled", fields: fields)
+            return plan
+        }
+
+        let speechRanges = Self.whisperRecognitionVADSpeechRanges(
+            from: result.extraction.speechRanges,
+            duration: duration
+        )
+        let plan = Self.whisperRecognitionVADWindowPlan(
+            source: source,
+            rawRanges: result.extraction.speechRanges,
+            speechRanges: speechRanges,
+            duration: duration,
+            elapsed: elapsed,
+            detectorLabel: result.extraction.detectorLabel,
+            detectorSource: result.extraction.detectorSource
+        )
+        let fields = Self.whisperRecognitionVADFields(plan)
+        whisperProgressiveLatestVADMetricFields = fields
+        logAutomation("whisper_menu_vad_completed", fields: fields)
+        return plan
     }
 
     private func ensureWhisperMenuModelDownloaded(
@@ -1871,16 +2415,12 @@ extension ContentViewModel {
             detailText: detail
         )
         statusMessage = detail
-        logAutomation(
-            "whisper_menu_action_rejected",
-            fields: [
+        var fields = whisperMenuModelAvailabilityFields(modelID)
+        fields.merge(
+            [
                 "action": .string(action),
                 "model_id": .string(modelID.rawValue),
                 "reason": .string(reason),
-                "model_gate_reason": .string(whisperMenuModelGateReason(modelID)),
-                "manifest_gate_reason": .string(
-                    WhisperRecognitionModelExpansionGate.decision(for: modelID).reason
-                ),
                 "runtime_download_supported": .bool(
                     WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
                 ),
@@ -1888,8 +2428,78 @@ extension ContentViewModel {
                     WhisperRecognitionModelCatalog.descriptor(for: modelID)?.runtimeVariant ?? ""
                 ),
                 "status": .string("rejected")
-            ]
+            ],
+            uniquingKeysWith: { _, new in new }
         )
+        logAutomation(
+            "whisper_menu_action_rejected",
+            fields: fields
+        )
+    }
+
+    nonisolated static func whisperRecognitionVADSpeechRanges(
+        from ranges: [WaveformSpeechRange],
+        duration: TimeInterval
+    ) -> [RecognitionTimeRange] {
+        let clampedDuration = max(0, duration)
+        guard clampedDuration > 0 else { return [] }
+        var converted: [RecognitionTimeRange] = []
+        converted.reserveCapacity(ranges.count)
+        for range in ranges {
+            let start = max(0, min(clampedDuration, range.start))
+            let end = max(0, min(clampedDuration, range.end))
+            if end > start {
+                converted.append(RecognitionTimeRange(start: start, end: end))
+            }
+        }
+        converted.sort { lhs, rhs in
+            lhs.start == rhs.start ? lhs.end < rhs.end : lhs.start < rhs.start
+        }
+        return converted
+    }
+
+    private static func whisperRecognitionVADWindowPlan(
+        source: String,
+        rawRanges: [WaveformSpeechRange],
+        speechRanges: [RecognitionTimeRange],
+        duration: TimeInterval,
+        elapsed: TimeInterval,
+        detectorLabel: String,
+        detectorSource: String
+    ) -> WhisperRecognitionVADWindowPlan {
+        let coverage = speechRanges.reduce(0) { total, range in
+            total + max(0, range.end - range.start)
+        }
+        return WhisperRecognitionVADWindowPlan(
+            runtimeStatus: speechRanges.isEmpty ? "empty" : "complete",
+            source: source,
+            speechRanges: speechRanges,
+            rawRangeCount: rawRanges.count,
+            rangeCount: speechRanges.count,
+            coverage: coverage,
+            duration: max(0, duration),
+            elapsed: max(0, elapsed),
+            detectorLabel: detectorLabel,
+            detectorSource: detectorSource
+        )
+    }
+
+    private static func whisperRecognitionVADFields(
+        _ plan: WhisperRecognitionVADWindowPlan
+    ) -> [String: AutomationLogValue] {
+        [
+            "vad_runtime_status": .string(plan.runtimeStatus),
+            "vad_source": .string(plan.source),
+            "vad_raw_range_count": .int(plan.rawRangeCount),
+            "vad_range_count": .int(plan.rangeCount),
+            "vad_coverage_sec": .double(plan.coverage),
+            "vad_coverage_ratio": .double(plan.coverageRatio),
+            "vad_elapsed_sec": .double(plan.elapsed),
+            "runtime_vad_elapsed_sec": .double(plan.elapsed),
+            "vad_detector_label": .string(plan.detectorLabel),
+            "vad_detector_source": .string(plan.detectorSource),
+            "status": .string(plan.runtimeStatus == "complete" || plan.runtimeStatus == "empty" ? "ok" : plan.runtimeStatus)
+        ]
     }
 
     private func whisperMenuModelCanDownload(_ modelID: WhisperRecognitionModelID) -> Bool {
@@ -1908,11 +2518,37 @@ extension ContentViewModel {
     }
 
     private func whisperMenuModelIsReadyForRecognition(_ modelID: WhisperRecognitionModelID) -> Bool {
-        guard whisperRecognitionMenuState.installedModelIDs.contains(modelID),
-              let modelURL = whisperMenuModelURLsByID[modelID] else {
+        guard whisperRecognitionMenuState.installedModelIDs.contains(modelID) else {
             return false
         }
-        return FileManager.default.fileExists(atPath: modelURL.path)
+        if let modelURL = whisperMenuModelURLsByID[modelID],
+           Self.isCompleteWhisperMenuModelDirectory(modelURL, fileManager: .default) {
+            return true
+        }
+        return installedWhisperMenuModelURL(for: modelID) != nil
+    }
+
+    private func whisperMenuModelAvailabilityFields(
+        _ modelID: WhisperRecognitionModelID
+    ) -> [String: AutomationLogValue] {
+        let installedUsable = whisperMenuModelIsReadyForRecognition(modelID)
+        let manifestDecision = WhisperRecognitionModelExpansionGate.decision(for: modelID)
+        let runtimeDownloadSupported = WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
+        let manifestGateReason = installedUsable
+            ? "local_model_installed_manifest_not_required"
+            : manifestDecision.reason
+        let manifestGateBlocksCurrentOperation = !installedUsable && !runtimeDownloadSupported
+        return [
+            "model_gate_reason": .string(whisperMenuModelGateReason(modelID)),
+            "model_installed_usable": .bool(installedUsable),
+            "manifest_gate_reason": .string(manifestGateReason),
+            "manifest_gate_original_reason": .string(manifestDecision.reason),
+            "manifest_gate_scope": .string(
+                installedUsable ? "remote_download_or_update_only" : "runtime_catalog_or_remote_manifest"
+            ),
+            "manifest_gate_blocks_current_operation": .bool(manifestGateBlocksCurrentOperation),
+            "runtime_download_supported": .bool(runtimeDownloadSupported)
+        ]
     }
 
     private func whisperMenuModelDisplayName(_ modelID: WhisperRecognitionModelID) -> String {
@@ -1950,13 +2586,16 @@ extension ContentViewModel {
     }
 
     private func whisperMenuModelGateReason(_ modelID: WhisperRecognitionModelID) -> String {
-        if modelID == .mediumMultilingual {
-            return WhisperRecognitionModelExpansionGate.decision(for: modelID).reason
+        if whisperMenuModelIsReadyForRecognition(modelID) {
+            return "installed_usable"
+        }
+        if whisperRecognitionMenuState.installedModelIDs.contains(modelID) {
+            return "installed_artifact_missing"
         }
         guard WhisperRecognitionModelCatalog.descriptor(for: modelID)?.isRuntimeDownloadSupported == true else {
             return "runtime_download_unsupported"
         }
-        return WhisperRecognitionModelExpansionGate.decision(for: modelID).reason
+        return "runtime_download_supported"
     }
 
     private func updateWhisperRecognitionMenuState(
@@ -2007,13 +2646,20 @@ extension ContentViewModel {
 
     private static func whisperMenuRecognitionRuntimeFields(
         stt2CandidateEnabled: Bool,
-        resourceProfile: DeviceResourceProfile
+        resourceProfile: DeviceResourceProfile,
+        vadRuntimeStatus: String = "not_run"
     ) -> [String: AutomationLogValue] {
         var fields = whisperMenuSTT2CandidateFields(
             enabled: stt2CandidateEnabled,
             runtimeStatus: "not_run"
         )
-        fields.merge(whisperMenuRuntimeContextFields(resourceProfile: resourceProfile), uniquingKeysWith: { _, new in new })
+        fields.merge(
+            whisperMenuRuntimeContextFields(
+                resourceProfile: resourceProfile,
+                vadRuntimeStatus: vadRuntimeStatus
+            ),
+            uniquingKeysWith: { _, new in new }
+        )
         return fields
     }
 
@@ -2031,12 +2677,13 @@ extension ContentViewModel {
     }
 
     private static func whisperMenuRuntimeContextFields(
-        resourceProfile: DeviceResourceProfile
+        resourceProfile: DeviceResourceProfile,
+        vadRuntimeStatus: String
     ) -> [String: AutomationLogValue] {
         var fields: [String: AutomationLogValue] = [:]
         fields["recognition_runtime_mode"] = .string("single_whisperkit_progressive")
         fields["vad_candidate_enabled"] = .bool(true)
-        fields["vad_runtime_status"] = .string("not_run")
+        fields["vad_runtime_status"] = .string(vadRuntimeStatus)
         fields["device_performance_tier"] = .string(resourceProfile.performanceTier.rawValue)
         fields["physical_memory_bytes"] = .int(Int(min(resourceProfile.physicalMemoryBytes, UInt64(Int.max))))
         fields["active_processor_count"] = .int(resourceProfile.activeProcessorCount)
@@ -2356,7 +3003,7 @@ extension ContentViewModel {
             if let children = try? fileManager.contentsOfDirectory(
                 at: baseURL,
                 includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles]
+                options: []
             ) {
                 for child in children where whisperMenuModelDeleteCandidateMatches(child, tokens: deletionTokens) {
                     candidates.append(child.standardizedFileURL)
@@ -2438,7 +3085,7 @@ extension ContentViewModel {
               let enumerator = fileManager.enumerator(
                 at: baseURL,
                 includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles, .skipsPackageDescendants]
+                options: [.skipsPackageDescendants]
               ) else {
             return []
         }

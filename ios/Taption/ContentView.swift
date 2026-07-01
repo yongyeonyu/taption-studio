@@ -491,7 +491,7 @@ struct ContentView: View {
             isSubtitleVideoExportInProgress: model.isSubtitleVideoExportInProgress,
             subtitleVideoExportOperation: model.subtitleVideoExportOperation,
             subtitleVideoExportProgress: model.subtitleVideoExportProgress,
-            isPlaying: model.isPlaying,
+            isPlaying: model.playbackVisualIsPlaying,
             isSelectedSubtitleLoopPlaybackActive: model.isSelectedSubtitleLoopPlaybackActive,
             activeSubtitleText: model.activeSubtitleText,
             onOpenFiles: { model.presentFilePicker() },

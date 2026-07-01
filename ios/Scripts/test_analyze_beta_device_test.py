@@ -784,7 +784,25 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
                     "one_line_violation_count": 0,
                     "progress_fraction": 0.3,
                     "recognition_task_active": True,
+                    "real_time_factor": 0.2,
+                    "resource_governor_edit_active": False,
+                    "resource_governor_playback_active": False,
+                    "resource_governor_policy": "standard",
+                    "resource_governor_throttled": False,
+                    "resource_governor_worker_count": 2,
+                    "resource_governor_edit_active_during_recognition": False,
+                    "resource_governor_playback_active_during_recognition": True,
+                    "resource_governor_throttle_policy_during_recognition": "interactive_throttle",
+                    "resource_governor_throttled_during_recognition": True,
+                    "resource_governor_worker_count_during_recognition": 1,
+                    "runtime_audio_extraction_elapsed_sec": 0.1,
+                    "runtime_clip_audio_cache_elapsed_sec": 0.3,
+                    "runtime_clip_audio_cache_used": True,
+                    "runtime_vad_elapsed_sec": 0.12,
+                    "runtime_transcription_elapsed_sec": 0.8,
                     "status": "ok",
+                    "vad_range_count": 3,
+                    "vad_runtime_status": "complete",
                     "visible_generated_row_count": 3,
                 },
                 {
@@ -797,11 +815,27 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
                     "status": "ok",
                 },
                 {
+                    "assertion": "stt_playback_subtitle_editor_follow_during_recognition",
+                    "event": "beta_device_test_assertion",
+                    "playback_active": True,
+                    "playback_controller_active": True,
+                    "playback_follow_active_subtitle_id": "segment-1",
+                    "playback_follow_selected_subtitle_id": "segment-1",
+                    "playback_follow_segment_id": "segment-1",
+                    "playback_subtitle_editor_follow_active": True,
+                    "recognition_task_active": True,
+                    "status": "ok",
+                },
+                {
                     "assertion": "stt_large_post_completion_playback_responsive",
                     "event": "beta_device_test_assertion",
                     "main_actor_heartbeat_max_ms": 42.0,
                     "main_actor_heartbeat_p95_ms": 20.0,
                     "playback_active_after_start": True,
+                    "playback_follow_active_subtitle_id": "segment-1",
+                    "playback_follow_selected_subtitle_id": "segment-1",
+                    "playback_follow_segment_id": "segment-1",
+                    "playback_subtitle_editor_follow_active": True,
                     "playback_start_latency_ms": 180.0,
                     "status": "ok",
                 },
@@ -818,6 +852,9 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
             "--require-whisper-progressive-live-snapshot",
             "--require-whisper-progressive-one-line-clean",
             "--require-whisper-progressive-live-editable",
+            "--require-whisper-runtime-metrics",
+            "--require-whisper-vad-runtime",
+            "--require-whisper-resource-governor-throttle",
             "--require-stt-large-post-completion-playback",
             "--max-stt-large-playback-start-latency-ms",
             "250",
@@ -833,6 +870,16 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
             "stt_menu_pair_subtitles_closed_before_generation",
         ])
         self.assertEqual(payload["whisper_model_installed_before_test_record_count"], 1)
+        self.assertEqual(payload["whisper_runtime_metric_complete_record_count"], 1)
+        self.assertEqual(payload["whisper_clip_audio_cache_used_record_count"], 1)
+        self.assertEqual(payload["whisper_clip_audio_cache_elapsed_sec_max"], 0.3)
+        self.assertEqual(payload["whisper_vad_runtime_complete_record_count"], 1)
+        self.assertEqual(payload["whisper_resource_governor_throttle_record_count"], 1)
+        self.assertEqual(payload["stt_playback_subtitle_editor_follow_record_count"], 2)
+        self.assertEqual(
+            payload["stt_playback_subtitle_editor_follow_during_recognition_record_count"],
+            1,
+        )
         self.assertEqual(payload["whisper_model_version_info_record_count"], 1)
         self.assertEqual(payload["matching_stt_large_post_completion_playback_record_count"], 1)
         self.assertEqual(payload["stt_large_playback_start_latency_ms_max"], 180.0)
@@ -898,6 +945,51 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
             payload["failures"],
         )
 
+    def test_failed_large_stt_playback_assertion_preserves_measured_values(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_large_document_picker_repro",
+                    "status": "started",
+                },
+                self.blank_subtitle_assertion(
+                    close_required=False,
+                    used_paired_subtitle=False,
+                ),
+                {
+                    "assertion": "stt_large_post_completion_playback_responsive",
+                    "event": "beta_device_test_assertion",
+                    "main_actor_heartbeat_max_ms": 255.0,
+                    "main_actor_heartbeat_p95_ms": 67.0,
+                    "playback_active_after_start": True,
+                    "playback_start_latency_ms": 23.0,
+                    "status": "failed",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-stt-large-post-completion-playback",
+            "--max-stt-large-playback-start-latency-ms",
+            "250",
+            "--max-stt-large-playback-heartbeat-p95-ms",
+            "50",
+            "--max-stt-large-playback-heartbeat-max-ms",
+            "120",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["stt_large_post_completion_playback_record_count"], 1)
+        self.assertEqual(payload["matching_stt_large_post_completion_playback_record_count"], 0)
+        self.assertEqual(payload["measured_stt_large_post_completion_playback_record_count"], 1)
+        self.assertNotIn("missing_stt_large_post_completion_playback", payload["failures"])
+        self.assertEqual(payload["stt_large_playback_start_latency_ms_max"], 23.0)
+        self.assertEqual(payload["stt_large_playback_heartbeat_p95_ms_max"], 67.0)
+        self.assertEqual(payload["stt_large_playback_heartbeat_max_ms_max"], 255.0)
+
     def test_required_media_filename_prefix_rejects_default_fixture(self) -> None:
         result = self.run_analyzer(
             [
@@ -924,6 +1016,35 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
             "prefix=디자인_주행성능_안정성까지",
             payload["failures"],
         )
+
+    def test_required_media_filename_prefix_normalizes_unicode(self) -> None:
+        decomposed_filename = "내프로젝트5_664MB.mp4"
+        composed_prefix = "내프로젝트5"
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "media_filename": decomposed_filename,
+                    "test_plan": "stt_large_document_picker_repro",
+                    "status": "started",
+                },
+                self.blank_subtitle_assertion(
+                    close_required=False,
+                    used_paired_subtitle=False,
+                ),
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--required-media-filename-prefix",
+            composed_prefix,
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["media_filename"], decomposed_filename)
+        self.assertEqual(payload["required_media_filename_prefix"], composed_prefix)
 
 
 if __name__ == "__main__":

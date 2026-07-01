@@ -79,6 +79,22 @@ struct VideoPlaybackUXControllerTests {
         #expect(controller.isPlaying == false)
     }
 
+    @Test func prerollForImmediatePlaybackRequiresPreparedPlayer() {
+        let controller = VideoPlaybackUXController()
+
+        #expect(controller.prerollForImmediatePlayback() == false)
+
+        _ = controller.preparePlayer(
+            for: URL(fileURLWithPath: "/tmp/missing-fixture.mp4"),
+            disablePlayer: true,
+            onTimeUpdate: { _, _ in },
+            onPlaybackEnded: {}
+        )
+
+        #expect(controller.prerollForImmediatePlayback() == false)
+        #expect(controller.isPlaying == false)
+    }
+
     @Test func externalPresentationRecoveryRefreshesObserverAndClearsPausedPlaybackIntent() {
         let controller = VideoPlaybackUXController()
         let url = URL(fileURLWithPath: "/tmp/missing-fixture.mp4")

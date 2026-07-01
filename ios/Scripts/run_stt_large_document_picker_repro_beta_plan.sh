@@ -6,6 +6,7 @@ RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)-stt-large-document-picker-repro}"
 
 export TEST_PLAN="stt_large_document_picker_repro"
 export RUN_ID
+export WHISPER_MODEL_ID="${WHISPER_MODEL_ID:-${TAPTION_BETA_DEVICE_TEST_MODEL_ID:-large_multilingual}}"
 export PROOF_LOG_FILENAME="${PROOF_LOG_FILENAME:-beta-device-test-stt_large_document_picker_repro.jsonl}"
 export STAGE_PAIRED_SUBTITLE="${STAGE_PAIRED_SUBTITLE:-0}"
 export SUBTITLE_FILENAME="${SUBTITLE_FILENAME:-}"
@@ -14,7 +15,7 @@ export PROOF_TIMEOUT_SECONDS="${PROOF_TIMEOUT_SECONDS:-1200}"
 export VISUAL_SNAPSHOTS="${VISUAL_SNAPSHOTS:-1}"
 export REQUIRED_MEDIA_FILENAME_PREFIX="${REQUIRED_MEDIA_FILENAME_PREFIX:-${DOWNLOADS_MEDIA_FILENAME_PREFIX:-디자인_주행성능_안정성까지}}"
 
-if [[ -z "${MEDIA_PATH:-}" ]]; then
+if [[ "${USE_CURRENT_IPAD_VIDEO:-${TAPTION_BETA_DEVICE_TEST_USE_CURRENT_VIDEO:-0}}" != "1" && -z "${MEDIA_PATH:-}" ]]; then
   media_candidate=""
   while IFS= read -r -d '' candidate; do
     media_candidate="$candidate"
@@ -36,10 +37,12 @@ fi
 
 DEFAULT_BETA_ANALYZER_ARGS=(
   --require-whisper-menu-prepare-proof
-  --expected-whisper-menu-prepare-model-id large_multilingual
+  --expected-whisper-menu-prepare-model-id "$WHISPER_MODEL_ID"
   --required-media-filename-prefix "$REQUIRED_MEDIA_FILENAME_PREFIX"
   --require-whisper-menu-recognition-progress-visible
   --require-whisper-model-version-info
+  --require-whisper-runtime-metrics
+  --require-whisper-vad-runtime
   --require-whisper-progressive-live-snapshot
   --require-whisper-progressive-one-line-clean
   --require-whisper-progressive-live-editable
@@ -51,6 +54,10 @@ DEFAULT_BETA_ANALYZER_ARGS=(
 
 if [[ "${REQUIRE_WHISPER_MODEL_INSTALLED_BEFORE_TEST:-0}" == "1" ]]; then
   DEFAULT_BETA_ANALYZER_ARGS+=(--require-whisper-model-installed-before-test)
+fi
+
+if [[ "${STT_PLAYBACK_DURING_RECOGNITION:-${TAPTION_BETA_DEVICE_TEST_STT_PLAYBACK_DURING_RECOGNITION:-0}}" == "1" ]]; then
+  DEFAULT_BETA_ANALYZER_ARGS+=(--require-whisper-resource-governor-throttle)
 fi
 
 if [[ -n "${BETA_ANALYZER_ARGS:-}" ]]; then

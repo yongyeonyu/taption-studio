@@ -162,10 +162,12 @@ final class ContentViewModel: ObservableObject {
     @Published var isProjectBrowserPresented = false
     @Published var isCompanionAccessPickerPresented = false
     @Published var statusMessage: String
-    @Published var isPlaying = false
+    var isPlaying = false
+    @Published var playbackVisualIsPlaying = false
     @Published var isSelectedSubtitleLoopPlaybackActive = false
     var playbackVisualActiveSubtitleID: UUID?
     var hasPlaybackVisualActiveSubtitleState = false
+    var playbackVisualActivationTask: Task<Void, Never>?
     var silentVideoState: VideoPresentationState
     var playbackSwiftUIPublishEventCount = 0
     @Published var videoState: VideoPresentationState {
@@ -357,6 +359,8 @@ final class ContentViewModel: ObservableObject {
     var playbackHasDeferredPlayheadSnapCandidateRefresh = false
     var lastPlaybackPositionPublishFrame: Int?
     var lastPlaybackPositionPublishTime: TimeInterval?
+    var postSTTPlaybackPublishThrottleUntilUptime: TimeInterval?
+    var postSTTPlaybackTimeUpdateDeferredUntilUptime: TimeInterval?
     var playbackPositionPublishCount = 0
     var playbackPositionPublishSkipCount = 0
     var playbackPositionPublishCoalescedCount = 0
@@ -483,6 +487,8 @@ final class ContentViewModel: ObservableObject {
     var whisperProgressiveRecognitionStartUptime: TimeInterval?
     var whisperProgressivePlaceholderInstalledUptime: TimeInterval?
     var whisperProgressiveLastAppliedSnapshotUptime: TimeInterval?
+    var whisperProgressiveLatestRuntimeMetricFields: [String: AutomationLogValue] = [:]
+    var whisperProgressiveLatestVADMetricFields: [String: AutomationLogValue] = [:]
     let whisperRecognitionRuntime = WhisperKitRecognitionRuntime()
     let srtSaveAdRandomValueProvider: @MainActor () -> Double
     let srtSaveAdIgnoreTestDefault: Bool
