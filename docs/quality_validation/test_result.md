@@ -8,12 +8,12 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - date: `2026-07-02`
 - branch: `main`
 - app version/build: `01.00.51 (107)`
-- TestFlight: build `106` is `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `e9e6acb8-db53-4a41-80cf-35f1ebcda8c4`; build `107` upload is pending.
+- TestFlight: build `107` is `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `3a16eee7-422c-41f8-a712-02db6edc1c05`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
 - latest release note: `docs/release_notes/RELEASE_v01.00.51.md`
 - latest release-preflight token: v01.00.51 high-tier STT2 public-exposure
-  fail-closed gate and pending TestFlight build `107` delivery.
+  fail-closed gate and TestFlight build `107` delivery.
 - latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
@@ -42,7 +42,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
   - Focused Swift STT2 gate tests passed on `CodexIPad` for non-internal
     rejection and internal allowed paths.
-  - TestFlight archive/export/upload for build `107` is pending.
+  - TestFlight archive/export/upload passed for
+    `ios/Reports/Archives/Taption-01.00.51-107.xcarchive` and
+    `ios/Reports/TestFlightExport/01.00.51-107/Taption.ipa`; App Store Connect
+    returned `VALID` / `INTERNAL_ONLY`, delivery UUID
+    `3a16eee7-422c-41f8-a712-02db6edc1c05`.
+  - Binary-size observation refreshed:
+    IPA `25.6MB`, app bundle `41.9MB`, archive `93.0MB`.
   - Current-head connected-iPad NLE behavior proof, Medium, App Store public
     support URL, touch/L-handle physical XCUITest, future iPhone support,
     RNNoise acceptance, and full NLE completion remain separate open gates

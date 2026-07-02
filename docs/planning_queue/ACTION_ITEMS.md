@@ -27,8 +27,8 @@
 - scheme: `Taption`
 - bundle id: `com.taption.app`
 - latest local checkpoint: `01.00.51 (107)`
-- latest TestFlight result: build `106`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `e9e6acb8-db53-4a41-80cf-35f1ebcda8c4`; build `107` upload is pending.
+- latest TestFlight result: build `107`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `3a16eee7-422c-41f8-a712-02db6edc1c05`
 - latest connected-iPad NLE playback proof is
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T124801Z/`
   plus strict real-device proof gate
@@ -1289,6 +1289,17 @@
     `app_store_url_render_proof_passed` because the current marketing/support
     Notion URLs render a not-found/permission page and miss visible `Taption`,
     `Help`, and `Auto Caption` tokens.
+  - `2026-07-02`: TestFlight archive/export/upload passed for
+    `01.00.51 (107)`. App Store Connect processing returned `VALID` /
+    `INTERNAL_ONLY`, delivery UUID
+    `3a16eee7-422c-41f8-a712-02db6edc1c05`. This refreshes the internal
+    TestFlight delivery after the high-tier STT2 public-exposure fail-closed
+    gate. Release validation passed with `Version OK: 01.00.51`, and
+    binary-size observation was refreshed for
+    `ios/Reports/Archives/Taption-01.00.51-107.xcarchive` /
+    `ios/Reports/TestFlightExport/01.00.51-107/Taption.ipa`. Account-side App
+    Store metadata, pricing, screenshots, privacy-answer, and public support URL
+    proof remain open.
 - Remaining actions:
   1. Verify App Store Connect metadata, privacy answers, screenshots, review
      notes, and paid pricing tier from the actual account UI before release.

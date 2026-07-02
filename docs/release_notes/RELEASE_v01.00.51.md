@@ -42,9 +42,16 @@ the default while high-tier STT1+STT2+VAD remains hidden/internal.
 
 ## Release Delivery
 
-- Release archive, export, upload, App Store Connect processing status, delivery
-  UUID, and binary-size observation are recorded in
-  `docs/quality_validation/test_result.md` after upload.
+- Release archive passed:
+  `ios/Reports/Archives/Taption-01.00.51-107.xcarchive`.
+- App Store Connect export passed:
+  `ios/Reports/TestFlightExport/01.00.51-107/Taption.ipa`.
+- TestFlight upload passed and App Store Connect processing returned
+  `VALID` / `INTERNAL_ONLY`. Delivery UUID:
+  `3a16eee7-422c-41f8-a712-02db6edc1c05`.
+- Binary-size observation was refreshed at
+  `docs/validation_evidence/release_binary_size_observations.json`; IPA size is
+  `25.6MB`, app bundle size is `41.9MB`, and archive size is `93.0MB`.
 
 ## Next Owner
 
