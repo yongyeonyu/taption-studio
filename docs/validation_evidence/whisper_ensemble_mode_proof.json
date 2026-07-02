@@ -156,6 +156,7 @@
       "date": "2026-07-03",
       "policy": "explicit_queued_ui_plus_deferred_dedicated_runtime_prewarm",
       "public_default_exposure": false,
+      "connected_device_mitigation_proof_present": false,
       "description": "Internal STT2 candidate UI now labels STT2 as queued and logs an explicit queued-UI mitigation field instead of showing STT2 as immediately on. It also starts a separate STT2 candidate prewarm lane with its own WhisperKit runtime when Large is installed, so the STT1 runtime/cache is not stolen by the queued STT2 prepare. Connected-device proof of reduced Large prepare latency is still required before public/default exposure.",
       "source_gates": [
         "stt2_prepare_mitigation_policy=explicit_queued_ui",

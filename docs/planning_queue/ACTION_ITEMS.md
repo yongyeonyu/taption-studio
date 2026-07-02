@@ -1052,6 +1052,18 @@
     `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`,
     `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`,
     `git diff --check`, and generic iOS build.
+  - `2026-07-03` post-`01.00.55 (112)` exposure audit now explicitly separates
+    source-only prepare mitigation from connected-device mitigation proof.
+    `whisper_ensemble_mode_proof.json` records
+    `connected_device_mitigation_proof_present=false` under
+    `cold_large_prepare_mitigation_source_policy`, and
+    `audit_high_tier_ensemble_exposure_gate.py --require-blocked` now requires
+    both `source_mitigation_declares_no_public_exposure=true` and
+    `source_mitigation_requires_connected_device_proof=true`. Current audit
+    still reports `status=blocked`, `safely_blocked=true`,
+    `stt2_prepare_elapsed_sec=68.3724947500159`, and no findings. This prevents
+    the dedicated source prewarm lane from being misread as public/default
+    exposure readiness.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until an explicit owner
      enablement decision says to expose the high-tier ensemble.

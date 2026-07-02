@@ -99,6 +99,17 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     App Review/privacy approval, connected/low-end device proof, and
     playback/edit responsiveness proof remain open before any app-target
     integration.
+- latest post-release high-tier STT exposure proof:
+  - `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`
+    passed with 3 tests.
+  - `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`
+    passed with `status=blocked`, `safely_blocked=true`, no findings, and
+    `stt2_prepare_elapsed_sec=68.3724947500159`.
+  - The audit now requires the source-level queued UI plus dedicated STT2
+    prewarm lane to declare `public_default_exposure=false` and
+    `connected_device_mitigation_proof_present=false`, so public/default
+    exposure remains blocked until owner enablement and fresh connected-device
+    Large prepare mitigation proof exist.
 - latest C130 changed-feature dense snap-on fields: failures `[]`, app
   version/build `01.00.46/102`,
   display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds

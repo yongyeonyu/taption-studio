@@ -44,6 +44,9 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     if not isinstance(limitations, list):
         limitations = []
     limitations_text = "\n".join(item for item in limitations if isinstance(item, str))
+    source_mitigation = final_gate.get("cold_large_prepare_mitigation_source_policy")
+    if not isinstance(source_mitigation, dict):
+        source_mitigation = {}
 
     content_view_model = read_text(
         repo_root / "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift"
@@ -69,6 +72,16 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
         "remaining_limitations_keep_prepare_mitigation": (
             "prewarm" in limitations_text
             and ("prepared-cache" in limitations_text or "queued UI" in limitations_text)
+        ),
+        "source_mitigation_declares_no_public_exposure": (
+            source_mitigation.get("status") == "source_queued_ui_and_dedicated_stt2_prewarm_present"
+            and source_mitigation.get("policy") == "explicit_queued_ui_plus_deferred_dedicated_runtime_prewarm"
+            and source_mitigation.get("public_default_exposure") is False
+            and source_mitigation.get("connected_device_mitigation_proof_present") is False
+        ),
+        "source_mitigation_requires_connected_device_proof": (
+            "Connected-device proof of reduced Large prepare latency is still required"
+            in str(source_mitigation.get("description") or "")
         ),
         "view_model_rejects_public_stt2_toggle": has_all(
             content_view_model,
@@ -197,6 +210,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
             "owner enablement decision is not present",
             "connected-device cold Large STT2 prepare mitigation proof is not present",
         ],
+        "source_mitigation_policy": source_mitigation,
         "notes": [
             "Blocked is expected until owner approval and connected-device Large prepare mitigation proof exist.",
             "The public/default release path must stay single-model while this audit is blocked.",

@@ -29,7 +29,14 @@ def run_audit(root: Path, *extra: str) -> subprocess.CompletedProcess[str]:
 
 
 class HighTierEnsembleExposureGateTests(unittest.TestCase):
-    def make_repo(self, root: Path, *, public_toggle_guard: bool = True, prepare_sec: float = 68.372) -> None:
+    def make_repo(
+        self,
+        root: Path,
+        *,
+        public_toggle_guard: bool = True,
+        source_mitigation_proof: bool = True,
+        prepare_sec: float = 68.372,
+    ) -> None:
         proof = {
             "final_assembly_selection_gate": {
                 "status": "passed_hidden_internal",
@@ -43,6 +50,22 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
                         "stt2_prepare_elapsed_sec": prepare_sec,
                     },
                 },
+                "cold_large_prepare_mitigation_source_policy": (
+                    {
+                        "status": "source_queued_ui_and_dedicated_stt2_prewarm_present",
+                        "policy": "explicit_queued_ui_plus_deferred_dedicated_runtime_prewarm",
+                        "public_default_exposure": False,
+                        "connected_device_mitigation_proof_present": False,
+                        "description": "Connected-device proof of reduced Large prepare latency is still required before public/default exposure.",
+                    }
+                    if source_mitigation_proof
+                    else {
+                        "status": "source_only",
+                        "policy": "explicit_queued_ui_plus_deferred_dedicated_runtime_prewarm",
+                        "public_default_exposure": False,
+                        "description": "Source policy only.",
+                    }
+                ),
             },
         }
         write(
@@ -121,6 +144,19 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
             "view_model_rejects_public_stt2_toggle",
             {finding["gate"] for finding in payload["findings"]},
         )
+
+    def test_source_mitigation_must_not_claim_connected_device_proof(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_repo(root, source_mitigation_proof=False)
+
+            completed = run_audit(root, "--require-blocked")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        gates = {finding["gate"] for finding in payload["findings"]}
+        self.assertIn("source_mitigation_declares_no_public_exposure", gates)
+        self.assertIn("source_mitigation_requires_connected_device_proof", gates)
 
 
 if __name__ == "__main__":
