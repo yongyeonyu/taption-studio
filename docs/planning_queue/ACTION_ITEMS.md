@@ -882,6 +882,17 @@
     only missing accepted-state gate. Validation passed
     `python3 -m unittest ios/Scripts/test_audit_future_device_readiness.py` and
     `python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blocked`.
+  - `2026-07-03` post-`01.00.55 (112)` future-device audit still reports
+    `status=blocked`, `safely_blocked=true`; Release surface remains iPad-only
+    and the only missing accepted-state gate is still
+    `low_end_phone_connected_device_performance_proof_present=false`. The audit
+    test now explicitly fails an otherwise accepted future-device fixture when
+    low-end phone connected-device performance proof is missing, so iPhone target
+    expansion cannot pass by local layout/resource fixtures alone. Validation
+    passed `python3 -m unittest ios/Scripts/test_audit_future_device_readiness.py`,
+    `python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blocked`,
+    `python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass`,
+    and `git diff --check`.
 - Remaining actions:
   1. Capture low-end phone connected-device performance proof before changing
      the Release target device family.

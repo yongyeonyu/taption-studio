@@ -99,6 +99,18 @@ class FutureDeviceReadinessAuditTests(unittest.TestCase):
         payload = json.loads(completed.stdout)
         self.assertFalse(payload["gates"]["compact_width_layout_overflow_audit_present"])
 
+    def test_missing_low_end_phone_proof_keeps_fixture_unaccepted(self) -> None:
+        data = accepted_fixture()
+        data["required_before_iphone"]["low_end_phone_connected_device_performance_proof_present"] = False  # type: ignore[index]
+        with tempfile.TemporaryDirectory() as temp:
+            evidence = self.write_evidence(Path(temp), data)
+            completed = run_audit("--repo-root", str(REPO_ROOT), "--evidence", str(evidence), "--require-accepted")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertFalse(payload["accepted"])
+        self.assertFalse(payload["gates"]["low_end_phone_connected_device_performance_proof_present"])
+
     def test_blocked_evidence_must_not_allow_iphone_target_change(self) -> None:
         data = accepted_fixture()
         data["status"] = "blocked"

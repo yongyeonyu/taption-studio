@@ -61,6 +61,18 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     connected-iPad behavior proof remain
     separate open gates
     documented in `ACTION_ITEMS.md`.
+- latest post-release future-device release-scope proof:
+  - `python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass`
+    passed; Release remains iPad-only (`UIDeviceFamily=2`) with iPad landscape
+    plus portrait integrated orientation and App Store copy that does not market
+    iPhone support.
+  - `python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blocked`
+    passed with `status=blocked`, `safely_blocked=true`; the only missing
+    accepted-state gate is still
+    `low_end_phone_connected_device_performance_proof_present=false`.
+  - `python3 -m unittest ios/Scripts/test_audit_future_device_readiness.py`
+    now also proves an otherwise accepted future-device fixture fails if
+    low-end phone connected-device performance proof is missing.
 - latest post-release high-tier STT2 source mitigation proof:
   - Internal STT2 queued UI now has a dedicated candidate prewarm lane with its
     own WhisperKit runtime so STT1 recognition prepare does not share the queued
