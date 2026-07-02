@@ -582,6 +582,16 @@
     Mode disabled. The L-handle item remains open only for connected-iPad
     edit-mode literal-coordinate proof; do not relabel the preflight blocker as
     a handle behavior failure.
+  - `2026-07-03` post-`01.00.56 (113)` recheck keeps the same split. Focused
+    model/analyzer proof passed
+    `xcodebuild ... -only-testing:TaptionTests/EditorWidgetLayoutTests/padLandscapeCornerHandleHitRegions`
+    and `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py -k l_handle`.
+    Current physical proof
+    `ios/Reports/BetaDeviceTest/touch-latency-preflight-recheck-20260703T0250Z-build113/`
+    still stops before the `touch_keyboard_lhandle` XCUITest body with
+    `preflight_reason=host_automation_mode_disabled`, so the remaining gate is
+    still the connected-iPad edit-mode literal-coordinate proof for
+    `handle.video.bottom_left_resize`.
 - Remaining action:
   - connected-iPad edit-mode literal coordinate proof for
     `handle.video.bottom_left_resize`; current iPad attempts still fail before

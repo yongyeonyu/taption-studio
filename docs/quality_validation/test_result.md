@@ -75,6 +75,11 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - This confirms the touch/L-handle physical proof remains a host Automation
     Mode preflight blocker on build113, not a passing behavior proof and not a
     touch behavior regression result.
+  - L-handle focused source/analyzer proof still passes:
+    `xcodebuild ... -only-testing:TaptionTests/EditorWidgetLayoutTests/padLandscapeCornerHandleHitRegions`
+    and `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py -k l_handle`.
+    The only open L-handle gate is the connected-iPad edit-mode literal
+    coordinate XCUITest body for `handle.video.bottom_left_resize`.
 - latest post-release future-device release-scope proof:
   - `python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass`
     passed; Release remains iPad-only (`UIDeviceFamily=2`) with iPad landscape
