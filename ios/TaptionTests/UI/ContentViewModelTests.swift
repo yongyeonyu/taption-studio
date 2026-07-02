@@ -1618,7 +1618,7 @@ struct ContentViewModelTests {
             model.setWhisperRecognitionSTT2CandidateEnabled(true)
 
             #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
-            #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 on · VAD on")
+            #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 queued · VAD on")
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_enabled"] == .bool(true))
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_model_id"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue))
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_source_model_card_url"] == .string("https://huggingface.co/openai/whisper-large-v3-turbo"))
@@ -1631,6 +1631,8 @@ struct ContentViewModelTests {
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_latency_sec"] == .double(0))
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_memory_bytes_peak"] == .int(0))
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_cancellation_status"] == .string("not_started"))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_prepare_mitigation_policy"] == .string("explicit_queued_ui"))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_prepare_mitigation_status"] == .string("source_ui_queue_only_no_public_exposure"))
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["vad_candidate_enabled"] == .bool(true))
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["vad_runtime_status"] == .string("not_run"))
@@ -1740,7 +1742,7 @@ struct ContentViewModelTests {
             model.startWhisperRecognition()
             defer { model.stopWhisperRecognition() }
 
-            #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 running · STT2 on · VAD running")
+            #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 running · STT2 queued · VAD running")
             #expect(startedFields.last?["stt2_candidate_enabled"] == .bool(true))
             #expect(startedFields.last?["stt2_candidate_source_model_id"] == .string("openai/whisper-large-v3-turbo"))
             #expect(startedFields.last?["stt2_candidate_source_license"] == .string("mit"))
@@ -1754,6 +1756,8 @@ struct ContentViewModelTests {
             #expect(startedFields.last?["stt2_latency_sec"] == .double(0))
             #expect(startedFields.last?["stt2_memory_bytes_peak"] == .int(0))
             #expect(startedFields.last?["stt2_cancellation_status"] == .string("not_started"))
+            #expect(startedFields.last?["stt2_prepare_mitigation_policy"] == .string("explicit_queued_ui"))
+            #expect(startedFields.last?["stt2_prepare_mitigation_status"] == .string("source_ui_queue_only_no_public_exposure"))
             #expect(startedFields.last?["vad_status"] == .string("running"))
             #expect(startedFields.last?["thermal_state"] != nil)
             #expect(startedFields.last?["battery_level"] != nil)

@@ -1261,10 +1261,10 @@ extension ContentViewModel {
             usesSTT2Candidate: enabled,
             phase: whisperRecognitionMenuState.phase,
             progressFraction: whisperRecognitionMenuState.progressFraction,
-            detailText: enabled ? "Use STT2 enabled" : "Use STT2 disabled",
+            detailText: enabled ? "Use STT2 queued" : "Use STT2 disabled",
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                 stt1: whisperMenuCurrentLaneStatus(.stt1, fallback: .off),
-                stt2: enabled ? .on : .off,
+                stt2: enabled ? .queued : .off,
                 vad: whisperMenuCurrentLaneStatus(.vad, fallback: .on)
             )
         )
@@ -1487,7 +1487,7 @@ extension ContentViewModel {
         let performanceProfile = resourceGovernorDecision.profile
         let recognitionStartedUptime = ProcessInfo.processInfo.systemUptime
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
-        let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .on : .off
+        let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
             progressFraction: Self.whisperMenuInitialRecognitionProgress,
@@ -3223,7 +3223,11 @@ extension ContentViewModel {
             "stt2_selected_source_ratio": .double(0),
             "stt2_latency_sec": .double(0),
             "stt2_memory_bytes_peak": .int(0),
-            "stt2_cancellation_status": .string("not_started")
+            "stt2_cancellation_status": .string("not_started"),
+            "stt2_prepare_mitigation_policy": .string(enabled ? "explicit_queued_ui" : "off"),
+            "stt2_prepare_mitigation_status": .string(
+                enabled ? "source_ui_queue_only_no_public_exposure" : "off"
+            )
         ]
     }
 

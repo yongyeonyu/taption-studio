@@ -78,6 +78,25 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
                 '"internal_only"',
             ],
         ),
+        "stt2_toggle_uses_explicit_queued_ui": has_all(
+            content_view_model,
+            [
+                'detailText: enabled ? "Use STT2 queued" : "Use STT2 disabled"',
+                "stt2: enabled ? .queued : .off",
+            ],
+        ),
+        "stt2_runtime_start_keeps_candidate_queued": (
+            "let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off"
+            in content_view_model
+        ),
+        "stt2_prepare_mitigation_fields_present": has_all(
+            content_view_model,
+            [
+                '"stt2_prepare_mitigation_policy"',
+                '"explicit_queued_ui"',
+                '"source_ui_queue_only_no_public_exposure"',
+            ],
+        ),
         "popup_hides_stt2_controls_without_internal_gate": has_all(
             shared_menu,
             [
@@ -122,6 +141,15 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
                 "whisperMenuTogglesFixedSTT2CandidateWithoutStartingRuntime",
             ],
         ),
+        "stt2_queued_ui_tests_present": has_all(
+            tests,
+            [
+                '"STT1 off · STT2 queued · VAD on"',
+                '"STT1 running · STT2 queued · VAD running"',
+                '"stt2_prepare_mitigation_policy"',
+                '"explicit_queued_ui"',
+            ],
+        ),
     }
 
     accepted = (
@@ -156,10 +184,10 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
         "findings": findings,
         "blocked_reasons": [] if accepted else [
             "owner enablement decision is not present",
-            "cold Large STT2 prepare mitigation is not present",
+            "connected-device cold Large STT2 prepare mitigation proof is not present",
         ],
         "notes": [
-            "Blocked is expected until owner approval and Large prepare mitigation exist.",
+            "Blocked is expected until owner approval and connected-device Large prepare mitigation proof exist.",
             "The public/default release path must stay single-model while this audit is blocked.",
         ],
     }

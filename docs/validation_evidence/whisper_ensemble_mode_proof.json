@@ -151,6 +151,13 @@
       "minimum_stt1_stt2_overlap_ratio": 0.6,
       "max_stt2_vad_alignment_error_sec": 0.12
     },
+    "cold_large_prepare_mitigation_source_policy": {
+      "status": "source_queued_ui_present",
+      "date": "2026-07-03",
+      "policy": "explicit_queued_ui",
+      "public_default_exposure": false,
+      "description": "Internal STT2 candidate UI now labels STT2 as queued and logs an explicit queued-UI mitigation field instead of showing STT2 as immediately on. Connected-device proof of reduced Large prepare latency is still required before public/default exposure."
+    },
     "focused_tests": [
       {
         "name": "WhisperRecognitionSkeletonTests/ensembleAssemblyPolicyUsesAlignedSTT2InsideVADOnly",
@@ -201,7 +208,7 @@
     },
     "remaining_limitations": [
       "High-tier ensemble remains hidden/internal until an explicit owner enablement decision.",
-      "Cold Large STT2 prepare still took 68.372 seconds on the connected iPad proof, so public/default exposure needs prewarm, prepared-cache reuse, or explicit queued UI."
+      "Cold Large STT2 prepare still took 68.372 seconds on the connected iPad proof. Source-level explicit queued UI is present, but public/default exposure still needs connected-device proof for reduced prepare, prewarm, prepared-cache reuse, or an owner-approved queued UI release design."
     ]
   },
   "gates": {

@@ -15,6 +15,38 @@
 
 ## 2026-07-03
 
+- `v01.00.53 TestFlight internal release closeout`
+  - 완료: release candidate `01.00.53 (110)` was archived, exported, uploaded to
+    App Store Connect, and processed as TestFlight `VALID` / `INTERNAL_ONLY`.
+    This carries the hidden/internal STT2 queued-UI mitigation into the internal
+    TestFlight delivery train while keeping public/default Recognition
+    single-model and the high-tier STT1+STT2+VAD ensemble safely blocked.
+  - 산출물:
+    - archive: `ios/Reports/Archives/Taption-01.00.53-110.xcarchive`
+    - export: `ios/Reports/TestFlightExport/01.00.53-110/Taption.ipa`
+    - release note: `docs/release_notes/RELEASE_v01.00.53.md`
+    - validation snapshot: `docs/quality_validation/test_result.md`
+    - binary-size evidence:
+      `docs/validation_evidence/release_binary_size_observations.json`
+  - delivery UUID: `3bccbdaa-5b0a-415f-b9f5-77f7b08457a7`
+  - validation:
+    - `git diff --check`
+    - `cd ios && Scripts/validate_version.sh` returned
+      `Version OK: 01.00.53`
+    - `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`
+      passed
+    - `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`
+      passed with `status=blocked`, `safely_blocked=true`, and no findings
+    - focused Swift version and STT2 queued UI tests passed on iPad Air 13-inch
+      (M4) simulator
+    - generic iOS build passed
+    - `Scripts/archive_testflight.sh`, `Scripts/export_testflight_ipa.sh`, and
+      `Scripts/upload_testflight.sh` completed with App Store Connect
+      `BUILD-STATUS: VALID`
+  - 이관: build110 release delivery proof does not replace connected-iPad
+    behavior proof. High-tier STT public/default exposure remains blocked until
+    owner enablement and fresh connected-device Large prepare mitigation proof.
+
 - `v01.00.52 TestFlight internal release closeout`
   - 완료: release candidate `01.00.52 (109)` was archived, exported, uploaded to
     App Store Connect, and processed as TestFlight `VALID` / `INTERNAL_ONLY`.

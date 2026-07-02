@@ -934,15 +934,24 @@
     `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`
     and
     `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`.
+  - `2026-07-03`: source-level cold Large prepare mitigation now uses explicit
+    queued UI for the hidden/internal STT2 candidate. Enabling STT2 no longer
+    presents the lane as immediately `on`; the menu state shows `STT2 queued`
+    before and during recognition, and automation logs include
+    `stt2_prepare_mitigation_policy=explicit_queued_ui` plus
+    `stt2_prepare_mitigation_status=source_ui_queue_only_no_public_exposure`.
+    `whisper_ensemble_mode_proof.json` records this as source policy only. It
+    does not close public/default exposure because connected-device proof still
+    measured Large prepare at `68.372s`, and owner enablement is still absent.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until an explicit owner
      enablement decision says to expose the high-tier ensemble.
   2. Before any user-visible/default high-tier ensemble enablement, reduce or
-     hide the cold Large prepare cost. The current connected-iPad proof passed
-     final assembly, but STT2 Large still spent `68.372s` in prepare before
-     transcription, so public/default exposure needs model prewarm, persistent
-     prepared-cache reuse, or a UI copy/queue design that makes the delay
-     explicit.
+     prove mitigation for the cold Large prepare cost on a connected device. The
+     source queued UI is now present, but the current connected-iPad proof still
+     spent `68.372s` in prepare before transcription, so public/default exposure
+     needs model prewarm, persistent prepared-cache reuse, or an owner-approved
+     queued UI release design with fresh device proof.
 
 ### `rnnoise-audio-noise-reduction`
 
