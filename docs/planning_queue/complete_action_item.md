@@ -13,6 +13,36 @@
   `docs/archive_legacy/history_ledgers_20260628/complete_action_item_complete.md`로
   분리 이관했다.
 
+## 2026-07-03
+
+- `v01.00.52 TestFlight internal release closeout`
+  - 완료: release candidate `01.00.52 (109)` was archived, exported, uploaded to
+    App Store Connect, and processed as TestFlight `VALID` / `INTERNAL_ONLY`.
+    This carries the NLE completion closeout and physical XCUITest
+    preflight-reporting hardening into the internal TestFlight delivery train.
+  - 산출물:
+    - archive: `ios/Reports/Archives/Taption-01.00.52-109.xcarchive`
+    - export: `ios/Reports/TestFlightExport/01.00.52-109/Taption.ipa`
+    - release note: `docs/release_notes/RELEASE_v01.00.52.md`
+    - validation snapshot: `docs/quality_validation/test_result.md`
+    - binary-size evidence:
+      `docs/validation_evidence/release_binary_size_observations.json`
+  - delivery UUID: `1d016cc5-0c13-49b8-bdab-2b44b1ed5677`
+  - validation:
+    - `git diff --check`
+    - `cd ios && Scripts/validate_version.sh` returned
+      `Version OK: 01.00.52`
+    - `python3 -m unittest ios/Scripts/test_audit_nle_goal_completion.py ios/Scripts/test_write_comprehensive_xcui_device_report.py ios/Scripts/test_audit_xcui_automation_mode_preflight.py`
+      passed
+    - focused Swift version test passed on `CodexIPad`
+    - generic iOS build passed
+    - `Scripts/archive_testflight.sh`, `Scripts/export_testflight_ipa.sh`, and
+      `Scripts/upload_testflight.sh` completed with App Store Connect
+      `BUILD-STATUS: VALID`
+  - 이관: build109 release delivery proof does not replace the build108
+    connected-iPad NLE behavior baseline. Touch latency remains blocked on host
+    Automation Mode until physical XCUITest can enter the test body.
+
 ## 2026-07-02
 
 - `Complete NLE 100 percent playback optimization closeout`

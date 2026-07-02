@@ -26,9 +26,9 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local checkpoint: `01.00.51 (108)`
-- latest TestFlight result: build `108`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `ff2ad44f-c769-4ad9-b472-92711c844b2d`
+- latest local checkpoint: `01.00.52 (109)`
+- latest TestFlight result: build `109`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `1d016cc5-0c13-49b8-bdab-2b44b1ed5677`
 - latest connected-iPad NLE playback proof is
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T152900Z-build108/`
   plus strict real-device proof gate
@@ -626,6 +626,19 @@
     `ios/Reports/TestFlightExport/01.00.51-108/Taption.ipa`. Account-side App
     Store metadata, pricing, screenshots, privacy-answer, and public support URL
     proof remain open.
+  - `2026-07-03`: TestFlight archive/export/upload passed for
+    `01.00.52 (109)`. App Store Connect processing returned `VALID` /
+    `INTERNAL_ONLY`, delivery UUID
+    `1d016cc5-0c13-49b8-bdab-2b44b1ed5677`. This carries the NLE completion
+    closeout and physical XCUITest preflight-reporting hardening into the
+    internal TestFlight train. Release validation passed with
+    `Version OK: 01.00.52`, focused version test, generic iOS build, and
+    binary-size observation refreshed for
+    `ios/Reports/Archives/Taption-01.00.52-109.xcarchive` /
+    `ios/Reports/TestFlightExport/01.00.52-109/Taption.ipa`. Build109 delivery
+    proof does not replace the build108 connected-iPad NLE behavior baseline.
+    Account-side App Store metadata, pricing, screenshots, privacy-answer, and
+    public support URL proof remain open.
 - Remaining actions:
   1. Verify App Store Connect metadata, privacy answers, screenshots, review
      notes, and paid pricing tier from the actual account UI before release.

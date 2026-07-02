@@ -5,16 +5,15 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 ## Current Verification Snapshot
 
-- date: `2026-07-02`
+- date: `2026-07-03`
 - branch: `main`
-- app version/build: `01.00.51 (108)`
-- TestFlight: build `108` is `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `ff2ad44f-c769-4ad9-b472-92711c844b2d`.
+- app version/build: `01.00.52 (109)`
+- TestFlight: build `109` is `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `1d016cc5-0c13-49b8-bdab-2b44b1ed5677`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.51.md`
-- latest release-preflight token: v01.00.51 high-tier STT2 public-exposure
-  fail-closed gate, RNNoise review-wording release-surface guard, and TestFlight
-  build `108` delivery.
+- latest release note: `docs/release_notes/RELEASE_v01.00.52.md`
+- latest release-preflight token: v01.00.52 NLE completion closeout,
+  physical XCUITest preflight hardening, and TestFlight build `109` delivery.
 - latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
@@ -24,39 +23,37 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `current-head-final-nle-real-device-proof-20260702T124801Z-cpu66`.
 - latest connected-iPad NLE visual proof reference is
   `ios/Reports/BetaDeviceTest/current-head-av1-audit-visual-proof-20260702T131309Z/`;
-  it predates the `01.00.51 (108)` version bump and is not current-head
+  it predates the `01.00.52 (109)` version bump and is not current-head
   behavior proof for this delivery build. The AV1 wording-current-path audit
   quirk is closed by `audit_av1_current_path.py`; the portrait keyboard/touch
   proof is closed by
   `ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/`;
   current-head NLE behavior proof and representative AV1 route
   thermal/performance/cancel/retry proof remain separate open gates.
-- latest v01.00.51 release-preflight validation:
+- latest v01.00.52 release-preflight validation:
   - `cd ios && Scripts/validate_version.sh` passed with
-    `Version OK: 01.00.51`.
+    `Version OK: 01.00.52`.
   - `git diff --check` passed.
-  - High-tier STT2 public exposure audit passed:
-    `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`.
-  - `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`
-    passed with `status=blocked`, `safely_blocked=true`, and findings `[]`.
+  - NLE completion audit unit tests passed:
+    `python3 -m unittest ios/Scripts/test_audit_nle_goal_completion.py`.
+  - Physical XCUITest preflight/reporting tests passed:
+    `python3 -m unittest ios/Scripts/test_write_comprehensive_xcui_device_report.py ios/Scripts/test_audit_xcui_automation_mode_preflight.py`.
+  - Build109 release validation keeps the build108 connected-iPad NLE proof as
+    baseline evidence and does not claim a new build109 behavior proof.
   - Generic iOS build passed:
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
   - Focused Swift version test passed on `CodexIPad`.
-  - RNNoise source/model acceptance audit passed in the expected blocked state,
-    and RNNoise release-surface audit passed with no app-target/package/public
-    copy exposure.
-  - Focused Swift STT2 gate tests passed on `CodexIPad` for non-internal
-    rejection and internal allowed paths.
   - TestFlight archive/export/upload passed for
-    `ios/Reports/Archives/Taption-01.00.51-108.xcarchive` and
-    `ios/Reports/TestFlightExport/01.00.51-108/Taption.ipa`; App Store Connect
+    `ios/Reports/Archives/Taption-01.00.52-109.xcarchive` and
+    `ios/Reports/TestFlightExport/01.00.52-109/Taption.ipa`; App Store Connect
     returned `VALID` / `INTERNAL_ONLY`, delivery UUID
-    `ff2ad44f-c769-4ad9-b472-92711c844b2d`.
+    `1d016cc5-0c13-49b8-bdab-2b44b1ed5677`.
   - Binary-size observation refreshed:
     IPA `25.6MB`, app bundle `41.9MB`, archive `93.0MB`.
   - Current-head connected-iPad NLE behavior proof, Medium, App Store public
     support URL, touch/L-handle physical XCUITest, future iPhone support,
-    RNNoise acceptance, and full NLE completion remain separate open gates
+    RNNoise acceptance, and build109 connected-iPad behavior proof remain
+    separate open gates
     documented in `ACTION_ITEMS.md`.
 - latest C130 changed-feature dense snap-on fields: failures `[]`, app
   version/build `01.00.46/102`,
