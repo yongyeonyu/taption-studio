@@ -30,10 +30,12 @@
 - latest TestFlight result: build `104`, `VALID` / `INTERNAL_ONLY`, delivery UUID
   `c70412ef-6a79-44bd-b17d-048f099537b1`
 - latest connected-iPad NLE playback proof is
-  `ios/Reports/NLEValidationMatrix/current-head-nle-playback-proof-20260702T123536Z/`
+  `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T124801Z/`
   plus strict real-device proof gate
-  `current-head-nle-real-device-proof-20260702T123536Z`; release upload proof
-  remains delivery proof, not manual visual proof.
+  `current-head-final-nle-real-device-proof-20260702T124801Z-cpu66`.
+  Latest connected-iPad visual proof is
+  `ios/Reports/BetaDeviceTest/current-head-device-regression-visual-proof-20260702T130049Z/`;
+  release upload proof remains delivery proof, not manual visual proof.
 - latest release tag: `v01.00.19`
 - current product direction: paid-upfront first public release, no ads in the
   public paid product, on-device Recognition included as a paid value pillar.
@@ -508,19 +510,33 @@
     device install/launch precondition is proved. This keeps runtime metric
     proof separate from still-open visual proof and stale full non-device
     manifest scope.
+  - `2026-07-02`: connected-iPad `device_regression` visual proof was refreshed
+    at current HEAD in
+    `ios/Reports/BetaDeviceTest/current-head-device-regression-visual-proof-20260702T130049Z/`.
+    The run completed with failures `[]`, assertion failures `0`, workflow
+    failures `0`, visual snapshot failures `0`, and visual snapshot count `10`.
+    `build_nle_real_device_visual_evidence.py` rebound the screenshot/analysis
+    manifest to `docs/validation_evidence/nle_real_device_visual_proof.json`.
+    `audit_nle_real_device_visual_proof.py --require-pass` now reports
+    `status=proved` for `segment_fill_border`, `playhead_tail`,
+    `resize_dashed_preview`, `move_guide`, `arrow_diamond_handles`, and
+    `keyboard_focus_edit_mode`. The NLE completion summary improved to
+    `proved=12`, `partial=3`, `unproved=0`; remaining partial criteria are
+    connected-iPad keyboard/focus proof, representative AV1 route proof, and the
+    AV1 wording-current-path audit quirk.
   - Validation passed:
     `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_text_visible_playback_probe.py ios/Scripts/test_run_nle_validation_matrix.py`,
     `python3 -m unittest ios/Scripts/test_audit_nle_goal_completion.py`,
     `python3 ios/Scripts/audit_nle_goal_completion.py --repo-root . --summary-only`,
+    `python3 ios/Scripts/audit_nle_real_device_visual_proof.py --repo-root . --require-pass`,
     and `git diff --check`.
 - Next implementation slices:
   1. Do not reopen active-subtitle index lookup as a reducer unless
      `active_subtitle_lookup.status` regresses. The current audit proves that
      hot path.
-  2. Refresh full NLE completion proof only after the current dirty proof-relevant
-     work is committed or intentionally scoped, then recapture connected-device
-     visual proof refs instead of relying on stale `20260627T-postcommit`
-     screenshot paths.
+  2. Keep the refreshed current-HEAD visual proof separate from touch/L-handle
+     physical XCUITest proof. The current visual gate is closed, but keyboard
+     flow proof still needs a connected-iPad focus-specific run.
   3. Keep C114 body tap preservation, C116 raster-cache gates, C117 boundary-
      publish/compositor gates, C118 high-zoom render-clock gates, C119 static
      text surface gates, C120 viewport-overdraw gates, C121 viewport layer

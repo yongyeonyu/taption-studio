@@ -15,6 +15,25 @@
 
 ## 2026-07-02
 
+- `NLE current-HEAD connected-iPad visual proof refresh`
+  - 완료: current HEAD `01.00.48 (104)`에서 connected iPad
+    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`로 `device_regression` visual proof를
+    다시 실행해 오래된 `20260627T-postcommit` screenshot refs를 교체했다.
+  - 증거:
+    - report:
+      `ios/Reports/BetaDeviceTest/current-head-device-regression-visual-proof-20260702T130049Z/`
+    - visual manifest:
+      `docs/validation_evidence/nle_real_device_visual_proof.json`
+  - 결과: run failures `[]`, assertion failures `0`, workflow failures `0`,
+    visual snapshot failures `0`, visual snapshot count `10`.
+    `audit_nle_real_device_visual_proof.py --require-pass` returned
+    `status=proved` for `segment_fill_border`, `playhead_tail`,
+    `resize_dashed_preview`, `move_guide`, `arrow_diamond_handles`, and
+    `keyboard_focus_edit_mode`.
+  - 이관: `complete-nle-100-percent-playback-optimization` remains live because
+    connected-iPad keyboard/focus proof, representative AV1 route proof, and the
+    AV1 wording-current-path audit quirk remain separate partial gates.
+
 - `v01.00.47 TestFlight internal release closeout`
   - 완료: release candidate `01.00.47 (103)` was archived, exported, uploaded to
     App Store Connect, and processed as TestFlight `VALID` / `INTERNAL_ONLY`.

@@ -19,9 +19,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
 - latest connected-iPad NLE playback proof passed for `01.00.48 (104)` in
-  `ios/Reports/NLEValidationMatrix/current-head-nle-playback-proof-20260702T123536Z/`;
+  `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T124801Z/`;
   strict real-device proof gate passed with `status=proved` for
-  `current-head-nle-real-device-proof-20260702T123536Z`.
+  `current-head-final-nle-real-device-proof-20260702T124801Z-cpu66`.
+- latest connected-iPad NLE visual proof passed at current HEAD in
+  `ios/Reports/BetaDeviceTest/current-head-device-regression-visual-proof-20260702T130049Z/`;
+  `audit_nle_real_device_visual_proof.py --require-pass` reports
+  `real_device_visual_proof=proved`, and the NLE completion summary now reports
+  `proved=12`, `partial=3`, `unproved=0`.
 - latest v01.00.48 release-preflight validation:
   - `cd ios && Scripts/validate_version.sh` passed with
     `Version OK: 01.00.48`.
@@ -32,6 +37,9 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
   - Connected-iPad `nle_playback` snap-on/off matrix passed with required
     failures `0`, expected app `01.00.48 (104)`.
+  - Connected-iPad `device_regression` visual proof passed with failures `[]`,
+    assertion failures `0`, workflow failures `0`, visual snapshot failures `0`,
+    and visual snapshot count `10`.
   - TestFlight archive/export/upload passed for
     `ios/Reports/Archives/Taption-01.00.48-104.xcarchive` and
     `ios/Reports/TestFlightExport/01.00.48-104/Taption.ipa`; App Store Connect
