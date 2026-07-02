@@ -26,9 +26,9 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local checkpoint: `01.00.53 (110)`
-- latest TestFlight result: build `110`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `3bccbdaa-5b0a-415f-b9f5-77f7b08457a7`
+- latest local checkpoint: `01.00.54 (111)`
+- latest TestFlight result: build `111`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `351145f1-610c-4ad0-92e7-d82851272467`
 - latest connected-iPad NLE playback proof is
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T152900Z-build108/`
   plus strict real-device proof gate
@@ -54,7 +54,7 @@
   closed on `2026-07-02` with
   `audit_nle_goal_completion.py --require-complete`, counts
   `proved=15`, `partial=0`, `unproved=0`.
-- latest live-queue audit: `2026-07-03` post-`01.00.53 (110)` local/source
+- latest live-queue audit: `2026-07-03` post-`01.00.54 (111)` local/source
   gates were rechecked. Touch/L-handle physical XCUITest still cannot enter the
   test body because host Automation Mode remains disabled; Recognition Medium,
   App Store account-side metadata/pricing/screenshots/privacy answers, iPhone
