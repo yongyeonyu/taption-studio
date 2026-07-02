@@ -15,6 +15,25 @@
 
 ## 2026-07-02
 
+- `Recognition model lifecycle fail-closed refresh for 01.00.51`
+  - 완료: latest `01.00.51 (107)` source still keeps Medium runtime download
+    fail-closed until connected-iPad manifest-accepted Medium download proof and
+    post-relaunch Small/Medium/Large no-redownload proof both exist.
+  - 완료: model version/update state remains covered: installed cache hydrate
+    restores installed/available version info and exposes update-available state
+    without treating stale install-info as a new download requirement.
+  - 검증:
+    - `python3 -m unittest ios/Scripts/test_audit_medium_model_enablement_gate.py`
+    - `python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root . --require-blocked`
+    - `python3 -m unittest ios/Scripts/test_analyze_stt_release_quality_matrix.py`
+    - `python3 ios/Scripts/analyze_stt_release_quality_matrix.py --matrix docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json --repo-root .`
+      intentionally exited `5` with 7/7 proof cases passing and only the Medium
+      manifest-accepted download plus post-relaunch Small/Medium/Large proof
+      gates false.
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=CodexIPad' -derivedDataPath ../Reports/DerivedData/recognition-lifecycle-010051 -only-testing:TaptionTests/ContentViewModelTests/whisperMenuHydratesInstalledModelCacheAndVersionInfoFromDisk -only-testing:TaptionTests/ContentViewModelTests/whisperMenuHydratesHuggingFaceDownloadCacheIntoUserVisibleDocumentsFolder -only-testing:TaptionTests/ContentViewModelTests/whisperMenuMediumDownloadIsBlockedUntilManifestProof -only-testing:TaptionTests/ContentViewModelTests/mediumInstalledUsableLogSeparatesRuntimeUsabilityFromManifestGate -only-testing:TaptionTests/ContentViewModelTests/whisperMenuDeleteUnavailableMediumCleansAliasCache -quiet`
+  - 이관: `recognition-model-lifecycle-hardening` remains live for actual
+    connected-iPad Medium manifest-accepted install/relaunch proof.
+
 - `v01.00.51 TestFlight internal release closeout`
   - 완료: release candidate `01.00.51 (107)` was archived, exported, uploaded to
     App Store Connect, and processed as TestFlight `VALID` / `INTERNAL_ONLY`.

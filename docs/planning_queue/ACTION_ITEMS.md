@@ -897,6 +897,13 @@
     writing `host-automation-mode-preflight-analysis.json`,
     and current-status audit intentionally exited `1` with
     `host_automation_mode_disabled`.
+  - `2026-07-02`: current host recheck after `01.00.51 (107)` still cannot run
+    the physical touch proof. `/usr/bin/automationmodetool enable-automationmode`
+    returned `enable_rc=0`, but the immediate status remained
+    `Automation Mode is disabled` with `This device DOES NOT REQUIRE user
+    authentication to enable Automation Mode`. The connected iPad and iPhone are
+    paired/available, so this remains an XCUITest Automation Mode preflight
+    blocker rather than touch behavior failure.
 - Remaining actions:
   1. Run connected-iPad proof with
      `--require-touch-drag-retained-render-packet-evidence` once Automation Mode
@@ -1118,6 +1125,18 @@
     passed; the full STT release matrix intentionally exits `5` with 7/7 proof
     cases passing and only the Medium manifest-accepted download proof plus
     post-relaunch Small/Medium/Large proof gates still false.
+  - `2026-07-02`: post-`01.00.51` local lifecycle refresh passed the Medium
+    fail-closed audit and the model version/update state focused tests.
+    `audit_medium_model_enablement_gate.py --require-blocked` still reports
+    `status=blocked`, `safely_blocked=true`, no findings, and
+    `medium_runtime_download_supported=false`. The STT release matrix still
+    exits `5` only on
+    `manifest.connected_ipad_manifest_accepted_download_proof_present=false`
+    and
+    `device.post_relaunch_small_medium_large_connected_ipad_proof_present=false`.
+    Focused Swift tests on `CodexIPad` passed for installed model cache/version
+    info hydrate, HuggingFace cache canonicalization, Medium manifest-blocked
+    download, installed Medium usability logging, and Medium alias cache delete.
 - Remaining actions:
   1. Run connected-iPad post-relaunch persistence proof for Medium after a clean,
      manifest-accepted install. Small and Large now have connected-iPad
