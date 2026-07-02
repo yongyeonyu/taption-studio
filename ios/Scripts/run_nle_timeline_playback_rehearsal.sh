@@ -39,6 +39,7 @@ ui_drift_selectors=(
 run_owner_suite() {
   local destination="$1"
   local label="$2"
+  prepare_simulator_destination "$destination"
   run_xcodebuild_quiet "$LOG_DIR/$RUN_ID-$label-owner-suite.log" \
     -project "$PROJECT_PATH" \
     -scheme "$SCHEME" \
@@ -53,6 +54,7 @@ run_ui_drift_guard() {
   local label="$2"
   local result_bundle="$LOG_DIR/$RUN_ID-$label-ui-drift.xcresult"
   rm -rf "$result_bundle"
+  prepare_simulator_destination "$destination"
   run_xcodebuild_quiet "$LOG_DIR/$RUN_ID-$label-ui-drift.log" \
     -project "$PROJECT_PATH" \
     -scheme "$SCHEME" \
@@ -111,6 +113,24 @@ else:
     _runtime, udid = sorted(matches, reverse=True)[0]
     print(f"platform=iOS Simulator,id={udid}")
 PY
+}
+
+prepare_simulator_destination() {
+  local destination="$1"
+  local udid=""
+  local settle_seconds="${NLE_TIMELINE_REHEARSAL_SIMULATOR_SETTLE_SECONDS:-2}"
+
+  if [[ "$destination" =~ id=([^,]+) ]]; then
+    udid="${BASH_REMATCH[1]}"
+  fi
+  if [[ -z "$udid" ]]; then
+    return 0
+  fi
+
+  xcrun simctl boot "$udid" >/dev/null 2>&1 || true
+  xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1 || true
+  xcrun simctl terminate "$udid" com.taption.app >/dev/null 2>&1 || true
+  sleep "$settle_seconds"
 }
 
 destinations=(
