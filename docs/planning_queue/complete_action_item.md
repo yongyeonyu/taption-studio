@@ -42,7 +42,8 @@
 - `NLE current-HEAD device install/launch precondition refresh`
   - 완료: after the `01.00.47 (103)` release commits, connected iPad
     `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` was rebuilt, installed, and launched
-    from current HEAD `e4b3def7b93b24311a641c8394f0b97021478c19`.
+    from the current HEAD. The generated build manifest is the authoritative
+    current-HEAD SHA-match proof for the latest run.
   - 증거:
     - build manifest: `ios/Reports/Logs/device-build.log.json`
     - install log: `ios/Reports/Logs/device-install.log`

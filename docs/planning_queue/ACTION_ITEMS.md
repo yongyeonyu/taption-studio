@@ -482,8 +482,9 @@
   - `2026-07-02`: after the `01.00.47 (103)` release commits, connected-iPad
     install/launch precondition was refreshed on device
     `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`. `install_connected_device.sh`
-    rebuilt current HEAD `e4b3def7b93b24311a641c8394f0b97021478c19`, installed,
-    and launched `com.taption.app`. `audit_nle_device_launch_precondition.py
+    rebuilt the current HEAD, installed, and launched `com.taption.app`. The
+    generated `ios/Reports/Logs/device-build.log.json` is the authoritative
+    SHA-match proof for the latest run. `audit_nle_device_launch_precondition.py
     --require-launched` now reports `status=proved`,
     `build_git_sha_matches_head=true`, `install_succeeded=true`, and
     `launch_status=launched`. NLE completion audit still remains `partial`
