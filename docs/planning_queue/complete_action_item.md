@@ -15,6 +15,40 @@
 
 ## 2026-07-02
 
+- `v01.00.50 TestFlight internal release closeout`
+  - 완료: release candidate `01.00.50 (106)` was archived, exported, uploaded to
+    App Store Connect, and processed as TestFlight `VALID` / `INTERNAL_ONLY`.
+    This carries the iPad portrait keyboard/touch proof closeout into the
+    internal TestFlight delivery train.
+  - 산출물:
+    - archive: `ios/Reports/Archives/Taption-01.00.50-106.xcarchive`
+    - export: `ios/Reports/TestFlightExport/01.00.50-106/Taption.ipa`
+    - release note: `docs/release_notes/RELEASE_v01.00.50.md`
+    - validation snapshot: `docs/quality_validation/test_result.md`
+    - binary-size evidence:
+      `docs/validation_evidence/release_binary_size_observations.json`
+  - delivery UUID: `e9e6acb8-db53-4a41-80cf-35f1ebcda8c4`
+  - validation:
+    - `git diff --check`
+    - `cd ios && Scripts/validate_version.sh` returned
+      `Version OK: 01.00.50`
+    - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py ios/Scripts/test_audit_future_device_readiness.py`
+      passed 46 tests
+    - `python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blocked`
+      passed with the expected low-end phone proof blocker still open
+    - `python3 ios/Scripts/analyze_beta_device_test.py --log ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/beta-device-test.jsonl --artifact-dir ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/device-test-output --require-ok --require-portrait-real-device-keyboard-flow --require-portrait-touch-target-overlap-proof`
+      passed with failures `[]`
+    - `Scripts/archive_testflight.sh`, `Scripts/export_testflight_ipa.sh`, and
+      `Scripts/upload_testflight.sh` completed with App Store Connect
+      `BUILD-STATUS: VALID`
+    - post-release local closeout reruns passed for the self-contained support
+      page artifact, paid public source surface, and first-release feature
+      gating; the strict rendered URL proof remains open because the current
+      marketing/support Notion URLs render not-found/permission content.
+  - 이관: public App Store submission remains under `app-store-closeout` until
+    account-side metadata/pricing/privacy/screenshots and public rendered
+    Help/Support URL proof are complete.
+
 - `iPad portrait keyboard flow and touch-target overlap proof`
   - 완료: current `01.00.49 (105)` connected iPad
     `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`에서 portrait

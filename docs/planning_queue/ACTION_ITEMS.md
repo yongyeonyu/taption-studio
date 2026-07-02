@@ -26,16 +26,16 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/TestFlight checkpoint: `01.00.49 (105)`
-- latest TestFlight result: build `105`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `d072d870-81c5-484b-b7f2-325646c84103`
+- latest local/TestFlight checkpoint: `01.00.50 (106)`
+- latest TestFlight result: build `106`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `e9e6acb8-db53-4a41-80cf-35f1ebcda8c4`
 - latest connected-iPad NLE playback proof is
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T124801Z/`
   plus strict real-device proof gate
   `current-head-final-nle-real-device-proof-20260702T124801Z-cpu66`.
   Latest connected-iPad visual proof is
   `ios/Reports/BetaDeviceTest/current-head-av1-audit-visual-proof-20260702T131309Z/`;
-  it predates the `01.00.49 (105)` version bump, so release upload proof remains
+  it predates the `01.00.50 (106)` version bump, so release upload proof remains
   delivery proof and not current-head manual visual proof.
 - latest release tag: `v01.00.19`
 - current product direction: paid-upfront first public release, no ads in the
@@ -1190,7 +1190,7 @@
 
 - Final pass for App Store metadata, screenshots, privacy, support URL, review
   notes, open-source notices, and build-number bump.
-- Next release requires `cd ios && Scripts/validate_version.sh`.
+- Any future build-number bump requires `cd ios && Scripts/validate_version.sh`.
   - Current local source status:
   - `2026-07-02`: `Scripts/validate_version.sh` passed for version `01.00.47`.
   - `2026-07-02`: TestFlight archive/export/upload passed for
@@ -1215,6 +1215,17 @@
     remains separate from delivery proof; account-side App Store metadata,
     pricing, screenshots, privacy-answer, and public support URL proof remain
     open.
+  - `2026-07-02`: TestFlight archive/export/upload passed for
+    `01.00.50 (106)`. App Store Connect processing returned `VALID` /
+    `INTERNAL_ONLY`, delivery UUID
+    `e9e6acb8-db53-4a41-80cf-35f1ebcda8c4`. This refreshes the internal
+    TestFlight delivery after the iPad portrait keyboard/touch proof closeout.
+    Release validation passed with `Version OK: 01.00.50`, and binary-size
+    observation was refreshed for
+    `ios/Reports/Archives/Taption-01.00.50-106.xcarchive` /
+    `ios/Reports/TestFlightExport/01.00.50-106/Taption.ipa`. Account-side App
+    Store metadata, pricing, screenshots, privacy-answer, and public support URL
+    proof remain open.
   - `2026-07-02`: paid public source-surface audit passed with no ad plist keys,
     no ad SDK target links, no stale ad package pins, no public `Remove Ads`
     copy, paid-upfront/on-device Recognition policy locked, and Help
@@ -1269,6 +1280,15 @@
     the public release surface. `audit_external_ai_subtitle_review_policy.py
     --require-pass` confirmed there is no external AI provider SDK/package or
     runtime API surface, while local Whisper model IDs remain allowed.
+  - `2026-07-02`: post-`01.00.50` local closeout rerun preserved the split proof
+    state. `audit_app_store_support_page_artifact.py --page
+    docs/validation_evidence/taption_help_support_page_candidate_20260702.html
+    --require-pass`, `audit_paid_public_release_surface.py --repo-root .
+    --require-pass`, and `audit_first_release_feature_gating.py --repo-root .
+    --require-pass` passed. The strict rendered URL audit still fails only
+    `app_store_url_render_proof_passed` because the current marketing/support
+    Notion URLs render a not-found/permission page and miss visible `Taption`,
+    `Help`, and `Auto Caption` tokens.
 - Remaining actions:
   1. Verify App Store Connect metadata, privacy answers, screenshots, review
      notes, and paid pricing tier from the actual account UI before release.
