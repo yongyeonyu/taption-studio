@@ -130,6 +130,156 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
             encoding="utf-8",
         )
 
+    def write_passing_av1_device_matrix(
+        self,
+        root: Path,
+        git_sha: str,
+        *,
+        include_cancel: bool = True,
+        manifest_git_sha: str | None = None,
+    ) -> None:
+        matrix_dir = root / "ios/Reports/NLEValidationMatrix/current-av1-device"
+        route_report = root / "ios/Reports/BetaDeviceTest/current-av1-route"
+        cancel_report = root / "ios/Reports/BetaDeviceTest/current-av1-cancel"
+        for path in [matrix_dir, route_report, cancel_report]:
+            path.mkdir(parents=True, exist_ok=True)
+
+        def write_report(report_dir: Path, log_name: str, records: list[dict[str, object]]) -> None:
+            log_path = report_dir / log_name
+            log_path.write_text(
+                "\n".join(json.dumps(record) for record in records) + "\n",
+                encoding="utf-8",
+            )
+            (report_dir / "beta-device-test-analysis.json").write_text(
+                json.dumps(
+                    {
+                        "failures": [],
+                        "assertion_failure_count": 0,
+                        "workflow_failure_count": 0,
+                        "visual_snapshot_failure_count": 0,
+                        "completed_status": "ok",
+                        "log": str(log_path),
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+        write_report(
+            route_report,
+            "beta-device-test-av1_route.jsonl",
+            [
+                {
+                    "event": "beta_device_test_assertion",
+                    "assertion": "av1_transcode_completed",
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_assertion",
+                    "assertion": "av1_output_codec_hevc",
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_assertion",
+                    "assertion": "av1_output_loaded_for_editing",
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_assertion",
+                    "assertion": "av1_output_artifact_copied",
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                    "workflow": "av1_route",
+                    "codec_route_source_codec": "av1",
+                    "codec_route_output_codec": "hevc",
+                    "codec_route_support": "implemented",
+                    "codec_route_execution_kind": "mixed",
+                    "player_ready": True,
+                    "thermal_state_end": "nominal",
+                },
+            ],
+        )
+        write_report(
+            cancel_report,
+            "beta-device-test-av1_cancel_cleanup.jsonl",
+            [
+                {
+                    "event": "beta_device_test_assertion",
+                    "assertion": "av1_transcode_started_before_cancel",
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_assertion",
+                    "assertion": "av1_cancel_state_cleared",
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_assertion",
+                    "assertion": "av1_cancel_output_removed",
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_assertion",
+                    "assertion": "av1_cancel_temp_cleanup",
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_assertion",
+                    "assertion": "av1_cancel_did_not_load_output",
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                    "workflow": "av1_cancel_cleanup",
+                    "codec_route_source_codec": "av1",
+                    "codec_route_output_codec": "hevc",
+                    "new_temp_file_count_after_cancel": 0,
+                    "thermal_state_end": "nominal",
+                },
+            ],
+        )
+
+        commands = [
+            {
+                "name": "device:av1_route",
+                "required": True,
+                "status": "passed",
+                "exit_code": 0,
+                "command": (
+                    f"RUN_ID=current-av1-route TEST_PLAN=av1_route REPORT_DIR={route_report} "
+                    "PROOF_LOG_FILENAME=beta-device-test-av1_route.jsonl Scripts/run_beta_device_test.sh"
+                ),
+            },
+        ]
+        if include_cancel:
+            commands.append(
+                {
+                    "name": "device:av1_cancel_cleanup",
+                    "required": True,
+                    "status": "passed",
+                    "exit_code": 0,
+                    "command": (
+                        f"RUN_ID=current-av1-cancel TEST_PLAN=av1_cancel_cleanup REPORT_DIR={cancel_report} "
+                        "PROOF_LOG_FILENAME=beta-device-test-av1_cancel_cleanup.jsonl Scripts/run_beta_device_test.sh"
+                    ),
+                }
+            )
+        (matrix_dir / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "status": "passed",
+                    "git_sha": manifest_git_sha or git_sha,
+                    "run_id": "current-av1-device",
+                    "commands": commands,
+                }
+            ),
+            encoding="utf-8",
+        )
+
     def write_fixture_repo(self, root: Path) -> None:
         docs = root / "docs"
         docs_nle = docs / "nle_engine"
@@ -498,6 +648,35 @@ print(json.dumps({"status": "pass", "failures": []}))
                 "launch_status=locked",
                 "\n".join(criteria_by_id[criterion_id]["missing"]),
             )
+
+    def test_keyboard_focus_visual_proof_closes_text_focus_stability(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            base_sha = self.initialize_fixture_git_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["git_sha"] = base_sha
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.add_manifest_proof_hashes(manifest_path)
+            self.write_passing_visual_proof(root, base_sha)
+            self.write_device_launch_logs(
+                root,
+                base_sha,
+                "Launched application with com.taption.app bundle identifier\n",
+            )
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        text_focus = next(
+            criterion
+            for criterion in payload["criteria"]
+            if criterion["id"] == "text-focus-stability"
+        )
+        self.assertEqual(text_focus["status"], "proved")
+        self.assertEqual(text_focus["missing"], [])
 
     def test_require_complete_fails_when_any_gate_is_partial_or_unproved(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -1033,6 +1212,69 @@ print(json.dumps({"status": "pass", "failures": []}))
         self.assertEqual(av1_wording["status"], "proved")
         self.assertEqual(av1_wording["missing"], [])
         self.assertEqual(payload["av1_current_path"]["status"], "pass")
+
+    def test_current_av1_device_matrix_closes_codec_route_criterion(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            base_sha = self.initialize_fixture_git_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["git_sha"] = base_sha
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.add_manifest_proof_hashes(manifest_path)
+            self.write_device_launch_logs(
+                root,
+                base_sha,
+                "Launched application with com.taption.app bundle identifier\n",
+            )
+            self.write_passing_av1_device_matrix(root, base_sha)
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        codec_route = next(
+            criterion
+            for criterion in payload["criteria"]
+            if criterion["id"] == "media-codec-route-owner-av1-hevc"
+        )
+        self.assertEqual(payload["av1_device_route"]["status"], "proved")
+        self.assertEqual(codec_route["status"], "proved")
+        self.assertEqual(codec_route["missing"], [])
+
+    def test_stale_av1_device_matrix_keeps_codec_route_criterion_partial(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            base_sha = self.initialize_fixture_git_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["git_sha"] = base_sha
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.add_manifest_proof_hashes(manifest_path)
+            self.write_device_launch_logs(
+                root,
+                base_sha,
+                "Launched application with com.taption.app bundle identifier\n",
+            )
+            self.write_passing_av1_device_matrix(root, base_sha, manifest_git_sha="stale-sha")
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        codec_route = next(
+            criterion
+            for criterion in payload["criteria"]
+            if criterion["id"] == "media-codec-route-owner-av1-hevc"
+        )
+        self.assertEqual(payload["av1_device_route"]["status"], "partial")
+        self.assertEqual(codec_route["status"], "partial")
+        self.assertIn(
+            "AV1 device matrix git_sha does not match current HEAD",
+            "\n".join(codec_route["missing"]),
+        )
 
     def test_current_final_real_device_manifest_proves_runtime_metric_criteria(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

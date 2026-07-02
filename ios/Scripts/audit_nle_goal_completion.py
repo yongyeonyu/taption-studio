@@ -14,6 +14,7 @@ from typing import Any
 
 
 CHECKPOINT_RE = re.compile(r"NLE_C(?P<number>\d+)")
+ENV_ASSIGNMENT_RE = re.compile(r"(?:^|\s)(?P<key>[A-Z0-9_]+)=(?P<value>\"[^\"]+\"|'[^']+'|\S+)")
 NON_DEVICE_PROOF_RELEVANT_PREFIXES = (
     "ios/Taption/",
     "ios/TaptionTests/",
@@ -496,6 +497,248 @@ def latest_real_device_manifest(repo_root: Path) -> dict[str, Any]:
     return manifest
 
 
+def latest_av1_device_matrix_manifest(repo_root: Path) -> dict[str, Any]:
+    matrix_dir = repo_root / "ios/Reports/NLEValidationMatrix"
+    manifest_candidates = sorted(
+        (path for path in matrix_dir.glob("*/manifest.json") if path.is_file()),
+        key=lambda path: path.stat().st_mtime,
+        reverse=True,
+    )
+    selected_path: Path | None = None
+    selected_manifest: dict[str, Any] = {}
+    for manifest_path in manifest_candidates:
+        manifest = load_json(manifest_path)
+        commands = manifest.get("commands")
+        if not isinstance(commands, list):
+            continue
+        names = {str(command.get("name", "")) for command in commands if isinstance(command, dict)}
+        if {"device:av1_route", "device:av1_cancel_cleanup"}.issubset(names):
+            selected_path = manifest_path
+            selected_manifest = manifest
+            break
+
+    if selected_path is None:
+        return {
+            "path": str(matrix_dir),
+            "exists": False,
+            "candidate_paths": [str(path) for path in manifest_candidates],
+            "current_git_sha": current_git_sha(repo_root),
+            "git_sha_matches_head": False,
+            "missing": ["No AV1 connected-device matrix manifest is recorded."],
+        }
+
+    selected_manifest["path"] = str(selected_path)
+    selected_manifest["exists"] = True
+    selected_manifest["candidate_paths"] = [str(path) for path in manifest_candidates]
+    selected_manifest["current_git_sha"] = current_git_sha(repo_root)
+    selected_manifest["git_sha_matches_head"] = bool(
+        selected_manifest.get("git_sha")
+        and selected_manifest.get("current_git_sha")
+        and selected_manifest.get("git_sha") == selected_manifest.get("current_git_sha")
+    )
+    return selected_manifest
+
+
+def command_env_value(command: str, key: str) -> str | None:
+    for match in ENV_ASSIGNMENT_RE.finditer(command):
+        if match.group("key") == key:
+            return match.group("value").strip("\"'")
+    return None
+
+
+def resolve_maybe_repo_path(repo_root: Path, value: Any) -> Path | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    path = Path(value.strip())
+    if path.is_absolute():
+        return path
+    return repo_root / path
+
+
+def read_jsonl(path: Path | None) -> list[dict[str, Any]]:
+    if path is None or not path.exists():
+        return []
+    records: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
+
+
+def av1_device_command_status(
+    repo_root: Path,
+    command_entry: dict[str, Any] | None,
+    command_name: str,
+) -> dict[str, Any]:
+    missing: list[str] = []
+    report_dir: Path | None = None
+    analysis_path: Path | None = None
+    log_path: Path | None = None
+    analysis: dict[str, Any] = {}
+    records: list[dict[str, Any]] = []
+
+    if not isinstance(command_entry, dict):
+        return {
+            "name": command_name,
+            "status": "unproved",
+            "missing": [f"{command_name} command is missing from AV1 device matrix."],
+        }
+
+    if command_entry.get("required") is not True:
+        missing.append(f"{command_name} is not marked required=true.")
+    if command_entry.get("status") != "passed":
+        missing.append(f"{command_name} status={command_entry.get('status')}.")
+    if command_entry.get("exit_code") not in (0, None) or (
+        command_entry.get("status") == "passed" and command_entry.get("exit_code") is None
+    ):
+        missing.append(f"{command_name} exit_code={command_entry.get('exit_code')}.")
+
+    command_text = str(command_entry.get("command", ""))
+    report_dir = resolve_maybe_repo_path(repo_root, command_env_value(command_text, "REPORT_DIR"))
+    if report_dir is None:
+        missing.append(f"{command_name} REPORT_DIR is missing.")
+    elif not report_dir.exists():
+        missing.append(f"{command_name} REPORT_DIR does not exist: {report_dir}")
+    else:
+        analysis_path = report_dir / "beta-device-test-analysis.json"
+        analysis = load_json(analysis_path)
+        if not analysis_path.exists():
+            missing.append(f"{command_name} analysis JSON is missing: {analysis_path}")
+        else:
+            if analysis.get("failures"):
+                missing.append(f"{command_name} analysis failures: {analysis.get('failures')}")
+            for field in ("assertion_failure_count", "workflow_failure_count", "visual_snapshot_failure_count"):
+                value = analysis.get(field)
+                if value not in (0, None):
+                    missing.append(f"{command_name} {field}={value}.")
+            if analysis.get("completed_status") not in ("ok", None):
+                missing.append(f"{command_name} completed_status={analysis.get('completed_status')}.")
+            log_path = resolve_maybe_repo_path(repo_root, analysis.get("log"))
+
+        if log_path is None:
+            proof_log_filename = command_env_value(command_text, "PROOF_LOG_FILENAME")
+            if proof_log_filename:
+                log_path = report_dir / proof_log_filename
+        records = read_jsonl(log_path)
+        if not records:
+            missing.append(f"{command_name} proof log is missing or empty.")
+
+    assertion_names = {
+        str(record.get("assertion"))
+        for record in records
+        if record.get("event") == "beta_device_test_assertion" and record.get("status") == "ok"
+    }
+    completed_records = [
+        record
+        for record in records
+        if record.get("event") == "beta_device_test_completed" and record.get("status") == "ok"
+    ]
+    if not completed_records:
+        missing.append(f"{command_name} has no ok beta_device_test_completed record.")
+    if completed_records and not any(record.get("thermal_state_end") == "nominal" for record in completed_records):
+        missing.append(f"{command_name} does not prove nominal thermal_state_end.")
+
+    if command_name == "device:av1_route":
+        required_assertions = {
+            "av1_transcode_completed",
+            "av1_output_codec_hevc",
+            "av1_output_loaded_for_editing",
+            "av1_output_artifact_copied",
+        }
+        missing_assertions = sorted(required_assertions - assertion_names)
+        if missing_assertions:
+            missing.append(f"{command_name} missing assertions: {missing_assertions}")
+        route_completed = any(
+            record.get("workflow") == "av1_route"
+            and record.get("codec_route_source_codec") == "av1"
+            and record.get("codec_route_output_codec") == "hevc"
+            and record.get("codec_route_support") == "implemented"
+            and record.get("codec_route_execution_kind") == "mixed"
+            and record.get("player_ready") is True
+            for record in completed_records
+        )
+        if not route_completed:
+            missing.append(f"{command_name} does not prove AV1 -> HEVC loaded editing route.")
+    elif command_name == "device:av1_cancel_cleanup":
+        required_assertions = {
+            "av1_transcode_started_before_cancel",
+            "av1_cancel_state_cleared",
+            "av1_cancel_output_removed",
+            "av1_cancel_temp_cleanup",
+            "av1_cancel_did_not_load_output",
+        }
+        missing_assertions = sorted(required_assertions - assertion_names)
+        if missing_assertions:
+            missing.append(f"{command_name} missing assertions: {missing_assertions}")
+        cancel_completed = any(
+            record.get("workflow") == "av1_cancel_cleanup"
+            and record.get("codec_route_source_codec") == "av1"
+            and record.get("codec_route_output_codec") == "hevc"
+            and record.get("new_temp_file_count_after_cancel") == 0
+            for record in completed_records
+        )
+        if not cancel_completed:
+            missing.append(f"{command_name} does not prove cancel cleanup and temp cleanup.")
+
+    return {
+        "name": command_name,
+        "status": "proved" if not missing else "partial",
+        "report_dir": str(report_dir) if report_dir else None,
+        "analysis_path": str(analysis_path) if analysis_path else None,
+        "log_path": str(log_path) if log_path else None,
+        "missing": missing,
+    }
+
+
+def av1_device_route_status(repo_root: Path) -> dict[str, Any]:
+    manifest = latest_av1_device_matrix_manifest(repo_root)
+    commands = manifest.get("commands")
+    if not isinstance(commands, list):
+        commands = []
+    commands_by_name = {
+        str(command.get("name", "")): command
+        for command in commands
+        if isinstance(command, dict)
+    }
+    command_statuses = [
+        av1_device_command_status(repo_root, commands_by_name.get("device:av1_route"), "device:av1_route"),
+        av1_device_command_status(
+            repo_root,
+            commands_by_name.get("device:av1_cancel_cleanup"),
+            "device:av1_cancel_cleanup",
+        ),
+    ]
+    missing: list[str] = []
+    if not manifest.get("exists"):
+        missing.extend(manifest.get("missing", []))
+    elif manifest.get("status") != "passed":
+        missing.append(f"AV1 device matrix status={manifest.get('status')}.")
+    if manifest.get("exists") and not manifest.get("git_sha_matches_head"):
+        missing.append("AV1 device matrix git_sha does not match current HEAD; treat it as stale proof.")
+    for command_status in command_statuses:
+        missing.extend(command_status.get("missing", []))
+
+    if not manifest.get("exists"):
+        status = "unproved"
+    elif missing:
+        status = "partial"
+    else:
+        status = "proved"
+    return {
+        "status": status,
+        "manifest": manifest,
+        "commands": command_statuses,
+        "missing": missing,
+    }
+
+
 def evidence_ref_exists(repo_root: Path, ref: str) -> bool:
     if ref.startswith(("http://", "https://")):
         return True
@@ -886,6 +1129,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     software_codec = software_codec_release_status(repo_root)
     visual_proof = run_real_device_visual_proof_audit(repo_root).get("payload", {})
     av1_current_path = run_av1_current_path_audit(repo_root).get("payload", {})
+    av1_device_route = av1_device_route_status(repo_root)
     device_launch_precondition = run_device_launch_precondition_audit(repo_root).get("payload", {})
     active_subtitle_lookup = active_subtitle_lookup_status(repo_root)
     agent_output_classification = agent_output_classification_status(repo_root)
@@ -961,6 +1205,19 @@ def audit(repo_root: Path) -> dict[str, Any]:
         if device_precondition_proved
         else ("partial" if visual_status == "proved" else visual_status)
     )
+    keyboard_focus_visual_proved = bool(
+        gated_visual_status == "proved"
+        and visual_proof.get("scenario_results", {})
+        .get("keyboard_focus_edit_mode", {})
+        .get("status")
+        == "pass"
+    )
+    text_focus_stability_proved = bool(
+        has_timeline_ui_drift
+        and keyboard_focus_visual_proved
+        and not manifest_missing
+    )
+    av1_device_route_proved = av1_device_route.get("status") == "proved"
 
     real_device_missing = []
     if real_device_manifest.get("exists"):
@@ -1063,21 +1320,46 @@ def audit(repo_root: Path) -> dict[str, Any]:
         criterion(
             "text-focus-stability",
             "Text focus owner is stable through playback boundary crossings.",
-            "partial" if has_timeline_ui_drift else "unproved",
-            [str(manifest.get("timeline_suite_manifest"))],
-            manifest_missing + device_precondition_missing + [
+            "proved" if text_focus_stability_proved else ("partial" if has_timeline_ui_drift else "unproved"),
+            [str(manifest.get("timeline_suite_manifest")), str(visual_proof.get("path"))],
+            []
+            if text_focus_stability_proved
+            else manifest_missing
+            + device_precondition_missing
+            + [
                 "Needs connected-iPad keyboard/focus proof.",
+                f"keyboard_focus_edit_mode status: {visual_proof.get('scenario_results', {}).get('keyboard_focus_edit_mode', {}).get('status')}",
             ],
         ),
         criterion(
             "media-codec-route-owner-av1-hevc",
             "MediaCodecRouteOwner routes AV1 input to H.265/HEVC output and is additive for future codecs.",
-            "partial" if has_media_codec_owner and has_av1_manifest else "unproved",
+            "proved"
+            if (
+                has_media_codec_owner
+                and has_av1_manifest
+                and av1_device_route_proved
+                and device_precondition_proved
+                and not manifest_missing
+            )
+            else ("partial" if has_media_codec_owner and has_av1_manifest else "unproved"),
             [
                 "ios/Taption/Core/Codecs/MediaCodecRouteOwner.swift",
                 str(manifest.get("av1_rehearsal_manifest")),
+                str(av1_device_route.get("manifest", {}).get("path")),
             ],
-            manifest_missing + device_precondition_missing + [
+            []
+            if (
+                has_media_codec_owner
+                and has_av1_manifest
+                and av1_device_route_proved
+                and device_precondition_proved
+                and not manifest_missing
+            )
+            else manifest_missing
+            + device_precondition_missing
+            + av1_device_route.get("missing", [])
+            + [
                 "Needs connected-device representative AV1 route, thermal/performance, cancellation/retry proof.",
             ],
         ),
@@ -1192,6 +1474,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "device_launch_precondition": device_launch_precondition,
         "real_device_visual_proof": visual_proof,
         "av1_current_path": av1_current_path,
+        "av1_device_route": av1_device_route,
         "software_codec_release_gate": software_codec,
         "active_subtitle_lookup": active_subtitle_lookup,
         "agent_output_classification": agent_output_classification,
