@@ -506,6 +506,16 @@
     `model_storage_user_visible_documents_surface`, which passes; the matrix
     still intentionally exits `5` only because Medium connected manifest
     download proof and post-relaunch Small/Medium/Large proof remain false.
+  - `2026-07-03` post-`01.00.56 (113)` lifecycle refresh still keeps Medium
+    correctly fail-closed. Validation passed
+    `python3 -m unittest ios/Scripts/test_audit_medium_model_enablement_gate.py ios/Scripts/test_analyze_stt_release_quality_matrix.py ios/Scripts/test_audit_whisper_model_storage_surface.py`,
+    `python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root . --require-blocked`,
+    and `python3 ios/Scripts/audit_whisper_model_storage_surface.py --repo-root . --require-pass`.
+    The full STT release matrix intentionally exited `5` with
+    `case_passed_count=7/7`, `evidence_gate_passed_count=6/7`, and only
+    `manifest.connected_ipad_manifest_accepted_download_proof_present=false`
+    plus
+    `device.post_relaunch_small_medium_large_connected_ipad_proof_present=false`.
 - Remaining actions:
   1. Run connected-iPad post-relaunch persistence proof for Medium after a clean,
      manifest-accepted install. Small and Large now have connected-iPad

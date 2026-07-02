@@ -112,6 +112,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `model_storage_user_visible_documents_surface` gate passed, while the only
     remaining red gate is still Medium connected manifest download proof plus
     post-relaunch Small/Medium/Large proof.
+  - Build113 lifecycle refresh passed
+    `python3 -m unittest ios/Scripts/test_audit_medium_model_enablement_gate.py ios/Scripts/test_analyze_stt_release_quality_matrix.py ios/Scripts/test_audit_whisper_model_storage_surface.py`,
+    `python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root . --require-blocked`,
+    and `python3 ios/Scripts/audit_whisper_model_storage_surface.py --repo-root . --require-pass`.
+    Medium remains correctly blocked with
+    `connected_ipad_manifest_accepted_download_proof_present=false` and
+    `post_relaunch_small_medium_large_connected_ipad_proof_present=false`.
 - latest post-release RNNoise source/model acceptance proof:
   - `python3 -m unittest ios/Scripts/test_audit_rnnoise_source_model_acceptance.py`
     passed with 9 tests.
