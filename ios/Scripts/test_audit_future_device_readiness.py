@@ -65,8 +65,9 @@ class FutureDeviceReadinessAuditTests(unittest.TestCase):
         self.assertTrue(payload["gates"]["compact_width_layout_overflow_fixture_present"])
         self.assertTrue(payload["gates"]["low_memory_iphone_recognition_avplayer_peak_guard_fixture_present"])
         self.assertTrue(payload["gates"]["ipad_portrait_waveform_timeline_fit_connected_device_proof_present"])
-        self.assertFalse(payload["gates"]["ipad_portrait_keyboard_flow_connected_device_proof_present"])
-        self.assertFalse(payload["gates"]["ipad_portrait_touch_target_overlap_connected_device_proof_present"])
+        self.assertTrue(payload["gates"]["ipad_portrait_keyboard_flow_connected_device_proof_present"])
+        self.assertTrue(payload["gates"]["ipad_portrait_touch_target_overlap_connected_device_proof_present"])
+        self.assertFalse(payload["gates"]["low_end_phone_connected_device_performance_proof_present"])
 
     def test_require_accepted_fails_for_current_blocked_evidence(self) -> None:
         completed = run_audit("--repo-root", str(REPO_ROOT), "--require-accepted")

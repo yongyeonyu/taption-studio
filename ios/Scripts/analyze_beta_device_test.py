@@ -186,6 +186,8 @@ def main() -> int:
     parser.add_argument("--require-portrait-loaded-video-snapshot", action="store_true")
     parser.add_argument("--require-media-open-waveform-vad-auto-start", action="store_true")
     parser.add_argument("--require-portrait-media-open-waveform-vad-auto-start", action="store_true")
+    parser.add_argument("--require-portrait-real-device-keyboard-flow", action="store_true")
+    parser.add_argument("--require-portrait-touch-target-overlap-proof", action="store_true")
     parser.add_argument("--required-media-filename-prefix")
     parser.add_argument("--max-stt-large-playback-start-latency-ms", type=float)
     parser.add_argument("--max-stt-large-playback-heartbeat-p95-ms", type=float)
@@ -261,6 +263,70 @@ def main() -> int:
     portrait_media_open_waveform_vad_auto_start_passed = (
         bool(portrait_loaded_video_snapshots)
         and media_open_waveform_vad_auto_start_passed
+    )
+    portrait_real_device_keyboard_snapshots = [
+        record
+        for record in snapshots
+        if field(record, "label") == "real_device_09_edit_mode_subtitle_editor"
+        and field(record, "status") == "ok"
+        and field(record, "required_interface_orientation") == "portrait"
+        and field(record, "required_interface_orientation_passed") is True
+        and field(record, "interface_orientation") == "portrait"
+        and field(record, "viewport_orientation") == "portrait"
+    ]
+    keyboard_focus_assertions = [
+        record for record in assertions
+        if field(record, "assertion") == "real_device_edit_mode_subtitle_editor_focus"
+        and field(record, "status") == "ok"
+        and field(record, "probe_surface") == "subtitleEditor"
+    ]
+    keyboard_playback_highlight_assertions = [
+        record for record in assertions
+        if field(record, "assertion") == "real_device_edit_mode_playback_highlight"
+        and field(record, "status") == "ok"
+        and field(record, "selected_subtitle_id") not in (None, "")
+        and field(record, "selected_subtitle_id") == field(record, "active_subtitle_id")
+    ]
+    keyboard_hide_assertions = [
+        record for record in assertions
+        if field(record, "assertion") == "real_device_keyboard_hide_routes"
+        and field(record, "status") == "ok"
+        and field(record, "playback_continued_before_hide_model") is True
+        and field(record, "normal_mode_after_stopped_hide_model") is True
+    ]
+    portrait_real_device_keyboard_flow_passed = (
+        bool(portrait_real_device_keyboard_snapshots)
+        and bool(keyboard_focus_assertions)
+        and bool(keyboard_playback_highlight_assertions)
+        and bool(keyboard_hide_assertions)
+    )
+    portrait_touch_target_snapshots = [
+        record
+        for record in snapshots
+        if field(record, "label") == "real_device_14_layout_visual_probe"
+        and field(record, "status") == "ok"
+        and field(record, "required_interface_orientation") == "portrait"
+        and field(record, "required_interface_orientation_passed") is True
+        and field(record, "interface_orientation") == "portrait"
+        and field(record, "viewport_orientation") == "portrait"
+    ]
+    portrait_touch_target_assertions = [
+        record for record in assertions
+        if field(record, "assertion") == "real_device_subtitle_editor_drag_and_resize_handle_visual_probe"
+        and field(record, "status") == "ok"
+        and numeric_float(record, "normal_l_handle_touch_target_width") is not None
+        and (numeric_float(record, "normal_l_handle_touch_target_width") or 0) >= 44
+        and (numeric_float(record, "normal_l_handle_touch_target_height") or 0) >= 44
+        and (numeric_float(record, "editing_l_handle_touch_target_width") or 0) >= 96
+        and (numeric_float(record, "editing_l_handle_touch_target_height") or 0) >= 96
+        and (numeric_float(record, "l_handle_topmost_z_index") or 0) >= 10_000
+        and field(record, "l_handle_hit_test_priority") == "frontmost_l_handle"
+        and field(record, "l_handle_normal_visible_l_shape_covered") is True
+        and field(record, "l_handle_editing_visible_l_shape_covered") is True
+    ]
+    portrait_touch_target_overlap_passed = (
+        bool(portrait_touch_target_snapshots)
+        and bool(portrait_touch_target_assertions)
     )
     subtitle_counts = [
         value
@@ -947,6 +1013,20 @@ def main() -> int:
             failures.append("missing_portrait_basic_video_loaded_snapshot_for_waveform_vad")
         if not media_open_waveform_vad_auto_start_passed:
             failures.append("missing_portrait_media_open_waveform_vad_auto_start")
+    if args.require_portrait_real_device_keyboard_flow and not portrait_real_device_keyboard_flow_passed:
+        if not portrait_real_device_keyboard_snapshots:
+            failures.append("missing_portrait_real_device_keyboard_snapshot")
+        if not keyboard_focus_assertions:
+            failures.append("missing_portrait_real_device_edit_focus")
+        if not keyboard_playback_highlight_assertions:
+            failures.append("missing_portrait_real_device_playback_highlight")
+        if not keyboard_hide_assertions:
+            failures.append("missing_portrait_real_device_keyboard_hide_routes")
+    if args.require_portrait_touch_target_overlap_proof and not portrait_touch_target_overlap_passed:
+        if not portrait_touch_target_snapshots:
+            failures.append("missing_portrait_touch_target_visual_probe")
+        if not portrait_touch_target_assertions:
+            failures.append("missing_portrait_touch_target_overlap_assertion")
 
     summary = {
         "log": str(args.log),
@@ -990,6 +1070,16 @@ def main() -> int:
         "portrait_media_open_waveform_vad_auto_start_passed": (
             portrait_media_open_waveform_vad_auto_start_passed
         ),
+        "portrait_real_device_keyboard_flow_required": args.require_portrait_real_device_keyboard_flow,
+        "portrait_real_device_keyboard_flow_passed": portrait_real_device_keyboard_flow_passed,
+        "portrait_real_device_keyboard_snapshot_count": len(portrait_real_device_keyboard_snapshots),
+        "portrait_real_device_keyboard_focus_count": len(keyboard_focus_assertions),
+        "portrait_real_device_playback_highlight_count": len(keyboard_playback_highlight_assertions),
+        "portrait_real_device_keyboard_hide_count": len(keyboard_hide_assertions),
+        "portrait_touch_target_overlap_required": args.require_portrait_touch_target_overlap_proof,
+        "portrait_touch_target_overlap_passed": portrait_touch_target_overlap_passed,
+        "portrait_touch_target_visual_probe_count": len(portrait_touch_target_snapshots),
+        "portrait_touch_target_overlap_assertion_count": len(portrait_touch_target_assertions),
         "whisper_menu_prepare_record_count": len(whisper_menu_prepare_records),
         "matching_whisper_menu_prepare_record_count": len(matching_whisper_menu_prepare_records),
         "whisper_menu_prepare_sources": sorted({

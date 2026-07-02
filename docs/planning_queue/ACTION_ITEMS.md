@@ -1364,22 +1364,27 @@
     false until a representative low-end phone proof records memory/thermal/
     battery/performance evidence.
   - `2026-07-02`: future-device audit rerun still reports `status=blocked` and
-    `safely_blocked=true`, with only iPad portrait keyboard flow, iPad portrait
-    touch-target overlap, and low-end phone connected-device performance proof
-    remaining false. This is expected while the public release scope remains
-    iPad-only.
+    `safely_blocked=true`, with only low-end phone connected-device performance
+    proof remaining false. This is expected while the public release scope
+    remains iPad-only.
+  - `2026-07-02`: connected-iPad portrait keyboard flow and touch-target overlap
+    proof passed at
+    `ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/`
+    using `TEST_PLAN=real_device_basic_validation`,
+    `REQUIRED_INTERFACE_ORIENTATION=portrait`, `USE_CURRENT_IPAD_VIDEO=1`, and a
+    staged paired subtitle. The analyzer reported failures `[]`,
+    `portrait_real_device_keyboard_flow_passed=true`, focus/highlight/hide counts
+    `1/1/1`, `portrait_touch_target_overlap_passed=true`, visual/assertion
+    counts `1/1`, normal L-handle touch target `44x44`, and edit L-handle touch
+    target `96x96`. The runner now uses focused portrait keyboard/touch analyzer
+    gates for this plan instead of incorrectly requiring waveform/VAD evidence.
   - `2026-07-02`: device-surface release-scope rerun passed. The Release app target
     remains iPad-only (`UIDeviceFamily=2`), iPad supports landscape plus portrait
     integrated orientation, compatible-device docs defer iPhone, and App Store copy
     still does not market iPhone support. This is release-scope proof only, not
     compact-width/phone behavior proof.
 - Remaining actions:
-  1. Capture the remaining iPad portrait proof for keyboard flow and
-     touch-target overlap. Close-indicator loaded-video portrait proof is covered by
-     `ios/Reports/BetaDeviceTest/portrait-close-indicator-proof-20260702T073111Z/`.
-     Waveform/timeline fit is covered by
-     `ios/Reports/BetaDeviceTest/portrait-waveform-vad-gate-20260702T095917Z/`.
-  2. Capture low-end phone connected-device performance proof before changing
+  1. Capture low-end phone connected-device performance proof before changing
      the Release target device family.
 
 ### `high-tier-stt1-stt2-vad-ensemble`

@@ -421,6 +421,113 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertIn("missing_portrait_media_open_waveform_vad_auto_start", payload["failures"])
 
+    def test_portrait_real_device_keyboard_and_touch_target_gates_pass(self) -> None:
+        result = self.run_analyzer([
+            self.visual_snapshot_record(label="real_device_09_edit_mode_subtitle_editor"),
+            self.visual_snapshot_record(label="real_device_14_layout_visual_probe"),
+            {
+                "assertion": "real_device_edit_mode_subtitle_editor_focus",
+                "event": "beta_device_test_assertion",
+                "probe_surface": "subtitleEditor",
+                "status": "ok",
+            },
+            {
+                "active_subtitle_id": "segment-a",
+                "assertion": "real_device_edit_mode_playback_highlight",
+                "event": "beta_device_test_assertion",
+                "selected_subtitle_id": "segment-a",
+                "status": "ok",
+            },
+            {
+                "assertion": "real_device_keyboard_hide_routes",
+                "event": "beta_device_test_assertion",
+                "normal_mode_after_stopped_hide_model": True,
+                "playback_continued_before_hide_model": True,
+                "status": "ok",
+            },
+            {
+                "assertion": "real_device_subtitle_editor_drag_and_resize_handle_visual_probe",
+                "editing_l_handle_touch_target_height": 96,
+                "editing_l_handle_touch_target_width": 96,
+                "event": "beta_device_test_assertion",
+                "l_handle_editing_visible_l_shape_covered": True,
+                "l_handle_hit_test_priority": "frontmost_l_handle",
+                "l_handle_normal_visible_l_shape_covered": True,
+                "l_handle_topmost_z_index": 10000,
+                "normal_l_handle_touch_target_height": 44,
+                "normal_l_handle_touch_target_width": 44,
+                "status": "ok",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-portrait-real-device-keyboard-flow",
+            "--require-portrait-touch-target-overlap-proof",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["portrait_real_device_keyboard_flow_passed"])
+        self.assertTrue(payload["portrait_touch_target_overlap_passed"])
+
+    def test_portrait_real_device_keyboard_gate_rejects_missing_hide_route(self) -> None:
+        result = self.run_analyzer([
+            self.visual_snapshot_record(label="real_device_09_edit_mode_subtitle_editor"),
+            {
+                "assertion": "real_device_edit_mode_subtitle_editor_focus",
+                "event": "beta_device_test_assertion",
+                "probe_surface": "subtitleEditor",
+                "status": "ok",
+            },
+            {
+                "active_subtitle_id": "segment-a",
+                "assertion": "real_device_edit_mode_playback_highlight",
+                "event": "beta_device_test_assertion",
+                "selected_subtitle_id": "segment-a",
+                "status": "ok",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-portrait-real-device-keyboard-flow",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_portrait_real_device_keyboard_hide_routes", payload["failures"])
+
+    def test_portrait_touch_target_gate_rejects_small_editing_target(self) -> None:
+        result = self.run_analyzer([
+            self.visual_snapshot_record(label="real_device_14_layout_visual_probe"),
+            {
+                "assertion": "real_device_subtitle_editor_drag_and_resize_handle_visual_probe",
+                "editing_l_handle_touch_target_height": 80,
+                "editing_l_handle_touch_target_width": 80,
+                "event": "beta_device_test_assertion",
+                "l_handle_editing_visible_l_shape_covered": True,
+                "l_handle_hit_test_priority": "frontmost_l_handle",
+                "l_handle_normal_visible_l_shape_covered": True,
+                "l_handle_topmost_z_index": 10000,
+                "normal_l_handle_touch_target_height": 44,
+                "normal_l_handle_touch_target_width": 44,
+                "status": "ok",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-portrait-touch-target-overlap-proof",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_portrait_touch_target_overlap_assertion", payload["failures"])
+
     def test_media_open_waveform_vad_auto_start_rejects_missing_vad_start(self) -> None:
         result = self.run_analyzer([
             {

@@ -80,8 +80,11 @@ fi
 if [[ "$TEST_PLAN" == "stt_model_lifecycle_relaunch" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
   BETA_ANALYZER_ARGS="--require-whisper-model-lifecycle-post-relaunch"
 fi
-if [[ "$REQUIRED_INTERFACE_ORIENTATION" == "portrait" ]]; then
+if [[ "$REQUIRED_INTERFACE_ORIENTATION" == "portrait" && ( "$TEST_PLAN" == "basic_features" || "$TEST_PLAN" == "device_regression" ) ]]; then
   BETA_ANALYZER_ARGS="${BETA_ANALYZER_ARGS:-} --require-portrait-loaded-video-snapshot --require-portrait-media-open-waveform-vad-auto-start"
+fi
+if [[ "$REQUIRED_INTERFACE_ORIENTATION" == "portrait" && "$TEST_PLAN" == "real_device_basic_validation" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
+  BETA_ANALYZER_ARGS="--require-portrait-real-device-keyboard-flow --require-portrait-touch-target-overlap-proof"
 fi
 
 if [[ "$STAGE_DENSE_SUBTITLE" == "1" ]]; then

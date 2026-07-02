@@ -15,6 +15,25 @@
 
 ## 2026-07-02
 
+- `iPad portrait keyboard flow and touch-target overlap proof`
+  - 완료: current `01.00.49 (105)` connected iPad
+    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`에서 portrait
+    `real_device_basic_validation` proof를 실행해 future-device gate의 iPad
+    portrait keyboard flow와 touch-target overlap slice를 닫았다.
+  - 증거:
+    - report:
+      `ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/`
+    - evidence:
+      `docs/validation_evidence/future_device_readiness_20260702.json`
+  - 결과: analyzer failures `[]`,
+    `portrait_real_device_keyboard_flow_passed=true`,
+    focus/highlight/keyboard-hide counts `1/1/1`,
+    `portrait_touch_target_overlap_passed=true`, visual/assertion counts `1/1`,
+    normal L-handle target `44x44`, edit L-handle target `96x96`.
+  - 이관: `ipad-portrait-refinement-and-iphone-support` remains live only for
+    low-end phone connected-device performance proof before any Release target
+    device-family change.
+
 - `NLE current-HEAD connected-iPad visual proof refresh`
   - 완료: current HEAD `01.00.48 (104)`에서 connected iPad
     `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`로 `device_regression` visual proof를

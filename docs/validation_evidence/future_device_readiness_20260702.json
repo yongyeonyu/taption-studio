@@ -16,9 +16,9 @@
     "low_tier_phone_resource_profile_test_present": true
   },
   "required_before_iphone": {
-    "ipad_portrait_keyboard_flow_connected_device_proof_present": false,
+    "ipad_portrait_keyboard_flow_connected_device_proof_present": true,
     "ipad_portrait_waveform_timeline_fit_connected_device_proof_present": true,
-    "ipad_portrait_touch_target_overlap_connected_device_proof_present": false,
+    "ipad_portrait_touch_target_overlap_connected_device_proof_present": true,
     "compact_width_layout_overflow_audit_present": true,
     "low_memory_iphone_recognition_avplayer_peak_guard_present": true,
     "low_end_phone_connected_device_performance_proof_present": false,
@@ -26,12 +26,40 @@
     "release_target_includes_iphone": false
   },
   "blocked_reasons": [
-    "iPad portrait keyboard flow proof is not complete",
-    "iPad portrait touch-target overlap proof is not complete",
     "low-end phone connected-device performance proof is missing",
     "release target remains iPad-only by design"
   ],
   "connected_device_evidence": {
+    "ipad_portrait_keyboard_flow": {
+      "proof_dir": "ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/",
+      "device": "iPad Pro 12.9-inch 6th generation",
+      "test_plan": "real_device_basic_validation",
+      "required_interface_orientation": "portrait",
+      "used_current_ipad_video": true,
+      "media_filename_prefix": "디자인, 주행 성능, 안정성까지!",
+      "portrait_real_device_keyboard_flow_passed": true,
+      "portrait_real_device_keyboard_snapshot_count": 1,
+      "portrait_real_device_keyboard_focus_count": 1,
+      "portrait_real_device_playback_highlight_count": 1,
+      "portrait_real_device_keyboard_hide_count": 1,
+      "failures": []
+    },
+    "ipad_portrait_touch_target_overlap": {
+      "proof_dir": "ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/",
+      "device": "iPad Pro 12.9-inch 6th generation",
+      "test_plan": "real_device_basic_validation",
+      "required_interface_orientation": "portrait",
+      "used_current_ipad_video": true,
+      "media_filename_prefix": "디자인, 주행 성능, 안정성까지!",
+      "portrait_touch_target_overlap_passed": true,
+      "portrait_touch_target_visual_probe_count": 1,
+      "portrait_touch_target_overlap_assertion_count": 1,
+      "editing_l_handle_touch_target_width": 96,
+      "editing_l_handle_touch_target_height": 96,
+      "normal_l_handle_touch_target_width": 44,
+      "normal_l_handle_touch_target_height": 44,
+      "failures": []
+    },
     "ipad_portrait_waveform_timeline_fit": {
       "proof_dir": "ios/Reports/BetaDeviceTest/portrait-waveform-vad-gate-20260702T095917Z/",
       "device": "iPad Pro 12.9-inch 6th generation",
