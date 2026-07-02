@@ -153,6 +153,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     App Review/privacy approval, connected/low-end device proof, and
     playback/edit responsiveness proof remain open before any app-target
     integration.
+  - Build113 rerun passed
+    `python3 -m unittest ios/Scripts/test_audit_rnnoise_source_model_acceptance.py ios/Scripts/test_audit_rnnoise_release_surface.py`,
+    `python3 ios/Scripts/audit_rnnoise_release_surface.py --repo-root . --require-pass`,
+    and
+    `python3 ios/Scripts/audit_rnnoise_source_model_acceptance.py --repo-root . --require-blocked`;
+    RNNoise remains safely blocked for the same model license/App Review/privacy
+    approval and connected/low-end playback/edit proof gates.
 - latest post-release high-tier STT exposure proof:
   - `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`
     passed with 3 tests.

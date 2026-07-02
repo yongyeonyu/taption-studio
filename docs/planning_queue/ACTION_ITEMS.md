@@ -1298,6 +1298,17 @@
     documented, and remaining false gates only for model license naming,
     App Review/privacy approval, connected/low-end device proof, and
     playback/edit responsiveness proof.
+  - `2026-07-03` post-`01.00.56 (113)` RNNoise audits still preserve the same
+    release split. Validation passed
+    `python3 -m unittest ios/Scripts/test_audit_rnnoise_source_model_acceptance.py ios/Scripts/test_audit_rnnoise_release_surface.py`,
+    `python3 ios/Scripts/audit_rnnoise_release_surface.py --repo-root . --require-pass`,
+    and
+    `python3 ios/Scripts/audit_rnnoise_source_model_acceptance.py --repo-root . --require-blocked`.
+    Release surface remains clean with no app-target runtime/package/public-copy
+    surface; source/model acceptance remains `status=blocked`,
+    `safely_blocked=true` because model license naming, App Review/privacy
+    approval, connected/low-end device proof, and playback/edit responsiveness
+    proof are still false.
 - Remaining actions:
   1. Replace the test-target prototype with a reviewed hidden/internal
      source/model wrapper only after the source/model acceptance audit reports
