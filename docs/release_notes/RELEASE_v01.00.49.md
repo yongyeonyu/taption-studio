@@ -45,9 +45,16 @@ editing.
 
 ## Release Delivery
 
-- Release archive: pending.
-- App Store Connect export: pending.
-- TestFlight upload: pending.
+- Release archive passed:
+  `ios/Reports/Archives/Taption-01.00.49-105.xcarchive`.
+- App Store Connect export passed:
+  `ios/Reports/TestFlightExport/01.00.49-105/Taption.ipa`.
+- TestFlight upload passed and App Store Connect processing returned
+  `VALID` / `INTERNAL_ONLY`. Delivery UUID:
+  `d072d870-81c5-484b-b7f2-325646c84103`.
+- Binary-size observation was refreshed at
+  `docs/validation_evidence/release_binary_size_observations.json`; IPA size is
+  `25.6MB`, app bundle size is `41.9MB`, and archive size is `93.0MB`.
 
 ## Next Owner
 

@@ -2,76 +2,76 @@
   "app_bundle": {
     "exists": true,
     "info": {
-      "build_number": "104",
-      "marketing_version": "01.00.48"
+      "build_number": "105",
+      "marketing_version": "01.00.49"
     },
-    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.48-104.xcarchive/Products/Applications/Taption.app",
+    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.49-105.xcarchive/Products/Applications/Taption.app",
     "size_bytes": 43961113,
     "size_human": "41.9MB"
   },
   "archive": {
     "exists": true,
-    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.48-104.xcarchive",
+    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.49-105.xcarchive",
     "size_bytes": 97563110,
     "size_human": "93.0MB"
   },
   "binary_size_approval": "not_granted",
-  "current_git_sha": "0d8d9c05bda1d434420f9bdd78e002ac0c919e26",
+  "current_git_sha": "2175504d43e8a211a70eaef905d7b0cb940d84a3",
   "current_project_version": {
-    "build_number": "104",
-    "marketing_version": "01.00.48"
+    "build_number": "105",
+    "marketing_version": "01.00.49"
   },
   "distribution_summary": {
     "app": {
       "architectures": [
         "arm64"
       ],
-      "build": "104",
+      "build": "105",
       "name": "Taption.app",
-      "version": "01.00.48"
+      "version": "01.00.49"
     },
     "embedded_binaries": [],
     "exists": true,
-    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/TestFlightExport/01.00.48-104/DistributionSummary.plist"
+    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/TestFlightExport/01.00.49-105/DistributionSummary.plist"
   },
   "embedded_frameworks": [],
   "executable": {
     "exists": true,
-    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.48-104.xcarchive/Products/Applications/Taption.app/Taption",
-    "sha256": "945ea1d3dc7cda96d498c05153ccabe6d9cf1647d1dffd34ac541a3f418308b2",
+    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Archives/Taption-01.00.49-105.xcarchive/Products/Applications/Taption.app/Taption",
+    "sha256": "62ac6b333594d08a1d1ffb0c4c918dff0dd9a195cbcb0c68b53b01661369ed7c",
     "size_bytes": 43180080,
     "size_human": "41.2MB"
   },
   "generated_by": "ios/Scripts/write_release_binary_size_observations.py",
   "ipa": {
     "exists": true,
-    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/TestFlightExport/01.00.48-104/Taption.ipa",
-    "sha256": "2f04aceb66d0d8ab42d8ce72d5829703d1b8f1837802d70e181d3b82b2966e22",
-    "size_bytes": 26869317,
+    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/TestFlightExport/01.00.49-105/Taption.ipa",
+    "sha256": "5cc914ace89aca5a7a745a105796a622ca8aa92094802efee0472b57dc9612f5",
+    "size_bytes": 26869321,
     "size_human": "25.6MB"
   },
   "ipa_zip": {
-    "compressed_size_bytes": 26846073,
+    "compressed_size_bytes": 26846077,
     "compressed_size_human": "25.6MB",
     "exists": true,
     "file_count": 100,
     "largest_entries": [
       {
-        "compressed_size_bytes": 19904495,
+        "compressed_size_bytes": 19904496,
         "compressed_size_human": "19.0MB",
         "path": "Payload/Taption.app/Taption",
         "uncompressed_size_bytes": 43178304,
         "uncompressed_size_human": "41.2MB"
       },
       {
-        "compressed_size_bytes": 6431663,
+        "compressed_size_bytes": 6431662,
         "compressed_size_human": "6.1MB",
-        "path": "Symbols/08F58B1D-0E12-351D-A687-544544237332.symbols",
+        "path": "Symbols/98DECF6A-4E65-33C1-8394-EDD05D52B7E7.symbols",
         "uncompressed_size_bytes": 34446380,
         "uncompressed_size_human": "32.9MB"
       },
       {
-        "compressed_size_bytes": 153992,
+        "compressed_size_bytes": 153990,
         "compressed_size_human": "150.4KB",
         "path": "Payload/Taption.app/Assets.car",
         "uncompressed_size_bytes": 183880,
@@ -92,7 +92,7 @@
         "uncompressed_size_human": "27.1KB"
       },
       {
-        "compressed_size_bytes": 6940,
+        "compressed_size_bytes": 6945,
         "compressed_size_human": "6.8KB",
         "path": "Payload/Taption.app/_CodeSignature/CodeResources",
         "uncompressed_size_bytes": 25579,
@@ -127,7 +127,7 @@
         "uncompressed_size_human": "14.8KB"
       }
     ],
-    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/TestFlightExport/01.00.48-104/Taption.ipa",
+    "path": "/Users/u_mo_c/Documents/taption/ios/Reports/TestFlightExport/01.00.49-105/Taption.ipa",
     "uncompressed_size_bytes": 78406004,
     "uncompressed_size_human": "74.8MB",
     "valid_zip": true
@@ -143,8 +143,8 @@
   "schema_version": 1,
   "selected_artifact_matches_current_project_version": true,
   "selected_export_label": {
-    "build": "104",
-    "label": "01.00.48-104",
-    "version": "01.00.48"
+    "build": "105",
+    "label": "01.00.49-105",
+    "version": "01.00.49"
   }
 }

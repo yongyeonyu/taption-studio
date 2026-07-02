@@ -8,12 +8,12 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - date: `2026-07-02`
 - branch: `main`
 - app version/build: `01.00.49 (105)`
-- TestFlight: build `105` release is pending upload in this checkpoint.
+- TestFlight: build `105` is `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `d072d870-81c5-484b-b7f2-325646c84103`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
 - latest release note: `docs/release_notes/RELEASE_v01.00.49.md`
 - latest release-preflight token: v01.00.49 AV1 current-path audit closeout,
-  connected-iPad visual proof refresh, and pending TestFlight build `105`
-  delivery.
+  connected-iPad visual proof refresh, and TestFlight build `105` delivery.
 - latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
@@ -42,10 +42,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - Connected-iPad `device_regression` visual proof passed with failures `[]`,
     assertion failures `0`, workflow failures `0`, visual snapshot failures `0`,
     and visual snapshot count `10`.
-  - TestFlight archive/export/upload for `01.00.49 (105)` is pending this
-    release run.
-  - Binary-size observation refresh for `01.00.49 (105)` is pending this
-    release run.
+  - TestFlight archive/export/upload passed for
+    `ios/Reports/Archives/Taption-01.00.49-105.xcarchive` and
+    `ios/Reports/TestFlightExport/01.00.49-105/Taption.ipa`; App Store Connect
+    returned `VALID` / `INTERNAL_ONLY`, delivery UUID
+    `d072d870-81c5-484b-b7f2-325646c84103`.
+  - Binary-size observation refreshed:
+    IPA `25.6MB`, app bundle `41.9MB`, archive `93.0MB`.
   - Medium, App Store public support URL, touch/L-handle physical XCUITest,
     future iPhone support, RNNoise acceptance, and full NLE completion remain
     separate open gates documented in `ACTION_ITEMS.md`.
