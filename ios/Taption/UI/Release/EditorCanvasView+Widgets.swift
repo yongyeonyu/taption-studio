@@ -700,6 +700,7 @@ extension EditorCanvasView {
                     onOpenProjectFile()
                 },
                 whisperRecognitionMenuState: whisperRecognitionMenuState,
+                showsSTT2CandidateControls: internalBuildConfiguration != nil,
                 onSTTRecognitionMenu: {
                     cancelVoiceInputPanels()
                     onStopVoiceScriptAuthoring()

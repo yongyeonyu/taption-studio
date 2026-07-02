@@ -13,6 +13,18 @@ struct ContentViewModelTests {
         }
     }
 
+    private func withInternalAdminMode(_ body: () -> Void) {
+        let previousAdminModeOverride = AppEnvironment.adminModeOverride
+        let previousResetEnabled = ContentViewModel.adminModeOverrideResetEnabledInTests
+        AppEnvironment.adminModeOverride = true
+        ContentViewModel.adminModeOverrideResetEnabledInTests = false
+        defer {
+            AppEnvironment.adminModeOverride = previousAdminModeOverride
+            ContentViewModel.adminModeOverrideResetEnabledInTests = previousResetEnabled
+        }
+        body()
+    }
+
     private func createCompleteWhisperMenuModelFixture(
         at modelURL: URL,
         fileManager: FileManager = .default
@@ -1593,39 +1605,69 @@ struct ContentViewModelTests {
     }
 
     @Test func whisperMenuTogglesFixedSTT2CandidateWithoutStartingRuntime() {
-        var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            fieldsByEvent[event, default: []].append(fields)
-        })
+        withInternalAdminMode {
+            var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
+            let model = ContentViewModel(
+                previewMode: false,
+                appEnvironment: AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"]),
+                automationLogger: { event, fields in
+                    fieldsByEvent[event, default: []].append(fields)
+                }
+            )
+
+            model.setWhisperRecognitionSTT2CandidateEnabled(true)
+
+            #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
+            #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 on · VAD on")
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_enabled"] == .bool(true))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_model_id"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_source_model_card_url"] == .string("https://huggingface.co/openai/whisper-large-v3-turbo"))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_model_repository"] == .string("argmaxinc/whisperkit-coreml"))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_release_gate"] == .string("candidate_metadata_only"))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_runtime_status"] == .string("gated_not_run"))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_count"] == .int(1))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_coverage_ratio"] == .double(0))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_selected_source_ratio"] == .double(0))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_latency_sec"] == .double(0))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_memory_bytes_peak"] == .int(0))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_cancellation_status"] == .string("not_started"))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["vad_candidate_enabled"] == .bool(true))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["vad_runtime_status"] == .string("not_run"))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["thermal_state"] != nil)
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["battery_level"] != nil)
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["battery_level_status"] != nil)
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["battery_state"] != nil)
+
+            model.setWhisperRecognitionSTT2CandidateEnabled(false)
+
+            #expect(!model.whisperRecognitionMenuState.usesSTT2Candidate)
+            #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 off · VAD on")
+        }
+    }
+
+    @Test func whisperMenuRejectsSTT2CandidateOutsideInternalBuild() {
+        var ignoredFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(
+            previewMode: false,
+            appEnvironment: AppEnvironment(environment: ["AISS_APP_CHANNEL": "release"]),
+            automationLogger: { event, fields in
+                if event == "whisper_menu_stt2_candidate_toggle_ignored" {
+                    ignoredFields.append(fields)
+                }
+            }
+        )
 
         model.setWhisperRecognitionSTT2CandidateEnabled(true)
 
-        #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
-        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 on · VAD on")
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_enabled"] == .bool(true))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_model_id"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_source_model_card_url"] == .string("https://huggingface.co/openai/whisper-large-v3-turbo"))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_model_repository"] == .string("argmaxinc/whisperkit-coreml"))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_release_gate"] == .string("candidate_metadata_only"))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_runtime_status"] == .string("gated_not_run"))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_count"] == .int(1))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_coverage_ratio"] == .double(0))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_selected_source_ratio"] == .double(0))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_latency_sec"] == .double(0))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_memory_bytes_peak"] == .int(0))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_cancellation_status"] == .string("not_started"))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["vad_candidate_enabled"] == .bool(true))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["vad_runtime_status"] == .string("not_run"))
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["thermal_state"] != nil)
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["battery_level"] != nil)
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["battery_level_status"] != nil)
-        #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["battery_state"] != nil)
-
-        model.setWhisperRecognitionSTT2CandidateEnabled(false)
-
         #expect(!model.whisperRecognitionMenuState.usesSTT2Candidate)
         #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 off · VAD on")
+        #expect(ignoredFields.last?["requested_stt2_candidate_enabled"] == .bool(true))
+        #expect(ignoredFields.last?["current_stt2_candidate_enabled"] == .bool(false))
+        #expect(ignoredFields.last?["stt2_candidate_enabled"] == .bool(false))
+        #expect(ignoredFields.last?["stt2_runtime_status"] == .string("not_run"))
+        #expect(ignoredFields.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
+        #expect(ignoredFields.last?["reason"] == .string("internal_only"))
     }
 
     @Test func whisperMenuStartShowsProgressAndVADOnImmediately() {
@@ -1672,88 +1714,100 @@ struct ContentViewModelTests {
     }
 
     @Test func whisperMenuStartLogsFixedSTT2CandidateWhenEnabled() {
-        var startedFields: [[String: AutomationLogValue]] = []
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            if event == "whisper_menu_recognition_started" {
-                startedFields.append(fields)
-            }
-        })
-        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/recognition-source.mp4")
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 90,
-            currentFrame: 0,
-            totalFrames: 2_700,
-            fps: 30,
-            resolution: CGSize(width: 1920, height: 1080),
-            sourceName: "recognition-source.mp4"
-        )
+        withInternalAdminMode {
+            var startedFields: [[String: AutomationLogValue]] = []
+            let model = ContentViewModel(
+                previewMode: false,
+                appEnvironment: AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"]),
+                automationLogger: { event, fields in
+                    if event == "whisper_menu_recognition_started" {
+                        startedFields.append(fields)
+                    }
+                }
+            )
+            model.selectedVideoURL = URL(fileURLWithPath: "/tmp/recognition-source.mp4")
+            model.videoState = VideoPresentationState(
+                currentTime: 0,
+                duration: 90,
+                currentFrame: 0,
+                totalFrames: 2_700,
+                fps: 30,
+                resolution: CGSize(width: 1920, height: 1080),
+                sourceName: "recognition-source.mp4"
+            )
 
-        model.setWhisperRecognitionSTT2CandidateEnabled(true)
-        model.startWhisperRecognition()
-        defer { model.stopWhisperRecognition() }
+            model.setWhisperRecognitionSTT2CandidateEnabled(true)
+            model.startWhisperRecognition()
+            defer { model.stopWhisperRecognition() }
 
-        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 running · STT2 on · VAD running")
-        #expect(startedFields.last?["stt2_candidate_enabled"] == .bool(true))
-        #expect(startedFields.last?["stt2_candidate_source_model_id"] == .string("openai/whisper-large-v3-turbo"))
-        #expect(startedFields.last?["stt2_candidate_source_license"] == .string("mit"))
-        #expect(startedFields.last?["stt2_candidate_model_id"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue))
-        #expect(startedFields.last?["stt2_candidate_runtime_variant"] == .string("openai_whisper-large-v3-v20240930_626MB"))
-        #expect(startedFields.last?["stt2_license_metadata_status"] == .string("source_license_mit_checked_2026-06-28_release_review_required"))
-        #expect(startedFields.last?["stt2_runtime_status"] == .string("not_run"))
-        #expect(startedFields.last?["stt2_candidate_count"] == .int(1))
-        #expect(startedFields.last?["stt2_coverage_ratio"] == .double(0))
-        #expect(startedFields.last?["stt2_selected_source_ratio"] == .double(0))
-        #expect(startedFields.last?["stt2_latency_sec"] == .double(0))
-        #expect(startedFields.last?["stt2_memory_bytes_peak"] == .int(0))
-        #expect(startedFields.last?["stt2_cancellation_status"] == .string("not_started"))
-        #expect(startedFields.last?["vad_status"] == .string("running"))
-        #expect(startedFields.last?["thermal_state"] != nil)
-        #expect(startedFields.last?["battery_level"] != nil)
-        #expect(startedFields.last?["battery_level_status"] != nil)
-        #expect(startedFields.last?["battery_state"] != nil)
+            #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 running · STT2 on · VAD running")
+            #expect(startedFields.last?["stt2_candidate_enabled"] == .bool(true))
+            #expect(startedFields.last?["stt2_candidate_source_model_id"] == .string("openai/whisper-large-v3-turbo"))
+            #expect(startedFields.last?["stt2_candidate_source_license"] == .string("mit"))
+            #expect(startedFields.last?["stt2_candidate_model_id"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue))
+            #expect(startedFields.last?["stt2_candidate_runtime_variant"] == .string("openai_whisper-large-v3-v20240930_626MB"))
+            #expect(startedFields.last?["stt2_license_metadata_status"] == .string("source_license_mit_checked_2026-06-28_release_review_required"))
+            #expect(startedFields.last?["stt2_runtime_status"] == .string("not_run"))
+            #expect(startedFields.last?["stt2_candidate_count"] == .int(1))
+            #expect(startedFields.last?["stt2_coverage_ratio"] == .double(0))
+            #expect(startedFields.last?["stt2_selected_source_ratio"] == .double(0))
+            #expect(startedFields.last?["stt2_latency_sec"] == .double(0))
+            #expect(startedFields.last?["stt2_memory_bytes_peak"] == .int(0))
+            #expect(startedFields.last?["stt2_cancellation_status"] == .string("not_started"))
+            #expect(startedFields.last?["vad_status"] == .string("running"))
+            #expect(startedFields.last?["thermal_state"] != nil)
+            #expect(startedFields.last?["battery_level"] != nil)
+            #expect(startedFields.last?["battery_level_status"] != nil)
+            #expect(startedFields.last?["battery_state"] != nil)
+        }
     }
 
     @Test func whisperMenuIgnoresBusySTT2ToggleWithNotRunDiagnostics() {
-        var ignoredFields: [[String: AutomationLogValue]] = []
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            if event == "whisper_menu_stt2_candidate_toggle_ignored" {
-                ignoredFields.append(fields)
-            }
-        })
-        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/recognition-source.mp4")
-        model.videoState = VideoPresentationState(
-            currentTime: 0,
-            duration: 90,
-            currentFrame: 0,
-            totalFrames: 2_700,
-            fps: 30,
-            resolution: CGSize(width: 1920, height: 1080),
-            sourceName: "recognition-source.mp4"
-        )
+        withInternalAdminMode {
+            var ignoredFields: [[String: AutomationLogValue]] = []
+            let model = ContentViewModel(
+                previewMode: false,
+                appEnvironment: AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"]),
+                automationLogger: { event, fields in
+                    if event == "whisper_menu_stt2_candidate_toggle_ignored" {
+                        ignoredFields.append(fields)
+                    }
+                }
+            )
+            model.selectedVideoURL = URL(fileURLWithPath: "/tmp/recognition-source.mp4")
+            model.videoState = VideoPresentationState(
+                currentTime: 0,
+                duration: 90,
+                currentFrame: 0,
+                totalFrames: 2_700,
+                fps: 30,
+                resolution: CGSize(width: 1920, height: 1080),
+                sourceName: "recognition-source.mp4"
+            )
 
-        model.startWhisperRecognition()
-        defer { model.stopWhisperRecognition() }
-        model.setWhisperRecognitionSTT2CandidateEnabled(true)
+            model.startWhisperRecognition()
+            defer { model.stopWhisperRecognition() }
+            model.setWhisperRecognitionSTT2CandidateEnabled(true)
 
-        #expect(!model.whisperRecognitionMenuState.usesSTT2Candidate)
-        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 running · STT2 off · VAD running")
-        #expect(ignoredFields.last?["requested_stt2_candidate_enabled"] == .bool(true))
-        #expect(ignoredFields.last?["current_stt2_candidate_enabled"] == .bool(false))
-        #expect(ignoredFields.last?["stt2_candidate_enabled"] == .bool(false))
-        #expect(ignoredFields.last?["stt2_candidate_model_id"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue))
-        #expect(ignoredFields.last?["stt2_runtime_status"] == .string("not_run"))
-        #expect(ignoredFields.last?["stt2_candidate_count"] == .int(0))
-        #expect(ignoredFields.last?["stt2_cancellation_status"] == .string("not_started"))
-        #expect(ignoredFields.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
-        #expect(ignoredFields.last?["vad_candidate_enabled"] == .bool(true))
-        #expect(ignoredFields.last?["vad_runtime_status"] == .string("not_run"))
-        #expect(ignoredFields.last?["phase"] == .string("recognizing"))
-        #expect(ignoredFields.last?["reason"] == .string("busy"))
-        #expect(ignoredFields.last?["thermal_state"] != nil)
-        #expect(ignoredFields.last?["battery_level"] != nil)
-        #expect(ignoredFields.last?["battery_level_status"] != nil)
-        #expect(ignoredFields.last?["battery_state"] != nil)
+            #expect(!model.whisperRecognitionMenuState.usesSTT2Candidate)
+            #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 running · STT2 off · VAD running")
+            #expect(ignoredFields.last?["requested_stt2_candidate_enabled"] == .bool(true))
+            #expect(ignoredFields.last?["current_stt2_candidate_enabled"] == .bool(false))
+            #expect(ignoredFields.last?["stt2_candidate_enabled"] == .bool(false))
+            #expect(ignoredFields.last?["stt2_candidate_model_id"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue))
+            #expect(ignoredFields.last?["stt2_runtime_status"] == .string("not_run"))
+            #expect(ignoredFields.last?["stt2_candidate_count"] == .int(0))
+            #expect(ignoredFields.last?["stt2_cancellation_status"] == .string("not_started"))
+            #expect(ignoredFields.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
+            #expect(ignoredFields.last?["vad_candidate_enabled"] == .bool(true))
+            #expect(ignoredFields.last?["vad_runtime_status"] == .string("not_run"))
+            #expect(ignoredFields.last?["phase"] == .string("recognizing"))
+            #expect(ignoredFields.last?["reason"] == .string("busy"))
+            #expect(ignoredFields.last?["thermal_state"] != nil)
+            #expect(ignoredFields.last?["battery_level"] != nil)
+            #expect(ignoredFields.last?["battery_level_status"] != nil)
+            #expect(ignoredFields.last?["battery_state"] != nil)
+        }
     }
 
     @Test func whisperProgressiveDraftSegmentsUseRecognizedTranscriptPolicy() {

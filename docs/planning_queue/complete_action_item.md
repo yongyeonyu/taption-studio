@@ -15,6 +15,23 @@
 
 ## 2026-07-02
 
+- `High-tier STT2 public exposure fail-closed gate`
+  - 완료: high-tier STT1+STT2+VAD final assembly proof는 유지하되, public/default
+    앱에서는 STT2 candidate control과 compact STT2 status가 노출되지 않도록
+    internal build gate 뒤로 닫았다. Bottom auto-caption menu, popup, timeline
+    fallback menu, and accessibility value all omit STT2 controls/status unless
+    `internalBuildConfiguration` is present.
+  - 완료: non-internal ViewModel STT2 candidate toggle은
+    `whisper_menu_stt2_candidate_toggle_ignored` / `internal_only`로 거부한다.
+  - 검증:
+    - `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`
+    - `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`
+    - `git diff --check`
+    - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=CodexIPad' -derivedDataPath ../Reports/DerivedData/high-tier-stt2-gate -only-testing:TaptionTests/ContentViewModelTests/whisperMenuTogglesFixedSTT2CandidateWithoutStartingRuntime -only-testing:TaptionTests/ContentViewModelTests/whisperMenuRejectsSTT2CandidateOutsideInternalBuild -only-testing:TaptionTests/ContentViewModelTests/whisperMenuStartLogsFixedSTT2CandidateWhenEnabled -only-testing:TaptionTests/ContentViewModelTests/whisperMenuIgnoresBusySTT2ToggleWithNotRunDiagnostics -quiet`
+  - 이관: high-tier ensemble itself remains live until explicit owner
+    enablement and cold Large prepare mitigation are complete.
+
 - `v01.00.50 TestFlight internal release closeout`
   - 완료: release candidate `01.00.50 (106)` was archived, exported, uploaded to
     App Store Connect, and processed as TestFlight `VALID` / `INTERNAL_ONLY`.

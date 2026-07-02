@@ -26,16 +26,16 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/TestFlight checkpoint: `01.00.50 (106)`
+- latest local checkpoint: `01.00.51 (107)`
 - latest TestFlight result: build `106`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `e9e6acb8-db53-4a41-80cf-35f1ebcda8c4`
+  `e9e6acb8-db53-4a41-80cf-35f1ebcda8c4`; build `107` upload is pending.
 - latest connected-iPad NLE playback proof is
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T124801Z/`
   plus strict real-device proof gate
   `current-head-final-nle-real-device-proof-20260702T124801Z-cpu66`.
   Latest connected-iPad visual proof is
   `ios/Reports/BetaDeviceTest/current-head-av1-audit-visual-proof-20260702T131309Z/`;
-  it predates the `01.00.50 (106)` version bump, so release upload proof remains
+  it predates the `01.00.51 (107)` version bump, so release upload proof remains
   delivery proof and not current-head manual visual proof.
 - latest release tag: `v01.00.19`
 - current product direction: paid-upfront first public release, no ads in the
@@ -1524,6 +1524,14 @@
     playback/scrub `measured_ok`, thermal max `nominal`, and memory pressure
     end `warning`. The remaining product blocker is not correctness proof but
     user-visible enablement and cold Large prepare latency.
+  - `2026-07-02`: public/default STT2 exposure is now fail-closed while the
+    high-tier ensemble remains blocked. The bottom auto-caption menu, popup,
+    timeline fallback menu, and accessibility value hide `Use STT2` and compact
+    STT2 status unless an internal build gate is present. The ViewModel rejects
+    non-internal STT2 candidate toggles with `internal_only`, and
+    `audit_high_tier_ensemble_exposure_gate.py --require-blocked` now verifies
+    the current state as safely blocked until owner enablement plus cold Large
+    prepare mitigation exist.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until an explicit owner
      enablement decision says to expose the high-tier ensemble.

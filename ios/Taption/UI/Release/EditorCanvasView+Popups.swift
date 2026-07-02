@@ -649,6 +649,7 @@ extension EditorCanvasView {
             if isWhisperRecognitionPopupPresented {
                 STTRecognitionPopupView(
                     state: whisperRecognitionMenuState,
+                    showsSTT2CandidateControls: internalBuildConfiguration != nil,
                     onSelectModel: onSelectWhisperRecognitionModel,
                     onDownloadModel: onDownloadWhisperRecognitionModel,
                     onUpdateModel: onUpdateWhisperRecognitionModel,

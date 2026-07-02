@@ -73,6 +73,11 @@ Compact repeat-mistake ledger. Full historical text is archived at
   분리한다. connected-iPad에서 fixed Large candidate 실행은 가능했지만 cold
   prepare가 약 67초, total STT2 latency가 약 75초였으므로, warm run이 9초대로
   내려와도 public 기본 경로를 바로 STT1+STT2로 바꾸면 안 된다.
+- Proof-only STT2는 public UI/accessibility에도 새면 안 된다. 실제 runtime
+  candidate proof가 존재해도 owner enablement와 cold Large prepare mitigation
+  전에는 `Use STT2` toggle, compact STT2 status, and menu accessibility value를
+  internal build gate 뒤에 두고, non-internal ViewModel toggle은 `internal_only`
+  로그로 거부한다.
 - STT2 final assembly proof는 completion 이벤트만 보면 안 된다. Connected
   iPad에서 Large STT2가 `download_completed` 뒤 `prepare_started` 상태로
   68초 이상 머무를 수 있으므로, proof log에는 `download_started`,

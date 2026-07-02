@@ -17,6 +17,7 @@ struct PadBottomMenuBarView: View {
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
+    let showsSTT2CandidateControls: Bool
     let onSTTRecognitionMenu: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
@@ -219,6 +220,7 @@ struct PadBottomMenuBarView: View {
             )
             STTRecognitionMenuButton(
                 state: whisperRecognitionMenuState,
+                showsSTT2CandidateControls: showsSTT2CandidateControls,
                 selectedMenuID: selectedMenuID,
                 onPresentMenu: onSTTRecognitionMenu
             )

@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""Audit high-tier STT1/STT2/VAD public/default exposure gating."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import sys
+from typing import Any
+
+
+DEFAULT_PROOF = Path("docs/validation_evidence/whisper_ensemble_mode_proof.json")
+
+
+def load_json(path: Path) -> dict[str, Any]:
+    with path.open("r", encoding="utf-8") as handle:
+        payload = json.load(handle)
+    if not isinstance(payload, dict):
+        raise ValueError(f"{path} root must be an object")
+    return payload
+
+
+def read_text(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def has_all(text: str, tokens: list[str]) -> bool:
+    return all(token in text for token in tokens)
+
+
+def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
+    proof = load_json(proof_path)
+    final_gate = proof.get("final_assembly_selection_gate")
+    if not isinstance(final_gate, dict):
+        final_gate = {}
+    passing_proof = final_gate.get("connected_device_passing_proof")
+    if not isinstance(passing_proof, dict):
+        passing_proof = {}
+    metrics = passing_proof.get("metrics")
+    if not isinstance(metrics, dict):
+        metrics = {}
+    limitations = final_gate.get("remaining_limitations")
+    if not isinstance(limitations, list):
+        limitations = []
+    limitations_text = "\n".join(item for item in limitations if isinstance(item, str))
+
+    content_view_model = read_text(
+        repo_root / "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift"
+    )
+    shared_menu = read_text(repo_root / "ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+    popups = read_text(repo_root / "ios/Taption/UI/Release/EditorCanvasView+Popups.swift")
+    widgets = read_text(repo_root / "ios/Taption/UI/Release/EditorCanvasView+Widgets.swift")
+    timeline = read_text(repo_root / "ios/Taption/UI/Release/VideoTimelinePanels.swift")
+    tests = read_text(repo_root / "ios/TaptionTests/UI/ContentViewModelTests.swift")
+
+    stt2_prepare_elapsed = metrics.get("stt2_prepare_elapsed_sec")
+    if not isinstance(stt2_prepare_elapsed, (int, float)):
+        stt2_prepare_elapsed = None
+
+    gates = {
+        "final_assembly_passed_hidden_internal": final_gate.get("status") == "passed_hidden_internal",
+        "connected_device_final_assembly_passed": passing_proof.get("status") == "passed",
+        "cold_large_prepare_latency_recorded": stt2_prepare_elapsed is not None,
+        "cold_large_prepare_requires_mitigation": (
+            isinstance(stt2_prepare_elapsed, (int, float)) and stt2_prepare_elapsed >= 30
+        ),
+        "remaining_limitations_keep_owner_enablement": "owner enablement" in limitations_text,
+        "remaining_limitations_keep_prepare_mitigation": (
+            "prewarm" in limitations_text
+            and ("prepared-cache" in limitations_text or "queued UI" in limitations_text)
+        ),
+        "view_model_rejects_public_stt2_toggle": has_all(
+            content_view_model,
+            [
+                "guard appEnvironment.isInternalBuild else",
+                '"whisper_menu_stt2_candidate_toggle_ignored"',
+                '"internal_only"',
+            ],
+        ),
+        "popup_hides_stt2_controls_without_internal_gate": has_all(
+            shared_menu,
+            [
+                "var showsSTT2CandidateControls = false",
+                "if showsSTT2CandidateControls {\n                    stt2Toggle",
+                ],
+        ),
+        "bottom_menu_omits_stt2_accessibility_without_internal_gate": has_all(
+            shared_menu,
+            [
+                "if showsSTT2CandidateControls {\n            values.insert(state.compactEnsembleStatusText",
+                "return values.joined(separator: \" | \")",
+            ],
+        ),
+        "editor_popup_uses_internal_build_gate": (
+            "showsSTT2CandidateControls: internalBuildConfiguration != nil" in popups
+        ),
+        "bottom_menu_uses_internal_build_gate": (
+            "showsSTT2CandidateControls: internalBuildConfiguration != nil" in widgets
+        ),
+        "timeline_menu_hides_stt2_controls_by_default": has_all(
+            timeline,
+            [
+                "var showsSTT2CandidateControls = false",
+                "if showsSTT2CandidateControls {\n                    Toggle(",
+                "if showsSTT2CandidateControls {\n                    Text(state.compactEnsembleStatusText)",
+            ],
+        ),
+        "release_rejection_test_present": has_all(
+            tests,
+            [
+                "whisperMenuRejectsSTT2CandidateOutsideInternalBuild",
+                '"AISS_APP_CHANNEL": "release"',
+                '.string("internal_only")',
+            ],
+        ),
+        "internal_allowed_test_present": has_all(
+            tests,
+            [
+                "withInternalAdminMode",
+                '"AISS_APP_CHANNEL": "internal"',
+                "whisperMenuTogglesFixedSTT2CandidateWithoutStartingRuntime",
+            ],
+        ),
+    }
+
+    accepted = (
+        final_gate.get("owner_enablement_decision_present") is True
+        and final_gate.get("cold_large_prepare_mitigation_present") is True
+        and stt2_prepare_elapsed is not None
+        and stt2_prepare_elapsed < 30
+    )
+    safely_blocked = all(gates.values()) and not accepted
+    status = "accepted" if accepted else "blocked" if safely_blocked else "fail"
+    findings = [
+        {"gate": gate, "expected": True, "actual": value}
+        for gate, value in gates.items()
+        if value is not True
+    ]
+    if status == "fail" and accepted:
+        findings.append(
+            {
+                "gate": "accepted_state_requires_all_exposure_gates",
+                "expected": "all gates true",
+                "actual": "one or more gates false",
+            }
+        )
+
+    return {
+        "status": status,
+        "accepted": accepted,
+        "safely_blocked": safely_blocked,
+        "proof_path": str(proof_path),
+        "stt2_prepare_elapsed_sec": stt2_prepare_elapsed,
+        "gates": gates,
+        "findings": findings,
+        "blocked_reasons": [] if accepted else [
+            "owner enablement decision is not present",
+            "cold Large STT2 prepare mitigation is not present",
+        ],
+        "notes": [
+            "Blocked is expected until owner approval and Large prepare mitigation exist.",
+            "The public/default release path must stay single-model while this audit is blocked.",
+        ],
+    }
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo-root", default=".", help="Taption repository root")
+    parser.add_argument("--proof", default=str(DEFAULT_PROOF), help="Ensemble proof JSON")
+    parser.add_argument("--require-blocked", action="store_true")
+    parser.add_argument("--require-accepted", action="store_true")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    repo_root = Path(args.repo_root).resolve()
+    proof_path = Path(args.proof)
+    if not proof_path.is_absolute():
+        proof_path = repo_root / proof_path
+    result = analyze(repo_root, proof_path)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if args.require_blocked:
+        return 0 if result["status"] == "blocked" and result["safely_blocked"] else 5
+    if args.require_accepted:
+        return 0 if result["status"] == "accepted" and result["accepted"] else 5
+    return 0 if result["status"] in {"accepted", "blocked"} else 5
+
+
+if __name__ == "__main__":
+    sys.exit(main())

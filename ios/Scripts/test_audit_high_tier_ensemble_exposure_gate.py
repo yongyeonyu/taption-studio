@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+SCRIPT = Path(__file__).with_name("audit_high_tier_ensemble_exposure_gate.py")
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def run_audit(root: Path, *extra: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--repo-root", str(root), *extra],
+        check=False,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+
+class HighTierEnsembleExposureGateTests(unittest.TestCase):
+    def make_repo(self, root: Path, *, public_toggle_guard: bool = True, prepare_sec: float = 68.372) -> None:
+        proof = {
+            "final_assembly_selection_gate": {
+                "status": "passed_hidden_internal",
+                "remaining_limitations": [
+                    "High-tier ensemble remains hidden/internal until an explicit owner enablement decision.",
+                    "Cold Large STT2 prepare still took 68.372 seconds on the connected iPad proof, so public/default exposure needs prewarm, prepared-cache reuse, or explicit queued UI.",
+                ],
+                "connected_device_passing_proof": {
+                    "status": "passed",
+                    "metrics": {
+                        "stt2_prepare_elapsed_sec": prepare_sec,
+                    },
+                },
+            },
+        }
+        write(
+            root / "docs/validation_evidence/whisper_ensemble_mode_proof.json",
+            json.dumps(proof),
+        )
+        guard = (
+            'guard appEnvironment.isInternalBuild else { "whisper_menu_stt2_candidate_toggle_ignored" "internal_only" }'
+            if public_toggle_guard
+            else '"whisper_menu_stt2_candidate_toggled"'
+        )
+        write(
+            root / "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift",
+            guard,
+        )
+        write(
+            root / "ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+            'var showsSTT2CandidateControls = false\n'
+            'if showsSTT2CandidateControls {\n                    stt2Toggle\n}\n'
+            'if showsSTT2CandidateControls {\n            values.insert(state.compactEnsembleStatusText, at: 2)\n}\n'
+            'return values.joined(separator: " | ")\n',
+        )
+        write(
+            root / "ios/Taption/UI/Release/EditorCanvasView+Popups.swift",
+            "showsSTT2CandidateControls: internalBuildConfiguration != nil",
+        )
+        write(
+            root / "ios/Taption/UI/Release/EditorCanvasView+Widgets.swift",
+            "showsSTT2CandidateControls: internalBuildConfiguration != nil",
+        )
+        write(
+            root / "ios/Taption/UI/Release/VideoTimelinePanels.swift",
+            'var showsSTT2CandidateControls = false\n'
+            'if showsSTT2CandidateControls {\n                    Toggle(\n}\n'
+            'if showsSTT2CandidateControls {\n                    Text(state.compactEnsembleStatusText)\n}\n',
+        )
+        write(
+            root / "ios/TaptionTests/UI/ContentViewModelTests.swift",
+            'withInternalAdminMode "AISS_APP_CHANNEL": "internal" '
+            'whisperMenuTogglesFixedSTT2CandidateWithoutStartingRuntime '
+            'whisperMenuRejectsSTT2CandidateOutsideInternalBuild '
+            '"AISS_APP_CHANNEL": "release" .string("internal_only")',
+        )
+
+    def test_current_repo_is_safely_blocked_until_owner_and_prepare_mitigation(self) -> None:
+        completed = run_audit(Path(__file__).resolve().parents[2], "--require-blocked")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "blocked")
+        self.assertTrue(payload["safely_blocked"])
+        self.assertIn("owner enablement decision is not present", payload["blocked_reasons"])
+
+    def test_missing_public_toggle_guard_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_repo(root, public_toggle_guard=False)
+
+            completed = run_audit(root, "--require-blocked")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "fail")
+        self.assertIn(
+            "view_model_rejects_public_stt2_toggle",
+            {finding["gate"] for finding in payload["findings"]},
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

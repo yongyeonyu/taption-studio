@@ -6,6 +6,7 @@ struct BottomMenuBarView: View {
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
+    let showsSTT2CandidateControls: Bool
     let onSTTRecognitionMenu: () -> Void
     let onVoice: () -> Void
     let onSettings: () -> Void
@@ -60,6 +61,7 @@ struct BottomMenuBarView: View {
                     onOpenVideo: onOpenVideo,
                     onOpenProjectFile: onOpenProjectFile,
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
+                    showsSTT2CandidateControls: showsSTT2CandidateControls,
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
                     onVoice: onVoice,
                     onSettings: onSettings,
@@ -94,6 +96,7 @@ struct BottomMenuBarView: View {
                     onOpenVideo: onOpenVideo,
                     onOpenProjectFile: onOpenProjectFile,
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
+                    showsSTT2CandidateControls: showsSTT2CandidateControls,
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
                     onVoice: onVoice,
                     onSettings: onSettings,
@@ -128,6 +131,7 @@ struct BottomMenuBarView: View {
 
 struct STTRecognitionMenuButton: View {
     let state: WhisperRecognitionMenuState
+    var showsSTT2CandidateControls = false
     let selectedMenuID: BottomMenuItemID?
     var compact = false
     let onPresentMenu: () -> Void
@@ -187,17 +191,21 @@ struct STTRecognitionMenuButton: View {
     }
 
     private var accessibilityValue: String {
-        [
+        var values = [
             selectedDescriptor?.displayName ?? state.selectedModelID.rawValue,
             state.phase.rawValue,
-            state.compactEnsembleStatusText,
             state.detailText
-        ].joined(separator: " | ")
+        ]
+        if showsSTT2CandidateControls {
+            values.insert(state.compactEnsembleStatusText, at: 2)
+        }
+        return values.joined(separator: " | ")
     }
 }
 
 struct STTRecognitionPopupView: View {
     let state: WhisperRecognitionMenuState
+    var showsSTT2CandidateControls = false
     let onSelectModel: (WhisperRecognitionModelID) -> Void
     let onDownloadModel: () -> Void
     let onUpdateModel: () -> Void
@@ -254,7 +262,9 @@ struct STTRecognitionPopupView: View {
                 sectionTitle("Model Files")
                 modelFileControls
                 sectionTitle(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
-                stt2Toggle
+                if showsSTT2CandidateControls {
+                    stt2Toggle
+                }
                 recognitionControls
                 statusPanel
             }
@@ -408,11 +418,13 @@ struct STTRecognitionPopupView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .lineLimit(2)
                 .minimumScaleFactor(0.82)
-            Text(state.compactEnsembleStatusText)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+            if showsSTT2CandidateControls {
+                Text(state.compactEnsembleStatusText)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
             if let modelVersionStatusText {
                 Text(modelVersionStatusText)
                     .font(.system(size: 10, weight: .semibold, design: .monospaced))

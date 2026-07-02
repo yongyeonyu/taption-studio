@@ -1210,6 +1210,29 @@ extension ContentViewModel {
     }
 
     func setWhisperRecognitionSTT2CandidateEnabled(_ enabled: Bool) {
+        guard appEnvironment.isInternalBuild else {
+            var fields = Self.whisperMenuSTT2CandidateFields(
+                enabled: whisperRecognitionMenuState.usesSTT2Candidate,
+                runtimeStatus: "not_run"
+            )
+            fields.merge(
+                Self.whisperMenuRuntimeContextFields(
+                    resourceProfile: DeviceResourceManager.currentProfile(),
+                    vadRuntimeStatus: "not_run"
+                ),
+                uniquingKeysWith: { _, new in new }
+            )
+            fields["requested_stt2_candidate_enabled"] = .bool(enabled)
+            fields["current_stt2_candidate_enabled"] = .bool(whisperRecognitionMenuState.usesSTT2Candidate)
+            fields["phase"] = .string(whisperRecognitionMenuState.phase.rawValue)
+            fields["reason"] = .string("internal_only")
+            logAutomation(
+                "whisper_menu_stt2_candidate_toggle_ignored",
+                fields: fields
+            )
+            return
+        }
+
         guard !whisperRecognitionMenuState.phase.isBusy else {
             var fields = Self.whisperMenuSTT2CandidateFields(
                 enabled: whisperRecognitionMenuState.usesSTT2Candidate,

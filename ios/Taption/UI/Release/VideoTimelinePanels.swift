@@ -1149,6 +1149,7 @@ struct AccessibilitySentinel: View {
 
 private struct WhisperRecognitionMenuButton: View {
     let state: WhisperRecognitionMenuState
+    var showsSTT2CandidateControls = false
     let onSelectModel: (WhisperRecognitionModelID) -> Void
     let onDownloadModel: () -> Void
     let onUpdateModel: () -> Void
@@ -1244,14 +1245,16 @@ private struct WhisperRecognitionMenuButton: View {
                 .disabled(!selectedModelCanDelete || isModelOperationBusy || state.isRecognitionRunning)
             }
             Section("Auto Caption") {
-                Toggle(
-                    "Use STT2",
-                    isOn: Binding(
-                        get: { state.usesSTT2Candidate },
-                        set: onToggleSTT2Candidate
+                if showsSTT2CandidateControls {
+                    Toggle(
+                        "Use STT2",
+                        isOn: Binding(
+                            get: { state.usesSTT2Candidate },
+                            set: onToggleSTT2Candidate
+                        )
                     )
-                )
-                .disabled(state.phase.isBusy)
+                    .disabled(state.phase.isBusy)
+                }
 
                 Button {
                     onStartRecognition()
@@ -1273,7 +1276,9 @@ private struct WhisperRecognitionMenuButton: View {
                     Text(modelVersionStatusText)
                 }
                 Text(state.detailText)
-                Text(state.compactEnsembleStatusText)
+                if showsSTT2CandidateControls {
+                    Text(state.compactEnsembleStatusText)
+                }
                 if state.isRecognitionRunning {
                     Text("\(Int((state.progressFraction * 100).rounded()))%")
                 }
@@ -1310,12 +1315,15 @@ private struct WhisperRecognitionMenuButton: View {
     }
 
     private var accessibilityValue: String {
-        [
+        var values = [
             selectedDescriptor?.displayName ?? state.selectedModelID.rawValue,
             state.phase.rawValue,
-            state.compactEnsembleStatusText,
             state.detailText
-        ].joined(separator: " | ")
+        ]
+        if showsSTT2CandidateControls {
+            values.insert(state.compactEnsembleStatusText, at: 2)
+        }
+        return values.joined(separator: " | ")
     }
 
     private func modelTitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
