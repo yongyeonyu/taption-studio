@@ -76,9 +76,46 @@ run_generic_build() {
     build
 }
 
+resolve_simulator_destination() {
+  local device_name="$1"
+  python3 - "$device_name" <<'PY'
+import json
+import subprocess
+import sys
+
+device_name = sys.argv[1]
+fallback = f"platform=iOS Simulator,name={device_name}"
+completed = subprocess.run(
+    ["xcrun", "simctl", "list", "devices", "available", "-j"],
+    check=False,
+    text=True,
+    capture_output=True,
+)
+if completed.returncode != 0:
+    print(fallback)
+    raise SystemExit(0)
+try:
+    payload = json.loads(completed.stdout)
+except json.JSONDecodeError:
+    print(fallback)
+    raise SystemExit(0)
+matches = []
+for runtime, devices in payload.get("devices", {}).items():
+    for device in devices:
+        if device.get("name") == device_name and device.get("isAvailable", True):
+            matches.append((runtime, device.get("udid", "")))
+matches = [(runtime, udid) for runtime, udid in matches if udid]
+if not matches:
+    print(fallback)
+else:
+    _runtime, udid = sorted(matches, reverse=True)[0]
+    print(f"platform=iOS Simulator,id={udid}")
+PY
+}
+
 destinations=(
-  "platform=iOS Simulator,name=iPad Air 11-inch (M4)"
-  "platform=iOS Simulator,name=iPad Air 13-inch (M4)"
+  "${NLE_TIMELINE_REHEARSAL_11INCH_DESTINATION:-$(resolve_simulator_destination "iPad Air 11-inch (M4)")}"
+  "${NLE_TIMELINE_REHEARSAL_13INCH_DESTINATION:-$(resolve_simulator_destination "iPad Air 13-inch (M4)")}"
 )
 labels=("11inch" "13inch")
 

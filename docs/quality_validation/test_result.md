@@ -15,9 +15,9 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - latest release-preflight token: v01.00.47 STT/model lifecycle, waveform/VAD,
   touch Automation Mode preflight, paid-public-release source surface, RNNoise
   release guard, and high-tier final assembly proof batch.
-- latest NLE behavior snapshot token: C130 boundary-stress gate hardening plus
-  C129 playback deferral, C128 playback boundary snapshot, and playhead/widget
-  guard proof.
+- latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
+  C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
+  boundary snapshot, and playhead/widget guard proof.
 - latest UI regression proof remains `01.00.46 (102)` connected-iPad changed-feature
   proof passed `basic_features` and dense snap-on `nle_playback` in
   `ios/Reports/BetaDeviceTest/c130-boundary-stress-gate-changed-feature-20260629T1246Z/`;
