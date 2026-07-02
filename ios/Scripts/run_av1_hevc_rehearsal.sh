@@ -5,8 +5,6 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_ROOT="$(cd "$ROOT_DIR/.." && pwd)"
 PROJECT_PATH="$ROOT_DIR/taption.xcodeproj"
 SCHEME="Taption"
-DESTINATION="${DESTINATION:-platform=iOS Simulator,name=iPad Air 11-inch (M4)}"
-SIMULATOR_ID="${SIMULATOR_ID:-booted}"
 LOG_DIR="$ROOT_DIR/Reports/Logs"
 FIXTURE_DIR="$ROOT_DIR/Reports/Fixtures/Generated"
 ARTIFACT_DIR="$ROOT_DIR/Reports/Automation"
@@ -23,6 +21,65 @@ MANIFEST_PATH="${TAPTION_AV1_REHEARSAL_MANIFEST_PATH:-$LOG_DIR/$RUN_ID-manifest.
 source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
 
 mkdir -p "$LOG_DIR" "$FIXTURE_DIR" "$ARTIFACT_DIR"
+
+resolve_simulator_destination() {
+  local device_name="$1"
+  python3 - "$device_name" <<'PY'
+import json
+import subprocess
+import sys
+
+device_name = sys.argv[1]
+fallback = f"platform=iOS Simulator,name={device_name}"
+completed = subprocess.run(
+    ["xcrun", "simctl", "list", "devices", "available", "-j"],
+    check=False,
+    text=True,
+    capture_output=True,
+)
+if completed.returncode != 0:
+    print(fallback)
+    raise SystemExit(0)
+try:
+    payload = json.loads(completed.stdout)
+except json.JSONDecodeError:
+    print(fallback)
+    raise SystemExit(0)
+matches = []
+for runtime, devices in payload.get("devices", {}).items():
+    for device in devices:
+        if device.get("name") == device_name and device.get("isAvailable", True):
+            matches.append((runtime, device.get("udid", "")))
+matches = [(runtime, udid) for runtime, udid in matches if udid]
+if not matches:
+    print(fallback)
+else:
+    _runtime, udid = sorted(matches, reverse=True)[0]
+    print(f"platform=iOS Simulator,id={udid}")
+PY
+}
+
+DESTINATION="${DESTINATION:-$(resolve_simulator_destination "iPad Air 11-inch (M4)")}"
+if [[ -z "${SIMULATOR_ID:-}" ]]; then
+  if [[ "$DESTINATION" =~ id=([^,]+) ]]; then
+    SIMULATOR_ID="${BASH_REMATCH[1]}"
+  else
+    SIMULATOR_ID="booted"
+  fi
+fi
+
+prepare_simulator() {
+  local settle_seconds="${TAPTION_AV1_REHEARSAL_SIMULATOR_SETTLE_SECONDS:-2}"
+
+  if [[ "$SIMULATOR_ID" == "booted" ]]; then
+    return 0
+  fi
+
+  xcrun simctl boot "$SIMULATOR_ID" >/dev/null 2>&1 || true
+  xcrun simctl bootstatus "$SIMULATOR_ID" -b >/dev/null 2>&1 || true
+  xcrun simctl terminate "$SIMULATOR_ID" com.taption.app >/dev/null 2>&1 || true
+  sleep "$settle_seconds"
+}
 
 choose_av1_encoder() {
   if ffmpeg -hide_banner -encoders 2>/dev/null | grep -q 'libsvtav1'; then
@@ -70,6 +127,7 @@ probe_source() {
 }
 
 run_artifact_test() {
+  prepare_simulator
   xcrun simctl spawn "$SIMULATOR_ID" launchctl setenv TAPTION_AV1_FIXTURE_PATH "$SOURCE_PATH"
   xcrun simctl spawn "$SIMULATOR_ID" launchctl setenv TAPTION_AV1_ARTIFACT_OUTPUT_PATH "$OUTPUT_PATH"
   xcrun simctl spawn "$SIMULATOR_ID" launchctl setenv TAPTION_AV1_REHEARSAL_STRICT 1
