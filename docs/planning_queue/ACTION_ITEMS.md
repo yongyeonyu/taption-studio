@@ -789,6 +789,15 @@
     version text/metadata for `01.00.56` has not been created or verified yet,
     and privacy answers, screenshots, review notes, and paid pricing tier remain
     unverified.
+  - `2026-07-03` post-`01.00.56 (113)` local/source closeout rerun passed
+    `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py ios/Scripts/test_audit_app_store_support_page_artifact.py ios/Scripts/test_audit_first_release_feature_gating.py ios/Scripts/test_audit_external_ai_subtitle_review_policy.py ios/Scripts/test_audit_app_store_connect_account_probe.py`,
+    `audit_paid_public_release_surface.py --url-render-proof docs/validation_evidence/app_store_url_render_proof_20260703.json --require-pass`,
+    `audit_app_store_support_page_artifact.py --page docs/validation_evidence/taption_help_support_page_candidate_20260702.html --require-pass`,
+    `audit_first_release_feature_gating.py --require-pass`, and
+    `audit_external_ai_subtitle_review_policy.py --require-pass`. Therefore the
+    remaining closeout is still account-side App Store Text/metadata/privacy/
+    screenshots/review notes/pricing, not local source copy or support URL
+    rendering.
 - Remaining actions:
   1. Create or verify the App Store Connect app version text for `01.00.56`,
      then verify metadata, privacy answers, screenshots, review notes, and paid

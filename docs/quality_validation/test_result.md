@@ -57,6 +57,10 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     Build `113` is valid on App Store Connect, but App Store Text for version
     `01.00.56` has not been created, so account-side metadata/privacy/
     screenshots/review notes/pricing proof remains open.
+  - Build113 App Store local/source closeout rerun passed paid public surface
+    URL-render proof, local support-page artifact proof, first-release feature
+    gating, external-AI source-surface policy, and their focused Python unit
+    tests. The remaining App Store closeout gate is account-side only.
   - Current-head connected-iPad NLE behavior proof, Medium, App Store
     account-side metadata/pricing/screenshots/privacy proof, touch/L-handle
     physical XCUITest, future iPhone support, RNNoise acceptance, and build113
