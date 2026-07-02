@@ -26,9 +26,9 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/TestFlight checkpoint: `01.00.48 (104)`
-- latest TestFlight result: build `104`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `c70412ef-6a79-44bd-b17d-048f099537b1`
+- latest local/TestFlight checkpoint: `01.00.49 (105)`
+- latest TestFlight result: build `105` release upload pending in this
+  checkpoint
 - latest connected-iPad NLE playback proof is
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T124801Z/`
   plus strict real-device proof gate
@@ -1205,6 +1205,10 @@
     TestFlight delivery after the NLE proof-routing fixes; account-side App Store
     metadata, pricing, screenshots, privacy-answer, and public support URL proof
     remain open.
+  - `2026-07-02`: `01.00.49 (105)` release prep is open for the AV1
+    current-path audit closeout and connected-iPad visual proof refresh. Archive,
+    export, upload, and binary-size observation will be finalized in this release
+    run.
   - `2026-07-02`: paid public source-surface audit passed with no ad plist keys,
     no ad SDK target links, no stale ad package pins, no public `Remove Ads`
     copy, paid-upfront/on-device Recognition policy locked, and Help

@@ -7,14 +7,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-07-02`
 - branch: `main`
-- app version/build: `01.00.48 (104)`
-- TestFlight: build `104` is `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `c70412ef-6a79-44bd-b17d-048f099537b1`.
+- app version/build: `01.00.49 (105)`
+- TestFlight: build `105` release is pending upload in this checkpoint.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.48.md`
-- latest release-preflight token: v01.00.48 NLE proof routing, connected-iPad
-  NLE playback proof refresh, duplicate simulator destination hardening, and
-  TestFlight build `104` delivery.
+- latest release note: `docs/release_notes/RELEASE_v01.00.49.md`
+- latest release-preflight token: v01.00.49 AV1 current-path audit closeout,
+  connected-iPad visual proof refresh, and pending TestFlight build `105`
+  delivery.
 - latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
@@ -30,9 +29,9 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   by `audit_av1_current_path.py`; remaining NLE completion blockers are
   connected-iPad keyboard/focus proof and representative AV1 route
   thermal/performance/cancel/retry proof.
-- latest v01.00.48 release-preflight validation:
+- latest v01.00.49 release-preflight validation:
   - `cd ios && Scripts/validate_version.sh` passed with
-    `Version OK: 01.00.48`.
+    `Version OK: 01.00.49`.
   - `git diff --check` passed.
   - NLE full non-device rehearsal passed:
     `ios/Reports/Logs/current-head-full-non-device-allow-caffeinate-20260702T122615Z-manifest.json`.
@@ -43,13 +42,10 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - Connected-iPad `device_regression` visual proof passed with failures `[]`,
     assertion failures `0`, workflow failures `0`, visual snapshot failures `0`,
     and visual snapshot count `10`.
-  - TestFlight archive/export/upload passed for
-    `ios/Reports/Archives/Taption-01.00.48-104.xcarchive` and
-    `ios/Reports/TestFlightExport/01.00.48-104/Taption.ipa`; App Store Connect
-    returned `VALID` / `INTERNAL_ONLY`, delivery UUID
-    `c70412ef-6a79-44bd-b17d-048f099537b1`.
-  - Binary-size observation refreshed:
-    IPA `25.6MB`, app bundle `41.9MB`, archive `93.0MB`.
+  - TestFlight archive/export/upload for `01.00.49 (105)` is pending this
+    release run.
+  - Binary-size observation refresh for `01.00.49 (105)` is pending this
+    release run.
   - Medium, App Store public support URL, touch/L-handle physical XCUITest,
     future iPhone support, RNNoise acceptance, and full NLE completion remain
     separate open gates documented in `ACTION_ITEMS.md`.
