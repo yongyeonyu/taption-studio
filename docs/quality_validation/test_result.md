@@ -7,13 +7,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-07-02`
 - branch: `main`
-- app version/build: `01.00.49 (105)`
-- TestFlight: build `105` is `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `d072d870-81c5-484b-b7f2-325646c84103`.
+- app version/build: `01.00.50 (106)`
+- TestFlight: build `106` is `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `e9e6acb8-db53-4a41-80cf-35f1ebcda8c4`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.49.md`
-- latest release-preflight token: v01.00.49 AV1 current-path audit closeout and
-  TestFlight build `105` delivery.
+- latest release note: `docs/release_notes/RELEASE_v01.00.50.md`
+- latest release-preflight token: v01.00.50 iPad portrait keyboard/touch proof
+  closeout and TestFlight build `106` delivery.
 - latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
@@ -23,25 +23,29 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `current-head-final-nle-real-device-proof-20260702T124801Z-cpu66`.
 - latest connected-iPad NLE visual proof reference is
   `ios/Reports/BetaDeviceTest/current-head-av1-audit-visual-proof-20260702T131309Z/`;
-  it predates the `01.00.49 (105)` version bump and is not current-head
+  it predates the `01.00.50 (106)` version bump and is not current-head
   behavior proof for this delivery build. The AV1 wording-current-path audit
-  quirk is closed by `audit_av1_current_path.py`; current-head NLE behavior
-  proof, connected-iPad keyboard/focus proof, and representative AV1 route
+  quirk is closed by `audit_av1_current_path.py`; the portrait keyboard/touch
+  proof is closed by
+  `ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/`;
+  current-head NLE behavior proof and representative AV1 route
   thermal/performance/cancel/retry proof remain separate open gates.
-- latest v01.00.49 release-preflight validation:
+- latest v01.00.50 release-preflight validation:
   - `cd ios && Scripts/validate_version.sh` passed with
-    `Version OK: 01.00.49`.
+    `Version OK: 01.00.50`.
   - `git diff --check` passed.
-  - `python3 ios/Scripts/audit_av1_current_path.py --repo-root .` passed.
-  - `python3 ios/Scripts/audit_nle_goal_completion.py --repo-root . --summary-only`
-    reports `proved=5`, `partial=7`, `unproved=3` after the `01.00.49 (105)`
-    version bump because current-head NLE behavior proof was not rerun for this
-    delivery build.
+  - Focused portrait/future-device validation passed:
+    `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py ios/Scripts/test_audit_future_device_readiness.py`.
+  - `python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blocked`
+    passed with the expected low-end phone proof blocker still open.
+  - Portrait keyboard/touch proof analysis passed over
+    `ios/Reports/BetaDeviceTest/portrait-keyboard-touch-basic-current-20260702T133923Z/`
+    with failures `[]`.
   - TestFlight archive/export/upload passed for
-    `ios/Reports/Archives/Taption-01.00.49-105.xcarchive` and
-    `ios/Reports/TestFlightExport/01.00.49-105/Taption.ipa`; App Store Connect
+    `ios/Reports/Archives/Taption-01.00.50-106.xcarchive` and
+    `ios/Reports/TestFlightExport/01.00.50-106/Taption.ipa`; App Store Connect
     returned `VALID` / `INTERNAL_ONLY`, delivery UUID
-    `d072d870-81c5-484b-b7f2-325646c84103`.
+    `e9e6acb8-db53-4a41-80cf-35f1ebcda8c4`.
   - Binary-size observation refreshed:
     IPA `25.6MB`, app bundle `41.9MB`, archive `93.0MB`.
   - Current-head connected-iPad NLE behavior proof, Medium, App Store public
