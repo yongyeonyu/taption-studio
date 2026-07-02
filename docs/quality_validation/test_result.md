@@ -7,40 +7,38 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-07-02`
 - branch: `main`
-- app version/build: `01.00.47 (103)`
-- TestFlight: build `103` is `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `42f7c7d4-e3e6-4e33-9198-ae84c01c25b0`.
+- app version/build: `01.00.48 (104)`
+- TestFlight: build `104` is `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `c70412ef-6a79-44bd-b17d-048f099537b1`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.47.md`
-- latest release-preflight token: v01.00.47 STT/model lifecycle, waveform/VAD,
-  touch Automation Mode preflight, paid-public-release source surface, RNNoise
-  release guard, and high-tier final assembly proof batch.
+- latest release note: `docs/release_notes/RELEASE_v01.00.48.md`
+- latest release-preflight token: v01.00.48 NLE proof routing, connected-iPad
+  NLE playback proof refresh, duplicate simulator destination hardening, and
+  TestFlight build `104` delivery.
 - latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
-- latest UI regression proof remains `01.00.46 (102)` connected-iPad changed-feature
-  proof passed `basic_features` and dense snap-on `nle_playback` in
-  `ios/Reports/BetaDeviceTest/c130-boundary-stress-gate-changed-feature-20260629T1246Z/`;
-  NLE-only snap-on/off matrix proof passed in
-  `ios/Reports/NLEValidationMatrix/c130-boundary-stress-gate-nle-only-20260629T1248Z/`.
-- latest v01.00.47 release-preflight validation:
+- latest connected-iPad NLE playback proof passed for `01.00.48 (104)` in
+  `ios/Reports/NLEValidationMatrix/current-head-nle-playback-proof-20260702T123536Z/`;
+  strict real-device proof gate passed with `status=proved` for
+  `current-head-nle-real-device-proof-20260702T123536Z`.
+- latest v01.00.48 release-preflight validation:
   - `cd ios && Scripts/validate_version.sh` passed with
-    `Version OK: 01.00.47`.
+    `Version OK: 01.00.48`.
   - `git diff --check` passed.
-  - `python3 -m unittest discover ios/Scripts -p 'test_*.py'` passed:
-    `391` tests.
-  - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
-    'generic/platform=iOS' build -quiet` passed.
+  - NLE full non-device rehearsal passed:
+    `ios/Reports/Logs/current-head-full-non-device-allow-caffeinate-20260702T122615Z-manifest.json`.
+  - Connected-iPad install/launch passed for
+    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
+  - Connected-iPad `nle_playback` snap-on/off matrix passed with required
+    failures `0`, expected app `01.00.48 (104)`.
   - TestFlight archive/export/upload passed for
-    `ios/Reports/Archives/Taption-01.00.47-103.xcarchive` and
-    `ios/Reports/TestFlightExport/01.00.47-103/Taption.ipa`; App Store Connect
+    `ios/Reports/Archives/Taption-01.00.48-104.xcarchive` and
+    `ios/Reports/TestFlightExport/01.00.48-104/Taption.ipa`; App Store Connect
     returned `VALID` / `INTERNAL_ONLY`, delivery UUID
-    `42f7c7d4-e3e6-4e33-9198-ae84c01c25b0`.
-  - High-tier final assembly connected-iPad analyzer passed at
-    `ios/Reports/WhisperProgressiveProof/high-tier-final-assembly-stage-proof-20260702T200300Z/`
-    with failures `[]`, final assembly `complete`, STT2 selected-source ratio
-    `0.84`, VAD alignment error `0.0s`, edit p95 `0.842ms`, and
-    playback/scrub `measured_ok`.
+    `c70412ef-6a79-44bd-b17d-048f099537b1`.
+  - Binary-size observation refreshed:
+    IPA `25.6MB`, app bundle `41.9MB`, archive `93.0MB`.
   - Medium, App Store public support URL, touch/L-handle physical XCUITest,
     future iPhone support, RNNoise acceptance, and full NLE completion remain
     separate open gates documented in `ACTION_ITEMS.md`.

@@ -26,12 +26,14 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/TestFlight checkpoint: `01.00.47 (103)`
-- latest TestFlight result: build `103`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `42f7c7d4-e3e6-4e33-9198-ae84c01c25b0`
-- latest connected-iPad UI behavior proof remains the `01.00.46 (102)` C130
-  changed-feature / NLE matrix proof. The `01.00.47 (103)` upload is release
-  proof, not a fresh UI behavior proof.
+- latest local/TestFlight checkpoint: `01.00.48 (104)`
+- latest TestFlight result: build `104`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `c70412ef-6a79-44bd-b17d-048f099537b1`
+- latest connected-iPad NLE playback proof is
+  `ios/Reports/NLEValidationMatrix/current-head-nle-playback-proof-20260702T123536Z/`
+  plus strict real-device proof gate
+  `current-head-nle-real-device-proof-20260702T123536Z`; release upload proof
+  remains delivery proof, not manual visual proof.
 - latest release tag: `v01.00.19`
 - current product direction: paid-upfront first public release, no ads in the
   public paid product, on-device Recognition included as a paid value pillar.
@@ -1175,6 +1177,13 @@
     `42f7c7d4-e3e6-4e33-9198-ae84c01c25b0`. This closes the build-number bump
     and internal TestFlight upload portion, but not account-side App Store
     metadata, pricing, screenshots, privacy-answer, or public support URL proof.
+  - `2026-07-02`: TestFlight archive/export/upload passed for
+    `01.00.48 (104)`. App Store Connect processing returned `VALID` /
+    `INTERNAL_ONLY`, delivery UUID
+    `c70412ef-6a79-44bd-b17d-048f099537b1`. This refreshes the internal
+    TestFlight delivery after the NLE proof-routing fixes; account-side App Store
+    metadata, pricing, screenshots, privacy-answer, and public support URL proof
+    remain open.
   - `2026-07-02`: paid public source-surface audit passed with no ad plist keys,
     no ad SDK target links, no stale ad package pins, no public `Remove Ads`
     copy, paid-upfront/on-device Recognition policy locked, and Help
