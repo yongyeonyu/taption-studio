@@ -727,10 +727,26 @@
     now passes. GitHub Pages for the support repo was attempted but remains
     unusable in this run because the Pages deployment failed; the verified
     public GitHub README URL is the current source of truth.
+  - `2026-07-03` post-`01.00.54 (111)` read-only App Store Connect probe now
+    separates TestFlight delivery from account-side metadata readiness. Build
+    `111` / delivery UUID `351145f1-610c-4ad0-92e7-d82851272467` still reports
+    `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, and
+    `IS-ON-APP-STORE-CONNECT: true`, but `altool --app-store-text --download`
+    for version `01.00.54` returned `Failed to get App Store Text ... Verify
+    that App Store Text for this version has been created.` Evidence is captured
+    in `docs/validation_evidence/app_store_connect_account_probe_20260703.json`,
+    and `python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root .
+    --require-blocked` passes with `status=blocked`, `safely_blocked=true`.
+    Therefore the account-side closeout blocker is now narrower: the App Store
+    version text/metadata for `01.00.54` has not been created or verified yet,
+    and privacy answers, screenshots, review notes, and paid pricing tier remain
+    unverified.
 - Remaining actions:
-  1. Verify App Store Connect metadata, privacy answers, screenshots, review
-     notes, and paid pricing tier from the actual account UI before release.
-     Local source copy is audited, but account-side fields are still not proven.
+  1. Create or verify the App Store Connect app version text for `01.00.54`,
+     then verify metadata, privacy answers, screenshots, review notes, and paid
+     pricing tier from the actual account UI before release. Local source copy
+     and TestFlight delivery are audited, but account-side fields are still not
+     proven.
   2. Re-run version validation after any future build-number bump.
 
 ## P2. Post-Release Roadmap

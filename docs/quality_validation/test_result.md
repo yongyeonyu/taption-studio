@@ -49,6 +49,11 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - App Store public support/marketing rendered URL proof passed after moving
     `marketingURL` and `supportURL` to the public GitHub support README:
     `python3 ios/Scripts/audit_paid_public_release_surface.py --repo-root . --url-render-proof docs/validation_evidence/app_store_url_render_proof_20260703.json --require-pass`.
+  - Read-only App Store Connect account probe passed as safely blocked:
+    `python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked`.
+    Build `111` is valid on App Store Connect, but App Store Text for version
+    `01.00.54` has not been created, so account-side metadata/privacy/
+    screenshots/review notes/pricing proof remains open.
   - Current-head connected-iPad NLE behavior proof, Medium, App Store
     account-side metadata/pricing/screenshots/privacy proof, touch/L-handle
     physical XCUITest, future iPhone support, RNNoise acceptance, and build111
