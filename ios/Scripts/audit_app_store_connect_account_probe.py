@@ -52,6 +52,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     build_log = read_text(build_log_path)
     text_log = read_text(text_log_path)
     delivery_uuid = str(proof.get("delivery_uuid") or "")
+    version = str(proof.get("version") or "")
     build_summary = str(build_status.get("summary_excerpt") or "")
     text_failure_excerpt = str(app_store_text.get("failure_excerpt") or "")
 
@@ -68,9 +69,10 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     ]
     version_text_created = app_store_text.get("version_text_created") is True
     account_ready = bool(proof.get("account_side_closeout_ready"))
+    missing_version_token = f"version {version}" if version else "version "
     version_text_missing_confirmed = any(
         "Failed to get App Store Text" in source
-        and "version 01.00.54" in source
+        and missing_version_token in source
         and "Verify that App Store Text for this version has been created" in source
         for source in [text_log, text_failure_excerpt]
     )

@@ -29,10 +29,18 @@ def run_audit(root: Path, *extra: str) -> subprocess.CompletedProcess[str]:
 
 
 class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
-    def make_probe(self, root: Path, *, text_created: bool = False, all_fields: bool = False) -> Path:
+    def make_probe(
+        self,
+        root: Path,
+        *,
+        version: str = "01.00.55",
+        build: str = "112",
+        text_created: bool = False,
+        all_fields: bool = False,
+    ) -> Path:
         build_log = root / "ios/Reports/Logs/build.log"
         text_log = root / "ios/Reports/Logs/text.log"
-        delivery_uuid = "351145f1-610c-4ad0-92e7-d82851272467"
+        delivery_uuid = "1e2015b1-f9dc-43dd-b762-c4a298afdade"
         write(
             build_log,
             "\n".join([
@@ -43,11 +51,11 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
             ]),
         )
         if text_created:
-            write(text_log, "Downloaded App Store Text for appleID 6776651515, version 01.00.54 and iOS App.")
+            write(text_log, f"Downloaded App Store Text for appleID 6776651515, version {version} and iOS App.")
         else:
             write(
                 text_log,
-                "Failed to get App Store Text for appleID 6776651515, version 01.00.54 and iOS App. "
+                f"Failed to get App Store Text for appleID 6776651515, version {version} and iOS App. "
                 "Verify that App Store Text for this version has been created.",
             )
         proof = root / "docs/validation_evidence/account_probe.json"
@@ -64,8 +72,8 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
                 "probe_mode": "read_only",
                 "apple_id": "6776651515",
                 "bundle_id": "com.taption.app",
-                "version": "01.00.54",
-                "build": "111",
+                "version": version,
+                "build": build,
                 "delivery_uuid": delivery_uuid,
                 "build_status": {
                     "status": "VALID",
@@ -82,7 +90,7 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
                     "log_path": "ios/Reports/Logs/text.log",
                     "failure_excerpt": (
                         "" if text_created else
-                        "Failed to get App Store Text for appleID 6776651515, version 01.00.54 and iOS App. "
+                        f"Failed to get App Store Text for appleID 6776651515, version {version} and iOS App. "
                         "Verify that App Store Text for this version has been created."
                     ),
                 },
