@@ -15,6 +15,34 @@
 
 ## 2026-07-03
 
+- `App Store public support/marketing URL rendered proof closeout`
+  - 완료: failing Notion Help/Support URL proof was replaced with a public
+    GitHub support repository rendered page. `marketingURL` and `supportURL`
+    now point at `https://github.com/yongyeonyu/taption-support`, whose README
+    renders visible `Taption`, `Help`, and `Auto Caption` content.
+  - 산출물:
+    - source URL owner:
+      `ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift`
+    - render proof:
+      `docs/validation_evidence/app_store_url_render_proof_20260703.json`
+    - public support repo:
+      `https://github.com/yongyeonyu/taption-support`
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py ios/Scripts/test_audit_app_store_support_page_artifact.py`
+      passed
+    - `python3 ios/Scripts/audit_app_store_support_page_artifact.py --page docs/validation_evidence/taption_help_support_page_candidate_20260702.html --require-pass`
+      passed
+    - `python3 ios/Scripts/audit_paid_public_release_surface.py --repo-root . --require-pass`
+      passed
+    - `python3 ios/Scripts/audit_paid_public_release_surface.py --repo-root . --url-render-proof docs/validation_evidence/app_store_url_render_proof_20260703.json --require-pass`
+      passed with no findings
+    - `git diff --check` passed
+  - 이관: `app-store-closeout` remains live for actual App Store Connect
+    account-side metadata, privacy answers, screenshots, review notes, and paid
+    pricing tier proof. GitHub Pages for the support repo was attempted but not
+    used because Pages deployment failed; the public GitHub README URL is the
+    verified current support/marketing URL.
+
 - `v01.00.53 TestFlight internal release closeout`
   - 완료: release candidate `01.00.53 (110)` was archived, exported, uploaded to
     App Store Connect, and processed as TestFlight `VALID` / `INTERNAL_ONLY`.

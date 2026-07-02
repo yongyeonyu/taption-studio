@@ -51,9 +51,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `3bccbdaa-5b0a-415f-b9f5-77f7b08457a7`.
   - Binary-size observation refreshed:
     IPA `25.6MB`, app bundle `41.9MB`, archive `93.0MB`.
-  - Current-head connected-iPad NLE behavior proof, Medium, App Store public
-    support URL, touch/L-handle physical XCUITest, future iPhone support,
-    RNNoise acceptance, and build110 connected-iPad behavior proof remain
+  - App Store public support/marketing rendered URL proof passed after moving
+    `marketingURL` and `supportURL` to the public GitHub support README:
+    `python3 ios/Scripts/audit_paid_public_release_surface.py --repo-root . --url-render-proof docs/validation_evidence/app_store_url_render_proof_20260703.json --require-pass`.
+  - Current-head connected-iPad NLE behavior proof, Medium, App Store
+    account-side metadata/pricing/screenshots/privacy proof, touch/L-handle
+    physical XCUITest, future iPhone support, RNNoise acceptance, and build110
+    connected-iPad behavior proof remain
     separate open gates
     documented in `ACTION_ITEMS.md`.
 - latest C130 changed-feature dense snap-on fields: failures `[]`, app

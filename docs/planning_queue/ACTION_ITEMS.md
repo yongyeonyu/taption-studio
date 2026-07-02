@@ -57,7 +57,8 @@
 - latest live-queue audit: `2026-07-03` post-`01.00.53 (110)` local/source
   gates were rechecked. Touch/L-handle physical XCUITest still cannot enter the
   test body because host Automation Mode remains disabled; Recognition Medium,
-  App Store rendered URL, iPhone low-end performance, high-tier owner/prepare,
+  App Store account-side metadata/pricing/screenshots/privacy answers, iPhone
+  low-end performance, high-tier owner/prepare,
   and RNNoise acceptance remain intentionally blocked by their explicit gates.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
@@ -715,16 +716,22 @@
     `supportURL` render Notion permission/not-found content and miss visible
     `Taption`, `Help`, and `Auto Caption` tokens. This remains account/public
     hosting work, not a source-code closeout failure.
+  - `2026-07-03`: public support/marketing URL proof was moved off the failing
+    Notion support URL. A public GitHub support repository now renders Taption
+    Help/Support README content at `https://github.com/yongyeonyu/taption-support`;
+    `marketingURL` and `supportURL` in `AppStoreSubmissionMetadata` point to
+    that URL. `docs/validation_evidence/app_store_url_render_proof_20260703.json`
+    records `marketingURL`, `supportURL`, and the unchanged `privacyPolicyURL`
+    as passing, and
+    `python3 ios/Scripts/audit_paid_public_release_surface.py --repo-root . --url-render-proof docs/validation_evidence/app_store_url_render_proof_20260703.json --require-pass`
+    now passes. GitHub Pages for the support repo was attempted but remains
+    unusable in this run because the Pages deployment failed; the verified
+    public GitHub README URL is the current source of truth.
 - Remaining actions:
   1. Verify App Store Connect metadata, privacy answers, screenshots, review
      notes, and paid pricing tier from the actual account UI before release.
      Local source copy is audited, but account-side fields are still not proven.
-  2. Fix/publish the Help/Support Notion page or replace
-     `marketingURL`/`supportURL` with a public rendered support page, then
-     recapture browser proof and rerun the audit with `--url-render-proof`.
-     The local HTML candidate can be used as the replacement content, but HTTP
-     reachability alone is not accepted as release proof.
-  3. Re-run version validation after any future build-number bump.
+  2. Re-run version validation after any future build-number bump.
 
 ## P2. Post-Release Roadmap
 
