@@ -39,6 +39,23 @@
     account-side metadata/pricing/privacy/screenshots and public rendered
     Help/Support URL proof are complete.
 
+- `NLE current-HEAD device install/launch precondition refresh`
+  - 완료: after the `01.00.47 (103)` release commits, connected iPad
+    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E` was rebuilt, installed, and launched
+    from current HEAD `e4b3def7b93b24311a641c8394f0b97021478c19`.
+  - 증거:
+    - build manifest: `ios/Reports/Logs/device-build.log.json`
+    - install log: `ios/Reports/Logs/device-install.log`
+    - launch log: `ios/Reports/Logs/device-launch.log`
+  - validation:
+    - `python3 ios/Scripts/audit_nle_device_launch_precondition.py --repo-root . --require-launched`
+      returned `status=proved`, `build_git_sha_matches_head=true`,
+      `install_succeeded=true`, and `launch_status=launched`.
+    - `python3 ios/Scripts/audit_nle_goal_completion.py --repo-root . --summary-only`
+      now reports `device_launch_precondition=proved`.
+  - 이관: this proves install/launch precondition only. It does not close fresh
+    playback, visual, 120Hz, CPU, keyboard, touch, or AV1 behavior proof.
+
 - `Subtitle boundary playback hitch closeout`
   - 완료: boundary-specific playback hitch item is no longer a standalone live
     action. Current C131 connected-iPad NLE snap-on/off proof was reanalyzed
