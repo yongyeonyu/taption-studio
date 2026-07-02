@@ -118,6 +118,38 @@ struct EditorWidgetLayoutTests {
         ])
     }
 
+    @Test func phoneCompactWidthLayoutAvoidsOverflowAcrossFutureFixtures() throws {
+        let sizes = [
+            CGSize(width: 320, height: 568),
+            CGSize(width: 360, height: 780),
+            CGSize(width: 393, height: 852),
+            CGSize(width: 430, height: 932)
+        ]
+
+        for size in sizes {
+            let layout = try #require(EditorWidgetLayoutBuilder.phonePortraitLayout(for: size))
+            let specs = layout.specs
+            let bottomMenuFrame = try #require(specs.first(where: { $0.kind == .bottomMenu })?.frame)
+
+            #expect(specs.map(\.kind) == [
+                .videoPlayer,
+                .waveform,
+                .subtitleSegments,
+                .subtitleEditor,
+                .bottomMenu
+            ])
+            #expect(specs.allSatisfy { !$0.frame.isNull && !$0.frame.isInfinite })
+            #expect(specs.allSatisfy { $0.frame.minX >= 0 })
+            #expect(specs.allSatisfy { $0.frame.minY >= 0 })
+            #expect(specs.allSatisfy { $0.frame.maxX <= size.width })
+            #expect(specs.allSatisfy { $0.frame.maxY <= size.height })
+            #expect(specs.allSatisfy { $0.frame.width > 0 && $0.frame.height > 0 })
+            #expect(layout.editorHeight > 0)
+            #expect(bottomMenuFrame.height == EditorBottomMenuLayoutMetrics.minimumPhoneHeight)
+            #expect(bottomMenuFrame.maxY == size.height - EditorBottomMenuLayoutMetrics.verticalLift)
+        }
+    }
+
     @Test func padPortraitIntegratedLayoutUsesScreenshotLikeTopAndInputSplit() throws {
         let size = CGSize(width: 768, height: 1024)
         let layout = try #require(EditorWidgetLayoutBuilder.padPortraitIntegratedLayout(for: size))
@@ -490,6 +522,27 @@ struct EditorWidgetLayoutTests {
         #expect(subtitleEditorFrame?.width ?? 0 <= size.width * 0.60)
         #expect((videoPlayerFrame?.minX ?? 0) >= (subtitleEditorFrame?.maxX ?? 0) + EditorLayoutSplitHandleMetrics.thickness)
         #expect(videoPlayerFrame?.width ?? 0 > size.width * 0.38)
+    }
+
+    @Test func paidPublicReservedHeightIgnoresLegacyBannerVisibility() {
+        #expect(
+            EditorTopBannerLayout.paidPublicReservedHeight(
+                safeAreaTop: 24,
+                legacyBannerVisible: true
+            ) == 24
+        )
+        #expect(
+            EditorTopBannerLayout.paidPublicReservedHeight(
+                safeAreaTop: 0,
+                legacyBannerVisible: true
+            ) == 0
+        )
+        #expect(
+            EditorTopBannerLayout.paidPublicReservedHeight(
+                safeAreaTop: -10,
+                legacyBannerVisible: true
+            ) == 0
+        )
     }
 
     @Test func topPanelsUseSharedHostFrameRuleWithAndWithoutTopBanner() throws {

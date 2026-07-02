@@ -74,6 +74,14 @@ def max_value(records: list[dict[str, Any]], name: str) -> float | None:
     return max(values) if values else None
 
 
+def is_ratio(value: float | None) -> bool:
+    return value is not None and 0 <= value <= 1
+
+
+def is_known_state(value: str, allowed: set[str]) -> bool:
+    return bool(value) and value in allowed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Analyze Taption Whisper progressive proof logs.")
     parser.add_argument("--log", "--proof-log", dest="log", required=True, type=Path)
@@ -87,11 +95,20 @@ def main() -> int:
     parser.add_argument("--require-progress-visible", action="store_true")
     parser.add_argument("--require-one-line-clean", action="store_true")
     parser.add_argument("--require-placeholder-timeline", action="store_true")
+    parser.add_argument("--require-playback-edit-measured", action="store_true")
+    parser.add_argument("--require-resource-governor-throttle-during-recognition", action="store_true")
+    parser.add_argument("--require-edit-active-resource-governor", action="store_true")
+    parser.add_argument("--require-subtitle-patch-publish", action="store_true")
+    parser.add_argument("--require-stt2-candidate-executed", action="store_true")
+    parser.add_argument("--require-connected-device-resource-proof", action="store_true")
+    parser.add_argument("--require-vad-runtime-evidence", action="store_true")
+    parser.add_argument("--require-high-tier-final-assembly-selection-proof", action="store_true")
     parser.add_argument("--min-snapshot-count", type=int, default=0)
     parser.add_argument("--min-progressive-update-count", type=int, default=0)
     parser.add_argument("--max-first-visible-draft-latency-sec", type=float)
     parser.add_argument("--max-recognition-first-visible-draft-latency-sec", type=float)
     parser.add_argument("--max-placeholder-latency-sec", type=float)
+    parser.add_argument("--max-stt2-vad-alignment-error-sec", type=float, default=0.12)
     args = parser.parse_args()
 
     if not args.log.is_file():
@@ -117,6 +134,16 @@ def main() -> int:
         if field(record, "event") == "whisper_progressive_placeholder_timeline_installed"
     ]
     completed = [record for record in records if field(record, "event") == "whisper_progressive_proof_completed"]
+    stt2_candidate_completed = [
+        record
+        for record in records
+        if field(record, "event") == "whisper_progressive_proof_stt2_candidate_completed"
+    ]
+    stt2_candidate_failed = [
+        record
+        for record in records
+        if field(record, "event") == "whisper_progressive_proof_stt2_candidate_failed"
+    ]
     failed = [record for record in records if field(record, "event") == "whisper_progressive_proof_failed"]
     invalid = [record for record in records if field(record, "event") == "invalid_json"]
 
@@ -134,6 +161,9 @@ def main() -> int:
             failures.append(f"failed_event_count_{len(failed)}")
 
     requested_simulate_edit = any(field(record, "simulate_user_edit") is True for record in requested)
+    requested_stt2_execute = any(
+        field(record, "stt2_execute_candidate_benchmark") is True for record in requested
+    )
     if args.require_user_edit_simulated and not requested_simulate_edit:
         failures.append("missing_requested_simulate_user_edit_true")
 
@@ -322,10 +352,323 @@ def main() -> int:
     if args.require_one_line_clean and (one_line_violation_max is None or one_line_violation_max != 0):
         failures.append(f"one_line_violation_count_{one_line_violation_max}")
 
+    playback_stutter_status = string_field(latest_completed, "playback_stutter_status") if latest_completed else ""
+    scrub_stutter_status = string_field(latest_completed, "scrub_stutter_status") if latest_completed else ""
+    playback_ready_sample_count = (
+        numeric_int(latest_completed, "playback_ready_sample_count") if latest_completed else None
+    )
+    playback_frame_progressed_count = (
+        numeric_int(latest_completed, "playback_frame_progressed_count") if latest_completed else None
+    )
+    playback_time_delta_max_sec = (
+        numeric_float(latest_completed, "playback_time_delta_max_sec") if latest_completed else None
+    )
+    edit_responsiveness_sample_count = (
+        numeric_int(latest_completed, "edit_responsiveness_sample_count") if latest_completed else None
+    )
+    edit_responsiveness_p95_ms = (
+        numeric_float(latest_completed, "edit_responsiveness_p95_ms") if latest_completed else None
+    )
+    if args.require_playback_edit_measured:
+        if playback_stutter_status != "measured_ok":
+            failures.append(f"playback_stutter_status_{playback_stutter_status or 'missing'}")
+        if scrub_stutter_status != "measured_ok":
+            failures.append(f"scrub_stutter_status_{scrub_stutter_status or 'missing'}")
+        if playback_ready_sample_count is None or playback_ready_sample_count <= 0:
+            failures.append(f"playback_ready_sample_count_{playback_ready_sample_count}")
+        if playback_frame_progressed_count is None or playback_frame_progressed_count <= 0:
+            failures.append(f"playback_frame_progressed_count_{playback_frame_progressed_count}")
+        if playback_time_delta_max_sec is None or playback_time_delta_max_sec <= 0:
+            failures.append(f"playback_time_delta_max_sec_{playback_time_delta_max_sec}")
+        if edit_responsiveness_sample_count is None or edit_responsiveness_sample_count <= 0:
+            failures.append(f"edit_responsiveness_sample_count_{edit_responsiveness_sample_count}")
+        if edit_responsiveness_p95_ms is None:
+            failures.append("missing_edit_responsiveness_p95_ms")
+
+    resource_governor_throttled_during_recognition = (
+        bool_field(latest_completed, "resource_governor_throttled_during_recognition")
+        if latest_completed else None
+    )
+    resource_governor_throttle_policy_during_recognition = (
+        string_field(latest_completed, "resource_governor_throttle_policy_during_recognition")
+        if latest_completed else ""
+    )
+    resource_governor_worker_count_during_recognition = (
+        numeric_int(latest_completed, "resource_governor_worker_count_during_recognition")
+        if latest_completed else None
+    )
+    resource_governor_playback_active_during_recognition = (
+        bool_field(latest_completed, "resource_governor_playback_active_during_recognition")
+        if latest_completed else None
+    )
+    resource_governor_edit_active_during_recognition = (
+        bool_field(latest_completed, "resource_governor_edit_active_during_recognition")
+        if latest_completed else None
+    )
+    if args.require_resource_governor_throttle_during_recognition:
+        if resource_governor_throttled_during_recognition is not True:
+            failures.append("missing_resource_governor_throttled_during_recognition")
+        if resource_governor_throttle_policy_during_recognition != "interactive_throttle":
+            failures.append(
+                "resource_governor_throttle_policy_during_recognition_"
+                f"{resource_governor_throttle_policy_during_recognition or 'missing'}"
+            )
+        if resource_governor_worker_count_during_recognition != 1:
+            failures.append(
+                "resource_governor_worker_count_during_recognition_"
+                f"{resource_governor_worker_count_during_recognition}"
+            )
+        if not (
+            resource_governor_playback_active_during_recognition is True
+            or resource_governor_edit_active_during_recognition is True
+        ):
+            failures.append("missing_resource_governor_interactive_lane_during_recognition")
+    if args.require_edit_active_resource_governor:
+        if resource_governor_throttled_during_recognition is not True:
+            failures.append("missing_edit_active_resource_governor_throttle")
+        if resource_governor_throttle_policy_during_recognition != "interactive_throttle":
+            failures.append(
+                "edit_active_resource_governor_policy_"
+                f"{resource_governor_throttle_policy_during_recognition or 'missing'}"
+            )
+        if resource_governor_worker_count_during_recognition != 1:
+            failures.append(
+                "edit_active_resource_governor_worker_count_"
+                f"{resource_governor_worker_count_during_recognition}"
+            )
+        if resource_governor_edit_active_during_recognition is not True:
+            failures.append("missing_resource_governor_edit_active_during_recognition")
+
+    physical_memory_bytes = numeric_int(latest_completed, "physical_memory_bytes") if latest_completed else None
+    available_memory_start_bytes = (
+        numeric_int(latest_completed, "available_memory_start_bytes") if latest_completed else None
+    )
+    available_memory_end_bytes = (
+        numeric_int(latest_completed, "available_memory_end_bytes") if latest_completed else None
+    )
+    available_memory_ratio_start = (
+        numeric_float(latest_completed, "available_memory_ratio_start") if latest_completed else None
+    )
+    available_memory_ratio_end = (
+        numeric_float(latest_completed, "available_memory_ratio_end") if latest_completed else None
+    )
+    process_rss_start_bytes = (
+        numeric_int(latest_completed, "process_rss_start_bytes") if latest_completed else None
+    )
+    process_rss_end_bytes = numeric_int(latest_completed, "process_rss_end_bytes") if latest_completed else None
+    process_rss_peak_bytes = numeric_int(latest_completed, "process_rss_peak_bytes") if latest_completed else None
+    peak_memory_mb = numeric_float(latest_completed, "peak_memory_mb") if latest_completed else None
+    memory_peak_sample_source = string_field(latest_completed, "memory_peak_sample_source") if latest_completed else ""
+    process_cpu_percent_end = numeric_float(latest_completed, "process_cpu_percent_end") if latest_completed else None
+    memory_pressure_stage_start = (
+        string_field(latest_completed, "memory_pressure_stage_start") if latest_completed else ""
+    )
+    memory_pressure_stage_end = (
+        string_field(latest_completed, "memory_pressure_stage_end") if latest_completed else ""
+    )
+    battery_level_start = numeric_float(latest_completed, "battery_level_start") if latest_completed else None
+    battery_level_end = numeric_float(latest_completed, "battery_level_end") if latest_completed else None
+    battery_delta_percent = numeric_float(latest_completed, "battery_delta_percent") if latest_completed else None
+    battery_level_status = string_field(latest_completed, "battery_level_status") if latest_completed else ""
+    battery_state_start = string_field(latest_completed, "battery_state_start") if latest_completed else ""
+    battery_state_end = string_field(latest_completed, "battery_state_end") if latest_completed else ""
+    thermal_state_start = string_field(latest_completed, "thermal_state_start") if latest_completed else ""
+    thermal_state_end = string_field(latest_completed, "thermal_state_end") if latest_completed else ""
+    thermal_state_max = string_field(latest_completed, "thermal_state_max") if latest_completed else ""
+    if args.require_connected_device_resource_proof:
+        if physical_memory_bytes is None or physical_memory_bytes <= 0:
+            failures.append(f"physical_memory_bytes_{physical_memory_bytes}")
+        if available_memory_start_bytes is None or available_memory_start_bytes <= 0:
+            failures.append(f"available_memory_start_bytes_{available_memory_start_bytes}")
+        if available_memory_end_bytes is None or available_memory_end_bytes <= 0:
+            failures.append(f"available_memory_end_bytes_{available_memory_end_bytes}")
+        if not is_ratio(available_memory_ratio_start):
+            failures.append(f"available_memory_ratio_start_{available_memory_ratio_start}")
+        if not is_ratio(available_memory_ratio_end):
+            failures.append(f"available_memory_ratio_end_{available_memory_ratio_end}")
+        if process_rss_start_bytes is None or process_rss_start_bytes <= 0:
+            failures.append(f"process_rss_start_bytes_{process_rss_start_bytes}")
+        if process_rss_end_bytes is None or process_rss_end_bytes <= 0:
+            failures.append(f"process_rss_end_bytes_{process_rss_end_bytes}")
+        if process_rss_peak_bytes is None or process_rss_peak_bytes <= 0:
+            failures.append(f"process_rss_peak_bytes_{process_rss_peak_bytes}")
+        elif (
+            process_rss_start_bytes is not None
+            and process_rss_end_bytes is not None
+            and process_rss_peak_bytes < max(process_rss_start_bytes, process_rss_end_bytes)
+        ):
+            failures.append("process_rss_peak_below_start_or_end")
+        if peak_memory_mb is None or peak_memory_mb <= 0:
+            failures.append(f"peak_memory_mb_{peak_memory_mb}")
+        if memory_peak_sample_source != "start_end_process_rss":
+            failures.append(f"memory_peak_sample_source_{memory_peak_sample_source or 'missing'}")
+        if process_cpu_percent_end is None or process_cpu_percent_end < 0:
+            failures.append(f"process_cpu_percent_end_{process_cpu_percent_end}")
+        if memory_pressure_stage_start not in {"normal", "warning", "critical"}:
+            failures.append(f"memory_pressure_stage_start_{memory_pressure_stage_start or 'missing'}")
+        if memory_pressure_stage_end not in {"normal", "warning", "critical"}:
+            failures.append(f"memory_pressure_stage_end_{memory_pressure_stage_end or 'missing'}")
+        if not is_ratio(battery_level_start):
+            failures.append(f"battery_level_start_{battery_level_start}")
+        if not is_ratio(battery_level_end):
+            failures.append(f"battery_level_end_{battery_level_end}")
+        if battery_delta_percent is None:
+            failures.append("missing_battery_delta_percent")
+        if battery_level_status != "sampled":
+            failures.append(f"battery_level_status_{battery_level_status or 'missing'}")
+        if not is_known_state(battery_state_start, {"unplugged", "charging", "full"}):
+            failures.append(f"battery_state_start_{battery_state_start or 'missing'}")
+        if not is_known_state(battery_state_end, {"unplugged", "charging", "full"}):
+            failures.append(f"battery_state_end_{battery_state_end or 'missing'}")
+        if not is_known_state(thermal_state_start, {"nominal", "fair", "serious", "critical"}):
+            failures.append(f"thermal_state_start_{thermal_state_start or 'missing'}")
+        if not is_known_state(thermal_state_end, {"nominal", "fair", "serious", "critical"}):
+            failures.append(f"thermal_state_end_{thermal_state_end or 'missing'}")
+        if not is_known_state(thermal_state_max, {"nominal", "fair", "serious", "critical"}):
+            failures.append(f"thermal_state_max_{thermal_state_max or 'missing'}")
+
+    vad_status = string_field(latest_completed, "vad_status") if latest_completed else ""
+    vad_runtime_status = string_field(latest_completed, "vad_runtime_status") if latest_completed else ""
+    runtime_vad_elapsed_sec = numeric_float(latest_completed, "runtime_vad_elapsed_sec") if latest_completed else None
+    vad_segment_count = numeric_int(latest_completed, "vad_segment_count") if latest_completed else None
+    if args.require_vad_runtime_evidence:
+        if vad_status != "complete":
+            failures.append(f"vad_status_{vad_status or 'missing'}")
+        if vad_runtime_status and vad_runtime_status != "complete":
+            failures.append(f"vad_runtime_status_{vad_runtime_status}")
+        if runtime_vad_elapsed_sec is None or runtime_vad_elapsed_sec <= 0:
+            failures.append(f"runtime_vad_elapsed_sec_{runtime_vad_elapsed_sec}")
+        if vad_segment_count is None or vad_segment_count < 0:
+            failures.append(f"vad_segment_count_{vad_segment_count}")
+
+    patch_snapshots = [
+        record
+        for _, record in snapshots
+        if string_field(record, "subtitle_patch_publish_mode") == "id_diff_reuse_skip_noop"
+    ]
+    patch_noop_snapshots = [
+        record
+        for record in patch_snapshots
+        if bool_field(record, "subtitle_patch_noop") is True
+    ]
+    patch_changed_or_inserted_snapshots = [
+        record
+        for record in patch_snapshots
+        if (numeric_int(record, "subtitle_patch_changed_count") or 0) > 0
+        or (numeric_int(record, "subtitle_patch_inserted_count") or 0) > 0
+        or (numeric_int(record, "subtitle_patch_removed_count") or 0) > 0
+    ]
+    patch_invalid_count = 0
+    for record in patch_snapshots:
+        required_counts = [
+            "subtitle_patch_reused_count",
+            "subtitle_patch_changed_count",
+            "subtitle_patch_inserted_count",
+            "subtitle_patch_removed_count",
+        ]
+        if any(numeric_int(record, name) is None for name in required_counts):
+            patch_invalid_count += 1
+            continue
+        noop = bool_field(record, "subtitle_patch_noop")
+        applied = bool_field(record, "subtitle_patch_applied")
+        if noop is None or applied is None or noop == applied:
+            patch_invalid_count += 1
+    if args.require_subtitle_patch_publish:
+        if not patch_snapshots:
+            failures.append("missing_subtitle_patch_publish_snapshot")
+        if patch_invalid_count:
+            failures.append(f"invalid_subtitle_patch_publish_snapshot_count_{patch_invalid_count}")
+        if not patch_changed_or_inserted_snapshots:
+            failures.append("missing_subtitle_patch_changed_or_inserted_snapshot")
+
+    stt2_runtime_status = string_field(latest_completed, "stt2_runtime_status") if latest_completed else ""
+    stt2_status = string_field(latest_completed, "stt2_status") if latest_completed else ""
+    stt2_latency_sec = numeric_float(latest_completed, "stt2_latency_sec") if latest_completed else None
+    stt2_memory_bytes_peak = numeric_int(latest_completed, "stt2_memory_bytes_peak") if latest_completed else None
+    stt2_snapshot_count = numeric_int(latest_completed, "stt2_snapshot_count") if latest_completed else None
+    stt2_recognized_subtitle_count = (
+        numeric_int(latest_completed, "stt2_recognized_subtitle_count") if latest_completed else None
+    )
+    stt2_worker_count = numeric_int(latest_completed, "stt2_worker_count") if latest_completed else None
+    stt2_benchmark_status = string_field(latest_completed, "stt2_benchmark_status") if latest_completed else ""
+    stt2_release_gate = string_field(latest_completed, "stt2_release_gate") if latest_completed else ""
+    stt2_selected_source_ratio = (
+        numeric_float(latest_completed, "stt2_selected_source_ratio") if latest_completed else None
+    )
+    stt2_event_ok = any(field(record, "status") == "ok" for record in stt2_candidate_completed)
+    if args.require_stt2_candidate_executed:
+        if not requested_stt2_execute:
+            failures.append("missing_requested_stt2_candidate_execute_true")
+        if not stt2_event_ok:
+            failures.append("missing_stt2_candidate_completed_event")
+        if stt2_candidate_failed:
+            failures.append(f"stt2_candidate_failed_event_count_{len(stt2_candidate_failed)}")
+        if stt2_runtime_status != "complete":
+            failures.append(f"stt2_runtime_status_{stt2_runtime_status or 'missing'}")
+        if stt2_status != "complete":
+            failures.append(f"stt2_status_{stt2_status or 'missing'}")
+        if stt2_benchmark_status != "ok":
+            failures.append(f"stt2_benchmark_status_{stt2_benchmark_status or 'missing'}")
+        if stt2_latency_sec is None or stt2_latency_sec <= 0:
+            failures.append("missing_positive_stt2_latency_sec")
+        if stt2_memory_bytes_peak is None or stt2_memory_bytes_peak <= 0:
+            failures.append("missing_positive_stt2_memory_bytes_peak")
+        if stt2_snapshot_count is None or stt2_snapshot_count <= 0:
+            failures.append("missing_positive_stt2_snapshot_count")
+        if stt2_recognized_subtitle_count is None or stt2_recognized_subtitle_count <= 0:
+            failures.append("missing_positive_stt2_recognized_subtitle_count")
+        if stt2_worker_count is None or stt2_worker_count <= 0:
+            failures.append("missing_positive_stt2_worker_count")
+
+    final_assembly_status = string_field(latest_completed, "final_assembly_status") if latest_completed else ""
+    final_assembly_output_policy = (
+        string_field(latest_completed, "final_assembly_output_policy") if latest_completed else ""
+    )
+    selected_source_behavior_status = (
+        string_field(latest_completed, "selected_source_behavior_status") if latest_completed else ""
+    )
+    selected_source_decision_count = (
+        numeric_int(latest_completed, "selected_source_decision_count") if latest_completed else None
+    )
+    stt2_vad_alignment_status = (
+        string_field(latest_completed, "stt2_vad_alignment_status") if latest_completed else ""
+    )
+    stt2_vad_alignment_max_error_sec = (
+        numeric_float(latest_completed, "stt2_vad_alignment_max_error_sec") if latest_completed else None
+    )
+    if args.require_high_tier_final_assembly_selection_proof:
+        if stt2_release_gate == "proof_only_benchmark":
+            failures.append("stt2_release_gate_proof_only_benchmark")
+        if final_assembly_status != "complete":
+            failures.append(f"final_assembly_status_{final_assembly_status or 'missing'}")
+        if final_assembly_output_policy != "stt1_protected_stt2_vad_aligned_patch":
+            failures.append(
+                "final_assembly_output_policy_"
+                f"{final_assembly_output_policy or 'missing'}"
+            )
+        if selected_source_behavior_status != "ok":
+            failures.append(
+                "selected_source_behavior_status_"
+                f"{selected_source_behavior_status or 'missing'}"
+            )
+        if selected_source_decision_count is None or selected_source_decision_count <= 0:
+            failures.append(f"selected_source_decision_count_{selected_source_decision_count}")
+        if stt2_selected_source_ratio is None or not 0 < stt2_selected_source_ratio <= 1:
+            failures.append(f"stt2_selected_source_ratio_{stt2_selected_source_ratio}")
+        if stt2_vad_alignment_status != "ok":
+            failures.append(f"stt2_vad_alignment_status_{stt2_vad_alignment_status or 'missing'}")
+        if (
+            stt2_vad_alignment_max_error_sec is None
+            or stt2_vad_alignment_max_error_sec < 0
+            or stt2_vad_alignment_max_error_sec > args.max_stt2_vad_alignment_error_sec
+        ):
+            failures.append(f"stt2_vad_alignment_max_error_sec_{stt2_vad_alignment_max_error_sec}")
+
     summary = {
         "log": str(args.log),
         "record_count": len(records),
         "requested_count": len(requested),
+        "requested_stt2_execute": requested_stt2_execute,
         "placeholder_installed_count": len(placeholders),
         "placeholder_gap_count": placeholder_gap_count,
         "placeholder_gap_coverage_sec": placeholder_gap_coverage_sec,
@@ -372,6 +715,74 @@ def main() -> int:
         "runtime_batch_window_count": numeric_int(latest_completed, "runtime_batch_window_count") if latest_completed else None,
         "whisper_full_pipeline_elapsed_sec": numeric_float(latest_completed, "whisper_full_pipeline_elapsed_sec") if latest_completed else None,
         "whisper_real_time_factor": numeric_float(latest_completed, "whisper_real_time_factor") if latest_completed else None,
+        "playback_stutter_status": playback_stutter_status,
+        "scrub_stutter_status": scrub_stutter_status,
+        "playback_ready_sample_count": playback_ready_sample_count,
+        "playback_frame_progressed_count": playback_frame_progressed_count,
+        "playback_time_delta_max_sec": playback_time_delta_max_sec,
+        "edit_responsiveness_sample_count": edit_responsiveness_sample_count,
+        "edit_responsiveness_p95_ms": edit_responsiveness_p95_ms,
+        "resource_governor_throttled_during_recognition": resource_governor_throttled_during_recognition,
+        "resource_governor_throttle_policy_during_recognition": (
+            resource_governor_throttle_policy_during_recognition
+        ),
+        "resource_governor_worker_count_during_recognition": (
+            resource_governor_worker_count_during_recognition
+        ),
+        "resource_governor_playback_active_during_recognition": (
+            resource_governor_playback_active_during_recognition
+        ),
+        "resource_governor_edit_active_during_recognition": (
+            resource_governor_edit_active_during_recognition
+        ),
+        "physical_memory_bytes": physical_memory_bytes,
+        "available_memory_start_bytes": available_memory_start_bytes,
+        "available_memory_end_bytes": available_memory_end_bytes,
+        "available_memory_ratio_start": available_memory_ratio_start,
+        "available_memory_ratio_end": available_memory_ratio_end,
+        "process_rss_start_bytes": process_rss_start_bytes,
+        "process_rss_end_bytes": process_rss_end_bytes,
+        "process_rss_peak_bytes": process_rss_peak_bytes,
+        "peak_memory_mb": peak_memory_mb,
+        "memory_peak_sample_source": memory_peak_sample_source,
+        "process_cpu_percent_end": process_cpu_percent_end,
+        "memory_pressure_stage_start": memory_pressure_stage_start,
+        "memory_pressure_stage_end": memory_pressure_stage_end,
+        "battery_level_start": battery_level_start,
+        "battery_level_end": battery_level_end,
+        "battery_delta_percent": battery_delta_percent,
+        "battery_level_status": battery_level_status,
+        "battery_state_start": battery_state_start,
+        "battery_state_end": battery_state_end,
+        "thermal_state_start": thermal_state_start,
+        "thermal_state_end": thermal_state_end,
+        "thermal_state_max": thermal_state_max,
+        "vad_status": vad_status,
+        "vad_runtime_status": vad_runtime_status,
+        "runtime_vad_elapsed_sec": runtime_vad_elapsed_sec,
+        "vad_segment_count": vad_segment_count,
+        "subtitle_patch_snapshot_count": len(patch_snapshots),
+        "subtitle_patch_noop_snapshot_count": len(patch_noop_snapshots),
+        "subtitle_patch_changed_or_inserted_snapshot_count": len(patch_changed_or_inserted_snapshots),
+        "subtitle_patch_invalid_snapshot_count": patch_invalid_count,
+        "stt2_candidate_completed_count": len(stt2_candidate_completed),
+        "stt2_candidate_failed_count": len(stt2_candidate_failed),
+        "stt2_runtime_status": stt2_runtime_status,
+        "stt2_status": stt2_status,
+        "stt2_benchmark_status": stt2_benchmark_status,
+        "stt2_release_gate": stt2_release_gate,
+        "stt2_latency_sec": stt2_latency_sec,
+        "stt2_memory_bytes_peak": stt2_memory_bytes_peak,
+        "stt2_snapshot_count": stt2_snapshot_count,
+        "stt2_recognized_subtitle_count": stt2_recognized_subtitle_count,
+        "stt2_worker_count": stt2_worker_count,
+        "stt2_selected_source_ratio": stt2_selected_source_ratio,
+        "final_assembly_status": final_assembly_status,
+        "final_assembly_output_policy": final_assembly_output_policy,
+        "selected_source_behavior_status": selected_source_behavior_status,
+        "selected_source_decision_count": selected_source_decision_count,
+        "stt2_vad_alignment_status": stt2_vad_alignment_status,
+        "stt2_vad_alignment_max_error_sec": stt2_vad_alignment_max_error_sec,
         "failures": failures,
     }
 

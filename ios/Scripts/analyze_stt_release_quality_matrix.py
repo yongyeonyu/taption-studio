@@ -355,13 +355,25 @@ def analyze_evidence_gate(gate: dict[str, Any], repo_root: Path) -> dict[str, An
         return result
 
     combined_text = ""
+    json_documents: list[dict[str, Any]] = []
     for path_value in paths:
         path = resolve_repo_path(repo_root, path_value)
         if not path.exists():
             failures.append(f"gate_{gate_id}_evidence_not_found_{path_value}")
             continue
         if path.is_file():
-            combined_text += path.read_text(encoding="utf-8", errors="replace")
+            evidence_text = path.read_text(encoding="utf-8", errors="replace")
+            combined_text += evidence_text
+            if path.suffix.lower() == ".json":
+                try:
+                    payload = json.loads(evidence_text)
+                except json.JSONDecodeError:
+                    failures.append(f"gate_{gate_id}_invalid_json_evidence_{path_value}")
+                else:
+                    if isinstance(payload, dict):
+                        json_documents.append(payload)
+                    else:
+                        failures.append(f"gate_{gate_id}_json_evidence_not_object_{path_value}")
 
     expected_tokens = gate.get("expected_text_tokens", [])
     if isinstance(expected_tokens, list):
@@ -369,8 +381,38 @@ def analyze_evidence_gate(gate: dict[str, Any], repo_root: Path) -> dict[str, An
             if isinstance(token, str) and token and token not in combined_text:
                 failures.append(f"gate_{gate_id}_missing_text_token_{token}")
 
+    expected_json = gate.get("expected_json")
+    if isinstance(expected_json, dict):
+        for field_name, expected_value in expected_json.items():
+            if not isinstance(field_name, str) or not field_name:
+                continue
+            found = False
+            actual_value: Any = None
+            for document in json_documents:
+                value = json_path_value(document, field_name)
+                if value is not None:
+                    found = True
+                    actual_value = value
+                    break
+            if not found:
+                failures.append(f"gate_{gate_id}_missing_json_field_{field_name}")
+            elif actual_value != expected_value:
+                failures.append(
+                    f"gate_{gate_id}_json_field_{field_name}_expected_{expected_value}_actual_{actual_value}"
+                )
+
     result["passed"] = not failures
     return result
+
+
+def json_path_value(document: dict[str, Any], path: str) -> Any:
+    value: Any = document
+    for component in path.split("."):
+        if isinstance(value, dict) and component in value:
+            value = value[component]
+        else:
+            return None
+    return value
 
 
 def main() -> int:

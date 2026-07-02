@@ -289,7 +289,7 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "4. Purchases: Taption's first public release is a paid upfront app. The initial public build does not include an in-app Remove Ads purchase."
+                    description: "4. Purchases: Taption's first public release is a paid upfront app. The initial public build does not include a separate in-app ad-removal purchase."
                 ),
                 (
                     imageName: nil,
@@ -301,11 +301,15 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "7. Diagnostics: Local debug logs may be stored on device for troubleshooting and are not transmitted by default."
+                    description: "7. Auto Caption models: Downloaded model resources are local machine-learning resource files stored in the app container. They are not executable code and can be removed from the Auto Caption menu."
                 ),
                 (
                     imageName: nil,
-                    description: "8. Contact: For privacy-related questions, contact support@taption.app."
+                    description: "8. Diagnostics: Local debug logs may be stored on device for troubleshooting and are not transmitted by default."
+                ),
+                (
+                    imageName: nil,
+                    description: "9. Contact: For privacy-related questions, contact support@taption.app."
                 )
             ]
         ),

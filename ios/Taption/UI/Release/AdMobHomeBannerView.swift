@@ -50,6 +50,7 @@ struct HomeBannerAdSurfaceView: View {
             HomeBannerAdPlaceholderView(presentation: presentation)
                 .accessibilityHidden(true)
 
+            #if canImport(GoogleMobileAds)
             if presentation.provider == .admob && consentManager.canRequestAds {
                 LiveHomeBannerAdView(
                     adUnitID: effectiveAdUnitID,
@@ -71,6 +72,7 @@ struct HomeBannerAdSurfaceView: View {
                     }
                 )
             }
+            #endif
         }
         .onChange(of: presentation.adUnitID) { _, _ in
             usesInternalSampleFallback = false
@@ -78,7 +80,6 @@ struct HomeBannerAdSurfaceView: View {
     }
 }
 
-#if canImport(GoogleMobileAds)
 enum HomeBannerAdFallbackPolicy {
     nonisolated static func shouldUseInternalSampleAd(
         for error: NSError,
@@ -93,6 +94,7 @@ enum HomeBannerAdFallbackPolicy {
     }
 }
 
+#if canImport(GoogleMobileAds)
 private struct LiveHomeBannerAdView: View {
     let adUnitID: String
     let accessibilityValue: String

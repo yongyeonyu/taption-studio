@@ -79,6 +79,374 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
             "video_still_loaded": True,
         }
 
+    def close_indicator_visual_contract_assertion(
+        self,
+        *,
+        red_dim_opacity: float = 0.50,
+        red_dim_inside_hit_target: bool = True,
+        interface_orientation: str = "",
+        viewport_orientation: str = "",
+        required_interface_orientation: str = "",
+        required_interface_orientation_passed: bool = True,
+    ) -> dict:
+        return {
+            "assertion": "close_indicator_red_dim_visual_contract",
+            "event": "beta_device_test_assertion",
+            "interface_orientation": interface_orientation,
+            "hit_target_size": 34.0,
+            "loaded_subtitle_visible": True,
+            "loaded_video_visible": True,
+            "preserves_close_action": True,
+            "preserves_z_index": True,
+            "probe_status": "ok",
+            "proof_kind": "shared_view_contract_plus_loaded_snapshot",
+            "red_dim_diameter": 24.0,
+            "red_dim_inside_hit_target": red_dim_inside_hit_target,
+            "red_dim_opacity": red_dim_opacity,
+            "red_dim_scope": "x_indicator_only",
+            "required_interface_orientation": required_interface_orientation,
+            "required_interface_orientation_passed": required_interface_orientation_passed,
+            "shared_view_type": "EditorCloseIndicatorView",
+            "snapshot_covers_loaded_video_and_subtitle": True,
+            "snapshot_label": "basic_video_loaded",
+            "status": "ok",
+            "subtitle_close_control_identifier": "button.subtitle_editor.close_subtitles",
+            "symbol_size": 13.0,
+            "video_close_control_identifier": "button.video.close",
+            "viewport_orientation": viewport_orientation,
+        }
+
+    def visual_snapshot_record(
+        self,
+        *,
+        label: str = "basic_video_loaded",
+        interface_orientation: str = "portrait",
+        viewport_orientation: str = "portrait",
+        required_interface_orientation: str = "portrait",
+        required_interface_orientation_passed: bool = True,
+    ) -> dict:
+        return {
+            "event": "beta_device_test_visual_snapshot",
+            "filename": f"beta-device-test-{label}.png",
+            "interface_orientation": interface_orientation,
+            "label": label,
+            "required_interface_orientation": required_interface_orientation,
+            "required_interface_orientation_passed": required_interface_orientation_passed,
+            "status": "ok",
+            "viewport_orientation": viewport_orientation,
+        }
+
+    def test_background_cut_detection_sample_count_failure_is_separated(self) -> None:
+        result = self.run_analyzer([
+            {
+                "assertion": "background_cut_detection",
+                "event": "beta_device_test_assertion",
+                "failure_category": "simulator_sample_count",
+                "failure_reason": "sample_count_missing",
+                "runtime_environment": "simulator",
+                "sample_count": 0,
+                "sample_count_passed": False,
+                "scan_status": "ok",
+                "status": "failed",
+                "terminal_status_passed": True,
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ])
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["background_cut_detection_assertion_count"], 1)
+        self.assertEqual(payload["background_cut_detection_sample_count_failure_count"], 1)
+        self.assertEqual(payload["background_cut_detection_app_logic_failure_count"], 0)
+        self.assertIn("assertion_failure_count_1", payload["failures"])
+
+    def test_background_cut_detection_app_logic_failure_is_separated(self) -> None:
+        result = self.run_analyzer([
+            {
+                "assertion": "background_cut_detection",
+                "event": "beta_device_test_assertion",
+                "failure_category": "app_logic",
+                "failure_reason": "non_terminal_status",
+                "runtime_environment": "device",
+                "sample_count": 6,
+                "sample_count_passed": True,
+                "scan_status": "running",
+                "status": "failed",
+                "terminal_status_passed": False,
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ])
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["background_cut_detection_assertion_count"], 1)
+        self.assertEqual(payload["background_cut_detection_sample_count_failure_count"], 0)
+        self.assertEqual(payload["background_cut_detection_app_logic_failure_count"], 1)
+        self.assertIn("assertion_failure_count_1", payload["failures"])
+
+    def test_close_indicator_visual_contract_accepts_red_dim_behind_x(self) -> None:
+        result = self.run_analyzer([
+            self.close_indicator_visual_contract_assertion(),
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-close-indicator-red-dim-visual-contract",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["close_indicator_visual_contract_required"])
+        self.assertTrue(payload["close_indicator_visual_contract_present"])
+        self.assertTrue(payload["close_indicator_visual_contract_passed"])
+
+    def test_close_indicator_visual_contract_rejects_wrong_dim_opacity(self) -> None:
+        result = self.run_analyzer([
+            self.close_indicator_visual_contract_assertion(red_dim_opacity=1.0),
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-close-indicator-red-dim-visual-contract",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "close_indicator_red_dim_visual_contract_red_dim_opacity_1.0_expected_0.5",
+            payload["failures"],
+        )
+
+    def test_portrait_loaded_video_snapshot_accepts_matching_orientation(self) -> None:
+        result = self.run_analyzer([
+            self.visual_snapshot_record(),
+            self.close_indicator_visual_contract_assertion(
+                interface_orientation="portrait",
+                viewport_orientation="portrait",
+                required_interface_orientation="portrait",
+                required_interface_orientation_passed=True,
+            ),
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-close-indicator-red-dim-visual-contract",
+            "--require-portrait-loaded-video-snapshot",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["portrait_loaded_video_snapshot_required"])
+        self.assertEqual(payload["portrait_loaded_video_snapshot_count"], 1)
+        self.assertTrue(payload["close_indicator_visual_contract_passed"])
+
+    def test_portrait_loaded_video_snapshot_rejects_landscape_snapshot(self) -> None:
+        result = self.run_analyzer([
+            self.visual_snapshot_record(
+                interface_orientation="landscape_left",
+                viewport_orientation="landscape",
+                required_interface_orientation_passed=False,
+            ),
+            self.close_indicator_visual_contract_assertion(
+                interface_orientation="landscape_left",
+                viewport_orientation="landscape",
+                required_interface_orientation="portrait",
+                required_interface_orientation_passed=False,
+            ),
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-close-indicator-red-dim-visual-contract",
+            "--require-portrait-loaded-video-snapshot",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_portrait_basic_video_loaded_snapshot", payload["failures"])
+        self.assertIn("close_indicator_visual_contract_not_portrait", payload["failures"])
+
+    def test_media_open_waveform_vad_auto_start_accepts_started_and_loaded_evidence(self) -> None:
+        result = self.run_analyzer([
+            {
+                "event": "waveform_speech_region_auto_start_requested",
+                "speech_region_request_id": "speech-region-request",
+                "status": "starting_on_media_open",
+                "waveform_request_id": "waveform-request",
+            },
+            {
+                "async": True,
+                "event": "waveform_speech_region_load_started",
+                "filename": "clip.mp4",
+                "status": "loading",
+            },
+            {
+                "async": True,
+                "event": "waveform_load_started",
+                "filename": "clip.mp4",
+                "status": "loading",
+            },
+            {
+                "cache_level_count": 1,
+                "duration": 12.0,
+                "elapsed_ms": 90,
+                "event": "waveform_partial_loaded",
+                "peak_count": 96,
+                "status": "partial",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-media-open-waveform-vad-auto-start",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["waveform_speech_region_auto_start_requested_count"], 1)
+        self.assertEqual(payload["waveform_speech_region_load_started_count"], 1)
+        self.assertEqual(payload["waveform_load_started_count"], 1)
+        self.assertEqual(payload["waveform_partial_loaded_count"], 1)
+        self.assertTrue(payload["media_open_waveform_vad_auto_start_required"])
+
+    def test_media_open_waveform_vad_auto_start_accepts_state_assertion(self) -> None:
+        result = self.run_analyzer([
+            {
+                "assertion": "media_open_waveform_vad_auto_start",
+                "event": "beta_device_test_assertion",
+                "proof_kind": "state_route_plus_media_open_schedule",
+                "speech_region_started_or_available": True,
+                "speech_region_state": "loading 0%",
+                "status": "ok",
+                "vad_enabled": True,
+                "waveform_started_or_available": True,
+                "waveform_state": "loading",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-media-open-waveform-vad-auto-start",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["media_open_waveform_vad_auto_start_assertion_count"], 1)
+        self.assertTrue(payload["media_open_waveform_vad_auto_start_assertion_passed"])
+
+    def test_portrait_media_open_waveform_vad_auto_start_requires_portrait_and_vad(self) -> None:
+        result = self.run_analyzer([
+            self.visual_snapshot_record(),
+            {
+                "assertion": "media_open_waveform_vad_auto_start",
+                "event": "beta_device_test_assertion",
+                "proof_kind": "state_route_plus_media_open_schedule",
+                "speech_region_started_or_available": True,
+                "speech_region_state": "loading 0%",
+                "status": "ok",
+                "vad_enabled": True,
+                "waveform_started_or_available": True,
+                "waveform_state": "loading",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-portrait-media-open-waveform-vad-auto-start",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["portrait_media_open_waveform_vad_auto_start_required"])
+        self.assertTrue(payload["portrait_media_open_waveform_vad_auto_start_passed"])
+
+    def test_portrait_media_open_waveform_vad_auto_start_rejects_landscape_snapshot(self) -> None:
+        result = self.run_analyzer([
+            self.visual_snapshot_record(
+                interface_orientation="landscape_left",
+                viewport_orientation="landscape",
+                required_interface_orientation_passed=False,
+            ),
+            {
+                "assertion": "media_open_waveform_vad_auto_start",
+                "event": "beta_device_test_assertion",
+                "proof_kind": "state_route_plus_media_open_schedule",
+                "speech_region_started_or_available": True,
+                "speech_region_state": "loading 0%",
+                "status": "ok",
+                "vad_enabled": True,
+                "waveform_started_or_available": True,
+                "waveform_state": "loading",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-portrait-media-open-waveform-vad-auto-start",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "missing_portrait_basic_video_loaded_snapshot_for_waveform_vad",
+            payload["failures"],
+        )
+
+    def test_portrait_media_open_waveform_vad_auto_start_rejects_missing_vad(self) -> None:
+        result = self.run_analyzer([
+            self.visual_snapshot_record(),
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-portrait-media-open-waveform-vad-auto-start",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_portrait_media_open_waveform_vad_auto_start", payload["failures"])
+
+    def test_media_open_waveform_vad_auto_start_rejects_missing_vad_start(self) -> None:
+        result = self.run_analyzer([
+            {
+                "async": True,
+                "event": "waveform_load_started",
+                "filename": "clip.mp4",
+                "status": "loading",
+            },
+            {
+                "event": "waveform_loaded",
+                "peak_count": 96,
+                "status": "ok",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ],
+            "--require-media-open-waveform-vad-auto-start",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_waveform_speech_region_auto_start_requested", payload["failures"])
+        self.assertIn("missing_waveform_speech_region_load_started", payload["failures"])
+
     def test_speech_recognition_requires_blank_subtitle_assertion(self) -> None:
         result = self.run_analyzer([
             {
@@ -175,6 +543,187 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         ])
         self.assertEqual(payload["matching_whisper_menu_prepare_record_count"], 1)
         self.assertTrue(payload["blank_state_required_passed"])
+
+    def test_model_lifecycle_relaunch_requires_all_three_models_without_download(self) -> None:
+        records = [
+            {
+                "event": "beta_device_test_requested",
+                "test_plan": "stt_model_lifecycle_relaunch",
+                "status": "started",
+            },
+        ]
+        for model_id in ("small_multilingual", "medium_multilingual", "large_multilingual"):
+            records.append({
+                "assertion": f"stt_model_lifecycle_post_relaunch_model_available_{model_id}",
+                "download_attempted_in_plan": False,
+                "event": "beta_device_test_assertion",
+                "install_info_checksum_present": True,
+                "installed_after_hydrate": True,
+                "model_directory_complete": True,
+                "model_id": model_id,
+                "status": "ok",
+            })
+        records.extend([
+            {
+                "event": "beta_device_test_stt_model_lifecycle_relaunch_completed",
+                "post_relaunch_all_models_available": True,
+                "post_relaunch_download_started_count": 0,
+                "status": "ok",
+            },
+            {
+                "event": "beta_device_test_completed",
+                "status": "ok",
+            },
+        ])
+
+        result = self.run_analyzer(
+            records,
+            "--require-whisper-model-lifecycle-post-relaunch",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["stt_model_lifecycle_post_relaunch_completed_count"], 1)
+        self.assertEqual(payload["stt_model_lifecycle_post_relaunch_download_event_count"], 0)
+        self.assertEqual(payload["stt_model_lifecycle_post_relaunch_ok_model_ids"], [
+            "large_multilingual",
+            "medium_multilingual",
+            "small_multilingual",
+        ])
+
+    def test_model_lifecycle_relaunch_rejects_missing_medium_or_download_event(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_model_lifecycle_relaunch",
+                    "status": "started",
+                },
+                {
+                    "assertion": "stt_model_lifecycle_post_relaunch_model_available_small_multilingual",
+                    "download_attempted_in_plan": False,
+                    "event": "beta_device_test_assertion",
+                    "install_info_checksum_present": True,
+                    "installed_after_hydrate": True,
+                    "model_directory_complete": True,
+                    "model_id": "small_multilingual",
+                    "status": "ok",
+                },
+                {
+                    "event": "whisper_menu_model_download_completed",
+                    "model_id": "small_multilingual",
+                    "status": "ok",
+                },
+                {
+                    "event": "beta_device_test_stt_model_lifecycle_relaunch_completed",
+                    "post_relaunch_all_models_available": False,
+                    "post_relaunch_download_started_count": 1,
+                    "status": "failed",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "failed",
+                },
+            ],
+            "--require-whisper-model-lifecycle-post-relaunch",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("completed_status_failed", payload["failures"])
+        self.assertIn(
+            "stt_model_lifecycle_post_relaunch_missing_models_large_multilingual,medium_multilingual",
+            payload["failures"],
+        )
+        self.assertIn(
+            "stt_model_lifecycle_post_relaunch_download_event_count_1",
+            payload["failures"],
+        )
+
+    def test_medium_manifest_download_rejection_gate_requires_exact_reason(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_installed_small_prewarm",
+                    "status": "started",
+                },
+                self.blank_subtitle_assertion(close_required=False, used_paired_subtitle=False),
+                {
+                    "assertion": "stt_installed_small_model_download_unavailable_medium_multilingual",
+                    "download_task_present": False,
+                    "event": "beta_device_test_assertion",
+                    "manifest_gate_reason": "medium_manifest_missing",
+                    "model_gate_reason": "medium_manifest_missing",
+                    "model_id": "medium_multilingual",
+                    "phase": "failed",
+                    "runtime_download_supported": False,
+                    "status": "ok",
+                    "status_detail": "download_blocked_without_wait",
+                },
+                {
+                    "assertion": "stt_installed_small_model_available",
+                    "event": "beta_device_test_assertion",
+                    "manifest_gate_blocks_current_operation": True,
+                    "manifest_gate_reason": "medium_manifest_missing",
+                    "model_directory_complete": False,
+                    "model_gate_reason": "medium_manifest_missing",
+                    "model_id": "medium_multilingual",
+                    "runtime_download_supported": False,
+                    "status": "failed",
+                },
+                {
+                    "assertion_failure_count": 1,
+                    "event": "beta_device_test_stt_installed_small_prewarm_completed",
+                    "model_id": "medium_multilingual",
+                    "status": "failed",
+                },
+                {
+                    "assertion_failure_count": 1,
+                    "event": "beta_device_test_completed",
+                    "model_id": "medium_multilingual",
+                    "status": "failed",
+                },
+            ],
+            "--require-medium-manifest-download-rejection",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["medium_manifest_download_rejection_record_count"], 1)
+
+    def test_medium_manifest_download_rejection_gate_rejects_wrong_reason(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_installed_small_prewarm",
+                    "status": "started",
+                },
+                self.blank_subtitle_assertion(close_required=False, used_paired_subtitle=False),
+                {
+                    "assertion": "stt_installed_small_model_download_unavailable_medium_multilingual",
+                    "download_task_present": False,
+                    "event": "beta_device_test_assertion",
+                    "manifest_gate_reason": "runtime_download_unsupported",
+                    "model_gate_reason": "runtime_download_unsupported",
+                    "model_id": "medium_multilingual",
+                    "phase": "failed",
+                    "runtime_download_supported": False,
+                    "status": "ok",
+                    "status_detail": "download_blocked_without_wait",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--require-medium-manifest-download-rejection",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_medium_manifest_download_rejection", payload["failures"])
 
     def test_min_subtitle_count_rejects_sparse_nle_playback(self) -> None:
         result = self.run_analyzer(
@@ -779,6 +1328,14 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
                     available_version="CoreML-large_multilingual-v1",
                 ),
                 {
+                    "event": "whisper_menu_recognition_background_lane_started",
+                    "model_id": "large_multilingual",
+                    "resource_governor_edit_active": False,
+                    "resource_governor_playback_active": False,
+                    "shared_clip_audio_cache_task_priority": "utility_heavy_model",
+                    "status": "started",
+                },
+                {
                     "event": "whisper_progressive_review_snapshot",
                     "live_snapshot_elapsed_sec": 8.4,
                     "one_line_violation_count": 0,
@@ -849,6 +1406,9 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
             "--expected-whisper-menu-prepare-model-id",
             "large_multilingual",
             "--require-whisper-menu-recognition-progress-visible",
+            "--require-whisper-background-lane-priority",
+            "--expected-whisper-background-task-priority",
+            "utility_heavy_model",
             "--require-whisper-model-installed-before-test",
             "--require-whisper-model-version-info",
             "--require-whisper-progressive-live-snapshot",
@@ -878,6 +1438,8 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertEqual(payload["whisper_vad_runtime_complete_record_count"], 1)
         self.assertEqual(payload["whisper_vad_shared_clip_audio_cache_record_count"], 1)
         self.assertEqual(payload["whisper_resource_governor_throttle_record_count"], 1)
+        self.assertEqual(payload["matching_whisper_background_lane_priority_record_count"], 1)
+        self.assertEqual(payload["expected_whisper_background_task_priority"], "utility_heavy_model")
         self.assertEqual(payload["stt_playback_subtitle_editor_follow_record_count"], 2)
         self.assertEqual(
             payload["stt_playback_subtitle_editor_follow_during_recognition_record_count"],
@@ -886,6 +1448,45 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         self.assertEqual(payload["whisper_model_version_info_record_count"], 1)
         self.assertEqual(payload["matching_stt_large_post_completion_playback_record_count"], 1)
         self.assertEqual(payload["stt_large_playback_start_latency_ms_max"], 180.0)
+
+    def test_large_stt_gate_rejects_missing_background_lane_priority(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "beta_device_test_requested",
+                    "test_plan": "stt_large_document_picker_repro",
+                    "status": "started",
+                },
+                self.whisper_recognition_started_record(
+                    model_id="large_multilingual",
+                    progress_fraction=0.12,
+                    installed_version="CoreML-large_multilingual-v1",
+                    available_version="CoreML-large_multilingual-v1",
+                ),
+                {
+                    "event": "whisper_menu_recognition_background_lane_started",
+                    "model_id": "large_multilingual",
+                    "shared_clip_audio_cache_task_priority": "user_initiated_waiting",
+                    "status": "started",
+                },
+                {
+                    "event": "beta_device_test_completed",
+                    "status": "ok",
+                },
+            ],
+            "--expected-whisper-menu-prepare-model-id",
+            "large_multilingual",
+            "--require-whisper-background-lane-priority",
+            "--expected-whisper-background-task-priority",
+            "utility_heavy_model",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["whisper_background_lane_record_count"], 1)
+        self.assertEqual(payload["matching_whisper_background_lane_record_count"], 1)
+        self.assertEqual(payload["matching_whisper_background_lane_priority_record_count"], 0)
+        self.assertIn("missing_whisper_background_lane_priority_record", payload["failures"])
 
     def test_large_stt_gate_rejects_missing_persisted_model_and_slow_playback(self) -> None:
         result = self.run_analyzer(

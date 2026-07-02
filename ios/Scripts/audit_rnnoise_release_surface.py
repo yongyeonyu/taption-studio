@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Audit that RNNoise stays out of the current public release surface."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+from typing import Any
+
+
+POLICY_PATH = Path("docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md")
+
+PACKAGE_SURFACE_PATHS = [
+    Path("ios/taption.xcodeproj/project.pbxproj"),
+    Path("ios/taption.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"),
+]
+
+APP_SOURCE_ROOTS = [
+    Path("ios/Taption"),
+]
+
+PUBLIC_COPY_PATHS = [
+    Path("ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift"),
+    Path("ios/Taption/Core/Common/Help/HelpContent.swift"),
+    Path("ios/Taption/Core/Common/Help/HelpLanguage.swift"),
+]
+
+FORBIDDEN_PACKAGE_TOKENS = [
+    "RNNoise",
+    "rnnoise",
+    "xiph/rnnoise",
+]
+
+FORBIDDEN_APP_SOURCE_PATTERNS = {
+    "rnnoise_runtime_symbol": [
+        r"\bRNNoise\w*",
+        r"\brnnoise\w*",
+        r"\bDenoiseState\b",
+        r"\brnnoise_create\b",
+        r"\brnnoise_process_frame\b",
+    ],
+    "rnnoise_model_runtime_fetch": [
+        r"https?://[^\"]*rnnoise",
+        r"https?://[^\"]*xiph",
+        r"\.rnnn\b",
+    ],
+}
+
+FORBIDDEN_PUBLIC_COPY_TOKENS = [
+    "RNNoise",
+    "noise reduction",
+    "noise-reduction",
+]
+
+REQUIRED_POLICY_PHRASES = [
+    "not sufficient for release",
+    "hidden/internal",
+    "do not put rnnoise on the playback/editor hot path",
+    "do not fetch rnnoise model files at app runtime",
+    "local wrapper spike",
+]
+
+
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    except UnicodeDecodeError:
+        return path.read_text(encoding="utf-8", errors="ignore")
+
+
+def iter_source_files(root: Path) -> list[Path]:
+    if not root.exists():
+        return []
+    allowed_suffixes = {".swift", ".h", ".m", ".mm", ".c", ".cpp", ".plist", ".xcconfig"}
+    return sorted(
+        path
+        for path in root.rglob("*")
+        if path.is_file() and path.suffix in allowed_suffixes
+    )
+
+
+def token_hits(text: str, tokens: list[str]) -> list[str]:
+    return sorted(token for token in tokens if token in text)
+
+
+def pattern_hits(text: str, patterns: list[str]) -> list[str]:
+    hits: list[str] = []
+    for pattern in patterns:
+        if re.search(pattern, text, flags=re.IGNORECASE | re.MULTILINE):
+            hits.append(pattern)
+    return hits
+
+
+def scan_package_surface(repo_root: Path) -> dict[str, list[str]]:
+    hits: dict[str, list[str]] = {}
+    for relative_path in PACKAGE_SURFACE_PATHS:
+        file_hits = token_hits(read_text(repo_root / relative_path), FORBIDDEN_PACKAGE_TOKENS)
+        if file_hits:
+            hits[str(relative_path)] = file_hits
+    return hits
+
+
+def scan_app_source_surface(repo_root: Path) -> dict[str, dict[str, list[str]]]:
+    hits: dict[str, dict[str, list[str]]] = {}
+    for source_root in APP_SOURCE_ROOTS:
+        for path in iter_source_files(repo_root / source_root):
+            text = read_text(path)
+            file_hits = {
+                category: pattern_hits(text, patterns)
+                for category, patterns in FORBIDDEN_APP_SOURCE_PATTERNS.items()
+            }
+            file_hits = {
+                category: category_hits
+                for category, category_hits in file_hits.items()
+                if category_hits
+            }
+            if file_hits:
+                hits[str(path.relative_to(repo_root))] = file_hits
+    return hits
+
+
+def scan_public_copy(repo_root: Path) -> dict[str, list[str]]:
+    hits: dict[str, list[str]] = {}
+    for relative_path in PUBLIC_COPY_PATHS:
+        file_hits = token_hits(read_text(repo_root / relative_path), FORBIDDEN_PUBLIC_COPY_TOKENS)
+        if file_hits:
+            hits[str(relative_path)] = file_hits
+    return hits
+
+
+def audit(repo_root: Path) -> dict[str, Any]:
+    repo_root = repo_root.resolve()
+    policy_text = read_text(repo_root / POLICY_PATH)
+    policy_text_normalized = " ".join(policy_text.lower().split())
+    missing_policy_phrases = sorted(
+        phrase
+        for phrase in REQUIRED_POLICY_PHRASES
+        if phrase not in policy_text_normalized
+    )
+    package_hits = scan_package_surface(repo_root)
+    app_source_hits = scan_app_source_surface(repo_root)
+    public_copy_hits = scan_public_copy(repo_root)
+
+    gates = {
+        "policy_document_present": bool(policy_text),
+        "rnnoise_hidden_internal_policy_documented": not missing_policy_phrases,
+        "no_rnnoise_package_or_project_link": not package_hits,
+        "no_rnnoise_app_target_runtime_surface": not app_source_hits,
+        "no_rnnoise_public_copy_surface": not public_copy_hits,
+    }
+
+    findings: list[dict[str, Any]] = []
+    if not gates["policy_document_present"]:
+        findings.append({"gate": "policy_document_present", "path": str(POLICY_PATH)})
+    if missing_policy_phrases:
+        findings.append(
+            {
+                "gate": "rnnoise_hidden_internal_policy_documented",
+                "path": str(POLICY_PATH),
+                "missing_phrases": missing_policy_phrases,
+            }
+        )
+    if package_hits:
+        findings.append({"gate": "no_rnnoise_package_or_project_link", "hits": package_hits})
+    if app_source_hits:
+        findings.append({"gate": "no_rnnoise_app_target_runtime_surface", "hits": app_source_hits})
+    if public_copy_hits:
+        findings.append({"gate": "no_rnnoise_public_copy_surface", "hits": public_copy_hits})
+
+    passed = all(gates.values())
+    return {
+        "status": "pass" if passed else "fail",
+        "rnnoise_release_surface_ready": passed,
+        "gates": gates,
+        "findings": findings,
+        "facts": {
+            "policy_path": str(POLICY_PATH),
+            "package_surface_paths": [str(path) for path in PACKAGE_SURFACE_PATHS],
+            "app_source_roots": [str(path) for path in APP_SOURCE_ROOTS],
+            "public_copy_paths": [str(path) for path in PUBLIC_COPY_PATHS],
+            "package_hits": package_hits,
+            "app_source_hits": app_source_hits,
+            "public_copy_hits": public_copy_hits,
+            "missing_policy_phrases": missing_policy_phrases,
+        },
+        "notes": [
+            "This is a release-surface guard; it does not implement RNNoise.",
+            "The future wrapper spike should stay outside the app target until source, model, performance, and App Review proof are accepted.",
+        ],
+    }
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo-root", default=".", help="Taption repository root")
+    parser.add_argument(
+        "--require-pass",
+        action="store_true",
+        help="Exit non-zero unless RNNoise is absent from the current public release surface.",
+    )
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    result = audit(Path(args.repo_root))
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if args.require_pass and not result["rnnoise_release_surface_ready"]:
+        return 5
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

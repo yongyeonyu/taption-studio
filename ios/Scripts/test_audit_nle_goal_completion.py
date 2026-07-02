@@ -200,6 +200,9 @@ enum PlaybackSubtitleSync {
     static func activeSubtitleID(in index: FrameClockSegmentIndex, currentFrame: Int) -> UUID? {
         index.activeSegmentID(currentFrame: currentFrame)
     }
+    static func activeSubtitleProjection(in index: FrameClockSegmentIndex, currentFrame: Int) -> FrameClockSegmentProjection? {
+        index.activeSegmentProjection(currentFrame: currentFrame)
+    }
     static func activeSubtitleText(in index: FrameClockSegmentIndex, activeSubtitleID: UUID?) -> String {
         index.segment(id: activeSubtitleID)
     }
@@ -226,8 +229,21 @@ struct ContentViewModel {
             """
 extension ContentViewModel {
     func syncPlaybackActiveSubtitleIfNeeded() {
-        let selectionIndex = timelineSubtitleFrameIndex
-        _ = PlaybackSubtitleSync.activeSubtitleID(in: selectionIndex, currentFrame: 0)
+        let timelineState = playbackTimelineStateForActiveSubtitleSync()
+        let selectionIndex = timelineState.timelineSubtitleFrameIndex
+        _ = playbackActiveSubtitleProjection(
+            currentFrame: 0,
+            boundarySnapshot: PlaybackBoundarySnapshot(),
+            fallbackIndex: selectionIndex
+        )
+    }
+
+    func playbackActiveSubtitleProjection(
+        currentFrame: Int,
+        boundarySnapshot: PlaybackBoundarySnapshot,
+        fallbackIndex: FrameClockSegmentIndex
+    ) {
+        _ = PlaybackSubtitleSync.activeSubtitleProjection(in: fallbackIndex, currentFrame: currentFrame)
     }
 }
 """,
@@ -748,6 +764,48 @@ struct PlaybackSubtitleSyncTests {
             manifest["dirty_proof_relevant_changes"],
         )
 
+    def test_dirty_proof_relevant_changes_are_bucketed_by_owner_lane(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            base_sha = self.initialize_fixture_git_repo(root)
+            manifest_path = root / "ios/Reports/Logs/nle-c43-full-non-device-goal-manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["git_sha"] = base_sha
+            manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+            self.commit_all(root, "record manifest sha")
+            (root / "ios/Taption/UI/Release/TimelineViewportCanvas.swift").write_text(
+                "struct TimelineFrameXCoordinateCache { let dirty = true }\n",
+                encoding="utf-8",
+            )
+            (root / "ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift").parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+            (root / "ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift").write_text(
+                "struct WhisperRecognitionSkeletonDirty {}\n",
+                encoding="utf-8",
+            )
+            (root / "ios/Scripts/test_analyze_device_timeline_log.py").write_text(
+                "# dirty validation\n",
+                encoding="utf-8",
+            )
+
+            result = self.run_script(root, "--summary-only")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        proof_scope = payload["non_device_proof_scope"]
+        self.assertEqual(proof_scope["status"], "dirty_relevant_changes")
+        self.assertEqual(proof_scope["dirty_proof_relevant_change_count"], 3)
+        bucket_counts = {
+            item["bucket"]: item["count"]
+            for item in proof_scope["dirty_scope_buckets"]
+        }
+        self.assertEqual(bucket_counts["nle_playback_touch_editor"], 1)
+        self.assertEqual(bucket_counts["recognition_stt"], 1)
+        self.assertEqual(bucket_counts["validation_infra"], 1)
+
     def test_non_device_manifest_is_stale_with_untracked_relevant_test_file(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -1049,6 +1107,29 @@ struct PlaybackSubtitleSyncTests {
         owner_seams = payload["owner_seams"]
         self.assertEqual(owner_seams["status"], "partial")
         self.assertIn("DiagnosticsOwner", owner_seams["missing_owners"])
+
+    def test_summary_only_reports_open_criteria_first_blockers(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+
+            result = self.run_script(root, "--summary-only")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "partial")
+        self.assertIn("counts", payload)
+        self.assertEqual(payload["active_subtitle_lookup"], "proved")
+        self.assertIn("open_criteria", payload)
+        self.assertNotIn("criteria", payload)
+        self.assertIn("non_device_proof_scope", payload)
+        self.assertIn("dirty_scope_buckets", payload["non_device_proof_scope"])
+        open_by_id = {item["id"]: item for item in payload["open_criteria"]}
+        self.assertIn("real-device-visual-proof", open_by_id)
+        self.assertEqual(open_by_id["real-device-visual-proof"]["status"], "unproved")
+        self.assertIsInstance(open_by_id["real-device-visual-proof"]["first_blocker"], str)
+        self.assertLessEqual(len(open_by_id["real-device-visual-proof"]["first_blocker"]), 240)
+        self.assertGreater(open_by_id["real-device-visual-proof"]["missing_count"], 0)
 
 
 if __name__ == "__main__":

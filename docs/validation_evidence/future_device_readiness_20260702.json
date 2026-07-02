@@ -1,0 +1,48 @@
+{
+  "schema": "taption.future_device_readiness.v1",
+  "status": "blocked",
+  "generated_at": "2026-07-02",
+  "public_iphone_target_change_allowed": false,
+  "current_release_scope": {
+    "device_family": "iPad",
+    "ipad_landscape_and_portrait_integrated": true,
+    "iphone_deferred": true
+  },
+  "local_source_evidence": {
+    "device_surface_release_scope_audit_present": true,
+    "phone_portrait_layout_fixture_present": true,
+    "compact_width_layout_overflow_audit_present": true,
+    "low_memory_iphone_recognition_avplayer_peak_guard_present": true,
+    "low_tier_phone_resource_profile_test_present": true
+  },
+  "required_before_iphone": {
+    "ipad_portrait_keyboard_flow_connected_device_proof_present": false,
+    "ipad_portrait_waveform_timeline_fit_connected_device_proof_present": true,
+    "ipad_portrait_touch_target_overlap_connected_device_proof_present": false,
+    "compact_width_layout_overflow_audit_present": true,
+    "low_memory_iphone_recognition_avplayer_peak_guard_present": true,
+    "low_end_phone_connected_device_performance_proof_present": false,
+    "app_store_copy_markets_iphone": false,
+    "release_target_includes_iphone": false
+  },
+  "blocked_reasons": [
+    "iPad portrait keyboard flow proof is not complete",
+    "iPad portrait touch-target overlap proof is not complete",
+    "low-end phone connected-device performance proof is missing",
+    "release target remains iPad-only by design"
+  ],
+  "connected_device_evidence": {
+    "ipad_portrait_waveform_timeline_fit": {
+      "proof_dir": "ios/Reports/BetaDeviceTest/portrait-waveform-vad-gate-20260702T095917Z/",
+      "device": "iPad Pro 12.9-inch 6th generation",
+      "test_plan": "basic_features",
+      "required_interface_orientation": "portrait",
+      "used_current_ipad_video": true,
+      "media_filename_prefix": "디자인, 주행 성능, 안정성까지!",
+      "portrait_loaded_video_snapshot_count": 1,
+      "media_open_waveform_vad_auto_start_assertion_passed": true,
+      "portrait_media_open_waveform_vad_auto_start_passed": true,
+      "failures": []
+    }
+  }
+}

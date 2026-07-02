@@ -12,8 +12,85 @@ Compact repeat-mistake ledger. Full historical text is archived at
 - keyboard layout flag만 켠 스냅샷을 실제 키보드 증거로 보고하지 않는다.
 - 2026-06-28 이후 public v1 방향은 paid-upfront/no-ads다. 광고/무료 모드
   교훈은 historical/internal regression context로만 본다.
+- Whisper model Download가 complete local cache를 발견해 네트워크 작업을
+  건너뛰는 경로도 실제 artifact digest로 `taption-model-install.json`을 써야
+  한다. 빈/stale checksum을 저장하면 다음 launch hydrate에서 mismatch repair
+  또는 재다운로드처럼 보이는 상태가 재발한다.
+- Whisper model hydrate에서 complete artifact set이 있고 실제 digest를 읽을 수
+  있으면 checksum mismatch를 partial-folder cleanup으로 보내면 안 된다. 완전한
+  모델 폴더를 삭제하면 사용자가 “모델을 매번 다시 받는다”고 보게 되므로,
+  install-info를 현재 digest로 재작성하고 `checksum_mismatch_repaired_model_ids`
+  로만 진단을 남긴다.
+- Whisper model directory checksum은 Small에서도 수백 ms MainActor stall을 만들
+  수 있다. download/prepare/prewarm/recognition completion/cancel/failure 경계에서
+  전체 artifact digest를 계산해야 하면 utility/background task로 계산하고,
+  MainActor에는 install-info write와 state update만 남긴다.
+- Whisper model download 실패/취소/저장공간 정리 경로는 partial model
+  artifacts를 지운 뒤 reason이 있는 cleanup/rollback 로그를 남겨야 한다.
+  반쪽 모델 폴더가 남으면 다음 실행에서 installed처럼 보이거나 재다운로드
+  증상으로 이어진다.
+- Medium Whisper 모델은 단순히 runtime download flag를 켜서 복구하지 않는다.
+  Taption-controlled manifest entry, local artifact checksum, expected byte
+  count, non-executable download metadata, accepted download proof, and
+  connected-iPad post-relaunch no-redownload proof를 분리해서 확인해야 한다.
+  Byte-count mismatch도 checksum mismatch처럼 `medium_download_proof_missing`
+  상태로 남겨야 한다.
+- Medium runtime download flag는 evidence gate와 같이 움직여야 한다.
+  `audit_medium_model_enablement_gate.py --require-blocked`가 현재 fail-closed
+  상태를 지키고, `--require-accepted`는 connected-iPad manifest-accepted
+  download proof와 post-relaunch Small/Medium/Large no-redownload proof가 둘 다
+  있을 때만 통과해야 한다.
+- WhisperKit/HuggingFace download가 반환하는 complete artifact 경로가
+  canonical `Documents/WhisperModels/Menu/models/<repo>/<variant>`가 아니라
+  `.cache/huggingface/download/<variant>`일 수 있다. 다운로드 직후와 launch
+  hydrate 모두 이 cache 경로를 restore candidate로 보고 canonical Documents
+  경로로 정규화해야 한다. 그렇지 않으면 같은 세션에서는 설치된 것처럼 보이다가
+  앱 재시작 후 다시 다운로드처럼 보인다.
+- Recognition parallelism proof는 final packet 상태만 보면 안 된다. 인식 중
+  playback/edit 때문에 throttle이 걸렸다가 마지막 packet에서 idle로 끝날 수
+  있으므로 completed 로그에는 `resource_governor_*_during_recognition`
+  aggregate를 보존해야 한다.
+- Recognition 중 active editor interaction은 모델 크기와 관계없이 UI 우선이다.
+  Small 모델도 drag/text edit/split/delete 중에는 throttle 대상이 되어야 하며,
+  playback-only Small 경로와는 따로 본다.
+- Recognition 병렬화 proof는 playback/scrub/edit 값을 `not_measured`나 `0`
+  default로 채우면 안 된다. Analyzer는 measured status, positive playback
+  samples/frame progress/time delta, edit responsiveness sample/p95, 그리고
+  recognition 중 interactive throttle aggregate를 함께 요구해야 한다.
+- Direct proof 경로도 실제 앱 자동자막 경로와 같은 resource-governor
+  state provider를 써야 한다. Proof-only stream에서 provider를 빼면 실제
+  playback/edit 중 throttle이 가능한 코드라도 strict proof에서는
+  `resource_governor_*_during_recognition`이 비어 false failure가 난다.
+- 자막 텍스트 편집은 `timelineDragSession`을 만들지 않으므로, 자동자막 중
+  text edit이 발생하면 짧은 interactive-edit window를 별도로 표시해야 한다.
+  그렇지 않으면 Small 모델은 playback-only로 판단되어 editor lane에 양보하지
+  않는다.
+- Large Recognition beta proof는 background-lane priority 로그도 요구해야
+  한다. `whisper_menu_recognition_background_lane_started` 없이 heartbeat나
+  playback만 통과시키면 shared clip-audio cache 준비가 editor/playback lane과
+  경쟁하지 않았다는 증거가 빠진다.
+- STT2 fixed candidate는 proof-only actual execution과 public UI enable을
+  분리한다. connected-iPad에서 fixed Large candidate 실행은 가능했지만 cold
+  prepare가 약 67초, total STT2 latency가 약 75초였으므로, warm run이 9초대로
+  내려와도 public 기본 경로를 바로 STT1+STT2로 바꾸면 안 된다.
+- STT2 final assembly proof는 completion 이벤트만 보면 안 된다. Connected
+  iPad에서 Large STT2가 `download_completed` 뒤 `prepare_started` 상태로
+  68초 이상 머무를 수 있으므로, proof log에는 `download_started`,
+  `download_completed`, `prepare_started`, `prepare_completed`,
+  `transcription_started`, `candidate_completed/failed`를 모두 남겨
+  다운로드 문제, 모델 prepare 병목, transcription 병목을 구분한다.
 - 비디오 플레이어의 `VerticalVolumeSlider` / `VolumeSliderWindowOverlayManager`
   구조는 임의 삭제하지 않는다.
+- 비디오/자막 close `X`의 red 50% dim affordance는
+  `EditorCloseIndicatorVisualContract`의 `34pt` hit target, `24pt` red dim,
+  opacity `0.50` 계약과 `close_indicator_red_dim_visual_contract` analyzer
+  gate로 먼저 고정한다. 이 계약은 landscape와 portrait proof를 분리해서
+  확인한다. `media-open-waveform-vad-basic-20260702T052000Z`가 landscape
+  loaded-video snapshot을, `portrait-close-indicator-proof-20260702T073111Z`가
+  required portrait geometry result, `1024x1366` loaded-video snapshot,
+  `portrait_loaded_video_snapshot_count=1`, and
+  `close_indicator_visual_contract_passed=true`를 증명한다. 앞으로 이 영역을
+  바꾸면 두 proof surface가 모두 유지되는지 확인해야 한다.
 - 현재 release path는 AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다.
   Direct original-AV1 editor playback은 future gate다.
 - 플레이헤드 시간/프레임 위젯과 자막 프리뷰 위젯은 측정 전에 tiny
@@ -31,6 +108,9 @@ Compact repeat-mistake ledger. Full historical text is archived at
   primary affordance다. 폭이 좁아도 filename 문자열을 임의 축약하지 말고
   줄바꿈/축소로 보존하며, 이 버튼의 `onRequestVideoInfo` 액션을 삭제하거나
   닫기/재생/키보드 보존 overlay로 대체하지 않는다.
+  `requestVideoInfo()`는 비디오 정보 팝업을 띄우기 위해
+  `editorMode = .normal(...)`로 강제 전환하면 안 된다. 자막 에디터/타임라인
+  텍스트 편집 포커스는 팝업 표시/닫기 이후에도 보존해야 한다.
   중앙 재생/일시정지 tap overlay는 `VideoPlayerPanelView` 내부 Route A SwiftUI /
   Route B UIKit keyboard-preserving 경로만 사용하고, `EditorCanvasView+Widgets`에
   별도 외부 center playback hit overlay를 다시 올려 우측 상단 정보 버튼을 덮지
@@ -60,6 +140,31 @@ Compact repeat-mistake ledger. Full historical text is archived at
 
 - Auto Caption Start는 즉시 popup을 닫고 bottom-menu progress를 보여야 한다.
 - Progressive rows는 최종 결과를 기다리지 않고 보이며, 바로 편집 가능해야 한다.
+- High-tier STT1+STT2 proof is not automatically STT1+STT2+VAD proof. A run can
+  prove dual-model runtime, memory, thermal, battery, playback/edit
+  responsiveness, and subtitle patch publishing while still leaving VAD open.
+  If the proof log has `runtime_vad_elapsed_sec=0` and no explicit
+  `vad_status=complete`, record it as STT1+STT2 resource proof only and keep
+  the full ensemble hidden/internal. Keep a fail-closed analyzer gate for this
+  (`--require-vad-runtime-evidence`) so future same-session proof cannot pass
+  without VAD status, elapsed time, and segment count.
+- Passing STT1+STT2+VAD runtime/resource proof still is not approval to make the
+  ensemble default. Keep public/default enablement behind an owner decision and
+  a separate final assembly quality gate for timestamp alignment and selected
+  source behavior.
+- The final assembly quality gate must reject `proof_only_benchmark` STT2 runs.
+  A connected-device proof can pass STT1/STT2/VAD runtime, memory, thermal,
+  battery, playback/edit, and subtitle patch checks while still failing
+  `--require-high-tier-final-assembly-selection-proof` until the log contains
+  explicit `final_assembly_status=complete`,
+  `final_assembly_output_policy=stt1_protected_stt2_vad_aligned_patch`,
+  selected-source decisions, nonzero `stt2_selected_source_ratio`, and bounded
+  STT2/VAD alignment error.
+- Passing the final assembly quality gate is still not public/default
+  enablement. The 2026-07-02 connected-iPad proof passed final assembly with
+  STT2 selected-source ratio `0.84` and VAD alignment error `0.0s`, but Large
+  STT2 prepare still took `68.372s`; keep the path hidden/internal until owner
+  approval plus prewarm/prepared-cache or explicit queued UI is in place.
 - Medium/partial model cleanup은 force-delete path를 유지한다.
 - Medium/partial model cleanup은 base URL 직하만 보지 않는다. 모델 저장소가
   Documents로 이동하면 실제 잔여물은
@@ -73,3 +178,32 @@ Compact repeat-mistake ledger. Full historical text is archived at
   `stt_large_document_picker_repro`를 통과시키지 말고,
   `required_media_filename_prefix` / `stt_large_downloads_fixture_filename_prefix`
   로그를 확인한다.
+
+## RNNoise Proof Rules
+
+- RNNoise source acceptance and model artifact acceptance are separate gates.
+  The reviewed source commit/archive can be pinned while the model remains
+  blocked. For the current Xiph artifact, `model_version` equals the model
+  tarball SHA-256 and `download_model.sh` constructs the official
+  `rnnoise_data-<sha>.tar.gz` URL. Pin artifact name, checksum, byte count, and
+  contents, but keep `model_license_named=false` until a separate model license
+  surface is accepted.
+- RNNoise lifecycle proof can be local/hidden before release, but it must not
+  imply app-target integration. Version display should be derived from pinned
+  manifest metadata, and delete proof must show RNNoise-owned folders are
+  removed without touching Whisper model folders or the shared clip-audio cache.
+- 영상 로드 직후 waveform/VAD 자동 시작은 구현 존재만으로 닫지 않는다.
+  `basic_features` proof에서는 raw automation event
+  `waveform_speech_region_auto_start_requested`,
+  `waveform_speech_region_load_started`, `waveform_load_started`, 그리고
+  `waveform_partial_loaded` 또는 `waveform_loaded`를 확인하거나, proof log의
+  `media_open_waveform_vad_auto_start` state assertion을 확인해야 한다.
+  특히 beta device media 준비 경로처럼 실제 media-open helper를 우회하는
+  테스트 경로가 있을 수 있으므로, proof assertion과 automation raw event를
+  모두 보고 "영상 불러오면 바로 waveform/VAD가 시작됨"을 닫는다.
+  Portrait proof도 별도 gate로 유지한다.
+  `portrait-waveform-vad-gate-20260702T095917Z`는 실제 iPad의 현재 열린
+  `디자인, 주행 성능, 안정성까지!` 영상에서
+  `portrait_loaded_video_snapshot_count=1`,
+  `media_open_waveform_vad_auto_start_assertion_passed=true`, and
+  `portrait_media_open_waveform_vad_auto_start_passed=true`로 통과했다.

@@ -1,0 +1,89 @@
+{
+  "schema": "taption.recognition_backend_alternatives.v1",
+  "description": "Release gate for Recognition backend alternatives. WhisperKit remains the primary path until a candidate has connected-device proof across quality, speed, memory, battery, thermal, privacy, timestamp, cancellation, playback/edit responsiveness, and Taption subtitle packaging.",
+  "primary_backend": {
+    "id": "whisperkit",
+    "name": "WhisperKit progressive on-device runtime",
+    "status": "active_primary"
+  },
+  "required_release_candidate_proof_keys": [
+    "korean_english_quality",
+    "speed_latency",
+    "memory",
+    "battery",
+    "thermal",
+    "storage",
+    "privacy_app_review",
+    "timestamp_alignment",
+    "cancellation",
+    "playback_edit_responsiveness",
+    "taption_subtitle_packaging",
+    "connected_ipad_proof",
+    "simulator_noise_separated"
+  ],
+  "candidates": [
+    {
+      "id": "apple_speech_analyzer_transcriber",
+      "name": "Apple SpeechAnalyzer / SpeechTranscriber",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No connected-iPad Taption subtitle packaging, timestamp, cancellation, playback/edit, memory, thermal, battery, and App Review proof.",
+      "proof": {}
+    },
+    {
+      "id": "apple_sfspeechrecognizer_on_device",
+      "name": "Apple SFSpeechRecognizer on-device",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No connected-iPad Korean/English quality, timestamp alignment, cancellation, playback/edit, and privacy proof for this release path.",
+      "proof": {}
+    },
+    {
+      "id": "whisper_cpp",
+      "name": "whisper.cpp",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No iOS packaged binary/model lifecycle, connected-device performance, memory, thermal, battery, timestamp, and Taption packaging proof.",
+      "proof": {}
+    },
+    {
+      "id": "sherpa_onnx_ncnn",
+      "name": "sherpa-onnx / sherpa-ncnn",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No model/package/license, connected-device performance, memory, thermal, battery, timestamp, and Taption packaging proof.",
+      "proof": {}
+    },
+    {
+      "id": "vosk",
+      "name": "Vosk",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No Korean/English quality, iOS model storage, timestamp, cancellation, playback/edit, memory, thermal, battery, and packaging proof.",
+      "proof": {}
+    },
+    {
+      "id": "speech_swift_soniqo",
+      "name": "Speech Swift / Soniqo",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No provider/package/license, connected-device quality, timestamp, cancellation, memory, thermal, battery, and Taption packaging proof.",
+      "proof": {}
+    },
+    {
+      "id": "picovoice_leopard_cheetah",
+      "name": "Picovoice Leopard / Cheetah",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No product/licensing, offline privacy, connected-device quality, timestamp, cancellation, memory, thermal, battery, and Taption packaging proof.",
+      "proof": {}
+    }
+  ]
+}

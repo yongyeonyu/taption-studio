@@ -4,6 +4,40 @@ import Testing
 
 @MainActor
 struct FeatureAccessResolverTests {
+    @Test func appEnvironmentReleaseChannelDoesNotUseReceiptSandboxFallback() {
+        #expect(
+            AppEnvironment.resolvedChannel(
+                forcedAppChannel: .internalBuild,
+                hasEmbeddedProvisioningProfile: false,
+                buildConfiguration: .release
+            ) == .release
+        )
+        #expect(
+            AppEnvironment.resolvedChannel(
+                forcedAppChannel: nil,
+                hasEmbeddedProvisioningProfile: true,
+                buildConfiguration: .release
+            ) == .internalBuild
+        )
+    }
+
+    @Test func appEnvironmentDebugChannelKeepsExplicitOverride() {
+        #expect(
+            AppEnvironment.resolvedChannel(
+                forcedAppChannel: .release,
+                hasEmbeddedProvisioningProfile: false,
+                buildConfiguration: .debug
+            ) == .release
+        )
+        #expect(
+            AppEnvironment.resolvedChannel(
+                forcedAppChannel: nil,
+                hasEmbeddedProvisioningProfile: false,
+                buildConfiguration: .debug
+            ) == .internalBuild
+        )
+    }
+
     @Test func whenFeatureIsNotVisibleThenAccessStateIsHidden() {
         let appEnv = AppEnvironment(environment: ["AISS_APP_CHANNEL": "release"])
         let productManager = ProductManager(appEnvironment: appEnv, defaults: UserDefaults.standard)

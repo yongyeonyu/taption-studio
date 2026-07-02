@@ -1121,11 +1121,7 @@ extension ContentViewModel {
 
     var shouldDeferPlaybackSelectionSync: Bool {
         isPlaying
-            && (
-                timelineDragSession != nil
-                || pendingPlaybackSelectionOverride != nil
-                || isSelectedSubtitleLoopPlaybackActive
-            )
+            && activeTimelineScrubPreviewFrame == nil
     }
 
     func shouldLogPlaybackActiveSubtitleSync(

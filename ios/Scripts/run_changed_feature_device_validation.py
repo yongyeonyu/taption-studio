@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass
+from datetime import UTC, datetime
 import fnmatch
 import json
 from pathlib import Path
@@ -196,9 +197,20 @@ OWNER_RULES = [
         group="app_runtime_config",
         patterns=(
             "ios/Taption/Info.plist",
+            "ios/Taption/Core/Common/Utilities/AppEnvironment.swift",
+            "ios/TaptionTests/Core/FeatureAccessResolverTests.swift",
         ),
         plans=("basic_features",),
         notes=("Bundle/runtime configuration changes need install/launch and basic surface proof.",),
+    ),
+    OwnerRule(
+        group="project_dependency_config",
+        patterns=(
+            "ios/taption.xcodeproj/project.pbxproj",
+            "ios/taption.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+        ),
+        plans=("basic_features", "device_regression"),
+        notes=("Project/dependency changes need a fresh install/launch surface proof.",),
     ),
     OwnerRule(
         group="touch_input",
@@ -209,6 +221,8 @@ OWNER_RULES = [
             "ios/Taption/UX/Release/TimelineTrackpadCompletionPolicy.swift",
             "ios/Taption/UX/Release/TimelineViewportState.swift",
             "ios/Taption/UX/Release/NLEDragSkimmingPolicy.swift",
+            "ios/Taption/UI/Release/SubtitleFrameTrackGestureManager.swift",
+            "ios/Taption/UI/Release/SubtitleFrameTrackGestureManager+Drag.swift",
             "ios/Taption/UI/Release/SubtitleGlobalCanvasView.swift",
             "ios/Taption/UI/Release/TimelineViewportCanvas.swift",
             "ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift",
@@ -220,6 +234,7 @@ OWNER_RULES = [
             "ios/TaptionTests/UX/EditorWidgetLayoutTests.swift",
             "ios/TaptionTests/UX/EditorFrameLayoutTests.swift",
             "ios/TaptionTests/UX/TimelineTrackpadGesturePolicyTests.swift",
+            "ios/TaptionTests/UI/SubtitleFrameTrackGestureManagerTests.swift",
         ),
         plans=("basic_features", "editor_workflow"),
         notes=("Touch changes need drag/hit-test proof on the connected iPad.",),
@@ -230,15 +245,18 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/SubtitleEditor*.swift",
             "ios/Taption/UI/Release/TouchWidgetPopupViews.swift",
             "ios/Taption/UI/Release/ContentViewModel+Edit*.swift",
+            "ios/Taption/UI/Release/ContentViewModel+SubtitleSegmentEdit.swift",
             "ios/Taption/UI/Release/ContentViewModel+Import.swift",
             "ios/Taption/UI/Release/ContentViewModel+MediaOpen.swift",
             "ios/Taption/UI/Release/ContentViewModel+Keyboard*.swift",
             "ios/Taption/UI/Release/EditorCanvasView+Popups.swift",
             "ios/Taption/UX/Release/SubtitleBoundary*.swift",
+            "ios/Taption/UX/Release/VideoInfoPopupFocusPolicy.swift",
             "ios/Taption/ContentView.swift",
             "ios/TaptionTests/UI/ContentViewModelTests.swift",
             "ios/TaptionTests/UI/ContentViewModelTests+Edit.swift",
             "ios/TaptionTests/UI/ContentViewModelTests+Import.swift",
+            "ios/TaptionTests/UX/VideoInfoPopupFocusPolicyTests.swift",
         ),
         plans=("editor_workflow", "device_regression"),
         notes=("Editor workflow changes need edit-operation proof.",),
@@ -256,18 +274,59 @@ OWNER_RULES = [
         notes=("Codec/import changes need media route proof.",),
     ),
     OwnerRule(
+        group="subtitle_video_export",
+        patterns=(
+            "ios/Taption/Core/Beta/Export/AVAssetExportSessionFeasibility.swift",
+            "ios/Taption/Core/Beta/Export/BurnedSubtitleVideoExportRenderer.swift",
+            "ios/Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift",
+            "ios/Taption/Core/Beta/Export/SubtitleVideoExportRenderBuffers.swift",
+            "ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift",
+            "ios/Taption/UI/Release/ContentViewModel+ForcedExports.swift",
+        ),
+        plans=("basic_features", "device_regression"),
+        notes=("Subtitle-video export changes need export-path proof plus a basic open-surface check.",),
+    ),
+    OwnerRule(
+        group="media_waveform_vad",
+        patterns=(
+            "ios/Taption/Core/Release/Media/AudioWaveformExtractor.swift",
+            "ios/Taption/Core/Release/Media/WaveformAsyncLoader.swift",
+            "ios/Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift",
+            "ios/Taption/Core/Release/Media/AudioSpeechRegionExtractor.swift",
+            "ios/Taption/UI/Release/ContentViewModel+Waveform.swift",
+            "ios/TaptionTests/UI/ContentViewModelTests+VoiceInput.swift",
+        ),
+        plans=("basic_features", "speech_recognition"),
+        notes=("Waveform/VAD media changes need media-open and recognition-adjacent proof.",),
+    ),
+    OwnerRule(
+        group="monetization_release_surface",
+        patterns=(
+            "ios/Taption/Core/Common/Monetization/*",
+            "ios/Taption/UI/Release/AdMobHomeBannerView.swift",
+            "ios/TaptionTests/UI/ContentViewModelTests+Monetization.swift",
+        ),
+        plans=("basic_features", "device_regression"),
+        notes=("Monetization/release-surface changes need paid-public surface proof.",),
+    ),
+    OwnerRule(
         group="localization_help_copy",
         patterns=(
             "ios/Taption/Core/Common/Utilities/AppUILocalization.swift",
             "ios/Taption/Core/Common/Utilities/AppUIStrings.swift",
             "ios/Taption/Core/Common/Help/HelpContent.swift",
+            "ios/Taption/Core/Common/Help/HelpLanguage.swift",
             "ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift",
             "ios/Taption/Resources/*/Localizable.strings",
             "ios/TaptionTests/Core/AppUIStringsTests.swift",
             "ios/TaptionTests/Core/AppStore/AppStoreProductPageCopyTests.swift",
+            "ios/TaptionTests/Core/Help/HelpContentTests.swift",
             "ios/TaptionUITests/TaptionUITests.swift",
             "docs/project_reference/COMPATIBLE_DEVICES.md",
-            "docs/product_behavior/*",
+            "docs/product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md",
+            "docs/product_behavior/MONETIZATION_AND_HELP_POLICY.md",
+            "docs/product_behavior/MOV_SUBTITLE_BURN_IN_EXPORT_DESIGN.md",
+            "docs/product_behavior/README.md",
         ),
         plans=("device_regression",),
         notes=("User-facing copy changes need a visual/open-surface proof.",),
@@ -280,6 +339,7 @@ OWNER_RULES = [
             "ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift",
             "ios/Taption/UI/Release/Pad/PadBottomMenuBarView.swift",
             "ios/Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift",
+            "ios/Taption/UX/Release/VideoSourceStatusDisplayPolicy.swift",
             "ios/TaptionTests/UX/BottomMenuPresentationTests.swift",
         ),
         plans=("basic_features", "device_regression"),
@@ -292,6 +352,22 @@ OWNER_RULES = [
             "ios/Scripts/run_changed_feature_device_validation.sh",
             "ios/Scripts/test_run_changed_feature_device_validation.py",
             "ios/Scripts/run_beta_device_test.sh",
+            "ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh",
+            "ios/Scripts/run_stt_large_document_picker_repro_beta_plan.sh",
+            "ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh",
+            "ios/Scripts/run_stt_prewarm_touch_overlap_xcui_device_test.sh",
+            "ios/Scripts/run_touch_keyboard_xcui_device_test.sh",
+            "ios/Scripts/run_multitouch_xcui_device_test.sh",
+            "ios/Scripts/analyze_beta_device_test.py",
+            "ios/Scripts/analyze_recognition_backend_alternatives.py",
+            "ios/Scripts/analyze_stt_release_quality_matrix.py",
+            "ios/Scripts/analyze_whisper_progressive_proof.py",
+            "ios/Scripts/audit_*.py",
+            "ios/Scripts/test_analyze_beta_device_test.py",
+            "ios/Scripts/test_analyze_recognition_backend_alternatives.py",
+            "ios/Scripts/test_analyze_stt_release_quality_matrix.py",
+            "ios/Scripts/test_analyze_whisper_progressive_proof.py",
+            "ios/Scripts/test_audit_*.py",
             "ios/Scripts/run_nle_timeline_playback_rehearsal.sh",
             "ios/Scripts/run_nle_text_visible_playback_probe.sh",
             "ios/Scripts/run_nle_validation_matrix.sh",
@@ -299,6 +375,17 @@ OWNER_RULES = [
             "ios/Scripts/analyze_device_timeline_log.py",
             "ios/Scripts/test_analyze_device_timeline_log.py",
             "ios/Taption/test/BetaDeviceTestRunner.swift",
+            "ios/Taption/Core/Common/Diagnostics/InteractionDiagnosticsLogger.swift",
+            "ios/TaptionTests/Core/AutomationLoggerTests.swift",
+            "ios/TaptionTests/Core/DeviceResourceManagerTests.swift",
+            "ios/TaptionTests/Core/Export/*",
+            "ios/TaptionTests/Core/OfflineNoiseReductionPrototypeBridge*",
+            "ios/TaptionTests/UX/VideoSourceStatusDisplayPolicyTests.swift",
+            "docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md",
+            "docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json",
+            "docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json",
+            "docs/speech_stt/recognition_backend_alternatives_matrix.json",
+            "docs/validation_evidence/*",
             "docs/real_device_testing/*",
         ),
         plans=(),
@@ -310,10 +397,14 @@ OWNER_RULES = [
             "docs/planning_queue/ACTION_ITEMS.md",
             "docs/planning_queue/MOBILE_RELEASE_ROADMAP.md",
             "docs/planning_queue/complete_action_item.md",
+            "docs/planning_queue/lesson_n_learned.md",
+            "docs/planning_queue/waste_action_item.md",
             "docs/agent_communication/sentinel/handoff.md",
             "docs/agent_communication/sentinel/handoffs/*",
             "docs/quality_validation/test_case.md",
             "docs/quality_validation/test_result.md",
+            "docs/release_notes/*",
+            "docs/workflow_operations/*",
             "docs/nle_engine/*",
             "docs/nle_engine/**",
         ),
@@ -378,6 +469,7 @@ def git_changed_files(repo_root: Path, base: str | None, head: str | None) -> li
         commands = [
             ["git", "diff", "--name-only"],
             ["git", "diff", "--name-only", "--cached"],
+            ["git", "ls-files", "--others", "--exclude-standard"],
         ]
     files: list[str] = []
     for command in commands:
@@ -588,7 +680,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     args = build_parser().parse_args()
     repo_root = args.repo_root.resolve()
-    run_id = args.run_id or f"changed-feature-device-validation-{__import__('datetime').datetime.utcnow().strftime('%Y%m%dT%H%M%SZ')}"
+    run_id = args.run_id or f"changed-feature-device-validation-{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
     report_root = args.report_root or repo_root / "ios/Reports/BetaDeviceTest" / run_id
     manifest_path = args.manifest_path or report_root / "changed-feature-device-validation-manifest.json"
 

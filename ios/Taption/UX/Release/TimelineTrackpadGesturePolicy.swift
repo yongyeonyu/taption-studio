@@ -37,6 +37,7 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let playheadAxisDominanceRatio = playheadHandleAxisDominanceRatio
     static let doubleTapInterval: TimeInterval = 0.35
     static let doubleTapMaximumDistance: CGFloat = 24
+    static let trackpadFocusCommandMinimumFrameDelta = 2
 
     static func shouldConsumeTouchForEditingDismiss(
         isSubtitleEditorTextFocused: Bool,
@@ -71,6 +72,17 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         finished || lastNotifiedFrame != targetFrame
     }
 
+    static func shouldNotifyCommandForTrackpadFocusFrame(
+        lastNotifiedFrame: Int?,
+        targetFrame: Int,
+        finished: Bool,
+        minimumFrameDelta: Int = Self.trackpadFocusCommandMinimumFrameDelta
+    ) -> Bool {
+        guard !finished else { return true }
+        guard let lastNotifiedFrame else { return true }
+        return abs(targetFrame - lastNotifiedFrame) >= max(1, minimumFrameDelta)
+    }
+
     static func singleFingerDecision(
         startPoint: CGPoint,
         currentPoint: CGPoint,
@@ -80,21 +92,24 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         highVelocityThreshold: CGFloat = Self.singleFingerPanHighVelocityThreshold,
         holdDeadZone: CGFloat = Self.singleFingerPlayheadHoldDeadZone
     ) -> TimelineTrackpadSingleFingerGestureDecision {
-        let translationDistance = startPoint.distance(to: currentPoint)
+        let translationDistanceSquared = startPoint.squaredDistance(to: currentPoint)
+        let highVelocityThresholdSquared = highVelocityThreshold * highVelocityThreshold
+        let holdDeadZoneSquared = holdDeadZone * holdDeadZone
+        let panTranslationThresholdSquared = panTranslationThreshold * panTranslationThreshold
 
         // High-velocity pan escape clause: if the physical gesture start has a large
         // translation distance, immediately promote to pan regardless of elapsed time.
-        if translationDistance >= highVelocityThreshold {
+        if translationDistanceSquared >= highVelocityThresholdSquared {
             return .pan
         }
 
         // Once the hold delay has elapsed, the interaction stays on the playhead-move path
         // only if the cumulative displacement during the hold period remains inside the quiet dead-zone.
         if elapsedTime >= playheadHoldDelay {
-            return translationDistance < holdDeadZone ? .playheadDrag : .pan
+            return translationDistanceSquared < holdDeadZoneSquared ? .playheadDrag : .pan
         }
 
-        if translationDistance >= panTranslationThreshold {
+        if translationDistanceSquared >= panTranslationThresholdSquared {
             return .pan
         }
 
@@ -225,7 +240,9 @@ struct PlayheadDragFrameJitterFilter: Equatable, Sendable {
 }
 
 private extension CGPoint {
-    nonisolated func distance(to other: CGPoint) -> CGFloat {
-        hypot(x - other.x, y - other.y)
+    nonisolated func squaredDistance(to other: CGPoint) -> CGFloat {
+        let dx = x - other.x
+        let dy = y - other.y
+        return dx * dx + dy * dy
     }
 }

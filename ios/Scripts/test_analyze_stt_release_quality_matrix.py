@@ -209,6 +209,192 @@ class AnalyzeSTTReleaseQualityMatrixTests(unittest.TestCase):
             payload["failures"],
         )
 
+    def test_accepts_required_evidence_gate_with_expected_tokens(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            proof_path = self.write_log(root, "english-owned")
+            evidence_path = root / "wording.md"
+            evidence_path.write_text(
+                "Downloaded models are local ML resource files, not executable code, "
+                "and can be removed from the Auto Caption menu.",
+                encoding="utf-8",
+            )
+            matrix = self.base_matrix(proof_path)
+            matrix["evidence_gates"] = [
+                {
+                    "id": "release_wording_local_ml_resource",
+                    "required": True,
+                    "evidence_paths": ["wording.md"],
+                    "expected_text_tokens": [
+                        "local ML resource files",
+                        "not executable code",
+                        "Auto Caption menu",
+                    ],
+                }
+            ]
+            result = self.run_analyzer(matrix, root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        gate = payload["evidence_gates"][0]
+        self.assertEqual(gate["id"], "release_wording_local_ml_resource")
+        self.assertTrue(gate["passed"])
+
+    def test_rejects_required_evidence_gate_when_expected_token_is_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            proof_path = self.write_log(root, "english-owned")
+            evidence_path = root / "stt2-softfail.jsonl"
+            evidence_path.write_text(
+                json.dumps(
+                    {
+                        "event": "whisper_progressive_proof_completed",
+                        "stt2_candidate_enabled": True,
+                        "stt2_runtime_status": "not_run",
+                    },
+                    sort_keys=True,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            matrix = self.base_matrix(proof_path)
+            matrix["evidence_gates"] = [
+                {
+                    "id": "stt2_on_resource_and_soft_fail",
+                    "required": True,
+                    "evidence_paths": ["stt2-softfail.jsonl"],
+                    "expected_text_tokens": [
+                        "\"stt2_candidate_enabled\":true",
+                        "\"stt2_status\":\"blocked\"",
+                    ],
+                }
+            ]
+            result = self.run_analyzer(matrix, root)
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            'gate_stt2_on_resource_and_soft_fail_missing_text_token_"stt2_status":"blocked"',
+            payload["failures"],
+        )
+
+    def test_rejects_json_evidence_gate_when_expected_value_is_false(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            proof_path = self.write_log(root, "english-owned")
+            evidence_path = root / "model-lifecycle.json"
+            evidence_path.write_text(
+                json.dumps(
+                    {
+                        "manifest": {
+                            "taption_controlled_manifest_entry_present": False,
+                        },
+                        "storage": {
+                            "partial_download_cleanup_proof_present": True,
+                        },
+                    },
+                    sort_keys=True,
+                ),
+                encoding="utf-8",
+            )
+            matrix = self.base_matrix(proof_path)
+            matrix["evidence_gates"] = [
+                {
+                    "id": "model_lifecycle_manifest_checksum_storage",
+                    "required": True,
+                    "evidence_paths": ["model-lifecycle.json"],
+                    "expected_json": {
+                        "manifest.taption_controlled_manifest_entry_present": True,
+                        "storage.partial_download_cleanup_proof_present": True,
+                    },
+                }
+            ]
+            result = self.run_analyzer(matrix, root)
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "gate_model_lifecycle_manifest_checksum_storage_json_field_manifest.taption_controlled_manifest_entry_present_expected_True_actual_False",
+            payload["failures"],
+        )
+
+    def test_accepts_json_evidence_gate_with_expected_values(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            proof_path = self.write_log(root, "english-owned")
+            evidence_path = root / "model-lifecycle.json"
+            evidence_path.write_text(
+                json.dumps(
+                    {
+                        "manifest": {
+                            "taption_controlled_manifest_entry_present": True,
+                        },
+                        "storage": {
+                            "partial_download_cleanup_proof_present": True,
+                        },
+                    },
+                    sort_keys=True,
+                ),
+                encoding="utf-8",
+            )
+            matrix = self.base_matrix(proof_path)
+            matrix["evidence_gates"] = [
+                {
+                    "id": "model_lifecycle_manifest_checksum_storage",
+                    "required": True,
+                    "evidence_paths": ["model-lifecycle.json"],
+                    "expected_json": {
+                        "manifest.taption_controlled_manifest_entry_present": True,
+                        "storage.partial_download_cleanup_proof_present": True,
+                    },
+                }
+            ]
+            result = self.run_analyzer(matrix, root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        gate = payload["evidence_gates"][0]
+        self.assertEqual(gate["id"], "model_lifecycle_manifest_checksum_storage")
+        self.assertTrue(gate["passed"])
+
+    def test_rejects_local_manifest_acceptance_without_connected_download_proof(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            proof_path = self.write_log(root, "english-owned")
+            evidence_path = root / "model-lifecycle.json"
+            evidence_path.write_text(
+                json.dumps(
+                    {
+                        "manifest": {
+                            "local_manifest_acceptance_code_proof_present": True,
+                            "connected_ipad_manifest_accepted_download_proof_present": False,
+                        },
+                    },
+                    sort_keys=True,
+                ),
+                encoding="utf-8",
+            )
+            matrix = self.base_matrix(proof_path)
+            matrix["evidence_gates"] = [
+                {
+                    "id": "model_lifecycle_manifest_checksum_storage",
+                    "required": True,
+                    "evidence_paths": ["model-lifecycle.json"],
+                    "expected_json": {
+                        "manifest.local_manifest_acceptance_code_proof_present": True,
+                        "manifest.connected_ipad_manifest_accepted_download_proof_present": True,
+                    },
+                }
+            ]
+            result = self.run_analyzer(matrix, root)
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "gate_model_lifecycle_manifest_checksum_storage_json_field_manifest.connected_ipad_manifest_accepted_download_proof_present_expected_True_actual_False",
+            payload["failures"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

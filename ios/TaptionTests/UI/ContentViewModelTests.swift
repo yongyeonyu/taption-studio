@@ -13,6 +13,23 @@ struct ContentViewModelTests {
         }
     }
 
+    private func createCompleteWhisperMenuModelFixture(
+        at modelURL: URL,
+        fileManager: FileManager = .default
+    ) throws {
+        for relativePath in ContentViewModel.completeWhisperMenuModelArtifactRelativePaths {
+            let artifactURL = ContentViewModel.whisperMenuModelArtifactURL(
+                modelURL: modelURL,
+                relativePath: relativePath
+            )
+            try fileManager.createDirectory(
+                at: artifactURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try Data("fixture".utf8).write(to: artifactURL)
+        }
+    }
+
     @Test func previewModeUsesPreviewDefaults() {
         let model = ContentViewModel(previewMode: true)
 
@@ -110,6 +127,55 @@ struct ContentViewModelTests {
                 && fields["subtitle_count"] == .int(1)
                 && fields["had_video"] == .bool(true)
                 && fields["status"] == .string("blank_subtitle_state")
+        })
+    }
+
+    @Test func autoCaptionStartsFromClosedSubtitleBlankStateWhileKeepingLoadedVideo() {
+        var startedFields: [[String: AutomationLogValue]] = []
+        var rejectedFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_menu_recognition_started" {
+                startedFields.append(fields)
+            }
+            if event == "whisper_menu_action_rejected" {
+                rejectedFields.append(fields)
+            }
+        })
+        let videoURL = URL(fileURLWithPath: "/tmp/design-kona.mp4")
+        model.selectedVideoURL = videoURL
+        model.selectedSrtURL = URL(fileURLWithPath: "/tmp/design-kona.srt")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 60,
+            currentFrame: 0,
+            totalFrames: 1_800,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "design-kona.mp4"
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 1, end: 3, text: "Old subtitle")
+        ]
+        model.selectedSubtitleID = model.subtitles[0].id
+
+        model.closeCurrentSubtitlesForRegeneration()
+        #expect(model.subtitles.isEmpty)
+        #expect(model.selectedVideoURL == videoURL)
+        #expect(model.isVideoLoaded)
+
+        model.startWhisperRecognition()
+        defer { model.stopWhisperRecognition() }
+
+        #expect(model.whisperRecognitionMenuState.phase == .recognizing)
+        #expect(model.statusMessage == "Auto Caption starting")
+        #expect(startedFields.last?["media_filename"] == .string("design-kona.mp4"))
+        #expect(startedFields.last?["subtitle_count_before_recognition"] == .int(0))
+        #expect(startedFields.last?["blank_subtitle_state_before_recognition"] == .bool(true))
+        #expect(startedFields.last?["video_loaded_before_recognition"] == .bool(true))
+        #expect(startedFields.last?["selected_srt_present_before_recognition"] == .bool(false))
+        #expect(startedFields.last?["progress_visible"] == .bool(true))
+        #expect(!rejectedFields.contains { fields in
+            fields["reason"] == .string("missing_video")
         })
     }
 
@@ -390,6 +456,81 @@ struct ContentViewModelTests {
         #expect(reviewFields.last?["one_line_violation_count"] == .int(0))
     }
 
+    @Test func whisperProgressiveRepeatedSnapshotSkipsNoopSubtitlePublish() {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        let rowID = UUID()
+        let packet = makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "stable row",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ])
+
+        model.applyWhisperProgressiveSnapshot(packet)
+        model.applyWhisperProgressiveSnapshot(packet)
+
+        #expect(model.subtitles.map(\.id) == [rowID])
+        #expect(reviewFields.count == 2)
+        #expect(reviewFields.first?["subtitle_patch_inserted_count"] == .int(1))
+        #expect(reviewFields.first?["subtitle_patch_applied"] == .bool(true))
+        #expect(reviewFields.last?["subtitle_patch_reused_count"] == .int(1))
+        #expect(reviewFields.last?["subtitle_patch_changed_count"] == .int(0))
+        #expect(reviewFields.last?["subtitle_patch_inserted_count"] == .int(0))
+        #expect(reviewFields.last?["subtitle_patch_removed_count"] == .int(0))
+        #expect(reviewFields.last?["subtitle_patch_noop"] == .bool(true))
+        #expect(reviewFields.last?["subtitle_patch_applied"] == .bool(false))
+    }
+
+    @Test func whisperProgressiveSnapshotPatchTracksChangedExistingSubtitle() {
+        var reviewFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_progressive_review_snapshot" {
+                reviewFields.append(fields)
+            }
+        })
+        let rowID = UUID()
+        let sourceWindowID = UUID()
+
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "first stable row",
+                state: .stableDraft,
+                sourceWindowID: sourceWindowID
+            )
+        ]))
+        model.applyWhisperProgressiveSnapshot(makeWhisperProgressiveSnapshotPacket(rows: [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 0,
+                end: 2,
+                text: "updated stable row",
+                state: .stableDraft,
+                sourceWindowID: sourceWindowID
+            )
+        ], sequence: 2))
+
+        #expect(model.subtitles.map(\.id) == [rowID])
+        #expect(model.subtitles.first?.text == "updated stable row")
+        #expect(reviewFields.last?["subtitle_patch_reused_count"] == .int(0))
+        #expect(reviewFields.last?["subtitle_patch_changed_count"] == .int(1))
+        #expect(reviewFields.last?["subtitle_patch_inserted_count"] == .int(0))
+        #expect(reviewFields.last?["subtitle_patch_removed_count"] == .int(0))
+        #expect(reviewFields.last?["subtitle_patch_noop"] == .bool(false))
+        #expect(reviewFields.last?["subtitle_patch_applied"] == .bool(true))
+    }
+
     @Test func whisperProgressiveStableRowsCanBeEditedBeforeFinalSnapshot() {
         let model = ContentViewModel(previewMode: false)
         let rowID = UUID()
@@ -515,8 +656,10 @@ struct ContentViewModelTests {
 
     @Test func whisperProgressiveSnapshotDefersWhileBoundaryDragIsActive() {
         var events: [String] = []
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+        var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             events.append(event)
+            fieldsByEvent[event, default: []].append(fields)
         })
         model.videoState = VideoPresentationState(
             currentTime: 0,
@@ -560,8 +703,10 @@ struct ContentViewModelTests {
 
     @Test func finishingBoundaryDragFlushesDeferredWhisperSnapshotWithoutOverwritingDragEdit() {
         var events: [String] = []
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+        var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             events.append(event)
+            fieldsByEvent[event, default: []].append(fields)
         })
         model.videoState = VideoPresentationState(
             currentTime: 0,
@@ -822,6 +967,7 @@ struct ContentViewModelTests {
                 "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LANGUAGE_CODE": "en",
                 "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MEDIA_SHA256": "abcdef",
                 "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MEDIA_BYTE_COUNT": "123456",
+                "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MEDIA_OWNERSHIP": "taption_owned",
                 "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_CLIP_ID": "english-smoke",
                 "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_RUN_ID": "run-en"
             ],
@@ -836,6 +982,7 @@ struct ContentViewModelTests {
         #expect(fields["language_code"] == .string("en"))
         #expect(fields["media_filename"] == .string("taption-english-proof.mp4"))
         #expect(fields["media_sha256"] == .string("abcdef"))
+        #expect(fields["media_ownership"] == .string("taption_owned"))
         #expect(fields["media_byte_count"] == .int(123456))
         #expect(fields["clip_id"] == .string("english-smoke"))
         #expect(fields["proof_run_id"] == .string("run-en"))
@@ -934,6 +1081,80 @@ struct ContentViewModelTests {
         )
         #expect(observed["resource_governor_worker_count_during_recognition"] == .int(1))
         #expect(observed["resource_governor_playback_active_during_recognition"] == .bool(true))
+    }
+
+    @Test func whisperRecognitionBackgroundTaskPriorityProtectsInteractiveLanes() {
+        #expect(
+            ContentViewModel.whisperRecognitionBackgroundTaskPriorityLabel(
+                modelID: .smallMultilingual,
+                playbackActive: false,
+                editActive: false
+            ) == "user_initiated_waiting"
+        )
+        #expect(
+            ContentViewModel.whisperRecognitionBackgroundTaskPriorityLabel(
+                modelID: .smallMultilingual,
+                playbackActive: true,
+                editActive: false
+            ) == "utility_interactive"
+        )
+        #expect(
+            ContentViewModel.whisperRecognitionBackgroundTaskPriorityLabel(
+                modelID: .largeMultilingual,
+                playbackActive: false,
+                editActive: false
+            ) == "utility_heavy_model"
+        )
+        #expect(
+            ContentViewModel.whisperRecognitionBackgroundTaskPriority(
+                modelID: .largeMultilingual,
+                playbackActive: false,
+                editActive: false
+            ) == .utility
+        )
+    }
+
+    @Test func whisperProgressiveCompletionRuntimeFieldsPreserveObservedThrottleAggregate() {
+        let latestAggregate = ContentViewModel.mergedWhisperProgressiveRuntimeMetricFields(
+            previous: [:],
+            current: ContentViewModel.whisperProgressiveRuntimeFields(
+                WhisperRecognitionProgressiveRuntimeMetrics(
+                    audioExtractionElapsed: 0.1,
+                    transcriptionElapsed: 0.8,
+                    packagingElapsed: 0.02,
+                    windowElapsed: 0.95,
+                    resourceGovernorPolicyID: "interactive_throttle",
+                    resourceGovernorThrottled: true,
+                    resourceGovernorWorkerCount: 1,
+                    resourceGovernorPublishMinimumInterval: 0.45,
+                    resourceGovernorPlaybackActive: true,
+                    resourceGovernorEditActive: false
+                )
+            )
+        )
+        let finalIdle = WhisperRecognitionProgressiveRuntimeMetrics(
+            audioExtractionElapsed: 0.1,
+            transcriptionElapsed: 0.6,
+            packagingElapsed: 0.02,
+            windowElapsed: 0.75,
+            resourceGovernorPolicyID: "standard",
+            resourceGovernorThrottled: false,
+            resourceGovernorWorkerCount: 4,
+            resourceGovernorPublishMinimumInterval: 0.25,
+            resourceGovernorPlaybackActive: false,
+            resourceGovernorEditActive: false
+        )
+
+        let completion = ContentViewModel.whisperProgressiveCompletionRuntimeFields(
+            finalIdle,
+            latestRuntimeMetricFields: latestAggregate
+        )
+
+        #expect(completion["resource_governor_policy"] == .string("interactive_throttle"))
+        #expect(completion["resource_governor_throttled"] == .bool(true))
+        #expect(completion["resource_governor_worker_count"] == .int(1))
+        #expect(completion["resource_governor_throttled_during_recognition"] == .bool(true))
+        #expect(completion["resource_governor_playback_active_during_recognition"] == .bool(true))
     }
 
     @Test func whisperRecognitionVADSpeechRangesClampToRecognitionDuration() {
@@ -1095,17 +1316,15 @@ struct ContentViewModelTests {
         try? fileManager.removeItem(at: legacyModelURL)
         defer { try? fileManager.removeItem(at: modelURL) }
         defer { try? fileManager.removeItem(at: legacyModelURL) }
-        try fileManager.createDirectory(
-            at: modelURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true),
-            withIntermediateDirectories: true
-        )
+        try createCompleteWhisperMenuModelFixture(at: modelURL, fileManager: fileManager)
+        let checksum = try WhisperRecognitionModelChecksum.digest(for: modelURL)
         let installInfo = WhisperRecognitionModelInstallInfo(
             modelID: .smallMultilingual,
             runtimeVariant: "openai_whisper-small",
             modelRepository: "argmaxinc/whisperkit-coreml",
             installedVersion: "openai_whisper-small-previous",
             availableVersion: "openai_whisper-small-previous",
-            checksum: "abc123",
+            checksum: checksum,
             installedAtISO8601: "2026-07-01T00:00:00Z",
             localPathTail: modelURL.lastPathComponent
         )
@@ -1126,9 +1345,58 @@ struct ContentViewModelTests {
         #expect(restoredInfo.installedVersion == "openai_whisper-small-previous")
         #expect(restoredInfo.availableVersion == "openai_whisper-small")
         #expect(restoredInfo.isUpdateAvailable)
+        #expect(restoredInfo.checksum == checksum)
         #expect(recorder.events.contains { event, fields in
             event == "whisper_menu_model_cache_restored"
                 && fields["restored_model_count"] == .int(1)
+                && fields["checksum_verified_model_count"] == .int(1)
+        })
+    }
+
+    @Test func whisperMenuHydrateRepairsInstallInfoChecksumMismatchWithoutDeletingCompleteDirectory() throws {
+        let fileManager = FileManager.default
+        let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: modelURL)
+        defer { try? fileManager.removeItem(at: modelURL) }
+        try createCompleteWhisperMenuModelFixture(at: modelURL, fileManager: fileManager)
+        let actualChecksum = try WhisperRecognitionModelChecksum.digest(for: modelURL)
+        let installInfo = WhisperRecognitionModelInstallInfo(
+            modelID: .smallMultilingual,
+            runtimeVariant: "openai_whisper-small",
+            modelRepository: "argmaxinc/whisperkit-coreml",
+            installedVersion: "openai_whisper-small",
+            availableVersion: "openai_whisper-small",
+            checksum: String(repeating: "0", count: 64),
+            installedAtISO8601: "2026-07-01T00:00:00Z",
+            localPathTail: modelURL.lastPathComponent
+        )
+        let infoURL = modelURL.appendingPathComponent(
+            ContentViewModel.whisperMenuModelInstallInfoFilename,
+            isDirectory: false
+        )
+        try JSONEncoder().encode(installInfo).write(to: infoURL)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
+
+        let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual])
+        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
+        #expect(restoredInfo.checksum == actualChecksum)
+        #expect(fileManager.fileExists(atPath: modelURL.path))
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_model_cache_restored"
+                && fields["restored_model_count"] == .int(1)
+                && fields["checksum_mismatch_model_count"] == .int(1)
+                && fields["checksum_mismatch_model_ids"] == .string(WhisperRecognitionModelID.smallMultilingual.rawValue)
+                && fields["checksum_mismatch_repaired_model_count"] == .int(1)
+                && fields["checksum_mismatch_repaired_model_ids"] == .string(WhisperRecognitionModelID.smallMultilingual.rawValue)
+                && fields["checksum_verified_model_count"] == .int(1)
         })
     }
 
@@ -1146,10 +1414,7 @@ struct ContentViewModelTests {
         try? fileManager.removeItem(at: legacyModelURL)
         defer { try? fileManager.removeItem(at: modelURL) }
         defer { try? fileManager.removeItem(at: legacyModelURL) }
-        try fileManager.createDirectory(
-            at: legacyModelURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true),
-            withIntermediateDirectories: true
-        )
+        try createCompleteWhisperMenuModelFixture(at: legacyModelURL, fileManager: fileManager)
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
@@ -1169,6 +1434,45 @@ struct ContentViewModelTests {
         })
     }
 
+    @Test func whisperMenuHydratesHuggingFaceDownloadCacheIntoUserVisibleDocumentsFolder() throws {
+        let fileManager = FileManager.default
+        let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+        let downloadCacheURL = ContentViewModel.whisperMenuModelDownloadCacheDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: modelURL)
+        try? fileManager.removeItem(at: downloadCacheURL)
+        defer { try? fileManager.removeItem(at: modelURL) }
+        defer { try? fileManager.removeItem(at: downloadCacheURL) }
+        try createCompleteWhisperMenuModelFixture(at: downloadCacheURL, fileManager: fileManager)
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
+
+        let restoredInfo = try #require(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual])
+        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
+        #expect(
+            model.whisperMenuModelURLsByID[.smallMultilingual]?.standardizedFileURL.path
+                == modelURL.standardizedFileURL.path
+        )
+        #expect(ContentViewModel.isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager))
+        #expect(!fileManager.fileExists(atPath: downloadCacheURL.path))
+        #expect(restoredInfo.localPathTail == modelURL.lastPathComponent)
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_model_cache_restored"
+                && fields["migrated_model_count"] == .int(1)
+                && fields["restored_model_count"] == .int(1)
+                && fields["checksum_verified_model_count"] == .int(1)
+        })
+    }
+
     @Test func whisperMenuDownloadButtonUsesCompleteLocalCacheWithoutNetworkTask() throws {
         let fileManager = FileManager.default
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
@@ -1183,10 +1487,7 @@ struct ContentViewModelTests {
         try? fileManager.removeItem(at: legacyModelURL)
         defer { try? fileManager.removeItem(at: modelURL) }
         defer { try? fileManager.removeItem(at: legacyModelURL) }
-        try fileManager.createDirectory(
-            at: modelURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true),
-            withIntermediateDirectories: true
-        )
+        try createCompleteWhisperMenuModelFixture(at: modelURL, fileManager: fileManager)
         let recorder = AutomationEventRecorder()
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             recorder.append(event, fields: fields)
@@ -1197,11 +1498,21 @@ struct ContentViewModelTests {
         #expect(model.whisperRecognitionMenuState.phase == .installed)
         #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
         #expect(model.whisperModelDownloadTask == nil)
-        #expect(fileManager.fileExists(
-            atPath: modelURL
-                .appendingPathComponent(ContentViewModel.whisperMenuModelInstallInfoFilename, isDirectory: false)
-                .path
-        ))
+        let installInfoURL = modelURL.appendingPathComponent(
+            ContentViewModel.whisperMenuModelInstallInfoFilename,
+            isDirectory: false
+        )
+        #expect(fileManager.fileExists(atPath: installInfoURL.path))
+        let installInfo = try JSONDecoder().decode(
+            WhisperRecognitionModelInstallInfo.self,
+            from: Data(contentsOf: installInfoURL)
+        )
+        let expectedChecksum = try WhisperRecognitionModelChecksum.digest(
+            for: modelURL,
+            excludingRelativePaths: [ContentViewModel.whisperMenuModelInstallInfoFilename]
+        )
+        #expect(installInfo.checksum == expectedChecksum)
+        #expect(installInfo.checksum.count == 64)
         #expect(recorder.events.contains { event, fields in
             event == "whisper_menu_model_download_skipped_local_cache"
                 && fields["model_id"] == .string(WhisperRecognitionModelID.smallMultilingual.rawValue)
@@ -1226,9 +1537,42 @@ struct ContentViewModelTests {
 
         #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.smallMultilingual))
         #expect(model.whisperRecognitionMenuState.modelInstallInfosByID[.smallMultilingual] == nil)
+        #expect(!fileManager.fileExists(atPath: modelURL.path))
         #expect(recorder.events.contains { event, fields in
             event == "whisper_menu_model_cache_restore_skipped"
                 && fields["restored_model_count"] == .int(0)
+                && fields["partial_repaired_model_count"] == .int(1)
+                && fields["partial_repaired_model_ids"] == .string(WhisperRecognitionModelID.smallMultilingual.rawValue)
+        })
+    }
+
+    @Test func whisperMenuMelOnlyModelDirectoryDoesNotHydrateAsInstalled() throws {
+        let fileManager = FileManager.default
+        let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .largeMultilingual,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: modelURL)
+        defer { try? fileManager.removeItem(at: modelURL) }
+        try fileManager.createDirectory(
+            at: modelURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+
+        model.hydrateWhisperMenuInstalledModelsFromDisk(reason: "unit_test")
+
+        #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.largeMultilingual))
+        #expect(model.whisperRecognitionMenuState.modelInstallInfosByID[.largeMultilingual] == nil)
+        #expect(!fileManager.fileExists(atPath: modelURL.path))
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_model_cache_restore_skipped"
+                && fields["restored_model_count"] == .int(0)
+                && fields["partial_repaired_model_count"] == .int(1)
+                && fields["partial_repaired_model_ids"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue)
         })
     }
 
@@ -1460,8 +1804,10 @@ struct ContentViewModelTests {
         defer { try? fileManager.removeItem(at: partialLargeURL) }
 
         var events: [String] = []
-        let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
+        var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
             events.append(event)
+            fieldsByEvent[event, default: []].append(fields)
         })
         model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
             selectedModelID: .largeMultilingual,
@@ -1481,6 +1827,59 @@ struct ContentViewModelTests {
         #expect(model.whisperUserRecognitionTask == nil)
         #expect(events.contains("whisper_menu_model_download_cancelled"))
         #expect(events.contains("whisper_menu_model_partial_download_removed"))
+        #expect(fieldsByEvent["whisper_menu_model_partial_download_removed"]?.last?["reason"] == .string("cancelled"))
+    }
+
+    @Test func whisperMenuStoragePressureCleanupRemovesPartialModelArtifacts() throws {
+        let fileManager = FileManager.default
+        let partialLargeURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .largeMultilingual,
+            fileManager: fileManager
+        )
+
+        try? fileManager.removeItem(at: partialLargeURL)
+        try fileManager.createDirectory(at: partialLargeURL, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: partialLargeURL) }
+
+        var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            fieldsByEvent[event, default: []].append(fields)
+        })
+
+        let removedCount = model.cleanupWhisperMenuPartialDownload(
+            modelID: .largeMultilingual,
+            reason: "storage_pressure"
+        )
+
+        #expect(removedCount == 1)
+        #expect(!fileManager.fileExists(atPath: partialLargeURL.path))
+        #expect(fieldsByEvent["whisper_menu_model_partial_download_removed"]?.last?["reason"] == .string("storage_pressure"))
+        #expect(fieldsByEvent["whisper_menu_model_partial_download_removed"]?.last?["deleted_artifact_count"] == .int(1))
+    }
+
+    @Test func whisperMenuDownloadFailureRollbackRemovesPartialModelArtifacts() throws {
+        let fileManager = FileManager.default
+        let partialSmallURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .smallMultilingual,
+            fileManager: fileManager
+        )
+
+        try? fileManager.removeItem(at: partialSmallURL)
+        try fileManager.createDirectory(at: partialSmallURL, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: partialSmallURL) }
+
+        var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            fieldsByEvent[event, default: []].append(fields)
+        })
+
+        let removedCount = model.rollbackWhisperMenuModelDownloadFailure(modelID: .smallMultilingual)
+
+        #expect(removedCount == 1)
+        #expect(!fileManager.fileExists(atPath: partialSmallURL.path))
+        #expect(fieldsByEvent["whisper_menu_model_partial_download_removed"]?.last?["reason"] == .string("download_failed"))
+        #expect(fieldsByEvent["whisper_menu_model_download_rollback_completed"]?.last?["removed_artifact_count"] == .int(1))
+        #expect(fieldsByEvent["whisper_menu_model_download_rollback_completed"]?.last?["reason"] == .string("download_failed"))
     }
 
     @Test func whisperMenuDeleteRemovesSelectedModelDirectoryOnly() async throws {
@@ -1549,10 +1948,8 @@ struct ContentViewModelTests {
             for: .smallMultilingual,
             fileManager: fileManager
         )
-        let requiredArtifactURL = smallURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true)
-
         try? fileManager.removeItem(at: smallURL)
-        try fileManager.createDirectory(at: requiredArtifactURL, withIntermediateDirectories: true)
+        try createCompleteWhisperMenuModelFixture(at: smallURL, fileManager: fileManager)
         defer { try? fileManager.removeItem(at: smallURL) }
 
         var events: [String] = []
@@ -1649,33 +2046,34 @@ struct ContentViewModelTests {
         #expect(!model.whisperRecognitionMenuState.installedModelIDs.contains(.mediumMultilingual))
         #expect(model.whisperRecognitionMenuState.phase == .idle)
         #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual deleted")
-        #expect(fieldsByEvent["whisper_menu_model_delete_started"]?.last?["runtime_download_supported"] == .bool(true))
+        #expect(fieldsByEvent["whisper_menu_model_delete_started"]?.last?["runtime_download_supported"] == .bool(false))
         #expect(fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["deleted_artifact_count"] == .int(mediumURLs.count))
         #expect(fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["pruned_parent_directory_count"] != .int(0))
         #expect(!fileManager.fileExists(atPath: nestedMediumCacheURL.deletingLastPathComponent().path))
     }
 
-    @Test func whisperMenuDownloadStartsMediumRuntimeDownload() {
-        var startedFields: [[String: AutomationLogValue]] = []
+    @Test func whisperMenuDownloadBlocksMediumUntilManifestProof() {
+        var rejectedFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
-            if event == "whisper_menu_model_download_started" {
-                startedFields.append(fields)
+            if event == "whisper_menu_action_rejected" {
+                rejectedFields.append(fields)
             }
         })
         model.selectWhisperRecognitionModel(.mediumMultilingual)
-        defer { model.cancelWhisperRecognitionModelDownload() }
 
         model.downloadSelectedWhisperRecognitionModel()
 
-        #expect(model.whisperRecognitionMenuState.phase == .downloading)
-        #expect(model.whisperRecognitionMenuState.detailText == "Downloading Medium Multilingual")
-        #expect(model.whisperModelDownloadTask != nil)
-        #expect(startedFields.last?["model_id"] == .string(WhisperRecognitionModelID.mediumMultilingual.rawValue))
-        #expect(startedFields.last?["runtime_variant"] == .string("openai_whisper-medium"))
-        #expect(startedFields.last?["model_gate_reason"] == .string("runtime_download_supported"))
-        #expect(startedFields.last?["manifest_gate_reason"] == .string("medium_manifest_missing"))
-        #expect(startedFields.last?["manifest_gate_blocks_current_operation"] == .bool(false))
-        #expect(startedFields.last?["status"] == .string("started"))
+        #expect(model.whisperRecognitionMenuState.phase == .failed)
+        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual is not enabled yet · manifest/checksum proof required")
+        #expect(model.whisperModelDownloadTask == nil)
+        #expect(rejectedFields.last?["action"] == .string("download_model"))
+        #expect(rejectedFields.last?["model_id"] == .string(WhisperRecognitionModelID.mediumMultilingual.rawValue))
+        #expect(rejectedFields.last?["runtime_variant"] == .string("openai_whisper-medium"))
+        #expect(rejectedFields.last?["model_gate_reason"] == .string("medium_manifest_missing"))
+        #expect(rejectedFields.last?["manifest_gate_reason"] == .string("medium_manifest_missing"))
+        #expect(rejectedFields.last?["manifest_gate_blocks_current_operation"] == .bool(true))
+        #expect(rejectedFields.last?["runtime_download_supported"] == .bool(false))
+        #expect(rejectedFields.last?["status"] == .string("rejected"))
     }
 
     @Test func mediumInstalledUsableLogSeparatesRuntimeUsabilityFromManifestGate() throws {
@@ -1685,10 +2083,7 @@ struct ContentViewModelTests {
             fileManager: fileManager
         )
         try? fileManager.removeItem(at: mediumURL)
-        try fileManager.createDirectory(
-            at: mediumURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true),
-            withIntermediateDirectories: true
-        )
+        try createCompleteWhisperMenuModelFixture(at: mediumURL, fileManager: fileManager)
         defer { try? fileManager.removeItem(at: mediumURL) }
 
         var rejectedFields: [[String: AutomationLogValue]] = []

@@ -514,9 +514,10 @@ struct EditorCanvasView: View {
         GeometryReader { proxy in
             let chromeStyle = editorInterfaceSettings.palette
             let keyboardFocus = currentKeyboardFocusContext
-            let topReservedHeight = homeBannerAdPresentation.isVisible
-                ? EditorTopBannerLayout.reservedHeight(for: proxy.size)
-                : proxy.safeAreaInsets.top
+            let topReservedHeight = EditorTopBannerLayout.paidPublicReservedHeight(
+                safeAreaTop: proxy.safeAreaInsets.top,
+                legacyBannerVisible: homeBannerAdPresentation.isVisible
+            )
             let layoutKeyboardFocus = EditorWidgetLayoutBuilder.layoutFocusContextForEditorCanvas(
                 keyboardFocus: keyboardFocus,
                 size: proxy.size,
@@ -579,13 +580,7 @@ struct EditorCanvasView: View {
 
             ZStack(alignment: .topLeading) {
                 if let landscapeEditingFrameLayout {
-                    if homeBannerAdPresentation.isVisible {
-                        HomeBannerAdSurfaceView(presentation: homeBannerAdPresentation)
-                            .padding(.horizontal, 0)
-                            .padding(.vertical, 6)
-                            .frame(width: proxy.size.width, height: topReservedHeight)
-                            .background(chromeStyle.panelBackground)
-                    } else if topReservedHeight > 0 {
+                    if topReservedHeight > 0 {
                         Color.clear
                             .frame(width: proxy.size.width, height: topReservedHeight)
                     }
@@ -597,13 +592,7 @@ struct EditorCanvasView: View {
                     )
                 } else {
                     VStack(spacing: 0) {
-                        if homeBannerAdPresentation.isVisible {
-                            HomeBannerAdSurfaceView(presentation: homeBannerAdPresentation)
-                                .padding(.horizontal, 0)
-                                .padding(.vertical, 6)
-                                .frame(height: topReservedHeight)
-                                .background(chromeStyle.panelBackground)
-                        } else if topReservedHeight > 0 {
+                        if topReservedHeight > 0 {
                             Color.clear
                                 .frame(height: topReservedHeight)
                         }

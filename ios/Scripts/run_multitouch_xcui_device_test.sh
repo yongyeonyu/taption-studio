@@ -18,6 +18,14 @@ set +e
 xcui_status=$?
 set -e
 
+if [[ "$xcui_status" -ne 0 && ! -d "$REPORT_DIR/automation" ]]; then
+  if [[ -f "$REPORT_DIR/host-automation-mode-preflight-analysis.json" ]]; then
+    echo "host_automation_mode_preflight=$REPORT_DIR/host-automation-mode-preflight-analysis.json" >&2
+  fi
+  echo "xcui_status=$xcui_status" >&2
+  exit "$xcui_status"
+fi
+
 latest_log="$(find "$REPORT_DIR/automation" -maxdepth 1 -name '*-latest.jsonl' -type f -print | sort | tail -1)"
 input_log="$(find "$REPORT_DIR/automation" -maxdepth 1 -name '*-input.jsonl' -type f -print | sort | tail -1)"
 

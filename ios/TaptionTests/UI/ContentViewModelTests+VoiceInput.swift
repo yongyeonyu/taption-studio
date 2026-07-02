@@ -75,7 +75,13 @@ extension ContentViewModelTests {
 
         model.loadVideo(from: URL(fileURLWithPath: "/tmp/async_speech_regions.mp4"))
 
-        #expect(model.waveformSpeechRegionLoadState == .idle)
+        let isSpeechRegionLoading: Bool
+        if case .loading = model.waveformSpeechRegionLoadState {
+            isSpeechRegionLoading = true
+        } else {
+            isSpeechRegionLoading = false
+        }
+        #expect(isSpeechRegionLoading)
         #expect(model.waveformSpeechRanges.isEmpty)
         #expect(model.statusMessage == AppUIStrings.videoLoadedMessage("async_speech_regions.mp4"))
 
@@ -90,6 +96,70 @@ extension ContentViewModelTests {
         } else {
             Issue.record("Expected waveform speech-region state to finish in loaded state.")
         }
+    }
+
+    @Test func videoLoadStartsWaveformSpeechRegionsWithoutWaitingForWaveform() async {
+        let speechRanges = [
+            WaveformSpeechRange(start: 0.5, end: 1.0),
+            WaveformSpeechRange(start: 2.0, end: 2.4),
+        ]
+        let model = ContentViewModel(
+            previewMode: false,
+            waveformLoader: { request in
+                let requestID = request.requestID
+                let durationHint = request.durationHint
+                return Task.detached(priority: .utility) {
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 50_000_000)
+                    }
+                    return WaveformAsyncLoadResult(
+                        requestID: requestID,
+                        waveform: WaveformPeakResult(waveform: [], duration: durationHint ?? 0),
+                        cache: .empty,
+                        elapsedMilliseconds: 0,
+                        isCancelled: true
+                    )
+                }
+            },
+            speechRegionLoader: { request in
+                let requestID = request.requestID
+                return Task.detached(priority: .utility) {
+                    try? await Task.sleep(nanoseconds: 10_000_000)
+                    return WaveformSpeechRegionLoadResult(
+                        requestID: requestID,
+                        extraction: AudioSpeechRegionExtractionResult(
+                            speechRanges: speechRanges,
+                            duration: 3,
+                            detectorLabel: "WebRTC VAD (BSD)",
+                            detectorSource: "webrtc_vad_bsd"
+                        ),
+                        elapsedMilliseconds: 10,
+                        isCancelled: false
+                    )
+                }
+            }
+        )
+
+        model.loadVideo(from: URL(fileURLWithPath: "/tmp/vad_independent_from_waveform.mp4"))
+
+        let didStartSpeechRegionLoad: Bool
+        if case .loading = model.waveformSpeechRegionLoadState {
+            didStartSpeechRegionLoad = true
+        } else {
+            didStartSpeechRegionLoad = false
+        }
+        #expect(didStartSpeechRegionLoad)
+
+        await waitForViewModelTasks()
+
+        #expect(model.waveformSpeechRanges == speechRanges)
+        if case .loaded(_, let rangeCount, let detectorLabel) = model.waveformSpeechRegionLoadState {
+            #expect(rangeCount == speechRanges.count)
+            #expect(detectorLabel == "WebRTC VAD (BSD)")
+        } else {
+            Issue.record("Expected VAD to finish while waveform extraction is still pending.")
+        }
+        model.cancelWaveformLoad(resetState: true)
     }
 
     @Test func waveformSpeechRegionProgressNotificationUpdatesLoadState() async {
@@ -136,6 +206,48 @@ extension ContentViewModelTests {
         try? await Task.sleep(nanoseconds: 50_000_000)
 
         #expect(model.waveformSpeechRegionLoadState == .loading(requestID: requestID, progress: 0.45))
+    }
+
+    @Test func waveformProgressNotificationShowsPartialCacheWhileStillLoading() async {
+        let model = ContentViewModel(previewMode: false)
+        let requestID = UUID()
+        let waveform = WaveformPeakResult(waveform: [0.0, 0.35, 0.7, 0.2], duration: 4)
+        let cache = WaveformLowResolutionCache.build(
+            peaks: waveform.waveform,
+            duration: waveform.duration,
+            fps: 30,
+            sourceID: "partial-waveform.mp4"
+        )
+        model.waveformRequestID = requestID
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "partial-waveform.mp4"
+        )
+        model.waveformLoadState = .loading(requestID: requestID)
+
+        NotificationCenter.default.post(
+            name: WaveformAsyncLoadProgressNotification.name,
+            object: nil,
+            userInfo: [
+                WaveformAsyncLoadProgressNotification.requestIDKey: requestID,
+                WaveformAsyncLoadProgressNotification.waveformKey: waveform,
+                WaveformAsyncLoadProgressNotification.cacheKey: cache,
+                WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: 80
+            ]
+        )
+
+        await waitForViewModelTasks {
+            !model.waveformCache.isEmpty
+        }
+
+        #expect(model.waveformPeaks == waveform.waveform)
+        #expect(model.waveformCache.isEmpty == false)
+        #expect(model.waveformLoadState.isLoading)
     }
 
     @Test func waveformSpeechRegionDisplayProgressTicksAndCompletesVisibly() async {

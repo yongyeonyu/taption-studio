@@ -334,7 +334,7 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         pendingVideoFrameJumpDraft = nil
-        editorMode = .normal(selectedID: selectedSubtitleID)
+        editorMode = VideoInfoPopupFocusPolicy.modeAfterOpeningVideoInfo(currentMode: editorMode)
         isVideoInfoPopupPresented = true
     }
 

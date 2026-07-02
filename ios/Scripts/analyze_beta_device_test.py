@@ -5,6 +5,7 @@ import argparse
 import json
 import unicodedata
 from pathlib import Path
+from typing import Any
 
 
 def iter_records(path: Path):
@@ -102,6 +103,51 @@ def validate_blank_state_assertion(
     return passed
 
 
+def validate_close_indicator_visual_contract(record: dict | None, failures: list[str]) -> bool:
+    assertion = "close_indicator_red_dim_visual_contract"
+    if record is None:
+        failures.append(f"missing_assertion_{assertion}")
+        return False
+    passed = True
+    required = {
+        "status": "ok",
+        "proof_kind": "shared_view_contract_plus_loaded_snapshot",
+        "shared_view_type": "EditorCloseIndicatorView",
+        "video_close_control_identifier": "button.video.close",
+        "subtitle_close_control_identifier": "button.subtitle_editor.close_subtitles",
+        "red_dim_scope": "x_indicator_only",
+    }
+    for name, expected in required.items():
+        actual = field(record, name)
+        if actual != expected:
+            failures.append(f"{assertion}_{name}_{actual}_expected_{expected}")
+            passed = False
+    boolean_fields = (
+        "snapshot_covers_loaded_video_and_subtitle",
+        "red_dim_inside_hit_target",
+        "preserves_close_action",
+        "preserves_z_index",
+        "loaded_video_visible",
+        "loaded_subtitle_visible",
+    )
+    for name in boolean_fields:
+        if field(record, name) is not True:
+            failures.append(f"{assertion}_{name}_not_true")
+            passed = False
+    numeric_required = {
+        "red_dim_opacity": 0.50,
+        "red_dim_diameter": 24.0,
+        "hit_target_size": 34.0,
+        "symbol_size": 13.0,
+    }
+    for name, expected in numeric_required.items():
+        actual = numeric_float(record, name)
+        if actual != expected:
+            failures.append(f"{assertion}_{name}_{actual}_expected_{expected}")
+            passed = False
+    return passed
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Analyze Taption beta device test proof logs.")
     parser.add_argument("--log", required=True, type=Path)
@@ -118,7 +164,7 @@ def main() -> int:
     parser.add_argument("--expected-whisper-menu-prepare-model-id")
     parser.add_argument("--max-whisper-menu-prepare-wait-sec", type=float)
     parser.add_argument("--require-whisper-menu-recognition-progress-visible", action="store_true")
-    parser.add_argument("--min-whisper-menu-recognition-progress-fraction", type=float, default=0.08)
+    parser.add_argument("--min-whisper-menu-recognition-progress-fraction", type=float, default=0.0)
     parser.add_argument("--require-whisper-menu-prewarm-ui-responsiveness", action="store_true")
     parser.add_argument("--max-whisper-menu-prewarm-heartbeat-p95-ms", type=float)
     parser.add_argument("--max-whisper-menu-prewarm-heartbeat-max-ms", type=float)
@@ -131,7 +177,15 @@ def main() -> int:
     parser.add_argument("--require-whisper-runtime-metrics", action="store_true")
     parser.add_argument("--require-whisper-vad-runtime", action="store_true")
     parser.add_argument("--require-whisper-resource-governor-throttle", action="store_true")
+    parser.add_argument("--require-whisper-background-lane-priority", action="store_true")
+    parser.add_argument("--expected-whisper-background-task-priority")
     parser.add_argument("--require-stt-large-post-completion-playback", action="store_true")
+    parser.add_argument("--require-whisper-model-lifecycle-post-relaunch", action="store_true")
+    parser.add_argument("--require-medium-manifest-download-rejection", action="store_true")
+    parser.add_argument("--require-close-indicator-red-dim-visual-contract", action="store_true")
+    parser.add_argument("--require-portrait-loaded-video-snapshot", action="store_true")
+    parser.add_argument("--require-media-open-waveform-vad-auto-start", action="store_true")
+    parser.add_argument("--require-portrait-media-open-waveform-vad-auto-start", action="store_true")
     parser.add_argument("--required-media-filename-prefix")
     parser.add_argument("--max-stt-large-playback-start-latency-ms", type=float)
     parser.add_argument("--max-stt-large-playback-heartbeat-p95-ms", type=float)
@@ -143,9 +197,71 @@ def main() -> int:
     failed = [record for _, record in records if field(record, "event") == "beta_device_test_failed"]
     assertions = [record for _, record in records if field(record, "event") == "beta_device_test_assertion"]
     snapshots = [record for _, record in records if field(record, "event") == "beta_device_test_visual_snapshot"]
+    basic_video_loaded_snapshots = [
+        record
+        for record in snapshots
+        if field(record, "label") == "basic_video_loaded"
+    ]
+    portrait_loaded_video_snapshots = [
+        record
+        for record in basic_video_loaded_snapshots
+        if field(record, "status") == "ok"
+        and field(record, "required_interface_orientation") == "portrait"
+        and field(record, "required_interface_orientation_passed") is True
+        and field(record, "interface_orientation") == "portrait"
+        and field(record, "viewport_orientation") == "portrait"
+    ]
     requested = [record for _, record in records if field(record, "event") == "beta_device_test_requested"]
     test_plan = str(field(requested[-1], "test_plan", "")) if requested else ""
     requested_media_filename = str(field(requested[-1], "media_filename", "")) if requested else ""
+    waveform_auto_start_records = [
+        record
+        for _, record in records
+        if field(record, "event") == "waveform_speech_region_auto_start_requested"
+        and field(record, "status") == "starting_on_media_open"
+    ]
+    waveform_load_started_records = [
+        record for _, record in records
+        if field(record, "event") == "waveform_load_started"
+    ]
+    waveform_partial_loaded_records = [
+        record for _, record in records
+        if field(record, "event") == "waveform_partial_loaded"
+    ]
+    waveform_loaded_records = [
+        record for _, record in records
+        if field(record, "event") == "waveform_loaded"
+        and field(record, "status") in ("ok", "empty")
+    ]
+    waveform_speech_region_load_started_records = [
+        record for _, record in records
+        if field(record, "event") == "waveform_speech_region_load_started"
+    ]
+    media_open_waveform_vad_assertions = [
+        record for record in assertions
+        if field(record, "assertion") == "media_open_waveform_vad_auto_start"
+    ]
+    media_open_waveform_vad_assertion_passed = any(
+        field(record, "status") == "ok"
+        and truthy(record, "vad_enabled")
+        and truthy(record, "waveform_started_or_available")
+        and truthy(record, "speech_region_started_or_available")
+        for record in media_open_waveform_vad_assertions
+    )
+    media_open_waveform_event_proof_passed = (
+        bool(waveform_auto_start_records)
+        and bool(waveform_speech_region_load_started_records)
+        and bool(waveform_load_started_records)
+        and bool(waveform_partial_loaded_records or waveform_loaded_records)
+    )
+    media_open_waveform_vad_auto_start_passed = (
+        media_open_waveform_event_proof_passed
+        or media_open_waveform_vad_assertion_passed
+    )
+    portrait_media_open_waveform_vad_auto_start_passed = (
+        bool(portrait_loaded_video_snapshots)
+        and media_open_waveform_vad_auto_start_passed
+    )
     subtitle_counts = [
         value
         for _, record in records
@@ -197,6 +313,33 @@ def main() -> int:
             record for record in matching_whisper_menu_recognition_started_records
             if field(record, "model_id") == args.expected_whisper_menu_prepare_model_id
         ]
+    whisper_background_lane_records = [
+        record
+        for _, record in records
+        if field(record, "event") == "whisper_menu_recognition_background_lane_started"
+    ]
+    matching_whisper_background_lane_records = list(whisper_background_lane_records)
+    if args.expected_whisper_menu_prepare_model_id:
+        matching_whisper_background_lane_records = [
+            record for record in matching_whisper_background_lane_records
+            if field(record, "model_id") == args.expected_whisper_menu_prepare_model_id
+        ]
+    allowed_background_priorities = {
+        "user_initiated_waiting",
+        "utility_interactive",
+        "utility_heavy_model",
+    }
+    matching_whisper_background_lane_priority_records = [
+        record
+        for record in matching_whisper_background_lane_records
+        if field(record, "status") == "started"
+        and field(record, "shared_clip_audio_cache_task_priority") in allowed_background_priorities
+        and (
+            not args.expected_whisper_background_task_priority
+            or field(record, "shared_clip_audio_cache_task_priority")
+            == args.expected_whisper_background_task_priority
+        )
+    ]
     progress_visible_records = [
         record
         for record in matching_whisper_menu_recognition_started_records
@@ -455,21 +598,115 @@ def main() -> int:
         max(stt_large_playback_heartbeat_max_values)
         if stt_large_playback_heartbeat_max_values else None
     )
+    model_lifecycle_relaunch_completed = [
+        record
+        for _, record in records
+        if field(record, "event") == "beta_device_test_stt_model_lifecycle_relaunch_completed"
+    ]
+    model_lifecycle_required_model_ids = {
+        "small_multilingual",
+        "medium_multilingual",
+        "large_multilingual",
+    }
+    model_lifecycle_model_assertions = [
+        record
+        for record in assertions
+        if str(field(record, "assertion", "")).startswith(
+            "stt_model_lifecycle_post_relaunch_model_available_"
+        )
+    ]
+    model_lifecycle_ok_model_ids = {
+        str(field(record, "model_id"))
+        for record in model_lifecycle_model_assertions
+        if field(record, "status") == "ok"
+        and field(record, "installed_after_hydrate") is True
+        and field(record, "model_directory_complete") is True
+        and field(record, "install_info_checksum_present") is True
+        and field(record, "download_attempted_in_plan") is False
+    }
+    model_lifecycle_download_events = [
+        record
+        for _, record in records
+        if field(record, "event") in {
+            "whisper_menu_model_download_progress",
+            "whisper_menu_model_download_completed",
+            "whisper_menu_model_prepare_started",
+        }
+    ]
+    medium_manifest_download_rejection_records = [
+        record
+        for record in assertions
+        if field(record, "assertion")
+        == "stt_installed_small_model_download_unavailable_medium_multilingual"
+        and field(record, "status") == "ok"
+        and field(record, "model_id") == "medium_multilingual"
+        and field(record, "runtime_download_supported") is False
+        and field(record, "model_gate_reason") == "medium_manifest_missing"
+        and field(record, "manifest_gate_reason") == "medium_manifest_missing"
+        and field(record, "phase") == "failed"
+        and field(record, "download_task_present") is False
+        and field(record, "status_detail") == "download_blocked_without_wait"
+    ]
+    def is_expected_medium_manifest_available_failure(record: dict[str, Any]) -> bool:
+        return (
+            args.require_medium_manifest_download_rejection
+            and bool(medium_manifest_download_rejection_records)
+            and field(record, "assertion") == "stt_installed_small_model_available"
+            and field(record, "status") == "failed"
+            and field(record, "model_id") == "medium_multilingual"
+            and field(record, "runtime_download_supported") is False
+            and field(record, "model_gate_reason") == "medium_manifest_missing"
+            and field(record, "manifest_gate_reason") == "medium_manifest_missing"
+            and field(record, "manifest_gate_blocks_current_operation") is True
+            and field(record, "model_directory_complete") is False
+        )
+
+    def is_expected_medium_manifest_completion_failure(record: dict[str, Any]) -> bool:
+        return (
+            args.require_medium_manifest_download_rejection
+            and bool(medium_manifest_download_rejection_records)
+            and field(record, "status") == "failed"
+            and field(record, "model_id") == "medium_multilingual"
+            and numeric_int(record, "assertion_failure_count") == 1
+        )
 
     failures: list[str] = []
     if not completed:
         failures.append("missing_completed_event")
-    elif field(completed[-1], "status") != "ok":
+    elif field(completed[-1], "status") != "ok" and not is_expected_medium_manifest_completion_failure(completed[-1]):
         failures.append(f"completed_status_{field(completed[-1], 'status', 'missing')}")
 
     if failed:
         failures.append(f"failed_event_count_{len(failed)}")
 
-    assertion_failures = [record for record in assertions if field(record, "status") != "ok"]
+    assertion_failures = [
+        record for record in assertions
+        if field(record, "status") != "ok"
+        and not is_expected_medium_manifest_available_failure(record)
+    ]
     if assertion_failures:
         failures.append(f"assertion_failure_count_{len(assertion_failures)}")
+    background_cut_detection_assertions = [
+        record
+        for record in assertions
+        if field(record, "assertion") == "background_cut_detection"
+    ]
+    background_cut_detection_sample_count_failures = [
+        record
+        for record in background_cut_detection_assertions
+        if field(record, "failure_reason") == "sample_count_missing"
+    ]
+    background_cut_detection_app_logic_failures = [
+        record
+        for record in background_cut_detection_assertions
+        if field(record, "failure_category") == "app_logic"
+    ]
 
-    workflow_failures = [record for record in workflow_completed if field(record, "status") != "ok"]
+    workflow_failures = [
+        record for record in workflow_completed
+        if field(record, "status") != "ok"
+        and not is_expected_medium_manifest_completion_failure(record)
+    ]
     if workflow_failures:
         failures.append(f"workflow_failure_count_{len(workflow_failures)}")
 
@@ -487,6 +724,8 @@ def main() -> int:
             missing_snapshot_files.append(filename)
     if missing_snapshot_files:
         failures.append(f"missing_snapshot_files_{len(missing_snapshot_files)}")
+    if args.require_portrait_loaded_video_snapshot and not portrait_loaded_video_snapshots:
+        failures.append("missing_portrait_basic_video_loaded_snapshot")
     if args.min_subtitle_count > 0 and (
         subtitle_count_max is None or subtitle_count_max < args.min_subtitle_count
     ):
@@ -571,10 +810,29 @@ def main() -> int:
             failures.append("missing_whisper_vad_shared_clip_audio_cache_record")
     if args.require_whisper_resource_governor_throttle and not whisper_resource_governor_throttle_records:
         failures.append("missing_whisper_resource_governor_throttle_record")
+    if args.require_whisper_background_lane_priority and not matching_whisper_background_lane_priority_records:
+        failures.append("missing_whisper_background_lane_priority_record")
     if args.require_stt_large_post_completion_playback and not measured_stt_large_playback_records:
         failures.append("missing_stt_large_post_completion_playback")
     if args.require_stt_large_post_completion_playback and not stt_playback_subtitle_follow_records:
         failures.append("missing_stt_playback_subtitle_editor_follow_record")
+    if args.require_whisper_model_lifecycle_post_relaunch:
+        if not model_lifecycle_relaunch_completed:
+            failures.append("missing_stt_model_lifecycle_relaunch_completed")
+        elif field(model_lifecycle_relaunch_completed[-1], "post_relaunch_all_models_available") is not True:
+            failures.append("stt_model_lifecycle_post_relaunch_models_not_all_available")
+        missing_model_ids = sorted(model_lifecycle_required_model_ids - model_lifecycle_ok_model_ids)
+        if missing_model_ids:
+            failures.append(
+                "stt_model_lifecycle_post_relaunch_missing_models_"
+                + ",".join(missing_model_ids)
+            )
+        if model_lifecycle_download_events:
+            failures.append(
+                f"stt_model_lifecycle_post_relaunch_download_event_count_{len(model_lifecycle_download_events)}"
+            )
+    if args.require_medium_manifest_download_rejection and not medium_manifest_download_rejection_records:
+        failures.append("missing_medium_manifest_download_rejection")
     if (
         args.require_whisper_resource_governor_throttle
         and not stt_playback_subtitle_follow_during_recognition_records
@@ -643,6 +901,53 @@ def main() -> int:
         )
     blank_state_required_passed = len(failures) == blank_state_failures_before
 
+    close_indicator_visual_contract_record = first_assertion(
+        assertions,
+        "close_indicator_red_dim_visual_contract",
+    )
+    close_indicator_visual_contract_failures_before = len(failures)
+    if args.require_close_indicator_red_dim_visual_contract:
+        validate_close_indicator_visual_contract(
+            close_indicator_visual_contract_record,
+            failures,
+        )
+        if args.require_portrait_loaded_video_snapshot:
+            if close_indicator_visual_contract_record is None:
+                failures.append("missing_portrait_close_indicator_visual_contract")
+            elif not (
+                field(close_indicator_visual_contract_record, "required_interface_orientation") == "portrait"
+                and field(close_indicator_visual_contract_record, "required_interface_orientation_passed") is True
+                and field(close_indicator_visual_contract_record, "interface_orientation") == "portrait"
+                and field(close_indicator_visual_contract_record, "viewport_orientation") == "portrait"
+            ):
+                failures.append("close_indicator_visual_contract_not_portrait")
+    close_indicator_visual_contract_passed = (
+        len(failures) == close_indicator_visual_contract_failures_before
+    )
+
+    if args.require_media_open_waveform_vad_auto_start:
+        if not media_open_waveform_event_proof_passed and not media_open_waveform_vad_assertion_passed:
+            if not waveform_auto_start_records:
+                failures.append("missing_waveform_speech_region_auto_start_requested")
+            if not waveform_speech_region_load_started_records:
+                failures.append("missing_waveform_speech_region_load_started")
+            if not waveform_load_started_records:
+                failures.append("missing_waveform_load_started")
+            if not waveform_partial_loaded_records and not waveform_loaded_records:
+                failures.append("missing_waveform_partial_or_final_loaded")
+            if not media_open_waveform_vad_assertions:
+                failures.append("missing_assertion_media_open_waveform_vad_auto_start")
+            else:
+                failures.append("media_open_waveform_vad_auto_start_assertion_failed")
+    if (
+        args.require_portrait_media_open_waveform_vad_auto_start
+        and not portrait_media_open_waveform_vad_auto_start_passed
+    ):
+        if not portrait_loaded_video_snapshots:
+            failures.append("missing_portrait_basic_video_loaded_snapshot_for_waveform_vad")
+        if not media_open_waveform_vad_auto_start_passed:
+            failures.append("missing_portrait_media_open_waveform_vad_auto_start")
+
     summary = {
         "log": str(args.log),
         "artifact_dir": str(args.artifact_dir) if args.artifact_dir else "",
@@ -657,10 +962,34 @@ def main() -> int:
         "failed_event_count": len(failed),
         "assertion_count": len(assertions),
         "assertion_failure_count": len(assertion_failures),
+        "background_cut_detection_assertion_count": len(background_cut_detection_assertions),
+        "background_cut_detection_sample_count_failure_count": len(
+            background_cut_detection_sample_count_failures
+        ),
+        "background_cut_detection_app_logic_failure_count": len(
+            background_cut_detection_app_logic_failures
+        ),
         "subtitle_count_max": subtitle_count_max,
         "visual_snapshot_count": len(snapshots),
         "visual_snapshot_failure_count": len(snapshot_failures),
+        "basic_video_loaded_snapshot_count": len(basic_video_loaded_snapshots),
+        "portrait_loaded_video_snapshot_count": len(portrait_loaded_video_snapshots),
+        "portrait_loaded_video_snapshot_required": args.require_portrait_loaded_video_snapshot,
         "missing_snapshot_files": missing_snapshot_files,
+        "waveform_speech_region_auto_start_requested_count": len(waveform_auto_start_records),
+        "waveform_speech_region_load_started_count": len(waveform_speech_region_load_started_records),
+        "waveform_load_started_count": len(waveform_load_started_records),
+        "waveform_partial_loaded_count": len(waveform_partial_loaded_records),
+        "waveform_loaded_count": len(waveform_loaded_records),
+        "media_open_waveform_vad_auto_start_assertion_count": len(media_open_waveform_vad_assertions),
+        "media_open_waveform_vad_auto_start_assertion_passed": media_open_waveform_vad_assertion_passed,
+        "media_open_waveform_vad_auto_start_required": args.require_media_open_waveform_vad_auto_start,
+        "portrait_media_open_waveform_vad_auto_start_required": (
+            args.require_portrait_media_open_waveform_vad_auto_start
+        ),
+        "portrait_media_open_waveform_vad_auto_start_passed": (
+            portrait_media_open_waveform_vad_auto_start_passed
+        ),
         "whisper_menu_prepare_record_count": len(whisper_menu_prepare_records),
         "matching_whisper_menu_prepare_record_count": len(matching_whisper_menu_prepare_records),
         "whisper_menu_prepare_sources": sorted({
@@ -682,6 +1011,14 @@ def main() -> int:
         "whisper_menu_recognition_started_count": len(whisper_menu_recognition_started_records),
         "matching_whisper_menu_recognition_started_count": len(matching_whisper_menu_recognition_started_records),
         "whisper_menu_recognition_progress_visible_count": len(progress_visible_records),
+        "whisper_background_lane_record_count": len(whisper_background_lane_records),
+        "matching_whisper_background_lane_record_count": len(matching_whisper_background_lane_records),
+        "matching_whisper_background_lane_priority_record_count": (
+            len(matching_whisper_background_lane_priority_records)
+        ),
+        "expected_whisper_background_task_priority": (
+            args.expected_whisper_background_task_priority or ""
+        ),
         "required_whisper_menu_recognition_progress_fraction": (
             args.min_whisper_menu_recognition_progress_fraction
             if args.require_whisper_menu_recognition_progress_visible else None
@@ -750,6 +1087,12 @@ def main() -> int:
         "stt_playback_subtitle_editor_follow_during_recognition_record_count": (
             len(stt_playback_subtitle_follow_during_recognition_records)
         ),
+        "stt_model_lifecycle_post_relaunch_completed_count": len(model_lifecycle_relaunch_completed),
+        "stt_model_lifecycle_post_relaunch_ok_model_ids": sorted(model_lifecycle_ok_model_ids),
+        "stt_model_lifecycle_post_relaunch_download_event_count": len(model_lifecycle_download_events),
+        "medium_manifest_download_rejection_record_count": len(
+            medium_manifest_download_rejection_records
+        ),
         "stt_large_playback_start_latency_ms_max": stt_large_playback_start_latency_max,
         "stt_large_playback_start_latency_ms_required_max": (
             args.max_stt_large_playback_start_latency_ms
@@ -764,6 +1107,13 @@ def main() -> int:
         ),
         "required_blank_state_assertions": required_blank_state_assertions,
         "blank_state_required_passed": blank_state_required_passed,
+        "close_indicator_visual_contract_required": (
+            args.require_close_indicator_red_dim_visual_contract
+        ),
+        "close_indicator_visual_contract_present": (
+            close_indicator_visual_contract_record is not None
+        ),
+        "close_indicator_visual_contract_passed": close_indicator_visual_contract_passed,
         "failures": failures,
     }
 

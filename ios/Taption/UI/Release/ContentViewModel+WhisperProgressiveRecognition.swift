@@ -16,7 +16,19 @@ nonisolated private struct WhisperProgressiveSnapshotApplyPlan: Sendable {
     let longDurationRowCount: Int
 }
 
-nonisolated private struct WhisperRecognitionVADWindowPlan: Sendable {
+nonisolated private struct WhisperProgressiveSubtitlePublishPatch: Sendable {
+    let subtitles: [SubtitleSegment]
+    let reusedCount: Int
+    let changedCount: Int
+    let insertedCount: Int
+    let removedCount: Int
+
+    var isNoop: Bool {
+        changedCount == 0 && insertedCount == 0 && removedCount == 0
+    }
+}
+
+nonisolated struct WhisperRecognitionVADWindowPlan: Sendable {
     let runtimeStatus: String
     let source: String
     let speechRanges: [RecognitionTimeRange]
@@ -47,6 +59,34 @@ extension ContentViewModel {
     nonisolated private static let whisperMenuInitialDownloadProgress = 0.02
     nonisolated private static let whisperMenuInitialRecognitionProgress = 0.12
     nonisolated private static let whisperProgressivePlaybackCoalesceInterval: TimeInterval = 0.35
+    nonisolated private static let whisperProgressiveInteractiveEditActiveWindow: TimeInterval = 1.5
+
+    nonisolated static func whisperRecognitionBackgroundTaskPriority(
+        modelID: WhisperRecognitionModelID,
+        playbackActive: Bool,
+        editActive: Bool
+    ) -> TaskPriority {
+        let interactive = playbackActive || editActive
+        if interactive || modelID == .mediumMultilingual || modelID == .largeMultilingual {
+            return .utility
+        }
+        return .userInitiated
+    }
+
+    nonisolated static func whisperRecognitionBackgroundTaskPriorityLabel(
+        modelID: WhisperRecognitionModelID,
+        playbackActive: Bool,
+        editActive: Bool
+    ) -> String {
+        let interactive = playbackActive || editActive
+        if interactive {
+            return "utility_interactive"
+        }
+        if modelID == .mediumMultilingual || modelID == .largeMultilingual {
+            return "utility_heavy_model"
+        }
+        return "user_initiated_waiting"
+    }
 
     nonisolated static func whisperMenuRecognitionDuration(
         videoDuration: TimeInterval,
@@ -243,7 +283,13 @@ extension ContentViewModel {
         applyMode: String
     ) {
         let publishStarted = ProcessInfo.processInfo.systemUptime
-        subtitles = plan.merged
+        let publishPatch = Self.makeWhisperProgressiveSubtitlePublishPatch(
+            current: subtitles,
+            planned: plan.merged
+        )
+        if !publishPatch.isNoop {
+            subtitles = publishPatch.subtitles
+        }
         whisperProgressivePlaceholderSegmentIDs = plan.placeholderSegmentIDs
         whisperProgressiveRecognizingSegmentIDs = plan.recognizingSegmentIDs
         if let selectedBefore,
@@ -288,6 +334,13 @@ extension ContentViewModel {
             "snapshot_apply_mode": .string(applyMode),
             "snapshot_prepare_elapsed_ms": .double(preparationElapsed * 1_000),
             "snapshot_main_actor_publish_elapsed_ms": .double(publishElapsed * 1_000),
+            "subtitle_patch_publish_mode": .string("id_diff_reuse_skip_noop"),
+            "subtitle_patch_reused_count": .int(publishPatch.reusedCount),
+            "subtitle_patch_changed_count": .int(publishPatch.changedCount),
+            "subtitle_patch_inserted_count": .int(publishPatch.insertedCount),
+            "subtitle_patch_removed_count": .int(publishPatch.removedCount),
+            "subtitle_patch_noop": .bool(publishPatch.isNoop),
+            "subtitle_patch_applied": .bool(!publishPatch.isNoop),
             "status": .string("ok")
         ]
         if let recognitionStartUptime = whisperProgressiveRecognitionStartUptime,
@@ -307,6 +360,55 @@ extension ContentViewModel {
         }
         logAutomation("whisper_progressive_review_snapshot", fields: fields)
         whisperProgressiveLastAppliedSnapshotUptime = now
+    }
+
+    nonisolated private static func makeWhisperProgressiveSubtitlePublishPatch(
+        current: [SubtitleSegment],
+        planned: [SubtitleSegment]
+    ) -> WhisperProgressiveSubtitlePublishPatch {
+        var currentByID: [UUID: SubtitleSegment] = [:]
+        currentByID.reserveCapacity(current.count)
+        for segment in current {
+            currentByID[segment.id] = segment
+        }
+
+        var plannedIDs = Set<UUID>()
+        plannedIDs.reserveCapacity(planned.count)
+        var published: [SubtitleSegment] = []
+        published.reserveCapacity(planned.count)
+        var reusedCount = 0
+        var changedCount = 0
+        var insertedCount = 0
+
+        for segment in planned {
+            plannedIDs.insert(segment.id)
+            guard let existing = currentByID[segment.id] else {
+                insertedCount += 1
+                published.append(segment)
+                continue
+            }
+            if existing == segment {
+                reusedCount += 1
+                published.append(existing)
+            } else {
+                changedCount += 1
+                published.append(segment)
+            }
+        }
+
+        let removedCount = current.reduce(into: 0) { count, segment in
+            if !plannedIDs.contains(segment.id) {
+                count += 1
+            }
+        }
+
+        return WhisperProgressiveSubtitlePublishPatch(
+            subtitles: published,
+            reusedCount: reusedCount,
+            changedCount: changedCount,
+            insertedCount: insertedCount,
+            removedCount: removedCount
+        )
     }
 
     @discardableResult
@@ -389,10 +491,24 @@ extension ContentViewModel {
         )
     }
 
+    func markWhisperProgressiveInteractiveEditActive(
+        duration: TimeInterval = ContentViewModel.whisperProgressiveInteractiveEditActiveWindow
+    ) {
+        guard whisperUserRecognitionTask != nil || whisperProgressiveProofTask != nil else { return }
+        whisperProgressiveInteractiveEditActiveUntilUptime =
+            ProcessInfo.processInfo.systemUptime + max(0, duration)
+    }
+
+    private func whisperProgressiveInteractiveEditIsActive() -> Bool {
+        guard let until = whisperProgressiveInteractiveEditActiveUntilUptime else { return false }
+        return until > ProcessInfo.processInfo.systemUptime
+    }
+
     private func whisperRecognitionResourceGovernorState() -> WhisperRecognitionResourceGovernorState {
-        WhisperRecognitionResourceGovernorState(
+        let editActive = timelineDragSession != nil || whisperProgressiveInteractiveEditIsActive()
+        return WhisperRecognitionResourceGovernorState(
             playbackActive: isPlaying || playbackController.isPlaying,
-            editActive: timelineDragSession != nil
+            editActive: editActive
         )
     }
 
@@ -930,6 +1046,16 @@ extension ContentViewModel {
         return merged
     }
 
+    static func whisperProgressiveCompletionRuntimeFields(
+        _ lastRuntimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics?,
+        latestRuntimeMetricFields: [String: AutomationLogValue]
+    ) -> [String: AutomationLogValue] {
+        var fields: [String: AutomationLogValue] = lastRuntimeMetrics.map(Self.whisperProgressiveRuntimeFields) ?? [:]
+        guard !latestRuntimeMetricFields.isEmpty else { return fields }
+        fields.merge(latestRuntimeMetricFields, uniquingKeysWith: { _, new in new })
+        return fields
+    }
+
     private static func automationBool(_ value: AutomationLogValue?) -> Bool {
         guard case .bool(let boolValue) = value else { return false }
         return boolValue
@@ -1030,6 +1156,16 @@ extension ContentViewModel {
                 fields: [
                     "reason": .string(reason),
                     "restored_model_count": .int(0),
+                    "checksum_mismatch_model_count": .int(restored.checksumMismatchModelIDs.count),
+                    "checksum_mismatch_model_ids": .string(restored.checksumMismatchModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
+                    "checksum_mismatch_repaired_model_count": .int(restored.checksumMismatchRepairedModelIDs.count),
+                    "checksum_mismatch_repaired_model_ids": .string(restored.checksumMismatchRepairedModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
+                    "checksum_unreadable_model_count": .int(restored.checksumUnreadableModelIDs.count),
+                    "checksum_unreadable_model_ids": .string(restored.checksumUnreadableModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
+                    "partial_repaired_model_count": .int(restored.partialRepairedModelIDs.count),
+                    "partial_repaired_model_ids": .string(restored.partialRepairedModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
+                    "partial_repair_failed_model_count": .int(restored.partialRepairFailedModelIDs.count),
+                    "partial_repair_failed_model_ids": .string(restored.partialRepairFailedModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
                     "status": .string("empty")
                 ]
             )
@@ -1056,6 +1192,18 @@ extension ContentViewModel {
                 "restored_model_ids": .string(restored.installedModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
                 "migrated_model_count": .int(restored.migratedModelIDs.count),
                 "migrated_model_ids": .string(restored.migratedModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
+                "checksum_verified_model_count": .int(restored.checksumVerifiedModelIDs.count),
+                "checksum_verified_model_ids": .string(restored.checksumVerifiedModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
+                "checksum_mismatch_model_count": .int(restored.checksumMismatchModelIDs.count),
+                "checksum_mismatch_model_ids": .string(restored.checksumMismatchModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
+                "checksum_mismatch_repaired_model_count": .int(restored.checksumMismatchRepairedModelIDs.count),
+                "checksum_mismatch_repaired_model_ids": .string(restored.checksumMismatchRepairedModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
+                "checksum_unreadable_model_count": .int(restored.checksumUnreadableModelIDs.count),
+                "checksum_unreadable_model_ids": .string(restored.checksumUnreadableModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
+                "partial_repaired_model_count": .int(restored.partialRepairedModelIDs.count),
+                "partial_repaired_model_ids": .string(restored.partialRepairedModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
+                "partial_repair_failed_model_count": .int(restored.partialRepairFailedModelIDs.count),
+                "partial_repair_failed_model_ids": .string(restored.partialRepairFailedModelIDs.map(\.rawValue).sorted().joined(separator: ",")),
                 "status": .string("ok")
             ]
         )
@@ -1121,10 +1269,14 @@ extension ContentViewModel {
             return
         }
         if let modelURL = installedWhisperMenuModelURL(for: modelID) {
+            let installChecksum = (try? WhisperRecognitionModelChecksum.digest(
+                for: modelURL,
+                excludingRelativePaths: [Self.whisperMenuModelInstallInfoFilename]
+            )) ?? whisperRecognitionMenuState.modelInstallInfosByID[modelID]?.checksum ?? ""
             let installInfo = Self.whisperMenuModelInstallInfo(
                 for: modelID,
                 modelURL: modelURL,
-                checksum: whisperRecognitionMenuState.modelInstallInfosByID[modelID]?.checksum ?? ""
+                checksum: installChecksum
             )
             Self.writeWhisperMenuModelInstallInfo(installInfo, modelURL: modelURL, fileManager: .default)
             whisperMenuModelURLsByID[modelID] = modelURL
@@ -1230,7 +1382,7 @@ extension ContentViewModel {
         whisperModelDownloadTask = nil
         whisperModelDownloadProgressTask?.cancel()
         whisperModelDownloadProgressTask = nil
-        cleanupWhisperMenuPartialDownload(modelID: whisperRecognitionMenuState.selectedModelID)
+        cleanupWhisperMenuPartialDownload(modelID: whisperRecognitionMenuState.selectedModelID, reason: "cancelled")
         updateWhisperRecognitionMenuState(
             phase: .cancelled,
             progressFraction: whisperRecognitionMenuState.progressFraction,
@@ -1335,6 +1487,10 @@ extension ContentViewModel {
             ),
             "model_cache_restored": .bool(whisperMenuModelURLsByID[modelID] != nil),
             "media_filename": .string(mediaURL.lastPathComponent),
+            "subtitle_count_before_recognition": .int(subtitles.count),
+            "blank_subtitle_state_before_recognition": .bool(subtitles.isEmpty),
+            "video_loaded_before_recognition": .bool(isVideoLoaded),
+            "selected_srt_present_before_recognition": .bool(selectedSrtURL != nil),
             "duration_sec": .double(duration),
             "clip_limit_sec": .double(performanceProfile.firstProofClipLimit),
             "duration_policy": .string("full_video"),
@@ -1346,6 +1502,13 @@ extension ContentViewModel {
             "resource_governor_throttled": .bool(resourceGovernorDecision.isThrottled),
             "resource_governor_playback_active": .bool(resourceGovernorPlaybackActive),
             "resource_governor_edit_active": .bool(resourceGovernorEditActive),
+            "recognition_background_task_priority": .string(
+                Self.whisperRecognitionBackgroundTaskPriorityLabel(
+                    modelID: modelID,
+                    playbackActive: resourceGovernorPlaybackActive,
+                    editActive: resourceGovernorEditActive
+                )
+            ),
             "live_draft_window_sec": .double(performanceProfile.firstStableWindowDuration),
             "draft_publish_batching_enabled": .bool(performanceProfile.batchesDraftSubtitlePublishes),
             "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
@@ -1509,12 +1672,19 @@ extension ContentViewModel {
             do {
                 let result = try await runtime.prepareSmallModel(from: modelURL)
                 try Task.checkCancellation()
+                let installChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
                 await MainActor.run {
+                    let appliedChecksum = self?.refreshWhisperMenuModelInstallInfoAfterPrepare(
+                        modelID: modelID,
+                        modelURL: modelURL,
+                        checksum: installChecksum
+                    ) ?? ""
                     self?.logAutomation(
                         "whisper_menu_model_prewarm_completed",
                         fields: [
                             "model_id": .string(modelID.rawValue),
                             "model_folder": .string(modelURL.lastPathComponent),
+                            "checksum": .string(appliedChecksum),
                             "trigger": .string(reason),
                             "whisperkit_prepare_elapsed_sec": .double(result.elapsed),
                             "whisperkit_cache_hit": .bool(result.cacheHit),
@@ -1629,9 +1799,16 @@ extension ContentViewModel {
                 whisperModelPrewarmModelPath = nil
             }
             if let prewarmResult {
+                let computedChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
+                let installChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
+                    modelID: modelID,
+                    modelURL: modelURL,
+                    checksum: computedChecksum
+                )
                 let prepareFields: [String: AutomationLogValue] = [
                     "model_id": .string(modelID.rawValue),
                     "model_folder": .string(modelURL.lastPathComponent),
+                    "checksum": .string(installChecksum),
                     "recognition_prepare_source": .string("prewarm_task"),
                     "recognition_prepare_cache_hit": .bool(true),
                     "recognition_prepare_wait_elapsed_sec": .double(recognitionPrepareWaitElapsed),
@@ -1645,6 +1822,7 @@ extension ContentViewModel {
                     fields: [
                         "model_id": .string(modelID.rawValue),
                         "model_folder": .string(modelURL.lastPathComponent),
+                        "checksum": .string(installChecksum),
                         "whisperkit_prepare_elapsed_sec": .double(prewarmResult.elapsed),
                         "whisperkit_cache_hit": .bool(prewarmResult.cacheHit),
                         "status": .string("ok")
@@ -1672,9 +1850,16 @@ extension ContentViewModel {
             0,
             ProcessInfo.processInfo.systemUptime - recognitionPrepareStarted
         )
+        let computedChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
+        let installChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
+            modelID: modelID,
+            modelURL: modelURL,
+            checksum: computedChecksum
+        )
         let prepareFields: [String: AutomationLogValue] = [
             "model_id": .string(modelID.rawValue),
             "model_folder": .string(modelURL.lastPathComponent),
+            "checksum": .string(installChecksum),
             "recognition_prepare_source": .string("direct_prepare"),
             "recognition_prepare_cache_hit": .bool(result.cacheHit),
             "recognition_prepare_wait_elapsed_sec": .double(recognitionPrepareWaitElapsed),
@@ -1702,7 +1887,17 @@ extension ContentViewModel {
         var seen: Set<String> = []
         for candidate in candidates where !seen.contains(candidate.path) {
             seen.insert(candidate.path)
-            if Self.isCompleteWhisperMenuModelDirectory(candidate, fileManager: fileManager) {
+            if whisperMenuModelURLsByID[modelID]?.standardizedFileURL == candidate,
+               whisperRecognitionMenuState.installedModelIDs.contains(modelID),
+               whisperRecognitionMenuState.modelInstallInfosByID[modelID] != nil,
+               Self.isCompleteWhisperMenuModelDirectory(candidate, fileManager: fileManager) {
+                return candidate
+            }
+            if Self.verifiedWhisperMenuModelInstallInfo(
+                for: modelID,
+                modelURL: candidate,
+                fileManager: fileManager
+            ) != nil {
                 return candidate
             }
         }
@@ -1754,21 +1949,32 @@ extension ContentViewModel {
             )
             let whisperKitPrepare = try await whisperRecognitionRuntime.prepareSmallModel(from: modelURL)
             try Task.checkCancellation()
+            let computedChecksum = await Self.whisperMenuModelArtifactChecksum(
+                for: modelURL,
+                fallbackChecksum: record.checksum ?? ""
+            )
+            let preparedChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
+                modelID: modelID,
+                modelURL: modelURL,
+                checksum: computedChecksum
+            )
+            let preparedInstallInfo = whisperRecognitionMenuState.modelInstallInfosByID[modelID]
+                ?? Self.whisperMenuModelInstallInfo(
+                    for: modelID,
+                    modelURL: modelURL,
+                    checksum: preparedChecksum
+                )
             markWhisperMenuModelInstalled(
                 modelID,
                 detailText: "\(whisperMenuModelDisplayName(modelID)) ready",
-                installInfo: Self.whisperMenuModelInstallInfo(
-                    for: modelID,
-                    modelURL: modelURL,
-                    checksum: record.checksum ?? ""
-                )
+                installInfo: preparedInstallInfo
             )
             logAutomation(
                 "whisper_menu_model_download_completed",
                 fields: [
                     "model_id": .string(modelID.rawValue),
                     "model_folder": .string(modelURL.lastPathComponent),
-                    "checksum": .string(record.checksum ?? ""),
+                    "checksum": .string(preparedChecksum),
                     "installed_version": .string(
                         WhisperRecognitionModelCatalog.descriptor(for: modelID)?.availableVersion ?? ""
                     ),
@@ -1782,7 +1988,7 @@ extension ContentViewModel {
                 ]
             )
         } catch is CancellationError {
-            cleanupWhisperMenuPartialDownload(modelID: modelID)
+            cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "cancelled")
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
@@ -1796,6 +2002,7 @@ extension ContentViewModel {
                 ]
             )
         } catch {
+            rollbackWhisperMenuModelDownloadFailure(modelID: modelID)
             updateWhisperRecognitionMenuState(
                 phase: .failed,
                 progressFraction: 0,
@@ -1813,6 +2020,21 @@ extension ContentViewModel {
                 ]
             )
         }
+    }
+
+    @discardableResult
+    func rollbackWhisperMenuModelDownloadFailure(modelID: WhisperRecognitionModelID) -> Int {
+        let removedCount = cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "download_failed")
+        logAutomation(
+            "whisper_menu_model_download_rollback_completed",
+            fields: [
+                "model_id": .string(modelID.rawValue),
+                "removed_artifact_count": .int(removedCount),
+                "reason": .string("download_failed"),
+                "status": .string("ok")
+            ]
+        )
+        return removedCount
     }
 
     private func startWhisperModelDownloadProgressTicker(modelID: WhisperRecognitionModelID) {
@@ -1849,8 +2071,12 @@ extension ContentViewModel {
         }
     }
 
-    private func cleanupWhisperMenuPartialDownload(modelID: WhisperRecognitionModelID) {
-        guard !whisperRecognitionMenuState.installedModelIDs.contains(modelID) else { return }
+    @discardableResult
+    func cleanupWhisperMenuPartialDownload(
+        modelID: WhisperRecognitionModelID,
+        reason: String = "partial_download"
+    ) -> Int {
+        guard !whisperRecognitionMenuState.installedModelIDs.contains(modelID) else { return 0 }
         let fileManager = FileManager.default
         let directoryURL = Self.whisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager)
         let deleteURLs = Self.whisperMenuModelDeleteCandidateURLs(
@@ -1859,7 +2085,7 @@ extension ContentViewModel {
             fileManager: fileManager
         )
         .filter { fileManager.fileExists(atPath: $0.path) }
-        guard !deleteURLs.isEmpty || fileManager.fileExists(atPath: directoryURL.path) else { return }
+        guard !deleteURLs.isEmpty || fileManager.fileExists(atPath: directoryURL.path) else { return 0 }
 
         do {
             var deletedParentURLs: [URL] = []
@@ -1886,21 +2112,25 @@ extension ContentViewModel {
                 "whisper_menu_model_partial_download_removed",
                 fields: [
                     "model_id": .string(modelID.rawValue),
+                    "reason": .string(reason),
                     "path_tail": .string(deletedPathTails.joined(separator: ",")),
                     "deleted_artifact_count": .int(deletedPathTails.count),
                     "pruned_parent_directory_count": .int(prunedParentDirectoryCount),
                     "status": .string("ok")
                 ]
             )
+            return deletedPathTails.count
         } catch {
             logAutomation(
                 "whisper_menu_model_partial_download_remove_failed",
                 fields: [
                     "model_id": .string(modelID.rawValue),
+                    "reason": .string(reason),
                     "error": .string(String(describing: error)),
                     "status": .string("failed")
                 ]
             )
+            return 0
         }
     }
 
@@ -1998,7 +2228,29 @@ extension ContentViewModel {
             let scratchURL = TaptionTemporaryWorkspace
                 .voiceDirectory(fileManager: .default)
                 .appendingPathComponent("WhisperMenuRecognition", isDirectory: true)
-            let sharedClipAudioTask = Task.detached(priority: .userInitiated) {
+            let backgroundPlaybackActive = isPlaying || playbackController.isPlaying
+            let backgroundEditActive = timelineDragSession != nil
+            let backgroundTaskPriority = Self.whisperRecognitionBackgroundTaskPriority(
+                modelID: modelID,
+                playbackActive: backgroundPlaybackActive,
+                editActive: backgroundEditActive
+            )
+            let backgroundTaskPriorityLabel = Self.whisperRecognitionBackgroundTaskPriorityLabel(
+                modelID: modelID,
+                playbackActive: backgroundPlaybackActive,
+                editActive: backgroundEditActive
+            )
+            logAutomation(
+                "whisper_menu_recognition_background_lane_started",
+                fields: [
+                    "model_id": .string(modelID.rawValue),
+                    "shared_clip_audio_cache_task_priority": .string(backgroundTaskPriorityLabel),
+                    "resource_governor_playback_active": .bool(backgroundPlaybackActive),
+                    "resource_governor_edit_active": .bool(backgroundEditActive),
+                    "status": .string("started")
+                ]
+            )
+            let sharedClipAudioTask = Task.detached(priority: backgroundTaskPriority) {
                 try await Self.prepareWhisperRecognitionSharedClipAudioCache(
                     mediaURL: mediaURL,
                     duration: duration,
@@ -2092,6 +2344,12 @@ extension ContentViewModel {
                 modelID: modelID,
                 snapshotCount: snapshotCount
             )
+            let computedChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
+            let finalInstallChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
+                modelID: modelID,
+                modelURL: modelURL,
+                checksum: computedChecksum
+            )
             updateWhisperRecognitionMenuState(
                 phase: .installed,
                 progressFraction: 1,
@@ -2108,6 +2366,7 @@ extension ContentViewModel {
                 "whisperkit_prepare_elapsed_sec": .double(whisperKitPrepare.elapsed),
                 "whisperkit_cache_hit": .bool(whisperKitPrepare.cacheHit),
                 "model_prepare_includes_whisperkit_load": .bool(true),
+                "checksum": .string(finalInstallChecksum),
                 "status": .string("ok")
             ]
             fields.merge(timelinePrewarmFields, uniquingKeysWith: { _, new in new })
@@ -2125,6 +2384,7 @@ extension ContentViewModel {
                 Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
                 uniquingKeysWith: { _, new in new }
             )
+            fields["shared_clip_audio_cache_task_priority"] = .string(backgroundTaskPriorityLabel)
             if let lastPacket {
                 fields["window_strategy"] = .string(lastPacket.windowStrategyID.rawValue)
                 fields["planned_window_count"] = .int(lastPacket.plannedWindowCount)
@@ -2136,15 +2396,17 @@ extension ContentViewModel {
                     uniquingKeysWith: { _, new in new }
                 )
             }
-            if let runtimeMetrics = lastPacket?.runtimeMetrics {
-                fields.merge(
-                    Self.whisperProgressiveRuntimeFields(runtimeMetrics),
-                    uniquingKeysWith: { _, new in new }
-                )
-            }
+            fields.merge(
+                Self.whisperProgressiveCompletionRuntimeFields(
+                    lastPacket?.runtimeMetrics,
+                    latestRuntimeMetricFields: whisperProgressiveLatestRuntimeMetricFields
+                ),
+                uniquingKeysWith: { _, new in new }
+            )
             logAutomation("whisper_menu_recognition_completed", fields: fields)
         } catch is CancellationError {
-            cleanupWhisperMenuPartialDownload(modelID: modelID)
+            let cancelInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(modelID: modelID)
+            cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "recognition_cancelled")
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "cancelled")
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
@@ -2154,6 +2416,7 @@ extension ContentViewModel {
             )
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
+                "checksum": .string(cancelInstallChecksum),
                 "removed_temporary_row_count": .int(removedTemporaryRows),
                 "status": .string("cancelled")
             ]
@@ -2175,6 +2438,7 @@ extension ContentViewModel {
                 fields: fields
             )
         } catch {
+            let failureInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(modelID: modelID)
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "failed")
             updateWhisperRecognitionMenuState(
                 phase: .failed,
@@ -2185,6 +2449,7 @@ extension ContentViewModel {
             statusMessage = "Auto Caption failed."
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
+                "checksum": .string(failureInstallChecksum),
                 "error": .string(String(describing: error)),
                 "removed_temporary_row_count": .int(removedTemporaryRows),
                 "status": .string("failed")
@@ -2235,6 +2500,17 @@ extension ContentViewModel {
         for url in result.temporaryAudioURLs where fileManager.fileExists(atPath: url.path) {
             try? fileManager.removeItem(at: url)
         }
+    }
+
+    func prepareWhisperRecognitionVADWindowPlan(
+        mediaURL: URL,
+        duration: TimeInterval
+    ) async -> WhisperRecognitionVADWindowPlan {
+        await prepareWhisperRecognitionVADWindowPlan(
+            mediaURL: mediaURL,
+            duration: duration,
+            sharedClipAudioCache: nil
+        )
     }
 
     private func prepareWhisperRecognitionVADWindowPlan(
@@ -2373,24 +2649,43 @@ extension ContentViewModel {
         _ modelID: WhisperRecognitionModelID
     ) async throws -> WhisperRecognitionModelRecord {
         if let modelURL = whisperMenuModelURLsByID[modelID],
-           FileManager.default.fileExists(atPath: modelURL.path) {
-            restoreWhisperMenuModelState(modelID: modelID, modelURL: modelURL, reason: "recognition_existing_url")
+           let installInfo = Self.verifiedWhisperMenuModelInstallInfo(
+            for: modelID,
+            modelURL: modelURL,
+            fileManager: .default
+           ) {
+            restoreWhisperMenuModelState(
+                modelID: modelID,
+                modelURL: modelURL,
+                reason: "recognition_existing_url",
+                installInfo: installInfo
+            )
             return WhisperRecognitionModelRecord(
                 modelID: modelID,
                 state: .installed,
                 localURL: modelURL,
-                checksum: nil,
+                checksum: installInfo.checksum,
                 updatedAt: Date()
             )
         }
-        if let modelURL = installedWhisperMenuModelURL(for: modelID) {
+        if let modelURL = installedWhisperMenuModelURL(for: modelID),
+           let installInfo = Self.verifiedWhisperMenuModelInstallInfo(
+            for: modelID,
+            modelURL: modelURL,
+            fileManager: .default
+           ) {
             whisperMenuModelURLsByID[modelID] = modelURL
-            restoreWhisperMenuModelState(modelID: modelID, modelURL: modelURL, reason: "recognition_disk_cache")
+            restoreWhisperMenuModelState(
+                modelID: modelID,
+                modelURL: modelURL,
+                reason: "recognition_disk_cache",
+                installInfo: installInfo
+            )
             return WhisperRecognitionModelRecord(
                 modelID: modelID,
                 state: .installed,
                 localURL: modelURL,
-                checksum: nil,
+                checksum: installInfo.checksum,
                 updatedAt: Date()
             )
         }
@@ -2404,15 +2699,33 @@ extension ContentViewModel {
             whisperModelDownloadProgressTask?.cancel()
             whisperModelDownloadProgressTask = nil
         }
-        return try await downloadWhisperMenuModel(modelID)
+        let record = try await downloadWhisperMenuModel(modelID)
+        if let modelURL = record.localURL,
+           Self.isCompleteWhisperMenuModelDirectory(modelURL, fileManager: .default) {
+            let installInfo = Self.whisperMenuModelInstallInfo(
+                for: modelID,
+                modelURL: modelURL,
+                checksum: record.checksum ?? ""
+            )
+            Self.writeWhisperMenuModelInstallInfo(installInfo, modelURL: modelURL, fileManager: .default)
+            restoreWhisperMenuModelState(
+                modelID: modelID,
+                modelURL: modelURL,
+                reason: "recognition_download_completed",
+                installInfo: installInfo
+            )
+        }
+        return record
     }
 
     private func restoreWhisperMenuModelState(
         modelID: WhisperRecognitionModelID,
         modelURL: URL,
-        reason: String
+        reason: String,
+        installInfo providedInstallInfo: WhisperRecognitionModelInstallInfo? = nil
     ) {
-        let installInfo = Self.readWhisperMenuModelInstallInfo(modelURL: modelURL, fileManager: .default)
+        let installInfo = providedInstallInfo
+            ?? Self.verifiedWhisperMenuModelInstallInfo(for: modelID, modelURL: modelURL, fileManager: .default)
             ?? Self.whisperMenuModelInstallInfo(for: modelID, modelURL: modelURL, checksum: "")
         var installed = whisperRecognitionMenuState.installedModelIDs
         installed.insert(modelID)
@@ -2449,13 +2762,32 @@ extension ContentViewModel {
         )
         try Task.checkCancellation()
         if let modelURL = record.localURL {
-            whisperMenuModelURLsByID[modelID] = modelURL
+            let migrated = Self.migrateLegacyWhisperMenuModelIfNeeded(
+                for: modelID,
+                fileManager: .default
+            )
+            let finalModelURL = Self.isCompleteWhisperMenuModelDirectory(
+                migrated.modelURL,
+                fileManager: .default
+            ) ? migrated.modelURL : modelURL
+            whisperMenuModelURLsByID[modelID] = finalModelURL
+            let installChecksum = await Self.whisperMenuModelArtifactChecksum(
+                for: finalModelURL,
+                fallbackChecksum: record.checksum ?? ""
+            )
             let installInfo = Self.whisperMenuModelInstallInfo(
                 for: modelID,
-                modelURL: modelURL,
-                checksum: record.checksum ?? ""
+                modelURL: finalModelURL,
+                checksum: installChecksum
             )
-            Self.writeWhisperMenuModelInstallInfo(installInfo, modelURL: modelURL, fileManager: .default)
+            Self.writeWhisperMenuModelInstallInfo(installInfo, modelURL: finalModelURL, fileManager: .default)
+            return WhisperRecognitionModelRecord(
+                modelID: record.modelID,
+                state: record.state,
+                localURL: finalModelURL,
+                checksum: installChecksum,
+                updatedAt: record.updatedAt
+            )
         }
         return record
     }
@@ -2478,6 +2810,59 @@ extension ContentViewModel {
             progressFraction: 1,
             detailText: detailText
         )
+    }
+
+    @discardableResult
+    private func refreshWhisperMenuModelInstallInfoAfterPrepare(
+        modelID: WhisperRecognitionModelID,
+        modelURL: URL,
+        checksum: String
+    ) -> String {
+        guard !checksum.isEmpty else { return "" }
+        let installInfo = Self.whisperMenuModelInstallInfo(
+            for: modelID,
+            modelURL: modelURL,
+            checksum: checksum
+        )
+        Self.writeWhisperMenuModelInstallInfo(installInfo, modelURL: modelURL, fileManager: .default)
+        whisperMenuModelURLsByID[modelID] = modelURL
+        var installed = whisperRecognitionMenuState.installedModelIDs
+        installed.insert(modelID)
+        var installInfos = whisperRecognitionMenuState.modelInstallInfosByID
+        installInfos[modelID] = installInfo
+        updateWhisperRecognitionMenuState(
+            installedModelIDs: installed,
+            modelInstallInfosByID: installInfos,
+            phase: whisperRecognitionMenuState.phase,
+            progressFraction: whisperRecognitionMenuState.progressFraction,
+            detailText: whisperRecognitionMenuState.detailText
+        )
+        return checksum
+    }
+
+    @discardableResult
+    private func refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(
+        modelID: WhisperRecognitionModelID
+    ) async -> String {
+        guard let modelURL = whisperMenuModelURLsByID[modelID] else { return "" }
+        let checksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
+        return refreshWhisperMenuModelInstallInfoAfterPrepare(
+            modelID: modelID,
+            modelURL: modelURL,
+            checksum: checksum
+        )
+    }
+
+    nonisolated private static func whisperMenuModelArtifactChecksum(
+        for modelURL: URL,
+        fallbackChecksum: String = ""
+    ) async -> String {
+        await Task.detached(priority: .utility) {
+            (try? WhisperRecognitionModelChecksum.digest(
+                for: modelURL,
+                excludingRelativePaths: [whisperMenuModelInstallInfoFilename]
+            )) ?? fallbackChecksum
+        }.value
     }
 
     private func rejectWhisperMenuAction(
@@ -2545,7 +2930,7 @@ extension ContentViewModel {
         return converted
     }
 
-    private static func whisperRecognitionVADWindowPlan(
+    static func whisperRecognitionVADWindowPlan(
         source: String,
         rawRanges: [WaveformSpeechRange],
         speechRanges: [RecognitionTimeRange],
@@ -2575,7 +2960,7 @@ extension ContentViewModel {
         )
     }
 
-    private static func whisperRecognitionVADFields(
+    static func whisperRecognitionVADFields(
         _ plan: WhisperRecognitionVADWindowPlan
     ) -> [String: AutomationLogValue] {
         [
@@ -2583,6 +2968,7 @@ extension ContentViewModel {
             "vad_source": .string(plan.source),
             "vad_raw_range_count": .int(plan.rawRangeCount),
             "vad_range_count": .int(plan.rangeCount),
+            "vad_segment_count": .int(plan.rangeCount),
             "vad_coverage_sec": .double(plan.coverage),
             "vad_coverage_ratio": .double(plan.coverageRatio),
             "vad_elapsed_sec": .double(plan.elapsed),
@@ -2684,6 +3070,13 @@ extension ContentViewModel {
         }
         if whisperRecognitionMenuState.installedModelIDs.contains(modelID) {
             return "installed_artifact_missing"
+        }
+        let decision = WhisperRecognitionModelExpansionGate.decision(for: modelID)
+        switch decision.reason {
+        case "medium_manifest_missing", "medium_manifest_entry_invalid", "medium_download_proof_missing":
+            return decision.reason
+        default:
+            break
         }
         guard WhisperRecognitionModelCatalog.descriptor(for: modelID)?.isRuntimeDownloadSupported == true else {
             return "runtime_download_unsupported"
@@ -2863,9 +3256,31 @@ extension ContentViewModel {
         var modelURLsByID: [WhisperRecognitionModelID: URL] = [:]
         var installInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo] = [:]
         var migratedModelIDs: Set<WhisperRecognitionModelID> = []
+        var checksumVerifiedModelIDs: Set<WhisperRecognitionModelID> = []
+        var checksumMismatchModelIDs: Set<WhisperRecognitionModelID> = []
+        var checksumMismatchRepairedModelIDs: Set<WhisperRecognitionModelID> = []
+        var checksumUnreadableModelIDs: Set<WhisperRecognitionModelID> = []
+        var partialRepairedModelIDs: Set<WhisperRecognitionModelID> = []
+        var partialRepairFailedModelIDs: Set<WhisperRecognitionModelID> = []
     }
 
     nonisolated static let whisperMenuModelInstallInfoFilename = "taption-model-install.json"
+    nonisolated static let completeWhisperMenuModelArtifactRelativePaths = [
+        "AudioEncoder.mlmodelc/coremldata.bin",
+        "AudioEncoder.mlmodelc/metadata.json",
+        "AudioEncoder.mlmodelc/model.mil",
+        "AudioEncoder.mlmodelc/weights/weight.bin",
+        "MelSpectrogram.mlmodelc/coremldata.bin",
+        "MelSpectrogram.mlmodelc/metadata.json",
+        "MelSpectrogram.mlmodelc/model.mil",
+        "MelSpectrogram.mlmodelc/weights/weight.bin",
+        "TextDecoder.mlmodelc/coremldata.bin",
+        "TextDecoder.mlmodelc/metadata.json",
+        "TextDecoder.mlmodelc/model.mil",
+        "TextDecoder.mlmodelc/weights/weight.bin",
+        "config.json",
+        "generation_config.json"
+    ]
 
     nonisolated static func whisperMenuModelBaseURL(fileManager: FileManager) -> URL {
         let baseURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
@@ -2913,14 +3328,60 @@ extension ContentViewModel {
         guard let descriptor else {
             return baseURL.appendingPathComponent(folderName, isDirectory: true)
         }
-        let repositoryBaseURL = descriptor.modelRepository
+        let repositoryBaseURL = whisperMenuModelRepositoryBaseURL(for: descriptor, baseURL: baseURL)
+        return repositoryBaseURL.appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    nonisolated static func whisperMenuModelDownloadCacheDirectoryURL(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager
+    ) -> URL {
+        whisperMenuModelDownloadCacheDirectoryURL(
+            for: modelID,
+            baseURL: whisperMenuModelBaseURL(fileManager: fileManager)
+        )
+    }
+
+    nonisolated private static func legacyWhisperMenuModelDownloadCacheDirectoryURL(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager
+    ) -> URL {
+        whisperMenuModelDownloadCacheDirectoryURL(
+            for: modelID,
+            baseURL: legacyWhisperMenuModelBaseURL(fileManager: fileManager)
+        )
+    }
+
+    nonisolated private static func whisperMenuModelDownloadCacheDirectoryURL(
+        for modelID: WhisperRecognitionModelID,
+        baseURL: URL
+    ) -> URL {
+        let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
+        let folderName = descriptor?.runtimeVariant ?? modelID.rawValue
+        let repositoryBaseURL: URL
+        if let descriptor {
+            repositoryBaseURL = whisperMenuModelRepositoryBaseURL(for: descriptor, baseURL: baseURL)
+        } else {
+            repositoryBaseURL = baseURL.appendingPathComponent("models", isDirectory: true)
+        }
+        return repositoryBaseURL
+            .appendingPathComponent(".cache", isDirectory: true)
+            .appendingPathComponent("huggingface", isDirectory: true)
+            .appendingPathComponent("download", isDirectory: true)
+            .appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    nonisolated private static func whisperMenuModelRepositoryBaseURL(
+        for descriptor: WhisperRecognitionModelDescriptor,
+        baseURL: URL
+    ) -> URL {
+        descriptor.modelRepository
             .split(separator: "/")
             .reduce(
                 baseURL.appendingPathComponent("models", isDirectory: true)
             ) { partialURL, component in
                 partialURL.appendingPathComponent(String(component), isDirectory: true)
             }
-        return repositoryBaseURL.appendingPathComponent(folderName, isDirectory: true)
     }
 
     nonisolated static func isCompleteWhisperMenuModelDirectory(
@@ -2928,8 +3389,50 @@ extension ContentViewModel {
         fileManager: FileManager
     ) -> Bool {
         guard fileManager.fileExists(atPath: modelURL.path) else { return false }
-        let requiredArtifactURL = modelURL.appendingPathComponent("MelSpectrogram.mlmodelc", isDirectory: true)
-        return fileManager.fileExists(atPath: requiredArtifactURL.path)
+        return completeWhisperMenuModelArtifactRelativePaths.allSatisfy { relativePath in
+            let artifactURL = whisperMenuModelArtifactURL(modelURL: modelURL, relativePath: relativePath)
+            var isDirectory: ObjCBool = false
+            guard fileManager.fileExists(atPath: artifactURL.path, isDirectory: &isDirectory) else {
+                return false
+            }
+            return !isDirectory.boolValue
+        }
+    }
+
+    nonisolated static func whisperMenuModelArtifactURL(
+        modelURL: URL,
+        relativePath: String
+    ) -> URL {
+        relativePath.split(separator: "/").reduce(modelURL) { partialURL, component in
+            partialURL.appendingPathComponent(String(component), isDirectory: false)
+        }
+    }
+
+    private static func verifiedWhisperMenuModelInstallInfo(
+        for modelID: WhisperRecognitionModelID,
+        modelURL: URL,
+        fileManager: FileManager
+    ) -> WhisperRecognitionModelInstallInfo? {
+        guard isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager),
+              let actualChecksum = try? WhisperRecognitionModelChecksum.digest(
+                for: modelURL,
+                excludingRelativePaths: [whisperMenuModelInstallInfoFilename]
+              )
+        else {
+            return nil
+        }
+        let savedInstallInfo = readWhisperMenuModelInstallInfo(modelURL: modelURL, fileManager: fileManager)
+        let installInfo = whisperMenuModelInstallInfo(
+            for: modelID,
+            modelURL: modelURL,
+            checksum: actualChecksum,
+            installedVersion: savedInstallInfo?.installedVersion,
+            installedAtISO8601: savedInstallInfo?.installedAtISO8601
+        )
+        if savedInstallInfo != installInfo {
+            writeWhisperMenuModelInstallInfo(installInfo, modelURL: modelURL, fileManager: fileManager)
+        }
+        return installInfo
     }
 
     private static func restoredWhisperMenuModels(fileManager: FileManager) -> WhisperMenuRestoredModels {
@@ -2940,21 +3443,69 @@ extension ContentViewModel {
                 fileManager: fileManager
             )
             let modelURL = migrationResult.modelURL
-            guard isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager) else { continue }
+            guard isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager) else {
+                switch repairIncompleteWhisperMenuModelDirectoryIfPresent(modelURL, fileManager: fileManager) {
+                case .some(true):
+                    restored.partialRepairedModelIDs.insert(descriptor.id)
+                case .some(false):
+                    restored.partialRepairFailedModelIDs.insert(descriptor.id)
+                case nil:
+                    break
+                }
+                continue
+            }
+            guard let actualChecksum = try? WhisperRecognitionModelChecksum.digest(
+                for: modelURL,
+                excludingRelativePaths: [whisperMenuModelInstallInfoFilename]
+            ) else {
+                restored.checksumUnreadableModelIDs.insert(descriptor.id)
+                continue
+            }
             let savedInstallInfo = readWhisperMenuModelInstallInfo(modelURL: modelURL, fileManager: fileManager)
-            let installInfo = savedInstallInfo
-                ?? whisperMenuModelInstallInfo(for: descriptor.id, modelURL: modelURL, checksum: "")
-            if savedInstallInfo == nil {
+            if let savedChecksum = savedInstallInfo?.checksum,
+               !savedChecksum.isEmpty,
+               savedChecksum != actualChecksum {
+                restored.checksumMismatchModelIDs.insert(descriptor.id)
+                restored.checksumMismatchRepairedModelIDs.insert(descriptor.id)
+            }
+            let installInfo = whisperMenuModelInstallInfo(
+                for: descriptor.id,
+                modelURL: modelURL,
+                checksum: actualChecksum,
+                installedVersion: savedInstallInfo?.installedVersion,
+                installedAtISO8601: savedInstallInfo?.installedAtISO8601
+            )
+            if savedInstallInfo != installInfo {
                 writeWhisperMenuModelInstallInfo(installInfo, modelURL: modelURL, fileManager: fileManager)
             }
             restored.installedModelIDs.insert(descriptor.id)
             restored.modelURLsByID[descriptor.id] = modelURL
-            restored.installInfosByID[descriptor.id] = reconciledWhisperMenuModelInstallInfo(installInfo)
+            restored.installInfosByID[descriptor.id] = installInfo
+            restored.checksumVerifiedModelIDs.insert(descriptor.id)
             if migrationResult.migratedFromLegacy {
                 restored.migratedModelIDs.insert(descriptor.id)
             }
         }
         return restored
+    }
+
+    private static func repairIncompleteWhisperMenuModelDirectoryIfPresent(
+        _ modelURL: URL,
+        fileManager: FileManager
+    ) -> Bool? {
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: modelURL.path, isDirectory: &isDirectory) else {
+            return nil
+        }
+        guard isDirectory.boolValue else {
+            return nil
+        }
+        do {
+            try fileManager.removeItem(at: modelURL)
+            return true
+        } catch {
+            return false
+        }
     }
 
     private static func migrateLegacyWhisperMenuModelIfNeeded(
@@ -2967,32 +3518,38 @@ extension ContentViewModel {
             return (modelURL, false)
         }
 
-        let legacyURL = legacyWhisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager)
-        guard isCompleteWhisperMenuModelDirectory(legacyURL, fileManager: fileManager) else {
-            return (modelURL, false)
-        }
+        let restoreCandidates = [
+            whisperMenuModelDownloadCacheDirectoryURL(for: modelID, fileManager: fileManager),
+            legacyWhisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager),
+            legacyWhisperMenuModelDownloadCacheDirectoryURL(for: modelID, fileManager: fileManager)
+        ].map(\.standardizedFileURL)
 
-        do {
-            try fileManager.createDirectory(
-                at: modelURL.deletingLastPathComponent(),
-                withIntermediateDirectories: true
-            )
-            if fileManager.fileExists(atPath: modelURL.path) {
-                try? fileManager.removeItem(at: modelURL)
-            }
-            try fileManager.moveItem(at: legacyURL, to: modelURL)
-            markWhisperMenuStorageUserVisible(at: modelURL.deletingLastPathComponent())
-            return (modelURL, true)
-        } catch {
-            if !isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager) {
-                try? fileManager.copyItem(at: legacyURL, to: modelURL)
-            }
-            if isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager) {
+        for restoreCandidate in restoreCandidates
+        where isCompleteWhisperMenuModelDirectory(restoreCandidate, fileManager: fileManager) {
+            do {
+                try fileManager.createDirectory(
+                    at: modelURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                if fileManager.fileExists(atPath: modelURL.path) {
+                    try? fileManager.removeItem(at: modelURL)
+                }
+                try fileManager.moveItem(at: restoreCandidate, to: modelURL)
                 markWhisperMenuStorageUserVisible(at: modelURL.deletingLastPathComponent())
                 return (modelURL, true)
+            } catch {
+                if !isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager) {
+                    try? fileManager.copyItem(at: restoreCandidate, to: modelURL)
+                }
+                if isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager) {
+                    markWhisperMenuStorageUserVisible(at: modelURL.deletingLastPathComponent())
+                    return (modelURL, true)
+                }
+                return (restoreCandidate, false)
             }
-            return (legacyURL, false)
         }
+
+        return (modelURL, false)
     }
 
     private static func whisperMenuModelInstallInfo(
@@ -3013,18 +3570,6 @@ extension ContentViewModel {
             checksum: checksum,
             installedAtISO8601: installedAtISO8601 ?? ISO8601DateFormatter().string(from: Date()),
             localPathTail: modelURL.lastPathComponent
-        )
-    }
-
-    private static func reconciledWhisperMenuModelInstallInfo(
-        _ installInfo: WhisperRecognitionModelInstallInfo
-    ) -> WhisperRecognitionModelInstallInfo {
-        whisperMenuModelInstallInfo(
-            for: installInfo.modelID,
-            modelURL: URL(fileURLWithPath: installInfo.localPathTail, isDirectory: true),
-            checksum: installInfo.checksum,
-            installedVersion: installInfo.installedVersion,
-            installedAtISO8601: installInfo.installedAtISO8601
         )
     }
 

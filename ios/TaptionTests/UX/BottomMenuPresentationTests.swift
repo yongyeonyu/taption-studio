@@ -38,6 +38,7 @@ struct BottomMenuPresentationTests {
 
     @Test func progressBarKeepsSmallRecognitionProgressVisible() {
         #expect(BottomMenuProgressPresentation.barHeight == 4)
+        #expect(BottomMenuProgressPresentation.textProgressSpacing == 2)
         #expect(BottomMenuProgressPresentation.visibleFillFraction(0.12) == 0.22)
         #expect(BottomMenuProgressPresentation.visibleFillFraction(0.62) == 0.62)
         #expect(BottomMenuProgressPresentation.visibleFillFraction(1.7) == 1)

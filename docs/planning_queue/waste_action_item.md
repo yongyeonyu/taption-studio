@@ -35,3 +35,15 @@
 - 결과: TestFlight `VALID`와 iPad install/launch 성공은 배포 가능성 증거일 뿐, edit-mode UX 재현 해결 증거가 아니었다
 - 결론: 폐기
 - 대체: keyboard/popup/playback 회귀는 최신 iPad automation/input log와 사용자 artifact를 source of truth로 판단
+
+### `automation_timeout_container_logs_as_touch_proof`
+- 결과: XCUITest runner가 `Timed out while enabling automation mode`로 test body
+  진입 전에 실패한 뒤 복사된 app-container logs는 직전 세션 로그일 수 있고,
+  touch latency / drag summary / edit L-handle evidence가 전부 `0`일 수 있었다.
+- 반복 확인: `2026-07-02`
+  `ios/Reports/BetaDeviceTest/c132-touch-latency-retained-render-20260702T015247Z/`
+  역시 build/install은 통과했지만 automation mode timeout으로 test body 전
+  실패했고, 복사된 automation logs mtime은 `2026-07-02 09:28:11`로 stale이었다.
+- 결론: 폐기
+- 대체: `/usr/bin/automationmodetool status`가 실제 enabled 상태이고 XCUITest
+  body가 실행된 run만 touch behavior proof로 인정한다.

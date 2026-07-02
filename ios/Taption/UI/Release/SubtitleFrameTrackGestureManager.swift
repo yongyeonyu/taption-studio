@@ -41,6 +41,10 @@ struct SubtitleBoundaryDragAdjustmentSummary {
     var singleGapAttachmentLookupMS: Double = 0
     var wholeSegmentCursorLookupCount = 0
     var wholeSegmentCursorLookupMS: Double = 0
+    var snapCandidateCacheBuildCount = 0
+    var snapCandidateCacheReuseCount = 0
+    var snapCandidateCacheCandidateCount = 0
+    var snapCandidateCacheCutCandidateCount = 0
     var previewFrameRangesChangedCount = 0
     var dragPreviewScheduleCount = 0
 
@@ -101,6 +105,18 @@ struct SubtitleBoundaryDragAdjustmentSummary {
         wholeSegmentCursorLookupMS += elapsedMS
     }
 
+    mutating func recordSnapCandidateCacheBuilt(candidateCount: Int, cutCandidateCount: Int) {
+        snapCandidateCacheBuildCount += 1
+        snapCandidateCacheCandidateCount = candidateCount
+        snapCandidateCacheCutCandidateCount = cutCandidateCount
+    }
+
+    mutating func recordSnapCandidateCacheReused(candidateCount: Int, cutCandidateCount: Int) {
+        snapCandidateCacheReuseCount += 1
+        snapCandidateCacheCandidateCount = candidateCount
+        snapCandidateCacheCutCandidateCount = cutCandidateCount
+    }
+
     mutating func recordPreviewFrameRangesChanged() {
         previewFrameRangesChangedCount += 1
     }
@@ -135,6 +151,11 @@ struct SubtitleBoundaryDragAdjustmentSummary {
             "single_gap_attachment_lookup_ms": .double(singleGapAttachmentLookupMS),
             "whole_segment_cursor_lookup_count": .int(wholeSegmentCursorLookupCount),
             "whole_segment_cursor_lookup_ms": .double(wholeSegmentCursorLookupMS),
+            "snap_candidate_cache_build_count": .int(snapCandidateCacheBuildCount),
+            "snap_candidate_cache_reuse_count": .int(snapCandidateCacheReuseCount),
+            "snap_candidate_cache_candidate_count": .int(snapCandidateCacheCandidateCount),
+            "snap_candidate_cache_cut_candidate_count": .int(snapCandidateCacheCutCandidateCount),
+            "snap_candidate_cache_owner": .string("boundary_drag_session"),
             "preview_frame_ranges_changed_count": .int(previewFrameRangesChangedCount),
             "drag_preview_schedule_count": .int(dragPreviewScheduleCount),
             "current_session_marker": .bool(true),
@@ -159,6 +180,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var boundaryMergePauseSignature: String?
     @Published var boundaryMergePauseFrame: Int?
     @Published var boundaryMergePauseUntil: Date?
+    var boundaryDragSnapCandidateCache: SubtitleBoundarySnapCandidateCache?
     var lastBoundaryDragDiagnosticSignature: String?
     var boundaryDragAdjustmentSummary: SubtitleBoundaryDragAdjustmentSummary?
 

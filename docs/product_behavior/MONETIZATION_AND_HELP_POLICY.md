@@ -27,7 +27,8 @@
 - 첫 공개 릴리즈 런타임에서는 `allowsAdSurfaces == false`다.
 - 앱 시작 interstitial, Home banner, Help banner, SRT export gate, video export rewarded gate, subtitle-video rewarded gate는 모두 release runtime에서 꺼진다.
 - AdMob/UMP/ATT 문서는 legacy/future reference이며, first public build의 active App Review path가 아니다.
-- AdMob SDK 경계 코드는 future regression boundary로 남기되, 릴리즈 런타임에서 SDK request가 시작되지 않아야 한다.
+- AdMob SDK 경계 코드는 future regression boundary로 남기되, first public build target에는 GoogleMobileAds/UMP package link, AdMob app id, ad unit plist key, ATT usage string, SKAdNetwork metadata를 포함하지 않는다.
+- 향후 ad-supported/free build를 다시 열려면 SDK/package link, Info.plist metadata, privacy copy, Help, review notes, account proof를 같은 명시적 배치에서 재도입한다.
 
 ## StoreKit 정책
 - 첫 공개 릴리즈에서는 `RemoveAdsStoreKitClient`를 사용자 흐름에 연결하지 않는다.

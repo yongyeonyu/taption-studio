@@ -9,8 +9,6 @@
 /* Begin PBXBuildFile section */
 		A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */ = {isa = PBXBuildFile; productRef = A17C2B7E1D5944C0A0B8E003 /* WhisperKit */; };
 		B5E43A2D901A4B1F9C8E7D60 /* SwiftVLC in Frameworks */ = {isa = PBXBuildFile; productRef = B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */; };
-		C98CD83764001934E8D4F6CA /* GoogleUserMessagingPlatform in Frameworks */ = {isa = PBXBuildFile; productRef = 28F83EB6ACB5000111B4D2A8 /* GoogleUserMessagingPlatform */; };
-		FC75C505E7980AA10FD28034 /* GoogleMobileAds in Frameworks */ = {isa = PBXBuildFile; productRef = 2B07D81F4987117C0242D60A /* GoogleMobileAds */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -74,8 +72,6 @@
 			files = (
 				A17C2B7E1D5944C0A0B8E001 /* WhisperKit in Frameworks */,
 				B5E43A2D901A4B1F9C8E7D60 /* SwiftVLC in Frameworks */,
-				FC75C505E7980AA10FD28034 /* GoogleMobileAds in Frameworks */,
-				C98CD83764001934E8D4F6CA /* GoogleUserMessagingPlatform in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -136,8 +132,6 @@
 			);
 			name = Taption;
 			packageProductDependencies = (
-				2B07D81F4987117C0242D60A /* GoogleMobileAds */,
-				28F83EB6ACB5000111B4D2A8 /* GoogleUserMessagingPlatform */,
 				B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */,
 				A17C2B7E1D5944C0A0B8E003 /* WhisperKit */,
 			);
@@ -226,8 +220,6 @@
 			mainGroup = 354C386D2FB99B0D0027A7DE;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				223D97F52FC2503B9AF05BBC /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */,
-				FA54E927ED6F13BBFE4FCE39 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */,
 				B5E43A2D901A4B1F9C8E7D61 /* XCRemoteSwiftPackageReference "SwiftVLC" */,
 				A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */,
 			);
@@ -434,7 +426,7 @@
 					ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 					CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
 					CODE_SIGN_STYLE = Automatic;
-						CURRENT_PROJECT_VERSION = 102;
+						CURRENT_PROJECT_VERSION = 103;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -443,7 +435,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-						MARKETING_VERSION = 01.00.46;
+						MARKETING_VERSION = 01.00.47;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -465,7 +457,7 @@
 					ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 					CODE_SIGN_ENTITLEMENTS = Taption/Taption.entitlements;
 					CODE_SIGN_STYLE = Automatic;
-						CURRENT_PROJECT_VERSION = 102;
+						CURRENT_PROJECT_VERSION = 103;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -474,7 +466,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-						MARKETING_VERSION = 01.00.46;
+						MARKETING_VERSION = 01.00.47;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -493,11 +485,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-						CURRENT_PROJECT_VERSION = 102;
+						CURRENT_PROJECT_VERSION = 103;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-						MARKETING_VERSION = 01.00.46;
+						MARKETING_VERSION = 01.00.47;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.appTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -515,11 +507,11 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-						CURRENT_PROJECT_VERSION = 102;
+						CURRENT_PROJECT_VERSION = 103;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-						MARKETING_VERSION = 01.00.46;
+						MARKETING_VERSION = 01.00.47;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.appTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -536,10 +528,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-						CURRENT_PROJECT_VERSION = 102;
+						CURRENT_PROJECT_VERSION = 103;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-						MARKETING_VERSION = 01.00.46;
+						MARKETING_VERSION = 01.00.47;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.appUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -556,10 +548,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-						CURRENT_PROJECT_VERSION = 102;
+						CURRENT_PROJECT_VERSION = 103;
 				DEVELOPMENT_TEAM = 4FWG8XXYM7;
 				GENERATE_INFOPLIST_FILE = YES;
-						MARKETING_VERSION = 01.00.46;
+						MARKETING_VERSION = 01.00.47;
 				PRODUCT_BUNDLE_IDENTIFIER = com.taption.appUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -622,22 +614,6 @@
 				version = 1.0.0;
 			};
 		};
-		223D97F52FC2503B9AF05BBC /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/googleads/swift-package-manager-google-mobile-ads.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 13.4.0;
-			};
-		};
-		FA54E927ED6F13BBFE4FCE39 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/googleads/swift-package-manager-google-user-messaging-platform.git";
-			requirement = {
-				kind = upToNextMajorVersion;
-				minimumVersion = 3.1.0;
-			};
-		};
 		B5E43A2D901A4B1F9C8E7D61 /* XCRemoteSwiftPackageReference "SwiftVLC" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/harflabs/SwiftVLC.git";
@@ -653,16 +629,6 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A17C2B7E1D5944C0A0B8E002 /* XCRemoteSwiftPackageReference "argmax-oss-swift" */;
 			productName = WhisperKit;
-		};
-		28F83EB6ACB5000111B4D2A8 /* GoogleUserMessagingPlatform */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = FA54E927ED6F13BBFE4FCE39 /* XCRemoteSwiftPackageReference "swift-package-manager-google-user-messaging-platform" */;
-			productName = GoogleUserMessagingPlatform;
-		};
-		2B07D81F4987117C0242D60A /* GoogleMobileAds */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = 223D97F52FC2503B9AF05BBC /* XCRemoteSwiftPackageReference "swift-package-manager-google-mobile-ads" */;
-			productName = GoogleMobileAds;
 		};
 		B5E43A2D901A4B1F9C8E7D62 /* SwiftVLC */ = {
 			isa = XCSwiftPackageProductDependency;

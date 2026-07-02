@@ -605,6 +605,14 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--require-touch-drag-retained-render-packet-evidence",
+        action="store_true",
+        help=(
+            "Fail unless a current-session touch drag window overlaps retained "
+            "timeline render packet samples with cache-hit evidence."
+        ),
+    )
+    parser.add_argument(
         "--require-timeline-visible-follow-evidence",
         action="store_true",
         help=(
@@ -2298,6 +2306,7 @@ def main() -> int:
     c104_retained_render_window_cache_miss_count = 0
     c104_static_render_signature_ids: set[str] = set()
     c104_render_packet_stability_keys: list[str] = []
+    c104_timeline_render_packet_records: list[tuple[dt.datetime, dict[str, Any]]] = []
     c104_playback_stability_key_change_count = 0
     previous_c104_playback_stability_key: str | None = None
     c105_required_field_counts: Counter[str] = Counter()
@@ -2523,6 +2532,11 @@ def main() -> int:
     boundary_diagnostic_emission_count_values: list[float] = []
     boundary_frame_ranges_by_id_total = 0
     boundary_base_fields_total = 0
+    boundary_snap_candidate_cache_build_total = 0
+    boundary_snap_candidate_cache_reuse_total = 0
+    boundary_snap_candidate_cache_candidate_count_values: list[float] = []
+    boundary_snap_candidate_cache_cut_candidate_count_values: list[float] = []
+    boundary_snap_candidate_cache_owner_counts: Counter[str] = Counter()
     boundary_preview_changed_total = 0
     boundary_preview_schedule_total = 0
     stt_prewarm_started_count = 0
@@ -2701,6 +2715,7 @@ def main() -> int:
                 visible_counts.append(visible)
             if session_matches(record, session_id) and record_timestamp is not None:
                 c108_render_packet_timestamps.append(record_timestamp)
+                c104_timeline_render_packet_records.append((record_timestamp, record))
                 c112_visible_density = numeric(
                     record,
                     "visible_subtitle_render_node_count",
@@ -4737,6 +4752,21 @@ def main() -> int:
                 boundary_diagnostic_emission_count_values.append(diagnostic_emission_count)
             boundary_frame_ranges_by_id_total += int(numeric(record, "frame_ranges_by_id_count") or 0)
             boundary_base_fields_total += int(numeric(record, "base_boundary_fields_count") or 0)
+            boundary_snap_candidate_cache_build_total += int(
+                numeric(record, "snap_candidate_cache_build_count") or 0
+            )
+            boundary_snap_candidate_cache_reuse_total += int(
+                numeric(record, "snap_candidate_cache_reuse_count") or 0
+            )
+            snap_candidate_count = numeric(record, "snap_candidate_cache_candidate_count")
+            if snap_candidate_count is not None:
+                boundary_snap_candidate_cache_candidate_count_values.append(snap_candidate_count)
+            snap_cut_candidate_count = numeric(record, "snap_candidate_cache_cut_candidate_count")
+            if snap_cut_candidate_count is not None:
+                boundary_snap_candidate_cache_cut_candidate_count_values.append(snap_cut_candidate_count)
+            snap_cache_owner = record.get("snap_candidate_cache_owner")
+            if isinstance(snap_cache_owner, str) and snap_cache_owner:
+                boundary_snap_candidate_cache_owner_counts[snap_cache_owner] += 1
             boundary_preview_changed_total += int(numeric(record, "preview_frame_ranges_changed_count") or 0)
             boundary_preview_schedule_total += int(numeric(record, "drag_preview_schedule_count") or 0)
 
@@ -8044,6 +8074,11 @@ def main() -> int:
     stale_touch_drag_summary_records = 0
     session_mismatch_touch_latency_records = 0
     session_mismatch_touch_drag_summary_records = 0
+    touch_drag_render_packet_sample_count = 0
+    touch_drag_retained_render_window_state_counts: Counter[str] = Counter()
+    touch_drag_retained_render_cache_hit_count = 0
+    touch_drag_retained_render_cache_miss_count = 0
+    touch_drag_render_packet_stability_keys: set[str] = set()
     if input_path and input_path.exists():
         for record in load_jsonl(input_path):
             event_name = record.get("event")
@@ -8273,6 +8308,28 @@ def main() -> int:
                 if swiftui_publishes is not None:
                     touch_drag_summary_detail_field_counts["swiftui_publish_count_per_drag"] += 1
                     touch_drag_summary_swiftui_publish_total += int(swiftui_publishes)
+
+        for packet_timestamp, packet_record in c104_timeline_render_packet_records:
+            if not any(
+                start <= packet_timestamp <= end
+                for start, end in touch_drag_summary_windows
+            ):
+                continue
+            touch_drag_render_packet_sample_count += 1
+            state = packet_record.get("c104_retained_render_window_state")
+            if isinstance(state, str) and state:
+                touch_drag_retained_render_window_state_counts[state] += 1
+                if state == "miss":
+                    touch_drag_retained_render_cache_miss_count += 1
+            cache_hit = bool_value(packet_record, "c104_retained_render_window_cache_hit")
+            if cache_hit is not None:
+                if cache_hit:
+                    touch_drag_retained_render_cache_hit_count += 1
+                elif state != "miss":
+                    touch_drag_retained_render_cache_miss_count += 1
+            stability_key = packet_record.get("c104_render_packet_stability_key")
+            if isinstance(stability_key, str) and stability_key:
+                touch_drag_render_packet_stability_keys.add(stability_key)
         input_mismatches = {
             key: value for key, value in input_sessions.items()
             if isinstance(session_id, str) and key != session_id
@@ -8315,6 +8372,13 @@ def main() -> int:
         for field_name in required_touch_drag_summary_fields:
             if touch_drag_summary_records > 0 and touch_drag_summary_detail_field_counts[field_name] == 0:
                 failures.append(f"missing touch drag summary detail field {field_name}")
+    if args.require_touch_drag_retained_render_packet_evidence:
+        if not touch_drag_summary_windows:
+            failures.append("missing touch drag summary window evidence")
+        if touch_drag_render_packet_sample_count == 0:
+            failures.append("missing touch drag retained render packet sample evidence")
+        if touch_drag_retained_render_cache_hit_count == 0:
+            failures.append("missing touch drag retained render packet cache-hit evidence")
     if args.require_timeline_visible_follow_evidence:
         if timeline_visible_follow_sample_count == 0:
             failures.append("missing timeline visible follow evidence")
@@ -10036,6 +10100,19 @@ def main() -> int:
         "touch_drag_summary_non_touch_input_kind_count": (
             touch_drag_summary_non_touch_input_kind
         ),
+        "touch_drag_render_packet_sample_count": touch_drag_render_packet_sample_count,
+        "touch_drag_retained_render_window_state_counts": dict(
+            touch_drag_retained_render_window_state_counts
+        ),
+        "touch_drag_retained_render_cache_hit_count": (
+            touch_drag_retained_render_cache_hit_count
+        ),
+        "touch_drag_retained_render_cache_miss_count": (
+            touch_drag_retained_render_cache_miss_count
+        ),
+        "touch_drag_render_packet_stability_key_unique_count": len(
+            touch_drag_render_packet_stability_keys
+        ),
         "xcui_multitouch_record_count": xcui_multitouch_record_count,
         "xcui_multitouch_two_or_more_touch_count": (
             xcui_multitouch_two_or_more_touch_count
@@ -10133,6 +10210,21 @@ def main() -> int:
         ),
         "boundary_frame_ranges_by_id_total": boundary_frame_ranges_by_id_total,
         "boundary_base_fields_total": boundary_base_fields_total,
+        "boundary_snap_candidate_cache_build_total": boundary_snap_candidate_cache_build_total,
+        "boundary_snap_candidate_cache_reuse_total": boundary_snap_candidate_cache_reuse_total,
+        "boundary_snap_candidate_cache_candidate_count_max": (
+            max(boundary_snap_candidate_cache_candidate_count_values)
+            if boundary_snap_candidate_cache_candidate_count_values
+            else None
+        ),
+        "boundary_snap_candidate_cache_cut_candidate_count_max": (
+            max(boundary_snap_candidate_cache_cut_candidate_count_values)
+            if boundary_snap_candidate_cache_cut_candidate_count_values
+            else None
+        ),
+        "boundary_snap_candidate_cache_owner_counts": dict(
+            boundary_snap_candidate_cache_owner_counts
+        ),
         "boundary_preview_changed_total": boundary_preview_changed_total,
         "boundary_preview_schedule_total": boundary_preview_schedule_total,
         "stale_touch_latency_record_count": stale_touch_latency_records,

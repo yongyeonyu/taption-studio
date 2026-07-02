@@ -332,6 +332,13 @@ nonisolated enum EditorTopBannerLayout {
     static func reservedHeight(for size: CGSize) -> CGFloat {
         contentHeight(for: size) + verticalPadding * 2
     }
+
+    static func paidPublicReservedHeight(
+        safeAreaTop: CGFloat,
+        legacyBannerVisible: Bool
+    ) -> CGFloat {
+        max(0, safeAreaTop)
+    }
 }
 
 nonisolated enum EditorWidgetLayoutBuilder {

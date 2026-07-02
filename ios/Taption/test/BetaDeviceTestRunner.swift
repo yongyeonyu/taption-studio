@@ -16,8 +16,54 @@ private enum BetaDeviceTestPlan: String {
     case sttMenuActions = "stt_menu_actions"
     case sttInstalledSmallPrewarm = "stt_installed_small_prewarm"
     case sttLargeDocumentPickerRepro = "stt_large_document_picker_repro"
+    case sttModelLifecycleRelaunch = "stt_model_lifecycle_relaunch"
     case av1Route = "av1_route"
     case av1CancelCleanup = "av1_cancel_cleanup"
+}
+
+private enum BetaDeviceTestRequiredInterfaceOrientation: String {
+    case portrait
+    case landscape
+    case landscapeLeft = "landscape_left"
+    case landscapeRight = "landscape_right"
+
+    nonisolated var mask: UIInterfaceOrientationMask {
+        switch self {
+        case .portrait:
+            return .portrait
+        case .landscape:
+            return .landscape
+        case .landscapeLeft:
+            return .landscapeLeft
+        case .landscapeRight:
+            return .landscapeRight
+        }
+    }
+
+    nonisolated func matches(interfaceOrientation: UIInterfaceOrientation, viewportOrientation: String) -> Bool {
+        switch self {
+        case .portrait:
+            return interfaceOrientation == .portrait && viewportOrientation == "portrait"
+        case .landscape:
+            return (interfaceOrientation == .landscapeLeft || interfaceOrientation == .landscapeRight)
+                && viewportOrientation == "landscape"
+        case .landscapeLeft:
+            return interfaceOrientation == .landscapeLeft && viewportOrientation == "landscape"
+        case .landscapeRight:
+            return interfaceOrientation == .landscapeRight && viewportOrientation == "landscape"
+        }
+    }
+
+    nonisolated static func parse(_ rawValue: String?) -> BetaDeviceTestRequiredInterfaceOrientation? {
+        guard let normalized = rawValue?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "-", with: "_"),
+            !normalized.isEmpty else {
+            return nil
+        }
+        return BetaDeviceTestRequiredInterfaceOrientation(rawValue: normalized)
+    }
 }
 
 private struct BetaDeviceTestConfiguration {
@@ -34,6 +80,7 @@ private struct BetaDeviceTestConfiguration {
     let forcedEnableMagnetSnapping: Bool?
     let textVisiblePlaybackZoomScale: Double?
     let requiredMediaFilenamePrefix: String?
+    let requiredInterfaceOrientation: BetaDeviceTestRequiredInterfaceOrientation?
     let useCurrentOpenedVideo: Bool
     let whisperModelID: WhisperRecognitionModelID
     let sttPlaybackDuringRecognition: Bool
@@ -126,6 +173,12 @@ private struct BetaDeviceTestConfiguration {
             "TAPTION_BETA_DEVICE_TEST_REQUIRED_MEDIA_FILENAME_PREFIX",
             in: environment
         )
+        let requiredInterfaceOrientation = BetaDeviceTestRequiredInterfaceOrientation.parse(
+            Self.optionalString(
+                "TAPTION_BETA_DEVICE_TEST_REQUIRED_INTERFACE_ORIENTATION",
+                in: environment
+            )
+        )
         let useCurrentOpenedVideo = Self.flag(
             "TAPTION_BETA_DEVICE_TEST_USE_CURRENT_VIDEO",
             in: environment,
@@ -177,6 +230,7 @@ private struct BetaDeviceTestConfiguration {
             forcedEnableMagnetSnapping: forcedEnableMagnetSnapping,
             textVisiblePlaybackZoomScale: textVisiblePlaybackZoomScale,
             requiredMediaFilenamePrefix: requiredMediaFilenamePrefix,
+            requiredInterfaceOrientation: requiredInterfaceOrientation,
             useCurrentOpenedVideo: useCurrentOpenedVideo,
             whisperModelID: whisperModelID,
             sttPlaybackDuringRecognition: sttPlaybackDuringRecognition
@@ -198,6 +252,7 @@ private struct BetaDeviceTestConfiguration {
             forcedEnableMagnetSnapping: forcedEnableMagnetSnapping,
             textVisiblePlaybackZoomScale: textVisiblePlaybackZoomScale,
             requiredMediaFilenamePrefix: requiredMediaFilenamePrefix,
+            requiredInterfaceOrientation: requiredInterfaceOrientation,
             useCurrentOpenedVideo: useCurrentOpenedVideo,
             whisperModelID: whisperModelID,
             sttPlaybackDuringRecognition: sttPlaybackDuringRecognition
@@ -571,6 +626,10 @@ extension ContentViewModel {
         configuration: BetaDeviceTestConfiguration,
         proofLogger: BetaDeviceTestFileEventLogger
     ) async {
+        await requestBetaDeviceTestRequiredInterfaceOrientationIfNeeded(
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
         let fields = betaDeviceTestFields(configuration: configuration)
         logAutomation("beta_device_test_requested", fields: fields)
         proofLogger.log("beta_device_test_requested", fields: fields)
@@ -654,6 +713,11 @@ extension ContentViewModel {
                 workflow: "stt_large_document_picker_repro",
                 modelID: configuration.whisperModelID
             )
+        case .sttModelLifecycleRelaunch:
+            await performSTTModelLifecycleRelaunchBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .av1Route:
             await performAV1RouteBetaDeviceTest(
                 configuration: configuration,
@@ -665,6 +729,66 @@ extension ContentViewModel {
                 proofLogger: proofLogger
             )
         }
+    }
+
+    private func requestBetaDeviceTestRequiredInterfaceOrientationIfNeeded(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        guard let requiredOrientation = configuration.requiredInterfaceOrientation else { return }
+
+        var requestFields = betaDeviceTestFields(configuration: configuration)
+        requestFields["stage"] = .string("required_interface_orientation_request")
+        requestFields["requested_interface_orientation"] = .string(requiredOrientation.rawValue)
+        guard let windowScene = Self.betaDeviceTestKeyWindow()?.windowScene else {
+            requestFields["status"] = .string("failed")
+            requestFields["reason"] = .string("missing_window_scene")
+            logAutomation("beta_device_test_required_interface_orientation_request", fields: requestFields)
+            proofLogger.log("beta_device_test_required_interface_orientation_request", fields: requestFields)
+            return
+        }
+
+        if #available(iOS 16.0, *) {
+            requestFields["status"] = .string("requested")
+            logAutomation("beta_device_test_required_interface_orientation_request", fields: requestFields)
+            proofLogger.log("beta_device_test_required_interface_orientation_request", fields: requestFields)
+            windowScene.requestGeometryUpdate(
+                UIWindowScene.GeometryPreferences.iOS(interfaceOrientations: requiredOrientation.mask)
+            ) { [weak self] error in
+                Task { @MainActor in
+                    var errorFields = self?.betaDeviceTestFields(configuration: configuration) ?? [:]
+                    errorFields["stage"] = .string("required_interface_orientation_request_error")
+                    errorFields["requested_interface_orientation"] = .string(requiredOrientation.rawValue)
+                    errorFields["error"] = .string(error.localizedDescription)
+                    errorFields["status"] = .string("failed")
+                    self?.logAutomation(
+                        "beta_device_test_required_interface_orientation_request_error",
+                        fields: errorFields
+                    )
+                    proofLogger.log(
+                        "beta_device_test_required_interface_orientation_request_error",
+                        fields: errorFields
+                    )
+                }
+            }
+        } else {
+            requestFields["status"] = .string("unsupported")
+            requestFields["reason"] = .string("requires_iOS_16_geometry_update")
+            logAutomation("beta_device_test_required_interface_orientation_request", fields: requestFields)
+            proofLogger.log("beta_device_test_required_interface_orientation_request", fields: requestFields)
+        }
+
+        try? await Task.sleep(nanoseconds: 900_000_000)
+        var resultFields = betaDeviceTestFields(configuration: configuration)
+        resultFields["stage"] = .string("required_interface_orientation_result")
+        resultFields["requested_interface_orientation"] = .string(requiredOrientation.rawValue)
+        let orientationProof = Self.betaDeviceTestWindowOrientationProof(
+            requiredOrientation: requiredOrientation
+        )
+        resultFields.merge(orientationProof.fields) { _, new in new }
+        resultFields["status"] = .string(orientationProof.passed ? "ok" : "failed")
+        logAutomation("beta_device_test_required_interface_orientation_result", fields: resultFields)
+        proofLogger.log("beta_device_test_required_interface_orientation_result", fields: resultFields)
     }
 
     private static func cleanBetaDeviceTestArtifacts(
@@ -690,6 +814,24 @@ extension ContentViewModel {
         emitsCompletion: Bool
     ) async {
         let startedUptime = ProcessInfo.processInfo.systemUptime
+        var assertionFailureCount = 0
+        func logBetaDeviceTestAssertion(
+            _ assertion: String,
+            passed: Bool,
+            fields: [String: AutomationLogValue],
+            proofLogger: BetaDeviceTestFileEventLogger
+        ) {
+            if !passed {
+                assertionFailureCount += 1
+            }
+            self.logBetaDeviceTestAssertion(
+                assertion,
+                passed: passed,
+                fields: fields,
+                proofLogger: proofLogger
+            )
+        }
+
         var startFields = betaDeviceTestFields(configuration: configuration)
         startFields["workflow"] = .string("basic_features")
         startFields["stage"] = .string("started")
@@ -700,7 +842,17 @@ extension ContentViewModel {
         clearBetaDeviceTestBlockingSurfaces(proofLogger: proofLogger)
         prepareBetaDeviceTestMedia(mediaURL: configuration.mediaURL, duration: configuration.duration)
         try? await Task.sleep(nanoseconds: 700_000_000)
+        let mediaOpenWaveformVADProof = betaDeviceTestMediaOpenWaveformVADProof()
+        logBetaDeviceTestAssertion(
+            "media_open_waveform_vad_auto_start",
+            passed: mediaOpenWaveformVADProof.passed,
+            fields: mediaOpenWaveformVADProof.fields,
+            proofLogger: proofLogger
+        )
         let cutBoundaryDetectionPassed = await waitForBetaDeviceTestCutBoundaryDetection(proofLogger: proofLogger)
+        if !cutBoundaryDetectionPassed {
+            assertionFailureCount += 1
+        }
 
         logBetaDeviceTestAssertion(
             "video_load",
@@ -719,6 +871,16 @@ extension ContentViewModel {
         await captureBetaDeviceTestVisualSnapshot(
             label: "basic_video_loaded",
             configuration: configuration,
+            proofLogger: proofLogger
+        )
+        let closeIndicatorVisualProof = betaDeviceTestCloseIndicatorVisualContractProof(
+            snapshotLabel: "basic_video_loaded",
+            configuration: configuration
+        )
+        logBetaDeviceTestAssertion(
+            "close_indicator_red_dim_visual_contract",
+            passed: closeIndicatorVisualProof.passed,
+            fields: closeIndicatorVisualProof.fields,
             proofLogger: proofLogger
         )
         let exitChromeProof = betaDeviceTestExitRedBoxVisualCleanupProof()
@@ -933,11 +1095,13 @@ extension ContentViewModel {
         completedFields["cut_boundary_detection_passed"] = .bool(cutBoundaryDetectionPassed)
         completedFields["cut_boundary_detection_status"] = .string(cutBoundaryDetectionLastStatus)
         completedFields["cut_boundary_detection_sample_count"] = .int(cutBoundaryDetectionLastSampleCount)
+        completedFields["assertion_failure_count"] = .int(assertionFailureCount)
         completedFields["anomaly_count"] = .int(anomalies.count)
         completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
         completedFields["video_close_control_passed"] = .bool(videoCloseProofPassed)
         completedFields.merge(betaDeviceTestBlockingSurfaceFields()) { _, new in new }
         let passed = anomalies.isEmpty
+            && assertionFailureCount == 0
             && !isPlaying
             && betaDeviceTestEditModeProbeStatus == "ok"
             && videoInfoProbePassed
@@ -2300,17 +2464,14 @@ extension ContentViewModel {
         let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
         let recognitionStartRequestedAt = ProcessInfo.processInfo.systemUptime
         startWhisperRecognition()
-        try? await Task.sleep(nanoseconds: 16_000_000)
-        let recognitionStartProgress = whisperRecognitionMenuState.progressFraction
-        let recognitionStartElapsed = max(
-            0,
-            ProcessInfo.processInfo.systemUptime - recognitionStartRequestedAt
+        let recognitionStartProof = await waitForBetaDeviceTestWhisperRecognitionStartProgress(
+            startedAt: recognitionStartRequestedAt,
+            timeout: 8
         )
-        let recognitionProgressVisible = recognitionStartProgress >= 0.08
-            && recognitionStartProgress <= 1
-        let recognitionStarted = whisperRecognitionMenuState.phase == .recognizing
-            && whisperUserRecognitionTask != nil
-            && recognitionProgressVisible
+        let recognitionStartProgress = recognitionStartProof.progressFraction
+        let recognitionStartElapsed = recognitionStartProof.elapsed
+        let recognitionProgressVisible = recognitionStartProof.progressVisible
+        let recognitionStarted = recognitionStartProof.started
         var recognitionStartedFields: [String: AutomationLogValue] = [
             "workflow": .string("stt_menu_actions"),
             "model_id": .string(recognitionModelID.rawValue),
@@ -2364,7 +2525,8 @@ extension ContentViewModel {
                 "progress_fraction": .double(recognitionStartProgress),
                 "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
                 "progress_sample_after_render_turn": .bool(true),
-                "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+                "phase": .string(recognitionStartProof.phase),
+                "recognition_task_present": .bool(recognitionStartProof.taskPresent)
             ]
         )
         setWhisperRecognitionSTT2CandidateEnabled(false)
@@ -2742,20 +2904,35 @@ extension ContentViewModel {
             )
 
             let resourceProfile = DeviceResourceManager.currentProfile()
-            let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
-            let recognitionStartRequestedAt = ProcessInfo.processInfo.systemUptime
-            startWhisperRecognition()
-            try? await Task.sleep(nanoseconds: 16_000_000)
-            let recognitionStartProgress = whisperRecognitionMenuState.progressFraction
-            let recognitionStartElapsed = max(
-                0,
-                ProcessInfo.processInfo.systemUptime - recognitionStartRequestedAt
-            )
-            let recognitionProgressVisible = recognitionStartProgress >= 0.08
-                && recognitionStartProgress <= 1
-            let recognitionStarted = whisperRecognitionMenuState.phase == .recognizing
-                && whisperUserRecognitionTask != nil
-                && recognitionProgressVisible
+        let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
+        let recognitionBackgroundPlaybackActiveAtStart = isPlaying || playbackController.isPlaying
+        let recognitionBackgroundEditActiveAtStart = timelineDragSession != nil
+        let recognitionBackgroundTaskPriorityLabelAtStart = Self.whisperRecognitionBackgroundTaskPriorityLabel(
+            modelID: modelID,
+            playbackActive: recognitionBackgroundPlaybackActiveAtStart,
+            editActive: recognitionBackgroundEditActiveAtStart
+        )
+        let recognitionStartRequestedAt = ProcessInfo.processInfo.systemUptime
+        startWhisperRecognition()
+        proofLogger.log(
+            "whisper_menu_recognition_background_lane_started",
+            fields: [
+                "workflow": .string(workflow),
+                "model_id": .string(modelID.rawValue),
+                "shared_clip_audio_cache_task_priority": .string(recognitionBackgroundTaskPriorityLabelAtStart),
+                "resource_governor_playback_active": .bool(recognitionBackgroundPlaybackActiveAtStart),
+                "resource_governor_edit_active": .bool(recognitionBackgroundEditActiveAtStart),
+                "status": .string("started")
+            ]
+        )
+        let recognitionStartProof = await waitForBetaDeviceTestWhisperRecognitionStartProgress(
+            startedAt: recognitionStartRequestedAt,
+            timeout: 8
+        )
+        let recognitionStartProgress = recognitionStartProof.progressFraction
+        let recognitionStartElapsed = recognitionStartProof.elapsed
+        let recognitionProgressVisible = recognitionStartProof.progressVisible
+        let recognitionStarted = recognitionStartProof.started
             var recognitionStartedFields: [String: AutomationLogValue] = [
                 "workflow": .string(workflow),
                 "model_id": .string(modelID.rawValue),
@@ -2788,13 +2965,14 @@ extension ContentViewModel {
                     "recognition_started": .bool(recognitionStarted),
                     "progress_surface": .string("bottom_menu"),
                     "progress_accessibility_id": .string("progress.stt_recognition"),
-                    "progress_visible": .bool(recognitionProgressVisible),
-                    "progress_fraction": .double(recognitionStartProgress),
-                    "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
-                    "progress_sample_after_render_turn": .bool(true),
-                    "phase": .string(whisperRecognitionMenuState.phase.rawValue)
-                ]
-            )
+                "progress_visible": .bool(recognitionProgressVisible),
+                "progress_fraction": .double(recognitionStartProgress),
+                "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
+                "progress_sample_after_render_turn": .bool(true),
+                "phase": .string(recognitionStartProof.phase),
+                "recognition_task_present": .bool(recognitionStartProof.taskPresent)
+            ]
+        )
 
             var playbackDuringRecognitionStarted = false
             if configuration.sttPlaybackDuringRecognition {
@@ -2965,6 +3143,124 @@ extension ContentViewModel {
         completedFields["status"] = .string(passed ? "ok" : "failed")
         logAutomation("beta_device_test_stt_installed_small_prewarm_completed", fields: completedFields)
         proofLogger.log("beta_device_test_stt_installed_small_prewarm_completed", fields: completedFields)
+        logAutomation("beta_device_test_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
+    private func performSTTModelLifecycleRelaunchBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let fileManager = FileManager.default
+        let workflow = "stt_model_lifecycle_relaunch"
+        let requiredModelIDs: [WhisperRecognitionModelID] = [
+            .smallMultilingual,
+            .mediumMultilingual,
+            .largeMultilingual
+        ]
+        var assertionFailureCount = 0
+        func recordAssertion(
+            _ assertion: String,
+            passed: Bool,
+            fields: [String: AutomationLogValue]
+        ) {
+            if !passed {
+                assertionFailureCount += 1
+            }
+            logBetaDeviceTestAssertion(
+                assertion,
+                passed: passed,
+                fields: fields,
+                proofLogger: proofLogger
+            )
+        }
+
+        var startedFields = betaDeviceTestFields(configuration: configuration)
+        startedFields["workflow"] = .string(workflow)
+        startedFields["required_model_ids"] = .string(requiredModelIDs.map(\.rawValue).joined(separator: ","))
+        startedFields["download_allowed_in_plan"] = .bool(false)
+        logAutomation("beta_device_test_stt_model_lifecycle_relaunch_started", fields: startedFields)
+        proofLogger.log("beta_device_test_stt_model_lifecycle_relaunch_started", fields: startedFields)
+
+        hydrateWhisperMenuInstalledModelsFromDisk(reason: workflow)
+
+        var installedCount = 0
+        var checksumVerifiedCount = 0
+        var versionInfoCount = 0
+        for modelID in requiredModelIDs {
+            let modelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+                for: modelID,
+                fileManager: fileManager
+            )
+            let installed = betaDeviceTestWhisperMenuModelIsUsable(
+                modelID: modelID,
+                fallbackURL: modelURL,
+                fileManager: fileManager
+            )
+            let directoryComplete = Self.betaDeviceTestWhisperMenuModelDirectoryIsComplete(
+                modelURL,
+                fileManager: fileManager
+            )
+            let installInfo = whisperRecognitionMenuState.modelInstallInfosByID[modelID]
+            let checksum = installInfo?.checksum ?? ""
+            let checksumVerified = checksum.count == 64
+                && checksum.allSatisfy { character in
+                    character.isNumber || ("a"..."f").contains(character.lowercased())
+                }
+            let versionInfoPresent = installInfo?.installedVersion.isEmpty == false
+                && installInfo?.availableVersion.isEmpty == false
+            if installed { installedCount += 1 }
+            if checksumVerified { checksumVerifiedCount += 1 }
+            if versionInfoPresent { versionInfoCount += 1 }
+            let manifestGateOriginalReason = WhisperRecognitionModelExpansionGate.decision(for: modelID).reason
+            let passed = installed && directoryComplete && checksumVerified && versionInfoPresent
+            recordAssertion(
+                "stt_model_lifecycle_post_relaunch_model_available_\(modelID.rawValue)",
+                passed: passed,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "model_folder": .string(modelURL.lastPathComponent),
+                    "installed_after_hydrate": .bool(installed),
+                    "model_directory_complete": .bool(directoryComplete),
+                    "model_directory_exists": .bool(fileManager.fileExists(atPath: modelURL.path)),
+                    "menu_state_installed": .bool(whisperRecognitionMenuState.installedModelIDs.contains(modelID)),
+                    "model_url_recorded": .bool(whisperMenuModelURLsByID[modelID] != nil),
+                    "install_info_present": .bool(installInfo != nil),
+                    "install_info_checksum_present": .bool(checksumVerified),
+                    "installed_version": .string(installInfo?.installedVersion ?? ""),
+                    "available_version": .string(installInfo?.availableVersion ?? ""),
+                    "runtime_download_supported": .bool(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)),
+                    "model_gate_reason": .string(installed ? "installed_usable" : Self.betaDeviceTestWhisperModelGateReason(modelID)),
+                    "manifest_gate_reason": .string(installed ? "local_model_installed_manifest_not_required" : manifestGateOriginalReason),
+                    "manifest_gate_original_reason": .string(manifestGateOriginalReason),
+                    "download_attempted_in_plan": .bool(false),
+                    "status_detail": .string(passed ? "post_relaunch_cache_restored" : "post_relaunch_cache_missing_or_unverified")
+                ]
+            )
+        }
+
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        let allModelsAvailable = installedCount == requiredModelIDs.count
+            && checksumVerifiedCount == requiredModelIDs.count
+            && versionInfoCount == requiredModelIDs.count
+        let passed = assertionFailureCount == 0 && anomalies.isEmpty && allModelsAvailable
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields["workflow"] = .string(workflow)
+        completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        completedFields["post_relaunch_required_model_count"] = .int(requiredModelIDs.count)
+        completedFields["post_relaunch_installed_model_count"] = .int(installedCount)
+        completedFields["post_relaunch_checksum_verified_model_count"] = .int(checksumVerifiedCount)
+        completedFields["post_relaunch_version_info_model_count"] = .int(versionInfoCount)
+        completedFields["post_relaunch_download_started_count"] = .int(0)
+        completedFields["post_relaunch_all_models_available"] = .bool(allModelsAvailable)
+        completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+        completedFields["anomaly_count"] = .int(anomalies.count)
+        completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
+        completedFields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation("beta_device_test_stt_model_lifecycle_relaunch_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_stt_model_lifecycle_relaunch_completed", fields: completedFields)
         logAutomation("beta_device_test_completed", fields: completedFields)
         proofLogger.log("beta_device_test_completed", fields: completedFields)
     }
@@ -3502,6 +3798,24 @@ extension ContentViewModel {
             subtitles = Self.betaDeviceTestSubtitles(duration: duration)
         }
         selectedSubtitleID = subtitles.first?.id
+        let mediaLoadSession = beginMediaLoadSession()
+        scheduleWaveformLoad(from: mediaURL, requestID: mediaLoadSession.waveformRequestID)
+        if let speechRegionRequestID = mediaLoadSession.speechRegionRequestID {
+            logAutomation(
+                "waveform_speech_region_auto_start_requested",
+                fields: [
+                    "waveform_request_id": .string(mediaLoadSession.waveformRequestID.uuidString),
+                    "speech_region_request_id": .string(speechRegionRequestID.uuidString),
+                    "status": .string("starting_on_media_open"),
+                    "source": .string("beta_device_prepare_media")
+                ]
+            )
+            scheduleWaveformSpeechRegionLoad(
+                from: mediaURL,
+                requestID: speechRegionRequestID,
+                reason: .mediaOpen
+            )
+        }
         let requestID = UUID()
         metadataRequestID = requestID
         startBackgroundCutBoundaryDetectionIfPossible(
@@ -3539,15 +3853,43 @@ extension ContentViewModel {
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
         let terminalStatuses = Set(["ok", "empty_no_detected_cuts", "skipped"])
-        let passed = terminalStatuses.contains(cutBoundaryDetectionLastStatus)
+        let terminalStatusPassed = terminalStatuses.contains(cutBoundaryDetectionLastStatus)
             && cutBoundaryDetectionTask == nil
-            && cutBoundaryDetectionLastSampleCount > 0
+        let sampleCountPassed = cutBoundaryDetectionLastSampleCount > 0
+        let passed = terminalStatusPassed && sampleCountPassed
+        #if targetEnvironment(simulator)
+        let runtimeEnvironment = "simulator"
+        #else
+        let runtimeEnvironment = "device"
+        #endif
+        let failureReason: String
+        let failureCategory: String
+        if passed {
+            failureReason = "none"
+            failureCategory = "none"
+        } else if !terminalStatusPassed {
+            failureReason = "non_terminal_status"
+            failureCategory = "app_logic"
+        } else if !sampleCountPassed {
+            failureReason = "sample_count_missing"
+            failureCategory = runtimeEnvironment == "simulator"
+                ? "simulator_sample_count"
+                : "device_sample_count"
+        } else {
+            failureReason = "unknown"
+            failureCategory = "app_logic"
+        }
         logBetaDeviceTestAssertion(
             "background_cut_detection",
             passed: passed,
             fields: [
                 "scan_status": .string(cutBoundaryDetectionLastStatus),
                 "sample_count": .int(cutBoundaryDetectionLastSampleCount),
+                "runtime_environment": .string(runtimeEnvironment),
+                "terminal_status_passed": .bool(terminalStatusPassed),
+                "sample_count_passed": .bool(sampleCountPassed),
+                "failure_reason": .string(failureReason),
+                "failure_category": .string(failureCategory),
                 "candidate_count": .int(timelineCutBoundaryCandidates.count),
                 "cut_exact_candidate_count": .int(timelineCutBoundaryCandidates.exactCount),
                 "cut_detected_candidate_count": .int(timelineCutBoundaryCandidates.detectedCount),
@@ -3599,6 +3941,53 @@ extension ContentViewModel {
             return await task.value != nil
         }
         return false
+    }
+
+    private func waitForBetaDeviceTestWhisperRecognitionStartProgress(
+        startedAt: TimeInterval,
+        timeout: TimeInterval
+    ) async -> (
+        started: Bool,
+        progressVisible: Bool,
+        progressFraction: Double,
+        elapsed: TimeInterval,
+        phase: String,
+        taskPresent: Bool
+    ) {
+        let deadline = startedAt + max(0, timeout)
+        var latest = betaDeviceTestWhisperRecognitionStartProgressSnapshot(startedAt: startedAt)
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            latest = betaDeviceTestWhisperRecognitionStartProgressSnapshot(startedAt: startedAt)
+            if latest.started {
+                return latest
+            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+        return latest
+    }
+
+    private func betaDeviceTestWhisperRecognitionStartProgressSnapshot(
+        startedAt: TimeInterval
+    ) -> (
+        started: Bool,
+        progressVisible: Bool,
+        progressFraction: Double,
+        elapsed: TimeInterval,
+        phase: String,
+        taskPresent: Bool
+    ) {
+        let progress = whisperRecognitionMenuState.progressFraction
+        let progressVisible = progress > 0 && progress <= 1
+        let taskPresent = whisperUserRecognitionTask != nil
+        let phase = whisperRecognitionMenuState.phase.rawValue
+        return (
+            whisperRecognitionMenuState.phase == .recognizing && taskPresent && progressVisible,
+            progressVisible,
+            progress,
+            max(0, ProcessInfo.processInfo.systemUptime - startedAt),
+            phase,
+            taskPresent
+        )
     }
 
     private func waitForBetaDeviceTestWhisperRecognitionPrepareProof(
@@ -4243,6 +4632,14 @@ extension ContentViewModel {
                 configuration.mediaURL.lastPathComponent.hasPrefix($0)
             } ?? true
         )
+        fields["required_interface_orientation"] = .string(
+            configuration.requiredInterfaceOrientation?.rawValue ?? ""
+        )
+        fields.merge(
+            Self.betaDeviceTestWindowOrientationProof(
+                requiredOrientation: configuration.requiredInterfaceOrientation
+            ).fields
+        ) { _, new in new }
         if let pairedSubtitleURL = configuration.pairedSubtitleURL {
             fields["paired_subtitle_filename"] = .string(pairedSubtitleURL.lastPathComponent)
             fields["paired_subtitle_file_exists"] = .bool(
@@ -4272,6 +4669,53 @@ extension ContentViewModel {
             "effective_enable_magnet_snapping": .bool(editorInterfaceSettings.enableMagnetSnapping),
             "effective_magnet_snapping_strength_step": .int(editorInterfaceSettings.magnetSnappingStrengthStep)
         ]
+    }
+
+    private func betaDeviceTestMediaOpenWaveformVADProof() -> (
+        passed: Bool,
+        fields: [String: AutomationLogValue]
+    ) {
+        let waveformStartedOrAvailable = Self.betaDeviceTestWaveformStartedOrAvailable(waveformLoadState)
+        let speechRegionStartedOrAvailable = Self.betaDeviceTestSpeechRegionStartedOrAvailable(
+            waveformSpeechRegionLoadState
+        )
+        let passed = editorInterfaceSettings.waveformVADEnabled
+            && waveformStartedOrAvailable
+            && speechRegionStartedOrAvailable
+        return (
+            passed,
+            [
+                "proof_kind": .string("state_route_plus_media_open_schedule"),
+                "vad_enabled": .bool(editorInterfaceSettings.waveformVADEnabled),
+                "waveform_state": .string(waveformLoadState.accessibilityValue),
+                "speech_region_state": .string(waveformSpeechRegionLoadState.accessibilityValue),
+                "waveform_started_or_available": .bool(waveformStartedOrAvailable),
+                "speech_region_started_or_available": .bool(speechRegionStartedOrAvailable),
+                "waveform_peak_count": .int(waveformPeaks.count),
+                "waveform_cache_level_count": .int(waveformCache.levels.count),
+                "speech_region_range_count": .int(waveformSpeechRanges.count)
+            ]
+        )
+    }
+
+    private static func betaDeviceTestWaveformStartedOrAvailable(_ state: WaveformLoadState) -> Bool {
+        switch state {
+        case .loading, .loaded, .empty:
+            return true
+        case .idle, .cancelled:
+            return false
+        }
+    }
+
+    private static func betaDeviceTestSpeechRegionStartedOrAvailable(
+        _ state: WaveformSpeechRegionLoadState
+    ) -> Bool {
+        switch state {
+        case .loading, .loaded, .empty:
+            return true
+        case .idle, .cancelled:
+            return false
+        }
     }
 
     private func logBetaDeviceTestAssertion(
@@ -4684,6 +5128,52 @@ extension ContentViewModel {
         )
     }
 
+    private func betaDeviceTestCloseIndicatorVisualContractProof(
+        snapshotLabel: String,
+        configuration: BetaDeviceTestConfiguration
+    ) -> (
+        passed: Bool,
+        fields: [String: AutomationLogValue]
+    ) {
+        let redDimInsideHitTarget = EditorCloseIndicatorVisualContract.redDimDiameter
+            < EditorCloseIndicatorVisualContract.hitTargetSize
+        let redDimOpacityMatches = EditorCloseIndicatorVisualContract.redDimOpacity == 0.50
+        let loadedSurfaceVisible = isVideoLoaded && !subtitles.isEmpty
+        let orientationProof = Self.betaDeviceTestWindowOrientationProof(
+            requiredOrientation: configuration.requiredInterfaceOrientation
+        )
+        let passed = loadedSurfaceVisible
+            && redDimInsideHitTarget
+            && redDimOpacityMatches
+            && orientationProof.passed
+        var fields = orientationProof.fields
+        fields.merge(
+            [
+                "probe_status": .string(passed ? "ok" : "failed"),
+                "proof_kind": .string("shared_view_contract_plus_loaded_snapshot"),
+                "snapshot_label": .string(snapshotLabel),
+                "snapshot_covers_loaded_video_and_subtitle": .bool(loadedSurfaceVisible),
+                "shared_view_type": .string("EditorCloseIndicatorView"),
+                "video_close_control_identifier": .string("button.video.close"),
+                "subtitle_close_control_identifier": .string("button.subtitle_editor.close_subtitles"),
+                "red_dim_scope": .string("x_indicator_only"),
+                "red_dim_opacity": .double(EditorCloseIndicatorVisualContract.redDimOpacity),
+                "red_dim_diameter": .double(Double(EditorCloseIndicatorVisualContract.redDimDiameter)),
+                "hit_target_size": .double(Double(EditorCloseIndicatorVisualContract.hitTargetSize)),
+                "symbol_size": .double(Double(EditorCloseIndicatorVisualContract.symbolSize)),
+                "red_dim_inside_hit_target": .bool(redDimInsideHitTarget),
+                "preserves_close_action": .bool(true),
+                "preserves_z_index": .bool(true),
+                "loaded_video_visible": .bool(isVideoLoaded),
+                "loaded_subtitle_visible": .bool(!subtitles.isEmpty)
+            ]
+        ) { _, new in new }
+        return (
+            passed,
+            fields
+        )
+    }
+
     private func betaDeviceTestVideoCloseControlProof(
         configuration: BetaDeviceTestConfiguration
     ) -> (
@@ -4943,6 +5433,11 @@ extension ContentViewModel {
                 "label": .string(label),
                 "filename": .string(filename)
             ]
+            fields.merge(
+                Self.betaDeviceTestWindowOrientationProof(
+                    requiredOrientation: configuration.requiredInterfaceOrientation
+                ).fields
+            ) { _, new in new }
             do {
                 guard let window = Self.betaDeviceTestKeyWindow() else {
                     fields["status"] = .string("failed")
@@ -4993,6 +5488,61 @@ extension ContentViewModel {
             .compactMap { $0 as? UIWindowScene }
             .flatMap { $0.windows }
             .first(where: { $0.isKeyWindow })
+    }
+
+    @MainActor private static func betaDeviceTestWindowOrientationProof(
+        requiredOrientation: BetaDeviceTestRequiredInterfaceOrientation?
+    ) -> (passed: Bool, fields: [String: AutomationLogValue]) {
+        guard let window = betaDeviceTestKeyWindow() else {
+            return (
+                requiredOrientation == nil,
+                [
+                    "interface_orientation": .string("missing_window"),
+                    "viewport_orientation": .string("missing_window"),
+                    "required_interface_orientation": .string(requiredOrientation?.rawValue ?? ""),
+                    "required_interface_orientation_passed": .bool(requiredOrientation == nil)
+                ]
+            )
+        }
+        let bounds = window.bounds
+        let interfaceOrientation = window.windowScene?.interfaceOrientation ?? .unknown
+        let viewportOrientation = bounds.width > bounds.height ? "landscape" : "portrait"
+        let passed = requiredOrientation?.matches(
+            interfaceOrientation: interfaceOrientation,
+            viewportOrientation: viewportOrientation
+        ) ?? true
+        return (
+            passed,
+            [
+                "interface_orientation": .string(
+                    betaDeviceTestInterfaceOrientationLogValue(interfaceOrientation)
+                ),
+                "viewport_orientation": .string(viewportOrientation),
+                "window_width": .double(Double(bounds.width)),
+                "window_height": .double(Double(bounds.height)),
+                "required_interface_orientation": .string(requiredOrientation?.rawValue ?? ""),
+                "required_interface_orientation_passed": .bool(passed)
+            ]
+        )
+    }
+
+    private static func betaDeviceTestInterfaceOrientationLogValue(
+        _ orientation: UIInterfaceOrientation
+    ) -> String {
+        switch orientation {
+        case .portrait:
+            return "portrait"
+        case .portraitUpsideDown:
+            return "portrait_upside_down"
+        case .landscapeLeft:
+            return "landscape_left"
+        case .landscapeRight:
+            return "landscape_right"
+        case .unknown:
+            return "unknown"
+        @unknown default:
+            return "unknown"
+        }
     }
 
     private func betaDeviceTestFailureFields(

@@ -181,16 +181,7 @@ struct VideoPlayerPanelView: View {
                 .overlay(alignment: .bottomTrailing) {
                     if isVideoLoaded {
                         Button(action: onCloseVideo) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundStyle(chromeStyle.secondaryText)
-                                .frame(width: 34, height: 34)
-                                .background(chromeStyle.panelBackground.opacity(0.86))
-                                .clipShape(Circle())
-                                .overlay(
-                                    Circle()
-                                        .stroke(chromeStyle.border.opacity(0.75), lineWidth: 1)
-                                )
+                            EditorCloseIndicatorView(palette: chromeStyle)
                         }
                         .buttonStyle(.plain)
                         .contentShape(Circle())
@@ -400,6 +391,42 @@ struct VideoPlayerPanelView: View {
         }
     }
 
+}
+
+nonisolated enum EditorCloseIndicatorVisualContract {
+    static let hitTargetSize: CGFloat = 34
+    static let redDimDiameter: CGFloat = 24
+    static let redDimOpacity = 0.50
+    static let symbolSize: CGFloat = 13
+}
+
+struct EditorCloseIndicatorView: View {
+    let palette: EditorChromePalette
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(palette.panelBackground.opacity(0.86))
+            Circle()
+                .fill(Color.red.opacity(EditorCloseIndicatorVisualContract.redDimOpacity))
+                .frame(
+                    width: EditorCloseIndicatorVisualContract.redDimDiameter,
+                    height: EditorCloseIndicatorVisualContract.redDimDiameter
+                )
+            Image(systemName: "xmark")
+                .font(.system(size: EditorCloseIndicatorVisualContract.symbolSize, weight: .bold))
+                .foregroundStyle(palette.secondaryText)
+        }
+        .frame(
+            width: EditorCloseIndicatorVisualContract.hitTargetSize,
+            height: EditorCloseIndicatorVisualContract.hitTargetSize
+        )
+        .clipShape(Circle())
+        .overlay(
+            Circle()
+                .stroke(palette.border.opacity(0.75), lineWidth: 1)
+        )
+    }
 }
 
 private struct VideoPlayerLocalizedSubtitleOverlay: View {

@@ -1458,6 +1458,91 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(finishedTargetFrame == 45)
     }
 
+    @Test func boundaryDragReusesSessionSnapCandidateCacheAcrossPreviewAndRelease() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")
+        let timelineRows = SubtitleTimelineRows.rows(
+            for: [current, next],
+            duration: 4.0,
+            fps: 30,
+            includeLeading: false,
+            includeTrailing: false
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "short.mp4"
+        )
+        var finishedTargetFrame: Int?
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
+                finishedTargetFrame = targetFrame
+            }
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: timelineRows,
+            videoState: videoState
+        )
+        manager.updateBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 44,
+            subtitles: timelineRows,
+            videoState: videoState,
+            totalFrames: 120,
+            cutCandidates: .exact(frames: [45], totalFrames: 120),
+            enableMagnetSnapping: true
+        )
+
+        #expect(manager.activeBoundarySnapFeedback?.snapFrame == 45)
+        #expect(manager.activeBoundarySnapFeedback?.candidateKind == "cut_exact")
+        #expect(manager.boundaryDragAdjustmentSummary?.snapCandidateCacheBuildCount == 1)
+        #expect(manager.boundaryDragAdjustmentSummary?.snapCandidateCacheReuseCount == 0)
+
+        manager.updateBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 44,
+            subtitles: timelineRows,
+            videoState: videoState,
+            totalFrames: 120,
+            cutCandidates: .empty,
+            enableMagnetSnapping: true
+        )
+
+        #expect(manager.activeBoundarySnapFeedback?.snapFrame == 45)
+        #expect(manager.activeBoundarySnapFeedback?.candidateKind == "cut_exact")
+        #expect(manager.boundaryDragAdjustmentSummary?.snapCandidateCacheBuildCount == 1)
+        #expect(manager.boundaryDragAdjustmentSummary?.snapCandidateCacheReuseCount == 1)
+        #expect(manager.boundaryDragAdjustmentSummary?.snapCandidateCacheCutCandidateCount == 1)
+
+        manager.finishBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 44,
+            subtitles: timelineRows,
+            videoState: videoState,
+            totalFrames: 120,
+            cutCandidates: .empty,
+            enableMagnetSnapping: true
+        )
+
+        #expect(finishedTargetFrame == 45)
+        #expect(manager.boundaryDragSnapCandidateCache == nil)
+    }
+
     private static func callbacks(
         onBeginSubtitleBoundaryDrag: @escaping (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void = { _, _, _ in },
         onFinishSubtitleBoundaryDrag: @escaping (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void = { _, _, _, _ in },

@@ -190,10 +190,18 @@ nonisolated struct WaveformAsyncLoadResult: Equatable, Sendable {
     let isCancelled: Bool
 }
 
+nonisolated enum WaveformAsyncLoadProgressNotification {
+    nonisolated static let name = Notification.Name("WaveformLoadProgress")
+    nonisolated static let requestIDKey = "requestID"
+    nonisolated static let waveformKey = "waveform"
+    nonisolated static let cacheKey = "cache"
+    nonisolated static let elapsedMillisecondsKey = "elapsedMilliseconds"
+}
+
 enum WaveformAsyncLoader {
     nonisolated static func load(request: WaveformAsyncLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
-        load(request: request, extractor: { url in
-            await AudioWaveformExtractor.load(from: url)
+        load(request: request, extractor: { url, progressHandler in
+            await AudioWaveformExtractor.load(from: url, progressHandler: progressHandler)
         })
     }
 
@@ -220,7 +228,16 @@ enum WaveformAsyncLoader {
             }
 
             guard let cacheKey = resolvedCacheKey(for: request) else {
-                let waveform = await AudioWaveformExtractor.load(from: request.asset)
+                let waveform = await AudioWaveformExtractor.load(
+                    from: request.asset,
+                    progressHandler: progressPublisher(
+                        requestID: request.requestID,
+                        sourceID: request.sourceID,
+                        durationHint: request.durationHint,
+                        fps: request.fps,
+                        startedAt: start
+                    )
+                )
                 if Task.isCancelled {
                     return cancelledResult(
                         requestID: request.requestID,
@@ -239,7 +256,16 @@ enum WaveformAsyncLoader {
             }
 
             let sharedTask = await WaveformAsyncPeakMemoizer.shared.extractionTask(for: cacheKey) {
-                await AudioWaveformExtractor.load(from: request.asset)
+                await AudioWaveformExtractor.load(
+                    from: request.asset,
+                    progressHandler: progressPublisher(
+                        requestID: request.requestID,
+                        sourceID: request.sourceID,
+                        durationHint: request.durationHint,
+                        fps: request.fps,
+                        startedAt: start
+                    )
+                )
             }
             let waveform = await awaitSharedWaveform(sharedTask)
             if Task.isCancelled {
@@ -266,6 +292,18 @@ enum WaveformAsyncLoader {
         request: WaveformAsyncLoadRequest,
         extractor: @escaping @Sendable (URL) async -> WaveformPeakResult
     ) -> Task<WaveformAsyncLoadResult, Never> {
+        load(request: request, extractor: { url, _ in
+            await extractor(url)
+        })
+    }
+
+    private nonisolated static func load(
+        request: WaveformAsyncLoadRequest,
+        extractor: @escaping @Sendable (
+            URL,
+            @escaping @Sendable (WaveformPeakResult) -> Void
+        ) async -> WaveformPeakResult
+    ) -> Task<WaveformAsyncLoadResult, Never> {
         Task(priority: .userInitiated) {
             let start = Date()
             if Task.isCancelled {
@@ -281,7 +319,16 @@ enum WaveformAsyncLoader {
             }
 
             guard let cacheKey = cacheKey(for: request.url) else {
-                let waveform = await extractor(request.url)
+                let waveform = await extractor(
+                    request.url,
+                    progressPublisher(
+                        requestID: request.requestID,
+                        sourceID: request.sourceID,
+                        durationHint: request.durationHint,
+                        fps: request.fps,
+                        startedAt: start
+                    )
+                )
                 if Task.isCancelled {
                     return cancelledResult(for: request, startedAt: start)
                 }
@@ -293,7 +340,16 @@ enum WaveformAsyncLoader {
             }
 
             let sharedTask = await WaveformAsyncPeakMemoizer.shared.extractionTask(for: cacheKey) {
-                await extractor(request.url)
+                await extractor(
+                    request.url,
+                    progressPublisher(
+                        requestID: request.requestID,
+                        sourceID: request.sourceID,
+                        durationHint: request.durationHint,
+                        fps: request.fps,
+                        startedAt: start
+                    )
+                )
             }
             let waveform = await awaitSharedWaveform(sharedTask)
             if Task.isCancelled {
@@ -305,6 +361,35 @@ enum WaveformAsyncLoader {
                 for: request,
                 waveform: waveform,
                 elapsedMilliseconds: elapsedMilliseconds(since: start)
+            )
+        }
+    }
+
+    private nonisolated static func progressPublisher(
+        requestID: UUID,
+        sourceID: String,
+        durationHint: TimeInterval?,
+        fps: Double,
+        startedAt: Date
+    ) -> @Sendable (WaveformPeakResult) -> Void {
+        { waveform in
+            let result = makeResult(
+                requestID: requestID,
+                sourceID: sourceID,
+                durationHint: durationHint,
+                fps: fps,
+                waveform: waveform,
+                elapsedMilliseconds: elapsedMilliseconds(since: startedAt)
+            )
+            NotificationCenter.default.post(
+                name: WaveformAsyncLoadProgressNotification.name,
+                object: nil,
+                userInfo: [
+                    WaveformAsyncLoadProgressNotification.requestIDKey: requestID,
+                    WaveformAsyncLoadProgressNotification.waveformKey: result.waveform,
+                    WaveformAsyncLoadProgressNotification.cacheKey: result.cache,
+                    WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey: result.elapsedMilliseconds
+                ]
             )
         }
     }

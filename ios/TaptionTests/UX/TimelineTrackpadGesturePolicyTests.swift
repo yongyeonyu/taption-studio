@@ -281,6 +281,37 @@ struct TimelineTrackpadGesturePolicyTests {
         )
     }
 
+    @Test func trackpadFocusFrameCommandNotificationsSkipOneFrameJitterButFinish() {
+        #expect(
+            TimelineTrackpadGesturePolicy.shouldNotifyCommandForTrackpadFocusFrame(
+                lastNotifiedFrame: nil,
+                targetFrame: 100,
+                finished: false
+            )
+        )
+        #expect(
+            !TimelineTrackpadGesturePolicy.shouldNotifyCommandForTrackpadFocusFrame(
+                lastNotifiedFrame: 100,
+                targetFrame: 101,
+                finished: false
+            )
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.shouldNotifyCommandForTrackpadFocusFrame(
+                lastNotifiedFrame: 100,
+                targetFrame: 102,
+                finished: false
+            )
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.shouldNotifyCommandForTrackpadFocusFrame(
+                lastNotifiedFrame: 100,
+                targetFrame: 100,
+                finished: true
+            )
+        )
+    }
+
     @Test func twoFingerPinchStillWorksWhenSliceIsDisabled() {
         let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
             startCentroid: CGPoint(x: 120, y: 40),

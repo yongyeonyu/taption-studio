@@ -15,6 +15,7 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
     private let outputURL: URL
     private let clock: () -> Date
     private let lock = NSLock()
+    private let writeQueue = DispatchQueue(label: "com.taption.app.interaction-diagnostics-writer")
     private let encoder: JSONEncoder
     private var pendingRecords: [AutomationLogRecord] = []
     private var lastFlushDate: Date
@@ -51,16 +52,19 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
         let shouldFlush = flush
             || pendingRecords.count >= Self.flushRecordThreshold
             || now.timeIntervalSince(lastFlushDate) >= Self.flushInterval
-        if shouldFlush {
-            flushLocked(now: now)
-        }
+        let recordsToWrite = shouldFlush ? drainPendingRecordsLocked(now: now) : []
         lock.unlock()
+        enqueueWrite(recordsToWrite)
     }
 
     func flush() {
+        let recordsToWrite: [AutomationLogRecord]
         lock.lock()
-        flushLocked(now: clock())
+        recordsToWrite = drainPendingRecordsLocked(now: clock())
         lock.unlock()
+        writeQueue.sync {
+            write(recordsToWrite)
+        }
     }
 
     func discardBufferedRecords() {
@@ -68,6 +72,7 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
         pendingRecords.removeAll(keepingCapacity: true)
         lastFlushDate = clock()
         lock.unlock()
+        writeQueue.sync {}
     }
 
     static func defaultOutputURL() -> URL {
@@ -81,15 +86,27 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
             .appendingPathComponent("input.jsonl", isDirectory: false)
     }
 
-    private func flushLocked(now: Date) {
+    private func drainPendingRecordsLocked(now: Date) -> [AutomationLogRecord] {
         guard !pendingRecords.isEmpty else {
             lastFlushDate = now
-            return
+            return []
         }
 
         let records = pendingRecords
         pendingRecords.removeAll(keepingCapacity: true)
+        lastFlushDate = now
+        return records
+    }
 
+    private func enqueueWrite(_ records: [AutomationLogRecord]) {
+        guard !records.isEmpty else { return }
+        writeQueue.async {
+            self.write(records)
+        }
+    }
+
+    private func write(_ records: [AutomationLogRecord]) {
+        guard !records.isEmpty else { return }
         do {
             try prepareDirectory()
             var data = Data()
@@ -107,9 +124,10 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
             } else {
                 try data.write(to: outputURL, options: .atomic)
             }
-            lastFlushDate = now
         } catch {
+            lock.lock()
             pendingRecords.insert(contentsOf: records, at: 0)
+            lock.unlock()
             #if DEBUG
             interactionDiagnosticsLogger.error("InteractionDiagnosticsLogger failed: \(error.localizedDescription, privacy: .public)")
             #endif

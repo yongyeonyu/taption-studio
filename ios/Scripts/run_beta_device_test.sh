@@ -29,7 +29,12 @@ START_DELAY_SECONDS="${START_DELAY_SECONDS:-4}"
 FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-${MAGNET_SNAPPING_ENABLED:-}}"
 TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE="${TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE:-${TAPTION_BETA_DEVICE_TEST_TEXT_VISIBLE_ZOOM_SCALE:-}}"
 REQUIRED_MEDIA_FILENAME_PREFIX="${REQUIRED_MEDIA_FILENAME_PREFIX:-${TAPTION_BETA_DEVICE_TEST_REQUIRED_MEDIA_FILENAME_PREFIX:-}}"
+REQUIRED_INTERFACE_ORIENTATION="${REQUIRED_INTERFACE_ORIENTATION:-${TAPTION_BETA_DEVICE_TEST_REQUIRED_INTERFACE_ORIENTATION:-}}"
 STT_PLAYBACK_DURING_RECOGNITION="${STT_PLAYBACK_DURING_RECOGNITION:-${TAPTION_BETA_DEVICE_TEST_STT_PLAYBACK_DURING_RECOGNITION:-0}}"
+FORCE_SOFTWARE_KEYBOARD_ORIENTATION="${AISS_FORCE_SOFTWARE_KEYBOARD_ORIENTATION:-0}"
+if [[ "$REQUIRED_INTERFACE_ORIENTATION" == "portrait" ]]; then
+  FORCE_SOFTWARE_KEYBOARD_ORIENTATION=1
+fi
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
 LOG_DIR="$ROOT_DIR/Reports/Logs"
@@ -61,13 +66,22 @@ ANALYZE_NLE_TIMELINE_LOG="${ANALYZE_NLE_TIMELINE_LOG:-0}"
 TERMINATE_AFTER_TEST="${TERMINATE_AFTER_TEST:-1}"
 DEBUG_AV_ONLY_CPU_PROBE="${TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE:-0}"
 
+if [[ "$TEST_PLAN" == "basic_features" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
+  BETA_ANALYZER_ARGS="--require-media-open-waveform-vad-auto-start --require-close-indicator-red-dim-visual-contract"
+fi
 if [[ "$TEST_PLAN" == "stt_installed_small_prewarm" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
   expected_model_id="${WHISPER_MODEL_ID:-small_multilingual}"
   BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-source prewarm_task --require-whisper-menu-prepare-cache-hit --expected-whisper-menu-prepare-model-id $expected_model_id --max-whisper-menu-prepare-wait-sec 0.5 --require-whisper-menu-recognition-progress-visible --require-whisper-menu-prewarm-ui-responsiveness --max-whisper-menu-prewarm-heartbeat-p95-ms 50 --max-whisper-menu-prewarm-heartbeat-max-ms 120 --require-whisper-progressive-live-snapshot --require-whisper-progressive-one-line-clean --require-whisper-progressive-live-editable"
 fi
 if [[ "$TEST_PLAN" == "stt_large_document_picker_repro" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
   expected_model_id="${WHISPER_MODEL_ID:-large_multilingual}"
-  BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-model-id $expected_model_id --require-whisper-menu-recognition-progress-visible --require-whisper-model-version-info --require-whisper-progressive-live-snapshot --require-whisper-progressive-one-line-clean --require-whisper-progressive-live-editable --require-stt-large-post-completion-playback --max-stt-large-playback-start-latency-ms 250 --max-stt-large-playback-heartbeat-p95-ms 50 --max-stt-large-playback-heartbeat-max-ms 120"
+  BETA_ANALYZER_ARGS="--require-whisper-menu-prepare-proof --expected-whisper-menu-prepare-model-id $expected_model_id --require-whisper-menu-recognition-progress-visible --require-whisper-background-lane-priority --expected-whisper-background-task-priority utility_heavy_model --require-whisper-model-version-info --require-whisper-progressive-live-snapshot --require-whisper-progressive-one-line-clean --require-whisper-progressive-live-editable --require-stt-large-post-completion-playback --max-stt-large-playback-start-latency-ms 250 --max-stt-large-playback-heartbeat-p95-ms 50 --max-stt-large-playback-heartbeat-max-ms 120"
+fi
+if [[ "$TEST_PLAN" == "stt_model_lifecycle_relaunch" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
+  BETA_ANALYZER_ARGS="--require-whisper-model-lifecycle-post-relaunch"
+fi
+if [[ "$REQUIRED_INTERFACE_ORIENTATION" == "portrait" ]]; then
+  BETA_ANALYZER_ARGS="${BETA_ANALYZER_ARGS:-} --require-portrait-loaded-video-snapshot --require-portrait-media-open-waveform-vad-auto-start"
 fi
 
 if [[ "$STAGE_DENSE_SUBTITLE" == "1" ]]; then
@@ -269,7 +283,7 @@ if device_is_locked; then
   exit 3
 fi
 
-ENV_JSON=$(printf '{"AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","TAPTION_BETA_DEVICE_TEST":"1","TAPTION_BETA_DEVICE_TEST_PLAN":"%s","TAPTION_BETA_DEVICE_TEST_MODEL_ID":"%s","TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_DIRECTORY":"%s","TAPTION_BETA_DEVICE_TEST_DURATION":"%s","TAPTION_BETA_DEVICE_TEST_PLAY_SECONDS":"%s","TAPTION_BETA_DEVICE_TEST_START_DELAY":"%s","TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS":"%s","TAPTION_BETA_DEVICE_TEST_FORCE_MAGNET_SNAPPING":"%s","TAPTION_BETA_DEVICE_TEST_TEXT_VISIBLE_ZOOM_SCALE":"%s","TAPTION_BETA_DEVICE_TEST_REQUIRED_MEDIA_FILENAME_PREFIX":"%s","TAPTION_BETA_DEVICE_TEST_USE_CURRENT_VIDEO":"%s","TAPTION_BETA_DEVICE_TEST_STT_PLAYBACK_DURING_RECOGNITION":"%s","TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE":"%s"}' "$TEST_PLAN" "$WHISPER_MODEL_ID" "$MEDIA_FILENAME" "$SUBTITLE_FILENAME" "$PROOF_LOG_FILENAME" "$REMOTE_TEST_DIR" "$DURATION_SECONDS" "$PLAYBACK_SECONDS" "$START_DELAY_SECONDS" "$VISUAL_SNAPSHOTS" "$FORCE_MAGNET_SNAPPING" "$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE" "$REQUIRED_MEDIA_FILENAME_PREFIX" "$USE_CURRENT_IPAD_VIDEO" "$STT_PLAYBACK_DURING_RECOGNITION" "$DEBUG_AV_ONLY_CPU_PROBE")
+ENV_JSON=$(printf '{"AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","AISS_FORCE_SOFTWARE_KEYBOARD_ORIENTATION":"%s","TAPTION_BETA_DEVICE_TEST":"1","TAPTION_BETA_DEVICE_TEST_PLAN":"%s","TAPTION_BETA_DEVICE_TEST_MODEL_ID":"%s","TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_DIRECTORY":"%s","TAPTION_BETA_DEVICE_TEST_DURATION":"%s","TAPTION_BETA_DEVICE_TEST_PLAY_SECONDS":"%s","TAPTION_BETA_DEVICE_TEST_START_DELAY":"%s","TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS":"%s","TAPTION_BETA_DEVICE_TEST_FORCE_MAGNET_SNAPPING":"%s","TAPTION_BETA_DEVICE_TEST_TEXT_VISIBLE_ZOOM_SCALE":"%s","TAPTION_BETA_DEVICE_TEST_REQUIRED_MEDIA_FILENAME_PREFIX":"%s","TAPTION_BETA_DEVICE_TEST_REQUIRED_INTERFACE_ORIENTATION":"%s","TAPTION_BETA_DEVICE_TEST_USE_CURRENT_VIDEO":"%s","TAPTION_BETA_DEVICE_TEST_STT_PLAYBACK_DURING_RECOGNITION":"%s","TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE":"%s"}' "$FORCE_SOFTWARE_KEYBOARD_ORIENTATION" "$TEST_PLAN" "$WHISPER_MODEL_ID" "$MEDIA_FILENAME" "$SUBTITLE_FILENAME" "$PROOF_LOG_FILENAME" "$REMOTE_TEST_DIR" "$DURATION_SECONDS" "$PLAYBACK_SECONDS" "$START_DELAY_SECONDS" "$VISUAL_SNAPSHOTS" "$FORCE_MAGNET_SNAPPING" "$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE" "$REQUIRED_MEDIA_FILENAME_PREFIX" "$REQUIRED_INTERFACE_ORIENTATION" "$USE_CURRENT_IPAD_VIDEO" "$STT_PLAYBACK_DURING_RECOGNITION" "$DEBUG_AV_ONLY_CPU_PROBE")
 
 xcrun devicectl device process launch \
   --device "$DEVICE_ID" \

@@ -27,6 +27,9 @@ COPY_PROOF_LOG_PATH="$REPORT_DIR/device-copy-proof-log.log"
 COPY_PROOF_JSON_PATH="$REPORT_DIR/device-copy-proof-log.json"
 COPY_OUTPUT_LOG_PATH="$REPORT_DIR/device-copy-test-output.log"
 COPY_OUTPUT_JSON_PATH="$REPORT_DIR/device-copy-test-output.json"
+HOST_AUTOMATION_MODE_LOG_PATH="$REPORT_DIR/host-automation-mode.log"
+HOST_AUTOMATION_MODE_PREFLIGHT_PATH="$REPORT_DIR/host-automation-mode-preflight.json"
+HOST_AUTOMATION_MODE_PREFLIGHT_ANALYSIS_PATH="$REPORT_DIR/host-automation-mode-preflight-analysis.json"
 REMOTE_AUTOMATION_DIR="${REMOTE_AUTOMATION_DIR:-tmp/TaptionTemporaryWorkspace/Diagnostics/Automation}"
 REMOTE_AUTOMATION_LOG_PATH="${REMOTE_AUTOMATION_LOG_PATH:-$REMOTE_AUTOMATION_DIR/latest.jsonl}"
 REMOTE_INPUT_LOG_PATH="${REMOTE_INPUT_LOG_PATH:-$REMOTE_AUTOMATION_DIR/input.jsonl}"
@@ -37,6 +40,7 @@ TOUCH_DRAG_HOLD_SECONDS="${TOUCH_DRAG_HOLD_SECONDS:-5.0}"
 MIN_STT_PREWARM_TOUCH_OVERLAP_MS="${MIN_STT_PREWARM_TOUCH_OVERLAP_MS:-1}"
 ANALYZE_BETA_DEVICE_TEST="${ANALYZE_BETA_DEVICE_TEST:-1}"
 ANALYZE_STT_TOUCH_OVERLAP="${ANALYZE_STT_TOUCH_OVERLAP:-1}"
+REQUIRE_HOST_AUTOMATION_MODE_ENABLED="${REQUIRE_HOST_AUTOMATION_MODE_ENABLED:-1}"
 TEST_FILTER="${TEST_FILTER:-TaptionUITests/TaptionUITests/testPhysicalDeviceSTTInstalledSmallPrewarmOverlapsRealTrackpadDrag}"
 
 mkdir -p "$REPORT_DIR"
@@ -74,6 +78,73 @@ if device_is_locked; then
   echo "device locked; unlock the device and rerun. lock log: $REPORT_DIR/device-lock-state.log" >&2
   exit 3
 fi
+
+write_host_automation_mode_preflight() {
+  local status="$1"
+  local reason="$2"
+  local tool_available="$3"
+  HOST_AUTOMATION_MODE_LOG_PATH="$HOST_AUTOMATION_MODE_LOG_PATH" \
+  HOST_AUTOMATION_MODE_PREFLIGHT_PATH="$HOST_AUTOMATION_MODE_PREFLIGHT_PATH" \
+  HOST_AUTOMATION_MODE_STATUS="$status" \
+  HOST_AUTOMATION_MODE_REASON="$reason" \
+  HOST_AUTOMATION_MODE_TOOL_AVAILABLE="$tool_available" \
+  REQUIRE_HOST_AUTOMATION_MODE_ENABLED="$REQUIRE_HOST_AUTOMATION_MODE_ENABLED" \
+    python3 - <<'PY'
+import json
+import os
+from pathlib import Path
+
+status_text = Path(os.environ["HOST_AUTOMATION_MODE_LOG_PATH"]).read_text(encoding="utf-8")
+lower = status_text.lower()
+payload = {
+    "status": os.environ["HOST_AUTOMATION_MODE_STATUS"],
+    "reason": os.environ["HOST_AUTOMATION_MODE_REASON"],
+    "tool_available": os.environ["HOST_AUTOMATION_MODE_TOOL_AVAILABLE"] == "1",
+    "require_enabled": os.environ["REQUIRE_HOST_AUTOMATION_MODE_ENABLED"] == "1",
+    "automation_mode_disabled": "automation mode is disabled" in lower,
+    "automation_mode_enabled": "automation mode is enabled" in lower and "automation mode is disabled" not in lower,
+    "authentication_bypass_enabled": "does not require user authentication" in lower,
+    "status_excerpt": " ".join(status_text.split())[:240],
+}
+Path(os.environ["HOST_AUTOMATION_MODE_PREFLIGHT_PATH"]).write_text(
+    json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+    encoding="utf-8",
+)
+PY
+}
+
+run_host_automation_mode_preflight() {
+  if ! command -v automationmodetool >/dev/null 2>&1; then
+    printf 'automationmodetool not found\n' >"$HOST_AUTOMATION_MODE_LOG_PATH"
+    write_host_automation_mode_preflight "skipped" "automationmodetool_unavailable" "0"
+    return 0
+  fi
+
+  local automation_mode_status
+  automation_mode_status="$(automationmodetool status 2>&1 || true)"
+  printf '%s\n' "$automation_mode_status" >"$HOST_AUTOMATION_MODE_LOG_PATH"
+  if printf '%s\n' "$automation_mode_status" | grep -qi "Automation Mode is disabled"; then
+    if [[ "$REQUIRE_HOST_AUTOMATION_MODE_ENABLED" == "1" ]]; then
+      write_host_automation_mode_preflight "blocked" "host_automation_mode_disabled" "1"
+      python3 "$ROOT_DIR/Scripts/audit_xcui_automation_mode_preflight.py" \
+        --report-dir "$REPORT_DIR" \
+        --require-enabled \
+        >"$HOST_AUTOMATION_MODE_PREFLIGHT_ANALYSIS_PATH" || true
+      cat >&2 <<EOF
+host Automation Mode is disabled; physical-device touch XCUITest cannot be counted as behavior proof until the test body can start.
+Run /usr/bin/automationmodetool status and enable Automation Mode before rerunning.
+status log: $HOST_AUTOMATION_MODE_LOG_PATH
+preflight: $HOST_AUTOMATION_MODE_PREFLIGHT_ANALYSIS_PATH
+EOF
+      exit 4
+    fi
+    write_host_automation_mode_preflight "warning" "host_automation_mode_disabled_best_effort" "1"
+  else
+    write_host_automation_mode_preflight "ready" "host_automation_mode_available" "1"
+  fi
+}
+
+run_host_automation_mode_preflight
 
 if [[ -f "$SOURCE_PACKAGES_PATH/workspace-state.json" ]] && ! awk -v expected="\"path\" : \"$SOURCE_PACKAGES_PATH/artifacts/" '
   /"path" : "\// && index($0, expected) == 0 { invalid = 1 }

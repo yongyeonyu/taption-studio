@@ -180,7 +180,36 @@ extension ContentViewModel {
                     ]
                 )
             }
-            startPendingWaveformSpeechRegionLoadAfterWaveform(requestID: result.requestID)
+        }
+
+        func applyWaveformLoadProgress(
+            requestID: UUID,
+            waveform: WaveformPeakResult,
+            cache: WaveformLowResolutionCache,
+            elapsedMilliseconds: Int
+        ) {
+            guard waveformRequestID == requestID,
+                  waveformLoadState.isLoading,
+                  !cache.isEmpty else {
+                return
+            }
+            waveformPeaks = waveform.waveform
+            waveformCache = cache.updatingDescriptor(
+                duration: videoState.durationFrameTime > 0 ? videoState.durationFrameTime : cache.descriptor.duration,
+                fps: videoState.fps,
+                sourceID: cache.descriptor.sourceID
+            )
+            logAutomation(
+                "waveform_partial_loaded",
+                fields: [
+                    "peak_count": .int(waveformPeaks.count),
+                    "cache_level_count": .int(waveformCache.levels.count),
+                    "duration": .double(waveformCache.descriptor.duration),
+                    "elapsed_ms": .int(max(0, elapsedMilliseconds)),
+                    "state": .string(waveformLoadState.accessibilityValue),
+                    "status": .string("partial")
+                ]
+            )
         }
 
         func startWaveformSpeechRegionLoad(from url: URL, requestID: UUID) {
@@ -295,7 +324,6 @@ extension ContentViewModel {
         func cancelWaveformLoad(resetState: Bool) {
             deferredWaveformStartTask?.cancel()
             deferredWaveformStartTask = nil
-            pendingWaveformSpeechRegionStart = nil
             waveformLoadTask?.cancel()
             waveformLoadTask = nil
             waveformSpeechRegionSession.cancel(resetRequestID: resetState)
@@ -330,45 +358,6 @@ extension ContentViewModel {
                 waveformRequestID: waveformRequestID,
                 speechRegionRequestID: speechRegionRequestID
             )
-        }
-
-        func deferWaveformSpeechRegionStartUntilWaveformVisible(
-            waveformRequestID: UUID,
-            speechRegionRequestID: UUID,
-            operation: @escaping @MainActor () -> Void
-        ) {
-            pendingWaveformSpeechRegionStart = PendingWaveformSpeechRegionStart(
-                waveformRequestID: waveformRequestID,
-                speechRegionRequestID: speechRegionRequestID,
-                operation: operation
-            )
-            logAutomation(
-                "waveform_speech_region_load_deferred",
-                fields: [
-                    "waveform_request_id": .string(waveformRequestID.uuidString),
-                    "speech_region_request_id": .string(speechRegionRequestID.uuidString),
-                    "status": .string("waiting_for_waveform")
-                ]
-            )
-        }
-
-        func startPendingWaveformSpeechRegionLoadAfterWaveform(requestID: UUID) {
-            guard let pending = pendingWaveformSpeechRegionStart,
-                  pending.waveformRequestID == requestID,
-                  waveformSpeechRegionSession.matches(pending.speechRegionRequestID) else {
-                return
-            }
-            pendingWaveformSpeechRegionStart = nil
-            logAutomation(
-                "waveform_speech_region_load_released",
-                fields: [
-                    "waveform_request_id": .string(requestID.uuidString),
-                    "speech_region_request_id": .string(pending.speechRegionRequestID.uuidString),
-                    "waveform_state": .string(waveformLoadState.accessibilityValue),
-                    "status": .string("starting_after_waveform")
-                ]
-            )
-            pending.operation()
         }
 
         func scheduleWaveformLoad(

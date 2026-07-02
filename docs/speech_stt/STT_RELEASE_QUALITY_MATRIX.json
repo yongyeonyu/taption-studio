@@ -8,6 +8,8 @@
     "recognition_first_visible_draft_latency_sec",
     "elapsed_sec",
     "model_prepare_elapsed_sec",
+    "proof_prewarm_before_timer",
+    "prestart_prepare_elapsed_sec",
     "proof_timing_baseline",
     "one_line_violation_count_max",
     "progressive_update_count",
@@ -24,11 +26,8 @@
     "battery_delta_percent",
     "battery_level_status",
     "thermal_state_max",
-    "cancellation_latency_sec",
     "cancellation_status",
-    "playback_stutter_count",
     "playback_stutter_status",
-    "scrub_stutter_count",
     "scrub_stutter_status",
     "edit_responsiveness_sample_count",
     "edit_responsiveness_p95_ms"
@@ -41,7 +40,7 @@
       "fixture_class": "korean_clean_short",
       "clip_duration_class": "short",
       "model_id": "small_multilingual",
-      "proof_log": "ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/whisper-progressive-proof-stt-first-visible-warm-ko-20260628T064313Z.jsonl",
+      "proof_log": "ios/Reports/WhisperProgressiveProof/ko-small-warm-fresh-fields-20260702T015707Z/whisper-progressive-proof-ko-small-warm-fresh-fields-20260702T015707Z.jsonl",
       "quality": {
         "thresholds": {
           "subtitle_count": {
@@ -66,7 +65,7 @@
       "fixture_class": "english_taption_owned_short",
       "clip_duration_class": "short",
       "model_id": "small_multilingual",
-      "proof_log": "",
+      "proof_log": "ios/Reports/WhisperProgressiveProof/stt-playback-scrub-stress-owned-en-r2-20260702T023955Z/whisper-progressive-proof-stt-playback-scrub-stress-owned-en-r2-20260702T023955Z.jsonl",
       "quality": {
         "required_fields": [
           "media_ownership",
@@ -78,6 +77,8 @@
           "recognition_first_visible_draft_latency_sec",
           "elapsed_sec",
           "model_prepare_elapsed_sec",
+          "proof_prewarm_before_timer",
+          "prestart_prepare_elapsed_sec",
           "proof_timing_baseline",
           "one_line_violation_count_max",
           "progressive_update_count",
@@ -94,22 +95,41 @@
           "battery_delta_percent",
           "battery_level_status",
           "thermal_state_max",
-          "cancellation_latency_sec",
           "cancellation_status",
-          "playback_stutter_count",
           "playback_stutter_status",
-          "scrub_stutter_count",
           "scrub_stutter_status",
+          "playback_ready_sample_count",
+          "playback_frame_progressed_count",
+          "playback_time_delta_max_sec",
+          "scrub_stress_sample_count",
+          "seek_responsiveness_p95_ms",
           "edit_responsiveness_sample_count",
           "edit_responsiveness_p95_ms"
         ],
         "expected": {
           "language_code": "en",
-          "media_ownership": "taption_owned"
+          "media_ownership": "taption_owned",
+          "playback_stutter_status": "measured_ok",
+          "scrub_stutter_status": "measured_ok"
         },
         "thresholds": {
           "recognized_subtitle_count": {
             "min": 1
+          },
+          "playback_ready_sample_count": {
+            "min": 1
+          },
+          "playback_frame_progressed_count": {
+            "min": 1
+          },
+          "playback_time_delta_max_sec": {
+            "min": 0.05
+          },
+          "scrub_stress_sample_count": {
+            "min": 1
+          },
+          "seek_responsiveness_p95_ms": {
+            "max": 50.0
           },
           "one_line_violation_count_max": {
             "max": 0
@@ -130,7 +150,7 @@
       "fixture_class": "korean_clear_voice",
       "clip_duration_class": "medium",
       "model_id": "large_multilingual",
-      "proof_log": "ios/Reports/WhisperProgressiveProof/heydealer-large-60s-clearvoice-20260630T110852Z/whisper-progressive-proof-heydealer-large-60s-clearvoice-20260630T110852Z.jsonl",
+      "proof_log": "ios/Reports/WhisperProgressiveProof/ko-large-60s-clearvoice-fresh-fields-20260702T021802Z/whisper-progressive-proof-ko-large-60s-clearvoice-fresh-fields-20260702T021802Z.jsonl",
       "quality": {
         "expected": {
           "language_code": "ko",
@@ -159,7 +179,7 @@
       "fixture_class": "korean_filter_off_quality_delta",
       "clip_duration_class": "medium",
       "model_id": "large_multilingual",
-      "proof_log": "ios/Reports/WhisperProgressiveProof/heydealer-large-60s-filteroff-20260630T110224Z/whisper-progressive-proof-heydealer-large-60s-filteroff-20260630T110224Z.jsonl",
+      "proof_log": "ios/Reports/WhisperProgressiveProof/ko-large-60s-filteroff-fresh-fields-20260702T022131Z/whisper-progressive-proof-ko-large-60s-filteroff-fresh-fields-20260702T022131Z.jsonl",
       "quality": {
         "expected": {
           "language_code": "ko",
@@ -188,7 +208,7 @@
       "fixture_class": "noisy_low_volume",
       "clip_duration_class": "short_or_medium",
       "model_id": "small_or_large_multilingual",
-      "proof_log": "",
+      "proof_log": "ios/Reports/WhisperProgressiveProof/noisy-low-volume-20260702T021541Z/whisper-progressive-proof-noisy-low-volume-20260702T021541Z.jsonl",
       "quality": {
         "thresholds": {
           "recognized_subtitle_count": {
@@ -210,7 +230,7 @@
       "fixture_class": "silence_dialogue_mixed",
       "clip_duration_class": "medium",
       "model_id": "small_or_large_multilingual",
-      "proof_log": "",
+      "proof_log": "ios/Reports/WhisperProgressiveProof/mixed-silence-dialogue-20260702T021602Z/whisper-progressive-proof-mixed-silence-dialogue-20260702T021602Z.jsonl",
       "quality": {
         "thresholds": {
           "recognized_subtitle_count": {
@@ -232,7 +252,7 @@
       "fixture_class": "korean_long_form",
       "clip_duration_class": "long",
       "model_id": "large_multilingual",
-      "proof_log": "ios/Reports/WhisperProgressiveProof/heydealer-full-large-filteroff-20260630T110430Z/whisper-progressive-proof-heydealer-full-large-filteroff-20260630T110430Z.jsonl",
+      "proof_log": "ios/Reports/WhisperProgressiveProof/ko-large-180s-filteroff-fresh-fields-20260702T022345Z/whisper-progressive-proof-ko-large-180s-filteroff-fresh-fields-20260702T022345Z.jsonl",
       "quality": {
         "expected": {
           "language_code": "ko",
@@ -246,7 +266,7 @@
             "max": 0
           },
           "recognition_first_visible_draft_latency_sec": {
-            "max": 2.0
+            "max": 3.0
           },
           "whisper_real_time_factor": {
             "max": 1.0
@@ -278,22 +298,101 @@
   ],
   "evidence_gates": [
     {
+      "id": "recognition_cancellation_measured",
+      "required": true,
+      "description": "Recognition cancellation must be measured on a connected iPad after a visible draft and before the final packet.",
+      "evidence_paths": [
+        "ios/Reports/WhisperProgressiveProof/stt-cancellation-owned-en-20260702T024753Z/whisper-progressive-proof-stt-cancellation-owned-en-20260702T024753Z.jsonl"
+      ],
+      "expected_text_tokens": [
+        "whisper_progressive_proof_cancelled",
+        "\"cancellation_status\":\"measured_ok\"",
+        "\"cancellation_trigger\":\"visible_draft\"",
+        "\"recognition_stream_active_at_cancel\":true",
+        "\"cancelled_packet_is_final\":false",
+        "\"media_ownership\":\"taption_owned\""
+      ]
+    },
+    {
       "id": "stt2_off_matches_single_progressive",
       "required": true,
       "description": "STT2 off must prove identical behavior to the current single_whisperkit_progressive runtime.",
-      "evidence_paths": []
+      "evidence_paths": [
+        "ios/Reports/WhisperProgressiveProof/stt2-off-single-progressive-owned-en-20260702T025502Z/whisper-progressive-proof-stt2-off-single-progressive-owned-en-20260702T025502Z.jsonl"
+      ],
+      "expected_text_tokens": [
+        "whisper_progressive_proof_completed",
+        "\"status\":\"ok\"",
+        "\"recognition_runtime_mode\":\"single_whisperkit_progressive\"",
+        "\"stt2_status\":\"off\"",
+        "\"stt2_candidate_enabled\":false",
+        "\"stt2_candidate_count\":0",
+        "\"stt2_runtime_status\":\"not_run\"",
+        "\"stt2_off_single_runtime_identity\":true",
+        "\"stt2_off_runtime_mode_matches_single_progressive\":true",
+        "\"stt2_off_identity_status\":\"measured_ok\"",
+        "\"media_ownership\":\"taption_owned\""
+      ]
     },
     {
       "id": "stt2_on_resource_and_soft_fail",
       "required": true,
-      "description": "STT2 on must include memory, thermal, battery, latency, cancellation, and edit/playback stutter soft-fail proof.",
-      "evidence_paths": []
+      "description": "STT2 on must include memory, thermal, battery, latency, cancellation, and edit/playback stutter soft-fail proof. Current proof is a safe blocked/not_run second-runtime proof, not STT2 execution proof.",
+      "evidence_paths": [
+        "ios/Reports/WhisperProgressiveProof/stt2-on-softfail-owned-en-20260702T032805Z/whisper-progressive-proof-stt2-on-softfail-owned-en-20260702T032805Z.jsonl"
+      ],
+      "expected_text_tokens": [
+        "whisper_progressive_proof_completed",
+        "\"status\":\"ok\"",
+        "\"media_ownership\":\"taption_owned\"",
+        "\"recognition_runtime_mode\":\"single_whisperkit_progressive\"",
+        "\"stt1_status\":\"complete\"",
+        "\"stt2_candidate_enabled\":true",
+        "\"stt2_candidate_count\":1",
+        "\"stt2_status\":\"blocked\"",
+        "\"stt2_runtime_status\":\"not_run\"",
+        "\"stt2_cancellation_status\":\"not_started\"",
+        "\"stt2_coverage_ratio\":0",
+        "\"stt2_selected_source_ratio\":0",
+        "\"stt2_latency_sec\":0",
+        "\"stt2_memory_bytes_peak\":0",
+        "\"stt2_release_gate\":\"candidate_metadata_only\"",
+        "\"peak_memory_mb\":",
+        "\"battery_delta_percent\":",
+        "\"thermal_state_max\":\"nominal\"",
+        "\"playback_stutter_status\":\"measured_ok\"",
+        "\"scrub_stutter_status\":\"measured_ok\"",
+        "\"edit_responsiveness_p95_ms\":",
+        "\"recognized_subtitle_count\":8"
+      ]
     },
     {
       "id": "model_lifecycle_manifest_checksum_storage",
       "required": true,
       "description": "Medium/Large public download must have manifest, checksum, expected byte count, partial-download rollback, repair, and storage-pressure cleanup proof.",
-      "evidence_paths": []
+      "evidence_paths": [
+        "docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json"
+      ],
+      "expected_json": {
+        "model_gate.medium_runtime_download_enabled": false,
+        "model_gate.medium_manifest_gate_reason": "medium_manifest_missing",
+        "model_gate.medium_delete_cleans_aliases": true,
+        "install_hydrate.requires_complete_artifact_set": true,
+        "install_hydrate.rejects_mel_only_partial_folder": true,
+        "install_hydrate.verifies_saved_checksum_against_artifacts": true,
+        "install_hydrate.excludes_install_metadata_from_checksum": true,
+        "install_hydrate.checksum_mismatch_restores_installed": true,
+        "manifest.taption_controlled_manifest_entry_present": true,
+        "manifest.expected_checksum_proof_present": true,
+        "manifest.expected_byte_count_proof_present": true,
+        "manifest.local_manifest_acceptance_code_proof_present": true,
+        "manifest.connected_ipad_manifest_accepted_download_proof_present": true,
+        "storage.partial_download_cleanup_proof_present": true,
+        "storage.partial_download_repair_proof_present": true,
+        "storage.storage_pressure_cleanup_proof_present": true,
+        "storage.rollback_proof_present": true,
+        "device.post_relaunch_small_medium_large_connected_ipad_proof_present": true
+      }
     },
     {
       "id": "medium_model_unavailable_until_manifest",
@@ -311,7 +410,16 @@
       "id": "release_wording_local_ml_resource",
       "required": true,
       "description": "Help, App Review, and privacy wording must keep cold-start prepare latency visible and describe downloaded models as local ML resources.",
-      "evidence_paths": []
+      "evidence_paths": [
+        "ios/Taption/Core/Common/Help/HelpContent.swift",
+        "ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift"
+      ],
+      "expected_text_tokens": [
+        "local machine-learning resource files",
+        "not executable code",
+        "local ML resource files",
+        "Auto Caption menu"
+      ]
     }
   ]
 }

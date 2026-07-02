@@ -80,6 +80,13 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "protected_row_count": 1,
                 "status": "ok",
                 "subtitle_count": 2,
+                "subtitle_patch_publish_mode": "id_diff_reuse_skip_noop",
+                "subtitle_patch_reused_count": 0,
+                "subtitle_patch_changed_count": 0,
+                "subtitle_patch_inserted_count": 2,
+                "subtitle_patch_removed_count": 0,
+                "subtitle_patch_noop": False,
+                "subtitle_patch_applied": True,
                 "window_sequence": 2,
             },
             {
@@ -96,6 +103,13 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "protected_row_count": 1,
                 "status": "ok",
                 "subtitle_count": 2,
+                "subtitle_patch_publish_mode": "id_diff_reuse_skip_noop",
+                "subtitle_patch_reused_count": 2,
+                "subtitle_patch_changed_count": 0,
+                "subtitle_patch_inserted_count": 0,
+                "subtitle_patch_removed_count": 0,
+                "subtitle_patch_noop": True,
+                "subtitle_patch_applied": False,
                 "window_sequence": 3,
             },
             {
@@ -111,20 +125,58 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "model_prepare_elapsed_sec": 0,
                 "one_line_violation_count": 0,
                 "prestart_prepare_elapsed_sec": 19.4,
+                "playback_frame_progressed_count": 1,
+                "playback_ready_sample_count": 1,
+                "playback_stutter_status": "measured_ok",
+                "playback_time_delta_max_sec": 0.24,
+                "physical_memory_bytes": 8_000_000_000,
+                "available_memory_start_bytes": 2_100_000_000,
+                "available_memory_end_bytes": 1_900_000_000,
+                "available_memory_ratio_start": 0.26,
+                "available_memory_ratio_end": 0.24,
                 "progress_visible": True,
                 "progressive_update_count": 2,
                 "proof_prewarm_before_timer": True,
                 "proof_timing_baseline": "post_prepare_start",
+                "process_cpu_percent_end": 42.5,
+                "process_rss_start_bytes": 120_000_000,
+                "process_rss_end_bytes": 220_000_000,
+                "process_rss_peak_bytes": 220_000_000,
+                "peak_memory_mb": 209.8,
+                "memory_peak_sample_source": "start_end_process_rss",
+                "memory_pressure_stage_start": "normal",
+                "memory_pressure_stage_end": "warning",
+                "battery_level_start": 0.91,
+                "battery_level_end": 0.90,
+                "battery_delta_percent": -1.0,
+                "battery_level_status": "sampled",
+                "battery_state_start": "unplugged",
+                "battery_state_end": "unplugged",
+                "thermal_state_start": "nominal",
+                "thermal_state_end": "fair",
+                "thermal_state_max": "fair",
                 "protected_row_count": 1,
                 "recognized_subtitle_count": 2,
                 "recognition_first_visible_draft_latency_sec": 1.4,
+                "edit_responsiveness_p95_ms": 1.2,
+                "edit_responsiveness_sample_count": 2,
+                "resource_governor_edit_active_during_recognition": False,
+                "resource_governor_playback_active_during_recognition": True,
+                "resource_governor_throttle_policy_during_recognition": "interactive_throttle",
+                "resource_governor_throttled_during_recognition": True,
+                "resource_governor_worker_count_during_recognition": 1,
                 "runtime_audio_extraction_elapsed_sec": 0.2,
                 "runtime_batch_window_count": 2,
                 "runtime_transcription_elapsed_sec": 1.3,
+                "runtime_vad_elapsed_sec": 0.4,
                 "runtime_window_elapsed_sec": 1.6,
                 "snapshot_count": 2,
+                "scrub_stutter_status": "measured_ok",
                 "status": "ok",
                 "subtitle_count": 2,
+                "vad_segment_count": 3,
+                "vad_status": "complete",
+                "vad_runtime_status": "complete",
                 "visible_draft_snapshot_count": 2,
                 "whisper_full_pipeline_elapsed_sec": 1.2,
                 "whisper_real_time_factor": 0.08,
@@ -149,6 +201,34 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "--min-progressive-update-count",
             "1",
         ]
+
+    def stt2_candidate_records(self) -> list[dict]:
+        records = self.proof_records()
+        records[0]["stt2_execute_candidate_benchmark"] = True
+        records.insert(
+            -1,
+            {
+                "event": "whisper_progressive_proof_stt2_candidate_completed",
+                "status": "ok",
+                "stt2_runtime_status": "complete",
+                "stt2_status": "complete",
+                "stt2_benchmark_status": "ok",
+            },
+        )
+        records[-1].update(
+            {
+                "recognition_runtime_mode": "single_whisperkit_progressive_plus_stt2_candidate_benchmark",
+                "stt2_runtime_status": "complete",
+                "stt2_status": "complete",
+                "stt2_benchmark_status": "ok",
+                "stt2_latency_sec": 7.2,
+                "stt2_memory_bytes_peak": 123456789,
+                "stt2_snapshot_count": 2,
+                "stt2_recognized_subtitle_count": 4,
+                "stt2_worker_count": 1,
+            }
+        )
+        return records
 
     def test_strict_user_edit_protection_gate_passes(self) -> None:
         result = self.run_analyzer(self.proof_records(), *self.strict_args())
@@ -176,6 +256,306 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(payload["placeholder_gap_count"], 1)
         self.assertEqual(payload["placeholder_latency_sec"], 0.03)
         self.assertEqual(payload["recognized_subtitle_count"], 2)
+
+    def test_parallelism_gate_accepts_measured_playback_edit_and_governor(self) -> None:
+        result = self.run_analyzer(
+            self.proof_records(),
+            *self.strict_args(),
+            "--require-playback-edit-measured",
+            "--require-resource-governor-throttle-during-recognition",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["playback_stutter_status"], "measured_ok")
+        self.assertEqual(payload["scrub_stutter_status"], "measured_ok")
+        self.assertEqual(payload["playback_ready_sample_count"], 1)
+        self.assertEqual(payload["playback_frame_progressed_count"], 1)
+        self.assertEqual(payload["playback_time_delta_max_sec"], 0.24)
+        self.assertEqual(payload["edit_responsiveness_sample_count"], 2)
+        self.assertEqual(payload["edit_responsiveness_p95_ms"], 1.2)
+        self.assertTrue(payload["resource_governor_throttled_during_recognition"])
+        self.assertEqual(
+            payload["resource_governor_throttle_policy_during_recognition"],
+            "interactive_throttle",
+        )
+        self.assertEqual(payload["resource_governor_worker_count_during_recognition"], 1)
+
+    def test_connected_device_resource_gate_accepts_memory_battery_thermal_evidence(self) -> None:
+        result = self.run_analyzer(
+            self.proof_records(),
+            *self.strict_args(),
+            "--require-connected-device-resource-proof",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["physical_memory_bytes"], 8_000_000_000)
+        self.assertEqual(payload["memory_peak_sample_source"], "start_end_process_rss")
+        self.assertEqual(payload["battery_level_status"], "sampled")
+        self.assertEqual(payload["thermal_state_max"], "fair")
+
+    def test_connected_device_resource_gate_rejects_missing_resource_fields(self) -> None:
+        records = self.proof_records()
+        for key in [
+            "available_memory_start_bytes",
+            "battery_level_status",
+            "thermal_state_max",
+            "process_rss_peak_bytes",
+        ]:
+            records[5].pop(key)
+        records[5]["battery_level_start"] = -1
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-connected-device-resource-proof",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("available_memory_start_bytes_None", payload["failures"])
+        self.assertIn("battery_level_status_missing", payload["failures"])
+        self.assertIn("thermal_state_max_missing", payload["failures"])
+        self.assertIn("process_rss_peak_bytes_None", payload["failures"])
+        self.assertIn("battery_level_start_-1.0", payload["failures"])
+
+    def test_vad_runtime_gate_accepts_explicit_vad_completion(self) -> None:
+        result = self.run_analyzer(
+            self.proof_records(),
+            *self.strict_args(),
+            "--require-vad-runtime-evidence",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["vad_status"], "complete")
+        self.assertEqual(payload["runtime_vad_elapsed_sec"], 0.4)
+        self.assertEqual(payload["vad_segment_count"], 3)
+
+    def test_vad_runtime_gate_rejects_stt_only_runtime(self) -> None:
+        records = self.proof_records()
+        records[5].pop("vad_status")
+        records[5].pop("vad_runtime_status")
+        records[5]["runtime_vad_elapsed_sec"] = 0
+        records[5].pop("vad_segment_count")
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-vad-runtime-evidence",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("vad_status_missing", payload["failures"])
+        self.assertIn("runtime_vad_elapsed_sec_0.0", payload["failures"])
+        self.assertIn("vad_segment_count_None", payload["failures"])
+
+    def test_edit_active_governor_gate_accepts_edit_throttle_evidence(self) -> None:
+        records = self.proof_records()
+        records[5]["resource_governor_edit_active_during_recognition"] = True
+        records[5]["resource_governor_playback_active_during_recognition"] = False
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-resource-governor-throttle-during-recognition",
+            "--require-edit-active-resource-governor",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["resource_governor_edit_active_during_recognition"])
+        self.assertFalse(payload["resource_governor_playback_active_during_recognition"])
+
+    def test_edit_active_governor_gate_rejects_playback_only_throttle(self) -> None:
+        result = self.run_analyzer(
+            self.proof_records(),
+            *self.strict_args(),
+            "--require-resource-governor-throttle-during-recognition",
+            "--require-edit-active-resource-governor",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "missing_resource_governor_edit_active_during_recognition",
+            payload["failures"],
+        )
+
+    def test_subtitle_patch_publish_gate_accepts_diff_and_noop_evidence(self) -> None:
+        result = self.run_analyzer(
+            self.proof_records(),
+            *self.strict_args(),
+            "--require-subtitle-patch-publish",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["subtitle_patch_snapshot_count"], 2)
+        self.assertEqual(payload["subtitle_patch_noop_snapshot_count"], 1)
+        self.assertEqual(payload["subtitle_patch_changed_or_inserted_snapshot_count"], 1)
+        self.assertEqual(payload["subtitle_patch_invalid_snapshot_count"], 0)
+
+    def test_subtitle_patch_publish_gate_rejects_missing_patch_evidence(self) -> None:
+        records = self.proof_records()
+        for record in records:
+            for key in list(record):
+                if key.startswith("subtitle_patch_"):
+                    del record[key]
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-subtitle-patch-publish",
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_subtitle_patch_publish_snapshot", payload["failures"])
+
+    def test_stt2_candidate_execution_gate_accepts_proof_only_runtime(self) -> None:
+        records = self.stt2_candidate_records()
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-stt2-candidate-executed",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["requested_stt2_execute"])
+        self.assertEqual(payload["stt2_candidate_completed_count"], 1)
+        self.assertEqual(payload["stt2_candidate_failed_count"], 0)
+        self.assertEqual(payload["stt2_runtime_status"], "complete")
+        self.assertEqual(payload["stt2_latency_sec"], 7.2)
+        self.assertEqual(payload["stt2_recognized_subtitle_count"], 4)
+
+    def test_high_tier_final_assembly_gate_accepts_selected_source_alignment_proof(self) -> None:
+        records = self.stt2_candidate_records()
+        records[-1].update(
+            {
+                "stt2_release_gate": "final_assembly_selection",
+                "stt2_selected_source_ratio": 0.25,
+                "final_assembly_status": "complete",
+                "final_assembly_output_policy": "stt1_protected_stt2_vad_aligned_patch",
+                "selected_source_behavior_status": "ok",
+                "selected_source_decision_count": 4,
+                "stt2_vad_alignment_status": "ok",
+                "stt2_vad_alignment_max_error_sec": 0.04,
+            }
+        )
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-stt2-candidate-executed",
+            "--require-vad-runtime-evidence",
+            "--require-high-tier-final-assembly-selection-proof",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["final_assembly_status"], "complete")
+        self.assertEqual(payload["selected_source_behavior_status"], "ok")
+        self.assertEqual(payload["stt2_selected_source_ratio"], 0.25)
+        self.assertEqual(payload["stt2_vad_alignment_max_error_sec"], 0.04)
+
+    def test_high_tier_final_assembly_gate_rejects_benchmark_only_runtime(self) -> None:
+        records = self.stt2_candidate_records()
+        records[-1].update(
+            {
+                "stt2_release_gate": "proof_only_benchmark",
+                "stt2_selected_source_ratio": 0,
+            }
+        )
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-stt2-candidate-executed",
+            "--require-vad-runtime-evidence",
+            "--require-high-tier-final-assembly-selection-proof",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("stt2_release_gate_proof_only_benchmark", payload["failures"])
+        self.assertIn("final_assembly_status_missing", payload["failures"])
+        self.assertIn("selected_source_behavior_status_missing", payload["failures"])
+        self.assertIn("selected_source_decision_count_None", payload["failures"])
+        self.assertIn("stt2_selected_source_ratio_0.0", payload["failures"])
+        self.assertIn("stt2_vad_alignment_status_missing", payload["failures"])
+
+    def test_stt2_candidate_execution_gate_rejects_not_run_soft_fail(self) -> None:
+        records = self.proof_records()
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-stt2-candidate-executed",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_requested_stt2_candidate_execute_true", payload["failures"])
+        self.assertIn("missing_stt2_candidate_completed_event", payload["failures"])
+        self.assertIn("stt2_runtime_status_missing", payload["failures"])
+
+    def test_parallelism_gate_rejects_default_or_missing_measurements(self) -> None:
+        records = self.proof_records()
+        records[5]["playback_stutter_status"] = "not_measured"
+        records[5]["scrub_stutter_status"] = "not_measured"
+        records[5]["playback_ready_sample_count"] = 0
+        records[5]["playback_frame_progressed_count"] = 0
+        records[5]["playback_time_delta_max_sec"] = 0
+        records[5]["edit_responsiveness_sample_count"] = 0
+        records[5].pop("edit_responsiveness_p95_ms")
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-playback-edit-measured",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("playback_stutter_status_not_measured", payload["failures"])
+        self.assertIn("scrub_stutter_status_not_measured", payload["failures"])
+        self.assertIn("playback_ready_sample_count_0", payload["failures"])
+        self.assertIn("playback_frame_progressed_count_0", payload["failures"])
+        self.assertIn("playback_time_delta_max_sec_0.0", payload["failures"])
+        self.assertIn("edit_responsiveness_sample_count_0", payload["failures"])
+        self.assertIn("missing_edit_responsiveness_p95_ms", payload["failures"])
+
+    def test_parallelism_gate_rejects_missing_resource_governor_throttle(self) -> None:
+        records = self.proof_records()
+        records[5]["resource_governor_throttled_during_recognition"] = False
+        records[5]["resource_governor_throttle_policy_during_recognition"] = "standard"
+        records[5]["resource_governor_worker_count_during_recognition"] = 4
+        records[5]["resource_governor_playback_active_during_recognition"] = False
+        records[5]["resource_governor_edit_active_during_recognition"] = False
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-resource-governor-throttle-during-recognition",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_resource_governor_throttled_during_recognition", payload["failures"])
+        self.assertIn(
+            "resource_governor_throttle_policy_during_recognition_standard",
+            payload["failures"],
+        )
+        self.assertIn("resource_governor_worker_count_during_recognition_4", payload["failures"])
+        self.assertIn(
+            "missing_resource_governor_interactive_lane_during_recognition",
+            payload["failures"],
+        )
 
     def test_rejects_missing_user_edit(self) -> None:
         records = [

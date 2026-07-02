@@ -52,7 +52,7 @@ AGENTS.md를 먼저 읽고, 즉시 다음을 확인해라:
 
 주의:
 - TestFlight upload/VALID는 delivery proof다. connected-iPad runtime behavior proof와 동일하게 말하지 마라.
-- Release generic build에는 iOS 18 `Bundle.main.appStoreReceiptURL` deprecation warning이 남아 있으며, TestFlight/internal-channel 판정 보존 때문에 post-release cleanup으로 추적한다.
+- v01.00.19 release 시점에는 receipt-based internal-channel detection deprecation warning이 남아 있었지만, 2026-07-02 `AppEnvironment` channel resolver cleanup에서 해결됐다.
 - 실기기 UX/재생/편집 회귀가 들어오면 최신 iCloud/app-container/automation-input 로그부터 확인해라.
 - 관련 없는 dirty worktree는 절대 되돌리지 마라.
 ```

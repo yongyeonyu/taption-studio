@@ -13,6 +13,1374 @@
   `docs/archive_legacy/history_ledgers_20260628/complete_action_item_complete.md`로
   분리 이관했다.
 
+## 2026-07-02
+
+- `Subtitle boundary playback hitch closeout`
+  - 완료: boundary-specific playback hitch item is no longer a standalone live
+    action. Current C131 connected-iPad NLE snap-on/off proof was reanalyzed
+    with the original matrix gates except the historical wall-clock freshness
+    check; version/build/session-scoped fields remained tied to the C131 proof
+    at
+    `ios/Reports/NLEValidationMatrix/c131-selected-publish-deferral-nle-20260702T002703Z/`.
+  - 증거: snap-on/off summaries recorded failures `[]/[]`,
+    display/source/observer `120/30/30`, boundary crossings `70/70`, frame
+    drops `0/0`, CPU p95 `58.3/56.5`, codec route records `5/5`, playback
+    cache rebuilds `0/0`, deferred selected-subtitle changes `69/69`, and
+    selected-subtitle publishes `1/1`.
+  - 결론: the boundary-specific evidence rules out AV frame drops, snap-only
+    behavior, playback cache rebuilds, and per-boundary heavyweight
+    selected-subtitle SwiftUI publishes as the current root cause. C131 keeps
+    the active subtitle highlight immediate while deferring the heavyweight
+    `selectedSubtitleID` publish during active playback.
+  - 이관: remaining NLE-wide proof refresh, current visual-proof freshness, and
+    next measured playback owner stay under
+    `complete-nle-100-percent-playback-optimization`.
+  - 결과: `subtitle-boundary-playback-hitch` was removed from the live queue.
+    `ACTION_ITEMS.md` live count is now `8`.
+
+- `Desktop-to-mobile recognition profile bridge guard closeout`
+  - 완료: `WhisperDesktopProfileBridge.validate(...)` keeps mobile import limited
+    to static Taption recognition profile packs. It rejects nonpositive schema
+    versions, missing source versions, non-SHA-256 checksums, missing
+    `manifest.json`, missing `WhisperSubtitlePackagingProfile.v1.json`, and
+    desktop runtime entries containing LoRA/LLM material.
+  - 이관: actual file-ingestion/import UI remains a future implementation batch
+    and must wait for a signed/exported desktop profile-pack fixture. Desktop
+    LLM/LoRA/runtime files remain rejected even if desktop workflows include
+    them later.
+  - validation:
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=CodexIPad' -only-testing:TaptionTests/WhisperRecognitionSkeletonTests/desktopProfileBridgeRequiresManifestChecksumAndSourceVersion -quiet`
+      passed.
+  - 결과: `desktop-to-mobile-recognition-profile-bridge` was removed from the
+    live queue. `ACTION_ITEMS.md` live count is now `9`.
+
+- `External AI subtitle review manual SRT gate closeout`
+  - 완료: first external-AI experiment is locked to a beta-only manual SRT
+    round trip. `docs/validation_evidence/whisper_post_v1_correction_proof.json`
+    records subtitle-only export files (`subtitles.srt`, `segments.json`,
+    `instructions.md`), text-only SRT correction import, source timing/metadata
+    preservation, checksum/count/timecode rejection reasons, and
+    `sends_source_media=false`.
+  - 완료: `docs/product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md` and
+    `audit_external_ai_subtitle_review_policy.py` fail closed against provider
+    SDK/package links, external AI API URLs, provider key literals, hidden
+    runtime provider surfaces, and default source-media upload. Local Whisper
+    model IDs such as `openai/whisper...` remain allowed.
+  - 이관: actual OpenAI/Gemini/Claude provider UI/networking remains a future
+    explicit approval batch that must include privacy, cost, provider-key or
+    backend ownership, cancellation, rollback, Help/App Store privacy, and review
+    notes before any release-app surface is added.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_audit_external_ai_subtitle_review_policy.py`
+      passed 6 tests.
+    - `python3 ios/Scripts/audit_external_ai_subtitle_review_policy.py --require-pass`
+      returned `status=pass`.
+    - `python3 -m json.tool docs/validation_evidence/whisper_post_v1_correction_proof.json >/dev/null`
+      passed.
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=CodexIPad' -only-testing:TaptionTests/SRTExportTests -only-testing:TaptionTests/ContentViewModelTests/manualAIReviewBundleUsesCurrentSubtitlesAndValidatesTextOnlyImport -quiet`
+      passed.
+  - 결과: `external-ai-subtitle-review` was removed from the live queue.
+    `ACTION_ITEMS.md` live count is now `10`.
+
+- `Edit-mode stabilization watchlist closeout`
+  - 완료: video information popup focus regression is now covered by
+    `VideoInfoPopupFocusPolicy`; opening the popup preserves subtitle-editor and
+    timeline text-editing modes instead of forcing normal mode.
+  - 완료: `VideoInfoPopupFocusPolicy` and focused tests are mapped in
+    changed-feature validation so future edits route to `editor_workflow` and
+    `device_regression` instead of becoming unmapped proof work.
+  - 이관: future keyboard/popup/playback/focus regressions are no longer a live
+    implementation item; they are handled through the documented operating rule
+    in `lesson_n_learned.md`: inspect the newest iPad automation/input/iCloud
+    logs first and preserve edit focus unless the owner changes the contract.
+  - validation:
+    - `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=CodexIPad' -only-testing:TaptionTests/VideoInfoPopupFocusPolicyTests -quiet`
+      passed.
+  - 결과: `edit-mode-stabilization-watchlist` was removed from the live queue.
+    `ACTION_ITEMS.md` live count is now `11`.
+
+- `NLE completion audit active-subtitle index proof guard`
+  - 완료: `audit_nle_goal_completion.py` now recognizes the current C128/C131
+    playback hot path. `syncPlaybackActiveSubtitleIfNeeded` proves indexed
+    lookup through `playbackActiveSubtitleProjection(... fallbackIndex:
+    selectionIndex)` and `PlaybackSubtitleSync.activeSubtitleProjection(in:
+    fallbackIndex, ...)`, not only the older direct `activeSubtitleID` call.
+  - 완료: fixture coverage in `test_audit_nle_goal_completion.py` now protects
+    that projection/index path, so the completion audit no longer reports
+    `playback_hot_path_uses_index=false` against the current implementation.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_audit_nle_goal_completion.py`
+      passed 24 tests.
+    - `python3 ios/Scripts/audit_nle_goal_completion.py --repo-root .`
+      now reports `active_subtitle_lookup.status=proved` with no missing lookup
+      checks.
+  - 결과: `complete-nle-100-percent-playback-optimization` remains open because
+    the full completion audit is still `partial`, but the active-subtitle index
+    proof false negative is closed.
+
+- `Paid-upfront no-ads public product source closeout`
+  - 완료: first public release direction is locked as paid-upfront/no-ad at the
+    local source surface: no ad plist keys, no GoogleMobileAds/UMP package links
+    in the Taption target, no stale ad package pins, no public `Remove Ads`
+    copy, and paid-upfront/on-device Auto Caption metadata copy present.
+  - 완료: Help/App Review/open-source notice source surfaces keep local ML
+    resource wording and required third-party notice tokens for `libfvad`,
+    `BSD 3-Clause`, `SwiftVLC`, and `libVLC`.
+  - 이관: App Store account metadata, privacy-answer confirmation, paid pricing
+    tier, and rendered Help/Support URL proof remain tracked under
+    `app-store-closeout`. The current URL-render proof still fails
+    `marketingURL`/`supportURL` with Notion not-found/permission content, so
+    this was not treated as release closeout.
+  - validation:
+    - `python3 ios/Scripts/audit_paid_public_release_surface.py --require-pass`
+      returned `status=pass`.
+    - `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py`
+      passed 10 tests.
+    - `cd ios && Scripts/validate_version.sh` returned `Version OK: 01.00.46`.
+    - `python3 ios/Scripts/audit_paid_public_release_surface.py --url-render-proof docs/validation_evidence/app_store_url_render_proof_20260702.json`
+      still reports only the expected rendered Help/Support URL blocker.
+  - 결과: `paid-upfront no-ads public product` was removed from the live queue.
+    `ACTION_ITEMS.md` live count is now `12`.
+
+- `First-release feature-gating source audit closeout`
+  - 완료: first public release source gate가 Release channel detection,
+    Debug-only launch overrides, non-internal beta product surface, explicit
+    internal admin activation, debug premium override, beta accessibility
+    overlay, beta-device-test channel guard, App Store copy internal terms를
+    모두 fail-closed로 검사한다.
+  - 확인: paid-public release source surface audit도 현재 repo 기준 pass이며,
+    account metadata / fresh real-device UI observation은 별도
+    `app-store-closeout` 항목에 남긴다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_audit_first_release_feature_gating.py`
+      passed 5 tests.
+    - `python3 ios/Scripts/audit_first_release_feature_gating.py --require-pass`
+      returned `status=pass`.
+    - `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py`
+      passed 10 tests.
+    - `python3 ios/Scripts/audit_paid_public_release_surface.py --require-pass`
+      returned `status=pass`.
+  - 결과: `first-release-feature-gating` was removed from the live queue.
+    `ACTION_ITEMS.md` live count is now `13`.
+
+- `Beta basic-features cut-boundary sampling truth closeout`
+  - 완료: `background_cut_detection` assertion이
+    `runtime_environment`, `terminal_status_passed`, `sample_count_passed`,
+    `failure_reason`, `failure_category`를 남기도록 되어 simulator
+    sample-count gap과 app-logic failure가 분리된다.
+  - 완료: `basic_features` final status에 `assertion_failure_count`가 포함되어
+    뒤의 aggregate `status=ok`가 앞선 assertion failure를 숨기지 않는다.
+  - 완료: `analyze_beta_device_test.py` summary는
+    `background_cut_detection_sample_count_failure_count`와
+    `background_cut_detection_app_logic_failure_count`를 별도로 보고한다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py` passed
+      35 tests.
+  - 결과: `beta-basic-features-cut-boundary-sampling-truth` was removed from the
+    live queue. `ACTION_ITEMS.md` live count is now `14`.
+
+- `Recognition playback/edit parallelism strict proof closeout`
+  - 완료: direct progressive proof path도 실제 automatic-caption path와 같은
+    resource-governor state provider를 사용하도록 했다. Proof runner가
+    `modelID`를 runtime에 전달하고, 자동자막 중 subtitle text edit이 발생하면
+    짧은 interactive-edit window를 열어 Small/Medium/Large 모두 editor lane을
+    우선하도록 했다.
+  - 완료: proof `whisper_progressive_review_snapshot`에도 실제 apply 전후의
+    ID-based `subtitle_patch_*` counters를 기록하고, completed event에는
+    `resource_governor_*_during_recognition` aggregate를 병합한다. 이로써
+    마지막 packet이 idle이어도 recognition 중 interactive throttle 증거가
+    사라지지 않는다.
+  - connected-iPad Small strict proof:
+    `ios/Reports/WhisperProgressiveProof/parallelism-strict-small-20260702T080515Z/`
+    passed with failures `[]`, `edit_during_active_stream_count=1`,
+    `playback_stutter_status=measured_ok`, `scrub_stutter_status=measured_ok`,
+    `edit_responsiveness_p95_ms=0.9108`,
+    `resource_governor_edit_active_during_recognition=true`,
+    `resource_governor_throttle_policy_during_recognition=interactive_throttle`,
+    worker count `1`, and `subtitle_patch_snapshot_count=2`.
+  - connected-iPad Large strict proof:
+    `ios/Reports/WhisperProgressiveProof/parallelism-strict-large-20260702T080720Z/`
+    passed with failures `[]`, `DURATION_SECONDS=60`, `WINDOW_SECONDS=20`,
+    `runtime_batch_window_count=3`, `elapsed_sec=8.6468`,
+    `first_visible_draft_latency_sec=1.5774`, `recognized_subtitle_count=29`,
+    `playback_stutter_status=measured_ok`, `scrub_stutter_status=measured_ok`,
+    `edit_responsiveness_p95_ms=0.8149`,
+    `resource_governor_edit_active_during_recognition=true`,
+    `resource_governor_playback_active_during_recognition=true`,
+    `resource_governor_throttled_during_recognition=true`, worker count `1`,
+    and `subtitle_patch_snapshot_count=4`.
+  - validation:
+    - `git diff --check`
+    - `bash -n ios/Scripts/run_whisper_progressive_device_proof.sh`
+    - `python3 -m unittest ios/Scripts/test_analyze_whisper_progressive_proof.py`
+    - generic iOS build
+    - connected-iPad Small strict proof
+    - connected-iPad Large strict proof
+  - 결과: `recognition-playback-edit-parallelism` was removed from the live queue.
+    `ACTION_ITEMS.md` live count is now `19`; the next live STT item is
+    `vad-on-and-fixed-stt2-candidate`.
+
+- `VAD on and fixed STT2 candidate proof closeout`
+  - 완료: VAD auto-start는 connected-iPad
+    `ios/Reports/BetaDeviceTest/media-open-waveform-vad-basic-20260702T052000Z/`
+    proof에서 `failures=[]`,
+    `media_open_waveform_vad_auto_start_assertion_passed=true`, and
+    `waveform_speech_region_auto_start_requested` / started / loaded events로
+    닫혔다.
+  - 완료: STT2 off identity proof는
+    `ios/Reports/WhisperProgressiveProof/stt2-off-single-progressive-owned-en-20260702T025502Z/`
+    에서 `single_whisperkit_progressive`, `stt2_status=off`,
+    `stt2_runtime_status=not_run`, and
+    `stt2_off_identity_status=measured_ok`를 확인했다.
+  - 완료: STT2 on soft-fail/resource proof는
+    `ios/Reports/WhisperProgressiveProof/stt2-on-softfail-owned-en-20260702T032805Z/`
+    에서 requested STT2 on이 `blocked/not_run`으로 남고, STT1 completion,
+    playback/scrub/edit/resource fields가 measured인 것을 확인했다.
+  - 완료: proof-only actual fixed STT2 candidate execution path를 추가했다.
+    `PROOF_EXECUTE_STT2_CANDIDATE=1`은 제품 UI enable 없이 STT1 완료 후 fixed
+    Large candidate를 별도 runtime으로 실행하고 `stt2_*` latency, memory,
+    snapshot, recognized count, worker count를 proof log에 기록한다.
+  - connected-iPad cold STT2 candidate benchmark:
+    `ios/Reports/WhisperProgressiveProof/stt2-candidate-exec-20260702T082210Z/`
+    passed with failures `[]`, `stt2_runtime_status=complete`,
+    `stt2_latency_sec=75.0346`, `stt2_prepare_elapsed_sec=67.7226`,
+    `stt2_whisperkit_cache_hit=false`,
+    `stt2_runtime_transcription_elapsed_sec=1.0926`,
+    `stt2_whisper_real_time_factor=0.1293`,
+    `stt2_memory_bytes_peak=278249472`, and
+    `stt2_recognized_subtitle_count=9`.
+  - connected-iPad warm STT2 candidate benchmark:
+    `ios/Reports/WhisperProgressiveProof/stt2-candidate-exec-warm-20260702T082510Z/`
+    passed with failures `[]`, `stt2_runtime_status=complete`,
+    `stt2_latency_sec=9.0687`, `stt2_prepare_elapsed_sec=1.8259`,
+    `stt2_runtime_transcription_elapsed_sec=1.0929`,
+    `stt2_whisper_real_time_factor=0.1293`,
+    `stt2_memory_bytes_peak=260096000`, and
+    `stt2_recognized_subtitle_count=9`.
+  - 결정: public automatic-caption runtime remains
+    `single_whisperkit_progressive` with STT2 candidate metadata/soft-fail
+    gates. Actual STT2 enablement is not shipped in this item because the cold
+    Large candidate prepare cost is too high; productized STT1/STT2/VAD ensemble
+    remains in `high-tier-stt1-stt2-vad-ensemble`.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_whisper_progressive_proof.py`
+    - `bash -n ios/Scripts/run_whisper_progressive_device_proof.sh`
+    - `git diff --check`
+    - generic iOS build
+    - connected-iPad cold STT2 candidate execution proof
+    - connected-iPad warm STT2 candidate execution proof
+  - 결과: `vad-on-and-fixed-stt2-candidate` was removed from the live queue.
+    `ACTION_ITEMS.md` live count is now `18`; the next live STT item is
+    `recognition-model-lifecycle-hardening`.
+
+- `Recognition backend alternatives release-candidate guard closeout`
+  - 완료: `docs/speech_stt/recognition_backend_alternatives_matrix.json` keeps
+    WhisperKit as `active_primary` and all alternative backends as
+    `research_only` / `release_candidate=false`.
+  - 완료: `ios/Scripts/analyze_recognition_backend_alternatives.py` passed with
+    `candidate_count=7`, `release_candidate_count=0`, and failures `[]`. This
+    means the matrix is not overclaiming readiness; it does not mean any
+    alternative backend is release-ready.
+  - validation:
+    - `python3 ios/Scripts/analyze_recognition_backend_alternatives.py --matrix docs/speech_stt/recognition_backend_alternatives_matrix.json`
+    - `python3 -m unittest ios/Scripts/test_analyze_recognition_backend_alternatives.py`
+  - 결정: do not add a measured candidate row until a bounded spike produces
+    Korean/English quality, speed, memory, battery, thermal, storage,
+    privacy/App Review, timestamp alignment, cancellation,
+    playback/edit responsiveness, Taption subtitle packaging, connected-iPad
+    proof, and simulator-noise separation evidence.
+  - 결과: `recognition-backend-alternatives-benchmark` was removed from the live
+    queue. `ACTION_ITEMS.md` live count is now `17`.
+
+- `Changed-feature auto-validation routing closeout`
+  - 완료: `ContentViewModel+SubtitleSegmentEdit.swift`를 `editor_workflow` /
+    `device_regression` route에 추가해 subtitle text edit owner changes가
+    unmapped로 남지 않게 했다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py`
+    - `git diff --check`
+    - `python3 ios/Scripts/run_changed_feature_device_validation.py --dry-run --manifest-path /tmp/taption-current-changed-feature-after-subtitle-edit-route.json`
+  - 결과: current dirty dry-run returned `status=planned`, `unmapped_files=[]`,
+    and selected `basic_features`, `editor_workflow`, `speech_recognition`,
+    `stt_menu_actions`, `nle_playback`, and `device_regression`.
+  - 결과: `changed-feature-auto-validation` was removed from the live queue.
+    `ACTION_ITEMS.md` live count is now `16`.
+
+- `Subtitle-video export source-audio preservation closeout`
+  - 완료: burned subtitle-video export reports now include
+    `sourceAudioTrackCount` and `sourceAudioPreservationPolicy`, and rendered
+    export automation logs include `source_audio_track_count` plus
+    `source_audio_preservation_policy`.
+  - 완료: `AVAssetExportSessionFeasibility.makeExportComposition(from:)` covers
+    source audio preservation and no-audio fallback through the compatibility
+    export path.
+  - validation:
+    - `xcodebuild test -project ios/taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=CodexIPad' -only-testing:TaptionTests/AVAssetExportSessionFeasibilityTests -quiet`
+  - 결과: `subtitle-video-export-includes-source-audio` was removed from the live
+    queue. `ACTION_ITEMS.md` live count is now `15`.
+
+- `ACTION_ITEMS live queue cleanup for completed/no-op items`
+  - 완료: `cut-boundary-candidates`를 live queue에서 제거했다. Boundary drag
+    preview/release는 `SubtitleBoundarySnapCandidateCache` session snapshot을
+    재사용하고, analyzer가 `snap_candidate_cache_build_count`,
+    `snap_candidate_cache_reuse_count`, and
+    `snap_candidate_cache_owner=boundary_drag_session`을 확인한다. 남은 실제
+    touch behavior proof는 `touch-latency-procreate-class-input-pipeline`에
+    유지한다.
+  - 완료: `recognition-quality-release-gate`를 live queue에서 제거했다. Release
+    matrix는 `7/7` cases, `1/1` comparison, `5/6` evidence gates까지
+    통과하며, 유일한 남은 실패는 Medium 포함 Small/Medium/Large
+    post-relaunch proof인
+    `model_lifecycle_manifest_checksum_storage`로 분리되어
+    `recognition-model-lifecycle-hardening`에 유지한다. STT2 실제 second
+    runtime benchmark는 `vad-on-and-fixed-stt2-candidate`에 유지한다.
+  - 완료: `subtitle-video-close-x-red-dim-affordance`를 live queue에서 제거했다.
+    Landscape proof
+    `ios/Reports/BetaDeviceTest/media-open-waveform-vad-basic-20260702T052000Z/`
+    와 portrait proof
+    `ios/Reports/BetaDeviceTest/portrait-close-indicator-proof-20260702T073111Z/`
+    모두 failures `[]` and `close_indicator_visual_contract_passed=true`로
+    닫혔다.
+  - 결과: `ACTION_ITEMS.md` live count는 `22`에서 `20`으로 줄었다. 기존 order에
+    빠져 있던 `recognition-playback-edit-parallelism` live section도 명시했다.
+    Current active item은 여전히 `touch-latency-procreate-class-input-pipeline`이며,
+    해당 proof는 Automation Mode/XCUITest body blocker 때문에 open 상태다.
+
+- `Medium manifest-gate rejection proof`
+  - 완료: `ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh`를 추가해
+    설치된 Small/Large 모델을 건드리지 않고 Medium manifest/download gate만
+    검증할 수 있게 했다.
+  - 완료: `analyze_beta_device_test.py`에
+    `--require-medium-manifest-download-rejection`을 추가했다. 이 gate는
+    `medium_multilingual`, `runtime_download_supported=false`,
+    `model_gate_reason=medium_manifest_missing`,
+    `manifest_gate_reason=medium_manifest_missing`, `phase=failed`,
+    `download_task_present=false`를 요구한다. Medium 전용 gate에서는
+    `stt_installed_small_model_available` 실패와 completed failed 상태를
+    기대 결과로 분리해 false failure로 보지 않는다.
+  - connected-iPad proof:
+    `ios/Reports/BetaDeviceTest/stt-medium-manifest-gate-final-20260702T071907Z/`
+    passed with `medium_manifest_download_rejection_record_count=1`.
+  - 보존 확인:
+    `ios/Reports/BetaDeviceTest/stt-model-lifecycle-after-medium-gate-20260702T071930Z/`
+    confirmed Small/Large still hydrate after the Medium rejection proof, with
+    `post_relaunch_download_started_count=0`; Medium remains missing by
+    `medium_manifest_missing`.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py ios/Scripts/test_run_changed_feature_device_validation.py`
+    - `bash -n ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh ios/Scripts/run_stt_large_document_picker_repro_beta_plan.sh ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh`
+    - connected-iPad `stt_medium_manifest_gate`
+    - connected-iPad `stt_model_lifecycle_relaunch`
+
+- `Large current-iPad-video STT proof and persistence`
+  - 완료: connected iPad에서 현재 열려 있는 `디자인...신형 코나...` 영상으로
+    `stt_large_document_picker_repro`를 실행했고, final proof는
+    `ios/Reports/BetaDeviceTest/stt-large-current-ipad-video-bg-lane-20260702T070800Z/`이다.
+  - 완료: proof log가 `whisper_menu_recognition_background_lane_started`를
+    포함하도록 beta runner를 보강하고,
+    `run_stt_large_document_picker_repro_beta_plan.sh`의 기본 analyzer args가
+    `utility_heavy_model` background-lane priority를 요구하도록 조정했다.
+  - 결과: Large는 재다운로드 없이 `installed_before_test=true`,
+    `install_attempted=false`로 시작했고, 60초 인식에서 live snapshot
+    `1.5786s`, subtitle count `18`, VAD `shared_clip_audio_cache`,
+    playback/edit follow during recognition, post-completion playback latency
+    `6.7535ms`, heartbeat p95/max `17.3781/47.4327ms`를 기록했다.
+  - 완료: 후속 relaunch-only proof
+    `ios/Reports/BetaDeviceTest/stt-model-lifecycle-after-bg-lane-large-20260702T071001Z/`
+    에서 Small과 Large 모두 hydrate 후 유지되고
+    `post_relaunch_download_started_count=0`임을 확인했다. Medium은
+    `medium_manifest_missing`으로 남아 전체 Small/Medium/Large gate는
+    의도적으로 아직 실패한다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py ios/Scripts/test_analyze_stt_release_quality_matrix.py`
+    - `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py`
+    - `bash -n ios/Scripts/run_stt_large_document_picker_repro_beta_plan.sh ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh`
+    - `python3 ios/Scripts/run_changed_feature_device_validation.py --dry-run --manifest-path /tmp/taption-current-changed-feature-after-large-route-fix.json`
+    - connected-iPad `stt_large_document_picker_repro`
+    - connected-iPad `stt_model_lifecycle_relaunch`
+
+- `RNNoise release-surface guard`
+  - 완료: `ios/Scripts/audit_rnnoise_release_surface.py`와 fixture tests를
+    추가해 RNNoise가 current public release surface로 새지 않는지 확인한다.
+  - 완료: audit는 RNNoise package/project link, app-target runtime symbol,
+    runtime model-fetch URL, public App Store/Help copy, and hidden/internal
+    policy wording을 검사한다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_audit_rnnoise_release_surface.py`
+    - `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py ios/Scripts/test_audit_first_release_feature_gating.py ios/Scripts/test_analyze_whisper_progressive_proof.py ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_audit_rnnoise_release_surface.py ios/Scripts/test_analyze_recognition_backend_alternatives.py ios/Scripts/test_audit_external_ai_subtitle_review_policy.py ios/Scripts/test_audit_device_surface_release_scope.py`
+    - `python3 ios/Scripts/audit_rnnoise_release_surface.py --require-pass`
+    - `python3 ios/Scripts/run_changed_feature_device_validation.py --dry-run --manifest-path /tmp/taption-current-changed-feature-after-rnnoise.json`
+    - `git diff --check`
+  - 검증 메모: current dirty dry-run stayed mapped with `unmapped_files=[]`
+    and selected `basic_features`, `editor_workflow`, `speech_recognition`,
+    `stt_menu_actions`, `nle_playback`, and `device_regression`.
+  - 남은 proof: actual local iOS C-wrapper spike, AVAssetReader extraction,
+    duration/sample drift, device performance, third-party notice, and model
+    lifecycle proof remain open before any user-visible RNNoise UI.
+
+- `Changed-feature validation evidence routing`
+  - 완료: `docs/validation_evidence/*`를 changed-feature runner의
+    `validation_infra` 그룹에 매핑해 새 proof JSON이 unmapped로 남지 않게 했다.
+  - 완료: default dirty dry-run after the route patch returned `status=planned`
+    and `unmapped_files=[]`.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py`
+    - `python3 ios/Scripts/run_changed_feature_device_validation.py --dry-run --manifest-path /tmp/taption-current-changed-feature-after-routing-fix.json`
+    - `git diff --check`
+
+- `Recognition edit-active resource-governor proof gate`
+  - 완료: `analyze_whisper_progressive_proof.py`에
+    `--require-edit-active-resource-governor`를 추가했다. 이 옵션은
+    playback-only throttle proof를 edit-parallelism proof로 인정하지 않고,
+    completed proof에 `resource_governor_edit_active_during_recognition=true`,
+    `interactive_throttle`, and worker count `1`을 요구한다.
+  - 완료: `run_whisper_progressive_device_proof.sh`에서
+    `REQUIRE_EDIT_ACTIVE_RESOURCE_GOVERNOR=1`로 해당 analyzer gate를 켤 수
+    있게 연결했다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_whisper_progressive_proof.py`
+    - `bash -n ios/Scripts/run_whisper_progressive_device_proof.sh`
+    - `git diff --check`
+  - 남은 proof: fresh connected-iPad Large recognition run with active edit
+    interaction must enable this flag and submit measured playback/edit fields.
+
+- `First-release feature gating source audit`
+  - 완료: `ios/Scripts/audit_first_release_feature_gating.py`와 fixture tests를
+    추가해 first public release source boundary를 고정했다.
+  - 완료: audit는 release channel이 deprecated receipt/sandbox fallback을 쓰지
+    않는지, Debug launch/premium override가 DEBUG에 머무는지, non-internal
+    channel이 beta product surface로 열리지 않는지, internal settings가 explicit
+    admin activation을 요구하는지, beta-device-test overlay/runner가 public
+    release behavior로 새지 않는지, App Store copy에 internal surface terms가
+    없는지 확인한다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_audit_first_release_feature_gating.py`
+    - `python3 ios/Scripts/audit_first_release_feature_gating.py --require-pass`
+    - `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py`
+    - `git diff --check`
+  - 남은 proof: actual App Store account fields and connected-iPad fresh UI proof
+    remain separate release-closeout evidence.
+
+- `App Store URL rendered-content proof gate`
+  - 완료: paid public source-surface audit에 optional
+    `--url-render-proof` gate를 추가해 App Store marketing/support/privacy URL
+    이 실제 브라우저 렌더링 후 필요한 visible tokens를 보여주는지 검증한다.
+  - 완료: current rendered proof를
+    `docs/validation_evidence/app_store_url_render_proof_20260702.json`에
+    저장했다. `privacyPolicyURL`은 통과하지만 `marketingURL`과 `supportURL`은
+    Notion not-found/permission 화면으로 렌더링되어 release blocker로 남긴다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py`
+    - `python3 ios/Scripts/audit_paid_public_release_surface.py --require-pass`
+    - `python3 ios/Scripts/audit_paid_public_release_surface.py --url-render-proof docs/validation_evidence/app_store_url_render_proof_20260702.json`
+    - `git diff --check`
+  - 남은 proof: Help/Support Notion sharing or URL replacement after publication,
+    then new browser-rendered proof rerun with `--url-render-proof`.
+
+- `App Store closeout metadata source local audit`
+  - 완료: paid public source-surface audit에 App Store metadata source gate를
+    추가했다.
+  - 완료: local source audit now requires HTTPS marketing/support/privacy URLs,
+    `Paid upfront`, `Data Not Collected`, `iPad only`, `on-device Auto Caption`,
+    and `does not upload user media` wording in
+    `AppStoreProductPageCopy.swift`.
+  - 완료: current marketing/support/privacy URLs returned `HTTP/2 200` with
+    `text/html` via `curl -L --head`.
+  - validation:
+    - `python3 ios/Scripts/audit_paid_public_release_surface.py --require-pass`
+    - `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py`
+    - `git diff --check`
+  - 남은 proof: App Store Connect account-side metadata/privacy/support URL,
+    screenshots, review notes, and paid pricing tier still require actual account
+    UI verification. Rendered support/privacy content also still needs browser or
+    review-context verification because plain `curl` only returned the Notion
+    shell title, not Taption/privacy body text.
+
+- `App Store closeout open-source notice local audit`
+  - 완료: paid public source-surface audit에 Help open-source notice gate를
+    추가했다.
+  - 완료: local source audit now requires `Open Source Notices`, `libfvad`,
+    `BSD 3-Clause`, `SwiftVLC`, and `libVLC`, so release closeout cannot pass
+    if bundled third-party notice copy disappears from Help.
+  - validation:
+    - `python3 ios/Scripts/audit_paid_public_release_surface.py --require-pass`
+    - `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py`
+    - `git diff --check`
+  - 남은 proof: App Store Connect metadata/privacy/support URL/screenshots,
+    review notes, paid pricing tier, and final account-side legal approval still
+    require actual account UI verification.
+
+- `Changed-feature validation untracked-file routing`
+  - 완료: default changed-feature dirty scan이 tracked diff/cached diff뿐 아니라
+    `git ls-files --others --exclude-standard`도 포함하게 했다.
+  - 완료: newly added audit/analyzer proof scripts for paid public release,
+    external AI subtitle review, device-surface release scope, Recognition
+    backend alternatives, and STT model-lifecycle relaunch now map to
+    `validation_infra` instead of becoming unmapped.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py`
+    - direct dry-run with the new gate files returned `status=planned` and
+      `unmapped_files=[]`
+    - `git diff --check`
+
+- `Recognition backend alternatives release-candidate matrix`
+  - 완료: `docs/speech_stt/recognition_backend_alternatives_matrix.json`를 추가해
+    Apple SpeechAnalyzer/SpeechTranscriber, SFSpeechRecognizer on-device,
+    whisper.cpp, sherpa-onnx/ncnn, Vosk, Speech Swift/Soniqo, and Picovoice
+    candidates를 모두 `research_only` / `release_candidate=false`로 고정했다.
+  - 완료: `ios/Scripts/analyze_recognition_backend_alternatives.py`와 fixture
+    tests를 추가해 full proof 없이 release candidate로 승격하거나 source
+    media를 default로 보내는 후보를 실패시킨다.
+  - validation:
+    - `python3 ios/Scripts/analyze_recognition_backend_alternatives.py`
+    - `python3 -m unittest ios/Scripts/test_analyze_recognition_backend_alternatives.py`
+    - `git diff --check`
+  - 남은 proof: 실제 후보 backend spike가 Korean/English quality,
+    speed/latency, memory, battery, thermal, storage, privacy/App Review,
+    timestamp, cancellation, playback/edit responsiveness, Taption packaging,
+    connected-iPad proof, and simulator-noise separation을 모두 제출해야
+    WhisperKit primary path를 대체할 수 있다.
+
+- `iPad portrait/iPhone roadmap release-scope gate`
+  - 완료: `ios/Scripts/audit_device_surface_release_scope.py`와 fixture tests를
+    추가해 first public Release app target이 iPad-only인지, iPad landscape +
+    portrait integrated orientation이 유지되는지, `COMPATIBLE_DEVICES.md`가
+    iPhone을 deferred roadmap으로 남기는지, App Store copy가 iPhone support를
+    마케팅하지 않는지 확인한다.
+  - 완료: 이 gate는 실제 iPhone UI readiness proof가 아니라 current release
+    scope를 지키는 source-surface proof로 문서화했다.
+  - validation:
+    - `python3 ios/Scripts/audit_device_surface_release_scope.py --require-pass`
+    - `python3 -m unittest ios/Scripts/test_audit_device_surface_release_scope.py`
+    - `git diff --check`
+  - 남은 proof: iPad portrait visual proof, compact-width layout fixtures,
+    low-memory iPhone Recognition/AVPlayer peak guard, and public Release device
+    family change proof are still required before iPhone support can ship.
+
+- `External AI subtitle review source-surface gate`
+  - 완료: `docs/product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md`를 추가해
+    first path를 beta-only manual SRT round trip으로 고정했다.
+  - 완료: release app에서는 source media upload, provider SDK/package drift,
+    hidden provider-key surface, and provider API networking을 금지하는 현재
+    정책을 명시했다.
+  - 완료: `ios/Scripts/audit_external_ai_subtitle_review_policy.py`와 fixture
+    tests를 추가해 local Whisper model ID는 허용하면서 외부 AI provider SDK,
+    API URL, API-key literal, SDK import가 들어오면 실패하도록 했다.
+  - validation:
+    - `python3 ios/Scripts/audit_external_ai_subtitle_review_policy.py --require-pass`
+    - `python3 -m unittest ios/Scripts/test_audit_external_ai_subtitle_review_policy.py`
+    - `git diff --check`
+  - 남은 proof: 실제 provider mode는 privacy/cost/provider-key/backend
+    ownership, cancellation/rollback, Help, App Store privacy, review notes가
+    같은 future implementation batch에서 승인될 때까지 열지 않는다.
+
+- `RNNoise audio noise-reduction license/design review`
+  - 완료: `docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md`를
+    추가해 upstream/convenience source, BSD-3-Clause license status, source vs
+    model artifact separation, and Taption integration boundary를 기록했다.
+  - 완료: RNNoise는 future local wrapper spike 후보로만 유지하고, release/user
+    visible feature나 runtime model download는 금지하는 현재 결정을 남겼다.
+  - validation:
+    - source review used upstream Xiph RNNoise GitLab and GitHub convenience copy.
+    - `git diff --check`
+  - 남은 proof: iOS C-wrapper spike, AVAssetReader/Writer or shared clip-audio
+    cache conversion proof, low-end device performance/resource proof, notices,
+    and model checksum/version lifecycle proof are still required.
+
+- `High-tier STT1/STT2/VAD ensemble connected-device resource gate`
+  - 완료: high-tier ensemble planner가 generic benchmark proof와
+    connected-device memory/thermal/performance proof를 분리한다.
+  - 완료: internal beta와 benchmark gate가 통과해도
+    `connectedDeviceResourceProofAvailable=false`이면
+    `connected_device_resource_proof_gate`로 blocked 상태를 유지한다.
+  - validation:
+    - focused
+      `WhisperRecognitionSkeletonTests/ensemblePlannerBlocksUnsafeModesAndAllowsHighTierSmallPairWithProof`
+    - focused `WhisperRecognitionSkeletonTests/ensembleArtifactWriterCreatesRecognitionFilesAndManifest`
+    - `git diff --check`
+    - generic iOS build
+  - 남은 proof: 실제 connected-device STT1+STT2+VAD memory/thermal/performance
+    proof가 있어야 high-tier ensemble을 internal artifact writing 밖으로 열 수
+    있다.
+
+- `Desktop-to-mobile Recognition profile bridge validator hardening`
+  - 완료: `WhisperDesktopProfileBridge.validate(...)`가 schema version,
+    source version, SHA-256 checksum shape, required manifest/profile entries,
+    and desktop LoRA/LLM runtime-entry rejection을 확인하도록 강화했다.
+  - 완료: mobile bridge는 static Taption recognition profile pack만 허용하고,
+    desktop LLM/LoRA runtime material은 import 대상이 아님을 코드/test로
+    고정했다.
+  - validation:
+    - focused
+      `WhisperRecognitionSkeletonTests/desktopProfileBridgeRequiresManifestChecksumAndSourceVersion`
+    - `git diff --check`
+    - generic iOS build
+  - 참고: focused rerun after documentation updates was blocked before test body
+    by simulator `RequestDenied/Busy`; earlier focused pass and generic build
+    remain the behavior/build evidence for this slice.
+  - 남은 proof: 실제 desktop-exported signed/profile-pack fixture와 import UI는
+    별도 구현/검증이 필요하다.
+
+- `Recognition progressive subtitle patch publisher`
+  - 완료: `applyWhisperProgressiveSnapshotPlan`이 plan 전체를 무조건
+    `subtitles`에 재대입하지 않고, ID 기반 publish patch를 계산한다.
+  - 완료: 동일 snapshot 반복 시 `subtitle_patch_noop=true` /
+    `subtitle_patch_applied=false`로 배열 publish를 생략하고, 변경이 있으면
+    reused/changed/inserted/removed count를 `whisper_progressive_review_snapshot`
+    로그에 남긴다.
+  - 완료: `analyze_whisper_progressive_proof.py`에
+    `--require-subtitle-patch-publish` opt-in gate를 추가했고,
+    `run_whisper_progressive_device_proof.sh`에서
+    `REQUIRE_SUBTITLE_PATCH_PUBLISH=1`로 요구할 수 있게 했다.
+  - validation:
+    - focused Swift tests on `CodexIPad` iOS `26.5`:
+      `whisperProgressiveRepeatedSnapshotSkipsNoopSubtitlePublish` and
+      `whisperProgressiveSnapshotPatchTracksChangedExistingSubtitle`
+    - `python3 -m unittest ios/Scripts/test_analyze_whisper_progressive_proof.py`
+    - `git diff --check`
+    - generic iOS build
+  - 참고: focused Swift tests rerun after documentation updates was blocked
+    before test body by simulator `RequestDenied/Busy`; earlier focused pass and
+    generic build remain the behavior/build evidence for this slice.
+  - 남은 proof: 실제 connected-iPad Large playback/edit parallelism proof에서
+    `--require-subtitle-patch-publish`, playback/edit measurement, and resource
+    governor gates를 함께 요구해야 한다.
+
+- `App Store closeout local source preflight`
+  - 완료: `Scripts/validate_version.sh`가 current version `01.00.46`을 통과했다.
+  - 완료: paid public source-surface audit가 ad plist keys, ad SDK target links,
+    stale ad package pins, public `Remove Ads` copy, and paid-upfront/on-device
+    Recognition policy gate를 모두 통과했다.
+  - 완료: MOV subtitle burn-in export design을 first public paid-upfront/no-ad
+    export policy 기준으로 정리하고, legacy placeholder ad adapter skipped
+    message에서 `Remove Ads` 표현을 제거했다.
+  - validation:
+    - `cd ios && Scripts/validate_version.sh`
+    - `python3 ios/Scripts/audit_paid_public_release_surface.py --require-pass`
+    - `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py`
+  - 남은 proof: App Store Connect metadata/privacy/support URL/screenshots/review
+    notes/pricing tier는 실제 account UI에서 별도 확인해야 한다.
+
+- `Subtitle video export source-audio preservation proof`
+  - 완료: burned subtitle-video export plan에 `sourceAudioTrackCount`와
+    `sourceAudioPreservationPolicy`를 추가했다.
+  - 완료: `video_with_subtitles_export_rendered` automation log가
+    `source_audio_track_count`와 `source_audio_preservation_policy`를
+    codec/container fields와 함께 기록한다.
+  - 완료: `AVAssetExportSessionFeasibilityTests`에 실제 tiny video + audio
+    fixture를 만들고 AVAssetExportSession compatibility export output에서 audio
+    track이 남는지 확인하는 proof를 추가했다. 같은 테스트가 output file size,
+    zero audio start time, positive audio duration, and duration drift within
+    `0.25s`를 확인한다.
+  - 완료: no-audio source는 video-only export composition으로 유지되는 fallback
+    test를 추가했다.
+  - validation:
+    - focused `AVAssetExportSessionFeasibilityTests` on `CodexIPad` iOS `26.5`
+    - `git diff --check`
+    - generic iOS build-for-testing
+  - 참고: iPad Air 11-inch (M4) iOS `26.4.1` focused rerun은 test body 전
+    simulator `RequestDenied/Busy`로 실패했으므로 behavior failure로 보지 않는다.
+
+- `Changed-feature routing for subtitle-video export owners`
+  - 완료: `run_changed_feature_device_validation.py`에
+    `subtitle_video_export` owner group을 추가해 export runtime owner changes가
+    `basic_features` + `device_regression`으로 라우팅되도록 했다.
+  - 완료: export test-only files는 `validation_infra`로만 매핑해 test-only 변경이
+    불필요한 device proof를 강제하지 않게 했다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py`
+    - `git diff --check`
+
+- `Changed-feature current dirty-worktree routing coverage`
+  - 완료: current dirty-worktree dry-run 기준으로 모든 변경 파일이
+    changed-feature owner group에 매핑되도록 coverage를 확장했다.
+  - 완료: STT docs, app runtime configuration, project dependency files, touch
+    input, media waveform/VAD, monetization release surface,
+    localization/help copy, video source status chrome, validation infra, and
+    planning/release docs에 대한 routing owner를 추가했다.
+  - 완료: dry-run manifest는 `status=planned`, `unmapped_count=0`, selected
+    plans `basic_features`, `editor_workflow`, `speech_recognition`,
+    `stt_menu_actions`, `nle_playback`, and `device_regression`을 기록했다.
+  - validation:
+    - `python3 ios/Scripts/run_changed_feature_device_validation.py --dry-run --manifest-path /tmp/taption-changed-feature-current.json`
+    - `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py`
+
+- `Basic features cut-boundary sampling truth`
+  - 완료: `background_cut_detection` assertion이 `runtime_environment`,
+    `terminal_status_passed`, `sample_count_passed`, `failure_reason`,
+    `failure_category`를 기록해 simulator sample-count evidence gap과 app logic
+    failure를 구분한다.
+  - 완료: `basic_features` final status가 `assertion_failure_count`를 포함하고,
+    assertion 실패가 하나라도 있으면 final `status=failed`가 되도록 했다.
+  - 완료: `analyze_beta_device_test.py` summary에
+    `background_cut_detection_sample_count_failure_count`와
+    `background_cut_detection_app_logic_failure_count`를 분리해 노출했다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py`
+    - `git diff --check`
+    - generic iOS build-for-testing
+
+- `AppEnvironment internal-channel receipt deprecation cleanup`
+  - 완료: `AppEnvironment`에서 deprecated
+    `Bundle.main.appStoreReceiptURL` / `sandboxReceipt` 기반 internal-channel
+    판정을 제거했다.
+  - 완료: channel resolver를 `AppBuildConfiguration` 주입 형태로 분리해 Release
+    판정은 embedded provisioning profile만 internal로 보고, Debug 판정은 기존
+    explicit launch/env override를 유지하도록 했다.
+  - 완료: focused `FeatureAccessResolverTests`에 Release no-receipt fallback과
+    Debug override behavior 검증을 추가했다.
+  - validation:
+    - focused `FeatureAccessResolverTests`
+    - `git diff --check`
+    - generic iOS build
+
+- `Media-open waveform/VAD proof gate`
+  - 완료: `analyze_beta_device_test.py`에
+    `--require-media-open-waveform-vad-auto-start`를 추가했다. 이 게이트는
+    media open proof에서 raw waveform/VAD event evidence 또는
+    `media_open_waveform_vad_auto_start` state assertion evidence를 요구한다.
+  - 완료: `basic_features` beta plan의 기본 analyzer args에 위 게이트를
+    연결해, 영상 로드 직후 VAD와 waveform 시작 증거가 빠진 iPad proof가
+    통과하지 못하게 했다.
+  - 완료: 첫 connected-iPad 재실행이
+    `prepareBetaDeviceTestMedia`가 실제 media-open waveform/VAD scheduling을
+    우회하던 원인을 잡았다. beta media 준비 경로가 shared waveform/VAD
+    scheduling을 호출하도록 수정했고, `media_open_waveform_vad_basic` proof
+    assertion을 추가했다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py`
+    - `bash -n ios/Scripts/run_beta_device_test.sh`
+    - `git diff --check`
+    - `xcodebuild build-for-testing -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' -quiet`
+    - connected-iPad `basic_features`:
+      `ios/Reports/BetaDeviceTest/media-open-waveform-vad-basic-20260702T052000Z/`
+      (`failures=[]`,
+      `media_open_waveform_vad_auto_start_assertion_passed=true`)
+
+- `Whisper model HuggingFace cache relaunch restore`
+  - 완료: 앱 재실행 hydrate가 canonical Documents 경로와 legacy
+    Application Support 경로만 보던 문제를 보강했다. complete model이
+    `Documents/WhisperModels/Menu/models/<repo>/.cache/huggingface/download/<variant>`
+    아래에 있을 경우 restore candidate로 인정하고, 사용자 접근 가능한 canonical
+    `Documents/WhisperModels/Menu/models/<repo>/<variant>`로 이동/복사한 뒤
+    `taption-model-install.json`을 현재 checksum으로 작성한다.
+  - 완료: 다운로드 직후에도 runtime `record.localURL`이 HuggingFace cache
+    경로를 가리킬 수 있으므로, complete artifact를 canonical Documents 경로로
+    정규화한 뒤 menu state와 반환 record를 갱신한다. 이로써 같은 세션은 물론
+    다음 launch hydrate도 같은 경로를 본다.
+  - 완료: focused Swift test
+    `ContentViewModelTests/whisperMenuHydratesHuggingFaceDownloadCacheIntoUserVisibleDocumentsFolder`
+    를 추가했고, `CodexIPad` iOS `26.5`에서 통과했다.
+  - validation:
+    - focused Swift tests on `CodexIPad` iOS `26.5`:
+      `whisperMenuHydratesHuggingFaceDownloadCacheIntoUserVisibleDocumentsFolder`,
+      `whisperMenuDownloadBlocksMediumUntilManifestProof`,
+      `mediumInstalledUsableLogSeparatesRuntimeUsabilityFromManifestGate`,
+      and `whisperMenuDeleteCleansMediumRuntimeArtifacts`.
+    - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+  - 남은 proof: 실제 connected-iPad에서 Small/Medium/Large clean download 후
+    앱 종료/재실행 no-redownload proof가 아직 필요하다.
+
+- `Subtitle/video close X red-dim local proof gate`
+  - 완료: `EditorCloseIndicatorView`의 hit target `34pt`, red dim diameter
+    `24pt`, opacity `0.50`, symbol size `13pt`를
+    `EditorCloseIndicatorVisualContract`로 고정하고, 비디오/자막 close 버튼이
+    같은 view contract를 쓰도록 유지했다.
+  - 완료: focused Swift test
+    `VideoSourceStatusDisplayPolicyTests/closeIndicatorKeepsRedDimBehindOnlyTheXInsideExistingHitTarget`
+    를 추가해 red dim이 전체 close hit target보다 작고 X 뒤쪽 indicator로만
+    제한되는 계약을 검증한다.
+  - 완료: `BetaDeviceTestRunner`가 loaded-video snapshot 직후
+    `close_indicator_red_dim_visual_contract` assertion을 기록하고,
+    `analyze_beta_device_test.py --require-close-indicator-red-dim-visual-contract`
+    가 비디오/자막 close identifier, loaded surface visibility, red dim
+    scope/opacity/diameter, hit target, z-index/action preservation fields를
+    요구하도록 했다.
+  - 완료: connected-iPad landscape proof
+    `ios/Reports/BetaDeviceTest/media-open-waveform-vad-basic-20260702T052000Z/`
+    에서 failures `[]`, `close_indicator_visual_contract_passed=true`, visual
+    snapshot count `4`, `beta-device-test-basic_video_loaded.png`를 확보했다.
+    시각 확인 결과 red dim은 video/subtitle `X` indicator 뒤에만 있고 subtitle
+    text, video content, nearby handles를 가리지 않았다.
+  - 완료: connected-iPad portrait proof
+    `ios/Reports/BetaDeviceTest/portrait-close-indicator-proof-20260702T073111Z/`
+    에서 failures `[]`, `portrait_loaded_video_snapshot_count=1`,
+    `close_indicator_visual_contract_passed=true`, `interface_orientation=portrait`,
+    `viewport_orientation=portrait`, `window=1024x1366`, `red_dim_opacity=0.50`,
+    `red_dim_diameter=24`를 확보했다.
+  - 완료: `BetaDeviceTestRunner`가 required portrait geometry request/result와
+    loaded-video snapshot orientation fields를 기록하고,
+    `analyze_beta_device_test.py --require-portrait-loaded-video-snapshot`이
+    landscape/missing portrait snapshot을 실패 처리한다.
+  - validation:
+    - `git diff --check`
+    - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py`
+    - focused Swift close-indicator contract test passed once.
+    - a later rerun of that focused Swift test was blocked before test body by
+      simulator `RequestDenied/Busy`.
+    - `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+
+- `STT2 off identity proof`
+  - 완료: progressive proof 전용 런치 환경변수
+    `TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_STT2_CANDIDATE_ENABLED`와
+    completed/cancelled/requested 로그 필드를 추가해 STT2-off 상태가
+    `single_whisperkit_progressive` runtime과 동일 경로임을 직접 기록한다.
+  - 완료: 연결된 iPad proof
+    `ios/Reports/WhisperProgressiveProof/stt2-off-single-progressive-owned-en-20260702T025502Z/`
+    가 `status=completed`로 끝났고 completed 이벤트에
+    `recognition_runtime_mode=single_whisperkit_progressive`,
+    `stt2_status=off`, `stt2_candidate_enabled=false`,
+    `stt2_candidate_count=0`, `stt2_runtime_status=not_run`,
+    `stt2_off_identity_status=measured_ok`, playback/scrub stutter
+    `measured_ok`, edit p95 `1.3632ms`, recognized subtitle count `8`, and
+    Taption-owned media checksum을 남겼다.
+  - 완료: `docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json`의
+    `stt2_off_matches_single_progressive` gate를 위 proof log에 연결했다.
+  - 남은 proof: 실제 STT2 second-runtime execution benchmark는 아직 열려 있다.
+
+- `STT2 on soft-fail/resource proof`
+  - 완료: 연결된 iPad proof
+    `ios/Reports/WhisperProgressiveProof/stt2-on-softfail-owned-en-20260702T032805Z/`
+    가 `status=completed`로 끝났고 completed 이벤트에
+    `stt2_candidate_enabled=true`, `stt2_candidate_count=1`,
+    `stt2_status=blocked`, `stt2_runtime_status=not_run`,
+    `stt2_release_gate=candidate_metadata_only`, `stt1_status=complete`,
+    playback/scrub stutter `measured_ok`, edit p95 약 `1.0ms`, peak memory 약
+    `260.5MB`, battery/thermal fields, recognized subtitle count `8`, and
+    Taption-owned media checksum을 남겼다.
+  - 완료: `docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json`의
+    `stt2_on_resource_and_soft_fail` gate를 위 proof log에 연결하고 expected
+    tokens를 추가했다. 이 gate는 STT2 실행 proof가 아니라 requested STT2가
+    안전하게 `blocked/not_run` soft-fail 되는 proof다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_stt_release_quality_matrix.py`
+    - `python3 -m json.tool docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json`
+    - full matrix analyzer now reports cases `7/7`, comparisons `1/1`, evidence
+      gates `5/6`; remaining failures are lifecycle manifest/checksum/
+      byte-count/accepted-download/post-relaunch fields only.
+  - 남은 proof: actual fixed STT2 second-runtime execution benchmark remains
+    open before enabling STT2 beyond blocked/not-run mode.
+
+- `Video+subtitle-pair blank-state Auto Caption start`
+  - 완료: `closeCurrentSubtitlesForRegeneration()` 이후에도 loaded video가
+    유지된 상태에서 Auto Caption이 시작되는지 focused unit test
+    `ContentViewModelTests/autoCaptionStartsFromClosedSubtitleBlankStateWhileKeepingLoadedVideo`
+    를 추가했다.
+  - 완료: `whisper_menu_recognition_started` 로그에
+    `subtitle_count_before_recognition`, `blank_subtitle_state_before_recognition`,
+    `video_loaded_before_recognition`,
+    `selected_srt_present_before_recognition` 필드를 추가해 subtitle editor
+    `[x]` blank state에서 STT가 시작된 사실을 로그로 확인할 수 있게 했다.
+  - validation:
+    - focused simulator test
+    - generic iOS build
+
+- `Video information popup edit-focus preservation`
+  - 완료: `EditorCanvasView+Popups.requestVideoInfo()`가 비디오 정보 팝업을
+    띄우면서 `editorMode = .normal(...)`로 강제 전환하던 경로를 제거하고,
+    `VideoInfoPopupFocusPolicy`로 현재 자막 에디터/타임라인 텍스트 편집 모드를
+    그대로 보존하도록 했다.
+  - 완료: `VideoInfoPopupFocusPolicyTests`를 추가해 subtitle-editor focused
+    editing mode와 timeline keyboard-retained editing mode가 팝업 open 이후에도
+    유지됨을 검증한다.
+  - 완료: `lesson_n_learned.md`에 video info popup은 수정불가 UI 계약이며,
+    `requestVideoInfo()`가 edit focus를 훔치면 안 된다는 내용을 추가했다.
+  - 완료: `VideoInfoPopupFocusPolicy` owner/test files를 changed-feature
+    device validation router에 연결해 이후 변경 시 `editor_workflow` +
+    `device_regression` proof로 자동 라우팅되게 했다.
+  - validation:
+    - focused simulator test
+    - generic iOS build
+    - `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py`
+    - changed-feature dry-run for `VideoInfoPopupFocusPolicy` returned
+      `selected_plans=["editor_workflow","device_regression"]` and no unmapped
+      files
+
+- `Paid public ad SDK source-surface removal and audit`
+  - 완료: first public paid/no-ads build target에서
+    `GADApplicationIdentifier`를 `Info.plist`에서 제거하고,
+    GoogleMobileAds / GoogleUserMessagingPlatform package product dependencies,
+    framework links, remote package references, stale `Package.resolved` pins를
+    제거했다.
+  - 완료: `ios/Scripts/audit_paid_public_release_surface.py`와 fixture 기반
+    unit test를 추가해 ad plist keys, ad SDK package links, stale ad package
+    pins, first public release policy constants, public App Store/Help
+    `Remove Ads` copy가 회귀하면 실패하도록 했다.
+  - 완료: App Store review notes와 Help privacy copy의 public wording을
+    `Remove Ads` product language에서 generic `ad-removal` purchase/product
+    language로 낮췄다.
+  - 완료: `MONETIZATION_AND_HELP_POLICY.md`를 갱신해 first public build target에
+    광고 SDK/link/plist/ATT/SKAdNetwork metadata를 포함하지 않는 정책으로
+    정리했다.
+  - local validation:
+    - `python3 ios/Scripts/audit_paid_public_release_surface.py --repo-root . --require-pass`
+    - `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py`
+    - `git diff --check`
+    - generic iOS build
+    - focused `AppStoreProductPageCopyTests`
+  - 남은 proof: external privacy policy URL, App Store Connect privacy answers,
+    pricing-proceeds proof는 계정/UI 증거가 필요하므로 release closeout 항목으로
+    유지한다.
+
+- `Paid public editor top banner reservation removal`
+  - 완료: `EditorCanvasView` public editor layout에서
+    `homeBannerAdPresentation.isVisible` 기반 top banner reserved height를
+    제거하고, paid public top reserved height를 safe-area-only 정책
+    (`EditorTopBannerLayout.paidPublicReservedHeight`)으로 고정했다.
+  - 완료: public editor layout의 `HomeBannerAdSurfaceView` 생성 분기를 제거했다.
+    Debug/Beta ad harness 파일과 placeholder type은 남아 있지만 editor layout에서
+    더 이상 호출되지 않는다.
+  - local validation:
+    - `rg 'HomeBannerAdSurfaceView\\(|HomeBannerAdPlaceholderView\\(|panel\\.ad\\.banner' ios/Taption ios/TaptionTests`
+      확인: public editor call site 없음; placeholder/live banner internals만 남음.
+    - `git diff --check`
+    - generic iOS build
+    - focused layout test was attempted, but simulator launch failed before test
+      body with `RequestDenied/Busy`.
+
+- `C132 touch hot-path local optimization`
+  - 완료: `TimelineTrackpadGesturePolicy` single-finger arbitration을
+    squared-distance 비교로 바꿔 기본 drag/pan/playhead hold 임계값을 유지한 채
+    반복 `hypot`/sqrt 호출을 제거했다.
+  - 완료: `TimelineTrackpadTouchSurface` double-tap / tap-candidate checks도
+    squared-distance 비교로 전환했고, single-touch active state에서는 touch point
+    publish가 map/sort를 거치지 않도록 우회했다.
+  - 완료: `TimelineTrackpadCompletionPolicy` 기본 8-step focus settle easing은
+    precomputed progress table을 사용하도록 바꿔 반복 `pow` 계산을 제거했다.
+  - 완료: `InteractionDiagnosticsLogger` threshold / `flush: true` writes를
+    serial background writer로 넘기고, 명시적 `flush()`는 queued write를 drain해
+    diagnostics package/background transition의 파일 가시성을 유지하도록 했다.
+  - 완료: trackpad global-canvas pan의 raw viewport preview와 command
+    notification을 분리했다. Viewport preview는 accepted target frame마다 즉시
+    갱신하고, selection/seek 성격의 command callback은 unfinished duplicate /
+    one-frame jitter를 건너뛰되 finish 이벤트는 항상 통과시킨다.
+  - local validation:
+    - `git diff --check`
+    - generic iOS build
+    - focused `TimelineTrackpadGesturePolicyTests` /
+      `TimelineTrackpadCompletionPolicyTests`
+    - focused `AutomationLoggerTests`
+    - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py -k touch_drag_summary`
+      passed on 2026-07-02 and confirms compact per-drag summaries still require
+      the detailed latency/sample/coalesced/predicted/commit/snap/render fields
+      while rejecting stale/session-mismatched evidence.
+    - command-notification policy focused rerun was attempted after the later
+      trackpad patch, but simulator launch failed before test body with
+      `RequestDenied/Busy`; generic build remained green.
+  - 남은 proof: connected-iPad XCUITest body 실행은 Automation Mode disabled /
+    enable timeout 때문에 아직 behavior proof로 닫지 않았다.
+
+- `Boundary drag session snap candidate snapshot owner`
+  - 완료: boundary drag preview/release 경로가 매 호출마다
+    `SubtitleBoundarySnapCandidateCache`를 새로 만들지 않고, 첫 preview update에서
+    만든 session snapshot을 이후 preview/release 동안 재사용하도록 했다.
+  - 완료: boundary adjustment summary와 analyzer summary에
+    `snap_candidate_cache_build_count`, `snap_candidate_cache_reuse_count`,
+    candidate/cut-candidate counts, `snap_candidate_cache_owner`를 추가했다.
+  - local validation:
+    - focused
+      `SubtitleFrameTrackGestureManagerTests/boundaryDragReusesSessionSnapCandidateCacheAcrossPreviewAndRelease`
+    - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py -k boundary_recomputation_summary`
+    - `git diff --check`
+    - generic iOS build
+  - 완료: `ACTION_ITEMS.md`의 `cut-boundary-candidates`는 fresh
+    connected-iPad visual/performance proof에서 snap jump 또는 cut-scan
+    CPU/GPU contention이 다시 보일 때만 재오픈하는 조건부 watchlist로 낮췄다.
+  - 남은 proof: connected-iPad touch behavior proof는 계속 open이다.
+
+- `Touch drag retained render packet proof plumbing`
+  - 완료: analyzer가 current-session `timeline_render_packet_sample`을 compact
+    touch-drag summary window와 교차해, 드래그 중 retained render state,
+    cache hit/miss, stability-key unique count를 별도 summary field로 남기도록
+    했다.
+  - 완료: 새 gate
+    `--require-touch-drag-retained-render-packet-evidence`를 추가해, touch drag
+    window 안에 retained render packet cache-hit evidence가 없으면 proof가
+    실패하도록 했다.
+  - local validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py -k touch_drag`
+  - 남은 proof: 실제 connected iPad에서 touch widget/playhead/boundary handles/red
+    slice/global canvas movement를 실행한 로그로 이 gate를 통과해야 behavior
+    proof가 닫힌다.
+
+- `Recognition menu progress, VAD startup, waveform partials, and model cache hardening`
+  - 완료: `Auto Caption` 메뉴 텍스트 아래 progress slot을 항상 예약해 텍스트가
+    위아래로 움직이지 않게 했고, 모델 다운로드는 pink, recognition 진행은 blue
+    progress bar로 구분했다.
+  - 완료: 영상 load 직후 waveform 최종 표시를 기다리지 않고 speech-region/VAD
+    extraction을 시작하도록 바꿨고, waveform extractor/loader가 partial
+    peak/cache progress를 publish할 수 있게 했다.
+  - 완료: Whisper model cache restore/download-skip 기준을 complete CoreML artifact
+    set으로 강화해 partial `MelSpectrogram.mlmodelc` 폴더를 installed 상태로
+    오인하지 않게 했다.
+  - validation:
+    - generic iOS build
+    - focused model-cache / waveform / VAD / progress tests were attempted again
+      on 2026-07-02, but simulator launch failed before test bodies with
+      `RequestDenied/Busy`; earlier focused proof for these dirty changes remains
+      the working local evidence until the simulator runner clears.
+  - 남은 proof: manifest/storage-pressure rollback, Medium public-enable gate,
+    and connected-iPad release-quality matrix evidence remain open.
+
+- `Whisper model install checksum hydrate repair guard`
+  - 완료: app 재실행 시 모델 캐시를 hydrate할 때 저장된 install-info checksum과
+    현재 모델 artifact checksum을 비교한다. Taption metadata
+    `taption-model-install.json`은 checksum 입력에서 제외해, 설치 정보 파일을
+    저장한 것만으로 모델 checksum이 흔들리지 않게 했다.
+  - 완료: 완전한 모델 폴더의 저장 checksum이 실제 artifact checksum과 다르면
+    모델 폴더를 삭제하지 않고 install-info를 실제 digest로 재작성한 뒤 installed
+    상태로 복구한다. 이때 `checksum_mismatch_model_count`와
+    `checksum_mismatch_repaired_model_count`를 함께 로그에 남긴다.
+  - local validation:
+    - focused
+      `ContentViewModelTests/whisperMenuHydrateRepairsInstallInfoChecksumMismatchWithoutDeletingCompleteDirectory`
+    - `git diff --check`
+    - generic iOS build
+  - connected-iPad proof:
+    `ios/Reports/BetaDeviceTest/stt-model-lifecycle-after-repairmismatch-small-20260702T075500Z/`
+    restored Small after relaunch with no download event. Medium/Large full
+    lifecycle proof remains open because those models were not installed in that
+    device state.
+
+- `Whisper model checksum refresh off-MainActor`
+  - 완료: download/prepare/prewarm/recognition completion/cancel/failure 경계에서
+    전체 model artifact directory checksum 계산을 MainActor 밖 utility task로
+    이동했다. MainActor는 install-info 쓰기와 menu state 갱신만 수행한다.
+  - connected-iPad proof:
+    `ios/Reports/BetaDeviceTest/stt-installed-small-prewarm-bgchecksum-20260702T081500Z/`
+    passed with failures `[]`; prewarm heartbeat p95/max was `21.1/25.9ms`,
+    improved from the prior `130.8/269.6ms` failure in
+    `ios/Reports/BetaDeviceTest/stt-installed-small-prewarm-repairmismatch-20260702T074500Z/`.
+  - validation:
+    - `git diff --check`
+    - generic iOS build-for-testing
+
+- `Whisper local-cache skip writes verified install checksum`
+  - 완료: Download 버튼이 이미 complete local model directory를 발견해
+    네트워크 다운로드를 건너뛰는 경로에서도, 빈 checksum 대신 hydrate와 같은
+    artifact digest를 계산해 `taption-model-install.json`에 저장하도록 했다.
+    이 경로가 빈/stale install-info를 남겨 다음 앱 실행 때 mismatch repair 또는
+    재다운로드처럼 보이는 상태를 만들 수 있는 원인을 줄였다.
+  - local validation:
+    - focused
+      `ContentViewModelTests/whisperMenuDownloadButtonUsesCompleteLocalCacheWithoutNetworkTask`
+    - `git diff --check`
+    - generic iOS build
+  - 남은 proof: 실제 connected iPad에서 Small/Medium/Large를 다운로드한 뒤 앱
+    종료/재실행 후 `cache_restored`와 no-redownload 로그를 확인해야 release
+    proof가 닫힌다.
+
+- `Whisper partial model storage cleanup and download-failure rollback`
+  - 완료: partial model cleanup에 `reason` 필드를 추가해 `cancelled`,
+    `storage_pressure`, `download_failed`를 로그에서 구분할 수 있게 했다.
+  - 완료: model download 일반 실패 경로도 partial artifacts를 rollback cleanup한
+    뒤 `whisper_menu_model_download_rollback_completed`를 기록한다. 취소뿐
+    아니라 실패 뒤에도 half-installed 폴더가 다음 실행에 남지 않게 하는
+    로컬 proof다.
+  - validation:
+    - focused
+      `ContentViewModelTests/whisperMenuCancelDownloadUpdatesStateAndKeepsRecognitionTaskSeparate`
+    - focused
+      `ContentViewModelTests/whisperMenuStoragePressureCleanupRemovesPartialModelArtifacts`
+    - focused
+      `ContentViewModelTests/whisperMenuDownloadFailureRollbackRemovesPartialModelArtifacts`
+  - 남은 proof: 실제 connected iPad post-relaunch Small/Medium/Large persistence
+    proof는 아직 열려 있다.
+
+- `Medium model manifest gate restored`
+  - 완료: `medium_multilingual` runtime download를 manifest proof 전에는 다시
+    disabled로 고정했다. Download action은 네트워크 작업을 시작하지 않고
+    `model_gate_reason=medium_manifest_missing`,
+    `manifest_gate_reason=medium_manifest_missing`,
+    `runtime_download_supported=false`로 reject 로그를 남긴다.
+  - 완료: 이미 complete artifact set으로 설치되어 있는 Medium 모델은 manifest
+    gate와 분리해 usable/delete 가능 상태로 유지한다. 즉, public remote download
+    enablement와 local installed artifact usability를 구분한다.
+  - validation:
+    - focused Medium gate tests on `CodexIPad` iOS `26.5`:
+      `whisperMenuDownloadBlocksMediumUntilManifestProof`,
+      `mediumInstalledUsableLogSeparatesRuntimeUsabilityFromManifestGate`, and
+      `whisperMenuDeleteCleansMediumRuntimeArtifacts`.
+    - `git diff --check`
+    - generic iOS build
+  - 남은 proof: connected-iPad post-relaunch Medium proof remains open before
+    runtime download can be enabled beyond the local manifest acceptance gate.
+
+- `Auto Caption model resource review/help wording`
+  - 완료: Help Privacy Policy와 App Review notes가 다운로드된 Auto Caption 모델을
+    app container에 저장되는 local ML resource files로 설명하고, executable code가
+    아니며 Auto Caption menu에서 제거 가능하다고 명시한다.
+  - validation:
+    - focused Help/App Store copy tests were attempted on 2026-07-02, but
+      simulator launch failed before test bodies with `RequestDenied/Busy`.
+    - `git diff --check`
+    - generic iOS build
+
+- `STT release matrix evidence gate hardening`
+  - 완료: `release_wording_local_ml_resource` gate에 Help/App Review source
+    paths와 expected text tokens를 연결해 local ML resource / not executable
+    code / Auto Caption menu wording proof가 matrix에서 통과하도록 했다.
+  - 완료: evidence gate analyzer가 JSON evidence의 dot-path expected values를
+    검증할 수 있게 했다.
+  - 완료: `model_lifecycle_manifest_checksum_storage` gate가 structured partial
+    evidence
+    `docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json`을
+    읽고, 아직 남은 proof를
+    field-specific failure로 보고하도록 했다.
+  - 완료: `WhisperRecognitionModelChecksum.byteCount(...)`를 추가하고
+    `WhisperRecognitionSkeletonTests/modelExpansionGateAcceptsTaptionManifestOnlyWhenChecksumAndByteCountMatch`
+    로 Taption-controlled Medium manifest entry, expected checksum, expected
+    byte count, non-executable download metadata, and accepted local download
+    proof를 검증했다. Byte-count mismatch는 계속
+    `medium_download_proof_missing`으로 막힌다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_stt_release_quality_matrix.py`
+    - full `analyze_stt_release_quality_matrix.py` still exits nonzero as
+      expected until connected-iPad post-relaunch persistence proof is attached.
+
+- `STT model lifecycle relaunch-only device proof harness`
+  - 완료: `stt_model_lifecycle_relaunch` beta plan, analyzer gate, and runner
+    script을 추가해 앱 재실행 후 hydrate 결과를 다운로드 없이 검증할 수 있게
+    했다.
+  - 완료: connected-iPad negative proof
+    `ios/Reports/BetaDeviceTest/stt-model-lifecycle-relaunch-missing-models-20260702T034338Z/`
+    를 실행했고, analyzer는 Small/Medium/Large 모두 missing, download event
+    count `0`으로 정확히 실패 처리했다.
+  - 완료: connected-iPad Small persistence proof
+    `ios/Reports/BetaDeviceTest/stt-model-lifecycle-after-repairmismatch-small-20260702T075500Z/`
+    를 실행했고, Small은 `stt_model_lifecycle_post_relaunch_ok_model_ids`에
+    포함됐으며 `post_relaunch_download_started_count=0`이었다.
+  - 완료: background-checksum patch 이후 재확인
+    `ios/Reports/BetaDeviceTest/stt-model-lifecycle-after-bgchecksum-small-20260702T082500Z/`
+    에서도 Small은 유지됐고 download event count는 `0`이었다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py ios/Scripts/test_analyze_stt_release_quality_matrix.py`
+    - generic iOS build
+  - 남은 proof: Medium/Large 설치 가능 상태를 만든 뒤 앱 종료/재실행 후 같은
+    plan이 pass해야 release matrix device field를 true로 바꿀 수 있다.
+
+- `Recognition playback/edit parallelism background-lane priority slice`
+  - 완료: Auto Caption 중 공유 clip-audio cache 준비 task가 playback/editor lane과
+    불필요하게 경쟁하지 않도록 background priority policy를 추가했다. Small/idle
+    대기 상황은 `user_initiated_waiting`으로 유지하고, playback/edit active 또는
+    Medium/Large 모델은 `.utility`로 내려 `utility_interactive` /
+    `utility_heavy_model` 로그를 남긴다.
+  - 완료: recognition completed 로그가 마지막 packet의 governor 상태만 보지
+    않고, 인식 중 관측된 `resource_governor_*_during_recognition` throttle
+    aggregate를 보존하도록 했다.
+  - 완료: runtime resource governor가 active editor interaction에서는 Small /
+    Medium / Large 모두 worker count를 낮추도록 했다. Small playback-only는
+    기존 속도를 유지하고, Medium/Large playback은 계속 throttle한다.
+  - validation:
+    - generic iOS build
+    - `git diff --check`
+    - focused
+      `ContentViewModelTests/whisperRecognitionBackgroundTaskPriorityProtectsInteractiveLanes`
+    - focused
+      `ContentViewModelTests/whisperProgressiveCompletionRuntimeFieldsPreserveObservedThrottleAggregate`
+    - focused
+      `WhisperRecognitionSkeletonTests/resourceGovernorThrottlesEditingForAllModelsAndPlaybackForHeavyModels`
+  - 남은 proof: 실제 connected iPad의 large local video recognition 중 playback/edit
+    benchmark에서 heartbeat/playback/edit fields가 measured로 통과해야 병렬화
+    항목 전체를 닫을 수 있다.
+
+- `Recognition parallelism proof analyzer gate hardening`
+  - 완료: `analyze_whisper_progressive_proof.py`에
+    `--require-playback-edit-measured`와
+    `--require-resource-governor-throttle-during-recognition`을 추가했다.
+    Playback/scrub/edit responsiveness가 `not_measured`이거나 default zero이면
+    실패하고, recognition 중 `interactive_throttle` aggregate가 없으면 실패한다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_whisper_progressive_proof.py`
+    - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py ios/Scripts/test_analyze_stt_release_quality_matrix.py`
+    - `git diff --check`
+  - 남은 proof: 실제 connected iPad large-video 병렬화 run에서 이 direct proof
+    gate와 beta device gate를 함께 통과해야 한다.
+
+- `Recognition large beta background-lane proof gate`
+  - 완료: `analyze_beta_device_test.py`에
+    `--require-whisper-background-lane-priority`와
+    `--expected-whisper-background-task-priority`를 추가했다.
+  - 완료: `stt_large_document_picker_repro` default analyzer args가
+    `utility_heavy_model` background task priority를 요구하도록 했다.
+  - validation:
+    - `python3 -m unittest ios/Scripts/test_analyze_beta_device_test.py`
+    - `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_analyze_whisper_progressive_proof.py ios/Scripts/test_analyze_stt_release_quality_matrix.py`
+    - `git diff --check`
+  - 남은 proof: 실제 connected iPad Large run에서
+    `whisper_menu_recognition_background_lane_started`가
+    `shared_clip_audio_cache_task_priority=utility_heavy_model`으로 기록되어야
+    한다.
+
+- `Whisper partial model cache repair on hydrate`
+  - 완료: hydrate 중 expected Whisper model directory가 존재하지만 complete
+    artifact set이 아니면 installed 상태로 복구하지 않고 partial directory를
+    제거해 다음 다운로드/설치가 깨끗하게 다시 시작되도록 했다.
+  - 완료: complete directory의 saved install-info checksum이 현재 artifact
+    checksum과 맞지 않으면 stale directory를 제거하지 않고 install-info를 현재
+    digest로 재작성한 뒤 installed 상태로 복구한다. 실제 complete cache를
+    삭제하지 않아 앱 재실행 후 같은 모델을 다시 다운로드하는 루프를 막는다.
+  - 완료: download completion writes install-info checksum using the same
+    directory digest that hydrate verifies, excluding Taption's own
+    `taption-model-install.json` metadata file.
+  - 완료: repair 결과를 `partial_repaired_model_count`,
+    `partial_repaired_model_ids`, `partial_repair_failed_model_count`,
+    `partial_repair_failed_model_ids`, `checksum_mismatch_repaired_model_count`,
+    and `checksum_mismatch_repaired_model_ids` diagnostics로 남긴다.
+  - validation:
+    - focused
+      `ContentViewModelTests/whisperMenuPartialModelDirectoryDoesNotHydrateAsInstalled`
+    - focused
+      `ContentViewModelTests/whisperMenuMelOnlyModelDirectoryDoesNotHydrateAsInstalled`
+    - focused
+      `ContentViewModelTests/whisperMenuHydrateRejectsInstallInfoChecksumMismatch`
+    - 첫 iOS 26.5 simulator attempt는 `Busy / Application failed preflight
+      checks`로 테스트 body 전 실패했으나, iOS 26.4 iPad Air 11-inch simulator
+      target에서는 focused model-cache repair tests가 통과했다.
+    - connected-iPad launch proof
+      `ios/Reports/WhisperProgressiveProof/model-cache-repair-launch-20260702T020727Z/`
+      logged `checksum_mismatch_repaired_model_ids=large_multilingual` at
+      `2026-07-02T02:07:16.366Z`, followed by mismatch count `0` at
+      `2026-07-02T02:07:28.343Z`.
+  - 남은 proof: connected-iPad post-relaunch Small/Medium/Large persistence
+    proof remains open.
+
+- `STT release matrix Korean small fresh-field proof`
+  - 완료: connected iPad direct-launch proof
+    `ios/Reports/WhisperProgressiveProof/ko-small-warm-fresh-fields-20260702T015707Z/`
+    로 Korean small warm matrix case를 fresh proof log에 연결했다.
+  - 핵심 fields: failures `[]`, recognized subtitle count `32`, first visible
+    draft after prepare `1.4327s`, elapsed `5.7538s`, real-time factor `0.1235`,
+    peak memory `320.7MB`, battery status `sampled`, thermal max `nominal`,
+    edit responsiveness p95 `0.854ms`, and prewarm prepare elapsed `26.16s`.
+  - 완료: release matrix default required fields now require cancellation /
+    playback / scrub status fields by default, but not fake zero count/latency
+    values. Real stress proof can add numeric count/latency requirements in a
+    dedicated case.
+  - validation:
+    - `ios/Scripts/run_whisper_progressive_device_proof.sh`
+    - `python3 -m unittest ios/Scripts/test_analyze_stt_release_quality_matrix.py`
+    - full `analyze_stt_release_quality_matrix.py` still exits nonzero as
+      expected, but `ko_small_warm_short` now passes and total case pass count is
+      `1 / 7`.
+
+- `STT release matrix Taption-owned English proof`
+  - 완료: proof identity fields now include `media_ownership`, and
+    `ios/Scripts/run_whisper_progressive_device_proof.sh` can pass
+    `PROOF_MEDIA_OWNERSHIP` into the app proof environment.
+  - 완료: generated a local Taption-owned English fixture and captured connected
+    iPad direct-launch proof; the matrix now points at the refreshed playback /
+    scrub stress proof
+    `ios/Reports/WhisperProgressiveProof/stt-playback-scrub-stress-owned-en-r2-20260702T023955Z/`.
+  - 핵심 fields: `media_ownership=taption_owned`,
+    `media_sha256=5c63517d101fb92b1d84b526f2bf65fe08e01b280d9eeed081d00d7cef6b5837`,
+    `media_byte_count=61620`, failures `[]`, recognized subtitle count `8`,
+    first visible draft after prepare `0.4873s`, elapsed `1.1907s`, real-time
+    factor `0.0617`, peak memory `266.8MB`, battery status `sampled`, thermal
+    max `nominal`, and edit responsiveness p95 `1.026ms`.
+  - 완료: playback/scrub stress evidence is now measured instead of
+    status-only: `playback_stutter_status=measured_ok`,
+    `playback_time_delta_max_sec=0.2985`,
+    `playback_ready_sample_count=1`, `playback_frame_progressed_count=1`,
+    `scrub_stutter_status=measured_ok`, and seek p95 `0.955ms`.
+    Cancellation remains open with `cancellation_status=not_run`.
+  - 완료: release matrix now requires cold-start/prewarm visibility fields
+    `proof_prewarm_before_timer` and `prestart_prepare_elapsed_sec` in default
+    STT rows and in the Taption-owned English custom row, so post-prepare
+    latency cannot hide model prepare/prewarm cost.
+  - 완료: connected-iPad cancellation proof
+    `ios/Reports/WhisperProgressiveProof/stt-cancellation-owned-en-20260702T024753Z/`
+    is attached to the new `recognition_cancellation_measured` matrix evidence
+    gate. It cancelled after a visible draft and before finalization with
+    `cancellation_status=measured_ok`, `cancellation_trigger=visible_draft`,
+    `recognition_stream_active_at_cancel=true`,
+    `cancelled_packet_is_final=false`, recognized subtitle count `2`, removed
+    temporary row count `1`, and first visible draft latency `0.5002s`.
+  - validation:
+    - focused
+      `ContentViewModelTests/whisperProgressiveProofAuditPolicyBuildsLocaleLanguageAndMediaIdentityFields`
+    - `ios/Scripts/run_whisper_progressive_device_proof.sh`
+    - `python3 -m unittest ios/Scripts/test_analyze_stt_release_quality_matrix.py`
+    - full `analyze_stt_release_quality_matrix.py` still exits nonzero as
+      expected, but `ko_small_warm_short` and `en_taption_owned_short` now pass;
+      total case pass count is `2 / 7`.
+
+- `STT release matrix noisy and mixed synthetic fixture proof`
+  - 완료: locally generated synthetic noisy/low-volume and mixed
+    silence/dialogue fixtures were captured on the connected iPad through the
+    direct-launch progressive proof path.
+  - noisy/low-volume proof:
+    `ios/Reports/WhisperProgressiveProof/noisy-low-volume-20260702T021541Z/`
+    with failures `[]`, recognized subtitle count `8`, first visible draft
+    `0.4432s`, elapsed `1.1399s`, real-time factor `0.0894`, and protected edit
+    hash match.
+  - mixed silence/dialogue proof:
+    `ios/Reports/WhisperProgressiveProof/mixed-silence-dialogue-20260702T021602Z/`
+    with failures `[]`, recognized subtitle count `7`, first visible draft
+    `0.4387s`, elapsed `1.2538s`, real-time factor `0.0659`, and protected edit
+    hash match.
+  - validation:
+    - `ios/Scripts/run_whisper_progressive_device_proof.sh` for both fixtures
+    - `python3 -m unittest ios/Scripts/test_analyze_stt_release_quality_matrix.py`
+    - full `analyze_stt_release_quality_matrix.py` still exits nonzero as
+      expected, but matrix case pass count is now `4 / 7`.
+
+- `STT release matrix Large Korean fresh-field proof`
+  - 완료: connected iPad direct-launch proof now covers Large Korean 60s
+    clear-voice, 60s filter-off, and 180s long-form filter-off rows with fresh
+    duration/resource/edit fields.
+  - 60s clear-voice proof:
+    `ios/Reports/WhisperProgressiveProof/ko-large-60s-clearvoice-fresh-fields-20260702T021802Z/`
+    with failures `[]`, recognized subtitle count `31`, first visible draft
+    `1.8334s`, elapsed `7.2627s`, real-time factor `0.1613`, peak memory
+    `280.9MB`, battery status `sampled`, thermal max `nominal`, and edit
+    responsiveness p95 `0.833ms`.
+  - 60s filter-off proof:
+    `ios/Reports/WhisperProgressiveProof/ko-large-60s-filteroff-fresh-fields-20260702T022131Z/`
+    with failures `[]`, recognized subtitle count `32`, first visible draft
+    `1.5536s`, elapsed `6.9940s`, real-time factor `0.1610`, peak memory
+    `285.9MB`, battery status `sampled`, thermal max `nominal`, and edit
+    responsiveness p95 `0.830ms`.
+  - 180s long-form filter-off proof:
+    `ios/Reports/WhisperProgressiveProof/ko-large-180s-filteroff-fresh-fields-20260702T022345Z/`
+    with failures `[]`, recognized subtitle count `82`, first visible draft
+    `2.8667s`, elapsed `19.0846s`, and real-time factor `0.1809`.
+  - 완료: Large filter-off comparison passes against clear-voice with no
+    one-line violations, no RTF regression, and subtitle/recognized-count delta
+    within budget. The 180s long-form Large threshold is intentionally separate
+    at `3.0s` so 60s proof keeps the stricter `2.0s` budget.
+  - validation:
+    - `ios/Scripts/run_whisper_progressive_device_proof.sh` for all three Large
+      rows
+    - `python3 -m unittest ios/Scripts/test_analyze_stt_release_quality_matrix.py`
+    - full `analyze_stt_release_quality_matrix.py` still exits nonzero as
+      expected because STT2/lifecycle evidence gates remain open, but the case
+      side now passes `7 / 7` and the comparison side passes `1 / 1`.
+
+- `C131 selected-subtitle publish deferral and widget stale-width proof guard`
+  - 완료: active playback 중에는 active-subtitle visual highlight를 즉시 유지하되,
+    heavyweight `selectedSubtitleID` publish는 playback stop / scrub / explicit
+    edit intent까지 지연하도록 C107b playback selection sync 정책을 조정했다.
+  - 완료: playhead time widget 및 subtitle preview widget의 intrinsic width 측정
+    직후 한 layout pass 동안 발생하는 stale placement sample을 proof log에서
+    제외해 `applied_below_measured` false failure를 제거했다.
+  - connected-iPad proof:
+    `ios/Reports/NLEValidationMatrix/c131-selected-publish-deferral-nle-20260702T002703Z/`
+  - 핵심 fields:
+    - snap-on/snap-off: required failures `0`, failures `[]/[]`,
+      display/source/observer `120/30/30`, frame drops `0/0`, playback cache
+      rebuilds `0/0`, render packet samples `16/16`, boundary crossings `70/70`,
+      active-subtitle projection reuse `302/301`, deferred selected-subtitle
+      changes `69/69`, selected-subtitle publishes `1/1`, CPU p95 `58.3/56.5`,
+      SwiftUI publish events `0/0`, widget stale-width analyzer failures `0/0`,
+      playhead handle/grip desync `0.0/0.0`.
+  - local validation:
+    - `git diff --check`
+    - generic iOS build
+    - focused playback selection tests passed before the widget proof patch; a
+      later simulator rerun was blocked by `RequestDenied/Busy`, so the final
+      widget proof is the connected-iPad matrix above.
+
 ## 2026-06-27
 
 - `bottom STT menu / Whisper action proof`

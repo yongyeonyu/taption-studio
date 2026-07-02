@@ -46,7 +46,7 @@ struct WhisperRecognitionSkeletonTests {
         #expect(enabled.map(\.id) == [.smallMultilingual])
         #expect(WhisperRecognitionModelCatalog.firstProofModel.requiresChecksum)
         #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .smallMultilingual))
-        #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .mediumMultilingual))
+        #expect(!WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .mediumMultilingual))
         #expect(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: .largeMultilingual))
         #expect(WhisperRecognitionModelCatalog.descriptor(for: .largeMultilingual)?.runtimeVariant == "openai_whisper-large-v3-v20240930_626MB")
     }
@@ -113,13 +113,22 @@ struct WhisperRecognitionSkeletonTests {
             internalBetaEnabled: true,
             benchmarkProofAvailable: true
         )
+        let resourceProofBlocked = WhisperRecognitionEnsemblePlanner.plan(
+            qualityMode: .highQuality,
+            secondaryModelID: .smallMultilingual,
+            profile: highProfile,
+            internalBetaEnabled: true,
+            benchmarkProofAvailable: true,
+            connectedDeviceResourceProofAvailable: false
+        )
         let eligible = WhisperRecognitionEnsemblePlanner.plan(
             qualityMode: .highQuality,
             secondaryModelID: .smallMultilingual,
             profile: highProfile,
             batteryLevel: 0.92,
             internalBetaEnabled: true,
-            benchmarkProofAvailable: true
+            benchmarkProofAvailable: true,
+            connectedDeviceResourceProofAvailable: true
         )
 
         #expect(fast.gateDecision.isAllowed)
@@ -129,6 +138,8 @@ struct WhisperRecognitionSkeletonTests {
         #expect(thermalBlocked.gateDecision.reason.hasPrefix("thermal_state"))
         #expect(!mediumBlocked.gateDecision.isAllowed)
         #expect(mediumBlocked.gateDecision.reason == "stt2_model_gate")
+        #expect(!resourceProofBlocked.gateDecision.isAllowed)
+        #expect(resourceProofBlocked.gateDecision.reason == "connected_device_resource_proof_gate")
         #expect(eligible.gateDecision.isAllowed)
         #expect(eligible.vadEnabled)
         #expect(eligible.gateDecision.staggeredExecution)
@@ -154,7 +165,8 @@ struct WhisperRecognitionSkeletonTests {
             profile: profile,
             batteryLevel: 0.75,
             internalBetaEnabled: true,
-            benchmarkProofAvailable: true
+            benchmarkProofAvailable: true,
+            connectedDeviceResourceProofAvailable: true
         )
         let outputDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("taption-ensemble-artifacts-\(UUID().uuidString)", isDirectory: true)
@@ -212,6 +224,98 @@ struct WhisperRecognitionSkeletonTests {
         #expect(decoded.staggeredExecution)
         #expect(decoded.selectedSourceCounts["MERGED"] == 1)
         #expect(decoded.checksums.keys.sorted() == ["STT1.srt", "STT2.srt", "VAD.json", "final_assembled.srt"])
+    }
+
+    @Test func ensembleAssemblyPolicyUsesAlignedSTT2InsideVADOnly() {
+        let rowID = UUID()
+        let windowID = UUID()
+        let stt1Rows = [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 1,
+                end: 3,
+                text: "stt one text",
+                state: .stableDraft,
+                sourceWindowID: windowID
+            )
+        ]
+        let stt2Rows = [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 1.04,
+                end: 2.96,
+                text: "stt two text",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]
+
+        let result = WhisperRecognitionEnsembleAssemblyPolicy.assemble(
+            stt1Rows: stt1Rows,
+            stt2Rows: stt2Rows,
+            vadRanges: [RecognitionTimeRange(start: 0.8, end: 3.2)]
+        )
+
+        #expect(result.finalRows.count == 1)
+        #expect(result.finalRows.first?.id == rowID)
+        #expect(result.finalRows.first?.text == "stt two text")
+        #expect(result.finalRows.first?.state == .finalized)
+        #expect(result.selectedSources == [.stt2])
+        #expect(result.stt2VADAlignmentStatus == "ok")
+        #expect(result.stt2VADAlignmentMaxErrorSeconds <= WhisperRecognitionEnsembleAssemblyPolicy.maxSTT2VADAlignmentErrorSeconds)
+        #expect(result.stt2SelectedSourceRatio == 1)
+    }
+
+    @Test func ensembleAssemblyPolicyProtectsUserEditsAndRejectsMisalignedSTT2() {
+        let edited = WhisperRecognitionDraftRow(
+            id: UUID(),
+            start: 0,
+            end: 2,
+            text: "owner edit",
+            state: .userEdited,
+            sourceWindowID: UUID()
+        )
+        let stable = WhisperRecognitionDraftRow(
+            id: UUID(),
+            start: 3,
+            end: 5,
+            text: "stable stt1",
+            state: .stableDraft,
+            sourceWindowID: UUID()
+        )
+        let stt2Rows = [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 0.02,
+                end: 1.98,
+                text: "must not overwrite edit",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            ),
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 3.5,
+                end: 5.5,
+                text: "too far away",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]
+
+        let result = WhisperRecognitionEnsembleAssemblyPolicy.assemble(
+            stt1Rows: [edited, stable],
+            stt2Rows: stt2Rows,
+            vadRanges: [
+                RecognitionTimeRange(start: 0, end: 2),
+                RecognitionTimeRange(start: 3, end: 5)
+            ]
+        )
+
+        #expect(result.finalRows.map(\.text) == ["owner edit", "stable stt1"])
+        #expect(result.selectedSources == [.userEdited, .stt1])
+        #expect(result.stt2VADAlignmentStatus == "ok")
+        #expect(result.stt2VADAlignmentMaxErrorSeconds == 0)
+        #expect(result.stt2SelectedSourceRatio == 0)
     }
 
     @Test func modelExpansionGateRequiresMediumManifestDownloadProofAndSmallProofForLarge() throws {
@@ -283,6 +387,93 @@ struct WhisperRecognitionSkeletonTests {
         #expect(!large.isDownloadEnabled)
         #expect(large.reason == "large_small_pipeline_proof_passed_runtime_download_deferred")
         _ = try JSONEncoder().encode([medium, large])
+    }
+
+    @Test func modelExpansionGateAcceptsTaptionManifestOnlyWhenChecksumAndByteCountMatch() throws {
+        let modelDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TaptionWhisperManifestProof-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: modelDirectory) }
+        try FileManager.default.createDirectory(
+            at: modelDirectory.appendingPathComponent("TextDecoder.mlmodelc", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        try Data("decoder".utf8).write(
+            to: modelDirectory
+                .appendingPathComponent("TextDecoder.mlmodelc", isDirectory: true)
+                .appendingPathComponent("model.mil", isDirectory: false)
+        )
+        try Data("{\"model\":\"medium\"}".utf8).write(
+            to: modelDirectory.appendingPathComponent("config.json", isDirectory: false)
+        )
+
+        let checksum = try WhisperRecognitionModelChecksum.digest(for: modelDirectory)
+        let byteCount = try WhisperRecognitionModelChecksum.byteCount(for: modelDirectory)
+        let manifest = WhisperRecognitionModelManifest(
+            schemaVersion: 1,
+            issuer: "Taption",
+            manifestID: "medium-manifest-local-proof-v1",
+            generatedAt: Date(timeIntervalSince1970: 3_000),
+            entries: [
+                WhisperRecognitionModelManifestEntry(
+                    modelID: .mediumMultilingual,
+                    runtimeVariant: "openai_whisper-medium",
+                    modelRepository: "argmaxinc/whisperkit-coreml",
+                    checksumAlgorithm: WhisperRecognitionModelChecksum.algorithm,
+                    expectedChecksum: checksum,
+                    expectedByteCount: byteCount,
+                    archiveFilename: "openai_whisper-medium.taptionmodel",
+                    downloadPath: "whisper/medium/openai_whisper-medium.taptionmodel",
+                    downloadsExecutableCode: false
+                )
+            ]
+        )
+        let acceptedProof = WhisperRecognitionModelDownloadProof(
+            modelID: .mediumMultilingual,
+            manifestID: manifest.manifestID,
+            expectedChecksum: checksum,
+            actualChecksum: checksum,
+            expectedByteCount: byteCount,
+            actualByteCount: byteCount,
+            downloadedFromTaptionManifest: true,
+            downloadRetryCount: 0,
+            downloadDurationSeconds: 0.25,
+            resolvedLocalPath: modelDirectory.path
+        )
+        let byteCountMismatchProof = WhisperRecognitionModelDownloadProof(
+            modelID: .mediumMultilingual,
+            manifestID: manifest.manifestID,
+            expectedChecksum: checksum,
+            actualChecksum: checksum,
+            expectedByteCount: byteCount,
+            actualByteCount: byteCount + 1,
+            downloadedFromTaptionManifest: true,
+            downloadRetryCount: 0,
+            downloadDurationSeconds: 0.25,
+            resolvedLocalPath: modelDirectory.path
+        )
+
+        let entry = try #require(manifest.entry(for: .mediumMultilingual))
+        let acceptedDecision = WhisperRecognitionModelExpansionGate.decision(
+            for: .mediumMultilingual,
+            manifest: manifest,
+            downloadProof: acceptedProof
+        )
+        let mismatchDecision = WhisperRecognitionModelExpansionGate.decision(
+            for: .mediumMultilingual,
+            manifest: manifest,
+            downloadProof: byteCountMismatchProof
+        )
+
+        #expect(manifest.isTaptionControlled)
+        #expect(entry.isStructurallyValid)
+        #expect(checksum.count == 64)
+        #expect(byteCount > 0)
+        #expect(acceptedProof.isAccepted)
+        #expect(acceptedDecision.isDownloadEnabled)
+        #expect(acceptedDecision.reason == "medium_manifest_checksum_download_proof_passed")
+        #expect(!byteCountMismatchProof.isAccepted)
+        #expect(!mismatchDecision.isDownloadEnabled)
+        #expect(mismatchDecision.reason == "medium_download_proof_missing")
     }
 
     @Test func speakerIDMapperNormalizesLocalRecognitionIDsToPresentationSlots() {
@@ -500,7 +691,8 @@ struct WhisperRecognitionSkeletonTests {
             profile: profile,
             batteryLevel: 0.88,
             internalBetaEnabled: true,
-            benchmarkProofAvailable: true
+            benchmarkProofAvailable: true,
+            connectedDeviceResourceProofAvailable: true
         )
         let outputDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("taption-heydealer-ensemble-\(UUID().uuidString)", isDirectory: true)
@@ -1451,7 +1643,7 @@ struct WhisperRecognitionSkeletonTests {
         #expect(high.batchesDraftSubtitlePublishes)
     }
 
-    @Test func resourceGovernorThrottlesMediumAndLargeDuringInteractivePlayback() {
+    @Test func resourceGovernorThrottlesEditingForAllModelsAndPlaybackForHeavyModels() {
         let base = WhisperRecognitionPerformanceProfile(
             deviceTier: .high,
             transcriptionWorkerCount: 4,
@@ -1477,8 +1669,14 @@ struct WhisperRecognitionSkeletonTests {
         let small = WhisperRecognitionResourceGovernor.governedProfile(
             baseProfile: base,
             modelID: .smallMultilingual,
-            playbackActive: true,
+            playbackActive: false,
             editActive: true
+        )
+        let smallPlayback = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .smallMultilingual,
+            playbackActive: true,
+            editActive: false
         )
         let idleLarge = WhisperRecognitionResourceGovernor.governedProfile(
             baseProfile: base,
@@ -1493,8 +1691,11 @@ struct WhisperRecognitionSkeletonTests {
         #expect(medium.profile.stagePublishMinimumInterval == 0.45)
         #expect(large.isThrottled)
         #expect(large.profile.transcriptionWorkerCount == 1)
-        #expect(!small.isThrottled)
-        #expect(small.profile == base)
+        #expect(small.isThrottled)
+        #expect(small.policyID == "interactive_throttle")
+        #expect(small.profile.transcriptionWorkerCount == 1)
+        #expect(!smallPlayback.isThrottled)
+        #expect(smallPlayback.profile == base)
         #expect(!idleLarge.isThrottled)
         #expect(idleLarge.profile == base)
     }
@@ -1654,21 +1855,26 @@ struct WhisperRecognitionSkeletonTests {
             manifest: WhisperDesktopProfilePackManifest(
                 schemaVersion: 0,
                 sourceVersion: "",
-                checksum: "",
-                entries: []
+                checksum: "not-a-sha256",
+                entries: ["desktop_lora_adapter.bin"]
             )
         )
         let valid = WhisperDesktopProfileBridge.validate(
             manifest: WhisperDesktopProfilePackManifest(
                 schemaVersion: 1,
                 sourceVersion: "desktop-1",
-                checksum: "abc",
+                checksum: String(repeating: "c", count: 64),
                 entries: ["manifest.json", "WhisperSubtitlePackagingProfile.v1.json"]
             )
         )
 
         #expect(!invalid.isValid)
         #expect(invalid.failures.contains("schema_version"))
+        #expect(invalid.failures.contains("source_version"))
+        #expect(invalid.failures.contains("checksum"))
+        #expect(invalid.failures.contains("manifest_entry"))
+        #expect(invalid.failures.contains("profile_entry"))
+        #expect(invalid.failures.contains("desktop_runtime_entry"))
         #expect(valid.isValid)
     }
 

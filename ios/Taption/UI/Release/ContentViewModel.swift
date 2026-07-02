@@ -127,12 +127,6 @@ final class ContentViewModel: ObservableObject {
         let speechRegionRequestID: UUID?
     }
 
-    struct PendingWaveformSpeechRegionStart {
-        let waveformRequestID: UUID
-        let speechRegionRequestID: UUID
-        let operation: @MainActor () -> Void
-    }
-
     struct LoadedMediaRuntimeOverrides {
         let exportSource: BurnedSubtitleVideoExportSource?
         let waveformSourceID: String?
@@ -278,6 +272,7 @@ final class ContentViewModel: ObservableObject {
     var loadedMediaRuntimeOverrides: LoadedMediaRuntimeOverrides?
     var mediaOpenPreparationTask: Task<Void, Never>?
     private var progressObserver: Any?
+    private var waveformProgressObserver: Any?
 
     struct TimelineCacheSignature: Equatable {
         let sourceFingerprint: Int
@@ -420,7 +415,6 @@ final class ContentViewModel: ObservableObject {
     var waveformLoadTask: Task<WaveformAsyncLoadResult, Never>?
     var deferredWaveformStartTask: Task<Void, Never>?
     var waveformSpeechRegionSession = WaveformSpeechRegionLoadSession()
-    var pendingWaveformSpeechRegionStart: PendingWaveformSpeechRegionStart?
     var waveformSpeechRegionDisplayProgressTask: Task<Void, Never>?
     var voiceScriptRecordingExportTask: Task<Void, Never>?
     var metadataLoadTask: Task<Void, Never>?
@@ -489,6 +483,7 @@ final class ContentViewModel: ObservableObject {
     var whisperProgressiveLastAppliedSnapshotUptime: TimeInterval?
     var whisperProgressiveLatestRuntimeMetricFields: [String: AutomationLogValue] = [:]
     var whisperProgressiveLatestVADMetricFields: [String: AutomationLogValue] = [:]
+    var whisperProgressiveInteractiveEditActiveUntilUptime: TimeInterval?
     let whisperRecognitionRuntime = WhisperKitRecognitionRuntime()
     let srtSaveAdRandomValueProvider: @MainActor () -> Double
     let srtSaveAdIgnoreTestDefault: Bool
@@ -716,6 +711,28 @@ final class ContentViewModel: ObservableObject {
                 self.updateSpeechRegionLoadProgress(requestID: requestID, progress: progress)
             }
         }
+        self.waveformProgressObserver = NotificationCenter.default.addObserver(
+            forName: WaveformAsyncLoadProgressNotification.name,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self = self else { return }
+            guard let userInfo = notification.userInfo,
+                  let requestID = userInfo[WaveformAsyncLoadProgressNotification.requestIDKey] as? UUID,
+                  let waveform = userInfo[WaveformAsyncLoadProgressNotification.waveformKey] as? WaveformPeakResult,
+                  let cache = userInfo[WaveformAsyncLoadProgressNotification.cacheKey] as? WaveformLowResolutionCache,
+                  let elapsedMilliseconds = userInfo[
+                    WaveformAsyncLoadProgressNotification.elapsedMillisecondsKey
+                  ] as? Int else { return }
+            Task { @MainActor in
+                self.applyWaveformLoadProgress(
+                    requestID: requestID,
+                    waveform: waveform,
+                    cache: cache,
+                    elapsedMilliseconds: elapsedMilliseconds
+                )
+            }
+        }
 
         invalidateTimelineCache()
     }
@@ -753,6 +770,9 @@ final class ContentViewModel: ObservableObject {
         launchInterstitialTask?.cancel()
         if let progressObserver = progressObserver {
             NotificationCenter.default.removeObserver(progressObserver)
+        }
+        if let waveformProgressObserver = waveformProgressObserver {
+            NotificationCenter.default.removeObserver(waveformProgressObserver)
         }
     }
 

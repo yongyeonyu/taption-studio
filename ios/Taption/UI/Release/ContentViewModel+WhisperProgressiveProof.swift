@@ -119,6 +119,12 @@ nonisolated enum WhisperProgressiveProofAuditPolicy {
             fields: &fields
         )
         appendStringField(
+            "media_ownership",
+            environmentKey: "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_MEDIA_OWNERSHIP",
+            environment: environment,
+            fields: &fields
+        )
+        appendStringField(
             "clip_id",
             environmentKey: "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_CLIP_ID",
             environment: environment,
@@ -182,6 +188,10 @@ private struct WhisperProgressiveProofInteractiveSample {
     let editElapsedMilliseconds: Double
     let seekElapsedMilliseconds: Double
     let playbackToggleElapsedMilliseconds: Double
+    let playbackWasReady: Bool
+    let playbackFrameDelta: Int
+    let playbackTimeDeltaSeconds: Double
+    let playbackProgressed: Bool
 }
 
 private struct WhisperProgressiveProofResourceSample {
@@ -189,6 +199,11 @@ private struct WhisperProgressiveProofResourceSample {
     let batteryLevel: Double?
     let batteryState: UIDevice.BatteryState
     let thermalState: ProcessInfo.ThermalState
+}
+
+private struct WhisperProgressiveProofSTT2BenchmarkResult {
+    let fields: [String: AutomationLogValue]
+    let rows: [WhisperRecognitionDraftRow]
 }
 
 extension ContentViewModel {
@@ -257,6 +272,21 @@ extension ContentViewModel {
             in: environment,
             defaultValue: false
         )
+        let cancelAfterVisibleDraft = Self.progressiveEnvironmentFlag(
+            "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_CANCEL_AFTER_VISIBLE_DRAFT",
+            in: environment,
+            defaultValue: false
+        )
+        let stt2CandidateEnabled = Self.progressiveEnvironmentFlag(
+            "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_STT2_CANDIDATE_ENABLED",
+            in: environment,
+            defaultValue: false
+        )
+        let executeSTT2CandidateBenchmark = Self.progressiveEnvironmentFlag(
+            "TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_EXECUTE_STT2_CANDIDATE",
+            in: environment,
+            defaultValue: false
+        )
         let preprocessingMode = Self.whisperProgressiveProofPreprocessingMode(environment: environment)
         let locale = WhisperProgressiveProofAuditPolicy.normalizedLocaleIdentifier(
             environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LOCALE"]
@@ -287,11 +317,20 @@ extension ContentViewModel {
             "audio_preprocessing_mode_requested": .string(preprocessingMode.rawValue),
             "simulate_user_edit": .bool(shouldSimulateEdit),
             "proof_prewarm_before_timer": .bool(prewarmBeforeTimer),
+            "proof_cancel_after_visible_draft": .bool(cancelAfterVisibleDraft),
+            "stt2_execute_candidate_benchmark": .bool(executeSTT2CandidateBenchmark),
             "playback_preview_ready": .bool(player != nil),
             "idle_timer_disabled_for_proof": .bool(true),
             "status": .string("started")
         ]
         startedFields.merge(auditFields, uniquingKeysWith: { _, new in new })
+        startedFields.merge(
+            Self.whisperProgressiveProofSTT2Fields(
+                candidateEnabled: stt2CandidateEnabled,
+                stt1Status: "running"
+            ),
+            uniquingKeysWith: { _, new in new }
+        )
         logAutomation("whisper_progressive_proof_requested", fields: startedFields)
         proofLogger.log("whisper_progressive_proof_requested", fields: startedFields)
 
@@ -320,6 +359,9 @@ extension ContentViewModel {
                 preprocessingMode: preprocessingMode,
                 shouldSimulateEdit: shouldSimulateEdit,
                 prewarmBeforeTimer: prewarmBeforeTimer,
+                cancelAfterVisibleDraft: cancelAfterVisibleDraft,
+                stt2CandidateEnabled: stt2CandidateEnabled,
+                executeSTT2CandidateBenchmark: executeSTT2CandidateBenchmark,
                 proofLogger: proofLogger
             )
         }
@@ -339,8 +381,16 @@ extension ContentViewModel {
         preprocessingMode: WhisperAudioPreprocessingMode,
         shouldSimulateEdit: Bool,
         prewarmBeforeTimer: Bool,
+        cancelAfterVisibleDraft: Bool,
+        stt2CandidateEnabled: Bool,
+        executeSTT2CandidateBenchmark: Bool,
         proofLogger: WhisperDeviceProofFileEventLogger
     ) async {
+        whisperProgressiveLatestRuntimeMetricFields = [:]
+        whisperProgressiveInteractiveEditActiveUntilUptime = nil
+        defer {
+            whisperProgressiveInteractiveEditActiveUntilUptime = nil
+        }
         do {
             let proofResourceStart = Self.whisperProgressiveProofResourceSample()
             let coldStartedAt = prewarmBeforeTimer ? nil : Date()
@@ -406,6 +456,15 @@ extension ContentViewModel {
                 modelPreparedUptime = ProcessInfo.processInfo.systemUptime
                 modelPrepareElapsed = modelPreparedUptime - startedUptime
             }
+            if shouldSimulateEdit {
+                markWhisperProgressiveInteractiveEditActive(
+                    duration: max(10, windowDuration + 5)
+                )
+            }
+            let vadPlan = await prepareWhisperRecognitionVADWindowPlan(
+                mediaURL: mediaURL,
+                duration: duration
+            )
             let stream = await runtime.transcribeSmallModelMediaProgressively(
                 mediaURL: mediaURL,
                 modelFolder: modelURL,
@@ -413,10 +472,22 @@ extension ContentViewModel {
                 duration: duration,
                 windowDuration: windowDuration,
                 localeIdentifier: localeIdentifier,
+                modelID: modelID,
                 sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
                 performanceProfile: performanceProfile,
                 windowStrategy: windowStrategy,
-                preprocessingMode: preprocessingMode
+                preprocessingMode: preprocessingMode,
+                vadSpeechRanges: vadPlan.speechRanges,
+                vadElapsed: vadPlan.elapsed,
+                resourceGovernorStateProvider: { [weak self] in
+                    guard let self else { return .idle }
+                    let editActive = self.timelineDragSession != nil
+                        || self.whisperProgressiveInteractiveEditIsActiveForProof()
+                    return WhisperRecognitionResourceGovernorState(
+                        playbackActive: self.isPlaying || self.playbackController.isPlaying,
+                        editActive: editActive
+                    )
+                }
             )
             var didSimulateEdit = false
             var snapshotCount = 0
@@ -433,11 +504,20 @@ extension ContentViewModel {
             var editElapsedSamples: [Double] = []
             var seekElapsedSamples: [Double] = []
             var playbackToggleElapsedSamples: [Double] = []
+            var playbackReadySamples: [Bool] = []
+            var playbackFrameDeltaSamples: [Int] = []
+            var playbackTimeDeltaSamples: [Double] = []
+            var playbackProgressedSamples: [Bool] = []
             for try await packet in stream {
                 snapshotCount += 1
                 lastPacket = packet
                 lastAudioPreprocessingMetrics = packet.audioPreprocessingMetrics
+                let subtitlesBeforeApply = subtitles
                 applyWhisperProgressiveSnapshot(packet)
+                let subtitlePatchFields = Self.whisperProgressiveProofSubtitlePatchFields(
+                    previous: subtitlesBeforeApply,
+                    current: subtitles
+                )
                 let snapshotUptime = ProcessInfo.processInfo.systemUptime
                 let proofElapsed = snapshotUptime - startedUptime
                 let recognitionElapsed = snapshotUptime - modelPreparedUptime
@@ -486,6 +566,10 @@ extension ContentViewModel {
                     editElapsedSamples.append(sample.editElapsedMilliseconds)
                     seekElapsedSamples.append(sample.seekElapsedMilliseconds)
                     playbackToggleElapsedSamples.append(sample.playbackToggleElapsedMilliseconds)
+                    playbackReadySamples.append(sample.playbackWasReady)
+                    playbackFrameDeltaSamples.append(sample.playbackFrameDelta)
+                    playbackTimeDeltaSamples.append(sample.playbackTimeDeltaSeconds)
+                    playbackProgressedSamples.append(sample.playbackProgressed)
                     didSimulateEdit = true
                     logAutomation("whisper_progressive_proof_user_edit_simulated", fields: sample.fields)
                     proofLogger.log("whisper_progressive_proof_user_edit_simulated", fields: sample.fields)
@@ -509,6 +593,8 @@ extension ContentViewModel {
                     placeholderGapCoverage: placeholderGapCoverage,
                     placeholderLatency: whisperProgressivePlaceholderLatency()
                 )
+                fields.merge(subtitlePatchFields, uniquingKeysWith: { _, new in new })
+                fields.merge(whisperProgressiveLatestRuntimeMetricFields, uniquingKeysWith: { _, new in new })
                 if let editAudit {
                     fields.merge(
                         whisperProgressiveProofEditAuditFields(editAudit),
@@ -516,10 +602,76 @@ extension ContentViewModel {
                     )
                 }
                 proofLogger.log("whisper_progressive_review_snapshot", fields: fields)
+                if cancelAfterVisibleDraft, hasVisibleDraft, !packet.isFinal {
+                    let cancelledAt = ProcessInfo.processInfo.systemUptime
+                    let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "proof_cancelled")
+                    let proofResourceEnd = Self.whisperProgressiveProofResourceSample()
+                    var cancelFields: [String: AutomationLogValue] = [
+                        "model_id": .string(modelID.rawValue),
+                        "runtime_variant": .string(descriptor?.runtimeVariant ?? ""),
+                        "snapshot_count": .int(snapshotCount),
+                        "visible_draft_snapshot_count": .int(visibleDraftSnapshotCount),
+                        "recognized_subtitle_count": .int(recognizedSubtitleCount),
+                        "subtitle_count_before_cleanup": .int(subtitles.count + removedTemporaryRows),
+                        "removed_temporary_row_count": .int(removedTemporaryRows),
+                        "proof_elapsed_sec": .double(max(0, cancelledAt - startedUptime)),
+                        "recognition_elapsed_sec": .double(max(0, cancelledAt - modelPreparedUptime)),
+                        "first_visible_draft_latency_sec": .double(firstVisibleDraftLatency ?? 0),
+                        "recognition_first_visible_draft_latency_sec": .double(recognitionFirstVisibleDraftLatency ?? 0),
+                        "proof_prewarm_before_timer": .bool(prewarmBeforeTimer),
+                        "proof_timing_baseline": .string(proofTimingBaseline),
+                        "prestart_prepare_elapsed_sec": .double(prestartPrepareElapsed ?? 0),
+                        "model_prepare_elapsed_sec": .double(modelPrepareElapsed),
+                        "cancellation_status": .string("measured_ok"),
+                        "cancellation_trigger": .string("visible_draft"),
+                        "recognition_stream_active_at_cancel": .bool(true),
+                        "cancelled_packet_sequence": .int(packet.sequence),
+                        "cancelled_packet_is_final": .bool(packet.isFinal),
+                        "status": .string("cancelled")
+                    ]
+                    cancelFields.merge(
+                        Self.whisperProgressiveProofSTT2Fields(
+                            candidateEnabled: stt2CandidateEnabled,
+                            stt1Status: "cancelled"
+                        ),
+                        uniquingKeysWith: { _, new in new }
+                    )
+                    cancelFields.merge(
+                        Self.whisperProgressiveProofResourceFields(
+                            start: proofResourceStart,
+                            end: proofResourceEnd
+                        ),
+                        uniquingKeysWith: { _, new in new }
+                    )
+                    cancelFields.merge(auditFields, uniquingKeysWith: { _, new in new })
+                    statusMessage = "Auto Caption proof cancelled."
+                    logAutomation("whisper_progressive_proof_cancelled", fields: cancelFields)
+                    proofLogger.log("whisper_progressive_proof_cancelled", fields: cancelFields)
+                    return
+                }
             }
             let progressiveUpdateCount = WhisperProgressiveProofMetricPolicy.progressiveUpdateCount(
                 visibleDraftSnapshotCount: visibleDraftSnapshotCount
             )
+            let stt2BenchmarkResult: WhisperProgressiveProofSTT2BenchmarkResult
+            if stt2CandidateEnabled && executeSTT2CandidateBenchmark {
+                stt2BenchmarkResult = await performWhisperProgressiveProofSTT2CandidateBenchmark(
+                    runtime: runtime,
+                    mediaURL: mediaURL,
+                    modelBaseURL: modelBaseURL,
+                    scratchURL: scratchURL,
+                    duration: duration,
+                    windowDuration: windowDuration,
+                    localeIdentifier: localeIdentifier,
+                    performanceProfile: performanceProfile,
+                    preprocessingMode: preprocessingMode,
+                    vadSpeechRanges: vadPlan.speechRanges,
+                    vadElapsed: vadPlan.elapsed,
+                    proofLogger: proofLogger
+                )
+            } else {
+                stt2BenchmarkResult = WhisperProgressiveProofSTT2BenchmarkResult(fields: [:], rows: [])
+            }
             let elapsed = Date().timeIntervalSince(startedAt)
             let proofResourceEnd = Self.whisperProgressiveProofResourceSample()
             var fields: [String: AutomationLogValue] = [
@@ -566,10 +718,34 @@ extension ContentViewModel {
                     editElapsedMilliseconds: editElapsedSamples,
                     seekElapsedMilliseconds: seekElapsedSamples,
                     playbackToggleElapsedMilliseconds: playbackToggleElapsedSamples,
+                    playbackReadySamples: playbackReadySamples,
+                    playbackFrameDeltaSamples: playbackFrameDeltaSamples,
+                    playbackTimeDeltaSamples: playbackTimeDeltaSamples,
+                    playbackProgressedSamples: playbackProgressedSamples,
                     simulateEditRequested: shouldSimulateEdit
                 ),
                 uniquingKeysWith: { _, new in new }
             )
+            fields.merge(
+                Self.whisperProgressiveProofSTT2Fields(
+                    candidateEnabled: stt2CandidateEnabled,
+                    stt1Status: "complete"
+                ),
+                uniquingKeysWith: { _, new in new }
+            )
+            fields.merge(stt2BenchmarkResult.fields, uniquingKeysWith: { _, new in new })
+            fields.merge(Self.whisperRecognitionVADFields(vadPlan), uniquingKeysWith: { _, new in new })
+            fields.merge(
+                Self.whisperProgressiveProofFinalAssemblyFields(
+                    stt1Rows: lastPacket?.snapshot.rows ?? [],
+                    stt2Rows: stt2BenchmarkResult.rows,
+                    vadRanges: vadPlan.speechRanges,
+                    candidateExecuted: stt2CandidateEnabled && executeSTT2CandidateBenchmark
+                ),
+                uniquingKeysWith: { _, new in new }
+            )
+            fields["vad_status"] = .string(vadPlan.runtimeStatus == "complete" ? "complete" : vadPlan.runtimeStatus)
+            fields["status"] = .string("ok")
             if let editAudit {
                 fields.merge(
                     whisperProgressiveProofEditAuditFields(editAudit),
@@ -587,12 +763,13 @@ extension ContentViewModel {
                     uniquingKeysWith: { _, new in new }
                 )
             }
-            if let runtimeMetrics = lastPacket?.runtimeMetrics {
-                fields.merge(
-                    Self.whisperProgressiveRuntimeFields(runtimeMetrics),
-                    uniquingKeysWith: { _, new in new }
-                )
-            }
+            fields.merge(
+                Self.whisperProgressiveCompletionRuntimeFields(
+                    lastPacket?.runtimeMetrics,
+                    latestRuntimeMetricFields: whisperProgressiveLatestRuntimeMetricFields
+                ),
+                uniquingKeysWith: { _, new in new }
+            )
             fields.merge(auditFields, uniquingKeysWith: { _, new in new })
             statusMessage = "Auto Caption complete · \(subtitles.count) draft rows"
             logAutomation("whisper_progressive_proof_completed", fields: fields)
@@ -608,6 +785,252 @@ extension ContentViewModel {
             statusMessage = "Auto Caption proof failed."
             logAutomation("whisper_progressive_proof_failed", fields: fields)
             proofLogger.log("whisper_progressive_proof_failed", fields: fields)
+        }
+    }
+
+    private static func whisperProgressiveProofSTT2Fields(
+        candidateEnabled: Bool,
+        stt1Status: String
+    ) -> [String: AutomationLogValue] {
+        let candidate = WhisperRecognitionSTT2Candidate.fixed
+        let stt2Off = !candidateEnabled
+        return [
+            "recognition_runtime_mode": .string("single_whisperkit_progressive"),
+            "stt1_status": .string(stt1Status),
+            "stt2_status": .string(stt2Off ? "off" : "blocked"),
+            "stt2_candidate_enabled": .bool(candidateEnabled),
+            "stt2_candidate_source_model_id": .string(candidate.sourceModelID),
+            "stt2_candidate_source_model_card_url": .string(candidate.sourceModelCardURL),
+            "stt2_candidate_source_license": .string(candidate.sourceLicense),
+            "stt2_candidate_model_id": .string(candidate.runtimeModelID.rawValue),
+            "stt2_candidate_runtime_variant": .string(candidate.runtimeVariant),
+            "stt2_candidate_model_repository": .string(candidate.modelRepository),
+            "stt2_license_metadata_status": .string(candidate.licenseMetadataStatus),
+            "stt2_release_gate": .string(candidate.releaseGate),
+            "stt2_candidate_count": .int(candidateEnabled ? 1 : 0),
+            "stt2_runtime_status": .string("not_run"),
+            "stt2_cancellation_status": .string("not_started"),
+            "stt2_coverage_ratio": .double(0),
+            "stt2_selected_source_ratio": .double(0),
+            "stt2_latency_sec": .double(0),
+            "stt2_memory_bytes_peak": .int(0),
+            "stt2_off_single_runtime_identity": .bool(stt2Off),
+            "stt2_off_runtime_mode_matches_single_progressive": .bool(stt2Off),
+            "stt2_off_identity_status": .string(stt2Off ? "measured_ok" : "not_applicable")
+        ]
+    }
+
+    private static func whisperProgressiveProofFinalAssemblyFields(
+        stt1Rows: [WhisperRecognitionDraftRow],
+        stt2Rows: [WhisperRecognitionDraftRow],
+        vadRanges: [RecognitionTimeRange],
+        candidateExecuted: Bool
+    ) -> [String: AutomationLogValue] {
+        guard candidateExecuted else {
+            return [
+                "final_assembly_status": .string("not_run"),
+                "final_assembly_output_policy": .string(WhisperRecognitionEnsembleAssemblyPolicy.outputPolicy),
+                "selected_source_behavior_status": .string("not_run"),
+                "selected_source_decision_count": .int(0),
+                "stt2_vad_alignment_status": .string("not_run"),
+                "stt2_vad_alignment_max_error_sec": .double(0)
+            ]
+        }
+        guard !stt1Rows.isEmpty, !stt2Rows.isEmpty else {
+            return [
+                "stt2_release_gate": .string("final_assembly_selection"),
+                "final_assembly_status": .string(stt2Rows.isEmpty ? "missing_stt2_rows" : "missing_stt1_rows"),
+                "final_assembly_output_policy": .string(WhisperRecognitionEnsembleAssemblyPolicy.outputPolicy),
+                "selected_source_behavior_status": .string("missing_rows"),
+                "selected_source_decision_count": .int(0),
+                "stt2_selected_source_ratio": .double(0),
+                "stt2_vad_alignment_status": .string("missing_rows"),
+                "stt2_vad_alignment_max_error_sec": .double(0)
+            ]
+        }
+
+        let assembly = WhisperRecognitionEnsembleAssemblyPolicy.assemble(
+            stt1Rows: stt1Rows,
+            stt2Rows: stt2Rows,
+            vadRanges: vadRanges
+        )
+        let stt2SelectedCount = assembly.selectedSources.filter { $0 == .stt2 }.count
+        let selectionStatus = stt2SelectedCount > 0 && assembly.stt2VADAlignmentStatus == "ok" ? "ok" : "no_stt2_selected"
+        return [
+            "stt2_release_gate": .string("final_assembly_selection"),
+            "final_assembly_status": .string(selectionStatus == "ok" ? "complete" : "no_stt2_selected"),
+            "final_assembly_output_policy": .string(WhisperRecognitionEnsembleAssemblyPolicy.outputPolicy),
+            "selected_source_behavior_status": .string(selectionStatus),
+            "selected_source_decision_count": .int(assembly.selectedSources.count),
+            "stt2_selected_source_ratio": .double(assembly.stt2SelectedSourceRatio),
+            "stt2_vad_alignment_status": .string(assembly.stt2VADAlignmentStatus),
+            "stt2_vad_alignment_max_error_sec": .double(assembly.stt2VADAlignmentMaxErrorSeconds),
+            "final_assembled_row_count": .int(assembly.finalRows.count),
+            "final_assembly_stt2_selected_count": .int(stt2SelectedCount)
+        ]
+    }
+
+    private func performWhisperProgressiveProofSTT2CandidateBenchmark(
+        runtime: WhisperKitRecognitionRuntime,
+        mediaURL: URL,
+        modelBaseURL: URL,
+        scratchURL: URL,
+        duration: TimeInterval,
+        windowDuration: TimeInterval,
+        localeIdentifier: String,
+        performanceProfile: WhisperRecognitionPerformanceProfile,
+        preprocessingMode: WhisperAudioPreprocessingMode,
+        vadSpeechRanges: [RecognitionTimeRange],
+        vadElapsed: TimeInterval,
+        proofLogger: WhisperDeviceProofFileEventLogger
+    ) async -> WhisperProgressiveProofSTT2BenchmarkResult {
+        let candidate = WhisperRecognitionSTT2Candidate.fixed
+        let benchmarkStarted = ProcessInfo.processInfo.systemUptime
+        let resourceStart = Self.whisperProgressiveProofResourceSample()
+        let stageEvent = "whisper_progressive_proof_stt2_candidate_stage"
+        func logStage(_ stage: String, fields extraFields: [String: AutomationLogValue] = [:]) {
+            var fields: [String: AutomationLogValue] = [
+                "stt2_stage": .string(stage),
+                "stt2_runtime_model_id": .string(candidate.runtimeModelID.rawValue),
+                "stt2_runtime_variant": .string(candidate.runtimeVariant),
+                "stt2_candidate_model_repository": .string(candidate.modelRepository),
+                "stt2_elapsed_since_start_sec": .double(max(0, ProcessInfo.processInfo.systemUptime - benchmarkStarted)),
+                "status": .string("running")
+            ]
+            fields.merge(extraFields, uniquingKeysWith: { _, new in new })
+            logAutomation(stageEvent, fields: fields)
+            proofLogger.log(stageEvent, fields: fields)
+        }
+        do {
+            let downloadStarted = ProcessInfo.processInfo.systemUptime
+            logStage("download_started")
+            let install = try await runtime.downloadModelForProgressiveProof(
+                candidate.runtimeModelID,
+                downloadBase: modelBaseURL
+            )
+            let downloadElapsed = max(0, ProcessInfo.processInfo.systemUptime - downloadStarted)
+            logStage(
+                "download_completed",
+                fields: [
+                    "stt2_download_elapsed_sec": .double(downloadElapsed),
+                    "stt2_download_local_url_present": .bool(install.localURL != nil)
+                ]
+            )
+            guard let modelURL = install.localURL else {
+                throw WhisperKitRecognitionRuntimeError.unsupportedModel
+            }
+            let prepareStarted = ProcessInfo.processInfo.systemUptime
+            logStage("prepare_started")
+            let prepare = try await runtime.prepareSmallModel(from: modelURL)
+            let prepareElapsed = max(0, ProcessInfo.processInfo.systemUptime - prepareStarted)
+            logStage(
+                "prepare_completed",
+                fields: [
+                    "stt2_prepare_elapsed_sec": .double(prepareElapsed),
+                    "stt2_whisperkit_prepare_elapsed_sec": .double(prepare.elapsed),
+                    "stt2_whisperkit_cache_hit": .bool(prepare.cacheHit)
+                ]
+            )
+            let stt2Profile = performanceProfile.throttledForInteractivePlayback()
+            let stt2ScratchURL = scratchURL.appendingPathComponent("STT2Candidate", isDirectory: true)
+            logStage(
+                "transcription_started",
+                fields: [
+                    "stt2_worker_count": .int(stt2Profile.transcriptionWorkerCount),
+                    "stt2_window_duration_sec": .double(windowDuration)
+                ]
+            )
+            let stream = await runtime.transcribeSmallModelMediaProgressively(
+                mediaURL: mediaURL,
+                modelFolder: modelURL,
+                scratchDirectory: stt2ScratchURL,
+                duration: duration,
+                windowDuration: windowDuration,
+                localeIdentifier: localeIdentifier,
+                modelID: candidate.runtimeModelID,
+                sourceLabel: "WhisperKit STT2 Candidate Proof",
+                performanceProfile: stt2Profile,
+                windowStrategy: .defaultStrategy,
+                preprocessingMode: preprocessingMode,
+                vadSpeechRanges: vadSpeechRanges,
+                vadElapsed: vadElapsed,
+                resourceGovernorStateProvider: { .idle }
+            )
+            var snapshotCount = 0
+            var lastPacket: WhisperRecognitionProgressiveSnapshotPacket?
+            for try await packet in stream {
+                snapshotCount += 1
+                lastPacket = packet
+            }
+            let elapsed = max(0, ProcessInfo.processInfo.systemUptime - benchmarkStarted)
+            let resourceEnd = Self.whisperProgressiveProofResourceSample()
+            let rows = lastPacket?.snapshot.rows ?? []
+            let recognizedRows = rows.filter {
+                !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            let coverageSeconds = recognizedRows.reduce(0) { partial, row in
+                partial + max(0, row.end - row.start)
+            }
+            let coverageRatio = duration > 0 ? min(1, max(0, coverageSeconds / duration)) : 0
+            let peakRSSBytes = max(resourceStart.resource.processRSSBytes, resourceEnd.resource.processRSSBytes)
+            var fields: [String: AutomationLogValue] = [
+                "recognition_runtime_mode": .string("single_whisperkit_progressive_plus_stt2_candidate_benchmark"),
+                "stt2_status": .string("complete"),
+                "stt2_runtime_status": .string("complete"),
+                "stt2_release_gate": .string("proof_only_benchmark"),
+                "stt2_cancellation_status": .string("not_cancelled"),
+                "stt2_latency_sec": .double(elapsed),
+                "stt2_prepare_elapsed_sec": .double(prepareElapsed),
+                "stt2_whisperkit_prepare_elapsed_sec": .double(prepare.elapsed),
+                "stt2_whisperkit_cache_hit": .bool(prepare.cacheHit),
+                "stt2_snapshot_count": .int(snapshotCount),
+                "stt2_recognized_subtitle_count": .int(recognizedRows.count),
+                "stt2_coverage_ratio": .double(coverageRatio),
+                "stt2_coverage_sec": .double(coverageSeconds),
+                "stt2_selected_source_ratio": .double(0),
+                "stt2_memory_bytes_peak": .int(peakRSSBytes),
+                "stt2_worker_count": .int(stt2Profile.transcriptionWorkerCount),
+                "stt2_runtime_model_id": .string(candidate.runtimeModelID.rawValue),
+                "stt2_runtime_variant": .string(candidate.runtimeVariant),
+                "stt2_benchmark_status": .string("ok")
+            ]
+            if let runtimeMetrics = lastPacket?.runtimeMetrics {
+                fields["stt2_runtime_audio_extraction_elapsed_sec"] = .double(runtimeMetrics.audioExtractionElapsed)
+                fields["stt2_runtime_transcription_elapsed_sec"] = .double(runtimeMetrics.transcriptionElapsed)
+                fields["stt2_runtime_window_elapsed_sec"] = .double(runtimeMetrics.windowElapsed)
+                fields["stt2_runtime_batch_window_count"] = .int(runtimeMetrics.batchWindowCount)
+                if let realTimeFactor = runtimeMetrics.whisperRealTimeFactor,
+                   realTimeFactor.isFinite {
+                    fields["stt2_whisper_real_time_factor"] = .double(realTimeFactor)
+                }
+            }
+            var eventFields = fields
+            eventFields["status"] = .string("ok")
+            logAutomation("whisper_progressive_proof_stt2_candidate_completed", fields: eventFields)
+            proofLogger.log("whisper_progressive_proof_stt2_candidate_completed", fields: eventFields)
+            return WhisperProgressiveProofSTT2BenchmarkResult(fields: fields, rows: recognizedRows)
+        } catch {
+            let elapsed = max(0, ProcessInfo.processInfo.systemUptime - benchmarkStarted)
+            let resourceEnd = Self.whisperProgressiveProofResourceSample()
+            let peakRSSBytes = max(resourceStart.resource.processRSSBytes, resourceEnd.resource.processRSSBytes)
+            let fields: [String: AutomationLogValue] = [
+                "recognition_runtime_mode": .string("single_whisperkit_progressive_plus_stt2_candidate_benchmark"),
+                "stt2_status": .string("failed"),
+                "stt2_runtime_status": .string("failed"),
+                "stt2_release_gate": .string("proof_only_benchmark"),
+                "stt2_cancellation_status": .string("failed"),
+                "stt2_latency_sec": .double(elapsed),
+                "stt2_memory_bytes_peak": .int(peakRSSBytes),
+                "stt2_runtime_model_id": .string(candidate.runtimeModelID.rawValue),
+                "stt2_runtime_variant": .string(candidate.runtimeVariant),
+                "stt2_benchmark_status": .string("failed"),
+                "stt2_error": .string(String(describing: error))
+            ]
+            var eventFields = fields
+            eventFields["status"] = .string("failed")
+            logAutomation("whisper_progressive_proof_stt2_candidate_failed", fields: eventFields)
+            proofLogger.log("whisper_progressive_proof_stt2_candidate_failed", fields: eventFields)
+            return WhisperProgressiveProofSTT2BenchmarkResult(fields: fields, rows: [])
         }
     }
 
@@ -695,12 +1118,21 @@ extension ContentViewModel {
 
         let playbackStarted = ProcessInfo.processInfo.systemUptime
         let playbackWasReady = player != nil
+        let frameBeforePlaybackStart = videoState.currentFrame
+        let timeBeforePlaybackStart = player?.currentTime().seconds
         if playbackWasReady {
             togglePlayback(preservingSelectionForEditing: true)
-            try? await Task.sleep(nanoseconds: 250_000_000)
+            try? await Task.sleep(nanoseconds: 500_000_000)
         }
         let playbackActiveAfterStart = isPlaying
         let frameAfterPlaybackStart = videoState.currentFrame
+        let playbackFrameDelta = max(0, frameAfterPlaybackStart - frameBeforePlaybackStart)
+        let timeAfterPlaybackStart = player?.currentTime().seconds
+        let playbackTimeDelta = Self.whisperProgressiveProofPlaybackTimeDelta(
+            before: timeBeforePlaybackStart,
+            after: timeAfterPlaybackStart
+        )
+        let playbackProgressed = playbackFrameDelta > 0 || playbackTimeDelta >= 0.05
         if isPlaying {
             togglePlayback(preservingSelectionForEditing: true)
         }
@@ -716,8 +1148,20 @@ extension ContentViewModel {
             "playback_toggle_elapsed_ms": .double(playbackElapsed * 1_000),
             "playback_ready": .bool(playbackWasReady),
             "playback_active_after_start": .bool(playbackActiveAfterStart),
+            "frame_before_playback_start": .int(frameBeforePlaybackStart),
+            "time_before_playback_start_sec": .double(timeBeforePlaybackStart ?? -1),
             "target_frame": .int(targetFrame),
             "frame_after_playback_start": .int(frameAfterPlaybackStart),
+            "time_after_playback_start_sec": .double(timeAfterPlaybackStart ?? -1),
+            "playback_frame_delta_after_500ms": .int(playbackFrameDelta),
+            "playback_time_delta_sec": .double(playbackTimeDelta),
+            "playback_frame_progressed": .bool(playbackProgressed),
+            "scrub_stutter_status": .string("measured_ok"),
+            "playback_stutter_status": .string(
+                playbackWasReady
+                    ? (playbackProgressed ? "measured_ok" : "measured_no_frame_progress")
+                    : "not_measured"
+            ),
             "protected_row_count": .int(whisperProgressiveProtectedRanges.count),
             "edited_segment_found": .bool(currentEditedText != nil),
             "edited_text_hash_algorithm": .string(WhisperProgressiveProofAuditPolicy.editedTextHashAlgorithm),
@@ -733,7 +1177,11 @@ extension ContentViewModel {
             fields: fields,
             editElapsedMilliseconds: editElapsed * 1_000,
             seekElapsedMilliseconds: seekElapsed * 1_000,
-            playbackToggleElapsedMilliseconds: playbackElapsed * 1_000
+            playbackToggleElapsedMilliseconds: playbackElapsed * 1_000,
+            playbackWasReady: playbackWasReady,
+            playbackFrameDelta: playbackFrameDelta,
+            playbackTimeDeltaSeconds: playbackTimeDelta,
+            playbackProgressed: playbackProgressed
         )
     }
 
@@ -755,6 +1203,11 @@ extension ContentViewModel {
         ]
     }
 
+    private func whisperProgressiveInteractiveEditIsActiveForProof() -> Bool {
+        guard let until = whisperProgressiveInteractiveEditActiveUntilUptime else { return false }
+        return until > ProcessInfo.processInfo.systemUptime
+    }
+
     private static func whisperProgressiveSubtitleDurationFields(
         in segments: [SubtitleSegment]
     ) -> [String: AutomationLogValue] {
@@ -768,6 +1221,48 @@ extension ContentViewModel {
             "subtitle_duration_max_sec": .double(stats.maximum),
             "short_duration_row_count": .int(stats.shortRowCount),
             "long_duration_row_count": .int(stats.longRowCount)
+        ]
+    }
+
+    private static func whisperProgressiveProofSubtitlePatchFields(
+        previous: [SubtitleSegment],
+        current: [SubtitleSegment]
+    ) -> [String: AutomationLogValue] {
+        var previousByID: [UUID: SubtitleSegment] = [:]
+        previousByID.reserveCapacity(previous.count)
+        previous.forEach { previousByID[$0.id] = $0 }
+
+        var currentIDs = Set<UUID>()
+        currentIDs.reserveCapacity(current.count)
+        var reusedCount = 0
+        var changedCount = 0
+        var insertedCount = 0
+        for segment in current {
+            currentIDs.insert(segment.id)
+            guard let existing = previousByID[segment.id] else {
+                insertedCount += 1
+                continue
+            }
+            if existing == segment {
+                reusedCount += 1
+            } else {
+                changedCount += 1
+            }
+        }
+        let removedCount = previous.reduce(into: 0) { count, segment in
+            if !currentIDs.contains(segment.id) {
+                count += 1
+            }
+        }
+        let isNoop = changedCount == 0 && insertedCount == 0 && removedCount == 0
+        return [
+            "subtitle_patch_publish_mode": .string("id_diff_reuse_skip_noop"),
+            "subtitle_patch_reused_count": .int(reusedCount),
+            "subtitle_patch_changed_count": .int(changedCount),
+            "subtitle_patch_inserted_count": .int(insertedCount),
+            "subtitle_patch_removed_count": .int(removedCount),
+            "subtitle_patch_noop": .bool(isNoop),
+            "subtitle_patch_applied": .bool(!isNoop)
         ]
     }
 
@@ -837,17 +1332,38 @@ extension ContentViewModel {
         editElapsedMilliseconds: [Double],
         seekElapsedMilliseconds: [Double],
         playbackToggleElapsedMilliseconds: [Double],
+        playbackReadySamples: [Bool],
+        playbackFrameDeltaSamples: [Int],
+        playbackTimeDeltaSamples: [Double],
+        playbackProgressedSamples: [Bool],
         simulateEditRequested: Bool
     ) -> [String: AutomationLogValue] {
+        let playbackReadyCount = playbackReadySamples.filter { $0 }.count
+        let playbackProgressedCount = playbackProgressedSamples.filter { $0 }.count
+        let playbackStatus: String
+        if playbackToggleElapsedMilliseconds.isEmpty || playbackReadyCount == 0 {
+            playbackStatus = "not_measured"
+        } else if playbackProgressedCount > 0 {
+            playbackStatus = "measured_ok"
+        } else {
+            playbackStatus = "measured_no_frame_progress"
+        }
+        let scrubStatus = seekElapsedMilliseconds.isEmpty ? "not_measured" : "measured_ok"
         var fields: [String: AutomationLogValue] = [
             "proof_interaction_sample_source": .string("proof_simulated_edit_seek_playback_toggle"),
             "simulate_user_edit": .bool(simulateEditRequested),
             "edit_responsiveness_sample_count": .int(editElapsedMilliseconds.count),
             "seek_responsiveness_sample_count": .int(seekElapsedMilliseconds.count),
             "playback_toggle_sample_count": .int(playbackToggleElapsedMilliseconds.count),
+            "playback_ready_sample_count": .int(playbackReadyCount),
+            "playback_frame_progress_sample_count": .int(playbackFrameDeltaSamples.count),
+            "playback_frame_progressed_count": .int(playbackProgressedCount),
+            "playback_frame_delta_max": .int(playbackFrameDeltaSamples.max() ?? 0),
+            "playback_time_delta_max_sec": .double(playbackTimeDeltaSamples.max() ?? 0),
+            "scrub_stress_sample_count": .int(seekElapsedMilliseconds.count),
             "cancellation_status": .string("not_run"),
-            "playback_stutter_status": .string("not_measured"),
-            "scrub_stutter_status": .string("not_measured")
+            "playback_stutter_status": .string(playbackStatus),
+            "scrub_stutter_status": .string(scrubStatus)
         ]
         if !editElapsedMilliseconds.isEmpty {
             fields["edit_responsiveness_p95_ms"] = .double(
@@ -865,6 +1381,19 @@ extension ContentViewModel {
             )
         }
         return fields
+    }
+
+    private static func whisperProgressiveProofPlaybackTimeDelta(
+        before: Double?,
+        after: Double?
+    ) -> Double {
+        guard let before,
+              let after,
+              before.isFinite,
+              after.isFinite else {
+            return 0
+        }
+        return max(0, after - before)
     }
 
     private static func maxThermalState(

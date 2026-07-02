@@ -42,6 +42,70 @@ NON_DEVICE_PROOF_RELEVANT_PREFIXES = (
     "ios/Scripts/write_software_codec_release_approval_packet.py",
     "docs/nle_engine/",
 )
+DIRTY_SCOPE_RULES = (
+    (
+        "recognition_stt",
+        (
+            "Whisper",
+            "/Speech/",
+            "SharedEditorBottomMenuViews.swift",
+            "ContentViewModel+Whisper",
+        ),
+    ),
+    (
+        "nle_playback_touch_editor",
+        (
+            "Timeline",
+            "Trackpad",
+            "SubtitleFrame",
+            "SubtitleEditor",
+            "EditorCanvas",
+            "EditorWidgetLayout",
+            "VideoPlayerPanel",
+            "ContentViewModel+Playback",
+            "ContentViewModel+SubtitleSegmentEdit",
+            "Playhead",
+            "BottomMenu",
+            "VideoInfoPopup",
+        ),
+    ),
+    (
+        "media_waveform_export",
+        (
+            "AudioWaveform",
+            "Waveform",
+            "Export",
+            "BurnedSubtitle",
+        ),
+    ),
+    (
+        "release_appstore_help_monetization",
+        (
+            "AppStore",
+            "Help",
+            "Monetization",
+            "AdMob",
+            "AppEnvironment",
+            "Info.plist",
+        ),
+    ),
+    (
+        "validation_infra",
+        (
+            "ios/Scripts/",
+            "ios/Taption/test/",
+            "ios/TaptionTests/",
+            "ios/TaptionUITests/",
+        ),
+    ),
+    (
+        "project_config",
+        (
+            ".xcodeproj/",
+            "Package.resolved",
+        ),
+    ),
+)
 
 
 def read_text(path: Path) -> str:
@@ -126,6 +190,27 @@ def is_non_device_proof_relevant_path(path: str) -> bool:
     return path.startswith(NON_DEVICE_PROOF_RELEVANT_PREFIXES)
 
 
+def dirty_scope_buckets(paths: list[str] | None) -> list[dict[str, Any]]:
+    if paths is None:
+        return []
+    buckets: dict[str, list[str]] = {}
+    for path in paths:
+        bucket_name = "other_proof_relevant"
+        for candidate, markers in DIRTY_SCOPE_RULES:
+            if any(marker in path for marker in markers):
+                bucket_name = candidate
+                break
+        buckets.setdefault(bucket_name, []).append(path)
+    return [
+        {
+            "bucket": bucket_name,
+            "count": len(files),
+            "files": sorted(files),
+        }
+        for bucket_name, files in sorted(buckets.items())
+    ]
+
+
 def latest_checkpoint_number(repo_root: Path) -> int | None:
     numbers: list[int] = []
     for path in (repo_root / "docs/nle_engine").glob("NLE_C*.md"):
@@ -189,9 +274,11 @@ def active_subtitle_lookup_status(repo_root: Path) -> dict[str, Any]:
         "playback_hot_path_uses_index": all(
             marker in playback_view_model_text
             for marker in [
-                "let selectionIndex = timelineSubtitleFrameIndex",
-                "PlaybackSubtitleSync.activeSubtitleID(",
-                "in: selectionIndex",
+                "let selectionIndex = timelineState.timelineSubtitleFrameIndex",
+                "playbackActiveSubtitleProjection(",
+                "fallbackIndex: selectionIndex",
+                "PlaybackSubtitleSync.activeSubtitleProjection(",
+                "in: fallbackIndex",
             ]
         ),
         "focused_index_tests": all(
@@ -268,6 +355,12 @@ def latest_manifest(repo_root: Path) -> dict[str, Any]:
     manifest["dirty_changes"] = dirty_files
     manifest["proof_relevant_changes_since_manifest"] = proof_relevant_changes
     manifest["dirty_proof_relevant_changes"] = dirty_proof_relevant_changes
+    manifest["dirty_proof_relevant_change_count"] = (
+        len(dirty_proof_relevant_changes)
+        if dirty_proof_relevant_changes is not None
+        else None
+    )
+    manifest["dirty_proof_scope_buckets"] = dirty_scope_buckets(dirty_proof_relevant_changes)
     manifest["proof_scope_matches_head"] = bool(
         (
             manifest["git_sha_matches_head"]
@@ -1060,9 +1153,63 @@ def audit(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def summarize(result: dict[str, Any]) -> dict[str, Any]:
+    def compact_text(value: Any, limit: int = 240) -> str | None:
+        if not isinstance(value, str):
+            return None
+        normalized = " ".join(value.split())
+        if len(normalized) <= limit:
+            return normalized
+        return f"{normalized[:limit - 3]}..."
+
+    open_criteria: list[dict[str, Any]] = []
+    for item in result.get("criteria", []):
+        status = item.get("status")
+        if status == "proved":
+            continue
+        missing = item.get("missing", [])
+        first_blocker = missing[0] if isinstance(missing, list) and missing else None
+        open_criteria.append(
+            {
+                "id": item.get("id"),
+                "status": status,
+                "first_blocker": compact_text(first_blocker),
+                "missing_count": len(missing) if isinstance(missing, list) else 0,
+            }
+        )
+    return {
+        "status": result.get("status"),
+        "counts": result.get("counts", {}),
+        "active_subtitle_lookup": result.get("active_subtitle_lookup", {}).get("status"),
+        "real_device_visual_proof": result.get("real_device_visual_proof", {}).get("status"),
+        "device_launch_precondition": result.get("device_launch_precondition", {}).get("status"),
+        "non_device_proof_scope": {
+            "status": result.get("non_device_manifest", {}).get("proof_scope_status"),
+            "dirty_proof_relevant_change_count": result.get("non_device_manifest", {}).get(
+                "dirty_proof_relevant_change_count"
+            ),
+            "dirty_scope_buckets": [
+                {
+                    "bucket": bucket.get("bucket"),
+                    "count": bucket.get("count"),
+                }
+                for bucket in result.get("non_device_manifest", {}).get(
+                    "dirty_proof_scope_buckets", []
+                )
+            ],
+        },
+        "open_criteria": open_criteria,
+    }
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", default=".", help="Taption repository root")
+    parser.add_argument(
+        "--summary-only",
+        action="store_true",
+        help="Print compact status and first blocker for open criteria.",
+    )
     parser.add_argument(
         "--require-complete",
         action="store_true",
@@ -1074,7 +1221,8 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     result = audit(Path(args.repo_root))
-    print(json.dumps(result, indent=2, sort_keys=True))
+    output = summarize(result) if args.summary_only else result
+    print(json.dumps(output, indent=2, sort_keys=True))
     if args.require_complete and result["status"] != "complete":
         return 5
     return 0

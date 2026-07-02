@@ -7,15 +7,23 @@ enum AudioWaveformExtractor {
         let frameStride: Int
     }
 
-    static func load(from url: URL) async -> WaveformPeakResult {
+    private static let progressPublishInterval: TimeInterval = 0.35
+
+    static func load(
+        from url: URL,
+        progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil
+    ) async -> WaveformPeakResult {
         let asset = AVURLAsset(
             url: url,
             options: [AVURLAssetPreferPreciseDurationAndTimingKey: false]
         )
-        return await load(from: asset)
+        return await load(from: asset, progressHandler: progressHandler)
     }
 
-    static func load(from asset: AVAsset) async -> WaveformPeakResult {
+    static func load(
+        from asset: AVAsset,
+        progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil
+    ) async -> WaveformPeakResult {
         do {
             let extractionPolicy = currentExtractionPolicy()
             let duration = max(try await asset.load(.duration).seconds, 0)
@@ -30,7 +38,8 @@ enum AudioWaveformExtractor {
                             from: asset,
                             track: track,
                             duration: duration,
-                            extractionPolicy: extractionPolicy
+                            extractionPolicy: extractionPolicy,
+                            progressHandler: progressHandler
                         )
                         continuation.resume(returning: result)
                     } catch {
@@ -47,7 +56,8 @@ enum AudioWaveformExtractor {
         from asset: AVAsset,
         track: AVAssetTrack,
         duration: TimeInterval,
-        extractionPolicy: ExtractionPolicy
+        extractionPolicy: ExtractionPolicy,
+        progressHandler: (@Sendable (WaveformPeakResult) -> Void)?
     ) throws -> WaveformPeakResult {
         let reader = try AVAssetReader(asset: asset)
         var exceptionMessage: NSString?
@@ -71,6 +81,7 @@ enum AudioWaveformExtractor {
         let points = max(1, Int(duration * Double(extractionPolicy.pointsPerSecond)))
         var peaks = Array(repeating: Float(0), count: points)
         var sampleIndex = 0
+        var lastProgressPublishUptime: TimeInterval?
 
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
             autoreleasepool {
@@ -81,6 +92,13 @@ enum AudioWaveformExtractor {
                     extractionPolicy: extractionPolicy
                 )
             }
+            publishProgressIfNeeded(
+                peaks: peaks,
+                duration: duration,
+                sampleIndex: sampleIndex,
+                lastProgressPublishUptime: &lastProgressPublishUptime,
+                progressHandler: progressHandler
+            )
         }
         if Task.isCancelled {
             reader.cancelReading()
@@ -91,6 +109,23 @@ enum AudioWaveformExtractor {
             return WaveformPeakResult(waveform: WaveformPeaks.normalize(peaks), duration: duration)
         }
         return WaveformPeakResult(waveform: WaveformPeaks.normalize(peaks), duration: duration)
+    }
+
+    private static func publishProgressIfNeeded(
+        peaks: [Float],
+        duration: TimeInterval,
+        sampleIndex: Int,
+        lastProgressPublishUptime: inout TimeInterval?,
+        progressHandler: (@Sendable (WaveformPeakResult) -> Void)?
+    ) {
+        guard let progressHandler, sampleIndex > 0 else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if let lastProgressPublishUptime,
+           now - lastProgressPublishUptime < progressPublishInterval {
+            return
+        }
+        lastProgressPublishUptime = now
+        progressHandler(WaveformPeakResult(waveform: peaks, duration: duration))
     }
 
     static func pcmOutputSettings() -> [String: Any] {

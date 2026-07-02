@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Audit Taption's external AI subtitle review source-surface policy."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import re
+import sys
+from typing import Any
+
+
+POLICY_PATH = Path("docs/product_behavior/EXTERNAL_AI_SUBTITLE_REVIEW_POLICY.md")
+
+PACKAGE_SURFACE_PATHS = [
+    Path("ios/taption.xcodeproj/project.pbxproj"),
+    Path("ios/taption.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"),
+]
+
+APP_SOURCE_ROOTS = [
+    Path("ios/Taption"),
+]
+
+FORBIDDEN_PROVIDER_PACKAGE_TOKENS = [
+    "AIProxy",
+    "AnthropicSDK",
+    "ClaudeSDK",
+    "CohereSwift",
+    "FirebaseAI",
+    "GoogleGenerativeAI",
+    "MistralAI",
+    "OpenAIKit",
+    "OpenAISwift",
+    "anthropic-sdk",
+    "google-generativeai",
+    "swift-openai",
+]
+
+FORBIDDEN_RUNTIME_PATTERNS = {
+    "provider_api_url": [
+        r"api\.anthropic\.com",
+        r"api\.cohere\.ai",
+        r"api\.mistral\.ai",
+        r"api\.openai\.com",
+        r"generativelanguage\.googleapis\.com",
+        r"openrouter\.ai",
+    ],
+    "provider_api_key_literal": [
+        r"\bANTHROPIC_API_KEY\b",
+        r"\bCLAUDE_API_KEY\b",
+        r"\bCOHERE_API_KEY\b",
+        r"\bGEMINI_API_KEY\b",
+        r"\bGOOGLE_AI_API_KEY\b",
+        r"\bMISTRAL_API_KEY\b",
+        r"\bOPENAI_API_KEY\b",
+    ],
+    "provider_sdk_import": [
+        r"^\s*import\s+AIProxy\b",
+        r"^\s*import\s+Anthropic\b",
+        r"^\s*import\s+Claude\b",
+        r"^\s*import\s+Cohere\b",
+        r"^\s*import\s+FirebaseAI\b",
+        r"^\s*import\s+GoogleGenerativeAI\b",
+        r"^\s*import\s+MistralAI\b",
+        r"^\s*import\s+OpenAI\b",
+    ],
+}
+
+REQUIRED_POLICY_PHRASES = [
+    "beta-only manual srt",
+    "must not send source media",
+    "only after explicit user action",
+    "no provider key",
+]
+
+
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    except UnicodeDecodeError:
+        return path.read_text(encoding="utf-8", errors="ignore")
+
+
+def iter_source_files(root: Path) -> list[Path]:
+    if not root.exists():
+        return []
+    allowed_suffixes = {".swift", ".plist", ".entitlements", ".xcconfig"}
+    return sorted(
+        path
+        for path in root.rglob("*")
+        if path.is_file() and path.suffix in allowed_suffixes
+    )
+
+
+def token_hits(text: str, tokens: list[str]) -> list[str]:
+    return sorted(token for token in tokens if token in text)
+
+
+def pattern_hits(text: str, patterns: list[str]) -> list[str]:
+    hits: list[str] = []
+    for pattern in patterns:
+        if re.search(pattern, text, flags=re.MULTILINE):
+            hits.append(pattern)
+    return hits
+
+
+def scan_package_surface(repo_root: Path) -> dict[str, list[str]]:
+    hits: dict[str, list[str]] = {}
+    for relative_path in PACKAGE_SURFACE_PATHS:
+        text = read_text(repo_root / relative_path)
+        file_hits = token_hits(text, FORBIDDEN_PROVIDER_PACKAGE_TOKENS)
+        if file_hits:
+            hits[str(relative_path)] = file_hits
+    return hits
+
+
+def scan_runtime_surface(repo_root: Path) -> dict[str, dict[str, list[str]]]:
+    hits: dict[str, dict[str, list[str]]] = {}
+    for source_root in APP_SOURCE_ROOTS:
+        for path in iter_source_files(repo_root / source_root):
+            text = read_text(path)
+            file_hits = {
+                category: pattern_hits(text, patterns)
+                for category, patterns in FORBIDDEN_RUNTIME_PATTERNS.items()
+            }
+            file_hits = {
+                category: category_hits
+                for category, category_hits in file_hits.items()
+                if category_hits
+            }
+            if file_hits:
+                hits[str(path.relative_to(repo_root))] = file_hits
+    return hits
+
+
+def audit(repo_root: Path) -> dict[str, Any]:
+    repo_root = repo_root.resolve()
+    policy_text = read_text(repo_root / POLICY_PATH)
+    policy_text_normalized = " ".join(policy_text.lower().split())
+    missing_policy_phrases = sorted(
+        phrase
+        for phrase in REQUIRED_POLICY_PHRASES
+        if phrase not in policy_text_normalized
+    )
+    package_hits = scan_package_surface(repo_root)
+    runtime_hits = scan_runtime_surface(repo_root)
+
+    gates = {
+        "policy_document_present": bool(policy_text),
+        "manual_srt_policy_documented": not missing_policy_phrases,
+        "no_external_ai_provider_sdk_packages": not package_hits,
+        "no_external_ai_runtime_api_surface": not runtime_hits,
+        "no_default_source_media_upload_contract": (
+            "must not send source media" in policy_text_normalized
+            and "source media must not leave device" in policy_text_normalized
+        ),
+    }
+
+    findings: list[dict[str, Any]] = []
+    if not gates["policy_document_present"]:
+        findings.append({"gate": "policy_document_present", "path": str(POLICY_PATH)})
+    if missing_policy_phrases:
+        findings.append(
+            {
+                "gate": "manual_srt_policy_documented",
+                "path": str(POLICY_PATH),
+                "missing_phrases": missing_policy_phrases,
+            }
+        )
+    if package_hits:
+        findings.append(
+            {
+                "gate": "no_external_ai_provider_sdk_packages",
+                "hits": package_hits,
+            }
+        )
+    if runtime_hits:
+        findings.append(
+            {
+                "gate": "no_external_ai_runtime_api_surface",
+                "hits": runtime_hits,
+            }
+        )
+    if not gates["no_default_source_media_upload_contract"]:
+        findings.append(
+            {
+                "gate": "no_default_source_media_upload_contract",
+                "path": str(POLICY_PATH),
+            }
+        )
+
+    passed = all(gates.values())
+    return {
+        "status": "pass" if passed else "fail",
+        "external_ai_subtitle_review_policy_ready": passed,
+        "gates": gates,
+        "findings": findings,
+        "facts": {
+            "policy_path": str(POLICY_PATH),
+            "package_surface_paths": [str(path) for path in PACKAGE_SURFACE_PATHS],
+            "app_source_roots": [str(path) for path in APP_SOURCE_ROOTS],
+            "package_hits": package_hits,
+            "runtime_hits": runtime_hits,
+            "missing_policy_phrases": missing_policy_phrases,
+        },
+        "notes": [
+            "This audit allows local Whisper model IDs such as openai/whisper.",
+            "It is a source-surface gate, not a privacy-law or provider account approval.",
+        ],
+    }
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo-root", default=".", help="Taption repository root")
+    parser.add_argument(
+        "--require-pass",
+        action="store_true",
+        help="Exit non-zero unless the external AI subtitle review policy passes.",
+    )
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    result = audit(Path(args.repo_root))
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if args.require_pass and not result["external_ai_subtitle_review_policy_ready"]:
+        return 5
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

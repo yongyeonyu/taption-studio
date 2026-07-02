@@ -272,6 +272,19 @@ enum PlayheadUnifiedOverlayPlacementPolicy {
         return appliedWidth + tolerance < requiredMinimumWidth
     }
 
+    static func hasPendingMeasuredWidthExpansion(
+        appliedWidth: CGFloat,
+        measuredWidth: CGFloat,
+        viewportWidth: CGFloat,
+        tolerance: CGFloat = 0.5
+    ) -> Bool {
+        guard measuredWidth.isFinite, measuredWidth > 0 else { return false }
+        let availableWidth = max(0, viewportWidth - sideInset * 2)
+        guard availableWidth > 0 else { return false }
+        let expectedWidth = min(measuredWidth, availableWidth)
+        return appliedWidth + tolerance < expectedWidth
+    }
+
     private static func sanitizedWidth(
         _ measuredWidth: CGFloat,
         viewportWidth: CGFloat,
@@ -470,6 +483,22 @@ struct PlayheadUnifiedOverlayView: View {
     ) {
         guard showTime else { return }
         let tolerance: CGFloat = 0.5
+        let timeWidthExpansionPending = PlayheadUnifiedOverlayPlacementPolicy.hasPendingMeasuredWidthExpansion(
+            appliedWidth: placement.timeWidth,
+            measuredWidth: measuredTimeWidth,
+            viewportWidth: viewportWidth,
+            tolerance: tolerance
+        )
+        let subtitleWidthExpansionPending = showSubtitle
+            && PlayheadUnifiedOverlayPlacementPolicy.hasPendingMeasuredWidthExpansion(
+                appliedWidth: placement.subtitleWidth,
+                measuredWidth: measuredSubtitleWidth,
+                viewportWidth: viewportWidth,
+                tolerance: tolerance
+            )
+        guard !timeWidthExpansionPending && !subtitleWidthExpansionPending else {
+            return
+        }
         let sideInset = PlayheadUnifiedOverlayPlacementPolicy.sideInset
         let playheadGap = PlayheadUnifiedOverlayPlacementPolicy.playheadGap
         let expectedLeftWhenSpaceAvailable = clampedXPosition - playheadGap - placement.timeWidth >= sideInset

@@ -33,6 +33,7 @@ struct TimelineTrackpadView: View {
     @State private var touchPoints: [TimelineTrackpadTouchPoint] = []
     @State private var isPlayheadMovementModeActive = false
     @State private var lastNotifiedFocusFrame: Int?
+    @State private var lastNotifiedFocusCommandFrame: Int?
     @State private var panGlobalCanvasAnchor: (frame: Int, x: CGFloat)?
     @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat)?
     @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter.immediateResponse()
@@ -161,6 +162,7 @@ struct TimelineTrackpadView: View {
                 touchPoints = []
                 isPlayheadMovementModeActive = false
                 lastNotifiedFocusFrame = nil
+                lastNotifiedFocusCommandFrame = nil
                 panGlobalCanvasAnchor = nil
                 playheadDetailDragAnchor = nil
                 playheadDragFrameJitterFilter.reset()
@@ -202,6 +204,7 @@ struct TimelineTrackpadView: View {
         onUserNavigationStarted()
         viewportState.releasePlaybackFollow()
         lastNotifiedFocusFrame = nil
+        lastNotifiedFocusCommandFrame = nil
         panGlobalCanvasAnchor = (
             frame: FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: max(totalFrames, 1)),
             x: trackpadGlobalCanvasX(
@@ -428,9 +431,17 @@ struct TimelineTrackpadView: View {
             contentWidth: layout.contentWidth
         )
         lastNotifiedFocusFrame = targetFrame
-        onTrackpadFocusFrameChanged(targetFrame, finished)
+        if TimelineTrackpadGesturePolicy.shouldNotifyCommandForTrackpadFocusFrame(
+            lastNotifiedFrame: lastNotifiedFocusCommandFrame,
+            targetFrame: targetFrame,
+            finished: finished
+        ) {
+            lastNotifiedFocusCommandFrame = targetFrame
+            onTrackpadFocusFrameChanged(targetFrame, finished)
+        }
         if finished {
             panGlobalCanvasAnchor = nil
+            lastNotifiedFocusCommandFrame = nil
         }
     }
 

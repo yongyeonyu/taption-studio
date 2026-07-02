@@ -5,6 +5,19 @@ enum AppChannel: String, Sendable {
     case internalBuild = "internal"
 }
 
+enum AppBuildConfiguration: Sendable {
+    case debug
+    case release
+
+    nonisolated static var current: AppBuildConfiguration {
+        #if DEBUG
+        return .debug
+        #else
+        return .release
+        #endif
+    }
+}
+
 struct AppEnvironment: Equatable, Sendable {
     let channel: AppChannel
     let launchArguments: DebugLaunchArguments
@@ -19,27 +32,30 @@ struct AppEnvironment: Equatable, Sendable {
         let launchArguments = DebugLaunchArguments(environment: environment)
         self.launchArguments = launchArguments
 
-        #if DEBUG
-        channel = launchArguments.forcedAppChannel ?? .internalBuild
-        #else
-        let isInternal: Bool
-        if let receiptURL = Bundle.main.appStoreReceiptURL, receiptURL.lastPathComponent == "sandboxReceipt" {
-            isInternal = true
-        } else if Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil {
-            isInternal = true
-        } else {
-            isInternal = false
-        }
-
-        if isInternal {
-            channel = launchArguments.forcedAppChannel ?? .internalBuild
-        } else {
-            channel = .release
-        }
-        #endif
+        channel = Self.resolvedChannel(
+            forcedAppChannel: launchArguments.forcedAppChannel,
+            hasEmbeddedProvisioningProfile: Self.hasEmbeddedProvisioningProfile()
+        )
     }
 
+    nonisolated static func resolvedChannel(
+        forcedAppChannel: AppChannel?,
+        hasEmbeddedProvisioningProfile: Bool,
+        buildConfiguration: AppBuildConfiguration = .current
+    ) -> AppChannel {
+        switch buildConfiguration {
+        case .debug:
+            return forcedAppChannel ?? .internalBuild
+        case .release:
+            return hasEmbeddedProvisioningProfile ? .internalBuild : .release
+        }
+    }
 
+    private nonisolated static func hasEmbeddedProvisioningProfile(
+        bundle: Bundle = .main
+    ) -> Bool {
+        bundle.path(forResource: "embedded", ofType: "mobileprovision") != nil
+    }
 
     nonisolated var isInternalBuild: Bool {
         // HARD RELEASE CONTRACT: admin mode is disabled by default on every app launch.

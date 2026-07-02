@@ -43,6 +43,8 @@ DEFAULT_BETA_ANALYZER_ARGS=(
   --require-whisper-model-version-info
   --require-whisper-runtime-metrics
   --require-whisper-vad-runtime
+  --require-whisper-background-lane-priority
+  --expected-whisper-background-task-priority utility_heavy_model
   --require-whisper-progressive-live-snapshot
   --require-whisper-progressive-one-line-clean
   --require-whisper-progressive-live-editable

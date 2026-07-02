@@ -29,8 +29,11 @@
 
 ### Existing SRT Save
 - Current SRT export remains the default save path.
-- Free users pass the short SRT export ad gate.
-- `Remove Ads` active users skip all export ad gates.
+- First public release users do not pass an ad gate because Taption is a
+  paid-upfront/no-ad app.
+- Any future free/ad-supported export policy must be reintroduced with App
+  Privacy, Help, App Review notes, SDK/package, and account proof in a separate
+  explicit batch.
 
 ### Future Subtitle Overlay MOV
 - This is the mobile equivalent of the desktop transparent subtitle MOV source.
@@ -65,7 +68,7 @@
 - Attach an `AVMutableVideoComposition`.
 - Use a subtitle overlay layer via `AVVideoCompositionCoreAnimationTool` if the layer approach proves stable on iPad/iPhone.
 - Prefer compatible presets that keep quality close to source while avoiding unexpected codec failures.
-- Use this path for normal Free/Remove Ads users once feasibility is proven.
+- Use this path for normal paid-upfront users once feasibility is proven.
 
 #### Feasibility Check Result
 - Owner: `Taption/Core/Export/AVAssetExportSessionFeasibility.swift`.
@@ -89,17 +92,22 @@
 - Current conclusion: `AVAssetReader` + `AVAssetWriter` is the more controllable max-quality burn-in candidate for mobile, especially if `AVAssetExportSession` remains unstable for CoreAnimation subtitle composition on devices.
 
 ## Monetization Policy
-- Free SRT save: `short_interstitial`.
-- Free video export: `rewarded_30s`.
-- Free subtitle+video export: `rewarded_30s`.
-- `Remove Ads`: no banner, interstitial, rewarded, or export gate.
-- Ads must not interrupt editing, playback, timeline dragging, Pencil split, text editing, or export rendering once rendering has started.
+- First public release export behavior is paid-upfront and no-ad: SRT save,
+  video export, and subtitle+video export must not show banner, interstitial,
+  rewarded, consent, or ad-removal purchase surfaces.
+- Legacy free/ad export policy is not part of the first public release. If a
+  future ad-supported build is approved, ads still must not interrupt editing,
+  playback, timeline dragging, Pencil split, text editing, or export rendering
+  once rendering has started.
 
 ## Export State Model Sketch
 - Owner: `Taption/Core/Export/ExportStateModel.swift`.
 - `idle`: no export in progress.
-- `preparing`: validates media, subtitle count, style settings, destination, disk space where possible, and ad requirement.
-- `adGate`: Free users complete the required export ad before rendering starts.
+- `preparing`: validates media, subtitle count, style settings, destination, and
+  disk space where possible.
+- `adGate`: not used in the first public paid-upfront release. Keep this state
+  only as a future/legacy regression boundary if an ad-supported build is
+  explicitly reintroduced.
 - `exporting`: AVFoundation rendering is active.
 - `cancelling`: user cancellation requested; writer/export session is being stopped.
 - `completed`: output URL exists and duration/frame sanity checks passed.
@@ -123,8 +131,10 @@
 
 ## Verification Gates
 - Unit tests:
-  - Export policy picks `short_interstitial` for SRT and `rewarded_30s` for video/subtitle-video in Free state.
-  - `Remove Ads` suppresses all export gates.
+  - First public release export policy picks no ad gate for SRT, video export,
+    and subtitle+video export.
+  - Legacy/free ad gate tests, if kept, remain regression-boundary tests and
+    must not be reported as first public release runtime behavior.
   - Subtitle lookup for export is frame based and excludes gap rows.
   - Style settings normalize to deterministic renderer input.
 - Integration tests:

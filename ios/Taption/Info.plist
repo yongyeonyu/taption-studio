@@ -22,8 +22,6 @@
 		<true/>
 		<key>CFBundleDisplayName</key>
 		<string>taption</string>
-		<key>GADApplicationIdentifier</key>
-		<string>ca-app-pub-3940256099942544~1458002511</string>
 		<key>NSMicrophoneUsageDescription</key>
 		<string>taption uses the microphone only when you choose voice input or live dictation for a subtitle segment.</string>
 		<key>NSPhotoLibraryUsageDescription</key>

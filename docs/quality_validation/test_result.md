@@ -5,21 +5,40 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 ## Current Verification Snapshot
 
-- date: `2026-06-29`
+- date: `2026-07-02`
 - branch: `main`
-- app version/build: `01.00.46 (102)`
+- app version/build: `01.00.47 (103)`
 - TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
   `7919fed2-fa94-433b-8ee8-44d4b6384376`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
-- latest release note: `docs/release_notes/RELEASE_v01.00.46.md`
-- latest NLE snapshot token: C130 boundary-stress gate hardening plus C129
-  playback deferral, C128 playback boundary snapshot, and playhead/widget guard
-  proof.
-- latest UI regression proof: `01.00.46 (102)` connected-iPad changed-feature
+- latest release note: `docs/release_notes/RELEASE_v01.00.47.md`
+- latest release-preflight token: v01.00.47 STT/model lifecycle, waveform/VAD,
+  touch Automation Mode preflight, paid-public-release source surface, RNNoise
+  release guard, and high-tier final assembly proof batch.
+- latest NLE behavior snapshot token: C130 boundary-stress gate hardening plus
+  C129 playback deferral, C128 playback boundary snapshot, and playhead/widget
+  guard proof.
+- latest UI regression proof remains `01.00.46 (102)` connected-iPad changed-feature
   proof passed `basic_features` and dense snap-on `nle_playback` in
   `ios/Reports/BetaDeviceTest/c130-boundary-stress-gate-changed-feature-20260629T1246Z/`;
   NLE-only snap-on/off matrix proof passed in
   `ios/Reports/NLEValidationMatrix/c130-boundary-stress-gate-nle-only-20260629T1248Z/`.
+- latest v01.00.47 release-preflight validation:
+  - `cd ios && Scripts/validate_version.sh` passed with
+    `Version OK: 01.00.47`.
+  - `git diff --check` passed.
+  - `python3 -m unittest discover ios/Scripts -p 'test_*.py'` passed:
+    `391` tests.
+  - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet` passed.
+  - High-tier final assembly connected-iPad analyzer passed at
+    `ios/Reports/WhisperProgressiveProof/high-tier-final-assembly-stage-proof-20260702T200300Z/`
+    with failures `[]`, final assembly `complete`, STT2 selected-source ratio
+    `0.84`, VAD alignment error `0.0s`, edit p95 `0.842ms`, and
+    playback/scrub `measured_ok`.
+  - Medium, App Store public support URL, touch/L-handle physical XCUITest,
+    future iPhone support, RNNoise acceptance, and full NLE completion remain
+    separate open gates documented in `ACTION_ITEMS.md`.
 - latest C130 changed-feature dense snap-on fields: failures `[]`, app
   version/build `01.00.46/102`,
   display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds

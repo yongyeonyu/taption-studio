@@ -6893,6 +6893,107 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"touch_move_event_count": 1', result.stdout)
         self.assertIn('"gesture_intent_lock_ms": 1', result.stdout)
 
+    def test_touch_drag_retained_render_packet_evidence_uses_drag_window(self) -> None:
+        start = datetime.now(timezone.utc).replace(microsecond=0)
+
+        def timestamp(milliseconds: int) -> str:
+            return (start + timedelta(milliseconds=milliseconds)).isoformat().replace(
+                "+00:00",
+                "Z",
+            )
+
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": timestamp(0),
+                        "automation_session_id": "session-retained-touch",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": timestamp(100),
+                        "automation_session_id": "session-retained-touch",
+                        "c104_retained_render_window_state": "miss",
+                        "c104_retained_render_window_cache_hit": False,
+                        "c104_render_packet_stability_key": "outside-before",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": timestamp(220),
+                        "automation_session_id": "session-retained-touch",
+                        "c104_retained_render_window_state": "hit",
+                        "c104_retained_render_window_cache_hit": True,
+                        "c104_render_packet_stability_key": "drag-stable",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": timestamp(320),
+                        "automation_session_id": "session-retained-touch",
+                        "c104_retained_render_window_state": "hit",
+                        "c104_retained_render_window_cache_hit": True,
+                        "c104_render_packet_stability_key": "drag-stable",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": timestamp(460),
+                        "automation_session_id": "session-retained-touch",
+                        "c104_retained_render_window_state": "miss",
+                        "c104_retained_render_window_cache_hit": False,
+                        "c104_render_packet_stability_key": "outside-after",
+                    },
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": timestamp(400),
+                        "automation_session_id": "session-retained-touch",
+                        "current_session_marker": True,
+                        "input_kind": "touch",
+                        "touch_down_elapsed_ms": 250,
+                        "touch_down_to_first_preview_ms": 18,
+                        "touch_move_to_visual_ms": 9,
+                        "touch_sample_rate_hz": 120,
+                        "touch_sample_count": 24,
+                        "touch_move_event_count": 12,
+                        "gesture_intent_lock_ms": 6,
+                        "coalesced_touch_total": 4,
+                        "predicted_touch_total": 2,
+                        "model_commit_count_per_drag": 1,
+                        "snap_lookup_count": 0,
+                        "snap_candidate_lookup_ms": 0,
+                        "render_packet_rebuild_count": 0,
+                        "swiftui_publish_count_per_drag": 1,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-drag-summary-detail-fields",
+                "--require-touch-drag-retained-render-packet-evidence",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        summary = self.parse_summary(result.stdout)
+        self.assertEqual(summary["touch_drag_summary_window_count"], 1)
+        self.assertEqual(summary["touch_drag_render_packet_sample_count"], 2)
+        self.assertEqual(summary["touch_drag_retained_render_window_state_counts"], {"hit": 2})
+        self.assertEqual(summary["touch_drag_retained_render_cache_hit_count"], 2)
+        self.assertEqual(summary["touch_drag_retained_render_cache_miss_count"], 0)
+        self.assertEqual(summary["touch_drag_render_packet_stability_key_unique_count"], 1)
+
     def test_touch_drag_summary_detail_field_gate_rejects_incomplete_summary(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:
@@ -7704,6 +7805,11 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "adjusted_frame_ranges_max_ms": 0.6,
                         "frame_ranges_by_id_count": 4,
                         "base_boundary_fields_count": 5,
+                        "snap_candidate_cache_build_count": 1,
+                        "snap_candidate_cache_reuse_count": 2,
+                        "snap_candidate_cache_candidate_count": 8,
+                        "snap_candidate_cache_cut_candidate_count": 1,
+                        "snap_candidate_cache_owner": "boundary_drag_session",
                         "preview_frame_ranges_changed_count": 2,
                         "drag_preview_schedule_count": 2,
                         "diagnostic_emission_count": 6,
@@ -7726,6 +7832,12 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"boundary_adjusted_frame_ranges_max_ms": 0.6', result.stdout)
         self.assertIn('"boundary_frame_ranges_by_id_total": 4', result.stdout)
         self.assertIn('"boundary_base_fields_total": 5', result.stdout)
+        self.assertIn('"boundary_snap_candidate_cache_build_total": 1', result.stdout)
+        self.assertIn('"boundary_snap_candidate_cache_reuse_total": 2', result.stdout)
+        self.assertIn('"boundary_snap_candidate_cache_candidate_count_max": 8', result.stdout)
+        self.assertIn('"boundary_snap_candidate_cache_cut_candidate_count_max": 1', result.stdout)
+        self.assertIn('"boundary_snap_candidate_cache_owner_counts": {', result.stdout)
+        self.assertIn('"boundary_drag_session": 1', result.stdout)
         self.assertIn('"boundary_preview_schedule_total": 2', result.stdout)
         self.assertIn('"boundary_diagnostic_emission_count_record_count": 1', result.stdout)
         self.assertIn('"boundary_diagnostic_emission_count_total": 6', result.stdout)

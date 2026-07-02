@@ -41,6 +41,7 @@ struct AutomationLoggerTests {
         try automationLogger.reset()
         automationLogger.log("app_launched")
         interactionLogger.log("input_touch_trackpad", flush: true)
+        interactionLogger.flush()
 
         let automationRecords = try readRecords(from: automationURL)
         let interactionRecords = try readRecords(from: interactionURL)
@@ -106,9 +107,24 @@ struct AutomationLoggerTests {
                 fields: ["index": .int(index)]
             )
         }
+        logger.flush()
 
         let records = try readRecords(from: url)
         #expect(records.count == 8)
+    }
+
+    @Test func interactionDiagnosticsExplicitFlushDrainsQueuedWrites() throws {
+        let url = temporaryLogURL(filename: "input.jsonl")
+        let logger = InteractionDiagnosticsLogger(outputURL: url)
+
+        logger.log("input_touch_trackpad", fields: ["index": .int(0)], flush: true)
+        logger.log("input_touch_trackpad", fields: ["index": .int(1)], flush: true)
+        logger.flush()
+
+        let records = try readRecords(from: url)
+        #expect(records.count == 2)
+        #expect(records[0]["log_sequence"] as? Int == 0)
+        #expect(records[1]["log_sequence"] as? Int == 1)
     }
 
     @MainActor

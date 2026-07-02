@@ -72,6 +72,7 @@ are grouped under `docs/`.
   treated as App Store release behavior.
 - TestFlight upload proof is package/delivery proof only. It is not a substitute
   for current connected-iPad behavior proof.
-- Release generic build still emits one StoreKit migration warning for
-  `Bundle.main.appStoreReceiptURL`; this is tracked as post-release cleanup
-  because it participates in current TestFlight/internal-channel detection.
+- At v01.00.19 release time, the generic build still emitted one StoreKit
+  migration warning for receipt-based internal-channel detection. This was a
+  post-release cleanup item and was resolved in the 2026-07-02
+  `AppEnvironment` channel resolver cleanup.

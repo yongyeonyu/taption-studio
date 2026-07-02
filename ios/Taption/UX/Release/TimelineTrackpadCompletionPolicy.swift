@@ -4,6 +4,16 @@ import Foundation
 enum TimelineTrackpadCompletionPolicy {
     static let focusSettleStepCount = 8
     static let focusSettleDuration: TimeInterval = 0.24
+    private static let defaultFocusSettleEasedProgress: [CGFloat] = [
+        0.234375,
+        0.4375,
+        0.609375,
+        0.75,
+        0.859375,
+        0.9375,
+        0.984375,
+        1.0
+    ]
 
     static func finalFocusFrame(
         lastNotifiedFocusFrame: Int?,
@@ -43,9 +53,13 @@ enum TimelineTrackpadCompletionPolicy {
 
         var frames: [Int] = []
         frames.reserveCapacity(resolvedStepCount)
-        for step in 1...resolvedStepCount {
-            let progress = CGFloat(step) / CGFloat(resolvedStepCount)
-            let easedProgress = 1 - pow(1 - progress, 2)
+        let easedProgressValues: [CGFloat] = resolvedStepCount == Self.focusSettleStepCount
+            ? Self.defaultFocusSettleEasedProgress
+            : (1...resolvedStepCount).map { step in
+                let progress = CGFloat(step) / CGFloat(resolvedStepCount)
+                return 1 - pow(1 - progress, 2)
+            }
+        for easedProgress in easedProgressValues {
             let frame = start + Int((CGFloat(target - start) * easedProgress).rounded())
             let clampedFrame = FrameClockSync.clampedFrame(frame, totalFrames: resolvedTotalFrames)
             if frames.last != clampedFrame {

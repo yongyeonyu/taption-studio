@@ -502,14 +502,16 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable {
         case "help-privacy-policy-slide-4":
             return "Files and content: subtitle text, playback state, waveform data, and edit history stay on your device."
         case "help-privacy-policy-slide-5":
-            return "Purchases: Taption's first public release is a paid upfront app and does not include an in-app Remove Ads purchase."
+            return "Purchases: Taption's first public release is a paid upfront app and does not include a separate in-app ad-removal purchase."
         case "help-privacy-policy-slide-6":
             return "Advertising: the first public release does not show banner, interstitial, rewarded, export-gate, ATT, or ad-consent surfaces."
         case "help-privacy-policy-slide-7":
             return "Permissions: Photo Library, Speech Recognition, and Microphone access are requested only when the related features are used."
         case "help-privacy-policy-slide-8":
-            return "Diagnostics: local debug logs remain on device and are not transmitted externally."
+            return "Auto Caption models: downloaded model resources are local machine-learning resource files stored in the app container. They are not executable code and can be removed from the Auto Caption menu."
         case "help-privacy-policy-slide-9":
+            return "Diagnostics: local debug logs remain on device and are not transmitted externally."
+        case "help-privacy-policy-slide-10":
             return "Contact: send privacy-related questions to support@taption.app."
         // help-open-source-licenses
         case "help-open-source-licenses-slide-1":

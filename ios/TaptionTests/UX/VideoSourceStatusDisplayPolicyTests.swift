@@ -78,4 +78,12 @@ struct VideoSourceStatusDisplayPolicyTests {
         #expect(!routeAHitRect.intersects(videoInfoButtonRect))
         #expect(!routeBHitRect.intersects(videoInfoButtonRect))
     }
+
+    @Test func closeIndicatorKeepsRedDimBehindOnlyTheXInsideExistingHitTarget() {
+        #expect(EditorCloseIndicatorVisualContract.hitTargetSize == 34)
+        #expect(EditorCloseIndicatorVisualContract.redDimDiameter == 24)
+        #expect(EditorCloseIndicatorVisualContract.redDimOpacity == 0.50)
+        #expect(EditorCloseIndicatorVisualContract.symbolSize == 13)
+        #expect(EditorCloseIndicatorVisualContract.redDimDiameter < EditorCloseIndicatorVisualContract.hitTargetSize)
+    }
 }

@@ -574,7 +574,7 @@ nonisolated enum WhisperRecognitionModelCatalog {
             isMultilingual: true,
             gate: .blockedUntilManifestProof,
             requiresChecksum: true,
-            isRuntimeDownloadSupported: true
+            isRuntimeDownloadSupported: false
         ),
         WhisperRecognitionModelDescriptor(
             id: .largeMultilingual,
@@ -945,9 +945,9 @@ nonisolated enum WhisperRecognitionResourceGovernor {
         playbackActive: Bool,
         editActive: Bool
     ) -> WhisperRecognitionResourceGovernorDecision {
-        let interactive = playbackActive || editActive
         let modelNeedsThrottle = modelID == .mediumMultilingual || modelID == .largeMultilingual
-        guard interactive, modelNeedsThrottle else {
+        let shouldThrottle = editActive || (playbackActive && modelNeedsThrottle)
+        guard shouldThrottle else {
             return WhisperRecognitionResourceGovernorDecision(
                 profile: baseProfile,
                 policyID: "standard",
@@ -1020,17 +1020,39 @@ nonisolated struct WhisperRecognitionModelDownloadPlan: Equatable, Sendable {
 nonisolated enum WhisperRecognitionModelChecksum {
     static let algorithm = "sha256-directory-v1"
 
-    static func digest(for url: URL) throws -> String {
+    static func digest(
+        for url: URL,
+        excludingRelativePaths excludedRelativePaths: Set<String> = []
+    ) throws -> String {
         var hasher = SHA256()
         let fileURLs = try regularFileURLs(under: url)
         for fileURL in fileURLs {
             let relativePath = fileURL.path.replacingOccurrences(of: url.path + "/", with: "")
+            if excludedRelativePaths.contains(relativePath) {
+                continue
+            }
             hasher.update(data: Data(relativePath.utf8))
             hasher.update(data: Data([0]))
             try update(&hasher, withContentsOf: fileURL)
             hasher.update(data: Data([0]))
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func byteCount(
+        for url: URL,
+        excludingRelativePaths excludedRelativePaths: Set<String> = []
+    ) throws -> Int {
+        let fileURLs = try regularFileURLs(under: url)
+        return try fileURLs.reduce(0) { partialCount, fileURL in
+            let relativePath = fileURL.path.replacingOccurrences(of: url.path + "/", with: "")
+            if excludedRelativePaths.contains(relativePath) {
+                return partialCount
+            }
+            let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+            let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
+            return partialCount + size
+        }
     }
 
     private static func regularFileURLs(under url: URL) throws -> [URL] {
@@ -1905,6 +1927,7 @@ nonisolated struct WhisperRecognitionEnsemblePlanner {
         batteryLevel: Double? = nil,
         internalBetaEnabled: Bool,
         benchmarkProofAvailable: Bool,
+        connectedDeviceResourceProofAvailable: Bool = false,
         backendReports: [WhisperRecognitionBackendSpikeReport] = WhisperRecognitionBackendSpikeCatalog.reports(
             sameClipProofPath: nil,
             baselineProofRunID: nil
@@ -1922,6 +1945,7 @@ nonisolated struct WhisperRecognitionEnsemblePlanner {
             batteryLevel: batteryLevel,
             internalBetaEnabled: internalBetaEnabled,
             benchmarkProofAvailable: benchmarkProofAvailable,
+            connectedDeviceResourceProofAvailable: connectedDeviceResourceProofAvailable,
             backendReports: backendReports,
             vadEnabled: vadEnabled
         )
@@ -1957,6 +1981,7 @@ nonisolated struct WhisperRecognitionEnsemblePlanner {
         batteryLevel: Double?,
         internalBetaEnabled: Bool,
         benchmarkProofAvailable: Bool,
+        connectedDeviceResourceProofAvailable: Bool,
         backendReports: [WhisperRecognitionBackendSpikeReport],
         vadEnabled: Bool
     ) -> WhisperRecognitionEnsembleGateDecision {
@@ -2005,6 +2030,13 @@ nonisolated struct WhisperRecognitionEnsemblePlanner {
         }
         if !benchmarkProofAvailable || !primaryBackendReady {
             return blocked(reason: "benchmark_proof_gate", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
+        }
+        if !connectedDeviceResourceProofAvailable {
+            return blocked(
+                reason: "connected_device_resource_proof_gate",
+                vadEnabled: vadEnabled,
+                hasSTT2: secondaryModelID != nil
+            )
         }
         if !stt2Supported {
             return blocked(reason: "stt2_model_gate", vadEnabled: vadEnabled, hasSTT2: secondaryModelID != nil)
@@ -2059,6 +2091,128 @@ nonisolated struct WhisperRecognitionEnsembleArtifactInput: Equatable, Sendable 
     let stt1ElapsedSeconds: TimeInterval?
     let stt2ElapsedSeconds: TimeInterval?
     let vadElapsedSeconds: TimeInterval?
+}
+
+nonisolated struct WhisperRecognitionEnsembleAssemblyResult: Equatable, Sendable {
+    let finalRows: [WhisperRecognitionDraftRow]
+    let selectedSources: [WhisperRecognitionEnsembleSelectedSource]
+    let stt2VADAlignmentStatus: String
+    let stt2VADAlignmentMaxErrorSeconds: TimeInterval
+    let stt2SelectedSourceRatio: Double
+}
+
+nonisolated enum WhisperRecognitionEnsembleAssemblyPolicy {
+    static let outputPolicy = "stt1_protected_stt2_vad_aligned_patch"
+    static let minimumSTTOverlapRatio = 0.60
+    static let maxSTT2VADAlignmentErrorSeconds: TimeInterval = 0.12
+
+    static func assemble(
+        stt1Rows: [WhisperRecognitionDraftRow],
+        stt2Rows: [WhisperRecognitionDraftRow],
+        vadRanges: [RecognitionTimeRange],
+        minimumSTTOverlapRatio: Double = Self.minimumSTTOverlapRatio,
+        maxSTT2VADAlignmentErrorSeconds: TimeInterval = Self.maxSTT2VADAlignmentErrorSeconds
+    ) -> WhisperRecognitionEnsembleAssemblyResult {
+        let orderedSTT2Rows = stt2Rows.sorted { lhs, rhs in
+            if lhs.start == rhs.start { return lhs.end < rhs.end }
+            return lhs.start < rhs.start
+        }
+        var selectedSources: [WhisperRecognitionEnsembleSelectedSource] = []
+        var stt2VADErrors: [TimeInterval] = []
+        let finalRows = stt1Rows.map { stt1Row in
+            guard stt1Row.state != .userEdited,
+                  let stt2Row = bestAlignedSTT2Row(
+                    for: stt1Row,
+                    stt2Rows: orderedSTT2Rows,
+                    vadRanges: vadRanges,
+                    minimumSTTOverlapRatio: minimumSTTOverlapRatio,
+                    maxSTT2VADAlignmentErrorSeconds: maxSTT2VADAlignmentErrorSeconds
+                  ) else {
+                selectedSources.append(stt1Row.state == .userEdited ? .userEdited : .stt1)
+                return stt1Row
+            }
+            selectedSources.append(.stt2)
+            stt2VADErrors.append(stt2VADAlignmentError(row: stt2Row, vadRanges: vadRanges))
+            return WhisperRecognitionDraftRow(
+                id: stt1Row.id,
+                start: stt1Row.start,
+                end: stt1Row.end,
+                text: stt2Row.text,
+                speakerID: stt1Row.speakerID ?? stt2Row.speakerID,
+                state: .finalized,
+                sourceWindowID: stt1Row.sourceWindowID ?? stt2Row.sourceWindowID
+            )
+        }
+        let stt2VADAlignmentMaxError = stt2VADErrors.max() ?? 0
+        let stt2VADAlignmentStatus = stt2VADAlignmentMaxError <= maxSTT2VADAlignmentErrorSeconds ? "ok" : "failed"
+        let selectedSTT2Count = selectedSources.filter { $0 == .stt2 }.count
+        let stt2SelectedSourceRatio = selectedSources.isEmpty ? 0 : Double(selectedSTT2Count) / Double(selectedSources.count)
+        return WhisperRecognitionEnsembleAssemblyResult(
+            finalRows: finalRows,
+            selectedSources: selectedSources,
+            stt2VADAlignmentStatus: stt2VADAlignmentStatus,
+            stt2VADAlignmentMaxErrorSeconds: stt2VADAlignmentMaxError,
+            stt2SelectedSourceRatio: stt2SelectedSourceRatio
+        )
+    }
+
+    private static func bestAlignedSTT2Row(
+        for stt1Row: WhisperRecognitionDraftRow,
+        stt2Rows: [WhisperRecognitionDraftRow],
+        vadRanges: [RecognitionTimeRange],
+        minimumSTTOverlapRatio: Double,
+        maxSTT2VADAlignmentErrorSeconds: TimeInterval
+    ) -> WhisperRecognitionDraftRow? {
+        let stt1Text = stt1Row.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !stt1Text.isEmpty,
+              vadRanges.contains(where: { overlaps(stt1Row, range: $0) }) else {
+            return nil
+        }
+        return stt2Rows
+            .filter { stt2Row in
+                let text = stt2Row.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty,
+                      vadRanges.contains(where: { overlaps(stt2Row, range: $0) }) else {
+                    return false
+                }
+                guard stt2VADAlignmentError(row: stt2Row, vadRanges: vadRanges) <= maxSTT2VADAlignmentErrorSeconds else {
+                    return false
+                }
+                return overlapRatio(stt1Row, stt2Row) >= minimumSTTOverlapRatio
+            }
+            .min { lhs, rhs in
+                overlapRatio(stt1Row, lhs) > overlapRatio(stt1Row, rhs)
+            }
+    }
+
+    private static func overlaps(_ row: WhisperRecognitionDraftRow, range: RecognitionTimeRange) -> Bool {
+        row.start < range.end && range.start < row.end
+    }
+
+    private static func overlapRatio(_ lhs: WhisperRecognitionDraftRow, _ rhs: WhisperRecognitionDraftRow) -> Double {
+        let intersection = max(0, min(lhs.end, rhs.end) - max(lhs.start, rhs.start))
+        let denominator = max(0.001, min(max(0, lhs.end - lhs.start), max(0, rhs.end - rhs.start)))
+        return min(1, max(0, intersection / denominator))
+    }
+
+    private static func stt2VADAlignmentError(
+        row: WhisperRecognitionDraftRow,
+        vadRanges: [RecognitionTimeRange]
+    ) -> TimeInterval {
+        guard !vadRanges.isEmpty else { return .infinity }
+        if vadRanges.contains(where: { overlaps(row, range: $0) }) {
+            return 0
+        }
+        return vadRanges
+            .map { range in
+                if row.end <= range.start {
+                    return range.start - row.end
+                }
+                return row.start - range.end
+            }
+            .map { max(0, $0) }
+            .min() ?? .infinity
+    }
 }
 
 nonisolated struct WhisperRecognitionEnsembleArtifactManifest: Codable, Equatable, Sendable {
@@ -3187,17 +3341,31 @@ nonisolated struct WhisperDesktopProfileBridgeValidation: Equatable, Sendable {
 nonisolated enum WhisperDesktopProfileBridge {
     static func validate(manifest: WhisperDesktopProfilePackManifest) -> WhisperDesktopProfileBridgeValidation {
         var failures: [String] = []
+        let normalizedEntries = manifest.entries.map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         if manifest.schemaVersion <= 0 {
             failures.append("schema_version")
         }
         if manifest.sourceVersion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             failures.append("source_version")
         }
-        if manifest.checksum.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if !WhisperRecognitionModelManifestEntry.isSHA256(
+            manifest.checksum.trimmingCharacters(in: .whitespacesAndNewlines)
+        ) {
             failures.append("checksum")
         }
-        if !manifest.entries.contains("manifest.json") {
+        if !normalizedEntries.contains("manifest.json") {
             failures.append("manifest_entry")
+        }
+        if !normalizedEntries.contains("WhisperSubtitlePackagingProfile.v1.json") {
+            failures.append("profile_entry")
+        }
+        if normalizedEntries.contains(where: { entry in
+            let lowercased = entry.lowercased()
+            return lowercased.contains("lora") || lowercased.contains("llm")
+        }) {
+            failures.append("desktop_runtime_entry")
         }
         return WhisperDesktopProfileBridgeValidation(isValid: failures.isEmpty, failures: failures)
     }

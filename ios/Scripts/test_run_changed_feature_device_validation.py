@@ -103,6 +103,23 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         groups = [group["group"] for group in payload["matched_groups"]]
         self.assertIn("touch_input", groups)
 
+    def test_subtitle_segment_edit_change_selects_editor_workflow(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UI/Release/ContentViewModel+SubtitleSegmentEdit.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["selected_plans"], ["editor_workflow", "device_regression"])
+        self.assertEqual(payload["unmapped_files"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("editor_workflow", groups)
+
     def test_playback_change_selects_nle_and_basic_in_stable_order(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = Path(temp) / "manifest.json"
@@ -494,6 +511,113 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         groups = [group["group"] for group in payload["matched_groups"]]
         self.assertIn("validation_infra", groups)
 
+    def test_touch_xcui_runner_scripts_map_as_validation_infra(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Scripts/run_stt_prewarm_touch_overlap_xcui_device_test.sh",
+                "--changed-file",
+                "ios/Scripts/run_touch_keyboard_xcui_device_test.sh",
+                "--changed-file",
+                "ios/Scripts/run_multitouch_xcui_device_test.sh",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("validation_infra", groups)
+
+    def test_policy_gate_scripts_map_as_validation_infra(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Scripts/audit_external_ai_subtitle_review_policy.py",
+                "--changed-file",
+                "ios/Scripts/audit_device_surface_release_scope.py",
+                "--changed-file",
+                "ios/Scripts/analyze_recognition_backend_alternatives.py",
+                "--changed-file",
+                "ios/Scripts/run_stt_large_document_picker_repro_beta_plan.sh",
+                "--changed-file",
+                "ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh",
+                "--changed-file",
+                "ios/Scripts/test_audit_external_ai_subtitle_review_policy.py",
+                "--changed-file",
+                "ios/Scripts/test_audit_device_surface_release_scope.py",
+                "--changed-file",
+                "ios/Scripts/test_analyze_recognition_backend_alternatives.py",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("validation_infra", groups)
+
+    def test_offline_noise_reduction_prototype_tests_map_as_validation_infra(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/TaptionTests/Core/OfflineNoiseReductionPrototypeBridge.h",
+                "--changed-file",
+                "ios/TaptionTests/Core/OfflineNoiseReductionPrototypeBridge.c",
+                "--changed-file",
+                "ios/TaptionTests/Core/OfflineNoiseReductionPrototypeBridgeTests.m",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("validation_infra", groups)
+
+    def test_default_dirty_scan_includes_untracked_files(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            subprocess.run(
+                ["git", "init"],
+                cwd=root,
+                check=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            script_path = root / "ios/Scripts/audit_external_ai_subtitle_review_policy.py"
+            script_path.parent.mkdir(parents=True, exist_ok=True)
+            script_path.write_text("# untracked proof gate\n", encoding="utf-8")
+            manifest = root / "manifest.json"
+
+            result = self.run_script(
+                "--repo-root",
+                str(root),
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+
+        self.assertIn(
+            "ios/Scripts/audit_external_ai_subtitle_review_policy.py",
+            payload["changed_files"],
+        )
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("validation_infra", groups)
+
     def test_unmapped_change_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = Path(temp) / "manifest.json"
@@ -524,6 +648,187 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertEqual(payload["selected_plans"], ["basic_features", "device_regression"])
         groups = [group["group"] for group in payload["matched_groups"]]
         self.assertIn("visible_chrome", groups)
+
+    def test_video_source_status_policy_change_selects_visual_chrome_plans(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UX/Release/VideoSourceStatusDisplayPolicy.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], ["basic_features", "device_regression"])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("visible_chrome", groups)
+
+    def test_video_source_status_policy_test_change_maps_as_validation_infra(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/TaptionTests/UX/VideoSourceStatusDisplayPolicyTests.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("validation_infra", groups)
+
+    def test_device_resource_manager_test_change_maps_as_validation_infra(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/TaptionTests/Core/DeviceResourceManagerTests.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("validation_infra", groups)
+
+    def test_video_info_focus_policy_change_selects_editor_workflow(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UX/Release/VideoInfoPopupFocusPolicy.swift",
+                "--changed-file",
+                "ios/TaptionTests/UX/VideoInfoPopupFocusPolicyTests.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], ["editor_workflow", "device_regression"])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("editor_workflow", groups)
+
+    def test_subtitle_video_export_runtime_change_selects_export_plans(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/Core/Beta/Export/BurnedSubtitleVideoExportRenderer.swift",
+                "--changed-file",
+                "ios/Taption/Core/Beta/Export/AVAssetExportSessionFeasibility.swift",
+                "--changed-file",
+                "ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], ["basic_features", "device_regression"])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("subtitle_video_export", groups)
+
+    def test_subtitle_video_export_test_change_maps_as_validation_infra(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/TaptionTests/Core/Export/AVAssetExportSessionFeasibilityTests.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("validation_infra", groups)
+
+    def test_validation_evidence_json_maps_as_validation_infra(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "docs/validation_evidence/app_store_url_render_proof_20260702.json",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("validation_infra", groups)
+
+    def test_stt_release_matrix_docs_map_as_validation_infra(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "docs/speech_stt/recognition_backend_alternatives_matrix.json",
+                "--changed-file",
+                "docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json",
+                "--changed-file",
+                "docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("validation_infra", groups)
+        self.assertNotIn("recognition_stt", groups)
+
+    def test_whisper_stt_design_doc_still_maps_to_runtime_proof(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "docs/speech_stt/Whisper_STT.md",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["selected_plans"], ["speech_recognition", "stt_menu_actions"])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("recognition_stt", groups)
+
+    def test_rnnoise_review_doc_maps_as_validation_infra(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("validation_infra", groups)
+        self.assertNotIn("localization_help_copy", groups)
 
     def test_auto_caption_touch_copy_batch_maps_without_unmapped_files(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

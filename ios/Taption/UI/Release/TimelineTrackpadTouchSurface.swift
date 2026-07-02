@@ -797,7 +797,7 @@ final class TimelineTrackpadUIView: UIView {
         let location = touch.location(in: self)
         let isDoubleTap = lastSingleTapTimestamp > 0
             && (now - lastSingleTapTimestamp) <= Self.doubleTapInterval
-            && location.distance(to: lastSingleTapLocation) <= Self.doubleTapMaximumDistance
+            && location.squaredDistance(to: lastSingleTapLocation) <= Self.doubleTapMaximumDistance * Self.doubleTapMaximumDistance
         suppressedTouchSequence = isDoubleTap ? .doubleTap : .none
         if isDoubleTap {
             finishCurrentMode()
@@ -875,7 +875,7 @@ final class TimelineTrackpadUIView: UIView {
         case .pan:
             guard abs(lastPanTranslationX) < 6 else { return }
         case .singleFingerPending:
-            guard currentSingleFingerTravelDistance() < 6 else { return }
+            guard currentSingleFingerTravelDistanceSquared() < 36 else { return }
         default:
             return
         }
@@ -1010,19 +1010,29 @@ final class TimelineTrackpadUIView: UIView {
         return startTouchPoints[touch]
     }
 
-    private func currentSingleFingerTravelDistance() -> CGFloat {
+    private func currentSingleFingerTravelDistanceSquared() -> CGFloat {
         guard let start = currentSingleTouchStartPoint(),
               let current = currentSingleTouchPoint() else {
             return 0
         }
-        return start.distance(to: current)
+        return start.squaredDistance(to: current)
     }
 
     private func refreshTouchPoints(immediate: Bool = false) {
-        let points = activeTouches.map { touch, point in
-            TimelineTrackpadTouchPoint(id: ObjectIdentifier(touch).hashValue, position: point)
+        let points: [TimelineTrackpadTouchPoint]
+        if activeTouches.count == 1, let activeTouch = activeTouches.first {
+            points = [
+                TimelineTrackpadTouchPoint(
+                    id: ObjectIdentifier(activeTouch.key).hashValue,
+                    position: activeTouch.value
+                )
+            ]
+        } else {
+            points = activeTouches.map { touch, point in
+                TimelineTrackpadTouchPoint(id: ObjectIdentifier(touch).hashValue, position: point)
+            }
+            .sorted { $0.id < $1.id }
         }
-        .sorted { $0.id < $1.id }
         guard points != lastPublishedTouchPoints else { return }
         pendingTouchPoints = points
         if immediate {
@@ -1250,7 +1260,9 @@ final class TimelineTrackpadUIView: UIView {
 }
 
 private extension CGPoint {
-    func distance(to other: CGPoint) -> CGFloat {
-        hypot(x - other.x, y - other.y)
+    func squaredDistance(to other: CGPoint) -> CGFloat {
+        let dx = x - other.x
+        let dy = y - other.y
+        return dx * dx + dy * dy
     }
 }

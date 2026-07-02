@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Audit the local Taption Help/Support page candidate before public hosting."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import html
+from html.parser import HTMLParser
+import json
+from pathlib import Path
+import sys
+from typing import Any
+
+
+DEFAULT_PAGE_PATH = Path("docs/validation_evidence/taption_help_support_page_candidate_20260702.html")
+
+REQUIRED_TOKENS = [
+    "Taption",
+    "Help",
+    "Support",
+    "Auto Caption",
+    "Privacy",
+    "Data Not Collected",
+    "paid upfront",
+    "iPad",
+    "SRT",
+    "on-device",
+    "not uploaded",
+    "Open Source Notices",
+    "libfvad",
+    "BSD 3-Clause",
+    "SwiftVLC",
+    "libVLC",
+]
+
+FORBIDDEN_TOKENS = [
+    "Remove Ads",
+    "banner ad",
+    "interstitial ad",
+    "rewarded ad",
+    "Notion page not found",
+    "permission",
+]
+
+
+class TextExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.title_parts: list[str] = []
+        self.body_parts: list[str] = []
+        self.html_lang = ""
+        self.viewport_content = ""
+        self.blocked_tags: list[str] = []
+        self.remote_refs: list[str] = []
+        self._in_title = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        normalized_tag = tag.lower()
+        attrs_by_name = {
+            key.lower(): value or ""
+            for key, value in attrs
+        }
+        if normalized_tag == "title":
+            self._in_title = True
+        if normalized_tag == "html":
+            self.html_lang = attrs_by_name.get("lang", "")
+        if normalized_tag == "meta" and attrs_by_name.get("name", "").lower() == "viewport":
+            self.viewport_content = attrs_by_name.get("content", "")
+        if normalized_tag in {"script", "iframe"}:
+            self.blocked_tags.append(normalized_tag)
+        for key in ("src", "href", "action"):
+            value = attrs_by_name.get(key, "")
+            if value.startswith(("http://", "https://", "//")):
+                self.remote_refs.append(value)
+        for key, value in attrs:
+            if key.lower() in {"content", "aria-label"} and value:
+                self.body_parts.append(value)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() == "title":
+            self._in_title = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_title:
+            self.title_parts.append(data)
+        self.body_parts.append(data)
+
+    @property
+    def title(self) -> str:
+        return " ".join(part.strip() for part in self.title_parts if part.strip())
+
+    @property
+    def text(self) -> str:
+        return html.unescape(" ".join(part.strip() for part in self.body_parts if part.strip()))
+
+
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    except UnicodeDecodeError:
+        return path.read_text(encoding="utf-8", errors="ignore")
+
+
+def audit(page_path: Path) -> dict[str, Any]:
+    source = read_text(page_path)
+    parser = TextExtractor()
+    parser.feed(source)
+    rendered_text = parser.text
+    missing_tokens = sorted(token for token in REQUIRED_TOKENS if token not in rendered_text)
+    forbidden_hits = sorted(token for token in FORBIDDEN_TOKENS if token in rendered_text)
+    source_bytes = source.encode("utf-8")
+    gates = {
+        "page_exists": bool(source),
+        "title_contains_taption_help": "Taption" in parser.title and "Help" in parser.title,
+        "html_lang_en": parser.html_lang.lower().startswith("en"),
+        "viewport_meta_present": "width=device-width" in parser.viewport_content,
+        "no_script_or_iframe": not parser.blocked_tags,
+        "no_remote_dependencies": not parser.remote_refs,
+        "required_tokens_present": not missing_tokens,
+        "forbidden_tokens_absent": not forbidden_hits,
+        "body_long_enough": len(rendered_text) >= 800,
+    }
+    findings: list[dict[str, Any]] = []
+    if missing_tokens:
+        findings.append({"gate": "required_tokens_present", "missing_tokens": missing_tokens})
+    if forbidden_hits:
+        findings.append({"gate": "forbidden_tokens_absent", "forbidden_hits": forbidden_hits})
+    for name, passed in gates.items():
+        if not passed and name not in {"required_tokens_present", "forbidden_tokens_absent"}:
+            findings.append({"gate": name, "expected": True, "actual": passed})
+    passed = all(gates.values())
+    return {
+        "status": "pass" if passed else "fail",
+        "support_page_candidate_ready": passed,
+        "page_path": str(page_path),
+        "gates": gates,
+        "findings": findings,
+        "facts": {
+            "title": parser.title,
+            "body_length": len(rendered_text),
+            "source_byte_count": len(source_bytes),
+            "source_sha256": hashlib.sha256(source_bytes).hexdigest() if source else "",
+            "html_lang": parser.html_lang,
+            "viewport_content": parser.viewport_content,
+            "blocked_tags": sorted(set(parser.blocked_tags)),
+            "remote_refs": sorted(set(parser.remote_refs)),
+            "missing_tokens": missing_tokens,
+            "forbidden_hits": forbidden_hits,
+        },
+        "notes": [
+            "This proves the local self-contained support-page artifact only; public URL hosting and App Store Connect entry remain account-side work.",
+            "After hosting, rerun the rendered URL proof and paid public release audit with --url-render-proof.",
+        ],
+    }
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo-root", default=".", help="Taption repository root")
+    parser.add_argument("--page", default=str(DEFAULT_PAGE_PATH), help="Local support page artifact")
+    parser.add_argument("--require-pass", action="store_true", help="Exit nonzero unless artifact passes")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    page_path = Path(args.page)
+    if not page_path.is_absolute():
+        page_path = Path(args.repo_root) / page_path
+    result = audit(page_path)
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if args.require_pass and not result["support_page_candidate_ready"]:
+        return 5
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

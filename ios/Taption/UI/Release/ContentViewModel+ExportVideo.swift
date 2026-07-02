@@ -347,6 +347,8 @@ extension ContentViewModel {
                                 "source_bitrate": .int(exportResult.1.sourceBitrate ?? 0),
                                 "source_color_primaries": .string(exportResult.1.sourceColorPrimaries ?? "unknown"),
                                 "source_transfer_function": .string(exportResult.1.sourceTransferFunction ?? "unknown"),
+                                "source_audio_track_count": .int(exportResult.1.sourceAudioTrackCount),
+                                "source_audio_preservation_policy": .string(exportResult.1.sourceAudioPreservationPolicy),
                                 "device_tier": .string(exportResult.1.deviceTier),
                                 "allows_multi_pass": .bool(exportResult.1.allowsMultiPass),
                                 "preset_candidates": .string(exportResult.1.presetCandidates.joined(separator: "|"))

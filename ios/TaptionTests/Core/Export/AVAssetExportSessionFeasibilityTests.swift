@@ -59,6 +59,54 @@ final class AVAssetExportSessionFeasibilityTests: XCTestCase {
         XCTAssertGreaterThan(duration.seconds, 0)
     }
 
+    func testExportCompatibilityProofPreservesSourceAudioTrack() async throws {
+        let videoURL = temporaryURL(filename: "tiny-audio-video-source.mp4")
+        let audioURL = temporaryURL(filename: "tiny-audio-source.m4a")
+        let outputURL = temporaryURL(filename: "tiny-audio-export-output.mp4")
+        try await makeTinyVideo(at: videoURL)
+        try makeTinyAudio(at: audioURL)
+        let sourceComposition = try await makeAudioVideoComposition(
+            videoURL: videoURL,
+            audioURL: audioURL
+        )
+
+        let report = await AVAssetExportSessionFeasibility.exportCompatibilityProof(
+            asset: sourceComposition,
+            outputURL: outputURL
+        )
+
+        XCTAssertTrue(report.isFeasible)
+        XCTAssertNil(report.failureReason)
+        XCTAssertEqual(report.videoTrackCount, 1)
+        XCTAssertEqual(report.audioTrackCount, 1)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.path))
+        let fileSize = try FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? NSNumber
+        XCTAssertGreaterThan(fileSize?.intValue ?? 0, 0)
+
+        let exportedAsset = AVURLAsset(url: outputURL)
+        let exportedAudioTracks = try await exportedAsset.loadTracks(withMediaType: .audio)
+        XCTAssertEqual(exportedAudioTracks.count, 1)
+        let exportedAudioTrack = try XCTUnwrap(exportedAudioTracks.first)
+        let exportedAudioTimeRange = try await exportedAudioTrack.load(.timeRange)
+        XCTAssertEqual(exportedAudioTimeRange.start.seconds, 0, accuracy: 0.001)
+        XCTAssertGreaterThan(exportedAudioTimeRange.duration.seconds, 0)
+        XCTAssertEqual(exportedAudioTimeRange.duration.seconds, report.durationSeconds, accuracy: 0.25)
+    }
+
+    func testExportCompositionAllowsNoAudioFallback() async throws {
+        let sourceURL = temporaryURL(filename: "tiny-video-without-audio.mp4")
+        try await makeTinyVideo(at: sourceURL)
+
+        let composition = await AVAssetExportSessionFeasibility.makeExportComposition(
+            from: AVURLAsset(url: sourceURL)
+        )
+        let exportComposition = try XCTUnwrap(composition)
+        let tracks = try await exportComposition.load(.tracks)
+
+        XCTAssertEqual(tracks.filter { $0.mediaType == .video }.count, 1)
+        XCTAssertEqual(tracks.filter { $0.mediaType == .audio }.count, 0)
+    }
+
     func testMissingVideoTrackReportsNotFeasible() async throws {
         let report = await AVAssetExportSessionFeasibility.evaluate(asset: AVMutableComposition())
 
@@ -142,6 +190,78 @@ final class AVAssetExportSessionFeasibilityTests: XCTestCase {
                 }
             }
         }
+    }
+
+    private func makeTinyAudio(
+        at url: URL,
+        duration: TimeInterval = 1.0,
+        sampleRate: Double = 44_100
+    ) throws {
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try? FileManager.default.removeItem(at: url)
+
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 64_000
+        ]
+        let file = try AVAudioFile(forWriting: url, settings: settings)
+        let format = try XCTUnwrap(AVAudioFormat(
+            standardFormatWithSampleRate: sampleRate,
+            channels: 1
+        ))
+        let frameCount = AVAudioFrameCount(max(1, Int(duration * sampleRate)))
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(
+            pcmFormat: format,
+            frameCapacity: frameCount
+        ))
+        buffer.frameLength = frameCount
+
+        if let samples = buffer.floatChannelData?[0] {
+            for frame in 0..<Int(frameCount) {
+                let phase = 2 * Double.pi * 440 * Double(frame) / sampleRate
+                samples[frame] = Float(sin(phase) * 0.05)
+            }
+        }
+
+        try file.write(from: buffer)
+    }
+
+    private func makeAudioVideoComposition(
+        videoURL: URL,
+        audioURL: URL
+    ) async throws -> AVMutableComposition {
+        let videoAsset = AVURLAsset(url: videoURL)
+        let audioAsset = AVURLAsset(url: audioURL)
+        let videoTracks = try await videoAsset.loadTracks(withMediaType: .video)
+        let audioTracks = try await audioAsset.loadTracks(withMediaType: .audio)
+        let videoTrack = try XCTUnwrap(videoTracks.first)
+        let audioTrack = try XCTUnwrap(audioTracks.first)
+        let duration = try await videoAsset.load(.duration)
+        let timeRange = CMTimeRange(start: .zero, duration: duration)
+
+        let composition = AVMutableComposition()
+        let compositionVideoTrack = try XCTUnwrap(
+            composition.addMutableTrack(
+                withMediaType: .video,
+                preferredTrackID: kCMPersistentTrackID_Invalid
+            )
+        )
+        try compositionVideoTrack.insertTimeRange(timeRange, of: videoTrack, at: .zero)
+        compositionVideoTrack.preferredTransform = try await videoTrack.load(.preferredTransform)
+
+        let compositionAudioTrack = try XCTUnwrap(
+            composition.addMutableTrack(
+                withMediaType: .audio,
+                preferredTrackID: kCMPersistentTrackID_Invalid
+            )
+        )
+        try compositionAudioTrack.insertTimeRange(timeRange, of: audioTrack, at: .zero)
+        return composition
     }
 
     private static func makePixelBuffer(width: Int, height: Int, frame: Int) throws -> CVPixelBuffer {

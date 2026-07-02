@@ -249,16 +249,7 @@ struct SubtitleEditorPanelView: View {
     private var closeSubtitlesButton: some View {
         if !subtitles.isEmpty {
             Button(action: onCloseSubtitles) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .frame(width: 34, height: 34)
-                    .background(editorInterfaceSettings.palette.panelBackground.opacity(0.86))
-                    .clipShape(Circle())
-                    .overlay(
-                        Circle()
-                            .stroke(editorInterfaceSettings.palette.border.opacity(0.75), lineWidth: 1)
-                    )
+                EditorCloseIndicatorView(palette: editorInterfaceSettings.palette)
             }
             .buttonStyle(.plain)
             .contentShape(Circle())

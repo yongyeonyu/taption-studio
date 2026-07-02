@@ -143,6 +143,17 @@ struct STTRecognitionMenuButton: View {
         state.phase == .downloading
     }
 
+    private var isRecognizing: Bool {
+        state.phase == .recognizing
+    }
+
+    private var visibleProgressFraction: Double? {
+        if isDownloadingSelectedModel || isRecognizing {
+            return state.progressFraction
+        }
+        return nil
+    }
+
     private var progressTint: Color {
         isDownloadingSelectedModel ? Color.pink : Color.blue
     }
@@ -154,17 +165,18 @@ struct STTRecognitionMenuButton: View {
                 fontSize: compact ? 13 : 16,
                 minWidth: compact ? 44 : 56,
                 minHeight: compact ? 30 : 34,
-                progressFraction: isDownloadingSelectedModel || state.isRecognitionRunning ? state.progressFraction : nil,
+                progressFraction: visibleProgressFraction,
                 progressAccessibilityID: isDownloadingSelectedModel
                     ? "progress.stt_model_download"
                     : "progress.stt_recognition",
                 progressTint: progressTint,
-                showsActivityDot: state.isRecognitionRunning,
+                reservesProgressSlot: true,
+                showsActivityDot: isRecognizing,
                 activityDotColor: Color.blue
             )
         }
         .buttonStyle(BottomMenuTextButtonStyle(isEnabled: true, isSelected: selectedMenuID == .stt))
-        .environment(\.bottomMenuOverrideColor, state.isRecognitionRunning ? Color.blue : nil)
+        .environment(\.bottomMenuOverrideColor, isRecognizing ? Color.blue : nil)
         .accessibilityLabel("Auto Caption")
         .accessibilityValue(accessibilityValue)
         .accessibilityIdentifier("button.stt_recognition")
@@ -780,41 +792,52 @@ struct BottomMenuTextLabel: View {
     var progressFraction: Double? = nil
     var progressAccessibilityID: String? = nil
     var progressTint: Color = Color.cyan
+    var reservesProgressSlot = false
     var showsActivityDot = false
     var activityDotColor: Color = Color.cyan
 
     var body: some View {
-        Text(title)
-            .font(.system(size: fontSize, weight: .bold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.78)
-            .frame(minWidth: minWidth, minHeight: minHeight)
-            .contentShape(Rectangle())
-            .overlay(alignment: .bottom) {
-                if let progressFraction {
-                    BottomMenuInlineProgressBar(
-                        progressFraction: progressFraction,
-                        tint: progressTint
-                    )
-                    .frame(width: max(42, minWidth - 2), height: BottomMenuProgressPresentation.barHeight)
-                        .padding(.bottom, 1)
+        VStack(spacing: reservesProgressArea ? BottomMenuProgressPresentation.textProgressSpacing : 0) {
+            Text(title)
+                .font(.system(size: fontSize, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+                .frame(minWidth: minWidth, minHeight: minHeight)
+            if reservesProgressArea {
+                ZStack {
+                    if let progressFraction {
+                        BottomMenuInlineProgressBar(
+                            progressFraction: progressFraction,
+                            tint: progressTint
+                        )
                         .accessibilityIdentifier(progressAccessibilityID ?? "progress.bottom_menu")
+                    } else {
+                        Color.clear
+                            .accessibilityHidden(true)
+                    }
                 }
+                .frame(width: max(42, minWidth - 2), height: BottomMenuProgressPresentation.barHeight)
             }
-            .overlay(alignment: .topLeading) {
-                if showsPremiumBadge {
-                    PremiumCrownBadgeView(compact: true)
-                        .offset(x: -3, y: -2)
-                }
+        }
+        .contentShape(Rectangle())
+        .overlay(alignment: .topLeading) {
+            if showsPremiumBadge {
+                PremiumCrownBadgeView(compact: true)
+                    .offset(x: -3, y: -2)
             }
-            .overlay(alignment: .topTrailing) {
-                if showsActivityDot {
-                    Circle()
-                        .fill(activityDotColor)
-                        .frame(width: 6, height: 6)
-                        .offset(x: 2, y: -1)
-                }
+        }
+        .overlay(alignment: .topTrailing) {
+            if showsActivityDot {
+                Circle()
+                    .fill(activityDotColor)
+                    .frame(width: 6, height: 6)
+                    .offset(x: 2, y: -1)
             }
+        }
+    }
+
+    private var reservesProgressArea: Bool {
+        reservesProgressSlot || progressFraction != nil
     }
 }
 

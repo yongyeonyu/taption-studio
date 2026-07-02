@@ -25,6 +25,32 @@ struct DeviceResourceManagerTests {
         #expect(profile.waveformExtractionFrameStride == 4)
     }
 
+    @Test func lowMemoryPhoneRecognitionAVPlayerPeakGuardCapsPlaybackAndSTTWork() {
+        let profile = DeviceResourceManager.currentProfile(
+            processInfo: StubProcessInfo(
+                physicalMemory: 3_000_000_000,
+                processorCount: 6,
+                activeProcessorCount: 3,
+                lowPowerModeEnabled: true,
+                thermalState: .serious
+            ),
+            device: StubDevice(idiom: .phone, systemVersion: "18.0")
+        )
+        let recognitionProfile = WhisperRecognitionPerformanceProfile.firstProof(for: profile)
+
+        #expect(profile.idiom == .phone)
+        #expect(profile.performanceTier == .low)
+        #expect(profile.preferredPreviewMaximumResolution == CGSize(width: 960, height: 540))
+        #expect(profile.preferredForwardBufferDuration <= 0.45)
+        #expect(profile.deferredMetadataLoadDelayNanoseconds >= 120_000_000)
+        #expect(profile.deferredWaveformLoadDelayNanoseconds >= 180_000_000)
+        #expect(recognitionProfile.transcriptionWorkerCount == 1)
+        #expect(recognitionProfile.stagePublishMinimumInterval >= 0.5)
+        #expect(recognitionProfile.firstStableWindowDuration >= 8)
+        #expect(recognitionProfile.keepsPlaybackLaneIndependent)
+        #expect(recognitionProfile.batchesDraftSubtitlePublishes)
+    }
+
     @Test func highTierPadProfilePrefersLargerPreviewAndHighWaveformSettings() {
         let profile = DeviceResourceManager.currentProfile(
             processInfo: StubProcessInfo(

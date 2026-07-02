@@ -23,6 +23,7 @@ extension ContentViewModel {
             subtitles = renumberSubtitleSegments(subtitles)
             selectedSubtitleID = segmentID
             registerSubtitleEdit(before: before)
+            markWhisperProgressiveInteractiveEditActive()
             statusMessage = AppUIStrings.subtitleTextEditedMessage
             logAutomation(
                 "subtitle_text_edited",
@@ -47,6 +48,7 @@ extension ContentViewModel {
         subtitles[index] = current.updatingText(newText)
         selectedSubtitleID = segmentID
         registerSubtitleEdit(before: before)
+        markWhisperProgressiveInteractiveEditActive()
         statusMessage = AppUIStrings.subtitleTextEditedMessage
         logAutomation(
             "subtitle_text_edited",

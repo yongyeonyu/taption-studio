@@ -28,6 +28,9 @@ extension SubtitleFrameTrackGestureManager {
         boundaryDragFrameSmoother.reset(anchorFrame: boundaryAnchorFrame(segmentID: segmentID, edge: edge, subtitles: subtitles, videoState: videoState))
         boundaryDragOriginalSubtitles = originalSubtitles
         boundaryDragPreviewFrameRanges = previewFrameRanges
+        if !isContinuingSameBoundaryDrag {
+            boundaryDragSnapCandidateCache = nil
+        }
         lastBoundaryDragDiagnosticSignature = nil
         boundaryDragAdjustmentSummary = SubtitleBoundaryDragAdjustmentSummary(
             segmentID: segmentID,
@@ -110,15 +113,16 @@ extension SubtitleFrameTrackGestureManager {
             applyBoundarySnapFeedback(nil)
             return
         }
-        let snapCandidateCache = enableMagnetSnapping ? SubtitleBoundarySnapCandidateCache(
-            subtitles: source,
+        let snapCandidateCache = resolvedBoundaryDragSnapCandidateCache(
+            enableMagnetSnapping: enableMagnetSnapping,
+            source: source,
             fps: videoState.normalizedFPS,
             totalFrames: max(totalFrames, targetFrame, smoothedTargetFrame, playheadFrame),
             excluding: segmentID,
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
             cutCandidates: cutCandidates
-        ) : nil
+        )
         let requestedProposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
             segmentID: segmentID,
@@ -292,6 +296,7 @@ extension SubtitleFrameTrackGestureManager {
         fields["cut_candidate_count"] = .int(cutCandidates.count)
         fields["cut_exact_candidate_count"] = .int(cutCandidates.exactCount)
         fields["cut_detected_candidate_count"] = .int(cutCandidates.detectedCount)
+        fields.merge(boundaryDragSnapCandidateCacheFields(), uniquingKeysWith: { _, new in new })
         fields["drag_time_decode_count"] = .int(0)
         fields["drag_time_analysis_count"] = .int(0)
         fields["active_boundary_drag_frame"] = .int(activeBoundaryDragFrame ?? -1)
@@ -365,15 +370,16 @@ extension SubtitleFrameTrackGestureManager {
             clearBoundaryDragPreview()
             return
         }
-        let snapCandidateCache = enableMagnetSnapping ? SubtitleBoundarySnapCandidateCache(
-            subtitles: source,
+        let snapCandidateCache = resolvedBoundaryDragSnapCandidateCache(
+            enableMagnetSnapping: enableMagnetSnapping,
+            source: source,
             fps: videoState.normalizedFPS,
             totalFrames: max(totalFrames, targetFrame, smoothedTargetFrame, playheadFrame),
             excluding: segmentID,
             playheadFrame: playheadFrame,
             speechRanges: speechRanges,
             cutCandidates: cutCandidates
-        ) : nil
+        )
         let requestedProposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: source,
             segmentID: segmentID,
@@ -499,6 +505,7 @@ extension SubtitleFrameTrackGestureManager {
         fields["cut_candidate_count"] = .int(cutCandidates.count)
         fields["cut_exact_candidate_count"] = .int(cutCandidates.exactCount)
         fields["cut_detected_candidate_count"] = .int(cutCandidates.detectedCount)
+        fields.merge(boundaryDragSnapCandidateCacheFields(), uniquingKeysWith: { _, new in new })
         fields["drag_time_decode_count"] = .int(0)
         fields["drag_time_analysis_count"] = .int(0)
         fields["segment_move_cursor_frame"] = .int(segmentMoveInsertionCursorFrame ?? -1)
@@ -544,6 +551,7 @@ extension SubtitleFrameTrackGestureManager {
             activeBoundaryDragFrame = nil
             boundaryDragOriginalSubtitles = nil
             boundaryDragPreviewFrameRanges = nil
+            boundaryDragSnapCandidateCache = nil
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             lastBoundaryDragDiagnosticSignature = nil
@@ -565,6 +573,60 @@ extension SubtitleFrameTrackGestureManager {
                 "status": .string("ok")
             ]
         )
+    }
+
+    func resolvedBoundaryDragSnapCandidateCache(
+        enableMagnetSnapping: Bool,
+        source: [SubtitleSegment],
+        fps: Double,
+        totalFrames: Int,
+        excluding segmentID: UUID,
+        playheadFrame: Int,
+        speechRanges: [WaveformSpeechRange],
+        cutCandidates: TimelineCutBoundaryCandidateStore
+    ) -> SubtitleBoundarySnapCandidateCache? {
+        guard enableMagnetSnapping else { return nil }
+        if let cache = boundaryDragSnapCandidateCache {
+            boundaryDragAdjustmentSummary?.recordSnapCandidateCacheReused(
+                candidateCount: cache.candidates.count,
+                cutCandidateCount: boundaryDragCachedCutCandidateCount(cache)
+            )
+            return cache
+        }
+        let cache = SubtitleBoundarySnapCandidateCache(
+            subtitles: source,
+            fps: fps,
+            totalFrames: totalFrames,
+            excluding: segmentID,
+            playheadFrame: playheadFrame,
+            speechRanges: speechRanges,
+            cutCandidates: cutCandidates
+        )
+        boundaryDragSnapCandidateCache = cache
+        boundaryDragAdjustmentSummary?.recordSnapCandidateCacheBuilt(
+            candidateCount: cache.candidates.count,
+            cutCandidateCount: boundaryDragCachedCutCandidateCount(cache)
+        )
+        return cache
+    }
+
+    func boundaryDragCachedCutCandidateCount(_ cache: SubtitleBoundarySnapCandidateCache) -> Int {
+        cache.candidates.filter { $0.kind.hasPrefix("cut_") }.count
+    }
+
+    func boundaryDragSnapCandidateCacheFields() -> [String: AutomationLogValue] {
+        let cache = boundaryDragSnapCandidateCache
+        let summary = boundaryDragAdjustmentSummary
+        return [
+            "snap_candidate_cache_owner": .string("boundary_drag_session"),
+            "snap_candidate_cache_state": .string(cache == nil ? "disabled" : "session_snapshot"),
+            "snap_candidate_cache_candidate_count": .int(cache?.candidates.count ?? 0),
+            "snap_candidate_cache_build_count": .int(summary?.snapCandidateCacheBuildCount ?? 0),
+            "snap_candidate_cache_reuse_count": .int(summary?.snapCandidateCacheReuseCount ?? 0),
+            "snap_candidate_cache_cut_candidate_count": .int(
+                summary?.snapCandidateCacheCutCandidateCount ?? 0
+            )
+        ]
     }
 
     func wholeSegmentInsertionCursorPreview(

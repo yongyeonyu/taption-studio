@@ -113,6 +113,9 @@ struct HelpContentTests {
         let text = topicText("help-privacy-policy")
         #expect(text.contains("privacy") || text.contains("permissions"))
         #expect(text.contains("data") || text.contains("device") || text.contains("purchases"))
+        #expect(text.contains("local machine-learning resource files"))
+        #expect(text.contains("not executable code"))
+        #expect(text.contains("Auto Caption menu"))
     }
 
     @Test func helpOpenSourceLicensesMentionsFvadAndBsd() async throws {

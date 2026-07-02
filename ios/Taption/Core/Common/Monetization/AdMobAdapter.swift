@@ -229,7 +229,6 @@ enum AdMobAdUnitCatalog {
 
 struct DefaultAdMobAdapter: AdMobAdServing {
     private let placeholder = PlaceholderAdMobAdapter()
-    private let rewarded = LiveRewardedAdCoordinator.shared
 
     nonisolated init() {}
 
@@ -243,7 +242,7 @@ struct DefaultAdMobAdapter: AdMobAdServing {
         if !isRunningUITests,
            request.adUnit?.provider == .admob,
            request.format == .rewardedThirtySeconds {
-            return await rewarded.prepare(request)
+            return await LiveRewardedAdCoordinator.shared.prepare(request)
         }
 
         if !isRunningUITests,
@@ -260,7 +259,7 @@ struct DefaultAdMobAdapter: AdMobAdServing {
         if !isRunningUITests,
            request.adUnit?.provider == .admob,
            request.format == .rewardedThirtySeconds {
-            return await rewarded.show(request)
+            return await LiveRewardedAdCoordinator.shared.show(request)
         }
 
         if !isRunningUITests,
@@ -278,14 +277,14 @@ struct PlaceholderAdMobAdapter: AdMobAdServing {
 
     nonisolated static func immediateShowResult(for request: AdMobAdapterRequest) -> AdMobAdapterResult {
         if !request.shouldShowAd || request.format == .none {
-            return result(for: request, status: .skipped, message: "Remove Ads or policy skipped this ad.")
+            return result(for: request, status: .skipped, message: "Policy skipped this ad.")
         }
         return result(for: request, status: .completed, message: "Placeholder ad completed.")
     }
 
     nonisolated func prepareAd(_ request: AdMobAdapterRequest) async -> AdMobAdapterResult {
         if !request.shouldShowAd || request.format == .none {
-            return Self.result(for: request, status: .skipped, message: "Remove Ads or policy skipped this ad.")
+            return Self.result(for: request, status: .skipped, message: "Policy skipped this ad.")
         }
         return Self.result(for: request, status: .ready, message: "Placeholder ad prepared.")
     }

@@ -400,12 +400,15 @@ extension ContentViewModel {
             )
     
             if let speechRegionRequestID = loadSession.speechRegionRequestID {
-                deferWaveformSpeechRegionStartUntilWaveformVisible(
-                    waveformRequestID: loadSession.waveformRequestID,
-                    speechRegionRequestID: speechRegionRequestID
-                ) {
-                    context.startSpeechRegions(speechRegionRequestID)
-                }
+                logAutomation(
+                    "waveform_speech_region_auto_start_requested",
+                    fields: [
+                        "waveform_request_id": .string(loadSession.waveformRequestID.uuidString),
+                        "speech_region_request_id": .string(speechRegionRequestID.uuidString),
+                        "status": .string("starting_on_media_open")
+                    ]
+                )
+                context.startSpeechRegions(speechRegionRequestID)
             }
 
             finalizeLoadedMediaOpen(

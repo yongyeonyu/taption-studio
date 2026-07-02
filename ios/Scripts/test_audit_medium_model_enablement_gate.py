@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "ios/Scripts/audit_medium_model_enablement_gate.py"
+
+
+def run_audit(repo_root: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--repo-root", str(repo_root), *args],
+        check=False,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+
+class MediumModelEnablementGateAuditTests(unittest.TestCase):
+    def write_fixture_repo(
+        self,
+        root: Path,
+        *,
+        runtime_supported: bool,
+        manifest_download_proof: bool,
+        relaunch_all_models_proof: bool,
+    ) -> None:
+        skeleton_path = root / "ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift"
+        skeleton_path.parent.mkdir(parents=True, exist_ok=True)
+        skeleton_path.write_text(
+            textwrap.dedent(
+                f"""\
+                enum Fixture {{
+                    static let descriptor = WhisperRecognitionModelDescriptor(
+                        id: .mediumMultilingual,
+                        displayName: "Medium Multilingual",
+                        family: "Whisper",
+                        runtimeVariant: "openai_whisper-medium",
+                        modelRepository: "argmaxinc/whisperkit-coreml",
+                        isMultilingual: true,
+                        gate: .blockedUntilManifestProof,
+                        requiresChecksum: true,
+                        isRuntimeDownloadSupported: {str(runtime_supported).lower()}
+                    )
+                }}
+                """
+            ),
+            encoding="utf-8",
+        )
+        evidence_path = root / "docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json"
+        evidence_path.parent.mkdir(parents=True, exist_ok=True)
+        evidence_path.write_text(
+            json.dumps(
+                {
+                    "manifest": {
+                        "connected_ipad_manifest_accepted_download_proof_present": manifest_download_proof,
+                    },
+                    "device": {
+                        "post_relaunch_small_medium_large_connected_ipad_proof_present": relaunch_all_models_proof,
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def test_current_repo_is_safely_blocked(self) -> None:
+        completed = run_audit(REPO_ROOT, "--require-blocked")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "blocked")
+        self.assertFalse(payload["facts"]["medium_runtime_download_supported"])
+
+    def test_flag_flip_without_connected_proof_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(
+                root,
+                runtime_supported=True,
+                manifest_download_proof=False,
+                relaunch_all_models_proof=False,
+            )
+            completed = run_audit(root)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertFalse(payload["gates"]["runtime_enabled_requires_connected_manifest_download_proof"])
+        self.assertFalse(payload["gates"]["runtime_enabled_requires_post_relaunch_all_models_proof"])
+
+    def test_flag_flip_with_only_manifest_download_proof_still_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(
+                root,
+                runtime_supported=True,
+                manifest_download_proof=True,
+                relaunch_all_models_proof=False,
+            )
+            completed = run_audit(root)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertTrue(payload["gates"]["runtime_enabled_requires_connected_manifest_download_proof"])
+        self.assertFalse(payload["gates"]["runtime_enabled_requires_post_relaunch_all_models_proof"])
+
+    def test_runtime_enabled_with_all_proof_is_accepted(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(
+                root,
+                runtime_supported=True,
+                manifest_download_proof=True,
+                relaunch_all_models_proof=True,
+            )
+            completed = run_audit(root, "--require-accepted")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "accepted")
+        self.assertTrue(payload["accepted"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

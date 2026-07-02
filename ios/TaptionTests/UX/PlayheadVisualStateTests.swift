@@ -246,6 +246,30 @@ struct PlayheadVisualStateTests {
         )
     }
 
+    @Test func widgetPlacementDiagnosticsWaitForMeasuredWidthExpansion() {
+        #expect(
+            PlayheadUnifiedOverlayPlacementPolicy.hasPendingMeasuredWidthExpansion(
+                appliedWidth: 108,
+                measuredWidth: 116.5,
+                viewportWidth: 1366
+            )
+        )
+        #expect(
+            PlayheadUnifiedOverlayPlacementPolicy.hasPendingMeasuredWidthExpansion(
+                appliedWidth: 240,
+                measuredWidth: 260,
+                viewportWidth: 1366
+            )
+        )
+        #expect(
+            !PlayheadUnifiedOverlayPlacementPolicy.hasPendingMeasuredWidthExpansion(
+                appliedWidth: 116.5,
+                measuredWidth: 116.5,
+                viewportWidth: 1366
+            )
+        )
+    }
+
     @Test func timeFrameWidgetPlacementClampsInvalidWideMeasurementInsideViewport() {
         let placement = PlayheadUnifiedOverlayPlacementPolicy.resolve(
             showTime: true,

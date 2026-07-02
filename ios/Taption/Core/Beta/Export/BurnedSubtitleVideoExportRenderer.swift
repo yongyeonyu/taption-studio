@@ -38,6 +38,8 @@ struct BurnedSubtitleVideoExportPlan: Equatable, Sendable {
     let sourceBitrate: Int?
     let sourceColorPrimaries: String?
     let sourceTransferFunction: String?
+    let sourceAudioTrackCount: Int
+    let sourceAudioPreservationPolicy: String
     let deviceTier: String
     let presetCandidates: [String]
     let allowsMultiPass: Bool
@@ -169,6 +171,7 @@ enum BurnedSubtitleVideoExportRenderer {
         guard let videoTrack = tracks?.first(where: { $0.mediaType == .video }) else {
             throw BurnedSubtitleVideoExportValidationError.missingVideoTrack
         }
+        let sourceAudioTrackCount = tracks?.filter { $0.mediaType == .audio }.count ?? 0
 
         let renderSize = await normalizedRenderSize(for: videoTrack)
         guard renderSize.width > 0, renderSize.height > 0 else {
@@ -206,6 +209,10 @@ enum BurnedSubtitleVideoExportRenderer {
             sourceBitrate: sourceProfile.bitrate,
             sourceColorPrimaries: sourceProfile.colorPrimaries,
             sourceTransferFunction: sourceProfile.transferFunction,
+            sourceAudioTrackCount: sourceAudioTrackCount,
+            sourceAudioPreservationPolicy: sourceAudioTrackCount > 0
+                ? "copy_source_audio_tracks"
+                : "no_audio_fallback",
             deviceTier: deviceProfile.tierLabel,
             presetCandidates: sessionPolicy.presetCandidates,
             allowsMultiPass: sessionPolicy.allowsMultiPass,
