@@ -1640,6 +1640,10 @@ struct ContentViewModelTests {
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["battery_level"] != nil)
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["battery_level_status"] != nil)
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["battery_state"] != nil)
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_prewarm_skipped"]?.last?["model_id"] == .string(WhisperRecognitionModelID.largeMultilingual.rawValue))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_prewarm_skipped"]?.last?["reason"] == .string("model_missing"))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_prewarm_skipped"]?.last?["stt2_prepare_mitigation_policy"] == .string("deferred_dedicated_runtime_prewarm"))
+            #expect(fieldsByEvent["whisper_menu_stt2_candidate_prewarm_skipped"]?.last?["stt2_prepare_mitigation_status"] == .string("source_internal_stt2_prewarm_skipped"))
 
             model.setWhisperRecognitionSTT2CandidateEnabled(false)
 

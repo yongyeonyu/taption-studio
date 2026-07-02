@@ -474,6 +474,9 @@ final class ContentViewModel: ObservableObject {
     var whisperModelPrewarmTask: Task<WhisperKitRecognitionPreparationResult?, Never>?
     var whisperModelPrewarmModelID: WhisperRecognitionModelID?
     var whisperModelPrewarmModelPath: String?
+    var whisperSTT2CandidatePrewarmTask: Task<WhisperKitRecognitionPreparationResult?, Never>?
+    var whisperSTT2CandidatePrewarmModelID: WhisperRecognitionModelID?
+    var whisperSTT2CandidatePrewarmModelPath: String?
     var whisperMenuModelURLsByID: [WhisperRecognitionModelID: URL] = [:]
     var whisperMenuLastRecognitionPrepareProofFields: [String: AutomationLogValue] = [:]
     var whisperProgressivePlaceholderSegmentIDs: Set<UUID> = []
@@ -485,6 +488,7 @@ final class ContentViewModel: ObservableObject {
     var whisperProgressiveLatestVADMetricFields: [String: AutomationLogValue] = [:]
     var whisperProgressiveInteractiveEditActiveUntilUptime: TimeInterval?
     let whisperRecognitionRuntime = WhisperKitRecognitionRuntime()
+    let whisperSTT2CandidatePrewarmRuntime = WhisperKitRecognitionRuntime()
     let srtSaveAdRandomValueProvider: @MainActor () -> Double
     let srtSaveAdIgnoreTestDefault: Bool
 
@@ -749,6 +753,7 @@ final class ContentViewModel: ObservableObject {
         whisperModelDownloadTask?.cancel()
         whisperModelDownloadProgressTask?.cancel()
         whisperModelPrewarmTask?.cancel()
+        whisperSTT2CandidatePrewarmTask?.cancel()
         whisperProgressiveProofTask?.cancel()
         let transcodeService = activeAV1TranscodeService
         activeAV1TranscodeTask?.cancel()

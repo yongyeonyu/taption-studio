@@ -1006,15 +1006,30 @@
     `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`
     and
     `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`.
+  - `2026-07-03` post-`01.00.54 (111)` source mitigation pass added a dedicated
+    internal STT2 candidate prewarm lane. When the hidden/internal STT2 toggle
+    is queued and Large is installed, the app prepares Large on a separate
+    `WhisperKitRecognitionRuntime` so the STT1 runtime/cache is not stolen by
+    the queued STT2 prepare. Logs now distinguish
+    `stt2_prepare_mitigation_policy=explicit_queued_ui` from
+    `stt2_prepare_mitigation_policy=deferred_dedicated_runtime_prewarm`.
+    Public/default exposure remains blocked because the fresh connected-iPad
+    proof still has to show lower prepare wait or accepted queued behavior.
+    Validation passed focused
+    `ContentViewModelTests/whisperMenuTogglesFixedSTT2CandidateWithoutStartingRuntime`,
+    `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`,
+    `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`,
+    `git diff --check`, and generic iOS build.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until an explicit owner
      enablement decision says to expose the high-tier ensemble.
   2. Before any user-visible/default high-tier ensemble enablement, reduce or
-     prove mitigation for the cold Large prepare cost on a connected device. The
-     source queued UI is now present, but the current connected-iPad proof still
-     spent `68.372s` in prepare before transcription, so public/default exposure
-     needs model prewarm, persistent prepared-cache reuse, or an owner-approved
-     queued UI release design with fresh device proof.
+     prove mitigation for the cold Large prepare cost on a connected device.
+     The source queued UI and dedicated internal STT2 prewarm lane are now
+     present, but the current connected-iPad proof still spent `68.372s` in
+     prepare before transcription, so public/default exposure needs fresh
+     device proof for lower prepare wait, persistent prepared-cache reuse, or an
+     owner-approved queued UI release design.
 
 ### `rnnoise-audio-noise-reduction`
 

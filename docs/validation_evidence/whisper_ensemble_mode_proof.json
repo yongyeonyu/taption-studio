@@ -152,11 +152,16 @@
       "max_stt2_vad_alignment_error_sec": 0.12
     },
     "cold_large_prepare_mitigation_source_policy": {
-      "status": "source_queued_ui_present",
+      "status": "source_queued_ui_and_dedicated_stt2_prewarm_present",
       "date": "2026-07-03",
-      "policy": "explicit_queued_ui",
+      "policy": "explicit_queued_ui_plus_deferred_dedicated_runtime_prewarm",
       "public_default_exposure": false,
-      "description": "Internal STT2 candidate UI now labels STT2 as queued and logs an explicit queued-UI mitigation field instead of showing STT2 as immediately on. Connected-device proof of reduced Large prepare latency is still required before public/default exposure."
+      "description": "Internal STT2 candidate UI now labels STT2 as queued and logs an explicit queued-UI mitigation field instead of showing STT2 as immediately on. It also starts a separate STT2 candidate prewarm lane with its own WhisperKit runtime when Large is installed, so the STT1 runtime/cache is not stolen by the queued STT2 prepare. Connected-device proof of reduced Large prepare latency is still required before public/default exposure.",
+      "source_gates": [
+        "stt2_prepare_mitigation_policy=explicit_queued_ui",
+        "stt2_prepare_mitigation_policy=deferred_dedicated_runtime_prewarm",
+        "stt2_prepare_mitigation_status=source_internal_stt2_prewarm_no_public_exposure"
+      ]
     },
     "focused_tests": [
       {
@@ -208,7 +213,7 @@
     },
     "remaining_limitations": [
       "High-tier ensemble remains hidden/internal until an explicit owner enablement decision.",
-      "Cold Large STT2 prepare still took 68.372 seconds on the connected iPad proof. Source-level explicit queued UI is present, but public/default exposure still needs connected-device proof for reduced prepare, prewarm, prepared-cache reuse, or an owner-approved queued UI release design."
+      "Cold Large STT2 prepare still took 68.372 seconds on the connected iPad proof. Source-level explicit queued UI plus a dedicated internal STT2 prewarm lane are present, but public/default exposure still needs fresh connected-device proof for reduced prepare, prepared-cache reuse, or an owner-approved queued UI release design."
     ]
   },
   "gates": {

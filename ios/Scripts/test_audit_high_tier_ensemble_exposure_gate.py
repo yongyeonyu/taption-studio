@@ -55,6 +55,9 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
             'stt2: enabled ? .queued : .off\n'
             'let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off\n'
             '"stt2_prepare_mitigation_policy" "explicit_queued_ui" "source_ui_queue_only_no_public_exposure"\n'
+            'whisperSTT2CandidatePrewarmRuntime prewarmWhisperSTT2CandidateModelIfAvailable '
+            '"whisper_menu_stt2_candidate_prewarm_started" "deferred_dedicated_runtime_prewarm" '
+            '"source_internal_stt2_prewarm_no_public_exposure"\n'
             if public_toggle_guard
             else '"whisper_menu_stt2_candidate_toggled"'
         )
@@ -91,7 +94,8 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
             '"AISS_APP_CHANNEL": "release" .string("internal_only") '
             '"STT1 off · STT2 queued · VAD on" '
             '"STT1 running · STT2 queued · VAD running" '
-            '"stt2_prepare_mitigation_policy" "explicit_queued_ui"',
+            '"stt2_prepare_mitigation_policy" "explicit_queued_ui" '
+            '"deferred_dedicated_runtime_prewarm"',
         )
 
     def test_current_repo_is_safely_blocked_until_owner_and_prepare_mitigation(self) -> None:

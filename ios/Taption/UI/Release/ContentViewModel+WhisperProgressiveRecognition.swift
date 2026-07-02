@@ -1282,6 +1282,11 @@ extension ContentViewModel {
         fields["phase"] = .string(whisperRecognitionMenuState.phase.rawValue)
         fields["candidate_model_id"] = .string(candidate.runtimeModelID.rawValue)
         logAutomation("whisper_menu_stt2_candidate_toggled", fields: fields)
+        if enabled {
+            prewarmWhisperSTT2CandidateModelIfAvailable(reason: "stt2_candidate_queued")
+        } else {
+            requestCancelWhisperSTT2CandidatePrewarm(reason: "stt2_candidate_disabled")
+        }
     }
 
     func downloadSelectedWhisperRecognitionModel() {
@@ -1938,6 +1943,137 @@ extension ContentViewModel {
                 "model_id": .string(modelID.rawValue),
                 "trigger": .string(trigger),
                 "reason": .string(reason),
+                "status": .string("skipped")
+            ]
+        )
+    }
+
+    private func prewarmWhisperSTT2CandidateModelIfAvailable(reason: String) {
+        let modelID = WhisperRecognitionSTT2Candidate.fixed.runtimeModelID
+        guard appEnvironment.isInternalBuild else {
+            logWhisperSTT2CandidatePrewarmSkipped(modelID: modelID, reason: "internal_only", trigger: reason)
+            return
+        }
+        guard !whisperRecognitionMenuState.isRecognitionRunning else {
+            logWhisperSTT2CandidatePrewarmSkipped(modelID: modelID, reason: "recognition_running", trigger: reason)
+            return
+        }
+        guard let modelURL = installedWhisperMenuModelURL(for: modelID) else {
+            logWhisperSTT2CandidatePrewarmSkipped(modelID: modelID, reason: "model_missing", trigger: reason)
+            return
+        }
+
+        let modelPath = modelURL.standardizedFileURL.path
+        if whisperSTT2CandidatePrewarmModelID == modelID,
+           whisperSTT2CandidatePrewarmModelPath == modelPath,
+           whisperSTT2CandidatePrewarmTask != nil {
+            logWhisperSTT2CandidatePrewarmSkipped(modelID: modelID, reason: "existing_task", trigger: reason)
+            return
+        }
+        if whisperSTT2CandidatePrewarmTask != nil {
+            requestCancelWhisperSTT2CandidatePrewarm(reason: "model_path_changed")
+        }
+
+        logAutomation(
+            "whisper_menu_stt2_candidate_prewarm_started",
+            fields: [
+                "model_id": .string(modelID.rawValue),
+                "model_folder": .string(modelURL.lastPathComponent),
+                "trigger": .string(reason),
+                "stt2_prepare_mitigation_policy": .string("deferred_dedicated_runtime_prewarm"),
+                "stt2_prepare_mitigation_status": .string("source_internal_stt2_prewarm_no_public_exposure"),
+                "status": .string("started")
+            ]
+        )
+
+        let runtime = whisperSTT2CandidatePrewarmRuntime
+        whisperSTT2CandidatePrewarmModelID = modelID
+        whisperSTT2CandidatePrewarmModelPath = modelPath
+        whisperSTT2CandidatePrewarmTask = Task { [weak self] in
+            do {
+                let result = try await runtime.prepareSmallModel(from: modelURL)
+                try Task.checkCancellation()
+                await MainActor.run {
+                    self?.logAutomation(
+                        "whisper_menu_stt2_candidate_prewarm_completed",
+                        fields: [
+                            "model_id": .string(modelID.rawValue),
+                            "model_folder": .string(modelURL.lastPathComponent),
+                            "trigger": .string(reason),
+                            "whisperkit_prepare_elapsed_sec": .double(result.elapsed),
+                            "whisperkit_cache_hit": .bool(result.cacheHit),
+                            "stt2_prepare_mitigation_policy": .string("deferred_dedicated_runtime_prewarm"),
+                            "stt2_prepare_mitigation_status": .string("source_internal_stt2_prewarm_no_public_exposure"),
+                            "status": .string("ok")
+                        ]
+                    )
+                }
+                return result
+            } catch is CancellationError {
+                await MainActor.run {
+                    self?.logAutomation(
+                        "whisper_menu_stt2_candidate_prewarm_cancelled",
+                        fields: [
+                            "model_id": .string(modelID.rawValue),
+                            "model_folder": .string(modelURL.lastPathComponent),
+                            "trigger": .string(reason),
+                            "status": .string("cancelled")
+                        ]
+                    )
+                }
+                return nil
+            } catch {
+                await MainActor.run {
+                    self?.logAutomation(
+                        "whisper_menu_stt2_candidate_prewarm_failed",
+                        fields: [
+                            "model_id": .string(modelID.rawValue),
+                            "model_folder": .string(modelURL.lastPathComponent),
+                            "trigger": .string(reason),
+                            "error": .string(String(describing: error)),
+                            "status": .string("failed")
+                        ]
+                    )
+                }
+                return nil
+            }
+        }
+    }
+
+    @discardableResult
+    private func requestCancelWhisperSTT2CandidatePrewarm(reason: String) -> Task<WhisperKitRecognitionPreparationResult?, Never>? {
+        guard let task = whisperSTT2CandidatePrewarmTask else { return nil }
+        let cancelledModelID = whisperSTT2CandidatePrewarmModelID
+        let cancelledModelPath = whisperSTT2CandidatePrewarmModelPath
+        task.cancel()
+        whisperSTT2CandidatePrewarmTask = nil
+        whisperSTT2CandidatePrewarmModelID = nil
+        whisperSTT2CandidatePrewarmModelPath = nil
+        logAutomation(
+            "whisper_menu_stt2_candidate_prewarm_cancel_requested",
+            fields: [
+                "model_id": .string(cancelledModelID?.rawValue ?? ""),
+                "model_path_tail": .string(URL(fileURLWithPath: cancelledModelPath ?? "").lastPathComponent),
+                "reason": .string(reason),
+                "status": .string("cancelled")
+            ]
+        )
+        return task
+    }
+
+    private func logWhisperSTT2CandidatePrewarmSkipped(
+        modelID: WhisperRecognitionModelID,
+        reason: String,
+        trigger: String
+    ) {
+        logAutomation(
+            "whisper_menu_stt2_candidate_prewarm_skipped",
+            fields: [
+                "model_id": .string(modelID.rawValue),
+                "trigger": .string(trigger),
+                "reason": .string(reason),
+                "stt2_prepare_mitigation_policy": .string("deferred_dedicated_runtime_prewarm"),
+                "stt2_prepare_mitigation_status": .string("source_internal_stt2_prewarm_skipped"),
                 "status": .string("skipped")
             ]
         )

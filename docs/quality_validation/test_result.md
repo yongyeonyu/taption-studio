@@ -55,6 +55,17 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     connected-iPad behavior proof remain
     separate open gates
     documented in `ACTION_ITEMS.md`.
+- latest post-release high-tier STT2 source mitigation proof:
+  - Internal STT2 queued UI now has a dedicated candidate prewarm lane with its
+    own WhisperKit runtime so STT1 recognition prepare does not share the queued
+    STT2 Large cache/actor.
+  - Validation passed focused
+    `ContentViewModelTests/whisperMenuTogglesFixedSTT2CandidateWithoutStartingRuntime`,
+    `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`,
+    `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`,
+    `git diff --check`, and generic iOS build.
+  - Public/default high-tier exposure remains blocked until owner enablement and
+    fresh connected-device Large prepare mitigation proof exist.
 - latest C130 changed-feature dense snap-on fields: failures `[]`, app
   version/build `01.00.46/102`,
   display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds

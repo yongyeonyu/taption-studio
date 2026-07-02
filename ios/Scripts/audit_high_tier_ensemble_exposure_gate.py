@@ -97,6 +97,16 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
                 '"source_ui_queue_only_no_public_exposure"',
             ],
         ),
+        "stt2_dedicated_prewarm_lane_present": has_all(
+            content_view_model,
+            [
+                "whisperSTT2CandidatePrewarmRuntime",
+                "prewarmWhisperSTT2CandidateModelIfAvailable",
+                '"whisper_menu_stt2_candidate_prewarm_started"',
+                '"deferred_dedicated_runtime_prewarm"',
+                '"source_internal_stt2_prewarm_no_public_exposure"',
+            ],
+        ),
         "popup_hides_stt2_controls_without_internal_gate": has_all(
             shared_menu,
             [
@@ -148,6 +158,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
                 '"STT1 running · STT2 queued · VAD running"',
                 '"stt2_prepare_mitigation_policy"',
                 '"explicit_queued_ui"',
+                '"deferred_dedicated_runtime_prewarm"',
             ],
         ),
     }
