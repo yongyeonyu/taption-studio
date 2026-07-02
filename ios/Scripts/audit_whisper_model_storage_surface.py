@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Audit user-visible Whisper model storage surface."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import plistlib
+from pathlib import Path
+import sys
+from typing import Any
+
+
+INFO_PLIST_PATH = Path("ios/Taption/Info.plist")
+WHISPER_SOURCE_PATH = Path("ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift")
+
+
+def read_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    except UnicodeDecodeError:
+        return path.read_text(encoding="utf-8", errors="ignore")
+
+
+def load_plist(path: Path) -> dict[str, Any]:
+    try:
+        with path.open("rb") as handle:
+            payload = plistlib.load(handle)
+    except (FileNotFoundError, OSError, plistlib.InvalidFileException):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def function_body(source: str, signature: str) -> str:
+    start = source.find(signature)
+    if start < 0:
+        return ""
+    brace = source.find("{", start)
+    if brace < 0:
+        return ""
+    depth = 0
+    for index in range(brace, len(source)):
+        char = source[index]
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return source[brace:index + 1]
+    return ""
+
+
+def token_present(text: str, token: str) -> bool:
+    return token in text
+
+
+def analyze(repo_root: Path) -> dict[str, Any]:
+    repo_root = repo_root.resolve()
+    plist = load_plist(repo_root / INFO_PLIST_PATH)
+    source = read_text(repo_root / WHISPER_SOURCE_PATH)
+    primary_body = function_body(source, "static func whisperMenuModelBaseURL")
+    legacy_body = function_body(source, "static func legacyWhisperMenuModelBaseURL")
+
+    document_index = primary_body.find(".documentDirectory")
+    app_support_index = primary_body.find(".applicationSupportDirectory")
+    primary_uses_documents_first = (
+        document_index >= 0
+        and (app_support_index < 0 or document_index < app_support_index)
+    )
+    primary_has_user_visible_path = (
+        token_present(primary_body, '"WhisperModels"')
+        and token_present(primary_body, '"Menu"')
+    )
+    legacy_has_app_support_fallback = token_present(legacy_body, ".applicationSupportDirectory")
+    install_metadata_present = token_present(source, "taption-model-install.json")
+    backup_exclusion_present = token_present(source, "isExcludedFromBackup = true")
+    cache_migration_present = (
+        token_present(source, ".cache")
+        and token_present(source, "huggingface")
+        and token_present(source, "download")
+        and token_present(source, "migrated_model_count")
+    )
+
+    gates = {
+        "info_plist_loaded": bool(plist),
+        "file_sharing_enabled": plist.get("UIFileSharingEnabled") is True,
+        "opening_documents_in_place_enabled": plist.get("LSSupportsOpeningDocumentsInPlace") is True,
+        "primary_storage_uses_documents_first": primary_uses_documents_first,
+        "primary_storage_has_whispermodels_menu_path": primary_has_user_visible_path,
+        "legacy_application_support_migration_path_present": legacy_has_app_support_fallback,
+        "install_metadata_written_for_hydrate": install_metadata_present,
+        "model_storage_excluded_from_backup": backup_exclusion_present,
+        "huggingface_cache_migration_path_present": cache_migration_present,
+    }
+    findings = [
+        {"gate": gate, "expected": True, "actual": value}
+        for gate, value in gates.items()
+        if value is not True
+    ]
+    status = "pass" if not findings else "fail"
+    return {
+        "status": status,
+        "user_visible_model_storage_ready": status == "pass",
+        "facts": {
+            "info_plist": str(INFO_PLIST_PATH),
+            "source": str(WHISPER_SOURCE_PATH),
+            "storage_root": "Documents/WhisperModels/Menu",
+            "file_sharing_enabled": plist.get("UIFileSharingEnabled"),
+            "opening_documents_in_place_enabled": plist.get("LSSupportsOpeningDocumentsInPlace"),
+            "primary_document_directory_index": document_index,
+            "primary_application_support_index": app_support_index,
+        },
+        "gates": gates,
+        "findings": findings,
+        "notes": [
+            "Documents/WhisperModels/Menu is inside the app sandbox and is user-visible through iOS file sharing.",
+            "No external Files permission prompt is required for app-owned Documents storage.",
+            "Application Support remains only as a legacy migration source.",
+        ],
+    }
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo-root", default=".", help="Taption repository root")
+    parser.add_argument("--require-pass", action="store_true")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    result = analyze(Path(args.repo_root))
+    print(json.dumps(result, indent=2, sort_keys=True))
+    if args.require_pass and result["status"] != "pass":
+        return 5
+    return 0 if result["status"] == "pass" else 5
+
+
+if __name__ == "__main__":
+    sys.exit(main())

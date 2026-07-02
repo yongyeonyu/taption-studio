@@ -72,6 +72,20 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `git diff --check`, and generic iOS build.
   - Public/default high-tier exposure remains blocked until owner enablement and
     fresh connected-device Large prepare mitigation proof exist.
+- latest post-release STT model storage surface proof:
+  - `python3 ios/Scripts/audit_whisper_model_storage_surface.py --repo-root . --require-pass`
+    passed and wrote
+    `docs/validation_evidence/whisper_model_storage_surface_20260703.json`.
+    It verifies model storage remains `Documents/WhisperModels/Menu`,
+    `UIFileSharingEnabled=true`, `LSSupportsOpeningDocumentsInPlace=true`,
+    install metadata/hydrate support remains present, Application Support is
+    legacy migration only, and HuggingFace download-cache migration remains
+    present.
+  - `python3 ios/Scripts/analyze_stt_release_quality_matrix.py --matrix docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json --repo-root .`
+    intentionally exited `5` with cases `7/7` and evidence gates `6/7`; the new
+    `model_storage_user_visible_documents_surface` gate passed, while the only
+    remaining red gate is still Medium connected manifest download proof plus
+    post-relaunch Small/Medium/Large proof.
 - latest C130 changed-feature dense snap-on fields: failures `[]`, app
   version/build `01.00.46/102`,
   display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds

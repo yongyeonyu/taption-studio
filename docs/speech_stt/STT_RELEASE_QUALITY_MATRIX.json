@@ -407,6 +407,27 @@
       ]
     },
     {
+      "id": "model_storage_user_visible_documents_surface",
+      "required": true,
+      "description": "Downloaded Auto Caption models must stay in app-owned Documents storage that is visible through iOS file sharing, with legacy Application Support treated only as a migration source.",
+      "evidence_paths": [
+        "docs/validation_evidence/whisper_model_storage_surface_20260703.json"
+      ],
+      "expected_json": {
+        "status": "pass",
+        "user_visible_model_storage_ready": true,
+        "facts.storage_root": "Documents/WhisperModels/Menu",
+        "gates.file_sharing_enabled": true,
+        "gates.opening_documents_in_place_enabled": true,
+        "gates.primary_storage_uses_documents_first": true,
+        "gates.primary_storage_has_whispermodels_menu_path": true,
+        "gates.legacy_application_support_migration_path_present": true,
+        "gates.install_metadata_written_for_hydrate": true,
+        "gates.model_storage_excluded_from_backup": true,
+        "gates.huggingface_cache_migration_path_present": true
+      }
+    },
+    {
       "id": "release_wording_local_ml_resource",
       "required": true,
       "description": "Help, App Review, and privacy wording must keep cold-start prepare latency visible and describe downloaded models as local ML resources.",

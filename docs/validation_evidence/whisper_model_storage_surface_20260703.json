@@ -1,0 +1,30 @@
+{
+  "facts": {
+    "file_sharing_enabled": true,
+    "info_plist": "ios/Taption/Info.plist",
+    "opening_documents_in_place_enabled": true,
+    "primary_application_support_index": 130,
+    "primary_document_directory_index": 46,
+    "source": "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift",
+    "storage_root": "Documents/WhisperModels/Menu"
+  },
+  "findings": [],
+  "gates": {
+    "file_sharing_enabled": true,
+    "huggingface_cache_migration_path_present": true,
+    "info_plist_loaded": true,
+    "install_metadata_written_for_hydrate": true,
+    "legacy_application_support_migration_path_present": true,
+    "model_storage_excluded_from_backup": true,
+    "opening_documents_in_place_enabled": true,
+    "primary_storage_has_whispermodels_menu_path": true,
+    "primary_storage_uses_documents_first": true
+  },
+  "notes": [
+    "Documents/WhisperModels/Menu is inside the app sandbox and is user-visible through iOS file sharing.",
+    "No external Files permission prompt is required for app-owned Documents storage.",
+    "Application Support remains only as a legacy migration source."
+  ],
+  "status": "pass",
+  "user_visible_model_storage_ready": true
+}

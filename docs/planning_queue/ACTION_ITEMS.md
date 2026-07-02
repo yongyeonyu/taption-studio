@@ -481,6 +481,19 @@
     `case_passed_count=7/7`, `evidence_gate_passed_count=5/6`, and only the
     Medium manifest-accepted download plus post-relaunch Small/Medium/Large
     proof gates false.
+  - `2026-07-03` post-`01.00.55 (112)` model storage surface guard now proves
+    downloaded Auto Caption models stay in app-owned, user-visible
+    `Documents/WhisperModels/Menu` storage. `audit_whisper_model_storage_surface.py
+    --require-pass` verifies `UIFileSharingEnabled=true`,
+    `LSSupportsOpeningDocumentsInPlace=true`, primary storage prefers
+    `.documentDirectory` before legacy `.applicationSupportDirectory`, install
+    metadata is written for hydrate, model storage is excluded from backup, and
+    HuggingFace download-cache migration remains present. Evidence is captured
+    in `docs/validation_evidence/whisper_model_storage_surface_20260703.json`.
+    The STT release matrix now tracks this as
+    `model_storage_user_visible_documents_surface`, which passes; the matrix
+    still intentionally exits `5` only because Medium connected manifest
+    download proof and post-relaunch Small/Medium/Large proof remain false.
 - Remaining actions:
   1. Run connected-iPad post-relaunch persistence proof for Medium after a clean,
      manifest-accepted install. Small and Large now have connected-iPad
@@ -518,6 +531,9 @@
     post-relaunch Small/Medium/Large no-redownload proof. After those proofs are
     attached, the same audit should be moved to `--require-accepted` before
     public release.
+  - `audit_whisper_model_storage_surface.py --require-pass` must keep passing so
+    model storage stays in user-visible app-owned Documents storage rather than
+    silently drifting back to private Application Support-only storage.
 
 ## P0. UI / Editor Interaction
 
