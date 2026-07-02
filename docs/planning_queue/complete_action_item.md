@@ -15,6 +15,41 @@
 
 ## 2026-07-02
 
+- `Complete NLE 100 percent playback optimization closeout`
+  - 완료: `complete-nle-100-percent-playback-optimization` is removed from the
+    live queue. Current-head completion audit is now `complete` with counts
+    `proved=15`, `partial=0`, `unproved=0`.
+  - 증거:
+    - NLE playback matrix:
+      `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T152900Z-build108/`
+    - strict real-device proof gate:
+      `ios/Reports/Logs/current-head-final-nle-real-device-proof-20260702T152900Z-build108-cpu66-manifest.json`
+    - visual proof:
+      `ios/Reports/BetaDeviceTest/current-head-nle-visual-proof-20260702T153100Z-build108/`
+    - AV1 route/cancel proof:
+      `ios/Reports/NLEValidationMatrix/current-head-av1-route-proof-20260702T153300Z-build108/`
+    - visual evidence manifest:
+      `docs/validation_evidence/nle_real_device_visual_proof.json`
+  - 결과: snap-on/off playback summaries recorded failures `[]/[]`,
+    display/source/observer `120/30/30`, frame drops `0/0`, boundary crossings
+    `70/70`, subtitle count max `48/48`, codec route records `5/5`, CPU p95
+    `54.6/55.9`, and SwiftUI publish events `0/0`.
+  - 결과: visual proof passed all required scenarios:
+    `segment_fill_border`, `playhead_tail`, `resize_dashed_preview`,
+    `move_guide`, `arrow_diamond_handles`, and `keyboard_focus_edit_mode`.
+  - 결과: AV1 route/cancel proof passed with route and cancel analysis failures
+    `[]`, assertion failures `0`, workflow failures `0`, visual snapshot
+    failures `0`, and nominal thermal end in the proof logs.
+  - 검증:
+    - `python3 -m unittest ios/Scripts/test_audit_nle_goal_completion.py`
+    - `python3 ios/Scripts/audit_nle_device_launch_precondition.py --repo-root . --require-launched`
+    - `python3 ios/Scripts/audit_nle_real_device_visual_proof.py --repo-root . --require-pass`
+    - `python3 ios/Scripts/audit_nle_goal_completion.py --repo-root . --summary-only`
+    - `python3 ios/Scripts/audit_nle_goal_completion.py --repo-root . --require-complete`
+  - 이관: next live action item is
+    `touch-latency-procreate-class-input-pipeline`; the current NLE proof is a
+    playback/visual/AV1 baseline and does not replace touch-drag latency proof.
+
 - `RNNoise App Review/privacy wording documented gate`
   - 완료: RNNoise remains hidden/internal, but the future App Review/privacy
     wording draft is now documented in
