@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,16 @@ import unittest
 
 SCRIPT = Path(__file__).with_name("run_changed_feature_device_validation.py")
 SHELL_SCRIPT = Path(__file__).with_name("run_changed_feature_device_validation.sh")
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def current_project_version() -> tuple[str, str]:
+    text = (REPO_ROOT / "ios/taption.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+    version = re.search(r"\bMARKETING_VERSION = ([^;]+);", text)
+    build = re.search(r"\bCURRENT_PROJECT_VERSION = ([^;]+);", text)
+    assert version is not None
+    assert build is not None
+    return version.group(1).strip(), build.group(1).strip()
 
 
 class ChangedFeatureDeviceValidationTests(unittest.TestCase):
@@ -159,8 +170,11 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("FORCE_MAGNET_SNAPPING=1", commands["device:nle_playback"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback"])
         self.assertIn("--require-fresh", commands["device:nle_playback"])
-        self.assertIn("--expected-version 01.00.46", commands["device:nle_playback"])
-        self.assertIn("--expected-build 102", commands["device:nle_playback"])
+        expected_version, expected_build = current_project_version()
+        self.assertEqual(payload["expected_app_version"], expected_version)
+        self.assertEqual(payload["expected_app_build"], expected_build)
+        self.assertIn(f"--expected-version {expected_version}", commands["device:nle_playback"])
+        self.assertIn(f"--expected-build {expected_build}", commands["device:nle_playback"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback"])
         self.assertIn("--min-display-fps 119", commands["device:nle_playback"])

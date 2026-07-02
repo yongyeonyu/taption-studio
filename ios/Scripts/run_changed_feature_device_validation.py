@@ -28,8 +28,6 @@ BETA_PLAN_ORDER = [
 DENSE_SUBTITLE_COUNT = "48"
 DENSE_SUBTITLE_MIN_COUNT = "36"
 MIN_NLE_BOUNDARY_CROSSINGS = "6"
-EXPECTED_APP_VERSION = "01.00.46"
-EXPECTED_APP_BUILD = "102"
 MIN_ACTIVE_SUBTITLE_PROJECTION_REUSE_COUNT = "100"
 DENSE_PLAYBACK_ACTIVE_SUBTITLE_SYNCS_PER_BOUNDARY_MAX = "2.0"
 MIN_C127_ACTIVE_SUBTITLE_SYNC_DIAGNOSTIC_COMPACT_PAYLOAD_COUNT = "1"
@@ -133,6 +131,16 @@ BOUNDARY_STRESS_ANALYZER_REQUIREMENT = (
     f"{BOUNDARY_STRESS_PLAYBACK_POSITION_PUBLISH_MAX} "
     f"--max-boundary-stress-cpu-p95 {BOUNDARY_STRESS_CPU_P95_MAX}"
 )
+
+
+def current_project_version(repo_root: Path) -> tuple[str, str]:
+    project_path = repo_root / "ios/taption.xcodeproj/project.pbxproj"
+    text = project_path.read_text(encoding="utf-8")
+    version_match = re.search(r"\bMARKETING_VERSION = ([^;]+);", text)
+    build_match = re.search(r"\bCURRENT_PROJECT_VERSION = ([^;]+);", text)
+    if not version_match or not build_match:
+        raise RuntimeError(f"unable to read app version from {project_path}")
+    return version_match.group(1).strip(), build_match.group(1).strip()
 
 
 @dataclass(frozen=True)
@@ -553,6 +561,8 @@ def command_for_plan(
     device_id: str,
     media_path: str,
     skip_build: bool,
+    expected_app_version: str,
+    expected_app_build: str,
 ) -> tuple[list[str], dict[str, str], Path]:
     ios_root = repo_root / "ios"
     plan_run_id = f"{run_id}-{plan}"
@@ -576,8 +586,8 @@ def command_for_plan(
         env["BETA_ANALYZER_ARGS"] = f"--min-subtitle-count {DENSE_SUBTITLE_MIN_COUNT}"
         env["NLE_ANALYZER_ARGS"] = (
             "--require-fresh "
-            f"--expected-version {EXPECTED_APP_VERSION} "
-            f"--expected-build {EXPECTED_APP_BUILD} "
+            f"--expected-version {expected_app_version} "
+            f"--expected-build {expected_app_build} "
             "--require-dense-paired-subtitles "
             f"--min-subtitle-count {DENSE_SUBTITLE_MIN_COUNT} "
             "--expected-magnetic-snapping 1 "
@@ -698,6 +708,10 @@ def main() -> int:
         return 2
 
     route = route_changed_files(changed_files)
+    expected_app_version = ""
+    expected_app_build = ""
+    if "nle_playback" in route["selected_plans"]:
+        expected_app_version, expected_app_build = current_project_version(repo_root)
     commands: list[dict[str, Any]] = []
     device_id: str | None = None
     device_check: dict[str, Any] = {"status": "not_required"}
@@ -712,7 +726,15 @@ def main() -> int:
             device_check = {"status": "skipped_dry_run", "device_id": device_id}
             for plan in route["selected_plans"]:
                 command, env, log_path = command_for_plan(
-                    repo_root, report_root, run_id, plan, device_id or "<device-id>", args.media_path, skip_build=True
+                    repo_root,
+                    report_root,
+                    run_id,
+                    plan,
+                    device_id or "<device-id>",
+                    args.media_path,
+                    skip_build=True,
+                    expected_app_version=expected_app_version,
+                    expected_app_build=expected_app_build,
                 )
                 commands.append(run_plan(repo_root, command, env, log_path, dry_run=True))
         else:
@@ -727,7 +749,15 @@ def main() -> int:
                     skip_build = False
                     for plan in route["selected_plans"]:
                         command, env, log_path = command_for_plan(
-                            repo_root, report_root, run_id, plan, device_id, args.media_path, skip_build=skip_build
+                            repo_root,
+                            report_root,
+                            run_id,
+                            plan,
+                            device_id,
+                            args.media_path,
+                            skip_build=skip_build,
+                            expected_app_version=expected_app_version,
+                            expected_app_build=expected_app_build,
                         )
                         record = run_plan(repo_root, command, env, log_path, dry_run=False)
                         commands.append(record)
@@ -745,6 +775,8 @@ def main() -> int:
         "base": args.base,
         "head": args.head,
         "status": status,
+        "expected_app_version": expected_app_version,
+        "expected_app_build": expected_app_build,
         "changed_files": route["changed_files"],
         "matched_groups": route["matched_groups"],
         "selected_plans": route["selected_plans"],

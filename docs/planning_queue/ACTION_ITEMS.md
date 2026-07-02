@@ -490,7 +490,15 @@
     `launch_status=launched`. NLE completion audit still remains `partial`
     because fresh playback/visual proof and stale non-device manifest scope are
     separate gates.
+  - `2026-07-02`: post-release NLE proof runners no longer pin stale
+    `01.00.46 (102)` analyzer expectations. `run_changed_feature_device_validation.py`,
+    `run_nle_text_visible_playback_probe.sh`, and
+    `run_nle_validation_matrix.sh` now derive expected version/build from
+    `ios/taption.xcodeproj/project.pbxproj`, while keeping env overrides for
+    targeted reproductions. Focused tests cover changed-feature dry-run,
+    text-visible dry-run, and matrix skipped/active command manifests.
   - Validation passed:
+    `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_text_visible_playback_probe.py ios/Scripts/test_run_nle_validation_matrix.py`,
     `python3 -m unittest ios/Scripts/test_audit_nle_goal_completion.py`,
     `python3 ios/Scripts/audit_nle_goal_completion.py --repo-root . --summary-only`,
     and `git diff --check`.

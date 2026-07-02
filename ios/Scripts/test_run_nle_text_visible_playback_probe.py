@@ -2,12 +2,22 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import subprocess
 import unittest
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "ios/Scripts/run_nle_text_visible_playback_probe.sh"
+
+
+def current_project_version() -> tuple[str, str]:
+    text = (REPO_ROOT / "ios/taption.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+    version = re.search(r"\bMARKETING_VERSION = ([^;]+);", text)
+    build = re.search(r"\bCURRENT_PROJECT_VERSION = ([^;]+);", text)
+    assert version is not None
+    assert build is not None
+    return version.group(1).strip(), build.group(1).strip()
 
 
 class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
@@ -38,8 +48,9 @@ class NLETextVisiblePlaybackProbeTests(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE=100", result.stdout)
-        self.assertIn("--expected-version 01.00.46", result.stdout)
-        self.assertIn("--expected-build 102", result.stdout)
+        expected_version, expected_build = current_project_version()
+        self.assertIn(f"--expected-version {expected_version}", result.stdout)
+        self.assertIn(f"--expected-build {expected_build}", result.stdout)
         self.assertIn("--min-c105-text-measurement-static-block-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-line-count 1", result.stdout)
         self.assertIn("--min-c105-text-measurement-character-count 1", result.stdout)

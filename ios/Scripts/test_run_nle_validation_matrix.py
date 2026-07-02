@@ -3,12 +3,22 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import subprocess
 import unittest
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "ios/Scripts/run_nle_validation_matrix.sh"
+
+
+def current_project_version() -> tuple[str, str]:
+    text = (REPO_ROOT / "ios/taption.xcodeproj/project.pbxproj").read_text(encoding="utf-8")
+    version = re.search(r"\bMARKETING_VERSION = ([^;]+);", text)
+    build = re.search(r"\bCURRENT_PROJECT_VERSION = ([^;]+);", text)
+    assert version is not None
+    assert build is not None
+    return version.group(1).strip(), build.group(1).strip()
 
 
 class NLEValidationMatrixRunnerTests(unittest.TestCase):
@@ -110,6 +120,11 @@ class NLEValidationMatrixRunnerTests(unittest.TestCase):
         self.assertIn("FORCE_MAGNET_SNAPPING=0", commands["device:nle_playback_snap_off"])
         self.assertIn("STAGE_DENSE_SUBTITLE=1", commands["device:nle_playback_snap_on"])
         self.assertIn("BETA_ANALYZER_ARGS=--min-subtitle-count 36", commands["device:nle_playback_snap_on"])
+        expected_version, expected_build = current_project_version()
+        self.assertIn(f"--expected-version {expected_version}", commands["device:nle_playback_snap_on"])
+        self.assertIn(f"--expected-build {expected_build}", commands["device:nle_playback_snap_on"])
+        self.assertIn(f"--expected-version {expected_version}", commands["device:nle_playback_snap_off"])
+        self.assertIn(f"--expected-build {expected_build}", commands["device:nle_playback_snap_off"])
         self.assertIn("--require-dense-paired-subtitles", commands["device:nle_playback_snap_on"])
         self.assertIn("--expected-magnetic-snapping 1", commands["device:nle_playback_snap_on"])
         self.assertIn("--expected-magnetic-snapping 0", commands["device:nle_playback_snap_off"])

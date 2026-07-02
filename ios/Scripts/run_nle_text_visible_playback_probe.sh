@@ -2,12 +2,22 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+read_project_setting() {
+  local key="$1"
+  sed -nE "s/^[[:space:]]*$key = ([^;]+);/\\1/p" "$ROOT_DIR/taption.xcodeproj/project.pbxproj" | head -1
+}
+DEFAULT_EXPECTED_APP_VERSION="$(read_project_setting MARKETING_VERSION)"
+DEFAULT_EXPECTED_APP_BUILD="$(read_project_setting CURRENT_PROJECT_VERSION)"
+if [[ -z "$DEFAULT_EXPECTED_APP_VERSION" || -z "$DEFAULT_EXPECTED_APP_BUILD" ]]; then
+  echo "unable to read app version from $ROOT_DIR/taption.xcodeproj/project.pbxproj" >&2
+  exit 2
+fi
 DEVICE_ID="${DEVICE_ID:-}"
 MEDIA_PATH="${MEDIA_PATH:-/Users/u_mo_c/Downloads/ai_subtitle_studio/.codex_work/bench/subtitle_bench_60s_1080p.mp4}"
 RUN_ID="${RUN_ID:-c124-static-text-surface-pruning-text-visible-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/BetaDeviceTest/$RUN_ID}"
-EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.46}"
-EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-102}"
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-$DEFAULT_EXPECTED_APP_VERSION}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-$DEFAULT_EXPECTED_APP_BUILD}"
 TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE="${TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE:-100}"
 TEXT_VISIBLE_CPU_P95_MAX="${TEXT_VISIBLE_CPU_P95_MAX:-80}"
 FORCE_MAGNET_SNAPPING="${FORCE_MAGNET_SNAPPING:-1}"

@@ -3,6 +3,16 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_ROOT="$(cd "$ROOT_DIR/.." && pwd)"
+read_project_setting() {
+  local key="$1"
+  sed -nE "s/^[[:space:]]*$key = ([^;]+);/\\1/p" "$ROOT_DIR/taption.xcodeproj/project.pbxproj" | head -1
+}
+DEFAULT_EXPECTED_APP_VERSION="$(read_project_setting MARKETING_VERSION)"
+DEFAULT_EXPECTED_APP_BUILD="$(read_project_setting CURRENT_PROJECT_VERSION)"
+if [[ -z "$DEFAULT_EXPECTED_APP_VERSION" || -z "$DEFAULT_EXPECTED_APP_BUILD" ]]; then
+  echo "unable to read app version from $ROOT_DIR/taption.xcodeproj/project.pbxproj" >&2
+  exit 2
+fi
 LOG_DIR="$ROOT_DIR/Reports/Logs"
 MATRIX_RUN_ID="${MATRIX_RUN_ID:-nle-validation-matrix-$(date -u +%Y%m%dT%H%M%SZ)}"
 REPORT_ROOT="${REPORT_ROOT:-$ROOT_DIR/Reports/NLEValidationMatrix/$MATRIX_RUN_ID}"
@@ -53,8 +63,8 @@ C125_ANALYZER_REQUIREMENT="--require-c125-viewport-static-text-source-pruning-ev
 C128_ANALYZER_REQUIREMENT="--require-c128-playback-boundary-snapshot-evidence --min-c128-playback-boundary-snapshot-hit-count $MIN_C128_PLAYBACK_BOUNDARY_SNAPSHOT_HIT_COUNT --min-c128-playback-boundary-snapshot-hit-ratio $MIN_C128_PLAYBACK_BOUNDARY_SNAPSHOT_HIT_RATIO --min-c128-playback-boundary-snapshot-steady-reuse-count $MIN_C128_PLAYBACK_BOUNDARY_SNAPSHOT_STEADY_REUSE_COUNT --min-c128-playback-boundary-snapshot-fast-path-ratio $MIN_C128_PLAYBACK_BOUNDARY_SNAPSHOT_FAST_PATH_RATIO --max-c128-playback-boundary-snapshot-miss-count $MAX_C128_PLAYBACK_BOUNDARY_SNAPSHOT_MISS_COUNT --min-c128-playback-boundary-snapshot-boundary-count $MIN_C128_PLAYBACK_BOUNDARY_SNAPSHOT_BOUNDARY_COUNT --max-c128-playback-boundary-snapshot-lookup-ms $MAX_C128_PLAYBACK_BOUNDARY_SNAPSHOT_LOOKUP_MS"
 C129_ANALYZER_REQUIREMENT="--require-c129-playback-deferral-evidence"
 BOUNDARY_STRESS_ANALYZER_REQUIREMENT="--require-boundary-stress-gate --max-boundary-stress-tick-skip-burst $BOUNDARY_STRESS_TICK_SKIP_BURST_MAX --max-boundary-stress-playback-position-publish-count $BOUNDARY_STRESS_PLAYBACK_POSITION_PUBLISH_MAX --max-boundary-stress-cpu-p95 $BOUNDARY_STRESS_CPU_P95_MAX"
-EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-01.00.46}"
-EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-102}"
+EXPECTED_APP_VERSION="${EXPECTED_APP_VERSION:-$DEFAULT_EXPECTED_APP_VERSION}"
+EXPECTED_APP_BUILD="${EXPECTED_APP_BUILD:-$DEFAULT_EXPECTED_APP_BUILD}"
 
 mkdir -p "$REPORT_ROOT" "$LOG_DIR"
 
@@ -191,6 +201,12 @@ run_beta_plan() {
   fi
 }
 
+nle_skipped_command() {
+  local force_magnet_snapping="$1"
+  local prefix="$2"
+  echo "$prefix TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=$force_magnet_snapping STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-fresh --expected-version $EXPECTED_APP_VERSION --expected-build $EXPECTED_APP_BUILD --require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping $force_magnet_snapping --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS --min-active-subtitle-projection-reuse-count $MIN_ACTIVE_SUBTITLE_PROJECTION_REUSE_COUNT --max-dense-playback-active-subtitle-syncs-per-boundary $DENSE_PLAYBACK_ACTIVE_SUBTITLE_SYNCS_PER_BOUNDARY_MAX --require-c127-active-subtitle-sync-diagnostic-coalescing-evidence --min-c127-active-subtitle-sync-diagnostic-compact-payload-count $MIN_C127_ACTIVE_SUBTITLE_SYNC_DIAGNOSTIC_COMPACT_PAYLOAD_COUNT $C128_ANALYZER_REQUIREMENT $C129_ANALYZER_REQUIREMENT --min-display-fps 119 --require-observer-source-bound --require-display-observer-decoupled --require-codec-route --require-frame-drop-evidence --max-frame-drop-count 0 --require-cache-rebuild-counter-evidence --max-cache-rebuild-events 1 --max-playback-cache-rebuild-events 0 --require-swiftui-publish-counter-evidence --max-swiftui-publish-events 0 $C103_ANALYZER_REQUIREMENT $C104_ANALYZER_REQUIREMENT $C105_ANALYZER_REQUIREMENT $C106_ANALYZER_REQUIREMENT $C107_ANALYZER_REQUIREMENT $C107B_ANALYZER_REQUIREMENT $C108_ANALYZER_REQUIREMENT $C109_ANALYZER_REQUIREMENT $C110_ANALYZER_REQUIREMENT $C111_ANALYZER_REQUIREMENT $C112_ANALYZER_REQUIREMENT $C113_ANALYZER_REQUIREMENT $C114_ANALYZER_REQUIREMENT $C117_ANALYZER_REQUIREMENT $C120_ANALYZER_REQUIREMENT $C121_ANALYZER_REQUIREMENT $C122_ANALYZER_REQUIREMENT $C123_ANALYZER_REQUIREMENT $C124_ANALYZER_REQUIREMENT $C125_ANALYZER_REQUIREMENT $BOUNDARY_STRESS_ANALYZER_REQUIREMENT $ROOT_DIR/Scripts/run_beta_device_test.sh"
+}
+
 run_step \
   "coverage:audit_nle_validation_matrix" \
   "1" \
@@ -225,8 +241,8 @@ if [[ "$RUN_DEVICE_VALIDATION" == "1" ]]; then
     run_beta_plan "nle_playback" "$MEDIA_PATH" "1" "_snap_on" "1"
     run_beta_plan "nle_playback" "$MEDIA_PATH" "1" "_snap_off" "0"
   else
-    record_command "device:nle_playback_snap_on" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 RUN_DEVICE_PLANS=$RUN_DEVICE_PLANS TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=1 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 1 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS --min-active-subtitle-projection-reuse-count $MIN_ACTIVE_SUBTITLE_PROJECTION_REUSE_COUNT --max-dense-playback-active-subtitle-syncs-per-boundary $DENSE_PLAYBACK_ACTIVE_SUBTITLE_SYNCS_PER_BOUNDARY_MAX --require-c127-active-subtitle-sync-diagnostic-coalescing-evidence --min-c127-active-subtitle-sync-diagnostic-compact-payload-count $MIN_C127_ACTIVE_SUBTITLE_SYNC_DIAGNOSTIC_COMPACT_PAYLOAD_COUNT $C128_ANALYZER_REQUIREMENT $C129_ANALYZER_REQUIREMENT $C103_ANALYZER_REQUIREMENT $C104_ANALYZER_REQUIREMENT $C105_ANALYZER_REQUIREMENT $C106_ANALYZER_REQUIREMENT $C107_ANALYZER_REQUIREMENT $C107B_ANALYZER_REQUIREMENT $C108_ANALYZER_REQUIREMENT $C109_ANALYZER_REQUIREMENT $C110_ANALYZER_REQUIREMENT $C111_ANALYZER_REQUIREMENT $C112_ANALYZER_REQUIREMENT $C113_ANALYZER_REQUIREMENT $C114_ANALYZER_REQUIREMENT $C117_ANALYZER_REQUIREMENT $C120_ANALYZER_REQUIREMENT $C121_ANALYZER_REQUIREMENT $C122_ANALYZER_REQUIREMENT $C123_ANALYZER_REQUIREMENT $C124_ANALYZER_REQUIREMENT $C125_ANALYZER_REQUIREMENT $BOUNDARY_STRESS_ANALYZER_REQUIREMENT $ROOT_DIR/Scripts/run_beta_device_test.sh"
-    record_command "device:nle_playback_snap_off" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 RUN_DEVICE_PLANS=$RUN_DEVICE_PLANS TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=0 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 0 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS --min-active-subtitle-projection-reuse-count $MIN_ACTIVE_SUBTITLE_PROJECTION_REUSE_COUNT --max-dense-playback-active-subtitle-syncs-per-boundary $DENSE_PLAYBACK_ACTIVE_SUBTITLE_SYNCS_PER_BOUNDARY_MAX --require-c127-active-subtitle-sync-diagnostic-coalescing-evidence --min-c127-active-subtitle-sync-diagnostic-compact-payload-count $MIN_C127_ACTIVE_SUBTITLE_SYNC_DIAGNOSTIC_COMPACT_PAYLOAD_COUNT $C128_ANALYZER_REQUIREMENT $C129_ANALYZER_REQUIREMENT $C103_ANALYZER_REQUIREMENT $C104_ANALYZER_REQUIREMENT $C105_ANALYZER_REQUIREMENT $C106_ANALYZER_REQUIREMENT $C107_ANALYZER_REQUIREMENT $C107B_ANALYZER_REQUIREMENT $C108_ANALYZER_REQUIREMENT $C109_ANALYZER_REQUIREMENT $C110_ANALYZER_REQUIREMENT $C111_ANALYZER_REQUIREMENT $C112_ANALYZER_REQUIREMENT $C113_ANALYZER_REQUIREMENT $C114_ANALYZER_REQUIREMENT $C117_ANALYZER_REQUIREMENT $C120_ANALYZER_REQUIREMENT $C121_ANALYZER_REQUIREMENT $C122_ANALYZER_REQUIREMENT $C123_ANALYZER_REQUIREMENT $C124_ANALYZER_REQUIREMENT $C125_ANALYZER_REQUIREMENT $BOUNDARY_STRESS_ANALYZER_REQUIREMENT $ROOT_DIR/Scripts/run_beta_device_test.sh"
+    record_command "device:nle_playback_snap_on" "0" "skipped" "" "$(nle_skipped_command "1" "RUN_DEVICE_VALIDATION=1 RUN_DEVICE_PLANS=$RUN_DEVICE_PLANS")"
+    record_command "device:nle_playback_snap_off" "0" "skipped" "" "$(nle_skipped_command "0" "RUN_DEVICE_VALIDATION=1 RUN_DEVICE_PLANS=$RUN_DEVICE_PLANS")"
   fi
 else
   for plan in basic_features editor_workflow speech_recognition stt_menu_actions; do
@@ -236,8 +252,8 @@ else
     fi
     record_command "device:$plan" "0" "skipped" "" "$skipped_env $ROOT_DIR/Scripts/run_beta_device_test.sh"
   done
-  record_command "device:nle_playback_snap_on" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=1 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 1 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS --min-active-subtitle-projection-reuse-count $MIN_ACTIVE_SUBTITLE_PROJECTION_REUSE_COUNT --max-dense-playback-active-subtitle-syncs-per-boundary $DENSE_PLAYBACK_ACTIVE_SUBTITLE_SYNCS_PER_BOUNDARY_MAX --require-c127-active-subtitle-sync-diagnostic-coalescing-evidence --min-c127-active-subtitle-sync-diagnostic-compact-payload-count $MIN_C127_ACTIVE_SUBTITLE_SYNC_DIAGNOSTIC_COMPACT_PAYLOAD_COUNT $C128_ANALYZER_REQUIREMENT $C129_ANALYZER_REQUIREMENT $C103_ANALYZER_REQUIREMENT $C104_ANALYZER_REQUIREMENT $C105_ANALYZER_REQUIREMENT $C106_ANALYZER_REQUIREMENT $C107_ANALYZER_REQUIREMENT $C107B_ANALYZER_REQUIREMENT $C108_ANALYZER_REQUIREMENT $C109_ANALYZER_REQUIREMENT $C110_ANALYZER_REQUIREMENT $C111_ANALYZER_REQUIREMENT $C112_ANALYZER_REQUIREMENT $C113_ANALYZER_REQUIREMENT $C114_ANALYZER_REQUIREMENT $C117_ANALYZER_REQUIREMENT $C120_ANALYZER_REQUIREMENT $C121_ANALYZER_REQUIREMENT $C122_ANALYZER_REQUIREMENT $C123_ANALYZER_REQUIREMENT $C124_ANALYZER_REQUIREMENT $C125_ANALYZER_REQUIREMENT $BOUNDARY_STRESS_ANALYZER_REQUIREMENT $ROOT_DIR/Scripts/run_beta_device_test.sh"
-  record_command "device:nle_playback_snap_off" "0" "skipped" "" "RUN_DEVICE_VALIDATION=1 TEST_PLAN=nle_playback FORCE_MAGNET_SNAPPING=0 STAGE_DENSE_SUBTITLE=1 DENSE_SUBTITLE_COUNT=$DENSE_SUBTITLE_COUNT BETA_ANALYZER_ARGS=--min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT NLE_ANALYZER_ARGS=--require-dense-paired-subtitles --min-subtitle-count $DENSE_SUBTITLE_MIN_COUNT --expected-magnetic-snapping 0 --min-boundary-crossings $MIN_NLE_BOUNDARY_CROSSINGS --min-active-subtitle-projection-reuse-count $MIN_ACTIVE_SUBTITLE_PROJECTION_REUSE_COUNT --max-dense-playback-active-subtitle-syncs-per-boundary $DENSE_PLAYBACK_ACTIVE_SUBTITLE_SYNCS_PER_BOUNDARY_MAX --require-c127-active-subtitle-sync-diagnostic-coalescing-evidence --min-c127-active-subtitle-sync-diagnostic-compact-payload-count $MIN_C127_ACTIVE_SUBTITLE_SYNC_DIAGNOSTIC_COMPACT_PAYLOAD_COUNT $C128_ANALYZER_REQUIREMENT $C129_ANALYZER_REQUIREMENT $C103_ANALYZER_REQUIREMENT $C104_ANALYZER_REQUIREMENT $C105_ANALYZER_REQUIREMENT $C106_ANALYZER_REQUIREMENT $C107_ANALYZER_REQUIREMENT $C107B_ANALYZER_REQUIREMENT $C108_ANALYZER_REQUIREMENT $C109_ANALYZER_REQUIREMENT $C110_ANALYZER_REQUIREMENT $C111_ANALYZER_REQUIREMENT $C112_ANALYZER_REQUIREMENT $C113_ANALYZER_REQUIREMENT $C114_ANALYZER_REQUIREMENT $C117_ANALYZER_REQUIREMENT $C120_ANALYZER_REQUIREMENT $C121_ANALYZER_REQUIREMENT $C122_ANALYZER_REQUIREMENT $C123_ANALYZER_REQUIREMENT $C124_ANALYZER_REQUIREMENT $C125_ANALYZER_REQUIREMENT $BOUNDARY_STRESS_ANALYZER_REQUIREMENT $ROOT_DIR/Scripts/run_beta_device_test.sh"
+  record_command "device:nle_playback_snap_on" "0" "skipped" "" "$(nle_skipped_command "1" "RUN_DEVICE_VALIDATION=1")"
+  record_command "device:nle_playback_snap_off" "0" "skipped" "" "$(nle_skipped_command "0" "RUN_DEVICE_VALIDATION=1")"
 fi
 
 if [[ "$RUN_AV1_DEVICE_VALIDATION" == "1" ]]; then
