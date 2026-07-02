@@ -63,6 +63,13 @@ Recognition behavior, and hidden/internal high-tier STT1+STT2+VAD final assembly
 - Connected-iPad touch/L-handle coordinate proof remains blocked before test body
   while host Automation Mode reports disabled. The new preflight records that as
   `host_automation_mode_disabled` instead of behavior failure.
+- Release archive passed:
+  `ios/Reports/Archives/Taption-01.00.47-103.xcarchive`.
+- App Store Connect export passed:
+  `ios/Reports/TestFlightExport/01.00.47-103/Taption.ipa`.
+- TestFlight upload passed and App Store Connect processing returned
+  `VALID` / `INTERNAL_ONLY`. Delivery UUID:
+  `42f7c7d4-e3e6-4e33-9198-ae84c01c25b0`.
 
 ## Next Owner
 

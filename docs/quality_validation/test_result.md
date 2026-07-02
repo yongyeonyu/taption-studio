@@ -8,8 +8,8 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 - date: `2026-07-02`
 - branch: `main`
 - app version/build: `01.00.47 (103)`
-- TestFlight: build `75` is `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `7919fed2-fa94-433b-8ee8-44d4b6384376`.
+- TestFlight: build `103` is `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `42f7c7d4-e3e6-4e33-9198-ae84c01c25b0`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
 - latest release note: `docs/release_notes/RELEASE_v01.00.47.md`
 - latest release-preflight token: v01.00.47 STT/model lifecycle, waveform/VAD,
@@ -31,6 +31,11 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `391` tests.
   - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination
     'generic/platform=iOS' build -quiet` passed.
+  - TestFlight archive/export/upload passed for
+    `ios/Reports/Archives/Taption-01.00.47-103.xcarchive` and
+    `ios/Reports/TestFlightExport/01.00.47-103/Taption.ipa`; App Store Connect
+    returned `VALID` / `INTERNAL_ONLY`, delivery UUID
+    `42f7c7d4-e3e6-4e33-9198-ae84c01c25b0`.
   - High-tier final assembly connected-iPad analyzer passed at
     `ios/Reports/WhisperProgressiveProof/high-tier-final-assembly-stage-proof-20260702T200300Z/`
     with failures `[]`, final assembly `complete`, STT2 selected-source ratio
