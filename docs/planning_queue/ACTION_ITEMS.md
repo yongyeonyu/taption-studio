@@ -26,9 +26,9 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local checkpoint: `01.00.55 (112)`
-- latest TestFlight result: build `112`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `1e2015b1-f9dc-43dd-b762-c4a298afdade`
+- latest local checkpoint: `01.00.56 (113)`
+- latest TestFlight result: build `113`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `81a21000-87df-4566-8dbc-d3ee2b989c4e`
 - latest connected-iPad NLE playback proof is
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T152900Z-build108/`
   plus strict real-device proof gate
@@ -54,7 +54,7 @@
   closed on `2026-07-02` with
   `audit_nle_goal_completion.py --require-complete`, counts
   `proved=15`, `partial=0`, `unproved=0`.
-- latest live-queue audit: `2026-07-03` post-`01.00.55 (112)` local/source
+- latest live-queue audit: `2026-07-03` post-`01.00.56 (113)` local/source
   gates were rechecked. Touch/L-handle physical XCUITest still cannot enter the
   test body because host Automation Mode remains disabled; Recognition Medium,
   App Store account-side metadata/pricing/screenshots/privacy answers, iPhone
@@ -743,22 +743,22 @@
     now passes. GitHub Pages for the support repo was attempted but remains
     unusable in this run because the Pages deployment failed; the verified
     public GitHub README URL is the current source of truth.
-  - `2026-07-03` post-`01.00.55 (112)` read-only App Store Connect probe now
+  - `2026-07-03` post-`01.00.56 (113)` read-only App Store Connect probe now
     separates TestFlight delivery from account-side metadata readiness. Build
-    `112` / delivery UUID `1e2015b1-f9dc-43dd-b762-c4a298afdade` reports
+    `113` / delivery UUID `81a21000-87df-4566-8dbc-d3ee2b989c4e` reports
     `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`, and
     `IS-ON-APP-STORE-CONNECT: true`, but `altool --app-store-text --download`
-    for version `01.00.55` returned `Failed to get App Store Text ... Verify
+    for version `01.00.56` returned `Failed to get App Store Text ... Verify
     that App Store Text for this version has been created.` Evidence is captured
     in `docs/validation_evidence/app_store_connect_account_probe_20260703.json`,
     and `python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root .
     --require-blocked` passes with `status=blocked`, `safely_blocked=true`.
     Therefore the account-side closeout blocker is now narrower: the App Store
-    version text/metadata for `01.00.55` has not been created or verified yet,
+    version text/metadata for `01.00.56` has not been created or verified yet,
     and privacy answers, screenshots, review notes, and paid pricing tier remain
     unverified.
 - Remaining actions:
-  1. Create or verify the App Store Connect app version text for `01.00.55`,
+  1. Create or verify the App Store Connect app version text for `01.00.56`,
      then verify metadata, privacy answers, screenshots, review notes, and paid
      pricing tier from the actual account UI before release. Local source copy
      and TestFlight delivery are audited, but account-side fields are still not
