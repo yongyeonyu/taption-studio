@@ -63,6 +63,18 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     connected-iPad behavior proof remain
     separate open gates
     documented in `ACTION_ITEMS.md`.
+- latest post-release touch/L-handle physical XCUITest preflight proof:
+  - `ios/Reports/BetaDeviceTest/touch-latency-preflight-recheck-20260703T0250Z-build113/`
+    stopped before both XCUITest bodies with `touch_keyboard_lhandle=4`,
+    `multitouch_pinch=4`, and `report_writer=5`.
+  - Both subruns wrote `host-automation-mode-preflight-analysis.json` with
+    `preflight_status=blocked`,
+    `preflight_reason=host_automation_mode_disabled`,
+    `automation_mode_disabled=true`, `automation_mode_enabled=false`, and
+    `authentication_bypass_enabled=true`.
+  - This confirms the touch/L-handle physical proof remains a host Automation
+    Mode preflight blocker on build113, not a passing behavior proof and not a
+    touch behavior regression result.
 - latest post-release future-device release-scope proof:
   - `python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass`
     passed; Release remains iPad-only (`UIDeviceFamily=2`) with iPad landscape

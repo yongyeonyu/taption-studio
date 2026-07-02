@@ -225,6 +225,18 @@
     The remaining touch proof is unchanged: local analyzer/preflight plumbing is
     ready, but connected-iPad behavior proof still cannot start until host
     Automation Mode is actually enabled.
+  - `2026-07-03` post-`01.00.56 (113)` recheck:
+    `ios/Reports/BetaDeviceTest/touch-latency-preflight-recheck-20260703T0250Z-build113/`
+    stopped before the XCUITest bodies. `touch_keyboard_lhandle=4`,
+    `multitouch_pinch=4`, and `report_writer=5`; both subruns wrote
+    `host-automation-mode-preflight-analysis.json` with
+    `preflight_status=blocked`,
+    `preflight_reason=host_automation_mode_disabled`,
+    `automation_mode_disabled=true`, `automation_mode_enabled=false`, and
+    `authentication_bypass_enabled=true`. The comprehensive report keeps every
+    physical touch/L-handle/multitouch row failed and sets
+    `blocked before test body: True`, so this is current preflight blocker
+    evidence only, not behavior proof or behavior failure.
 - Remaining actions:
   1. Run connected-iPad proof with
      `--require-touch-drag-retained-render-packet-evidence` once Automation Mode
