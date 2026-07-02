@@ -12,8 +12,8 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `d072d870-81c5-484b-b7f2-325646c84103`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
 - latest release note: `docs/release_notes/RELEASE_v01.00.49.md`
-- latest release-preflight token: v01.00.49 AV1 current-path audit closeout,
-  connected-iPad visual proof refresh, and TestFlight build `105` delivery.
+- latest release-preflight token: v01.00.49 AV1 current-path audit closeout and
+  TestFlight build `105` delivery.
 - latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
@@ -21,27 +21,22 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T124801Z/`;
   strict real-device proof gate passed with `status=proved` for
   `current-head-final-nle-real-device-proof-20260702T124801Z-cpu66`.
-- latest connected-iPad NLE visual proof passed at current HEAD in
+- latest connected-iPad NLE visual proof reference is
   `ios/Reports/BetaDeviceTest/current-head-av1-audit-visual-proof-20260702T131309Z/`;
-  `audit_nle_real_device_visual_proof.py --require-pass` reports
-  `real_device_visual_proof=proved`, and the NLE completion summary now reports
-  the visual gate as proved. The AV1 wording-current-path audit quirk is closed
-  by `audit_av1_current_path.py`; remaining NLE completion blockers are
-  connected-iPad keyboard/focus proof and representative AV1 route
-  thermal/performance/cancel/retry proof.
+  it predates the `01.00.49 (105)` version bump and is not current-head
+  behavior proof for this delivery build. The AV1 wording-current-path audit
+  quirk is closed by `audit_av1_current_path.py`; current-head NLE behavior
+  proof, connected-iPad keyboard/focus proof, and representative AV1 route
+  thermal/performance/cancel/retry proof remain separate open gates.
 - latest v01.00.49 release-preflight validation:
   - `cd ios && Scripts/validate_version.sh` passed with
     `Version OK: 01.00.49`.
   - `git diff --check` passed.
-  - NLE full non-device rehearsal passed:
-    `ios/Reports/Logs/current-head-full-non-device-allow-caffeinate-20260702T122615Z-manifest.json`.
-  - Connected-iPad install/launch passed for
-    `4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E`.
-  - Connected-iPad `nle_playback` snap-on/off matrix passed with required
-    failures `0`, expected app `01.00.48 (104)`.
-  - Connected-iPad `device_regression` visual proof passed with failures `[]`,
-    assertion failures `0`, workflow failures `0`, visual snapshot failures `0`,
-    and visual snapshot count `10`.
+  - `python3 ios/Scripts/audit_av1_current_path.py --repo-root .` passed.
+  - `python3 ios/Scripts/audit_nle_goal_completion.py --repo-root . --summary-only`
+    reports `proved=5`, `partial=7`, `unproved=3` after the `01.00.49 (105)`
+    version bump because current-head NLE behavior proof was not rerun for this
+    delivery build.
   - TestFlight archive/export/upload passed for
     `ios/Reports/Archives/Taption-01.00.49-105.xcarchive` and
     `ios/Reports/TestFlightExport/01.00.49-105/Taption.ipa`; App Store Connect
@@ -49,9 +44,10 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `d072d870-81c5-484b-b7f2-325646c84103`.
   - Binary-size observation refreshed:
     IPA `25.6MB`, app bundle `41.9MB`, archive `93.0MB`.
-  - Medium, App Store public support URL, touch/L-handle physical XCUITest,
-    future iPhone support, RNNoise acceptance, and full NLE completion remain
-    separate open gates documented in `ACTION_ITEMS.md`.
+  - Current-head connected-iPad NLE behavior proof, Medium, App Store public
+    support URL, touch/L-handle physical XCUITest, future iPhone support,
+    RNNoise acceptance, and full NLE completion remain separate open gates
+    documented in `ACTION_ITEMS.md`.
 - latest C130 changed-feature dense snap-on fields: failures `[]`, app
   version/build `01.00.46/102`,
   display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds

@@ -35,7 +35,8 @@
   `current-head-final-nle-real-device-proof-20260702T124801Z-cpu66`.
   Latest connected-iPad visual proof is
   `ios/Reports/BetaDeviceTest/current-head-av1-audit-visual-proof-20260702T131309Z/`;
-  release upload proof remains delivery proof, not manual visual proof.
+  it predates the `01.00.49 (105)` version bump, so release upload proof remains
+  delivery proof and not current-head manual visual proof.
 - latest release tag: `v01.00.19`
 - current product direction: paid-upfront first public release, no ads in the
   public paid product, on-device Recognition included as a paid value pillar.
@@ -1209,8 +1210,9 @@
     `01.00.49 (105)`. App Store Connect processing returned `VALID` /
     `INTERNAL_ONLY`, delivery UUID
     `d072d870-81c5-484b-b7f2-325646c84103`. This refreshes the internal
-    TestFlight delivery after the AV1 current-path audit closeout and
-    connected-iPad visual proof refresh; account-side App Store metadata,
+    TestFlight delivery after the AV1 current-path audit closeout. Current-head
+    connected-iPad NLE behavior proof was not rerun after the version bump and
+    remains separate from delivery proof; account-side App Store metadata,
     pricing, screenshots, privacy-answer, and public support URL proof remain
     open.
   - `2026-07-02`: paid public source-surface audit passed with no ad plist keys,
