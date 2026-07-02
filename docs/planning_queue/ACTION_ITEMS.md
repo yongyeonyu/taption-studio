@@ -54,8 +54,11 @@
   closed on `2026-07-02` with
   `audit_nle_goal_completion.py --require-complete`, counts
   `proved=15`, `partial=0`, `unproved=0`.
-- latest active-item proof: touch-latency remains next; reuse the current-head
-  NLE playback/visual proof only as baseline, not as touch-drag latency proof.
+- latest live-queue audit: `2026-07-03` post-`01.00.52 (109)` local/source
+  gates were rechecked. Touch/L-handle physical XCUITest still cannot enter the
+  test body because host Automation Mode remains disabled; Recognition Medium,
+  App Store rendered URL, iPhone low-end performance, high-tier owner/prepare,
+  and RNNoise acceptance remain intentionally blocked by their explicit gates.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
   2. `recognition-model-lifecycle-hardening`
@@ -210,6 +213,11 @@
     `python3 -m unittest ios/Scripts/test_write_comprehensive_xcui_device_report.py`,
     `python3 -m unittest ios/Scripts/test_audit_xcui_automation_mode_preflight.py`,
     and `git diff --check`.
+  - `2026-07-03` post-`01.00.52 (109)` recheck: `/usr/bin/automationmodetool
+    status` still reports `Automation Mode is disabled` with authentication
+    bypass enabled. Keep this as a host XCUITest preflight blocker; do not count
+    it as touch-drag behavior proof or failure until the physical test body can
+    run and emit current touch drag retained-render evidence.
 - Remaining actions:
   1. Run connected-iPad proof with
      `--require-touch-drag-retained-render-packet-evidence` once Automation Mode
@@ -443,6 +451,18 @@
     Focused Swift tests on `CodexIPad` passed for installed model cache/version
     info hydrate, HuggingFace cache canonicalization, Medium manifest-blocked
     download, installed Medium usability logging, and Medium alias cache delete.
+  - `2026-07-03` post-`01.00.52 (109)` local lifecycle refresh still keeps
+    Medium correctly fail-closed. Validation passed
+    `python3 -m unittest ios/Scripts/test_audit_medium_model_enablement_gate.py ios/Scripts/test_analyze_stt_release_quality_matrix.py`.
+    `audit_medium_model_enablement_gate.py --require-blocked` returned
+    `status=blocked`, `safely_blocked=true`,
+    `medium_runtime_download_supported=false`,
+    `connected_ipad_manifest_accepted_download_proof_present=false`, and
+    `post_relaunch_small_medium_large_connected_ipad_proof_present=false`.
+    The STT release matrix intentionally exited `5` with `case_passed_count=7/7`
+    and `evidence_gate_passed_count=5/6`; the only failures remain
+    `manifest.connected_ipad_manifest_accepted_download_proof_present=false` and
+    `device.post_relaunch_small_medium_large_connected_ipad_proof_present=false`.
 - Remaining actions:
   1. Run connected-iPad post-relaunch persistence proof for Medium after a clean,
      manifest-accepted install. Small and Large now have connected-iPad
@@ -498,6 +518,10 @@
     must not be counted until the XCUITest body starts and emits
     `editor_layout_l_handle_hit_surface_ready` plus
     `editor_layout_l_handle_drag` for `handle.video.bottom_left_resize`.
+  - `2026-07-03` post-`01.00.52 (109)` host recheck still reports Automation
+    Mode disabled. Keep the model-level, normal-mode physical, simulator
+    edit-mode, and source proof separate from the missing connected-iPad
+    edit-mode literal-coordinate proof.
 - Remaining action:
   - connected-iPad edit-mode literal coordinate proof for
     `handle.video.bottom_left_resize`; current iPad attempts still fail before
@@ -639,6 +663,18 @@
     proof does not replace the build108 connected-iPad NLE behavior baseline.
     Account-side App Store metadata, pricing, screenshots, privacy-answer, and
     public support URL proof remain open.
+  - `2026-07-03` post-`01.00.52 (109)` closeout rerun preserved the split proof
+    state. `audit_paid_public_release_surface.py --require-pass` passed for
+    local source/no-ad/paid-upfront metadata, and
+    `audit_app_store_support_page_artifact.py --page
+    docs/validation_evidence/taption_help_support_page_candidate_20260702.html
+    --require-pass` passed for the self-contained local support-page candidate.
+    The strict rendered URL audit with
+    `--url-render-proof docs/validation_evidence/app_store_url_render_proof_20260702.json`
+    still fails only `app_store_url_render_proof_passed`: `marketingURL` and
+    `supportURL` render Notion permission/not-found content and miss visible
+    `Taption`, `Help`, and `Auto Caption` tokens. This remains account/public
+    hosting work, not a source-code closeout failure.
 - Remaining actions:
   1. Verify App Store Connect metadata, privacy answers, screenshots, review
      notes, and paid pricing tier from the actual account UI before release.
@@ -753,6 +789,13 @@
     integrated orientation, compatible-device docs defer iPhone, and App Store copy
     still does not market iPhone support. This is release-scope proof only, not
     compact-width/phone behavior proof.
+  - `2026-07-03` post-`01.00.52 (109)` future-device audit still reports
+    `status=blocked`, `safely_blocked=true`; all local policy/layout/resource
+    fixtures and iPad portrait proofs are present, while
+    `low_end_phone_connected_device_performance_proof_present=false` remains the
+    only missing accepted-state gate. Validation passed
+    `python3 -m unittest ios/Scripts/test_audit_future_device_readiness.py` and
+    `python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blocked`.
 - Remaining actions:
   1. Capture low-end phone connected-device performance proof before changing
      the Release target device family.
@@ -882,6 +925,15 @@
     `audit_high_tier_ensemble_exposure_gate.py --require-blocked` now verifies
     the current state as safely blocked until owner enablement plus cold Large
     prepare mitigation exist.
+  - `2026-07-03` post-`01.00.52 (109)` exposure audit still reports
+    `status=blocked`, `safely_blocked=true`, with findings `[]`.
+    Connected-device final assembly proof remains accepted for the hidden/internal
+    path, but public/default exposure is still blocked by missing owner
+    enablement and missing cold Large prepare mitigation; the recorded Large
+    prepare cost remains `68.372s`. Validation passed
+    `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`
+    and
+    `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until an explicit owner
      enablement decision says to expose the high-tier ensemble.
@@ -1006,6 +1058,19 @@
     documented, and remaining blockers for model license acceptance, App
     Review/privacy approval, and connected/low-end
     playback/edit performance proof.
+  - `2026-07-03` post-`01.00.52 (109)` RNNoise audits still preserve the
+    intended split. `audit_rnnoise_release_surface.py --require-pass` passed
+    with no app-target runtime/package/public-copy surface. Source/model
+    acceptance remains safely blocked: source license/checksum/notice, model
+    name/version/checksum/byte count, delete/version-display lifecycle proof,
+    update-button policy, and App Review/privacy wording drafts are present, but
+    model artifact license acceptance, App Review/privacy approval, connected
+    device performance proof, low-end device proof, and playback/edit
+    responsiveness proof are still false. Validation passed
+    `python3 -m unittest ios/Scripts/test_audit_rnnoise_release_surface.py ios/Scripts/test_audit_rnnoise_source_model_acceptance.py`,
+    `python3 ios/Scripts/audit_rnnoise_release_surface.py --repo-root . --require-pass`,
+    and
+    `python3 ios/Scripts/audit_rnnoise_source_model_acceptance.py --repo-root . --require-blocked`.
 - Remaining actions:
   1. Replace the test-target prototype with a reviewed hidden/internal
      source/model wrapper only after the source/model acceptance audit reports
