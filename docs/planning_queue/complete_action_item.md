@@ -21,7 +21,7 @@
     다시 실행해 오래된 `20260627T-postcommit` screenshot refs를 교체했다.
   - 증거:
     - report:
-      `ios/Reports/BetaDeviceTest/current-head-device-regression-visual-proof-20260702T130049Z/`
+      `ios/Reports/BetaDeviceTest/current-head-av1-audit-visual-proof-20260702T131309Z/`
     - visual manifest:
       `docs/validation_evidence/nle_real_device_visual_proof.json`
   - 결과: run failures `[]`, assertion failures `0`, workflow failures `0`,
@@ -31,8 +31,22 @@
     `resize_dashed_preview`, `move_guide`, `arrow_diamond_handles`, and
     `keyboard_focus_edit_mode`.
   - 이관: `complete-nle-100-percent-playback-optimization` remains live because
-    connected-iPad keyboard/focus proof, representative AV1 route proof, and the
-    AV1 wording-current-path audit quirk remain separate partial gates.
+    connected-iPad keyboard/focus proof and representative AV1 route proof
+    remain separate partial gates.
+
+- `NLE AV1 wording-current-path completion audit closeout`
+  - 완료: `audit_nle_goal_completion.py` now uses the structured
+    `audit_av1_current_path.py` result for the `av1-wording-current-path`
+    criterion instead of searching for the stale phrase `compatibility output`.
+    The criterion is proved only when the current AV1 path audit passes.
+  - validation:
+    - `python3 ios/Scripts/audit_av1_current_path.py --repo-root .` returned
+      `status=pass`.
+    - `python3 -m unittest ios/Scripts/test_audit_av1_current_path.py ios/Scripts/test_audit_nle_goal_completion.py`
+      passed 30 tests.
+  - 이관: representative AV1 route thermal/performance/cancel/retry proof
+    remains live under `complete-nle-100-percent-playback-optimization`; this
+    closeout only fixes the wording/current-path audit criterion.
 
 - `v01.00.47 TestFlight internal release closeout`
   - 완료: release candidate `01.00.47 (103)` was archived, exported, uploaded to

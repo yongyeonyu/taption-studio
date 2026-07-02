@@ -34,7 +34,7 @@
   plus strict real-device proof gate
   `current-head-final-nle-real-device-proof-20260702T124801Z-cpu66`.
   Latest connected-iPad visual proof is
-  `ios/Reports/BetaDeviceTest/current-head-device-regression-visual-proof-20260702T130049Z/`;
+  `ios/Reports/BetaDeviceTest/current-head-av1-audit-visual-proof-20260702T131309Z/`;
   release upload proof remains delivery proof, not manual visual proof.
 - latest release tag: `v01.00.19`
 - current product direction: paid-upfront first public release, no ads in the
@@ -512,7 +512,7 @@
     manifest scope.
   - `2026-07-02`: connected-iPad `device_regression` visual proof was refreshed
     at current HEAD in
-    `ios/Reports/BetaDeviceTest/current-head-device-regression-visual-proof-20260702T130049Z/`.
+    `ios/Reports/BetaDeviceTest/current-head-av1-audit-visual-proof-20260702T131309Z/`.
     The run completed with failures `[]`, assertion failures `0`, workflow
     failures `0`, visual snapshot failures `0`, and visual snapshot count `10`.
     `build_nle_real_device_visual_evidence.py` rebound the screenshot/analysis
@@ -521,12 +521,17 @@
     `status=proved` for `segment_fill_border`, `playhead_tail`,
     `resize_dashed_preview`, `move_guide`, `arrow_diamond_handles`, and
     `keyboard_focus_edit_mode`. The NLE completion summary improved to
-    `proved=12`, `partial=3`, `unproved=0`; remaining partial criteria are
-    connected-iPad keyboard/focus proof, representative AV1 route proof, and the
-    AV1 wording-current-path audit quirk.
+    `proved=12`, `partial=3`, `unproved=0`.
+  - `2026-07-02`: the AV1 wording-current-path audit quirk is closed. The NLE
+    completion audit now calls `audit_av1_current_path.py` directly instead of
+    looking for an obsolete `compatibility output` phrase, so
+    `av1-wording-current-path` is proved only when the current AV1 path audit
+    passes. Focused tests cover the criterion and the AV1 current-path audit.
+    Remaining NLE completion partial criteria are connected-iPad keyboard/focus
+    proof and representative AV1 route thermal/performance/cancel/retry proof.
   - Validation passed:
     `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_text_visible_playback_probe.py ios/Scripts/test_run_nle_validation_matrix.py`,
-    `python3 -m unittest ios/Scripts/test_audit_nle_goal_completion.py`,
+    `python3 -m unittest ios/Scripts/test_audit_av1_current_path.py ios/Scripts/test_audit_nle_goal_completion.py`,
     `python3 ios/Scripts/audit_nle_goal_completion.py --repo-root . --summary-only`,
     `python3 ios/Scripts/audit_nle_real_device_visual_proof.py --repo-root . --require-pass`,
     and `git diff --check`.

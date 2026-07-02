@@ -23,10 +23,13 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   strict real-device proof gate passed with `status=proved` for
   `current-head-final-nle-real-device-proof-20260702T124801Z-cpu66`.
 - latest connected-iPad NLE visual proof passed at current HEAD in
-  `ios/Reports/BetaDeviceTest/current-head-device-regression-visual-proof-20260702T130049Z/`;
+  `ios/Reports/BetaDeviceTest/current-head-av1-audit-visual-proof-20260702T131309Z/`;
   `audit_nle_real_device_visual_proof.py --require-pass` reports
   `real_device_visual_proof=proved`, and the NLE completion summary now reports
-  `proved=12`, `partial=3`, `unproved=0`.
+  the visual gate as proved. The AV1 wording-current-path audit quirk is closed
+  by `audit_av1_current_path.py`; remaining NLE completion blockers are
+  connected-iPad keyboard/focus proof and representative AV1 route
+  thermal/performance/cancel/retry proof.
 - latest v01.00.48 release-preflight validation:
   - `cd ios && Scripts/validate_version.sh` passed with
     `Version OK: 01.00.48`.
