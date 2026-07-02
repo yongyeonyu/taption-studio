@@ -934,6 +934,14 @@
     `python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blocked`,
     `python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass`,
     and `git diff --check`.
+  - `2026-07-03` post-`01.00.56 (113)` future-device audit still reports
+    `status=blocked`, `safely_blocked=true`; all local policy/layout/resource
+    fixtures and iPad portrait proofs are present, Release remains iPad-only,
+    and `low_end_phone_connected_device_performance_proof_present=false` is
+    still the only missing accepted-state gate. Validation passed
+    `python3 -m unittest ios/Scripts/test_audit_future_device_readiness.py ios/Scripts/test_audit_device_surface_release_scope.py`,
+    `python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blocked`,
+    and `python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass`.
 - Remaining actions:
   1. Capture low-end phone connected-device performance proof before changing
      the Release target device family.

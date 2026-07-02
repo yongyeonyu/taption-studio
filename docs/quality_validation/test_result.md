@@ -96,6 +96,12 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   - `python3 -m unittest ios/Scripts/test_audit_future_device_readiness.py`
     now also proves an otherwise accepted future-device fixture fails if
     low-end phone connected-device performance proof is missing.
+  - Build113 rerun passed
+    `python3 -m unittest ios/Scripts/test_audit_future_device_readiness.py ios/Scripts/test_audit_device_surface_release_scope.py`,
+    `python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blocked`,
+    and `python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass`;
+    `low_end_phone_connected_device_performance_proof_present=false` remains the
+    only missing accepted-state gate.
 - latest post-release high-tier STT2 source mitigation proof:
   - Internal STT2 queued UI now has a dedicated candidate prewarm lane with its
     own WhisperKit runtime so STT1 recognition prepare does not share the queued
