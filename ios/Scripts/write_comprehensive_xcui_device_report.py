@@ -65,16 +65,31 @@ def subrun_payload(report_root: Path, name: str, analysis_names: list[str]) -> d
     root = report_root / name
     analysis_path = first_existing([root / analysis_name for analysis_name in analysis_names])
     analysis = load_json_with_trailing_text(analysis_path) if analysis_path else None
+    preflight_path = root / "host-automation-mode-preflight-analysis.json"
+    preflight = load_json_with_trailing_text(preflight_path) if preflight_path.exists() else None
     xcresult = root / "xcui-device-test.xcresult"
     summary = xcresult_summary(xcresult)
     attachments = root / "xcresult-attachments"
     failures = analysis.get("failures", []) if analysis else []
+    preflight_failures = preflight.get("failures", []) if preflight else []
+    blocked_before_test_body = bool(
+        preflight
+        and preflight.get("preflight_status") == "blocked"
+        and not analysis
+        and not xcresult.exists()
+    )
     return {
         "name": name,
         "root": str(root),
         "analysis_path": str(analysis_path) if analysis_path else "",
+        "analysis_present": analysis is not None,
         "analysis_failures": failures,
         "analysis": analysis or {},
+        "preflight_path": str(preflight_path) if preflight_path.exists() else "",
+        "preflight_status": str(preflight.get("preflight_status", "")) if preflight else "",
+        "preflight_reason": str(preflight.get("preflight_reason", "")) if preflight else "",
+        "preflight_failures": preflight_failures,
+        "blocked_before_test_body": blocked_before_test_body,
         "xcresult_path": str(xcresult) if xcresult.exists() else "",
         "xcresult_result": summary.get("result") if summary else None,
         "xcresult_passed_tests": summary.get("passedTests") if summary else None,
@@ -162,6 +177,8 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
         {
             "feature": "source/log analyzer gates",
             "status": status_from_checks([
+                touch["analysis_present"],
+                multi["analysis_present"],
                 not touch["analysis_failures"],
                 not multi["analysis_failures"],
             ]),
@@ -206,7 +223,10 @@ def markdown_report(run_id: str, subruns: dict[str, dict[str, Any]], rows: list[
                 f"- xcresult: `{payload['xcresult_path']}`",
                 f"- xcresult result: `{payload['xcresult_result']}` passed={payload['xcresult_passed_tests']} failed={payload['xcresult_failed_tests']}",
                 f"- analysis: `{payload['analysis_path']}`",
+                f"- analysis present: `{payload['analysis_present']}`",
                 f"- analysis failures: `{payload['analysis_failures']}`",
+                f"- preflight: `{payload['preflight_path']}` status=`{payload['preflight_status']}` reason=`{payload['preflight_reason']}` failures=`{payload['preflight_failures']}`",
+                f"- blocked before test body: `{payload['blocked_before_test_body']}`",
                 f"- attachments: `{payload['attachment_dir']}` screenshots={payload['screenshot_count']} text={payload['attachment_text_count']}",
                 "",
             ]
@@ -217,6 +237,7 @@ def markdown_report(run_id: str, subruns: dict[str, dict[str, Any]], rows: list[
             "",
             "- This report is generated from current real-device logs, xcresult summaries, and exported attachments.",
             "- A passed row means the named evidence was present and the corresponding analyzer gate did not report failures.",
+            "- If host Automation Mode blocks before the XCUITest body starts, the report stays failed and points at the preflight JSON instead of treating missing analyzer logs as passing evidence.",
             "",
         ]
     )

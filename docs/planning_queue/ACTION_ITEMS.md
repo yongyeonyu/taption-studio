@@ -194,6 +194,22 @@
     authentication to enable Automation Mode`. The connected iPad and iPhone are
     paired/available, so this remains an XCUITest Automation Mode preflight
     blocker rather than touch behavior failure.
+  - `2026-07-03`: current host recheck still reports `Automation Mode is
+    disabled` while the connected iPad is paired/available. Comprehensive
+    physical XCUITest proof
+    `ios/Reports/BetaDeviceTest/touch-latency-preflight-recheck-20260703T000000Z/`
+    stopped before build/test body with `touch_keyboard_lhandle=4` and
+    `multitouch_pinch=4`; both subruns wrote
+    `host-automation-mode-preflight-analysis.json` with
+    `preflight_status=blocked`, `preflight_reason=host_automation_mode_disabled`,
+    `automation_mode_disabled=true`, and `authentication_bypass_enabled=true`.
+    `write_comprehensive_xcui_device_report.py` now treats missing analyzer logs
+    under this preflight blocker as failed source/log evidence rather than a
+    false pass, and records `blocked_before_test_body=true` in each subrun.
+    Validation passed
+    `python3 -m unittest ios/Scripts/test_write_comprehensive_xcui_device_report.py`,
+    `python3 -m unittest ios/Scripts/test_audit_xcui_automation_mode_preflight.py`,
+    and `git diff --check`.
 - Remaining actions:
   1. Run connected-iPad proof with
      `--require-touch-drag-retained-render-packet-evidence` once Automation Mode
