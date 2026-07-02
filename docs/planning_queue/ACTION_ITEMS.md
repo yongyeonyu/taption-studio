@@ -497,6 +497,15 @@
     `ios/taption.xcodeproj/project.pbxproj`, while keeping env overrides for
     targeted reproductions. Focused tests cover changed-feature dry-run,
     text-visible dry-run, and matrix skipped/active command manifests.
+  - `2026-07-02`: current-head NLE snap-on/off real-device playback proof can
+    now be promoted into the goal-completion audit correctly. The audit no
+    longer treats `Real-device proof gate status=proved` as a missing blocker,
+    and it marks the real-device runtime metric criteria proved only when the
+    selected manifest is `status=proved`, `is_real_device_proof=true`,
+    `final_gate=true`, SHA-matched, version/build-pinned, and the connected
+    device install/launch precondition is proved. This keeps runtime metric
+    proof separate from still-open visual proof and stale full non-device
+    manifest scope.
   - Validation passed:
     `python3 -m unittest ios/Scripts/test_run_changed_feature_device_validation.py ios/Scripts/test_run_nle_text_visible_playback_probe.py ios/Scripts/test_run_nle_validation_matrix.py`,
     `python3 -m unittest ios/Scripts/test_audit_nle_goal_completion.py`,

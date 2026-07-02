@@ -985,6 +985,57 @@ struct PlaybackSubtitleSyncTests {
             decoupling["missing"],
         )
 
+    def test_current_final_real_device_manifest_proves_runtime_metric_criteria(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            git_sha = self.initialize_fixture_git_repo(root)
+            self.write_device_launch_logs(
+                root,
+                git_sha,
+                "Launched application with com.taption.app bundle identifier\n",
+            )
+            logs = root / "ios/Reports/Logs"
+            manifest = logs / "current-head-nle-real-device-proof-manifest.json"
+            manifest.write_text(
+                json.dumps(
+                    {
+                        "git_sha": git_sha,
+                        "status": "proved",
+                        "analysis_exit_code": 0,
+                        "latest_log": "ios/Reports/BetaDeviceTest/current/automation-latest.jsonl",
+                        "input_log": "ios/Reports/BetaDeviceTest/current/automation-input.jsonl",
+                        "is_real_device_proof": True,
+                        "final_gate": True,
+                        "expected_version": "01.00.47",
+                        "expected_build": "103",
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["device_launch_precondition"]["status"], "proved")
+        expected_proved_ids = {
+            "swiftui-hot-path-isolation",
+            "frame-to-x-hot-path",
+            "ipad-visual-cadence",
+            "real-device-display-observer-decoupling",
+            "real-device-cpu-frame-drop-improvement",
+        }
+        criteria = {item["id"]: item for item in payload["criteria"]}
+        for criterion_id in expected_proved_ids:
+            with self.subTest(criterion_id=criterion_id):
+                self.assertEqual(criteria[criterion_id]["status"], "proved")
+                self.assertNotIn(
+                    "Real-device proof gate status=proved",
+                    criteria[criterion_id]["missing"],
+                )
+                self.assertEqual(criteria[criterion_id]["missing"], [])
+
     def test_real_device_manifest_without_final_expected_metadata_is_reported(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

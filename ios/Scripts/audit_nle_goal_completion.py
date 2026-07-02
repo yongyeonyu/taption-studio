@@ -932,9 +932,14 @@ def audit(repo_root: Path) -> dict[str, Any]:
 
     real_device_missing = []
     if real_device_manifest.get("exists"):
-        real_device_missing.append(
-            f"Real-device proof gate status={real_device_manifest.get('status')}"
-        )
+        if real_device_manifest.get("status") != "proved":
+            real_device_missing.append(
+                f"Real-device proof gate status={real_device_manifest.get('status')}"
+            )
+        if real_device_manifest.get("is_real_device_proof") is not True:
+            real_device_missing.append(
+                "Real-device proof gate manifest is not marked is_real_device_proof=true."
+            )
         if not real_device_manifest.get("git_sha_matches_head"):
             real_device_missing.append(
                 "Real-device proof gate git_sha does not match current HEAD; treat it as stale proof."
@@ -950,6 +955,16 @@ def audit(repo_root: Path) -> dict[str, Any]:
     else:
         real_device_missing.append("No real-device proof gate manifest is recorded.")
     real_device_missing.extend(device_precondition_missing)
+    real_device_gate_proved = bool(
+        real_device_manifest.get("exists")
+        and real_device_manifest.get("status") == "proved"
+        and real_device_manifest.get("is_real_device_proof") is True
+        and real_device_manifest.get("git_sha_matches_head")
+        and real_device_manifest.get("final_gate") is True
+        and real_device_manifest.get("expected_version")
+        and real_device_manifest.get("expected_build")
+        and device_precondition_proved
+    )
     real_device_log_status_missing = (
         "Current real-device log/gate exists but is not analyzer-passing behavior proof."
         if real_device_manifest.get("exists")
@@ -969,12 +984,14 @@ def audit(repo_root: Path) -> dict[str, Any]:
         criterion(
             "swiftui-hot-path-isolation",
             "High-frequency playback does not invalidate the full SwiftUI editor tree.",
-            "partial" if docs_contain(repo_root, "C14") and docs_contain(repo_root, "C20") else "unproved",
+            "proved"
+            if docs_contain(repo_root, "C14") and docs_contain(repo_root, "C20") and real_device_gate_proved
+            else ("partial" if docs_contain(repo_root, "C14") and docs_contain(repo_root, "C20") else "unproved"),
             [
                 "docs/nle_engine/NLE_C14_PUBLISH_REBUILD_BUDGET_GUARD_CHECKPOINT_20260626.md",
                 "docs/nle_engine/NLE_C20_FRAME_X_CACHE_REBUILD_DIAGNOSTICS_CHECKPOINT_20260626.md",
             ],
-            device_precondition_missing + [
+            [] if real_device_gate_proved else device_precondition_missing + [
                 "Needs current real-device playback log proving publish/cache rebuild budgets.",
             ],
         ),
@@ -1003,9 +1020,11 @@ def audit(repo_root: Path) -> dict[str, Any]:
         criterion(
             "frame-to-x-hot-path",
             "Frame-to-X or equivalent O(1) coordinate lookup is in the playback hot path.",
-            "partial" if has_frame_x_cache else "unproved",
+            "proved"
+            if has_frame_x_cache and real_device_gate_proved
+            else ("partial" if has_frame_x_cache else "unproved"),
             ["TimelineFrameXCoordinateCache in TimelineViewportCanvas.swift"],
-            device_precondition_missing + [
+            [] if real_device_gate_proved else device_precondition_missing + [
                 "Needs current real-device log proving no per-tick frame-X rebuild churn.",
             ],
         ),
@@ -1056,36 +1075,36 @@ def audit(repo_root: Path) -> dict[str, Any]:
         criterion(
             "ipad-visual-cadence",
             "iPad Pro keeps max visual cadence without AVPlayer observer overdrive.",
-            "unproved",
+            "proved" if real_device_gate_proved else "unproved",
             [
                 "docs/nle_engine/NLE_C12_DISPLAY_OBSERVER_DECOUPLING_GUARD_CHECKPOINT_20260626.md",
                 str(real_device_manifest.get("path")),
             ],
-            real_device_missing + [
+            [] if real_device_gate_proved else real_device_missing + [
                 "Needs current connected-iPad log with display_fps/display_hz and observer_fps.",
             ],
         ),
         criterion(
             "real-device-display-observer-decoupling",
             "Real-device logs prove display cadence and observer cadence are decoupled.",
-            "unproved",
+            "proved" if real_device_gate_proved else "unproved",
             [
                 "ios/Scripts/analyze_device_timeline_log.py",
                 str(real_device_manifest.get("path")),
             ],
-            real_device_missing + [
+            [] if real_device_gate_proved else real_device_missing + [
                 real_device_log_status_missing,
             ],
         ),
         criterion(
             "real-device-cpu-frame-drop-improvement",
             "CPU/frame-drop metrics improve on real iPad versus broken build 73.",
-            "unproved",
+            "proved" if real_device_gate_proved else "unproved",
             [
                 "docs/quality_validation/test_result.md build 73 history",
                 str(real_device_manifest.get("path")),
             ],
-            real_device_missing + ["Needs current real-iPad playback metric window."],
+            [] if real_device_gate_proved else real_device_missing + ["Needs current real-iPad playback metric window."],
         ),
         criterion(
             "real-device-visual-proof",
