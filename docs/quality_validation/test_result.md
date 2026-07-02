@@ -113,6 +113,12 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `git diff --check`, and generic iOS build.
   - Public/default high-tier exposure remains blocked until owner enablement and
     fresh connected-device Large prepare mitigation proof exist.
+  - Build113 rerun passed
+    `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`
+    and
+    `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`;
+    audit status remains `blocked`, `safely_blocked=true`, findings `[]`, and
+    `stt2_prepare_elapsed_sec=68.3724947500159`.
 - latest post-release STT model storage surface proof:
   - `python3 ios/Scripts/audit_whisper_model_storage_surface.py --repo-root . --require-pass`
     passed and wrote

@@ -1124,6 +1124,15 @@
     `stt2_prepare_elapsed_sec=68.3724947500159`, and no findings. This prevents
     the dedicated source prewarm lane from being misread as public/default
     exposure readiness.
+  - `2026-07-03` post-`01.00.56 (113)` exposure audit still reports
+    `status=blocked`, `safely_blocked=true`, findings `[]`, and
+    `stt2_prepare_elapsed_sec=68.3724947500159`. Validation passed
+    `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`
+    and
+    `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`.
+    Public/default exposure remains blocked only by the missing owner enablement
+    decision and missing connected-device cold Large prepare mitigation proof;
+    hidden/internal final assembly proof remains separate.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until an explicit owner
      enablement decision says to expose the high-tier ensemble.
