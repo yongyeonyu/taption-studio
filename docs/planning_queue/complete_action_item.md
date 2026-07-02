@@ -15,6 +15,30 @@
 
 ## 2026-07-02
 
+- `v01.00.47 TestFlight internal release closeout`
+  - 완료: release candidate `01.00.47 (103)` was archived, exported, uploaded to
+    App Store Connect, and processed as TestFlight `VALID` / `INTERNAL_ONLY`.
+  - 산출물:
+    - archive: `ios/Reports/Archives/Taption-01.00.47-103.xcarchive`
+    - export: `ios/Reports/TestFlightExport/01.00.47-103/Taption.ipa`
+    - release note: `docs/release_notes/RELEASE_v01.00.47.md`
+    - validation snapshot: `docs/quality_validation/test_result.md`
+  - delivery UUID: `42f7c7d4-e3e6-4e33-9198-ae84c01c25b0`
+  - validation:
+    - `git diff --check`
+    - `cd ios && Scripts/validate_version.sh` returned
+      `Version OK: 01.00.47`
+    - `python3 -m unittest discover ios/Scripts -p 'test_*.py'` passed 391
+      tests
+    - `xcodebuild -project ios/taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`
+      passed
+    - `Scripts/archive_testflight.sh`, `Scripts/export_testflight_ipa.sh`, and
+      `Scripts/upload_testflight.sh` completed with App Store Connect
+      `BUILD-STATUS: VALID`
+  - 이관: public App Store submission remains under `app-store-closeout` until
+    account-side metadata/pricing/privacy/screenshots and public rendered
+    Help/Support URL proof are complete.
+
 - `Subtitle boundary playback hitch closeout`
   - 완료: boundary-specific playback hitch item is no longer a standalone live
     action. Current C131 connected-iPad NLE snap-on/off proof was reanalyzed

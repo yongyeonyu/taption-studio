@@ -26,9 +26,12 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local/device behavior checkpoint: `01.00.46 (102)`
-- latest TestFlight result: build `75`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `7919fed2-fa94-433b-8ee8-44d4b6384376`
+- latest local/TestFlight checkpoint: `01.00.47 (103)`
+- latest TestFlight result: build `103`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `42f7c7d4-e3e6-4e33-9198-ae84c01c25b0`
+- latest connected-iPad UI behavior proof remains the `01.00.46 (102)` C130
+  changed-feature / NLE matrix proof. The `01.00.47 (103)` upload is release
+  proof, not a fresh UI behavior proof.
 - latest release tag: `v01.00.19`
 - current product direction: paid-upfront first public release, no ads in the
   public paid product, on-device Recognition included as a paid value pillar.
@@ -1137,7 +1140,13 @@
   notes, open-source notices, and build-number bump.
 - Next release requires `cd ios && Scripts/validate_version.sh`.
   - Current local source status:
-  - `2026-07-02`: `Scripts/validate_version.sh` passed for version `01.00.46`.
+  - `2026-07-02`: `Scripts/validate_version.sh` passed for version `01.00.47`.
+  - `2026-07-02`: TestFlight archive/export/upload passed for
+    `01.00.47 (103)`. App Store Connect processing returned `VALID` /
+    `INTERNAL_ONLY`, delivery UUID
+    `42f7c7d4-e3e6-4e33-9198-ae84c01c25b0`. This closes the build-number bump
+    and internal TestFlight upload portion, but not account-side App Store
+    metadata, pricing, screenshots, privacy-answer, or public support URL proof.
   - `2026-07-02`: paid public source-surface audit passed with no ad plist keys,
     no ad SDK target links, no stale ad package pins, no public `Remove Ads`
     copy, paid-upfront/on-device Recognition policy locked, and Help
@@ -1201,7 +1210,7 @@
      recapture browser proof and rerun the audit with `--url-render-proof`.
      The local HTML candidate can be used as the replacement content, but HTTP
      reachability alone is not accepted as release proof.
-  3. Re-run version validation after any build-number bump.
+  3. Re-run version validation after any future build-number bump.
 
 ## P2. Post-Release Roadmap
 
