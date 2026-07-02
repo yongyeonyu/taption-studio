@@ -43,6 +43,11 @@ def accepted_fixture() -> dict[str, object]:
             "artifact_checksum_sha256": checksum,
             "artifact_byte_count": 123456,
             "license": "BSD-3-Clause",
+            "license_review": {
+                "model_tarball_license_file_reviewed": True,
+                "model_tarball_license_file_present": False,
+                "model_license_acceptance_status": "accepted",
+            },
             "runtime_model_download_allowed": False,
         },
         "lifecycle": {
@@ -86,6 +91,7 @@ class RNNoiseSourceModelAcceptanceAuditTests(unittest.TestCase):
         self.assertTrue(payload["gates"]["model_checksum_pinned"])
         self.assertTrue(payload["gates"]["model_byte_count_pinned"])
         self.assertFalse(payload["gates"]["model_license_named"])
+        self.assertTrue(payload["gates"]["model_license_missing_reviewed_when_blocked"])
         self.assertTrue(payload["gates"]["version_display_proof_present"])
         self.assertTrue(payload["gates"]["update_button_policy_documented"])
         self.assertTrue(payload["gates"]["delete_behavior_proof_present"])
@@ -134,6 +140,22 @@ class RNNoiseSourceModelAcceptanceAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 5)
         payload = json.loads(completed.stdout)
         self.assertFalse(payload["gates"]["model_checksum_pinned"])
+
+    def test_blocked_evidence_requires_model_license_review_status(self) -> None:
+        data = accepted_fixture()
+        data["status"] = "blocked"
+        data["app_target_integration_allowed"] = False
+        data["blocked_reasons"] = ["model artifact license is not accepted"]
+        data["model"]["license"] = None  # type: ignore[index]
+        del data["model"]["license_review"]  # type: ignore[index]
+        with tempfile.TemporaryDirectory() as temp:
+            evidence = self.write_evidence(Path(temp), data)
+            completed = run_audit("--evidence", str(evidence), "--require-blocked")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertFalse(payload["safely_blocked"])
+        self.assertFalse(payload["gates"]["model_license_missing_reviewed_when_blocked"])
 
     def test_missing_update_policy_doc_keeps_fixture_unaccepted(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

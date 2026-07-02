@@ -141,6 +141,16 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         "model_checksum_pinned": sha256(field(evidence, "model.artifact_checksum_sha256")),
         "model_byte_count_pinned": positive_int(field(evidence, "model.artifact_byte_count")),
         "model_license_named": nonempty_string(field(evidence, "model.license")),
+        "model_license_missing_reviewed_when_blocked": (
+            field(evidence, "status") != "blocked"
+            or nonempty_string(field(evidence, "model.license"))
+            or (
+                field(evidence, "model.license_review.model_tarball_license_file_reviewed") is True
+                and field(evidence, "model.license_review.model_tarball_license_file_present") is False
+                and field(evidence, "model.license_review.model_license_acceptance_status")
+                == "blocked_missing_separate_license"
+            )
+        ),
         "runtime_model_download_disabled": field(evidence, "model.runtime_model_download_allowed") is False,
         "version_display_proof_present": (
             field(evidence, "lifecycle.version_display_proof_present") is True
@@ -205,6 +215,7 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         and gates["schema_valid"]
         and gates["app_target_integration_not_allowed_while_blocked"]
         and gates["blocked_reasons_present_when_blocked"]
+        and gates["model_license_missing_reviewed_when_blocked"]
         and gates["runtime_model_download_disabled"]
     )
     findings = [
@@ -222,6 +233,7 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         "facts": {
             "source": source,
             "model": model,
+            "model_license_review": field(evidence, "model.license_review") or {},
             "blocked_reasons": blocked_reasons if isinstance(blocked_reasons, list) else [],
             "missing_update_policy_phrases": missing_update_policy_phrases,
             "missing_source_notice_phrases": missing_source_notice_phrases,

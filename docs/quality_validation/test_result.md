@@ -86,6 +86,19 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     `model_storage_user_visible_documents_surface` gate passed, while the only
     remaining red gate is still Medium connected manifest download proof plus
     post-relaunch Small/Medium/Large proof.
+- latest post-release RNNoise source/model acceptance proof:
+  - `python3 -m unittest ios/Scripts/test_audit_rnnoise_source_model_acceptance.py`
+    passed with 9 tests.
+  - `python3 ios/Scripts/audit_rnnoise_release_surface.py --repo-root . --require-pass`
+    passed, confirming RNNoise has no app-target runtime/package/public-copy
+    release surface.
+  - `python3 ios/Scripts/audit_rnnoise_source_model_acceptance.py --repo-root . --require-blocked`
+    passed with `status=blocked`, `safely_blocked=true`, and
+    `model_license_missing_reviewed_when_blocked=true`. The reviewed model
+    tarball has no separate model license file, so model license acceptance,
+    App Review/privacy approval, connected/low-end device proof, and
+    playback/edit responsiveness proof remain open before any app-target
+    integration.
 - latest C130 changed-feature dense snap-on fields: failures `[]`, app
   version/build `01.00.46/102`,
   display/source/observer `120/30/30`, frame drops `0`, playback cache rebuilds

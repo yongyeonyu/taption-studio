@@ -38,6 +38,11 @@
       }
     },
     "license": null,
+    "license_review": {
+      "model_tarball_license_file_reviewed": true,
+      "model_tarball_license_file_present": false,
+      "model_license_acceptance_status": "blocked_missing_separate_license"
+    },
     "runtime_model_download_allowed": false
   },
   "lifecycle": {

@@ -1203,6 +1203,20 @@
     `python3 ios/Scripts/audit_rnnoise_release_surface.py --repo-root . --require-pass`,
     and
     `python3 ios/Scripts/audit_rnnoise_source_model_acceptance.py --repo-root . --require-blocked`.
+  - `2026-07-03` post-`01.00.55 (112)` RNNoise model-license blocker is now
+    more precise. `rnnoise_source_model_acceptance_20260702.json` records
+    `model.license_review.model_tarball_license_file_reviewed=true`,
+    `model_tarball_license_file_present=false`, and
+    `model_license_acceptance_status=blocked_missing_separate_license`.
+    `audit_rnnoise_source_model_acceptance.py --require-blocked` now requires
+    that explicit reviewed-missing-license state before treating blocked
+    evidence as safely blocked. Current audit still reports
+    `status=blocked`, `safely_blocked=true`, no runtime model download, no
+    app-target integration, source/checksum/model metadata present, version
+    display/delete lifecycle proof present, App Review/privacy wording
+    documented, and remaining false gates only for model license naming,
+    App Review/privacy approval, connected/low-end device proof, and
+    playback/edit responsiveness proof.
 - Remaining actions:
   1. Replace the test-target prototype with a reviewed hidden/internal
      source/model wrapper only after the source/model acceptance audit reports
@@ -1214,5 +1228,7 @@
      and playback/edit responsiveness proof before any user-visible UI.
   4. Add accepted model license proof before shipping. Model name/version/
      checksum/byte count, hidden/internal version-display/delete lifecycle proof,
-     and App Review/privacy wording draft are pinned, but license acceptance and
-     final App Review/privacy approval remain open.
+     and App Review/privacy wording draft are pinned. The model tarball license
+     review is now explicit and found no separate model license file, so legal /
+     App Review must accept that surface or a replacement model artifact before
+     release.

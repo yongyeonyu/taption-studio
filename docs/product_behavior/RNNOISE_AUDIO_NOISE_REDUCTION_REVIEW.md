@@ -71,6 +71,11 @@
   Keep `model_license_named=false` in the acceptance audit until legal/App
   Review explicitly accepts the model license surface. Pinning checksum and byte
   count alone is not release approval.
+- License-file review status is pinned in
+  `docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json`:
+  the reviewed model tarball license-file check is complete, no separate model
+  license file is present, and model license acceptance remains
+  `blocked_missing_separate_license`.
 
 ## Taption Integration Boundary
 
