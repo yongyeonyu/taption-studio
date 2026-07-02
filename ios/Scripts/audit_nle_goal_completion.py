@@ -561,6 +561,37 @@ def run_real_device_visual_proof_audit(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def run_av1_current_path_audit(repo_root: Path) -> dict[str, Any]:
+    script_path = Path(__file__).with_name("audit_av1_current_path.py")
+    if not script_path.exists():
+        return {
+            "exit_code": 127,
+            "payload": {
+                "status": "fail",
+                "failures": [f"missing {script_path}"],
+            },
+            "stderr": "",
+        }
+    completed = subprocess.run(
+        [sys.executable, str(script_path), "--repo-root", str(repo_root)],
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    try:
+        payload = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        payload = {
+            "status": "fail",
+            "failures": ["AV1 current-path audit output is not JSON"],
+        }
+    return {
+        "exit_code": completed.returncode,
+        "payload": payload if isinstance(payload, dict) else {},
+        "stderr": completed.stderr,
+    }
+
+
 def run_device_launch_precondition_audit(repo_root: Path) -> dict[str, Any]:
     script_path = Path(__file__).with_name("audit_nle_device_launch_precondition.py")
     if not script_path.exists():
@@ -854,6 +885,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
     real_device_manifest = latest_real_device_manifest(repo_root)
     software_codec = software_codec_release_status(repo_root)
     visual_proof = run_real_device_visual_proof_audit(repo_root).get("payload", {})
+    av1_current_path = run_av1_current_path_audit(repo_root).get("payload", {})
     device_launch_precondition = run_device_launch_precondition_audit(repo_root).get("payload", {})
     active_subtitle_lookup = active_subtitle_lookup_status(repo_root)
     agent_output_classification = agent_output_classification_status(repo_root)
@@ -1052,11 +1084,12 @@ def audit(repo_root: Path) -> dict[str, Any]:
         criterion(
             "av1-wording-current-path",
             "AV1 route wording matches compatibility transcode to HEVC then native AVPlayer editing.",
-            "proved" if docs_contain(repo_root, "compatibility output") else "partial",
+            "proved" if av1_current_path.get("status") == "pass" else "partial",
             [
                 "ios/Scripts/audit_av1_current_path.py",
                 "docs/nle_engine/NLE_C13_AV1_CURRENT_PATH_GUARD_CHECKPOINT_20260626.md",
             ],
+            av1_current_path.get("failures", []),
         ),
         criterion(
             "software-codec-release-gate",
@@ -1158,6 +1191,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
         "real_device_manifest": real_device_manifest,
         "device_launch_precondition": device_launch_precondition,
         "real_device_visual_proof": visual_proof,
+        "av1_current_path": av1_current_path,
         "software_codec_release_gate": software_codec,
         "active_subtitle_lookup": active_subtitle_lookup,
         "agent_output_classification": agent_output_classification,

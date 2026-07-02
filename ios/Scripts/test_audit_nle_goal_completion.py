@@ -139,6 +139,7 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
         scripts = root / "ios/Scripts"
         logs = root / "ios/Reports/Logs"
         code = root / "ios/Taption/Core/Codecs"
+        release_media = root / "ios/Taption/Core/Release/Media"
         ui = root / "ios/Taption/UI/Release"
         ux_release = root / "ios/Taption/UX/Release"
         playback_sync = root / "ios/Taption/UX/Common/PlaybackSync"
@@ -152,6 +153,7 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
             scripts,
             logs,
             code,
+            release_media,
             ui,
             ux_release,
             playback_sync,
@@ -176,13 +178,36 @@ class NLEGoalCompletionAuditTests(unittest.TestCase):
             encoding="utf-8",
         )
         (docs_nle / "NLE_EXECUTION_PROTOCOL.md").write_text(
-            "C14\nC20\n수정채택\n",
+            "C14\nC20\n수정채택\nDo not describe that path as direct original-AV1\n",
             encoding="utf-8",
         )
         (docs_nle / "optimize.md").write_text("", encoding="utf-8")
-        (planning_queue / "ACTION_ITEMS.md").write_text("", encoding="utf-8")
+        (planning_queue / "ACTION_ITEMS.md").write_text(
+            "현재 AV1 release path는 direct original-AV1 editor playback이 아니라\n",
+            encoding="utf-8",
+        )
+        (planning_queue / "lesson_n_learned.md").write_text(
+            "현재 release path는 AV1 detection -> HEVC compatibility transcode -> native AVPlayer editing이다\n",
+            encoding="utf-8",
+        )
         (quality_validation / "test_result.md").write_text("", encoding="utf-8")
         (code / "MediaCodecRouteOwner.swift").write_text("enum MediaCodecRouteOwner {}\n", encoding="utf-8")
+        (release_media / "AV1ReaderWriterHEVCTranscoder.swift").write_text(
+            "let codec = AVVideoCodecType.hevc\n",
+            encoding="utf-8",
+        )
+        (release_media / "VideoPlaybackCodecRegistration.swift").write_text(
+            "AV1 no longer enters a direct playback path\n",
+            encoding="utf-8",
+        )
+        (ui / "ContentViewModel+MediaOpen.swift").write_text(
+            "func detectAV1Codec() {}\nfunc presentAV1TranscodingPrompt() {}\n",
+            encoding="utf-8",
+        )
+        (ui / "ContentViewModel+AV1Transcoding.swift").write_text(
+            "openMedia(from: outputURL, skipAV1Prompt: true)\n",
+            encoding="utf-8",
+        )
         (ui / "TimelineViewportCanvas.swift").write_text("struct TimelineFrameXCoordinateCache {}\n", encoding="utf-8")
         (ux_release / "FrameClockSync.swift").write_text(
             """
@@ -264,7 +289,13 @@ struct PlaybackSubtitleSyncTests {
             encoding="utf-8",
         )
         (scripts / "analyze_device_timeline_log.py").write_text("# analyzer\n", encoding="utf-8")
-        (scripts / "audit_av1_current_path.py").write_text("# audit\n", encoding="utf-8")
+        (scripts / "audit_av1_current_path.py").write_text(
+            """
+import json
+print(json.dumps({"status": "pass", "failures": []}))
+""",
+            encoding="utf-8",
+        )
         evidence_dir = validation_evidence
         (evidence_dir / "software_codec_release_gate.json").write_text(
             json.dumps(
@@ -984,6 +1015,24 @@ struct PlaybackSubtitleSyncTests {
             "No current real-device/iCloud Taption log is recorded for the selected proof gate.",
             decoupling["missing"],
         )
+
+    def test_av1_current_path_audit_closes_wording_criterion(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+
+            result = self.run_script(root)
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        av1_wording = next(
+            criterion
+            for criterion in payload["criteria"]
+            if criterion["id"] == "av1-wording-current-path"
+        )
+        self.assertEqual(av1_wording["status"], "proved")
+        self.assertEqual(av1_wording["missing"], [])
+        self.assertEqual(payload["av1_current_path"]["status"], "pass")
 
     def test_current_final_real_device_manifest_proves_runtime_metric_criteria(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
