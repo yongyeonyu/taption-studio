@@ -3874,12 +3874,14 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["label.video.filename"].waitForExistence(timeout: 15), "Missing video filename - player not ready")
         let videoPanelFrame = app.descendants(matching: .any)["frame.landscape.video_player"]
         XCTAssertTrue(videoPanelFrame.waitForExistence(timeout: 8), "Missing video player frame")
+        let playPauseButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 8), "Missing footer play button")
 
         let initialHideCount = keyboardHideCount(app)
         let initialTextInputID = activeTimelineTextInputIdentifier(app, timeout: 8)
         let initialPlaybackToggleCount = playbackToggleEntries().count
 
-        videoPanelFrame.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        playPauseButton.tap()
         let playbackToggleCountAfterPlayTap = waitForPlaybackToggle(
             after: initialPlaybackToggleCount,
             isPlaying: true,
@@ -3899,7 +3901,7 @@ final class TaptionUITests: XCTestCase {
             step: "timeline-inline-playback-focus-owner-after-boundaries"
         )
 
-        videoPanelFrame.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.50)).tap()
+        playPauseButton.tap()
         _ = waitForPlaybackToggle(
             after: playbackToggleCountAfterPlayTap,
             isPlaying: false,
