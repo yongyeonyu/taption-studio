@@ -7,13 +7,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
 
 - date: `2026-07-02`
 - branch: `main`
-- app version/build: `01.00.51 (107)`
-- TestFlight: build `107` is `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `3a16eee7-422c-41f8-a712-02db6edc1c05`.
+- app version/build: `01.00.51 (108)`
+- TestFlight: build `108` is `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `ff2ad44f-c769-4ad9-b472-92711c844b2d`.
 - current execution source: `docs/planning_queue/ACTION_ITEMS.md`
 - latest release note: `docs/release_notes/RELEASE_v01.00.51.md`
 - latest release-preflight token: v01.00.51 high-tier STT2 public-exposure
-  fail-closed gate and TestFlight build `107` delivery.
+  fail-closed gate, RNNoise review-wording release-surface guard, and TestFlight
+  build `108` delivery.
 - latest NLE behavior snapshot token: NLE C97 playback projection reuse lineage,
   C130 boundary-stress gate hardening, C129 playback deferral, C128 playback
   boundary snapshot, and playhead/widget guard proof.
@@ -23,7 +24,7 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
   `current-head-final-nle-real-device-proof-20260702T124801Z-cpu66`.
 - latest connected-iPad NLE visual proof reference is
   `ios/Reports/BetaDeviceTest/current-head-av1-audit-visual-proof-20260702T131309Z/`;
-  it predates the `01.00.51 (107)` version bump and is not current-head
+  it predates the `01.00.51 (108)` version bump and is not current-head
   behavior proof for this delivery build. The AV1 wording-current-path audit
   quirk is closed by `audit_av1_current_path.py`; the portrait keyboard/touch
   proof is closed by
@@ -40,13 +41,17 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     passed with `status=blocked`, `safely_blocked=true`, and findings `[]`.
   - Generic iOS build passed:
     `cd ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination 'generic/platform=iOS' build -quiet`.
+  - Focused Swift version test passed on `CodexIPad`.
+  - RNNoise source/model acceptance audit passed in the expected blocked state,
+    and RNNoise release-surface audit passed with no app-target/package/public
+    copy exposure.
   - Focused Swift STT2 gate tests passed on `CodexIPad` for non-internal
     rejection and internal allowed paths.
   - TestFlight archive/export/upload passed for
-    `ios/Reports/Archives/Taption-01.00.51-107.xcarchive` and
-    `ios/Reports/TestFlightExport/01.00.51-107/Taption.ipa`; App Store Connect
+    `ios/Reports/Archives/Taption-01.00.51-108.xcarchive` and
+    `ios/Reports/TestFlightExport/01.00.51-108/Taption.ipa`; App Store Connect
     returned `VALID` / `INTERNAL_ONLY`, delivery UUID
-    `3a16eee7-422c-41f8-a712-02db6edc1c05`.
+    `ff2ad44f-c769-4ad9-b472-92711c844b2d`.
   - Binary-size observation refreshed:
     IPA `25.6MB`, app bundle `41.9MB`, archive `93.0MB`.
   - Current-head connected-iPad NLE behavior proof, Medium, App Store public

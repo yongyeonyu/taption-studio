@@ -55,18 +55,19 @@
     connected-iPad Medium manifest-accepted install/relaunch proof.
 
 - `v01.00.51 TestFlight internal release closeout`
-  - 완료: release candidate `01.00.51 (107)` was archived, exported, uploaded to
+  - 완료: release candidate `01.00.51 (108)` was archived, exported, uploaded to
     App Store Connect, and processed as TestFlight `VALID` / `INTERNAL_ONLY`.
-    This carries the high-tier STT2 public-exposure fail-closed gate into the
-    internal TestFlight delivery train.
+    This carries the high-tier STT2 public-exposure fail-closed gate and
+    RNNoise review-wording release-surface guard into the internal TestFlight
+    delivery train.
   - 산출물:
-    - archive: `ios/Reports/Archives/Taption-01.00.51-107.xcarchive`
-    - export: `ios/Reports/TestFlightExport/01.00.51-107/Taption.ipa`
+    - archive: `ios/Reports/Archives/Taption-01.00.51-108.xcarchive`
+    - export: `ios/Reports/TestFlightExport/01.00.51-108/Taption.ipa`
     - release note: `docs/release_notes/RELEASE_v01.00.51.md`
     - validation snapshot: `docs/quality_validation/test_result.md`
     - binary-size evidence:
       `docs/validation_evidence/release_binary_size_observations.json`
-  - delivery UUID: `3a16eee7-422c-41f8-a712-02db6edc1c05`
+  - delivery UUID: `ff2ad44f-c769-4ad9-b472-92711c844b2d`
   - validation:
     - `git diff --check`
     - `cd ios && Scripts/validate_version.sh` returned
@@ -76,6 +77,8 @@
     - `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked`
       passed with `status=blocked`, `safely_blocked=true`, and findings `[]`
     - focused Swift version/STT2 gate tests passed on `CodexIPad`
+    - RNNoise source/model acceptance and release-surface audits passed in the
+      expected blocked/no-public-surface state
     - generic iOS build passed
     - `Scripts/archive_testflight.sh`, `Scripts/export_testflight_ipa.sh`, and
       `Scripts/upload_testflight.sh` completed with App Store Connect

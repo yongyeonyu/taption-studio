@@ -8,7 +8,7 @@ Taption 개발 문서 허브입니다. 루트에는 이 네비게이션 파일�
 
 ## Current Snapshot
 
-- Current local/device behavior checkpoint: `01.00.51 (107)`
+- Current local/device behavior checkpoint: `01.00.51 (108)`
 - Latest release note: [RELEASE_v01.00.51.md](release_notes/RELEASE_v01.00.51.md)
 - Latest verification snapshot: [test_result.md](quality_validation/test_result.md)
 - Current live queue: [ACTION_ITEMS.md](planning_queue/ACTION_ITEMS.md)

@@ -26,16 +26,16 @@
 - project: `ios/taption.xcodeproj`
 - scheme: `Taption`
 - bundle id: `com.taption.app`
-- latest local checkpoint: `01.00.51 (107)`
-- latest TestFlight result: build `107`, `VALID` / `INTERNAL_ONLY`, delivery UUID
-  `3a16eee7-422c-41f8-a712-02db6edc1c05`
+- latest local checkpoint: `01.00.51 (108)`
+- latest TestFlight result: build `108`, `VALID` / `INTERNAL_ONLY`, delivery UUID
+  `ff2ad44f-c769-4ad9-b472-92711c844b2d`
 - latest connected-iPad NLE playback proof is
   `ios/Reports/NLEValidationMatrix/current-head-final-nle-playback-proof-20260702T124801Z/`
   plus strict real-device proof gate
   `current-head-final-nle-real-device-proof-20260702T124801Z-cpu66`.
   Latest connected-iPad visual proof is
   `ios/Reports/BetaDeviceTest/current-head-av1-audit-visual-proof-20260702T131309Z/`;
-  it predates the `01.00.51 (107)` version bump, so release upload proof remains
+  it predates the `01.00.51 (108)` version bump, so release upload proof remains
   delivery proof and not current-head manual visual proof.
 - latest release tag: `v01.00.19`
 - current product direction: paid-upfront first public release, no ads in the
@@ -1309,14 +1309,15 @@
     Notion URLs render a not-found/permission page and miss visible `Taption`,
     `Help`, and `Auto Caption` tokens.
   - `2026-07-02`: TestFlight archive/export/upload passed for
-    `01.00.51 (107)`. App Store Connect processing returned `VALID` /
+    `01.00.51 (108)`. App Store Connect processing returned `VALID` /
     `INTERNAL_ONLY`, delivery UUID
-    `3a16eee7-422c-41f8-a712-02db6edc1c05`. This refreshes the internal
+    `ff2ad44f-c769-4ad9-b472-92711c844b2d`. This refreshes the internal
     TestFlight delivery after the high-tier STT2 public-exposure fail-closed
-    gate. Release validation passed with `Version OK: 01.00.51`, and
-    binary-size observation was refreshed for
-    `ios/Reports/Archives/Taption-01.00.51-107.xcarchive` /
-    `ios/Reports/TestFlightExport/01.00.51-107/Taption.ipa`. Account-side App
+    gate and RNNoise review-wording release-surface guard. Release validation
+    passed with `Version OK: 01.00.51`, focused version test, generic iOS build,
+    and binary-size observation was refreshed for
+    `ios/Reports/Archives/Taption-01.00.51-108.xcarchive` /
+    `ios/Reports/TestFlightExport/01.00.51-108/Taption.ipa`. Account-side App
     Store metadata, pricing, screenshots, privacy-answer, and public support URL
     proof remain open.
 - Remaining actions:
