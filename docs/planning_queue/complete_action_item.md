@@ -15,6 +15,26 @@
 
 ## 2026-07-02
 
+- `RNNoise App Review/privacy wording documented gate`
+  - 완료: RNNoise remains hidden/internal, but the future App Review/privacy
+    wording draft is now documented in
+    `docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md`.
+  - 완료: `audit_rnnoise_source_model_acceptance.py` now separates documented
+    wording from approval. Current evidence reports
+    `app_review_wording_documented=true` and `privacy_wording_documented=true`,
+    while `app_review_wording_approved=false` and
+    `privacy_wording_approved=false` keep the source/model acceptance gate
+    blocked.
+  - 검증:
+    - `python3 -m unittest ios/Scripts/test_audit_rnnoise_source_model_acceptance.py`
+    - `python3 ios/Scripts/audit_rnnoise_source_model_acceptance.py --repo-root . --require-blocked`
+    - `python3 -m unittest ios/Scripts/test_audit_rnnoise_release_surface.py`
+    - `python3 ios/Scripts/audit_rnnoise_release_surface.py --repo-root . --require-pass`
+    - `git diff --check`
+  - 이관: `rnnoise-audio-noise-reduction` remains live for model license
+    acceptance and connected/low-end playback/edit performance proof before any
+    app-target integration or user-visible UI.
+
 - `Recognition model lifecycle fail-closed refresh for 01.00.51`
   - 완료: latest `01.00.51 (107)` source still keeps Medium runtime download
     fail-closed until connected-iPad manifest-accepted Medium download proof and

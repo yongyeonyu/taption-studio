@@ -48,6 +48,8 @@
     "delete_behavior_proof": "TaptionTests/OfflineNoiseReductionPrototypeBridgeTests/testHiddenRNNoiseModelDeleteScopeLeavesWhisperAndSharedCacheUntouched"
   },
   "app_review": {
+    "wording_documented": true,
+    "privacy_wording_documented": true,
     "wording_status": "not_started",
     "privacy_status": "not_started"
   },
@@ -59,6 +61,6 @@
   "blocked_reasons": [
     "model artifact license is not accepted",
     "connected-device performance proof is missing",
-    "App Review and privacy wording are not approved"
+    "App Review and privacy wording are documented but not approved"
   ]
 }

@@ -1657,6 +1657,14 @@
     It still remains `blocked` because model license acceptance, App Review /
     privacy wording, and connected/low-end device playback/edit performance
     proof are missing.
+  - `2026-07-02`: App Review/privacy wording is now documented without changing
+    the public release surface. The review doc states RNNoise remains
+    hidden/internal, local/on-device only, no user media upload, local ML resource
+    files rather than executable code, no arbitrary runtime model fetch, and
+    RNNoise-owned delete scope. The acceptance audit now reports
+    `app_review_wording_documented=true` and `privacy_wording_documented=true`
+    while still keeping `app_review_wording_approved=false` and
+    `privacy_wording_approved=false`.
   - Validation passed:
     `python3 -m unittest ios/Scripts/test_audit_rnnoise_release_surface.py`,
     the recent 84-test action-item script bundle, release-surface audits for
@@ -1674,8 +1682,9 @@
     `audit_rnnoise_release_surface.py --require-pass` passed with no app-target
     runtime/package/public-copy surface. `audit_rnnoise_source_model_acceptance.py
     --require-blocked` reported `status=blocked`, `safely_blocked=true`,
-    version/delete lifecycle proof present, and remaining blockers for model
-    license acceptance, App Review/privacy wording, and connected/low-end
+    version/delete lifecycle proof present, App Review/privacy wording
+    documented, and remaining blockers for model license acceptance, App
+    Review/privacy approval, and connected/low-end
     playback/edit performance proof.
 - Remaining actions:
   1. Replace the test-target prototype with a reviewed hidden/internal
@@ -1687,5 +1696,6 @@
   3. Add low-end iPad/iPhone CPU, memory, thermal, battery, Recognition latency,
      and playback/edit responsiveness proof before any user-visible UI.
   4. Add accepted model license proof before shipping. Model name/version/
-     checksum/byte count and hidden/internal version-display/delete lifecycle
-     proof are pinned, but license acceptance remains open.
+     checksum/byte count, hidden/internal version-display/delete lifecycle proof,
+     and App Review/privacy wording draft are pinned, but license acceptance and
+     final App Review/privacy approval remain open.

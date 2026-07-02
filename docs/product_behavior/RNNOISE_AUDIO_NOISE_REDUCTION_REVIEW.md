@@ -133,6 +133,27 @@
   - Delete proof must show no effect on Whisper/Auto Caption model folders,
     shared clip-audio cache ownership, playback, subtitle editing, or export.
 
+## RNNoise App Review / Privacy Wording Draft
+
+- This feature is hidden/internal and is not part of the first public release.
+- App Review wording:
+  - Noise reduction, when enabled in a future release, processes audio locally on
+    device.
+  - Future RNNoise preprocessing would run before Auto Caption consumes the
+    local clip-audio cache.
+  - No user media is uploaded to an external server for RNNoise processing.
+  - RNNoise model resources are local ML resource files, not executable code.
+  - Runtime model download remains disabled until Taption has an accepted
+    source/model artifact, license surface, version/checksum metadata, and
+    connected-device performance proof.
+- Privacy wording:
+  - Taption does not collect or transmit source video, source audio, denoised
+    audio, or generated model cache files for RNNoise processing.
+  - Delete removes RNNoise-owned model/cache files only.
+  - RNNoise processing must not change the existing paid-first/no-ads privacy
+    posture or the current Data Not Collected App Store privacy answer without
+    a separate owner review.
+
 ## Current Decision
 
 - License review is compatible enough for a future spike, but not sufficient for
@@ -156,8 +177,8 @@
   `accepted` before any RNNoise source/model code moves into the app target.
 - `2026-07-02`: model artifact name, version/checksum, byte count, and content
   checksums are pinned from the official Xiph model tarball. The acceptance gate
-  remains blocked because the model license, lifecycle proof, App Review/privacy
-  wording, and device performance proof are still missing.
+  remains blocked because the model license, App Review/privacy approval, and
+  device performance proof are still missing.
 - RNNoise remains a parked P2 prototype candidate. The next concrete step is a
   reviewed hidden/internal source/model wrapper plus shared clip-audio cache and
   device performance proof, with no app-visible UI and no runtime model

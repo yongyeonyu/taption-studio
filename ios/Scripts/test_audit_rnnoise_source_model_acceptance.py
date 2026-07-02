@@ -51,6 +51,8 @@ def accepted_fixture() -> dict[str, object]:
             "delete_behavior_proof_present": True,
         },
         "app_review": {
+            "wording_documented": True,
+            "privacy_wording_documented": True,
             "wording_status": "approved",
             "privacy_status": "approved",
         },
@@ -87,6 +89,10 @@ class RNNoiseSourceModelAcceptanceAuditTests(unittest.TestCase):
         self.assertTrue(payload["gates"]["version_display_proof_present"])
         self.assertTrue(payload["gates"]["update_button_policy_documented"])
         self.assertTrue(payload["gates"]["delete_behavior_proof_present"])
+        self.assertTrue(payload["gates"]["app_review_wording_documented"])
+        self.assertTrue(payload["gates"]["privacy_wording_documented"])
+        self.assertFalse(payload["gates"]["app_review_wording_approved"])
+        self.assertFalse(payload["gates"]["privacy_wording_approved"])
 
     def test_require_accepted_fails_for_current_blocked_evidence(self) -> None:
         completed = run_audit("--repo-root", str(REPO_ROOT), "--require-accepted")
@@ -181,6 +187,52 @@ class RNNoiseSourceModelAcceptanceAuditTests(unittest.TestCase):
         self.assertIn(
             "RNNoise Source Notice Capture",
             payload["facts"]["missing_source_notice_phrases"],
+        )
+
+    def test_missing_app_review_privacy_wording_doc_keeps_fixture_unaccepted(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            policy = root / "docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md"
+            policy.parent.mkdir(parents=True, exist_ok=True)
+            policy.write_text(
+                "\n".join(
+                    [
+                        "## RNNoise Model Lifecycle Policy",
+                        "Version display:",
+                        "Update button:",
+                        "Delete behavior:",
+                        "It must not fetch arbitrary RNNoise model files at app runtime.",
+                        "## RNNoise Source Notice Capture",
+                        "Copyright (c) 2007-2017, 2024 Jean-Marc Valin",
+                        "Copyright (c) 2023 Amazon",
+                        "Copyright (c) 2017, Mozilla",
+                        "Copyright (c) 2005-2017, Xiph.Org Foundation",
+                        "Copyright (c) 2003-2004, Mark Borgerding",
+                        "Neither the name of the Xiph.Org Foundation nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            evidence = self.write_evidence(root, accepted_fixture())
+            completed = run_audit(
+                "--repo-root",
+                str(root),
+                "--evidence",
+                str(evidence),
+                "--require-accepted",
+            )
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertFalse(payload["gates"]["app_review_wording_documented"])
+        self.assertFalse(payload["gates"]["privacy_wording_documented"])
+        self.assertIn(
+            "RNNoise App Review / Privacy Wording Draft",
+            payload["facts"]["missing_app_review_wording_phrases"],
+        )
+        self.assertIn(
+            "Privacy wording:",
+            payload["facts"]["missing_privacy_wording_phrases"],
         )
 
 

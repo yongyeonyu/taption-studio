@@ -33,6 +33,18 @@ REQUIRED_SOURCE_NOTICE_PHRASES = [
     "Copyright (c) 2003-2004, Mark Borgerding",
     "Neither the name of the Xiph.Org Foundation nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.",
 ]
+REQUIRED_APP_REVIEW_WORDING_PHRASES = [
+    "RNNoise App Review / Privacy Wording Draft",
+    "This feature is hidden/internal and is not part of the first public release.",
+    "Noise reduction, when enabled in a future release, processes audio locally on device.",
+    "No user media is uploaded to an external server for RNNoise processing.",
+    "RNNoise model resources are local ML resource files, not executable code.",
+]
+REQUIRED_PRIVACY_WORDING_PHRASES = [
+    "Privacy wording:",
+    "Taption does not collect or transmit source video, source audio, denoised audio, or generated model cache files for RNNoise processing.",
+    "Delete removes RNNoise-owned model/cache files only.",
+]
 
 
 def read_text(path: Path) -> str:
@@ -96,6 +108,14 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         phrase for phrase in REQUIRED_SOURCE_NOTICE_PHRASES
         if " ".join(phrase.split()) not in normalized_policy_text
     )
+    missing_app_review_wording_phrases = sorted(
+        phrase for phrase in REQUIRED_APP_REVIEW_WORDING_PHRASES
+        if " ".join(phrase.split()) not in normalized_policy_text
+    )
+    missing_privacy_wording_phrases = sorted(
+        phrase for phrase in REQUIRED_PRIVACY_WORDING_PHRASES
+        if " ".join(phrase.split()) not in normalized_policy_text
+    )
 
     gates = {
         "json_loaded": "_json_error" not in evidence and bool(evidence),
@@ -132,6 +152,14 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         "delete_behavior_proof_present": (
             field(evidence, "lifecycle.delete_behavior_proof_present") is True
         ),
+        "app_review_wording_documented": (
+            field(evidence, "app_review.wording_documented") is True
+            and not missing_app_review_wording_phrases
+        ),
+        "privacy_wording_documented": (
+            field(evidence, "app_review.privacy_wording_documented") is True
+            and not missing_privacy_wording_phrases
+        ),
         "app_review_wording_approved": field(evidence, "app_review.wording_status") == "approved",
         "privacy_wording_approved": field(evidence, "app_review.privacy_status") == "approved",
         "connected_device_performance_proof_present": (
@@ -160,6 +188,8 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         "version_display_proof_present",
         "update_button_policy_documented",
         "delete_behavior_proof_present",
+        "app_review_wording_documented",
+        "privacy_wording_documented",
         "app_review_wording_approved",
         "privacy_wording_approved",
         "connected_device_performance_proof_present",
@@ -195,6 +225,8 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
             "blocked_reasons": blocked_reasons if isinstance(blocked_reasons, list) else [],
             "missing_update_policy_phrases": missing_update_policy_phrases,
             "missing_source_notice_phrases": missing_source_notice_phrases,
+            "missing_app_review_wording_phrases": missing_app_review_wording_phrases,
+            "missing_privacy_wording_phrases": missing_privacy_wording_phrases,
         },
         "notes": [
             "Blocked is the expected current state until source, model, lifecycle, App Review, and device proof are accepted.",
