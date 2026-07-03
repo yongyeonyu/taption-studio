@@ -1318,6 +1318,15 @@
     `memory_pressure_stage_start/end=warning/warning`,
     `whisperkit_runtime_cache_release_status=released`, and
     `hypothesis_transcript_row_count=82`.
+  - `2026-07-04 KST`: Whisper progressive runtime now applies the resource
+    governor before choosing `runtime_batch_window_count`, so
+    `interactive_throttle` and `memory_pressure_throttle` profiles force
+    unbatched one-window draft publishing instead of continuing a larger batch
+    with only `worker_count=1`. The analyzer
+    `--require-resource-governor-throttle-during-recognition` gate now rejects
+    missing `runtime_batch_window_count` and rejects throttled runs with batch
+    count above `1`. Local focused validation is required before the next
+    connected-iPad Large overlap rerun.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`

@@ -1566,11 +1566,14 @@ struct WhisperRecognitionSkeletonTests {
         #expect(medium.policyID == "interactive_throttle")
         #expect(medium.profile.transcriptionWorkerCount == 1)
         #expect(medium.profile.stagePublishMinimumInterval == 0.45)
+        #expect(!medium.profile.batchesDraftSubtitlePublishes)
         #expect(large.isThrottled)
         #expect(large.profile.transcriptionWorkerCount == 1)
+        #expect(!large.profile.batchesDraftSubtitlePublishes)
         #expect(small.isThrottled)
         #expect(small.policyID == "interactive_throttle")
         #expect(small.profile.transcriptionWorkerCount == 1)
+        #expect(!small.profile.batchesDraftSubtitlePublishes)
         #expect(!smallPlayback.isThrottled)
         #expect(smallPlayback.profile == base)
         #expect(!idleLarge.isThrottled)
@@ -1579,8 +1582,10 @@ struct WhisperRecognitionSkeletonTests {
         #expect(memoryPressureSmall.policyID == "memory_pressure_throttle")
         #expect(memoryPressureSmall.profile.transcriptionWorkerCount == 1)
         #expect(memoryPressureSmall.profile.stagePublishMinimumInterval == 0.45)
+        #expect(!memoryPressureSmall.profile.batchesDraftSubtitlePublishes)
         #expect(interactiveCriticalLarge.isThrottled)
         #expect(interactiveCriticalLarge.policyID == "interactive_throttle")
+        #expect(!interactiveCriticalLarge.profile.batchesDraftSubtitlePublishes)
     }
 
     @Test func accuracyFirstLiveDraftPublishingUsesStableUnbatchedProgressiveWindows() {

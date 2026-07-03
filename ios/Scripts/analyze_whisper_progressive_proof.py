@@ -548,6 +548,7 @@ def main() -> int:
         string_field(latest_completed, "resource_governor_memory_pressure_stage_during_recognition")
         if latest_completed else ""
     )
+    runtime_batch_window_count = numeric_int(latest_completed, "runtime_batch_window_count") if latest_completed else None
     if args.require_resource_governor_throttle_during_recognition:
         if resource_governor_throttled_during_recognition is not True:
             failures.append("missing_resource_governor_throttled_during_recognition")
@@ -564,6 +565,10 @@ def main() -> int:
                 "resource_governor_worker_count_during_recognition_"
                 f"{resource_governor_worker_count_during_recognition}"
             )
+        if runtime_batch_window_count is None:
+            failures.append("missing_resource_governor_runtime_batch_window_count")
+        elif runtime_batch_window_count > 1:
+            failures.append(f"resource_governor_throttled_batch_window_count_{runtime_batch_window_count}")
         if (
             resource_governor_throttle_policy_during_recognition == "interactive_throttle"
             and not (
@@ -988,7 +993,7 @@ def main() -> int:
         "runtime_audio_extraction_elapsed_sec": numeric_float(latest_completed, "runtime_audio_extraction_elapsed_sec") if latest_completed else None,
         "runtime_transcription_elapsed_sec": numeric_float(latest_completed, "runtime_transcription_elapsed_sec") if latest_completed else None,
         "runtime_window_elapsed_sec": numeric_float(latest_completed, "runtime_window_elapsed_sec") if latest_completed else None,
-        "runtime_batch_window_count": numeric_int(latest_completed, "runtime_batch_window_count") if latest_completed else None,
+        "runtime_batch_window_count": runtime_batch_window_count,
         "whisper_full_pipeline_elapsed_sec": numeric_float(latest_completed, "whisper_full_pipeline_elapsed_sec") if latest_completed else None,
         "whisper_real_time_factor": numeric_float(latest_completed, "whisper_real_time_factor") if latest_completed else None,
         "playback_stutter_status": playback_stutter_status,

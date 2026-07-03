@@ -335,10 +335,18 @@ actor WhisperKitRecognitionRuntime {
                     var windowIndex = 0
                     while windowIndex < plan.windows.count {
                         try Task.checkCancellation()
+                        let batchGovernorState = await resourceGovernorStateProvider?() ?? .idle
+                        let batchGovernorDecision = WhisperRecognitionResourceGovernor.governedProfile(
+                            baseProfile: performanceProfile,
+                            modelID: modelID,
+                            playbackActive: batchGovernorState.playbackActive,
+                            editActive: batchGovernorState.editActive,
+                            memoryPressureStage: batchGovernorState.memoryPressureStage
+                        )
                         let batchWindowCount = Self.progressiveBatchWindowCount(
                             startingAt: windowIndex,
                             plan: plan,
-                            performanceProfile: performanceProfile
+                            performanceProfile: batchGovernorDecision.profile
                         )
                         if batchWindowCount > 1 {
                             let batchEndIndex = min(plan.windows.count, windowIndex + batchWindowCount)
@@ -373,14 +381,8 @@ actor WhisperKitRecognitionRuntime {
                                 batchAudio.forEach { removeTemporaryRecognitionAudio($0.audioResult) }
                             }
 
-                            let governorState = await resourceGovernorStateProvider?() ?? .idle
-                            let governorDecision = WhisperRecognitionResourceGovernor.governedProfile(
-                                baseProfile: performanceProfile,
-                                modelID: modelID,
-                                playbackActive: governorState.playbackActive,
-                                editActive: governorState.editActive,
-                                memoryPressureStage: governorState.memoryPressureStage
-                            )
+                            let governorState = batchGovernorState
+                            let governorDecision = batchGovernorDecision
                             let options = Self.progressiveDecodingOptions(
                                 languageCode: languageCode,
                                 workerCount: governorDecision.profile.transcriptionWorkerCount

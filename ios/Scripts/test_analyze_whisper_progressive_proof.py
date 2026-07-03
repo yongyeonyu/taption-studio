@@ -192,7 +192,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "resource_governor_worker_count_during_recognition": 1,
                 "resource_governor_memory_pressure_stage_during_recognition": "warning",
                 "runtime_audio_extraction_elapsed_sec": 0.2,
-                "runtime_batch_window_count": 2,
+                "runtime_batch_window_count": 1,
                 "runtime_transcription_elapsed_sec": 1.3,
                 "runtime_vad_elapsed_sec": 0.4,
                 "runtime_window_elapsed_sec": 1.6,
@@ -285,7 +285,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(payload["elapsed_sec"], 5.2)
         self.assertEqual(payload["recognition_elapsed_after_prepare_sec"], 5.2)
         self.assertEqual(payload["runtime_transcription_elapsed_sec"], 1.3)
-        self.assertEqual(payload["runtime_batch_window_count"], 2)
+        self.assertEqual(payload["runtime_batch_window_count"], 1)
         self.assertEqual(payload["whisper_real_time_factor"], 0.08)
         self.assertEqual(payload["placeholder_installed_count"], 1)
         self.assertEqual(payload["placeholder_gap_count"], 1)
@@ -345,6 +345,34 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "interactive_throttle",
         )
         self.assertEqual(payload["resource_governor_worker_count_during_recognition"], 1)
+
+    def test_resource_governor_gate_rejects_throttled_batching(self) -> None:
+        records = self.proof_records()
+        records[5]["runtime_batch_window_count"] = 2
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-resource-governor-throttle-during-recognition",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("resource_governor_throttled_batch_window_count_2", payload["failures"])
+
+    def test_resource_governor_gate_rejects_missing_batch_count(self) -> None:
+        records = self.proof_records()
+        records[5].pop("runtime_batch_window_count")
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-resource-governor-throttle-during-recognition",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_resource_governor_runtime_batch_window_count", payload["failures"])
 
     def test_connected_device_resource_gate_accepts_memory_battery_thermal_evidence(self) -> None:
         result = self.run_analyzer(
