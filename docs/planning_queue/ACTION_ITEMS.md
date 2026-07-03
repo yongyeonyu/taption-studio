@@ -272,6 +272,24 @@
     proof body: `/usr/bin/automationmodetool status` reports `Automation Mode is
     disabled` and connected-iPad lock state reports `passcodeRequired: true`.
     Keep this as preflight blocker evidence only.
+  - `2026-07-03` best-effort on-demand retry
+    `ios/Reports/BetaDeviceTest/touch-latency-best-effort-on-demand-20260703T111919Z/`
+    set `REQUIRE_HOST_AUTOMATION_MODE_ENABLED=0` to let xcodebuild try enabling
+    Automation Mode itself. Package resolve and build-for-testing succeeded, and
+    the connected iPad was unlocked (`passcodeRequired=false`,
+    `unlockedSinceBoot=true`), but `test-without-building` still failed before
+    the UI test body with `Timed out while enabling automation mode`.
+    `host-automation-mode-preflight.json` recorded
+    `host_automation_mode_disabled_best_effort`,
+    `automation_mode_disabled=true`, `automation_mode_enabled=false`, and
+    `authentication_bypass_enabled=true`; manual
+    `host-automation-mode-preflight-analysis.json --require-enabled` failed only
+    `host_automation_mode_disabled`. The copied automation logs were stale
+    (`app_build=108`, `age_seconds>71000`) and strict analysis failed with
+    `session anchor stale`, missing touch latency, missing touch drag summary,
+    missing visible-follow, and missing XCUITest L-handle evidence. Do not retry
+    this best-effort bypass as behavior proof; the remaining gate still requires
+    host Automation Mode to report enabled before the test body can run.
 - Remaining actions:
   1. Run connected-iPad proof with
      `--require-touch-drag-retained-render-packet-evidence` once Automation Mode
@@ -645,6 +663,14 @@
     disabled and the connected iPad locked (`passcodeRequired: true`). This is
     current proof preflight evidence only; it must not be counted as L-handle
     behavior proof or failure.
+  - `2026-07-03` best-effort on-demand retry
+    `ios/Reports/BetaDeviceTest/touch-latency-best-effort-on-demand-20260703T111919Z/`
+    supersedes the stale lock part of that note: the connected iPad was unlocked
+    (`passcodeRequired=false`, `unlockedSinceBoot=true`), but xcodebuild still
+    timed out while enabling Automation Mode before the `touch_keyboard_lhandle`
+    body. Copied automation logs were stale (`app_build=108`,
+    `age_seconds>71000`) and contained no current L-handle evidence, so this is
+    blocker evidence only.
 - Remaining action:
   - connected-iPad edit-mode literal coordinate proof for
     `handle.video.bottom_left_resize`; current iPad attempts still fail before
