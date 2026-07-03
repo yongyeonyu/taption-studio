@@ -1287,6 +1287,23 @@
     failed strict progressive-update criteria; use it only as metric-emission
     proof and rerun the Large overlap gate with
     `MAX_PLAYBACK_TOGGLE_START_COMMAND_P95_MS`.
+  - `2026-07-04 KST`: connected-iPad Large Recognition/NLE overlap proof was
+    rerun with the new playback start-command gate at
+    `ios/Reports/WhisperProgressiveProof/recognition-nle-overlap-command-split-large-300s-20260703T213315Z/`.
+    The first analyzer pass intentionally overconstrained the run with the
+    memory-pressure-specific policy gate and failed only
+    `memory_pressure_resource_governor_policy_interactive_throttle`; that is
+    not a playback regression because edit-active overlap uses
+    `interactive_throttle` by design. The command-split gate reanalysis
+    `whisper-progressive-proof-analysis-command-split-gate.json` passes with
+    `failures=[]`, `model_install_checksum_source=cached_install_info`,
+    `edit_responsiveness_p95_ms=0.9425`, `seek_responsiveness_p95_ms=1.0837`,
+    `playback_toggle_start_command_p95_ms=3.7425`,
+    `playback_frame_progress_wait_p95_ms=511.9879`, legacy total
+    `playback_toggle_responsiveness_p95_ms=517.2661`,
+    `memory_pressure_stage_start/end=warning/warning`,
+    `whisperkit_runtime_cache_release_status=released`, and
+    `hypothesis_transcript_row_count=82`.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
@@ -1609,6 +1626,22 @@
   future STT/VAD assembly, caption split, trim, and export logic a model-level
   signal for subtitles that must be reviewed or split at multiclip cut seams
   without changing UI, import flow, or persistence. Focused proof passed
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- `2026-07-04 KST`: the NLE graph now has graph-only speech artifact range
+  nodes for future VAD and Recognition windows. `SpeechArtifactRange` input
+  builds deterministic `SpeechArtifactNode` identities from artifact kind,
+  source, frame range, duplicate ordinal, signature, and path, without changing
+  project persistence, import, UI, or STT runtime code. New edges
+  `projectContainsSpeechArtifact`, `speechArtifactOverlapsClip`,
+  `speechArtifactCrossesCutBoundary`, and
+  `captionSegmentOverlapsSpeechArtifact` give future multiclip STT/VAD assembly,
+  trim, split, snap, and export logic a model-level range layer. Half-open
+  timing semantics are preserved, so an artifact ending exactly at a clip cut
+  does not cross that cut, and STT reference caption text edits do not churn
+  caption node identity. Focused proof passed
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO

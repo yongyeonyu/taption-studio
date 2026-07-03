@@ -9,22 +9,39 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
     let captionTrackNodes: [CaptionTrackNode]
     let captionSegmentNodes: [CaptionSegmentNode]
     let cutBoundaryNodes: [CutBoundaryNode]
+    let speechArtifactNodes: [SpeechArtifactNode]
     let edges: [Edge]
 
     nonisolated var nodeCount: Int {
-        1 + mediaNodes.count + clipNodes.count + captionTrackNodes.count + captionSegmentNodes.count + cutBoundaryNodes.count
+        1 + mediaNodes.count + clipNodes.count + captionTrackNodes.count
+            + captionSegmentNodes.count + cutBoundaryNodes.count + speechArtifactNodes.count
     }
 
     nonisolated static func make(from mappedFields: AISSProjectMappedFields) -> NLEProjectGraphSnapshot {
+        make(from: mappedFields, speechArtifacts: [])
+    }
+
+    nonisolated static func make(
+        from mappedFields: AISSProjectMappedFields,
+        speechArtifacts: [SpeechArtifactRange]
+    ) -> NLEProjectGraphSnapshot {
         make(
             from: mappedFields,
             editableSegmentCountOverride: nil,
             referenceSegmentCountOverrides: [:],
-            captionSegmentsByTrackKey: [:]
+            captionSegmentsByTrackKey: [:],
+            speechArtifacts: speechArtifacts
         )
     }
 
     nonisolated static func make(from loadResult: AISSProjectEditableTrackLoadResult) -> NLEProjectGraphSnapshot {
+        make(from: loadResult, speechArtifacts: [])
+    }
+
+    nonisolated static func make(
+        from loadResult: AISSProjectEditableTrackLoadResult,
+        speechArtifacts: [SpeechArtifactRange]
+    ) -> NLEProjectGraphSnapshot {
         let referenceOverrides = Dictionary(
             uniqueKeysWithValues: loadResult.referenceTracks.map {
                 ($0.track.key, $0.preservedSegmentCount)
@@ -38,7 +55,8 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             from: loadResult.mappedFields,
             editableSegmentCountOverride: loadResult.subtitles.count,
             referenceSegmentCountOverrides: referenceOverrides,
-            captionSegmentsByTrackKey: captionSegmentsByTrackKey
+            captionSegmentsByTrackKey: captionSegmentsByTrackKey,
+            speechArtifacts: speechArtifacts
         )
     }
 
@@ -46,7 +64,8 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         from mappedFields: AISSProjectMappedFields,
         editableSegmentCountOverride: Int?,
         referenceSegmentCountOverrides: [String: Int],
-        captionSegmentsByTrackKey: [String: [SubtitleSegment]]
+        captionSegmentsByTrackKey: [String: [SubtitleSegment]],
+        speechArtifacts: [SpeechArtifactRange]
     ) -> NLEProjectGraphSnapshot {
         let project = ProjectNode(
             id: stableID(prefix: "project", parts: [
@@ -111,6 +130,10 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             for: mappedFields,
             clipNodes: clips
         )
+        let speechArtifactNodes = speechArtifactNodes(
+            for: speechArtifacts,
+            fps: mappedFields.primaryFPS
+        )
         return NLEProjectGraphSnapshot(
             project: project,
             mediaNodes: mediaNodes,
@@ -118,13 +141,15 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             captionTrackNodes: captionTracks,
             captionSegmentNodes: captionSegments,
             cutBoundaryNodes: cuts,
+            speechArtifactNodes: speechArtifactNodes,
             edges: edges(
                 project: project,
                 mediaNodes: mediaNodes,
                 clipNodes: clips,
                 captionTrackNodes: captionTracks,
                 captionSegmentNodes: captionSegments,
-                cutBoundaryNodes: cuts
+                cutBoundaryNodes: cuts,
+                speechArtifactNodes: speechArtifactNodes
             )
         )
     }
@@ -298,7 +323,8 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         clipNodes: [ClipNode],
         captionTrackNodes: [CaptionTrackNode],
         captionSegmentNodes: [CaptionSegmentNode],
-        cutBoundaryNodes: [CutBoundaryNode]
+        cutBoundaryNodes: [CutBoundaryNode],
+        speechArtifactNodes: [SpeechArtifactNode]
     ) -> [Edge] {
         var result: [Edge] = []
         result += mediaNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsMedia) }
@@ -311,6 +337,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         result += captionTrackNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsCaptionTrack) }
         result += captionSegmentNodes.map { Edge(sourceID: $0.trackNodeID, targetID: $0.id, kind: .trackContainsCaptionSegment) }
         result += cutBoundaryNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsCutBoundary) }
+        result += speechArtifactNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsSpeechArtifact) }
         let canonicalCutIDByFrame = canonicalCutBoundaryIDsByFrame(cutBoundaryNodes)
         for clip in clipNodes {
             if let startCutID = canonicalCutIDByFrame[clip.timelineStartFrame] {
@@ -344,8 +371,76 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                     result.append(Edge(sourceID: caption.id, targetID: canonicalCutID, kind: .captionSegmentCrossesCutBoundary))
                 }
             }
+            for speechArtifact in speechArtifactNodes where overlaps(caption: caption, speechArtifact: speechArtifact) {
+                result.append(Edge(sourceID: caption.id, targetID: speechArtifact.id, kind: .captionSegmentOverlapsSpeechArtifact))
+            }
+        }
+
+        for speechArtifact in speechArtifactNodes {
+            for clip in clipNodes where overlaps(speechArtifact: speechArtifact, clip: clip) {
+                result.append(Edge(sourceID: speechArtifact.id, targetID: clip.id, kind: .speechArtifactOverlapsClip))
+            }
+            for cutBoundary in cutBoundaryNodes where crosses(speechArtifact: speechArtifact, cutBoundary: cutBoundary) {
+                if let canonicalCutID = canonicalCutIDByFrame[cutBoundary.frame] {
+                    result.append(Edge(sourceID: speechArtifact.id, targetID: canonicalCutID, kind: .speechArtifactCrossesCutBoundary))
+                }
+            }
         }
         return deduplicatedEdges(result)
+    }
+
+    private nonisolated static func speechArtifactNodes(
+        for ranges: [SpeechArtifactRange],
+        fps: Double
+    ) -> [SpeechArtifactNode] {
+        var duplicateOrdinals: [String: Int] = [:]
+        return ranges.compactMap { range in
+            let startFrame = frame(for: range.start, fps: fps)
+            let endFrame = frame(for: range.end, fps: fps)
+            guard endFrame > startFrame else { return nil }
+            let duplicateKey = [
+                range.kind.rawValue,
+                range.source,
+                "\(startFrame)",
+                "\(endFrame)",
+                range.signature,
+                range.path
+            ].joined(separator: "|")
+            let ordinal = duplicateOrdinals[duplicateKey, default: 0]
+            duplicateOrdinals[duplicateKey] = ordinal + 1
+            return SpeechArtifactNode(
+                id: stableID(prefix: "speech-artifact", parts: [
+                    range.kind.rawValue,
+                    range.source,
+                    "\(startFrame)",
+                    "\(endFrame)",
+                    "\(ordinal)",
+                    range.signature,
+                    range.path
+                ]),
+                kind: range.kind,
+                source: range.source,
+                start: range.start,
+                end: range.end,
+                startFrame: startFrame,
+                endFrame: endFrame,
+                duplicateOrdinal: ordinal,
+                signature: range.signature,
+                path: range.path
+            )
+        }
+        .sorted { lhs, rhs in
+            if lhs.startFrame == rhs.startFrame {
+                if lhs.endFrame == rhs.endFrame {
+                    if lhs.kind == rhs.kind {
+                        return lhs.duplicateOrdinal < rhs.duplicateOrdinal
+                    }
+                    return lhs.kind.rawValue < rhs.kind.rawValue
+                }
+                return lhs.endFrame < rhs.endFrame
+            }
+            return lhs.startFrame < rhs.startFrame
+        }
     }
 
     private nonisolated static func cutBoundaryNodes(
@@ -436,6 +531,27 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         caption.startFrame < cutBoundary.frame && caption.endFrame > cutBoundary.frame
     }
 
+    private nonisolated static func overlaps(
+        caption: CaptionSegmentNode,
+        speechArtifact: SpeechArtifactNode
+    ) -> Bool {
+        caption.startFrame < speechArtifact.endFrame && caption.endFrame > speechArtifact.startFrame
+    }
+
+    private nonisolated static func overlaps(
+        speechArtifact: SpeechArtifactNode,
+        clip: ClipNode
+    ) -> Bool {
+        speechArtifact.startFrame < clip.timelineEndFrame && speechArtifact.endFrame > clip.timelineStartFrame
+    }
+
+    private nonisolated static func crosses(
+        speechArtifact: SpeechArtifactNode,
+        cutBoundary: CutBoundaryNode
+    ) -> Bool {
+        speechArtifact.startFrame < cutBoundary.frame && speechArtifact.endFrame > cutBoundary.frame
+    }
+
     private nonisolated static func deduplicatedEdges(_ edges: [Edge]) -> [Edge] {
         var seen = Set<Edge>()
         var result: [Edge] = []
@@ -490,6 +606,36 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
 }
 
 extension NLEProjectGraphSnapshot {
+    nonisolated enum SpeechArtifactKind: String, Equatable, Sendable {
+        case vadSpeechRange
+        case recognitionWindow
+    }
+
+    nonisolated struct SpeechArtifactRange: Equatable, Sendable {
+        let kind: SpeechArtifactKind
+        let source: String
+        let start: TimeInterval
+        let end: TimeInterval
+        let signature: String
+        let path: String
+
+        nonisolated init(
+            kind: SpeechArtifactKind,
+            source: String,
+            start: TimeInterval,
+            end: TimeInterval,
+            signature: String = "",
+            path: String = ""
+        ) {
+            self.kind = kind
+            self.source = source
+            self.start = start
+            self.end = end
+            self.signature = signature
+            self.path = path
+        }
+    }
+
     nonisolated struct ProjectNode: Equatable, Sendable {
         let id: String
         let title: String
@@ -571,11 +717,25 @@ extension NLEProjectGraphSnapshot {
         let status: String
     }
 
+    nonisolated struct SpeechArtifactNode: Equatable, Sendable {
+        let id: String
+        let kind: SpeechArtifactKind
+        let source: String
+        let start: TimeInterval
+        let end: TimeInterval
+        let startFrame: Int
+        let endFrame: Int
+        let duplicateOrdinal: Int
+        let signature: String
+        let path: String
+    }
+
     nonisolated enum EdgeKind: String, Equatable, Sendable {
         case projectContainsMedia
         case projectContainsClip
         case projectContainsCaptionTrack
         case projectContainsCutBoundary
+        case projectContainsSpeechArtifact
         case clipUsesMedia
         case clipPrecedesClip
         case clipStartsAtCutBoundary
@@ -583,6 +743,9 @@ extension NLEProjectGraphSnapshot {
         case trackContainsCaptionSegment
         case captionSegmentOverlapsClip
         case captionSegmentCrossesCutBoundary
+        case captionSegmentOverlapsSpeechArtifact
+        case speechArtifactOverlapsClip
+        case speechArtifactCrossesCutBoundary
     }
 
     nonisolated struct Edge: Comparable, Hashable, Sendable {

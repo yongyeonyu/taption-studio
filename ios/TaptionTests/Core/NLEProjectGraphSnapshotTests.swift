@@ -191,6 +191,83 @@ struct NLEProjectGraphSnapshotTests {
         )
     }
 
+    @Test func speechArtifactRangesLinkToClipsAndCutBoundaries() throws {
+        let snapshot = try makeLoadedSnapshot(
+            finalSRT: captionOverlapSRT,
+            speechArtifacts: [
+                .init(
+                    kind: .vadSpeechRange,
+                    source: "shared_clip_audio_cache",
+                    start: 9.5,
+                    end: 10.5,
+                    signature: "vad-fixture"
+                )
+            ]
+        )
+        let artifact = try #require(snapshot.speechArtifactNodes.first)
+        let clipA = try #require(snapshot.clipNodes.first { $0.clipID == "clip_a" })
+        let clipB = try #require(snapshot.clipNodes.first { $0.clipID == "clip_b" })
+        let cut = try #require(snapshot.cutBoundaryNodes.first { $0.frame == 300 })
+
+        #expect(artifact.kind == .vadSpeechRange)
+        #expect(artifact.startFrame == 285)
+        #expect(artifact.endFrame == 315)
+        #expect(overlappedClipIDs(for: artifact, in: snapshot) == [clipA.id, clipB.id].sorted())
+        #expect(crossedCutBoundaryIDs(for: artifact, in: snapshot) == [cut.id])
+    }
+
+    @Test func speechArtifactTouchingClipBoundaryDoesNotCrossCut() throws {
+        let snapshot = try makeLoadedSnapshot(
+            finalSRT: captionOverlapSRT,
+            speechArtifacts: [
+                .init(
+                    kind: .vadSpeechRange,
+                    source: "shared_clip_audio_cache",
+                    start: 5,
+                    end: 10,
+                    signature: "vad-touching-boundary"
+                )
+            ]
+        )
+        let artifact = try #require(snapshot.speechArtifactNodes.first)
+        let clipA = try #require(snapshot.clipNodes.first { $0.clipID == "clip_a" })
+
+        #expect(artifact.endFrame == 300)
+        #expect(overlappedClipIDs(for: artifact, in: snapshot) == [clipA.id])
+        #expect(crossedCutBoundaryIDs(for: artifact, in: snapshot).isEmpty)
+    }
+
+    @Test func sttReferenceCaptionSegmentsOverlapSpeechArtifactsWithoutTextIdentityChurn() throws {
+        let artifacts: [NLEProjectGraphSnapshot.SpeechArtifactRange] = [
+            .init(
+                kind: .recognitionWindow,
+                source: "stt1_large",
+                start: 0,
+                end: 1,
+                signature: "recognition-window"
+            )
+        ]
+        let first = try makeLoadedSnapshot(
+            finalSRT: captionOverlapSRT,
+            sttSRT: referenceSRT,
+            speechArtifacts: artifacts
+        )
+        let second = try makeLoadedSnapshot(
+            finalSRT: captionOverlapSRT,
+            sttSRT: referenceRetextedSRT,
+            speechArtifacts: artifacts
+        )
+        let firstReference = try #require(first.captionSegmentNodes.first { $0.role == .reference })
+        let secondReference = try #require(second.captionSegmentNodes.first { $0.role == .reference })
+        let firstArtifact = try #require(first.speechArtifactNodes.first)
+        let secondArtifact = try #require(second.speechArtifactNodes.first)
+
+        #expect(firstReference.id == secondReference.id)
+        #expect(firstReference.textCharacterCount != secondReference.textCharacterCount)
+        #expect(overlappedSpeechArtifactIDs(for: firstReference, in: first) == [firstArtifact.id])
+        #expect(overlappedSpeechArtifactIDs(for: secondReference, in: second) == [secondArtifact.id])
+    }
+
     @Test func graphSnapshotHasDeterministicNodeIDsAcrossRepeatedBuilds() throws {
         let document = try AISSProjectReader.read(data: Data(desktopProjectJSON.utf8), sourceURL: URL(fileURLWithPath: "/tmp/Desktop Sample.aissproj"))
         let first = NLEProjectGraphSnapshot.make(from: document.mappedFields())
@@ -241,10 +318,50 @@ private func crossedCutBoundaryIDs(
         .sorted()
 }
 
+private func overlappedClipIDs(
+    for artifact: NLEProjectGraphSnapshot.SpeechArtifactNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .speechArtifactOverlapsClip
+                && $0.sourceID == artifact.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func crossedCutBoundaryIDs(
+    for artifact: NLEProjectGraphSnapshot.SpeechArtifactNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .speechArtifactCrossesCutBoundary
+                && $0.sourceID == artifact.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func overlappedSpeechArtifactIDs(
+    for segment: NLEProjectGraphSnapshot.CaptionSegmentNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .captionSegmentOverlapsSpeechArtifact
+                && $0.sourceID == segment.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
 private func makeLoadedSnapshot(
     projectJSON: String = desktopProjectJSON,
     finalSRT: String,
-    sttSRT: String = referenceSRT
+    sttSRT: String = referenceSRT,
+    speechArtifacts: [NLEProjectGraphSnapshot.SpeechArtifactRange] = []
 ) throws -> NLEProjectGraphSnapshot {
     let temporaryDirectory = FileManager.default.temporaryDirectory
         .appendingPathComponent("nle-graph-\(UUID().uuidString)", isDirectory: true)
@@ -268,7 +385,7 @@ private func makeLoadedSnapshot(
     )
 
     let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: projectURL)
-    return NLEProjectGraphSnapshot.make(from: loaded)
+    return NLEProjectGraphSnapshot.make(from: loaded, speechArtifacts: speechArtifacts)
 }
 
 private let desktopProjectJSON = """
@@ -456,6 +573,13 @@ private let referenceSRT = """
 1
 00:00:00,000 --> 00:00:01,000
 Reference
+
+"""
+
+private let referenceRetextedSRT = """
+1
+00:00:00,000 --> 00:00:01,000
+Reference with changed text but same timing
 
 """
 
