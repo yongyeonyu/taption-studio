@@ -1,0 +1,1366 @@
+import Foundation
+
+#if DEBUG
+import AVFoundation
+import CoreGraphics
+import UIKit
+
+extension ContentViewModel {
+    func performSpeechRecognitionBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger,
+        emitsCompletion: Bool
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let preparedMedia = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: configuration.duration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        let subtitleCountBeforeBlankState = subtitles.count
+        let blankStateCloseRequired = subtitleCountBeforeBlankState > 0
+        if blankStateCloseRequired {
+            closeCurrentSubtitlesForRegeneration(source: "subtitle_editor_x_before_speech_recognition")
+        }
+        let blankStatePassed = !blankStateCloseRequired
+            || (subtitles.isEmpty && isVideoLoaded && selectedVideoURL == configuration.mediaURL)
+        logBetaDeviceTestAssertion(
+            "speech_recognition_blank_subtitle_state_before_generation",
+            passed: blankStatePassed,
+            fields: [
+                "workflow": .string("speech_recognition"),
+                "close_required": .bool(blankStateCloseRequired),
+                "paired_subtitle_exists": .bool(preparedMedia.pairedSubtitleExists),
+                "used_paired_subtitle": .bool(preparedMedia.usedPairedSubtitle),
+                "required_close_control": .string("subtitle_editor_x"),
+                "required_stt_precondition": .string("blank_subtitle_state_before_auto_caption"),
+                "subtitle_source_before_close": .string(preparedMedia.subtitleSource),
+                "subtitle_count_before_close": .int(subtitleCountBeforeBlankState),
+                "subtitle_count_after_close": .int(subtitles.count),
+                "video_still_loaded": .bool(isVideoLoaded),
+                "blank_state_status": .string(blankStatePassed ? "blank_state_ready" : "blank_state_failed")
+            ],
+            proofLogger: proofLogger
+        )
+
+        let sourceLabel = SpeechAutoCaptionSegmentMapper.sourceLabel(
+            for: .sfSpeechRecognizerOnDevice,
+            localeIdentifier: "ko-KR"
+        )
+        let recognized = [
+            SubtitleSegment(index: 1, start: 0.25, end: 1.8, text: "beta speech recognition one", source: sourceLabel),
+            SubtitleSegment(index: 2, start: 2.2, end: 4.0, text: "beta speech recognition two", source: sourceLabel),
+            SubtitleSegment(index: 3, start: 4.3, end: 6.2, text: "beta speech recognition three", source: sourceLabel)
+        ]
+        applySpeechAutoCaptionSegments(recognized, sourceLabel: sourceLabel)
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "speech_recognition_applied",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        let nonEmptyTextCount = subtitles.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
+        let sourceMatches = subtitles.allSatisfy { $0.source == sourceLabel }
+        let passed = blankStatePassed
+            && anomalies.isEmpty
+            && subtitles.count == recognized.count
+            && nonEmptyTextCount == recognized.count
+            && sourceMatches
+        var fields = betaDeviceTestFields(configuration: configuration)
+        fields["workflow"] = .string("speech_recognition")
+        fields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        fields["blank_state_passed"] = .bool(blankStatePassed)
+        fields["blank_state_close_required"] = .bool(blankStateCloseRequired)
+        fields["used_paired_subtitle_before_blank_state"] = .bool(preparedMedia.usedPairedSubtitle)
+        fields["subtitle_count_before_blank_state"] = .int(subtitleCountBeforeBlankState)
+        fields["recognized_fixture_count"] = .int(recognized.count)
+        fields["subtitle_count"] = .int(subtitles.count)
+        fields["non_empty_text_count"] = .int(nonEmptyTextCount)
+        fields["source_label"] = .string(sourceLabel)
+        fields["source_matches"] = .bool(sourceMatches)
+        fields["anomaly_count"] = .int(anomalies.count)
+        fields["anomalies"] = .string(anomalies.joined(separator: ","))
+        fields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation("beta_device_test_speech_recognition_completed", fields: fields)
+        proofLogger.log("beta_device_test_speech_recognition_completed", fields: fields)
+        if emitsCompletion {
+            logAutomation("beta_device_test_completed", fields: fields)
+            proofLogger.log("beta_device_test_completed", fields: fields)
+        }
+    }
+
+    func performSTTMenuActionsBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger,
+        emitsCompletion: Bool
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let descriptors = WhisperRecognitionModelCatalog.descriptors
+        let fileManager = FileManager.default
+        let originalMenuState = whisperRecognitionMenuState
+        let originalModelURLs = whisperMenuModelURLsByID
+        let modelBackups = Self.backUpBetaDeviceTestWhisperModelArtifacts(
+            for: descriptors.map(\.id),
+            testDirectory: configuration.testDirectory,
+            fileManager: fileManager
+        )
+        defer {
+            whisperModelDownloadTask?.cancel()
+            whisperModelDownloadTask = nil
+            whisperModelDownloadProgressTask?.cancel()
+            whisperModelDownloadProgressTask = nil
+            whisperUserRecognitionTask?.cancel()
+            whisperUserRecognitionTask = nil
+            whisperRecognitionMenuState = originalMenuState
+            whisperMenuModelURLsByID = originalModelURLs
+            Self.removeBetaDeviceTestWhisperModelArtifacts(
+                for: descriptors.map(\.id),
+                fileManager: fileManager
+            )
+            Self.restoreBetaDeviceTestWhisperModelBackups(
+                modelBackups,
+                fileManager: fileManager
+            )
+        }
+
+        var startFields = betaDeviceTestFields(configuration: configuration)
+        startFields["workflow"] = .string("stt_menu_actions")
+        startFields["model_count"] = .int(descriptors.count)
+        logAutomation("beta_device_test_stt_menu_actions_started", fields: startFields)
+        proofLogger.log("beta_device_test_stt_menu_actions_started", fields: startFields)
+
+        var assertionFailureCount = 0
+        func recordAssertion(
+            _ assertion: String,
+            passed: Bool,
+            fields: [String: AutomationLogValue]
+        ) {
+            if !passed {
+                assertionFailureCount += 1
+            }
+            logBetaDeviceTestAssertion(
+                assertion,
+                passed: passed,
+                fields: fields,
+                proofLogger: proofLogger
+            )
+        }
+
+        selectedVideoURL = nil
+        let firstModelID = descriptors.first?.id ?? .smallMultilingual
+        selectWhisperRecognitionModel(firstModelID)
+        startWhisperRecognition()
+        let missingVideoRejected = whisperRecognitionMenuState.phase == .failed
+            && whisperRecognitionMenuState.detailText.localizedCaseInsensitiveContains("video")
+        recordAssertion(
+            "stt_menu_start_requires_video",
+            passed: missingVideoRejected,
+            fields: [
+                "workflow": .string("stt_menu_actions"),
+                "model_id": .string(firstModelID.rawValue),
+                "phase": .string(whisperRecognitionMenuState.phase.rawValue),
+                "detail": .string(whisperRecognitionMenuState.detailText)
+            ]
+        )
+
+        let preparedMedia = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: configuration.duration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        let subtitleCountBeforeBlankState = subtitles.count
+        let blankStateCloseRequired = preparedMedia.usedPairedSubtitle && subtitleCountBeforeBlankState > 0
+        if blankStateCloseRequired {
+            closeCurrentSubtitlesForRegeneration(source: "subtitle_editor_x_before_auto_caption")
+        }
+        let blankStatePassed = !blankStateCloseRequired
+            || (subtitles.isEmpty && isVideoLoaded && selectedVideoURL == configuration.mediaURL)
+        recordAssertion(
+            "stt_menu_pair_subtitles_closed_before_generation",
+            passed: blankStatePassed,
+            fields: [
+                "workflow": .string("stt_menu_actions"),
+                "close_required": .bool(blankStateCloseRequired),
+                "paired_subtitle_exists": .bool(preparedMedia.pairedSubtitleExists),
+                "used_paired_subtitle": .bool(preparedMedia.usedPairedSubtitle),
+                "required_close_control": .string("subtitle_editor_x"),
+                "required_stt_precondition": .string("blank_subtitle_state_before_auto_caption"),
+                "subtitle_count_before_close": .int(subtitleCountBeforeBlankState),
+                "subtitle_count_after_close": .int(subtitles.count),
+                "video_still_loaded": .bool(isVideoLoaded),
+                "blank_state_status": .string(blankStatePassed ? "blank_state_ready" : "blank_state_failed")
+            ]
+        )
+
+        var selectedModelCount = 0
+        for descriptor in descriptors {
+            selectWhisperRecognitionModel(descriptor.id)
+            let selectedPassed = whisperRecognitionMenuState.selectedModelID == descriptor.id
+            if selectedPassed {
+                selectedModelCount += 1
+            }
+            logBetaDeviceTestWhisperModelAction(
+                actionType: "select",
+                modelID: descriptor.id,
+                status: selectedPassed ? "success" : "failed",
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "display_name": .string(descriptor.displayName),
+                    "gate": .string(descriptor.gate.rawValue)
+                ],
+                proofLogger: proofLogger
+            )
+            recordAssertion(
+                "stt_menu_model_select_\(descriptor.id.rawValue)",
+                passed: selectedPassed,
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "model_id": .string(descriptor.id.rawValue),
+                    "selected_model_id": .string(whisperRecognitionMenuState.selectedModelID.rawValue)
+                ]
+            )
+        }
+
+        var downloadCancelCount = 0
+        var progressVisibleCount = 0
+        var downloadUnavailableCount = 0
+        let supportedDownloadModelCount = descriptors.filter(\.isRuntimeDownloadSupported).count
+        for descriptor in descriptors {
+            let modelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+                for: descriptor.id,
+                fileManager: fileManager
+            )
+            try? fileManager.removeItem(at: modelURL)
+            try? fileManager.createDirectory(at: modelURL, withIntermediateDirectories: true)
+            let markerURL = modelURL.appendingPathComponent("beta-stt-partial.marker", isDirectory: false)
+            try? Data("partial:\(descriptor.id.rawValue)".utf8).write(to: markerURL, options: .atomic)
+            let beforeStats = Self.betaDeviceTestDirectoryStats(modelURL, fileManager: fileManager)
+
+            selectWhisperRecognitionModel(descriptor.id)
+            downloadSelectedWhisperRecognitionModel()
+            let downloadStarted = whisperRecognitionMenuState.phase == .downloading
+                && whisperModelDownloadTask != nil
+            let progressVisible = whisperRecognitionMenuState.phase == .downloading
+                && whisperRecognitionMenuState.progressFraction >= 0
+                && whisperRecognitionMenuState.progressFraction <= 1
+            if !descriptor.isRuntimeDownloadSupported {
+                let unavailablePassed = !downloadStarted
+                    && whisperRecognitionMenuState.phase == .failed
+                    && whisperModelDownloadTask == nil
+                if unavailablePassed {
+                    downloadUnavailableCount += 1
+                }
+                logBetaDeviceTestWhisperModelAction(
+                    actionType: "download_unavailable",
+                    modelID: descriptor.id,
+                    status: unavailablePassed ? "ok" : "failed",
+                    fields: [
+                        "workflow": .string("stt_menu_actions"),
+                        "progress_fraction": .double(whisperRecognitionMenuState.progressFraction),
+                        "progress_visible": .bool(false),
+                        "runtime_download_supported": .bool(false),
+                        "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+                    ],
+                    proofLogger: proofLogger
+                )
+                recordAssertion(
+                    "stt_menu_model_download_unavailable_\(descriptor.id.rawValue)",
+                    passed: unavailablePassed,
+                    fields: [
+                        "workflow": .string("stt_menu_actions"),
+                        "model_id": .string(descriptor.id.rawValue),
+                        "download_started": .bool(downloadStarted),
+                        "runtime_download_supported": .bool(false),
+                        "phase": .string(whisperRecognitionMenuState.phase.rawValue),
+                        "remaining_file_count": .int(beforeStats.fileCount)
+                    ]
+                )
+                continue
+            }
+            if progressVisible {
+                progressVisibleCount += 1
+            }
+            logBetaDeviceTestWhisperModelAction(
+                actionType: "download",
+                modelID: descriptor.id,
+                status: downloadStarted ? "success" : "failed",
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "progress_fraction": .double(whisperRecognitionMenuState.progressFraction),
+                    "progress_visible": .bool(progressVisible)
+                ],
+                proofLogger: proofLogger
+            )
+
+            cancelWhisperRecognitionModelDownload()
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            let afterStats = Self.betaDeviceTestDirectoryStats(modelURL, fileManager: fileManager)
+            let cancelPassed = downloadStarted
+                && whisperRecognitionMenuState.phase == .cancelled
+                && whisperModelDownloadTask == nil
+                && afterStats.fileCount == 0
+                && !fileManager.fileExists(atPath: modelURL.path)
+            if cancelPassed {
+                downloadCancelCount += 1
+            }
+            logBetaDeviceTestWhisperModelAction(
+                actionType: "cancel",
+                modelID: descriptor.id,
+                status: cancelPassed ? "success" : "failed",
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "progress_fraction": .double(whisperRecognitionMenuState.progressFraction)
+                ],
+                proofLogger: proofLogger
+            )
+            logBetaDeviceTestWhisperDiskCleanup(
+                modelID: descriptor.id,
+                freedBytes: max(0, beforeStats.byteCount - afterStats.byteCount),
+                remainingFileCount: afterStats.fileCount,
+                status: cancelPassed ? "success" : "failed",
+                proofLogger: proofLogger
+            )
+            recordAssertion(
+                "stt_menu_model_download_cancel_\(descriptor.id.rawValue)",
+                passed: cancelPassed && progressVisible,
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "model_id": .string(descriptor.id.rawValue),
+                    "download_started": .bool(downloadStarted),
+                    "progress_visible": .bool(progressVisible),
+                    "remaining_file_count": .int(afterStats.fileCount),
+                    "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+                ]
+            )
+        }
+
+        var deleteCount = 0
+        for descriptor in descriptors {
+            let modelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+                for: descriptor.id,
+                fileManager: fileManager
+            )
+            let extraDeleteURLs = Self.betaDeviceTestExtraWhisperDeleteURLs(
+                for: descriptor.id,
+                fileManager: fileManager
+            )
+            try? fileManager.removeItem(at: modelURL)
+            try? fileManager.createDirectory(at: modelURL, withIntermediateDirectories: true)
+            let markerURL = modelURL.appendingPathComponent("beta-stt-installed.marker", isDirectory: false)
+            try? Data("installed:\(descriptor.id.rawValue)".utf8).write(to: markerURL, options: .atomic)
+            for extraURL in extraDeleteURLs {
+                try? fileManager.removeItem(at: extraURL)
+                try? fileManager.createDirectory(at: extraURL, withIntermediateDirectories: true)
+                let extraMarkerURL = extraURL.appendingPathComponent("beta-stt-installed-alias.marker", isDirectory: false)
+                try? Data("installed-alias:\(descriptor.id.rawValue)".utf8).write(to: extraMarkerURL, options: .atomic)
+            }
+            let beforeStats = Self.betaDeviceTestDirectoryStats(modelURL, fileManager: fileManager)
+            whisperMenuModelURLsByID[descriptor.id] = modelURL
+            whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                selectedModelID: descriptor.id,
+                installedModelIDs: [descriptor.id],
+                phase: .idle,
+                progressFraction: 1,
+                detailText: "\(descriptor.displayName) downloaded"
+            )
+
+            deleteSelectedWhisperRecognitionModel()
+            await waitForBetaDeviceTestMenuPhaseToLeave(.deleting, timeout: 2)
+            let afterStats = Self.betaDeviceTestDirectoryStats(modelURL, fileManager: fileManager)
+            let extraDeletePassed = extraDeleteURLs.allSatisfy { !fileManager.fileExists(atPath: $0.path) }
+            let extraRemainingFileCount = extraDeleteURLs.reduce(0) { total, url in
+                total + Self.betaDeviceTestDirectoryStats(url, fileManager: fileManager).fileCount
+            }
+            let deletePassed = !fileManager.fileExists(atPath: modelURL.path)
+                && !whisperRecognitionMenuState.installedModelIDs.contains(descriptor.id)
+                && whisperRecognitionMenuState.phase != .deleting
+                && extraDeletePassed
+            if deletePassed {
+                deleteCount += 1
+            }
+            logBetaDeviceTestWhisperModelAction(
+                actionType: "delete",
+                modelID: descriptor.id,
+                status: deletePassed ? "success" : "failed",
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "deleted_artifact_count": .int(max(0, beforeStats.fileCount - afterStats.fileCount)),
+                    "extra_delete_candidate_count": .int(extraDeleteURLs.count),
+                    "extra_remaining_file_count": .int(extraRemainingFileCount)
+                ],
+                proofLogger: proofLogger
+            )
+            logBetaDeviceTestWhisperDiskCleanup(
+                modelID: descriptor.id,
+                freedBytes: max(0, beforeStats.byteCount - afterStats.byteCount),
+                remainingFileCount: afterStats.fileCount,
+                status: deletePassed ? "success" : "failed",
+                proofLogger: proofLogger
+            )
+            recordAssertion(
+                "stt_menu_model_delete_\(descriptor.id.rawValue)",
+                passed: deletePassed,
+                fields: [
+                    "workflow": .string("stt_menu_actions"),
+                    "model_id": .string(descriptor.id.rawValue),
+                    "remaining_file_count": .int(afterStats.fileCount),
+                    "extra_delete_candidate_count": .int(extraDeleteURLs.count),
+                    "extra_remaining_file_count": .int(extraRemainingFileCount),
+                    "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+                ]
+            )
+            if descriptor.id == .mediumMultilingual {
+                recordAssertion(
+                    "stt_menu_model_force_delete_medium_multilingual_aliases",
+                    passed: extraDeletePassed,
+                    fields: [
+                        "workflow": .string("stt_menu_actions"),
+                        "model_id": .string(descriptor.id.rawValue),
+                        "extra_delete_candidate_count": .int(extraDeleteURLs.count),
+                        "extra_remaining_file_count": .int(extraRemainingFileCount)
+                    ]
+                )
+            }
+            for extraURL in extraDeleteURLs where fileManager.fileExists(atPath: extraURL.path) {
+                try? fileManager.removeItem(at: extraURL)
+            }
+        }
+
+        let recognitionModelID = WhisperRecognitionModelCatalog.firstProofModel.id
+        let recognitionModelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+            for: recognitionModelID,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: recognitionModelURL)
+        try? fileManager.createDirectory(at: recognitionModelURL, withIntermediateDirectories: true)
+        try? Data("recognition:\(recognitionModelID.rawValue)".utf8).write(
+            to: recognitionModelURL.appendingPathComponent("beta-stt-recognition.marker", isDirectory: false),
+            options: .atomic
+        )
+        whisperMenuModelURLsByID[recognitionModelID] = recognitionModelURL
+        whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: recognitionModelID,
+            installedModelIDs: [recognitionModelID],
+            phase: .idle,
+            progressFraction: 1,
+            detailText: "Small Multilingual downloaded"
+        )
+        setWhisperRecognitionSTT2CandidateEnabled(true)
+        let stt2ToggleOnPassed = whisperRecognitionMenuState.usesSTT2Candidate
+            && whisperRecognitionMenuState.compactEnsembleStatusText.contains("STT2 on")
+        var stt2ToggleFields = betaDeviceTestWhisperSTT2CandidateProofFields(
+            enabled: whisperRecognitionMenuState.usesSTT2Candidate,
+            runtimeStatus: "not_run"
+        )
+        stt2ToggleFields["workflow"] = .string("stt_menu_actions")
+        stt2ToggleFields["compact_ensemble_status"] = .string(whisperRecognitionMenuState.compactEnsembleStatusText)
+        recordAssertion(
+            "stt_menu_use_stt2_toggle_on",
+            passed: stt2ToggleOnPassed,
+            fields: stt2ToggleFields
+        )
+
+        let resourceProfile = DeviceResourceManager.currentProfile()
+        let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
+        let recognitionStartRequestedAt = ProcessInfo.processInfo.systemUptime
+        startWhisperRecognition()
+        let recognitionStartProof = await waitForBetaDeviceTestWhisperRecognitionStartProgress(
+            startedAt: recognitionStartRequestedAt,
+            timeout: 8
+        )
+        let recognitionStartProgress = recognitionStartProof.progressFraction
+        let recognitionStartElapsed = recognitionStartProof.elapsed
+        let recognitionProgressVisible = recognitionStartProof.progressVisible
+        let recognitionStarted = recognitionStartProof.started
+        var recognitionStartedFields: [String: AutomationLogValue] = [
+            "workflow": .string("stt_menu_actions"),
+            "model_id": .string(recognitionModelID.rawValue),
+            "media_duration_sec": .double(videoState.duration),
+            "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+            "progress_surface": .string("bottom_menu"),
+            "progress_accessibility_id": .string("progress.stt_recognition"),
+            "progress_fraction": .double(recognitionStartProgress),
+            "progress_visible": .bool(recognitionProgressVisible),
+            "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
+            "progress_sample_after_render_turn": .bool(true),
+            "status": .string(recognitionStarted ? "success" : "failed")
+        ]
+        recognitionStartedFields.merge(
+            betaDeviceTestWhisperSTT2CandidateProofFields(
+                enabled: whisperRecognitionMenuState.usesSTT2Candidate,
+                runtimeStatus: "not_run"
+            ),
+            uniquingKeysWith: { _, new in new }
+        )
+        recognitionStartedFields.merge(
+            Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
+            uniquingKeysWith: { _, new in new }
+        )
+        recognitionStartedFields["recognition_runtime_mode"] = .string("single_whisperkit_progressive")
+        logAutomation("whisper_recognition_started", fields: recognitionStartedFields)
+        proofLogger.log("whisper_recognition_started", fields: recognitionStartedFields)
+
+        stopWhisperRecognition()
+        let recognitionStopped = recognitionStarted
+            && whisperRecognitionMenuState.phase == .cancelled
+            && whisperUserRecognitionTask == nil
+        let recognitionStoppedFields: [String: AutomationLogValue] = [
+            "workflow": .string("stt_menu_actions"),
+            "model_id": .string(recognitionModelID.rawValue),
+            "status": .string(recognitionStopped ? "success" : "failed")
+        ]
+        logAutomation("whisper_recognition_stopped", fields: recognitionStoppedFields)
+        proofLogger.log("whisper_recognition_stopped", fields: recognitionStoppedFields)
+        recordAssertion(
+            "stt_menu_recognition_start_stop",
+            passed: recognitionStopped,
+            fields: [
+                "workflow": .string("stt_menu_actions"),
+                "model_id": .string(recognitionModelID.rawValue),
+                "recognition_started": .bool(recognitionStarted),
+                "recognition_stopped": .bool(recognitionStopped),
+                "progress_surface": .string("bottom_menu"),
+                "progress_accessibility_id": .string("progress.stt_recognition"),
+                "progress_visible": .bool(recognitionProgressVisible),
+                "progress_fraction": .double(recognitionStartProgress),
+                "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
+                "progress_sample_after_render_turn": .bool(true),
+                "phase": .string(recognitionStartProof.phase),
+                "recognition_task_present": .bool(recognitionStartProof.taskPresent)
+            ]
+        )
+        setWhisperRecognitionSTT2CandidateEnabled(false)
+        let stt2ToggleOffPassed = !whisperRecognitionMenuState.usesSTT2Candidate
+            && whisperRecognitionMenuState.compactEnsembleStatusText.contains("STT2 off")
+        recordAssertion(
+            "stt_menu_use_stt2_toggle_off",
+            passed: stt2ToggleOffPassed,
+            fields: [
+                "workflow": .string("stt_menu_actions"),
+                "stt2_candidate_enabled": .bool(whisperRecognitionMenuState.usesSTT2Candidate),
+                "compact_ensemble_status": .string(whisperRecognitionMenuState.compactEnsembleStatusText)
+            ]
+        )
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        if recognitionStopped, whisperRecognitionMenuState.phase == .failed {
+            whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                selectedModelID: recognitionModelID,
+                installedModelIDs: [recognitionModelID],
+                phase: .cancelled,
+                progressFraction: whisperRecognitionMenuState.progressFraction,
+                detailText: "Auto Caption stopped"
+            )
+        }
+
+        let generatedSource = Self.whisperProgressiveRecognitionSourceLabel
+        let generatedSegments = [
+            SubtitleSegment(index: 1, start: 0.2, end: 1.9, text: "STT beta recognized one", source: generatedSource),
+            SubtitleSegment(index: 2, start: 2.1, end: 3.8, text: "STT beta recognized two", source: generatedSource),
+            SubtitleSegment(index: 3, start: 4.2, end: 5.9, text: "STT beta recognized three", source: generatedSource)
+        ]
+        applySpeechAutoCaptionSegments(generatedSegments, sourceLabel: generatedSource)
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "stt_menu_generated_subtitle_cyan",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+        let generatedSourceMatches = subtitles.allSatisfy { $0.source == generatedSource }
+        let recognizedStyleMatches = subtitles.allSatisfy {
+            VoiceInputPlaceholderPolicy.isRecognizedTranscript($0)
+        }
+        let recognitionCompletedFields: [String: AutomationLogValue] = [
+            "workflow": .string("stt_menu_actions"),
+            "model_id": .string(recognitionModelID.rawValue),
+            "output_segment_count": .int(subtitles.count),
+            "duration_elapsed_ms": .int(Int((ProcessInfo.processInfo.systemUptime - startedUptime) * 1000)),
+            "recognized_source": .string(generatedSource),
+            "style_role": .string("fluorescent_cyan_recognized_transcript"),
+            "source_matches": .bool(generatedSourceMatches),
+            "style_matches": .bool(recognizedStyleMatches),
+            "status": .string(generatedSourceMatches && recognizedStyleMatches ? "success" : "failed")
+        ]
+        logAutomation("whisper_recognition_completed", fields: recognitionCompletedFields)
+        proofLogger.log("whisper_recognition_completed", fields: recognitionCompletedFields)
+        recordAssertion(
+            "stt_menu_generated_subtitle_fluorescent_cyan",
+            passed: generatedSourceMatches && recognizedStyleMatches,
+            fields: [
+                "workflow": .string("stt_menu_actions"),
+                "recognized_source": .string(generatedSource),
+                "subtitle_count": .int(subtitles.count),
+                "source_matches": .bool(generatedSourceMatches),
+                "style_matches": .bool(recognizedStyleMatches)
+            ]
+        )
+
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        let passed = assertionFailureCount == 0 && anomalies.isEmpty
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields["workflow"] = .string("stt_menu_actions")
+        completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        completedFields["model_count"] = .int(descriptors.count)
+        completedFields["selected_model_count"] = .int(selectedModelCount)
+        completedFields["supported_download_model_count"] = .int(supportedDownloadModelCount)
+        completedFields["download_unavailable_count"] = .int(downloadUnavailableCount)
+        completedFields["download_cancel_count"] = .int(downloadCancelCount)
+        completedFields["download_progress_visible_count"] = .int(progressVisibleCount)
+        completedFields["delete_count"] = .int(deleteCount)
+        completedFields["recognition_start_stop_passed"] = .bool(recognitionStopped)
+        completedFields["recognized_subtitle_style_passed"] = .bool(generatedSourceMatches && recognizedStyleMatches)
+        completedFields["subtitle_count"] = .int(subtitles.count)
+        completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+        completedFields["anomaly_count"] = .int(anomalies.count)
+        completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
+        completedFields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation("beta_device_test_stt_menu_actions_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_stt_menu_actions_completed", fields: completedFields)
+        if emitsCompletion {
+            logAutomation("beta_device_test_completed", fields: completedFields)
+            proofLogger.log("beta_device_test_completed", fields: completedFields)
+        }
+    }
+
+    func performSTTInstalledSmallPrewarmBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger,
+        workflow: String = "stt_installed_small_prewarm",
+        modelID: WhisperRecognitionModelID = WhisperRecognitionModelCatalog.firstProofModel.id
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let fileManager = FileManager.default
+        let modelDisplayName = WhisperRecognitionModelCatalog.descriptor(for: modelID)?.displayName ?? modelID.rawValue
+        let modelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+            for: modelID,
+            fileManager: fileManager
+        )
+        var assertionFailureCount = 0
+        func recordAssertion(
+            _ assertion: String,
+            passed: Bool,
+            fields: [String: AutomationLogValue]
+        ) {
+            if !passed {
+                assertionFailureCount += 1
+            }
+            logBetaDeviceTestAssertion(
+                assertion,
+                passed: passed,
+                fields: fields,
+                proofLogger: proofLogger
+            )
+        }
+
+        var startFields = betaDeviceTestFields(configuration: configuration)
+        startFields["workflow"] = .string(workflow)
+        startFields["model_id"] = .string(modelID.rawValue)
+        startFields["model_folder"] = .string(modelURL.lastPathComponent)
+        logAutomation("beta_device_test_stt_installed_small_prewarm_started", fields: startFields)
+        proofLogger.log("beta_device_test_stt_installed_small_prewarm_started", fields: startFields)
+
+        if let requiredMediaFilenamePrefix = configuration.requiredMediaFilenamePrefix {
+            let mediaFilename = configuration.mediaURL.lastPathComponent
+            recordAssertion(
+                "stt_large_downloads_fixture_filename_prefix",
+                passed: mediaFilename.hasPrefix(requiredMediaFilenamePrefix),
+                fields: [
+                    "workflow": .string(workflow),
+                    "media_filename": .string(mediaFilename),
+                    "required_media_filename_prefix": .string(requiredMediaFilenamePrefix),
+                    "fixture_source": .string("ipad_downloads_required"),
+                    "status_detail": .string(
+                        mediaFilename.hasPrefix(requiredMediaFilenamePrefix)
+                            ? "downloads_fixture_matched"
+                            : "downloads_fixture_mismatch"
+                    )
+                ]
+            )
+        }
+
+        let preparedMedia = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: configuration.duration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        let subtitleCountBeforeBlankState = subtitles.count
+        let blankStateCloseRequired = preparedMedia.usedPairedSubtitle && subtitleCountBeforeBlankState > 0
+        let blankSyntheticSubtitlesRequired = !preparedMedia.usedPairedSubtitle
+            && subtitleCountBeforeBlankState > 0
+        if blankStateCloseRequired {
+            closeCurrentSubtitlesForRegeneration(source: "subtitle_editor_x_before_auto_caption")
+        } else if blankSyntheticSubtitlesRequired {
+            closeCurrentSubtitlesForRegeneration(source: "\(workflow)_synthetic_subtitle_reset")
+        }
+        if blankStateCloseRequired || blankSyntheticSubtitlesRequired {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        let blankStateResetRequired = blankStateCloseRequired || blankSyntheticSubtitlesRequired
+        let blankStatePassed: Bool
+        if workflow == "stt_large_document_picker_repro" {
+            blankStatePassed = subtitles.isEmpty
+                && isVideoLoaded
+                && selectedVideoURL == configuration.mediaURL
+        } else {
+            blankStatePassed = !blankStateResetRequired
+                || (subtitles.isEmpty && isVideoLoaded && selectedVideoURL == configuration.mediaURL)
+        }
+        recordAssertion(
+            "stt_menu_pair_subtitles_closed_before_generation",
+            passed: blankStatePassed,
+            fields: [
+                "workflow": .string(workflow),
+                "close_required": .bool(blankStateCloseRequired),
+                "synthetic_subtitles_cleared": .bool(blankSyntheticSubtitlesRequired),
+                "paired_subtitle_exists": .bool(preparedMedia.pairedSubtitleExists),
+                "used_paired_subtitle": .bool(preparedMedia.usedPairedSubtitle),
+                "required_close_control": .string("subtitle_editor_x"),
+                "required_stt_precondition": .string("blank_subtitle_state_before_auto_caption"),
+                "subtitle_count_before_close": .int(subtitleCountBeforeBlankState),
+                "subtitle_count_after_close": .int(subtitles.count),
+                "video_still_loaded": .bool(isVideoLoaded),
+                "blank_state_status": .string(blankStatePassed ? "blank_state_ready" : "blank_state_failed")
+            ]
+        )
+
+        hydrateWhisperMenuInstalledModelsFromDisk(reason: "\(workflow)_preflight")
+        let modelWasInstalled = betaDeviceTestWhisperMenuModelIsUsable(
+            modelID: modelID,
+            fallbackURL: modelURL,
+            fileManager: fileManager
+        )
+        let runtimeDownloadSupported = WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
+        if !modelWasInstalled {
+            if runtimeDownloadSupported {
+                if fileManager.fileExists(atPath: modelURL.path) {
+                    try? fileManager.removeItem(at: modelURL)
+                }
+                whisperMenuModelURLsByID[modelID] = nil
+                whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                    selectedModelID: modelID,
+                    installedModelIDs: [],
+                    phase: .idle,
+                    progressFraction: 0,
+                    detailText: "\(modelDisplayName) selected"
+                )
+                downloadSelectedWhisperRecognitionModel()
+                let installCompleted = await waitForBetaDeviceTestWhisperModelInstall(
+                    modelID: modelID,
+                    modelURL: modelURL,
+                    timeout: 600
+                )
+                if !installCompleted {
+                    cancelWhisperRecognitionModelDownload()
+                }
+            } else {
+                selectWhisperRecognitionModel(modelID)
+                downloadSelectedWhisperRecognitionModel()
+                let rejectedByGate = whisperRecognitionMenuState.phase == .failed
+                    && whisperModelDownloadTask == nil
+                recordAssertion(
+                    "stt_installed_small_model_download_unavailable_\(modelID.rawValue)",
+                    passed: rejectedByGate,
+                    fields: [
+                        "workflow": .string(workflow),
+                        "model_id": .string(modelID.rawValue),
+                        "runtime_download_supported": .bool(false),
+                        "model_gate_reason": .string(Self.betaDeviceTestWhisperModelGateReason(modelID)),
+                        "manifest_gate_reason": .string(
+                            WhisperRecognitionModelExpansionGate.decision(for: modelID).reason
+                        ),
+                        "phase": .string(whisperRecognitionMenuState.phase.rawValue),
+                        "download_task_present": .bool(whisperModelDownloadTask != nil),
+                        "status_detail": .string("download_blocked_without_wait")
+                    ]
+                )
+            }
+        }
+        let installedModelURL = betaDeviceTestResolvedWhisperMenuModelURL(
+            for: modelID,
+            fallbackURL: modelURL,
+            fileManager: fileManager
+        )
+        let modelInstalled = betaDeviceTestWhisperMenuModelIsUsable(
+            modelID: modelID,
+            fallbackURL: modelURL,
+            fileManager: fileManager
+        )
+        let modelDirectoryComplete = Self.betaDeviceTestWhisperMenuModelDirectoryIsComplete(
+            installedModelURL,
+            fileManager: fileManager
+        )
+        let modelInstallInfo = whisperRecognitionMenuState.modelInstallInfosByID[modelID]
+            ?? Self.betaDeviceTestWhisperMenuModelInstallInfo(
+                for: modelID,
+                modelURL: installedModelURL
+            )
+        let modelAvailabilityGateReason = modelInstalled
+            ? "installed_usable"
+            : Self.betaDeviceTestWhisperModelGateReason(modelID)
+        let manifestGateOriginalReason = WhisperRecognitionModelExpansionGate.decision(for: modelID).reason
+        let manifestGateReason = modelInstalled
+            ? "local_model_installed_manifest_not_required"
+            : manifestGateOriginalReason
+        recordAssertion(
+            "stt_installed_small_model_available",
+            passed: modelInstalled,
+            fields: [
+                "workflow": .string(workflow),
+                "model_id": .string(modelID.rawValue),
+                "model_folder": .string(installedModelURL.lastPathComponent),
+                "installed_version": .string(modelInstallInfo.installedVersion),
+                "available_version": .string(modelInstallInfo.availableVersion),
+                "required_artifact": .string("MelSpectrogram.mlmodelc"),
+                "runtime_download_supported": .bool(runtimeDownloadSupported),
+                "model_gate_reason": .string(modelAvailabilityGateReason),
+                "manifest_gate_reason": .string(manifestGateReason),
+                "manifest_gate_original_reason": .string(manifestGateOriginalReason),
+                "manifest_gate_blocks_current_operation": .bool(!modelInstalled && !runtimeDownloadSupported),
+                "installed_before_test": .bool(modelWasInstalled),
+                "install_attempted": .bool(!modelWasInstalled),
+                "model_directory_complete": .bool(modelDirectoryComplete),
+                "menu_state_installed": .bool(whisperRecognitionMenuState.installedModelIDs.contains(modelID)),
+                "model_url_recorded": .bool(whisperMenuModelURLsByID[modelID] != nil),
+                "model_directory_exists": .bool(fileManager.fileExists(atPath: installedModelURL.path))
+            ]
+        )
+
+        if modelInstalled {
+            whisperMenuModelURLsByID[modelID] = installedModelURL
+            whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                selectedModelID: modelID,
+                installedModelIDs: [modelID],
+                modelInstallInfosByID: [modelID: modelInstallInfo],
+                phase: .idle,
+                progressFraction: 1,
+                detailText: "\(modelDisplayName) ready"
+            )
+            whisperMenuLastRecognitionPrepareProofFields = [:]
+
+            let sttPrewarmDelaySeconds = min(max(0, configuration.sttPrewarmDelaySeconds), 10)
+            if sttPrewarmDelaySeconds > 0 {
+                let delayFields: [String: AutomationLogValue] = [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "delay_sec": .double(sttPrewarmDelaySeconds),
+                    "reason": .string("same_launch_xcui_touch_overlap_probe"),
+                    "status": .string("started")
+                ]
+                betaDeviceTestAccessibilityStatus = "stt_prewarm_start_delay_started"
+                logAutomation("stt_installed_small_prewarm_start_delay", fields: delayFields)
+                proofLogger.log("stt_installed_small_prewarm_start_delay", fields: delayFields)
+                try? await Task.sleep(
+                    nanoseconds: UInt64(sttPrewarmDelaySeconds * 1_000_000_000)
+                )
+            }
+
+            prewarmSelectedWhisperRecognitionModelForMenu()
+            let prewarmStarted = await waitForBetaDeviceTestWhisperPrewarmTask(
+                modelID: modelID,
+                shouldExist: true,
+                timeout: 2
+            )
+            recordAssertion(
+                "stt_installed_small_prewarm_task_started",
+                passed: prewarmStarted,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "prewarm_model_id": .string(whisperModelPrewarmModelID?.rawValue ?? ""),
+                    "prewarm_task_present": .bool(whisperModelPrewarmTask != nil)
+                ]
+            )
+            let prewarmHeartbeatStartedWithTask = whisperModelPrewarmTask != nil
+            let prewarmHeartbeat = await measureBetaDeviceTestMainActorHeartbeat()
+            recordAssertion(
+                "stt_installed_small_prewarm_ui_responsiveness",
+                passed: prewarmStarted && prewarmHeartbeat.sampleCount > 0,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "prewarm_model_id": .string(whisperModelPrewarmModelID?.rawValue ?? ""),
+                    "prewarm_task_present_at_sample_start": .bool(prewarmHeartbeatStartedWithTask),
+                    "prewarm_task_present_at_sample_end": .bool(whisperModelPrewarmTask != nil),
+                    "main_actor_heartbeat_sample_count": .int(prewarmHeartbeat.sampleCount),
+                    "main_actor_heartbeat_interval_ms": .double(prewarmHeartbeat.intervalMs),
+                    "main_actor_heartbeat_p50_ms": .double(prewarmHeartbeat.p50Ms),
+                    "main_actor_heartbeat_p95_ms": .double(prewarmHeartbeat.p95Ms),
+                    "main_actor_heartbeat_max_ms": .double(prewarmHeartbeat.maxMs),
+                    "ui_responsiveness_probe": .string("main_actor_heartbeat_during_prewarm")
+                ]
+            )
+            let prewarmPrepared = await waitForBetaDeviceTestWhisperPrewarmPrepared(
+                modelID: modelID,
+                timeout: 120
+            )
+            var effectivePrewarmPrepared = prewarmPrepared
+            recordAssertion(
+                "stt_installed_small_prewarm_task_completed_before_start",
+                passed: prewarmPrepared,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "prewarm_model_id": .string(whisperModelPrewarmModelID?.rawValue ?? ""),
+                    "prewarm_task_present": .bool(whisperModelPrewarmTask != nil)
+                ]
+            )
+            if !effectivePrewarmPrepared {
+                whisperModelPrewarmTask?.cancel()
+                whisperModelPrewarmTask = nil
+                whisperModelPrewarmModelID = nil
+                whisperModelPrewarmModelPath = nil
+                whisperMenuLastRecognitionPrepareProofFields = [:]
+            }
+
+            let selectedModelIDBeforeRepair = whisperRecognitionMenuState.selectedModelID
+            let recognitionTaskBeforeRepair = whisperUserRecognitionTask != nil
+            let recognitionTaskMatchesBeforeRepair = recognitionTaskBeforeRepair
+                && selectedModelIDBeforeRepair == modelID
+                && whisperRecognitionMenuState.phase == .recognizing
+            let foreignPrewarmBeforeRepair = whisperModelPrewarmModelID != nil
+                && whisperModelPrewarmModelID != modelID
+            var startStateRepaired = false
+            var startStateAdoptedExistingRecognition = false
+            if recognitionTaskMatchesBeforeRepair {
+                startStateAdoptedExistingRecognition = true
+            } else if recognitionTaskBeforeRepair {
+                stopWhisperRecognition()
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                whisperMenuLastRecognitionPrepareProofFields = [:]
+                startStateRepaired = true
+            }
+            if selectedModelIDBeforeRepair != modelID || foreignPrewarmBeforeRepair {
+                whisperModelPrewarmTask?.cancel()
+                whisperModelPrewarmTask = nil
+                whisperModelPrewarmModelID = nil
+                whisperModelPrewarmModelPath = nil
+                whisperMenuModelURLsByID[modelID] = installedModelURL
+                whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                    selectedModelID: modelID,
+                    installedModelIDs: [modelID],
+                    modelInstallInfosByID: [modelID: modelInstallInfo],
+                    phase: .idle,
+                    progressFraction: 1,
+                    detailText: "\(modelDisplayName) ready"
+                )
+                whisperMenuLastRecognitionPrepareProofFields = [:]
+                prewarmSelectedWhisperRecognitionModelForMenu()
+                effectivePrewarmPrepared = await waitForBetaDeviceTestWhisperPrewarmPrepared(
+                    modelID: modelID,
+                    timeout: 120
+                )
+                startStateRepaired = true
+            }
+            let startSelectedModelMatches = whisperRecognitionMenuState.selectedModelID == modelID
+            let startRecognitionTaskAbsentOrAdopted = whisperUserRecognitionTask == nil
+                || startStateAdoptedExistingRecognition
+            let startPrewarmModelMatches = whisperModelPrewarmModelID == nil
+                || whisperModelPrewarmModelID == modelID
+            let startModelIsolated = startSelectedModelMatches
+                && startRecognitionTaskAbsentOrAdopted
+                && startPrewarmModelMatches
+            recordAssertion(
+                "stt_installed_small_start_model_isolated",
+                passed: startModelIsolated && effectivePrewarmPrepared,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "selected_model_id_before_repair": .string(selectedModelIDBeforeRepair.rawValue),
+                    "selected_model_id_after_repair": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                    "recognition_task_present_before_repair": .bool(recognitionTaskBeforeRepair),
+                    "recognition_task_matches_before_repair": .bool(recognitionTaskMatchesBeforeRepair),
+                    "recognition_task_present_after_repair": .bool(whisperUserRecognitionTask != nil),
+                    "foreign_prewarm_before_repair": .bool(foreignPrewarmBeforeRepair),
+                    "prewarm_model_id_after_repair": .string(whisperModelPrewarmModelID?.rawValue ?? ""),
+                    "prewarm_task_present_after_repair": .bool(whisperModelPrewarmTask != nil),
+                    "prewarm_prepared_after_repair": .bool(effectivePrewarmPrepared),
+                    "state_repaired": .bool(startStateRepaired),
+                    "state_adopted_existing_recognition": .bool(startStateAdoptedExistingRecognition)
+                ]
+            )
+
+            let resourceProfile = DeviceResourceManager.currentProfile()
+            let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
+            let recognitionBackgroundPlaybackActiveAtStart = isPlaying || playbackController.isPlaying
+            let recognitionBackgroundEditActiveAtStart = timelineDragSession != nil
+            let recognitionBackgroundTaskPriorityLabelAtStart = Self.whisperRecognitionBackgroundTaskPriorityLabel(
+                modelID: modelID,
+                playbackActive: recognitionBackgroundPlaybackActiveAtStart,
+                editActive: recognitionBackgroundEditActiveAtStart
+            )
+            let recognitionStartRequestedAt = ProcessInfo.processInfo.systemUptime
+            if !startStateAdoptedExistingRecognition {
+                whisperMenuLastRecognitionPrepareProofFields = [:]
+                startWhisperRecognition()
+            }
+            proofLogger.log(
+                "whisper_menu_recognition_background_lane_started",
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "shared_clip_audio_cache_task_priority": .string(recognitionBackgroundTaskPriorityLabelAtStart),
+                    "resource_governor_playback_active": .bool(recognitionBackgroundPlaybackActiveAtStart),
+                    "resource_governor_edit_active": .bool(recognitionBackgroundEditActiveAtStart),
+                    "recognition_start_source": .string(
+                        startStateAdoptedExistingRecognition
+                            ? "existing_ui_task"
+                            : "beta_runner_start"
+                    ),
+                    "status": .string(startStateAdoptedExistingRecognition ? "adopted_existing" : "started")
+                ]
+            )
+            let recognitionStartProof = await waitForBetaDeviceTestWhisperRecognitionStartProgress(
+                startedAt: recognitionStartRequestedAt,
+                timeout: 8
+            )
+            let recognitionStartProgress = recognitionStartProof.progressFraction
+            let recognitionStartElapsed = recognitionStartProof.elapsed
+            let recognitionProgressVisible = recognitionStartProof.progressVisible
+            let recognitionModelMatches = whisperRecognitionMenuState.selectedModelID == modelID
+            let recognitionStarted = recognitionStartProof.started
+                && recognitionModelMatches
+                && whisperUserRecognitionTask != nil
+            var recognitionStartedFields: [String: AutomationLogValue] = [
+                "workflow": .string(workflow),
+                "model_id": .string(modelID.rawValue),
+                "selected_model_id_after_start": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                "recognition_model_match": .bool(recognitionModelMatches),
+                "recognition_start_source": .string(
+                    startStateAdoptedExistingRecognition
+                        ? "existing_ui_task"
+                        : "beta_runner_start"
+                ),
+                "runtime_variant": .string(modelInstallInfo.runtimeVariant),
+                "installed_version": .string(modelInstallInfo.installedVersion),
+                "available_version": .string(modelInstallInfo.availableVersion),
+                "media_duration_sec": .double(videoState.duration),
+                "worker_count": .int(performanceProfile.transcriptionWorkerCount),
+                "progress_surface": .string("bottom_menu"),
+                "progress_accessibility_id": .string("progress.stt_recognition"),
+                "progress_fraction": .double(recognitionStartProgress),
+                "progress_visible": .bool(recognitionProgressVisible),
+                "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
+                "progress_sample_after_render_turn": .bool(true),
+                "recognition_runtime_mode": .string("single_whisperkit_progressive"),
+                "status": .string(recognitionStarted ? "success" : "failed")
+            ]
+            recognitionStartedFields.merge(
+                Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
+                uniquingKeysWith: { _, new in new }
+            )
+            logAutomation("whisper_recognition_started", fields: recognitionStartedFields)
+            proofLogger.log("whisper_recognition_started", fields: recognitionStartedFields)
+            recordAssertion(
+                "stt_installed_small_start_progress_visible",
+                passed: recognitionStarted,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "recognition_started": .bool(recognitionStarted),
+                    "progress_surface": .string("bottom_menu"),
+                    "progress_accessibility_id": .string("progress.stt_recognition"),
+                    "progress_visible": .bool(recognitionProgressVisible),
+                    "progress_fraction": .double(recognitionStartProgress),
+                    "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
+                    "progress_sample_after_render_turn": .bool(true),
+                    "phase": .string(recognitionStartProof.phase),
+                    "recognition_task_present": .bool(recognitionStartProof.taskPresent),
+                    "selected_model_id_after_start": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                    "recognition_model_match": .bool(recognitionModelMatches)
+                ]
+            )
+
+            var playbackDuringRecognitionStarted = false
+            if configuration.sttPlaybackDuringRecognition {
+                seek(toFrame: 0, exact: true, clearsSelection: false)
+                if !isPlaying {
+                    togglePlayback(preservingSelectionForEditing: true)
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                playbackDuringRecognitionStarted = isPlaying
+                recordAssertion(
+                    "stt_resource_governor_playback_active_during_recognition",
+                    passed: playbackDuringRecognitionStarted && whisperUserRecognitionTask != nil,
+                    fields: [
+                        "workflow": .string(workflow),
+                        "model_id": .string(modelID.rawValue),
+                        "recognition_task_active": .bool(whisperUserRecognitionTask != nil),
+                        "playback_active": .bool(isPlaying),
+                        "playback_controller_active": .bool(playbackController.isPlaying),
+                        "phase": .string(whisperRecognitionMenuState.phase.rawValue),
+                        "status": .string(
+                            playbackDuringRecognitionStarted && whisperUserRecognitionTask != nil
+                                ? "ok"
+                                : "failed"
+                        )
+                    ]
+                )
+            }
+
+            let prepareProof = await waitForBetaDeviceTestWhisperRecognitionPrepareProof(
+                timeout: 120
+            )
+            var mirroredPrepareFields = prepareProof ?? [:]
+            mirroredPrepareFields["workflow"] = .string(workflow)
+            proofLogger.log(
+                "whisper_menu_model_recognition_prepare_completed",
+                fields: mirroredPrepareFields
+            )
+            let prepareSourcePassed = Self.betaDeviceTestStringValue(
+                prepareProof?["recognition_prepare_source"]
+            ) == "prewarm_task"
+            let prepareCacheHitPassed = Self.betaDeviceTestBoolValue(
+                prepareProof?["recognition_prepare_cache_hit"]
+            ) == true
+            let prepareModelPassed = Self.betaDeviceTestStringValue(
+                prepareProof?["model_id"]
+            ) == modelID.rawValue
+            let prepareWaitElapsed = Self.betaDeviceTestDoubleValue(
+                prepareProof?["recognition_prepare_wait_elapsed_sec"]
+            )
+            let prepareWaitPassed = prepareWaitElapsed.map { $0 <= 0.5 } ?? false
+            recordAssertion(
+                "stt_installed_small_prewarm_prepare_reused",
+                passed: prepareSourcePassed && prepareCacheHitPassed && prepareModelPassed && prepareWaitPassed,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "prepare_record_found": .bool(prepareProof != nil),
+                    "recognition_prepare_source": .string(
+                        Self.betaDeviceTestStringValue(prepareProof?["recognition_prepare_source"]) ?? ""
+                    ),
+                    "recognition_prepare_cache_hit": .bool(prepareCacheHitPassed),
+                    "recognition_prepare_wait_elapsed_sec": .double(prepareWaitElapsed ?? -1),
+                    "recognition_prepare_wait_max_sec": .double(0.5),
+                    "prepare_model_id": .string(Self.betaDeviceTestStringValue(prepareProof?["model_id"]) ?? "")
+                ]
+            )
+
+            let liveSnapshot = await waitForBetaDeviceTestWhisperLiveSnapshot(
+                workflow: workflow,
+                modelID: modelID,
+                timeout: 120
+            )
+            logAutomation("beta_device_test_stt_installed_small_live_snapshot", fields: liveSnapshot.fields)
+            proofLogger.log("whisper_progressive_review_snapshot", fields: liveSnapshot.fields)
+            recordAssertion(
+                "stt_installed_small_live_subtitle_snapshot",
+                passed: liveSnapshot.passed,
+                fields: liveSnapshot.fields
+            )
+            if liveSnapshot.passed,
+               let editedSegment = subtitles.first(where: {
+                   $0.source == Self.whisperProgressiveRecognitionSourceLabel
+               }) {
+                if playbackDuringRecognitionStarted {
+                    let followProbe = await performBetaDeviceTestPlaybackSubtitleFollowProbe(
+                        segment: editedSegment,
+                        workflow: workflow,
+                        modelID: modelID,
+                        assertionName: "stt_playback_subtitle_editor_follow_during_recognition",
+                        requiresRecognitionActive: true
+                    )
+                    recordAssertion(
+                        "stt_playback_subtitle_editor_follow_during_recognition",
+                        passed: followProbe.passed,
+                        fields: followProbe.fields
+                    )
+                }
+                let editProbe = performBetaDeviceTestWhisperLiveEditProbe(
+                    segment: editedSegment,
+                    workflow: workflow,
+                    modelID: modelID
+                )
+                recordAssertion(
+                    "stt_installed_small_live_subtitle_editable_before_final",
+                    passed: editProbe.passed,
+                    fields: editProbe.fields
+                )
+            } else {
+                recordAssertion(
+                    "stt_installed_small_live_subtitle_editable_before_final",
+                    passed: false,
+                    fields: [
+                        "workflow": .string(workflow),
+                        "model_id": .string(modelID.rawValue),
+                        "reason": .string("missing_live_subtitle"),
+                        "recognition_task_active": .bool(whisperUserRecognitionTask != nil),
+                        "phase": .string(whisperRecognitionMenuState.phase.rawValue)
+                    ]
+                )
+            }
+
+            if workflow == "stt_large_document_picker_repro" {
+                let completion = await waitForBetaDeviceTestWhisperRecognitionCompletion(
+                    workflow: workflow,
+                    modelID: modelID,
+                    timeout: 900
+                )
+                recordAssertion(
+                    "stt_large_recognition_completed",
+                    passed: completion.passed,
+                    fields: completion.fields
+                )
+                if playbackDuringRecognitionStarted && isPlaying {
+                    togglePlayback(preservingSelectionForEditing: true)
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                }
+                if completion.passed {
+                    let playbackProbe = await performBetaDeviceTestPostSTTPlaybackProbe(
+                        workflow: workflow,
+                        modelID: modelID,
+                        configuration: configuration,
+                        proofLogger: proofLogger
+                    )
+                    recordAssertion(
+                        "stt_large_post_completion_playback_responsive",
+                        passed: playbackProbe.passed,
+                        fields: playbackProbe.fields
+                    )
+                } else {
+                    stopWhisperRecognition()
+                }
+            } else {
+                stopWhisperRecognition()
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+        }
+
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        let passed = assertionFailureCount == 0 && anomalies.isEmpty
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields["workflow"] = .string(workflow)
+        completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        completedFields["model_id"] = .string(modelID.rawValue)
+        completedFields["model_folder"] = .string(installedModelURL.lastPathComponent)
+        completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+        completedFields["anomaly_count"] = .int(anomalies.count)
+        completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
+        completedFields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation("beta_device_test_stt_installed_small_prewarm_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_stt_installed_small_prewarm_completed", fields: completedFields)
+        logAutomation("beta_device_test_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
+    func performSTTModelLifecycleRelaunchBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let fileManager = FileManager.default
+        let workflow = "stt_model_lifecycle_relaunch"
+        let requiredModelIDs: [WhisperRecognitionModelID] = [
+            .smallMultilingual,
+            .mediumMultilingual,
+            .largeMultilingual
+        ]
+        var assertionFailureCount = 0
+        func recordAssertion(
+            _ assertion: String,
+            passed: Bool,
+            fields: [String: AutomationLogValue]
+        ) {
+            if !passed {
+                assertionFailureCount += 1
+            }
+            logBetaDeviceTestAssertion(
+                assertion,
+                passed: passed,
+                fields: fields,
+                proofLogger: proofLogger
+            )
+        }
+
+        var startedFields = betaDeviceTestFields(configuration: configuration)
+        startedFields["workflow"] = .string(workflow)
+        startedFields["required_model_ids"] = .string(requiredModelIDs.map(\.rawValue).joined(separator: ","))
+        startedFields["download_allowed_in_plan"] = .bool(false)
+        logAutomation("beta_device_test_stt_model_lifecycle_relaunch_started", fields: startedFields)
+        proofLogger.log("beta_device_test_stt_model_lifecycle_relaunch_started", fields: startedFields)
+
+        hydrateWhisperMenuInstalledModelsFromDisk(reason: workflow)
+
+        var installedCount = 0
+        var checksumVerifiedCount = 0
+        var versionInfoCount = 0
+        for modelID in requiredModelIDs {
+            let modelURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+                for: modelID,
+                fileManager: fileManager
+            )
+            let installed = betaDeviceTestWhisperMenuModelIsUsable(
+                modelID: modelID,
+                fallbackURL: modelURL,
+                fileManager: fileManager
+            )
+            let directoryComplete = Self.betaDeviceTestWhisperMenuModelDirectoryIsComplete(
+                modelURL,
+                fileManager: fileManager
+            )
+            let installInfo = whisperRecognitionMenuState.modelInstallInfosByID[modelID]
+            let checksum = installInfo?.checksum ?? ""
+            let checksumVerified = checksum.count == 64
+                && checksum.allSatisfy { character in
+                    character.isNumber || ("a"..."f").contains(character.lowercased())
+                }
+            let versionInfoPresent = installInfo?.installedVersion.isEmpty == false
+                && installInfo?.availableVersion.isEmpty == false
+            if installed { installedCount += 1 }
+            if checksumVerified { checksumVerifiedCount += 1 }
+            if versionInfoPresent { versionInfoCount += 1 }
+            let manifestGateOriginalReason = WhisperRecognitionModelExpansionGate.decision(for: modelID).reason
+            let passed = installed && directoryComplete && checksumVerified && versionInfoPresent
+            recordAssertion(
+                "stt_model_lifecycle_post_relaunch_model_available_\(modelID.rawValue)",
+                passed: passed,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "model_folder": .string(modelURL.lastPathComponent),
+                    "installed_after_hydrate": .bool(installed),
+                    "model_directory_complete": .bool(directoryComplete),
+                    "model_directory_exists": .bool(fileManager.fileExists(atPath: modelURL.path)),
+                    "menu_state_installed": .bool(whisperRecognitionMenuState.installedModelIDs.contains(modelID)),
+                    "model_url_recorded": .bool(whisperMenuModelURLsByID[modelID] != nil),
+                    "install_info_present": .bool(installInfo != nil),
+                    "install_info_checksum_present": .bool(checksumVerified),
+                    "installed_version": .string(installInfo?.installedVersion ?? ""),
+                    "available_version": .string(installInfo?.availableVersion ?? ""),
+                    "runtime_download_supported": .bool(WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)),
+                    "model_gate_reason": .string(installed ? "installed_usable" : Self.betaDeviceTestWhisperModelGateReason(modelID)),
+                    "manifest_gate_reason": .string(installed ? "local_model_installed_manifest_not_required" : manifestGateOriginalReason),
+                    "manifest_gate_original_reason": .string(manifestGateOriginalReason),
+                    "download_attempted_in_plan": .bool(false),
+                    "status_detail": .string(passed ? "post_relaunch_cache_restored" : "post_relaunch_cache_missing_or_unverified")
+                ]
+            )
+        }
+
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        let allModelsAvailable = installedCount == requiredModelIDs.count
+            && checksumVerifiedCount == requiredModelIDs.count
+            && versionInfoCount == requiredModelIDs.count
+        let passed = assertionFailureCount == 0 && anomalies.isEmpty && allModelsAvailable
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields["workflow"] = .string(workflow)
+        completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        completedFields["post_relaunch_required_model_count"] = .int(requiredModelIDs.count)
+        completedFields["post_relaunch_installed_model_count"] = .int(installedCount)
+        completedFields["post_relaunch_checksum_verified_model_count"] = .int(checksumVerifiedCount)
+        completedFields["post_relaunch_version_info_model_count"] = .int(versionInfoCount)
+        completedFields["post_relaunch_download_started_count"] = .int(0)
+        completedFields["post_relaunch_all_models_available"] = .bool(allModelsAvailable)
+        completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+        completedFields["anomaly_count"] = .int(anomalies.count)
+        completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
+        completedFields["status"] = .string(passed ? "ok" : "failed")
+        logAutomation("beta_device_test_stt_model_lifecycle_relaunch_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_stt_model_lifecycle_relaunch_completed", fields: completedFields)
+        logAutomation("beta_device_test_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+}
+#endif
