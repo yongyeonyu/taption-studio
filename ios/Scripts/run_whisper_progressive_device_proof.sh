@@ -59,6 +59,9 @@ REQUIRE_HIGH_TIER_FINAL_ASSEMBLY_SELECTION_PROOF="${REQUIRE_HIGH_TIER_FINAL_ASSE
 MAX_FIRST_VISIBLE_DRAFT_LATENCY_SEC="${MAX_FIRST_VISIBLE_DRAFT_LATENCY_SEC:-12}"
 MAX_RECOGNITION_FIRST_VISIBLE_DRAFT_LATENCY_SEC="${MAX_RECOGNITION_FIRST_VISIBLE_DRAFT_LATENCY_SEC:-8}"
 MAX_PLACEHOLDER_LATENCY_SEC="${MAX_PLACEHOLDER_LATENCY_SEC:-0.25}"
+MAX_EDIT_RESPONSIVENESS_P95_MS="${MAX_EDIT_RESPONSIVENESS_P95_MS:-}"
+MAX_SEEK_RESPONSIVENESS_P95_MS="${MAX_SEEK_RESPONSIVENESS_P95_MS:-}"
+MAX_PLAYBACK_TOGGLE_RESPONSIVENESS_P95_MS="${MAX_PLAYBACK_TOGGLE_RESPONSIVENESS_P95_MS:-}"
 
 mkdir -p "$REPORT_DIR" "$LOG_DIR"
 
@@ -329,35 +332,44 @@ run_progressive_analyzer() {
       --max-placeholder-latency-sec "$MAX_PLACEHOLDER_LATENCY_SEC"
       --max-first-visible-draft-latency-sec "$MAX_FIRST_VISIBLE_DRAFT_LATENCY_SEC"
       --max-recognition-first-visible-draft-latency-sec "$MAX_RECOGNITION_FIRST_VISIBLE_DRAFT_LATENCY_SEC"
-	    )
-	  fi
-	  if [[ "$REQUIRE_SUBTITLE_PATCH_PUBLISH" == "1" ]]; then
-	    analyzer_args+=(--require-subtitle-patch-publish)
-	  fi
-	  if [[ "$REQUIRE_PLAYBACK_EDIT_MEASURED" == "1" ]]; then
-	    analyzer_args+=(--require-playback-edit-measured)
-	  fi
-	  if [[ "$REQUIRE_RESOURCE_GOVERNOR_THROTTLE_DURING_RECOGNITION" == "1" ]]; then
-	    analyzer_args+=(--require-resource-governor-throttle-during-recognition)
-	  fi
-	  if [[ "$REQUIRE_EDIT_ACTIVE_RESOURCE_GOVERNOR" == "1" ]]; then
-	    analyzer_args+=(--require-edit-active-resource-governor)
-	  fi
-	  if [[ "$REQUIRE_STT2_CANDIDATE_EXECUTED" == "1" ]]; then
-	    analyzer_args+=(--require-stt2-candidate-executed)
-	  fi
-	  if [[ "$REQUIRE_CONNECTED_DEVICE_RESOURCE_PROOF" == "1" ]]; then
-	    analyzer_args+=(--require-connected-device-resource-proof)
-	  fi
-		  if [[ "$REQUIRE_VAD_RUNTIME_EVIDENCE" == "1" ]]; then
-		    analyzer_args+=(--require-vad-runtime-evidence)
-		  fi
-		  if [[ "$REQUIRE_HIGH_TIER_FINAL_ASSEMBLY_SELECTION_PROOF" == "1" ]]; then
-		    analyzer_args+=(--require-high-tier-final-assembly-selection-proof)
-		  fi
-		  analyzer_args+=(--expect-vad-policy "$PROOF_VAD_POLICY")
+    )
+  fi
+  if [[ "$REQUIRE_SUBTITLE_PATCH_PUBLISH" == "1" ]]; then
+    analyzer_args+=(--require-subtitle-patch-publish)
+  fi
+  if [[ "$REQUIRE_PLAYBACK_EDIT_MEASURED" == "1" ]]; then
+    analyzer_args+=(--require-playback-edit-measured)
+  fi
+  if [[ -n "$MAX_EDIT_RESPONSIVENESS_P95_MS" ]]; then
+    analyzer_args+=(--max-edit-responsiveness-p95-ms "$MAX_EDIT_RESPONSIVENESS_P95_MS")
+  fi
+  if [[ -n "$MAX_SEEK_RESPONSIVENESS_P95_MS" ]]; then
+    analyzer_args+=(--max-seek-responsiveness-p95-ms "$MAX_SEEK_RESPONSIVENESS_P95_MS")
+  fi
+  if [[ -n "$MAX_PLAYBACK_TOGGLE_RESPONSIVENESS_P95_MS" ]]; then
+    analyzer_args+=(--max-playback-toggle-responsiveness-p95-ms "$MAX_PLAYBACK_TOGGLE_RESPONSIVENESS_P95_MS")
+  fi
+  if [[ "$REQUIRE_RESOURCE_GOVERNOR_THROTTLE_DURING_RECOGNITION" == "1" ]]; then
+    analyzer_args+=(--require-resource-governor-throttle-during-recognition)
+  fi
+  if [[ "$REQUIRE_EDIT_ACTIVE_RESOURCE_GOVERNOR" == "1" ]]; then
+    analyzer_args+=(--require-edit-active-resource-governor)
+  fi
+  if [[ "$REQUIRE_STT2_CANDIDATE_EXECUTED" == "1" ]]; then
+    analyzer_args+=(--require-stt2-candidate-executed)
+  fi
+  if [[ "$REQUIRE_CONNECTED_DEVICE_RESOURCE_PROOF" == "1" ]]; then
+    analyzer_args+=(--require-connected-device-resource-proof)
+  fi
+  if [[ "$REQUIRE_VAD_RUNTIME_EVIDENCE" == "1" ]]; then
+    analyzer_args+=(--require-vad-runtime-evidence)
+  fi
+  if [[ "$REQUIRE_HIGH_TIER_FINAL_ASSEMBLY_SELECTION_PROOF" == "1" ]]; then
+    analyzer_args+=(--require-high-tier-final-assembly-selection-proof)
+  fi
+  analyzer_args+=(--expect-vad-policy "$PROOF_VAD_POLICY")
 
-		  python3 "$ROOT_DIR/Scripts/analyze_whisper_progressive_proof.py" \
+  python3 "$ROOT_DIR/Scripts/analyze_whisper_progressive_proof.py" \
     --log "$REPORT_DIR/$PROOF_LOG_FILENAME" \
     --summary "$REPORT_DIR/whisper-progressive-proof-analysis.json" \
     "${analyzer_args[@]}"

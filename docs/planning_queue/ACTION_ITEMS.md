@@ -1061,6 +1061,20 @@
     running. Record input-to-visual p50/p95/max, commit latency, frame progress,
     heartbeat, memory, and thermal fields on real devices, then queue the
     highest-impact fixes without changing unrelated UI behavior.
+  - `2026-07-04 KST`: connected-iPad Large Recognition overlap proof now has a
+    fail-closed latency budget gate for existing edit / seek / playback-toggle
+    p95 fields. The existing run
+    `ios/Reports/WhisperProgressiveProof/recognition-nle-overlap-disabled-large-300s-20260703T183026Z/`
+    passes the new analyzer budgets with `failures=[]`,
+    `edit_responsiveness_p95_ms=0.9974`,
+    `seek_responsiveness_p95_ms=0.9789`,
+    `playback_toggle_responsiveness_p95_ms=506.5253`,
+    `resource_governor_worker_count_during_recognition=1`, and
+    `resource_governor_throttle_policy_during_recognition=interactive_throttle`.
+    This proves the view-model edit / exact seek / playback-toggle overlap lane
+    while Recognition is running, not the full physical whole-loop UX proof.
+    Keep `memory_pressure_stage_end=critical` as a memory-optimization signal
+    even though thermal stayed nominal and the responsiveness gate passed.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`

@@ -169,6 +169,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "recognition_first_visible_draft_latency_sec": 1.4,
                 "edit_responsiveness_p95_ms": 1.2,
                 "edit_responsiveness_sample_count": 2,
+                "seek_responsiveness_p95_ms": 1.1,
+                "seek_responsiveness_sample_count": 2,
+                "playback_toggle_responsiveness_p95_ms": 520.5,
+                "playback_toggle_sample_count": 2,
                 "resource_governor_edit_active_during_recognition": False,
                 "resource_governor_playback_active_during_recognition": True,
                 "resource_governor_throttle_policy_during_recognition": "interactive_throttle",
@@ -295,6 +299,12 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             *self.strict_args(),
             "--require-playback-edit-measured",
             "--require-resource-governor-throttle-during-recognition",
+            "--max-edit-responsiveness-p95-ms",
+            "2",
+            "--max-seek-responsiveness-p95-ms",
+            "2",
+            "--max-playback-toggle-responsiveness-p95-ms",
+            "750",
         )
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
@@ -306,6 +316,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(payload["playback_time_delta_max_sec"], 0.24)
         self.assertEqual(payload["edit_responsiveness_sample_count"], 2)
         self.assertEqual(payload["edit_responsiveness_p95_ms"], 1.2)
+        self.assertEqual(payload["seek_responsiveness_sample_count"], 2)
+        self.assertEqual(payload["seek_responsiveness_p95_ms"], 1.1)
+        self.assertEqual(payload["playback_toggle_sample_count"], 2)
+        self.assertEqual(payload["playback_toggle_responsiveness_p95_ms"], 520.5)
         self.assertTrue(payload["resource_governor_throttled_during_recognition"])
         self.assertEqual(
             payload["resource_governor_throttle_policy_during_recognition"],
@@ -611,6 +625,51 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertIn("playback_time_delta_max_sec_0.0", payload["failures"])
         self.assertIn("edit_responsiveness_sample_count_0", payload["failures"])
         self.assertIn("missing_edit_responsiveness_p95_ms", payload["failures"])
+
+    def test_parallelism_budget_gate_rejects_over_budget_measurements(self) -> None:
+        records = self.proof_records()
+        records[5]["edit_responsiveness_p95_ms"] = 3.5
+        records[5]["seek_responsiveness_p95_ms"] = 4.25
+        records[5]["playback_toggle_responsiveness_p95_ms"] = 900.0
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--max-edit-responsiveness-p95-ms",
+            "2",
+            "--max-seek-responsiveness-p95-ms",
+            "2",
+            "--max-playback-toggle-responsiveness-p95-ms",
+            "750",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("edit_responsiveness_p95_ms_too_high_value_3.5_max_2.0", payload["failures"])
+        self.assertIn("seek_responsiveness_p95_ms_too_high_value_4.25_max_2.0", payload["failures"])
+        self.assertIn(
+            "playback_toggle_responsiveness_p95_ms_too_high_value_900.0_max_750.0",
+            payload["failures"],
+        )
+
+    def test_parallelism_budget_gate_rejects_missing_measurements(self) -> None:
+        records = self.proof_records()
+        records[5].pop("seek_responsiveness_p95_ms")
+        records[5].pop("playback_toggle_responsiveness_p95_ms")
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--max-seek-responsiveness-p95-ms",
+            "2",
+            "--max-playback-toggle-responsiveness-p95-ms",
+            "750",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_seek_responsiveness_p95_ms", payload["failures"])
+        self.assertIn("missing_playback_toggle_responsiveness_p95_ms", payload["failures"])
 
     def test_parallelism_gate_rejects_missing_resource_governor_throttle(self) -> None:
         records = self.proof_records()

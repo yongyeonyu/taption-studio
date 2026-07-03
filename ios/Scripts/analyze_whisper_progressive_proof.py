@@ -74,6 +74,21 @@ def max_value(records: list[dict[str, Any]], name: str) -> float | None:
     return max(values) if values else None
 
 
+def append_max_metric_failure(
+    failures: list[str],
+    *,
+    metric_name: str,
+    value: float | None,
+    limit: float | None,
+) -> None:
+    if limit is None:
+        return
+    if value is None:
+        failures.append(f"missing_{metric_name}")
+    elif value > limit:
+        failures.append(f"{metric_name}_too_high_value_{value}_max_{limit}")
+
+
 def is_ratio(value: float | None) -> bool:
     return value is not None and 0 <= value <= 1
 
@@ -144,6 +159,9 @@ def main() -> int:
     parser.add_argument("--max-first-visible-draft-latency-sec", type=float)
     parser.add_argument("--max-recognition-first-visible-draft-latency-sec", type=float)
     parser.add_argument("--max-placeholder-latency-sec", type=float)
+    parser.add_argument("--max-edit-responsiveness-p95-ms", type=float)
+    parser.add_argument("--max-seek-responsiveness-p95-ms", type=float)
+    parser.add_argument("--max-playback-toggle-responsiveness-p95-ms", type=float)
     parser.add_argument("--max-stt2-vad-alignment-error-sec", type=float, default=0.12)
     args = parser.parse_args()
 
@@ -405,6 +423,18 @@ def main() -> int:
     edit_responsiveness_p95_ms = (
         numeric_float(latest_completed, "edit_responsiveness_p95_ms") if latest_completed else None
     )
+    seek_responsiveness_sample_count = (
+        numeric_int(latest_completed, "seek_responsiveness_sample_count") if latest_completed else None
+    )
+    seek_responsiveness_p95_ms = (
+        numeric_float(latest_completed, "seek_responsiveness_p95_ms") if latest_completed else None
+    )
+    playback_toggle_sample_count = (
+        numeric_int(latest_completed, "playback_toggle_sample_count") if latest_completed else None
+    )
+    playback_toggle_responsiveness_p95_ms = (
+        numeric_float(latest_completed, "playback_toggle_responsiveness_p95_ms") if latest_completed else None
+    )
     if args.require_playback_edit_measured:
         if playback_stutter_status != "measured_ok":
             failures.append(f"playback_stutter_status_{playback_stutter_status or 'missing'}")
@@ -420,6 +450,24 @@ def main() -> int:
             failures.append(f"edit_responsiveness_sample_count_{edit_responsiveness_sample_count}")
         if edit_responsiveness_p95_ms is None:
             failures.append("missing_edit_responsiveness_p95_ms")
+    append_max_metric_failure(
+        failures,
+        metric_name="edit_responsiveness_p95_ms",
+        value=edit_responsiveness_p95_ms,
+        limit=args.max_edit_responsiveness_p95_ms,
+    )
+    append_max_metric_failure(
+        failures,
+        metric_name="seek_responsiveness_p95_ms",
+        value=seek_responsiveness_p95_ms,
+        limit=args.max_seek_responsiveness_p95_ms,
+    )
+    append_max_metric_failure(
+        failures,
+        metric_name="playback_toggle_responsiveness_p95_ms",
+        value=playback_toggle_responsiveness_p95_ms,
+        limit=args.max_playback_toggle_responsiveness_p95_ms,
+    )
 
     resource_governor_throttled_during_recognition = (
         bool_field(latest_completed, "resource_governor_throttled_during_recognition")
@@ -794,6 +842,10 @@ def main() -> int:
         "playback_time_delta_max_sec": playback_time_delta_max_sec,
         "edit_responsiveness_sample_count": edit_responsiveness_sample_count,
         "edit_responsiveness_p95_ms": edit_responsiveness_p95_ms,
+        "seek_responsiveness_sample_count": seek_responsiveness_sample_count,
+        "seek_responsiveness_p95_ms": seek_responsiveness_p95_ms,
+        "playback_toggle_sample_count": playback_toggle_sample_count,
+        "playback_toggle_responsiveness_p95_ms": playback_toggle_responsiveness_p95_ms,
         "resource_governor_throttled_during_recognition": resource_governor_throttled_during_recognition,
         "resource_governor_throttle_policy_during_recognition": (
             resource_governor_throttle_policy_during_recognition
