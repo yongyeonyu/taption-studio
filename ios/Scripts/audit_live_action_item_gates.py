@@ -70,6 +70,25 @@ def latest_file(root: Path, pattern: str) -> Path | None:
     return max(candidates, key=lambda path: path.stat().st_mtime)
 
 
+def latest_touch_keyboard_report_dir(repo_root: Path) -> Path | None:
+    analysis = latest_file(
+        repo_root / "ios/Reports/BetaDeviceTest",
+        "*/touch-keyboard-xcui-analysis.json",
+    )
+    return analysis.parent if analysis is not None else None
+
+
+def latest_report_file(report_dir: Path | None, *patterns: str) -> Path | None:
+    if report_dir is None:
+        return None
+    candidates: list[Path] = []
+    for pattern in patterns:
+        candidates.extend(path for path in report_dir.glob(pattern) if path.is_file())
+    if not candidates:
+        return None
+    return max(candidates, key=lambda path: path.stat().st_mtime)
+
+
 def xcui_automation_mode_timeout_status(report_dir: Path | None) -> dict[str, Any]:
     if report_dir is None:
         return {
@@ -316,7 +335,7 @@ def xcui_item(
             },
             "proof_boundary": [
                 "This is connected-iPad XCUITest body evidence for the L-handle item.",
-                "It does not prove the broader retained-render, multitouch, playback, or boundary-handle touch-latency gates.",
+                "It does not complete the broader multitouch, playback, or boundary-handle touch-latency gates.",
             ],
         }
 
@@ -377,6 +396,18 @@ def xcui_item(
         next_unblock_actions.append("Run `xcrun devicectl device info lockState --device <UDID>` and attach the output.")
     if ready:
         next_unblock_actions.append(f"Run the required device proof: {proof_requirement}.")
+    proof_boundary = [
+        "This is preflight evidence only.",
+        "It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.",
+    ]
+    if (
+        item_id == "touch-latency-procreate-class-input-pipeline"
+        and touch_analysis.get("touch_retained_render_packet_proof_passed") is True
+    ):
+        proof_boundary = [
+            "This includes connected-iPad keyboard/high-zoom retained-render touch proof.",
+            "It does not complete the remaining multitouch, boundary/slice handle, or playback-running/stopped touch gates.",
+        ]
 
     return {
         "id": item_id,
@@ -391,10 +422,7 @@ def xcui_item(
             "device_lock": lock_status,
             "touch_keyboard_lhandle_analysis": touch_analysis,
         },
-        "proof_boundary": [
-            "This is preflight evidence only.",
-            "It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.",
-        ],
+        "proof_boundary": proof_boundary,
     }
 
 
@@ -532,17 +560,38 @@ def rnnoise_item(repo_root: Path) -> dict[str, Any]:
 def audit(args: argparse.Namespace) -> dict[str, Any]:
     repo_root = Path(args.repo_root).resolve()
     report_dir = resolve(repo_root, args.report_dir)
+    if (
+        report_dir is None
+        and args.host_automation_status_log is None
+        and args.developer_tools_status_log is None
+        and args.device_lock_state_log is None
+        and not args.use_live_host_status
+        and not args.use_live_device_lock
+    ):
+        report_dir = latest_touch_keyboard_report_dir(repo_root)
+    host_status_log = (
+        resolve(repo_root, args.host_automation_status_log)
+        or latest_report_file(report_dir, "host-automation-mode-current*.log")
+    )
+    developer_tools_status_log = (
+        resolve(repo_root, args.developer_tools_status_log)
+        or latest_report_file(report_dir, "host-developer-tools-security*.log")
+    )
+    device_lock_state_log = (
+        resolve(repo_root, args.device_lock_state_log)
+        or latest_report_file(report_dir, "device-lock-state*.log")
+    )
     host_status = host_automation_status(
         repo_root,
-        resolve(repo_root, args.host_automation_status_log),
+        host_status_log,
         report_dir,
         args.use_live_host_status,
-        resolve(repo_root, args.developer_tools_status_log),
+        developer_tools_status_log,
     )
     lock_status = device_lock_status(
         args.device_id,
         args.use_live_device_lock,
-        resolve(repo_root, args.device_lock_state_log),
+        device_lock_state_log,
     )
     touch_analysis = touch_keyboard_lhandle_analysis(report_dir)
     items = [
@@ -550,7 +599,10 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             "touch-latency-procreate-class-input-pipeline",
             host_status,
             lock_status,
-            proof_requirement="connected-iPad touch-drag retained-render XCUITest proof",
+            proof_requirement=(
+                "connected-iPad multitouch, boundary/slice handle, and "
+                "playback-running/stopped touch proof"
+            ),
             touch_analysis=touch_analysis,
         ),
         recognition_item(repo_root),

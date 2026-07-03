@@ -104,6 +104,17 @@
   `touch_drag_retained_render_cache_hit_count=29`,
   `touch_latency_p95_ms=2.2044`, and
   `touch_move_to_visual_p95_ms=7.3743`.
+- `2026-07-04 KST`: live action gate evidence was refreshed at
+  `docs/validation_evidence/live_action_item_gates_20260704.json` using the
+  retained-render iPad report plus durable host/device logs inside that report
+  directory. The current gate is `blocked_external_gates` with
+  `accepted_count=1`, `ready_for_device_proof_count=1`, and
+  `safely_blocked_count=5`: video L-handle is accepted, touch latency is ready
+  for the remaining multitouch/boundary/slice/playback touch proofs, and
+  Recognition Medium, App Store account fields, iPhone low-end proof, high-tier
+  owner enablement, and RNNoise remain blocked by explicit external gates. The
+  matching runbook is
+  `docs/validation_evidence/live_action_item_runbook_20260704.md`.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
   2. `recognition-model-lifecycle-hardening`
@@ -732,6 +743,13 @@
     WER/CER, timestamp drift, first-visible latency, final elapsed time, segment
     count, edit responsiveness, memory, and thermal fields. Do not promote the
     VAD-assisted path unless it improves or preserves accuracy.
+  - `2026-07-04 KST`: the current proof producer still cannot honestly generate
+    three distinct VAD benchmark variants because the proof path always prepares
+    VAD and the planner always applies the existing padded/merged VAD window
+    behavior. Add a proof-only `disabled/raw/overlap_merge` VAD window policy
+    seam before filling `whisper_vad_benchmark_20260703.json`; keep production
+    Recognition default on the current accuracy-preserving path until same-media
+    WER/CER, drift, coverage, and missed-speech proof shows no regression.
   - `2026-07-03`: create checked-in STT1 and STT2 model catalog files for major
     languages. Each catalog entry must record language/locale, model id, model
     family, multilingual vs language-specialized scope, repository/source,
@@ -765,6 +783,11 @@
      transcript, hypothesis transcripts, same-media hashes, and real-device
      proof logs are attached. The audit fails if VAD is faster but WER/CER,
      timestamp drift, missed speech ranges, or speech coverage regress.
+     `2026-07-04 KST`: next implementation must add the proof-only VAD window
+     policy seam first: `disabled` ignores VAD and uses duration windows, `raw`
+     uses unclipped detector ranges without padding/merge, and `overlap_merge`
+     preserves the current behavior. Analyzer/audit must reject any variant
+     whose proof log policy does not match the benchmark row.
 - Medium unavailable improvement plan:
   1. Keep Medium unavailable until a Taption-controlled manifest entry is paired
      with actual connected-iPad post-relaunch no-redownload proof for

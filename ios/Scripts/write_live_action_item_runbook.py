@@ -10,20 +10,16 @@ import sys
 from typing import Any
 
 
-DEFAULT_INPUT = Path("docs/validation_evidence/live_action_item_gates_20260703.json")
-DEFAULT_OUTPUT = Path("docs/validation_evidence/live_action_item_runbook_20260703.md")
+DEFAULT_INPUT = Path("docs/validation_evidence/live_action_item_gates_20260704.json")
+DEFAULT_OUTPUT = Path("docs/validation_evidence/live_action_item_runbook_20260704.md")
 
 
 COMMANDS_BY_ITEM = {
     "touch-latency-procreate-class-input-pipeline": [
         "/usr/bin/automationmodetool status",
         "xcrun devicectl device info lockState --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
-        "RUN_ID=\"$(date -u +%Y%m%dT%H%M%SZ)-touch-retained-render-xcui\"",
-        "REPORT_DIR=\"$PWD/ios/Reports/BetaDeviceTest/$RUN_ID\"",
-        "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E RUN_ID=\"$RUN_ID\" REPORT_DIR=\"$REPORT_DIR\" ios/Scripts/run_touch_keyboard_xcui_device_test.sh",
-        "latest_log=\"$(find \"$REPORT_DIR/automation\" -maxdepth 1 -name '*-latest.jsonl' -type f -print | sort | tail -1)\"",
-        "input_log=\"$(find \"$REPORT_DIR/automation\" -maxdepth 1 -name '*-input.jsonl' -type f -print | sort | tail -1)\"",
-        "python3 ios/Scripts/analyze_device_timeline_log.py --latest \"$latest_log\" --input \"$input_log\" --require-fresh --require-touch-latency-evidence --require-touch-drag-summary-evidence --require-touch-drag-summary-detail-fields --require-timeline-visible-follow-evidence --require-xcui-touch-keyboard-edit-proof --require-touch-drag-retained-render-packet-evidence --max-timeline-visible-follow-dispatch-ms 33.4 > \"$REPORT_DIR/touch-retained-render-xcui-analysis.json\"",
+        "ios/Scripts/run_comprehensive_xcui_device_validation.sh",
+        "ios/Scripts/run_multitouch_xcui_device_test.sh",
     ],
     "recognition-model-lifecycle-hardening": [
         "python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root . --require-blocked",

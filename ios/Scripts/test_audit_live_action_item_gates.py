@@ -287,6 +287,114 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(payload["accepted_count"], 1)
         self.assertEqual(payload["ready_for_device_proof_count"], 1)
 
+    def test_retained_render_touch_analysis_updates_touch_proof_boundary(self) -> None:
+        completed = run_audit(
+            "Automation Mode is disabled.\n"
+            "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "--require-accounted",
+            lock_state_text="passcodeRequired: false\nlocked: false\n",
+            developer_tools_status_text="Developer mode is currently enabled.\n",
+            touch_analysis={
+                "failures": [],
+                "touch_latency_p95_ms": 2.20,
+                "touch_move_to_visual_p95_ms": 7.37,
+                "touch_drag_render_packet_sample_count": 29,
+                "touch_drag_retained_render_cache_hit_count": 29,
+            },
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        items = {item["id"]: item for item in payload["items"]}
+        touch_item = items["touch-latency-procreate-class-input-pipeline"]
+        self.assertEqual(touch_item["status"], "ready_for_device_proof")
+        self.assertTrue(
+            touch_item["facts"]["touch_keyboard_lhandle_analysis"][
+                "touch_retained_render_packet_proof_passed"
+            ]
+        )
+        self.assertIn(
+            "keyboard/high-zoom retained-render touch proof",
+            " ".join(touch_item["proof_boundary"]),
+        )
+        self.assertIn(
+            "playback-running/stopped",
+            touch_item["proof_requirement"],
+        )
+
+    def test_default_command_discovers_latest_touch_keyboard_report(self) -> None:
+        reports_root = REPO_ROOT / "ios/Reports/BetaDeviceTest"
+        with tempfile.TemporaryDirectory(
+            prefix="unit-live-gate-touch-discovery-",
+            dir=reports_root,
+        ) as temp:
+            report_dir = Path(temp)
+            (report_dir / "host-automation-mode-current-unit.log").write_text(
+                "Automation Mode is disabled.\n"
+                "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+                encoding="utf-8",
+            )
+            (report_dir / "host-developer-tools-security-unit.log").write_text(
+                "Developer mode is currently enabled.\n",
+                encoding="utf-8",
+            )
+            (report_dir / "device-lock-state-unit.log").write_text(
+                "passcodeRequired: false\nlocked: false\n",
+                encoding="utf-8",
+            )
+            (report_dir / "touch-keyboard-xcui-analysis.json").write_text(
+                json.dumps({
+                    "failures": [],
+                    "touch_latency_p95_ms": 2.20,
+                    "touch_move_to_visual_p95_ms": 7.37,
+                    "touch_drag_render_packet_sample_count": 29,
+                    "touch_drag_retained_render_cache_hit_count": 29,
+                    "xcui_edit_l_handle_drag_count": 6,
+                    "xcui_edit_l_handle_drag_frontmost_count": 6,
+                    "xcui_edit_l_handle_drag_topmost_ok_count": 6,
+                    "xcui_edit_l_handle_drag_touch_target_size_ok_count": 6,
+                    "xcui_edit_l_handle_ready_size_ok_count": 1,
+                    "xcui_edit_l_handle_drag_nonzero_translation_count": 4,
+                }, sort_keys=True) + "\nsummary line\n",
+                encoding="utf-8",
+            )
+            output = report_dir / "live-gates.json"
+
+            completed = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--repo-root",
+                    str(REPO_ROOT),
+                    "--output",
+                    str(output),
+                    "--require-accounted",
+                ],
+                check=False,
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+
+            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            payload = json.loads(output.read_text(encoding="utf-8"))
+            items = {item["id"]: item for item in payload["items"]}
+            self.assertEqual(payload["accepted_count"], 1)
+            self.assertEqual(payload["ready_for_device_proof_count"], 1)
+            self.assertEqual(
+                items["touch-latency-procreate-class-input-pipeline"]["status"],
+                "ready_for_device_proof",
+            )
+            self.assertTrue(
+                items["touch-latency-procreate-class-input-pipeline"]["facts"][
+                    "touch_keyboard_lhandle_analysis"
+                ]["touch_retained_render_packet_proof_passed"]
+            )
+            self.assertEqual(
+                items["video-player-l-handle-topmost-touch-target"]["status"],
+                "accepted",
+            )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

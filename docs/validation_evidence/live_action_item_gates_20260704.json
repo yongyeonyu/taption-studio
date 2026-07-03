@@ -1,0 +1,666 @@
+{
+  "accepted_count": 1,
+  "all_local_gates_accounted": true,
+  "item_count": 7,
+  "item_order_matches_action_items": true,
+  "items": [
+    {
+      "accepted": false,
+      "blocked_reasons": [],
+      "facts": {
+        "device_lock": {
+          "device_id": "",
+          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/device-lock-state-20260704.log",
+          "locked": false,
+          "output_excerpt": "00:56:28 Acquired tunnel connection to device. 00:56:28 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "passcode_required": false,
+          "source": "log"
+        },
+        "host_automation": {
+          "authentication_bypass_enabled": true,
+          "automation_mode_disabled": true,
+          "automation_mode_enabled": false,
+          "automation_mode_on_demand_allowed": true,
+          "automation_mode_on_demand_timeout": false,
+          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/xcui-device-test.xcresult 2026-07-04 00:49:57.750 xcodebuild[75265:1932922] [MT] IDELaunchParametersSnapsh",
+          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/xcui-device-test.log",
+          "developer_tools_command": {},
+          "developer_tools_security_disabled": false,
+          "developer_tools_security_enabled": true,
+          "developer_tools_status_excerpt": "Developer mode is currently enabled.",
+          "live_command": {},
+          "source": "log",
+          "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/host-automation-mode-current-20260704.log",
+          "status_log_exists": true
+        },
+        "touch_keyboard_lhandle_analysis": {
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/touch-keyboard-xcui-analysis.json",
+          "failures": [],
+          "l_handle_counts": {
+            "drag": 6,
+            "frontmost": 6,
+            "nonzero_translation": 4,
+            "ready_size_ok": 1,
+            "topmost_ok": 6,
+            "touch_target_size_ok": 6
+          },
+          "l_handle_physical_proof_passed": true,
+          "present": true,
+          "retained_render_counts": {
+            "cache_hit": 29,
+            "packet_sample": 29
+          },
+          "touch_latency_p95_ms": 2.204416668973863,
+          "touch_move_to_visual_p95_ms": 7.374333334155381,
+          "touch_retained_render_packet_proof_passed": true
+        }
+      },
+      "id": "touch-latency-procreate-class-input-pipeline",
+      "next_unblock_actions": [
+        "Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.",
+        "Run the required device proof: connected-iPad multitouch, boundary/slice handle, and playback-running/stopped touch proof."
+      ],
+      "proof_boundary": [
+        "This includes connected-iPad keyboard/high-zoom retained-render touch proof.",
+        "It does not complete the remaining multitouch, boundary/slice handle, or playback-running/stopped touch gates."
+      ],
+      "proof_requirement": "connected-iPad multitouch, boundary/slice handle, and playback-running/stopped touch proof",
+      "safely_blocked": false,
+      "status": "ready_for_device_proof"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "medium_manifest_accepted_download_proof_missing",
+        "post_relaunch_small_medium_large_connected_ipad_proof_missing"
+      ],
+      "facts": {
+        "medium_enablement": {
+          "accepted": false,
+          "evidence_path": "/Users/u_mo_c/Documents/taption/docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json",
+          "facts": {
+            "connected_ipad_manifest_accepted_download_proof_present": false,
+            "evidence_allows_medium_runtime_download": false,
+            "expected_byte_count_proof_present": true,
+            "expected_checksum_proof_present": true,
+            "local_manifest_acceptance_code_proof_present": true,
+            "medium_runtime_download_supported": false,
+            "post_relaunch_small_medium_large_connected_ipad_proof_present": false,
+            "taption_controlled_manifest_entry_present": true
+          },
+          "findings": [],
+          "gates": {
+            "blocked_evidence_keeps_runtime_disabled": true,
+            "evidence_loaded": true,
+            "medium_descriptor_found": true,
+            "runtime_enabled_requires_connected_manifest_download_proof": true,
+            "runtime_enabled_requires_post_relaunch_all_models_proof": true
+          },
+          "model_catalog_path": "/Users/u_mo_c/Documents/taption/ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift",
+          "notes": [
+            "Medium must not be enabled by flipping isRuntimeDownloadSupported alone.",
+            "Accepted requires both connected-iPad manifest-accepted download proof and post-relaunch Small/Medium/Large no-redownload proof."
+          ],
+          "safely_blocked": true,
+          "status": "blocked"
+        },
+        "whisper_storage_surface": {
+          "facts": {
+            "file_sharing_enabled": true,
+            "info_plist": "ios/Taption/Info.plist",
+            "opening_documents_in_place_enabled": true,
+            "primary_application_support_index": 130,
+            "primary_document_directory_index": 46,
+            "source": "ios/Taption/UI/Release/ContentViewModel+WhisperMenuModelStorage.swift",
+            "storage_root": "Documents/WhisperModels/Menu"
+          },
+          "findings": [],
+          "gates": {
+            "file_sharing_enabled": true,
+            "huggingface_cache_migration_path_present": true,
+            "info_plist_loaded": true,
+            "install_metadata_written_for_hydrate": true,
+            "legacy_application_support_migration_path_present": true,
+            "model_storage_excluded_from_backup": true,
+            "opening_documents_in_place_enabled": true,
+            "primary_storage_has_whispermodels_menu_path": true,
+            "primary_storage_uses_documents_first": true
+          },
+          "notes": [
+            "Documents/WhisperModels/Menu is inside the app sandbox and is user-visible through iOS file sharing.",
+            "No external Files permission prompt is required for app-owned Documents storage.",
+            "Application Support remains only as a legacy migration source."
+          ],
+          "status": "pass",
+          "user_visible_model_storage_ready": true
+        }
+      },
+      "id": "recognition-model-lifecycle-hardening",
+      "next_unblock_actions": [
+        "Run connected-iPad Medium manifest-accepted download proof.",
+        "Relaunch the app and prove Small/Medium/Large hydrate with no redownload."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": true,
+      "blocked_reasons": [],
+      "facts": {
+        "device_lock": {
+          "device_id": "",
+          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/device-lock-state-20260704.log",
+          "locked": false,
+          "output_excerpt": "00:56:28 Acquired tunnel connection to device. 00:56:28 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "passcode_required": false,
+          "source": "log"
+        },
+        "host_automation": {
+          "authentication_bypass_enabled": true,
+          "automation_mode_disabled": true,
+          "automation_mode_enabled": false,
+          "automation_mode_on_demand_allowed": true,
+          "automation_mode_on_demand_timeout": false,
+          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/xcui-device-test.xcresult 2026-07-04 00:49:57.750 xcodebuild[75265:1932922] [MT] IDELaunchParametersSnapsh",
+          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/xcui-device-test.log",
+          "developer_tools_command": {},
+          "developer_tools_security_disabled": false,
+          "developer_tools_security_enabled": true,
+          "developer_tools_status_excerpt": "Developer mode is currently enabled.",
+          "live_command": {},
+          "source": "log",
+          "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/host-automation-mode-current-20260704.log",
+          "status_log_exists": true
+        },
+        "touch_keyboard_lhandle_analysis": {
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/touch-keyboard-xcui-analysis.json",
+          "failures": [],
+          "l_handle_counts": {
+            "drag": 6,
+            "frontmost": 6,
+            "nonzero_translation": 4,
+            "ready_size_ok": 1,
+            "topmost_ok": 6,
+            "touch_target_size_ok": 6
+          },
+          "l_handle_physical_proof_passed": true,
+          "present": true,
+          "retained_render_counts": {
+            "cache_hit": 29,
+            "packet_sample": 29
+          },
+          "touch_latency_p95_ms": 2.204416668973863,
+          "touch_move_to_visual_p95_ms": 7.374333334155381,
+          "touch_retained_render_packet_proof_passed": true
+        }
+      },
+      "id": "video-player-l-handle-topmost-touch-target",
+      "next_unblock_actions": [],
+      "proof_boundary": [
+        "This is connected-iPad XCUITest body evidence for the L-handle item.",
+        "It does not complete the broader multitouch, playback, or boundary-handle touch-latency gates."
+      ],
+      "proof_requirement": "connected-iPad edit-mode literal-coordinate proof for handle.video.bottom_left_resize",
+      "safely_blocked": false,
+      "status": "accepted"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "App Store Text for version 01.00.56 has not been created in App Store Connect",
+        "metadata/privacy/screenshots/review notes/pricing remain unverified account-side fields"
+      ],
+      "facts": {
+        "account_probe": {
+          "accepted": false,
+          "facts": {
+            "app_store_text_log_path": "/Users/u_mo_c/Documents/taption/ios/Reports/Logs/app-store-text-download-01.00.56-113.log",
+            "app_store_text_log_present": true,
+            "apple_id": "6776651515",
+            "blocked_reasons": [
+              "App Store Text for version 01.00.56 has not been created in App Store Connect",
+              "metadata/privacy/screenshots/review notes/pricing remain unverified account-side fields"
+            ],
+            "build": "113",
+            "build_log_has_failure": false,
+            "build_log_path": "/Users/u_mo_c/Documents/taption/ios/Reports/Logs/app-store-build-status-01.00.56-113.log",
+            "build_log_present": true,
+            "bundle_id": "com.taption.app",
+            "delivery_uuid": "81a21000-87df-4566-8dbc-d3ee2b989c4e",
+            "missing_account_fields": [
+              "metadata_verified",
+              "privacy_answers_verified",
+              "screenshots_verified",
+              "review_notes_verified",
+              "paid_pricing_tier_verified"
+            ],
+            "version": "01.00.56"
+          },
+          "findings": [],
+          "gates": {
+            "account_side_closeout_ready": false,
+            "account_side_fields_verified": false,
+            "app_store_text_log_or_excerpt_exists": true,
+            "app_store_text_version_created": false,
+            "app_store_text_version_missing_confirmed": true,
+            "build_status_log_confirms_valid": true,
+            "build_status_log_has_no_failure": true,
+            "build_status_summary_confirms_valid": true,
+            "delivery_uuid_present": true,
+            "probe_is_read_only": true,
+            "proof_loaded": true,
+            "testflight_build_valid": true
+          },
+          "notes": [
+            "TestFlight VALID is delivery proof only.",
+            "App Store metadata closeout remains blocked until version text and account-side fields are verified."
+          ],
+          "proof_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/app_store_connect_account_probe_20260703.json",
+          "safely_blocked": true,
+          "status": "blocked"
+        },
+        "text_packet": {
+          "account_side_closeout_ready": false,
+          "build": "113",
+          "delivery_uuid": "81a21000-87df-4566-8dbc-d3ee2b989c4e",
+          "path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/app_store_text_submission_packet_20260703.json",
+          "ready_for_account_entry": true,
+          "version": "01.00.56"
+        }
+      },
+      "id": "app-store-closeout",
+      "next_unblock_actions": [
+        "Create App Store Text for version 01.00.56 in App Store Connect.",
+        "Paste the generated local account-entry packet values into App Store Connect.",
+        "Verify account-side metadata, privacy answers, screenshots, review notes, and paid pricing tier."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "low-end phone connected-device performance proof is missing",
+        "release target remains iPad-only by design"
+      ],
+      "facts": {
+        "accepted": false,
+        "evidence_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/future_device_readiness_20260702.json",
+        "facts": {
+          "blocked_reasons": [
+            "low-end phone connected-device performance proof is missing",
+            "release target remains iPad-only by design"
+          ],
+          "missing_device_scope_phrases": [],
+          "required_before_iphone": {
+            "app_store_copy_markets_iphone": false,
+            "compact_width_layout_overflow_audit_present": true,
+            "ipad_portrait_keyboard_flow_connected_device_proof_present": true,
+            "ipad_portrait_touch_target_overlap_connected_device_proof_present": true,
+            "ipad_portrait_waveform_timeline_fit_connected_device_proof_present": true,
+            "low_end_phone_connected_device_performance_proof_present": false,
+            "low_memory_iphone_recognition_avplayer_peak_guard_present": true,
+            "release_target_includes_iphone": false
+          }
+        },
+        "findings": [
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "low_end_phone_connected_device_performance_proof_present"
+          }
+        ],
+        "gates": {
+          "app_store_copy_does_not_market_iphone": true,
+          "blocked_reasons_present_when_blocked": true,
+          "compact_width_layout_overflow_audit_present": true,
+          "compact_width_layout_overflow_fixture_present": true,
+          "compatible_devices_defer_iphone": true,
+          "device_surface_release_scope_audit_present": true,
+          "ipad_portrait_keyboard_flow_connected_device_proof_present": true,
+          "ipad_portrait_touch_target_overlap_connected_device_proof_present": true,
+          "ipad_portrait_waveform_timeline_fit_connected_device_proof_present": true,
+          "iphone_target_change_not_allowed_while_blocked": true,
+          "json_loaded": true,
+          "low_end_phone_connected_device_performance_proof_present": false,
+          "low_memory_iphone_recognition_avplayer_peak_guard_fixture_present": true,
+          "low_memory_iphone_recognition_avplayer_peak_guard_present": true,
+          "low_tier_phone_resource_profile_test_present": true,
+          "phone_portrait_layout_fixture_present": true,
+          "release_scope_still_ipad_only": true,
+          "schema_valid": true,
+          "status_known": true
+        },
+        "notes": [
+          "Blocked is expected while the public release remains iPad-only and iPhone proof is incomplete.",
+          "Accepted must be true before changing the release target or public copy to iPhone support."
+        ],
+        "safely_blocked": true,
+        "status": "blocked"
+      },
+      "id": "ipad-portrait-refinement-and-iphone-support",
+      "next_unblock_actions": [
+        "Capture representative low-end phone connected-device performance proof with memory, thermal, battery, playback, and Recognition metrics.",
+        "Keep Release target device family iPad-only until the low-end phone proof passes."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "owner enablement decision is not present"
+      ],
+      "facts": {
+        "accepted": false,
+        "blocked_reasons": [
+          "owner enablement decision is not present"
+        ],
+        "connected_device_mitigation_proof": {
+          "analysis": "ios/Reports/WhisperProgressiveProof/high-tier-prepare-mitigation-dedicated-prewarm-20260703T121334Z/whisper-progressive-proof-analysis.json",
+          "date": "2026-07-03",
+          "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+          "duration_sec": 300,
+          "media_path": "/Users/u_mo_c/Downloads/내 프로젝트 (5).MP4",
+          "metrics": {
+            "edit_responsiveness_p95_ms": 1.1494166683405638,
+            "failures": [],
+            "final_assembly_output_policy": "stt1_protected_stt2_vad_aligned_patch",
+            "final_assembly_status": "complete",
+            "final_assembly_stt2_selected_count": 62,
+            "memory_pressure_stage_end": "warning",
+            "playback_stutter_status": "measured_ok",
+            "resource_governor_throttled_during_recognition": true,
+            "scrub_stutter_status": "measured_ok",
+            "selected_source_behavior_status": "ok",
+            "selected_source_decision_count": 76,
+            "stt2_dedicated_prewarm_status": "ok",
+            "stt2_latency_sec": 77.93979083333397,
+            "stt2_model_id": "large_multilingual",
+            "stt2_prepare_elapsed_sec": 0.0006316249491646886,
+            "stt2_prepare_mitigation_policy": "dedicated_runtime_prewarm_cache_reuse",
+            "stt2_prepare_mitigation_status": "proof_dedicated_runtime_prewarm_reused",
+            "stt2_recognized_subtitle_count": 71,
+            "stt2_runtime_variant": "openai_whisper-large-v3-v20240930_626MB",
+            "stt2_selected_source_ratio": 0.8157894736842105,
+            "stt2_status": "complete",
+            "stt2_vad_alignment_max_error_sec": 0.0,
+            "stt2_vad_alignment_status": "ok",
+            "stt2_whisperkit_cache_hit": true,
+            "stt2_whisperkit_prepare_elapsed_sec": 1.3125012628734112e-05,
+            "thermal_state_max": "nominal"
+          },
+          "proof_dir": "ios/Reports/WhisperProgressiveProof/high-tier-prepare-mitigation-dedicated-prewarm-20260703T121334Z/",
+          "status": "passed"
+        },
+        "findings": [],
+        "gates": {
+          "bottom_menu_omits_stt2_accessibility_without_internal_gate": true,
+          "bottom_menu_uses_internal_build_gate": true,
+          "cold_large_prepare_latency_recorded": true,
+          "cold_large_prepare_mitigation_state_valid": true,
+          "connected_device_final_assembly_passed": true,
+          "editor_popup_uses_internal_build_gate": true,
+          "final_assembly_passed_hidden_internal": true,
+          "internal_allowed_test_present": true,
+          "popup_hides_stt2_controls_without_internal_gate": true,
+          "proof_stt2_benchmark_uses_dedicated_prewarm_runtime": true,
+          "release_rejection_test_present": true,
+          "remaining_limitations_keep_owner_enablement": true,
+          "remaining_limitations_keep_prepare_mitigation": true,
+          "source_mitigation_declares_no_public_exposure": true,
+          "source_mitigation_requires_connected_device_proof": true,
+          "stt2_dedicated_prewarm_lane_present": true,
+          "stt2_prepare_mitigation_fields_present": true,
+          "stt2_queued_ui_tests_present": true,
+          "stt2_runtime_start_keeps_candidate_queued": true,
+          "stt2_toggle_uses_explicit_queued_ui": true,
+          "timeline_menu_hides_stt2_controls_by_default": true,
+          "view_model_rejects_public_stt2_toggle": true
+        },
+        "notes": [
+          "Blocked is expected until owner approval exists.",
+          "The public/default release path must stay single-model while this audit is blocked."
+        ],
+        "proof_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/whisper_ensemble_mode_proof.json",
+        "safely_blocked": true,
+        "source_mitigation_policy": {
+          "connected_device_mitigation_proof_present": false,
+          "date": "2026-07-03",
+          "description": "Internal STT2 candidate UI now labels STT2 as queued and logs an explicit queued-UI mitigation field instead of showing STT2 as immediately on. It also starts a separate STT2 candidate prewarm lane with its own WhisperKit runtime when Large is installed, so the STT1 runtime/cache is not stolen by the queued STT2 prepare. Connected-device mitigation proof is tracked separately before any public/default exposure decision.",
+          "policy": "explicit_queued_ui_plus_deferred_dedicated_runtime_prewarm",
+          "public_default_exposure": false,
+          "source_gates": [
+            "stt2_prepare_mitigation_policy=explicit_queued_ui",
+            "stt2_prepare_mitigation_policy=deferred_dedicated_runtime_prewarm",
+            "stt2_prepare_mitigation_status=source_internal_stt2_prewarm_no_public_exposure"
+          ],
+          "status": "source_queued_ui_and_dedicated_stt2_prewarm_present"
+        },
+        "status": "blocked",
+        "stt2_prepare_elapsed_sec": 0.0006316249491646886
+      },
+      "id": "high-tier-stt1-stt2-vad-ensemble",
+      "next_unblock_actions": [
+        "Record owner enablement decision before exposing high-tier STT2 as public/default UI."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    },
+    {
+      "accepted": false,
+      "blocked_reasons": [
+        "model artifact license is not accepted",
+        "connected-device performance proof is missing",
+        "App Review and privacy wording are documented but not approved"
+      ],
+      "facts": {
+        "accepted": false,
+        "evidence_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json",
+        "facts": {
+          "blocked_reasons": [
+            "model artifact license is not accepted",
+            "connected-device performance proof is missing",
+            "App Review and privacy wording are documented but not approved"
+          ],
+          "missing_app_review_wording_phrases": [],
+          "missing_privacy_wording_phrases": [],
+          "missing_source_notice_phrases": [],
+          "missing_update_policy_phrases": [],
+          "model": {
+            "artifact_byte_count": 58603099,
+            "artifact_checksum_sha256": "0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37",
+            "artifact_contents": {
+              "models/rnnoise10Ga_12.pth": {
+                "byte_count": 11544286,
+                "checksum_sha256": "1f495605b553ce1f64643e3732249ede58a72c062f42c53e9f929bbd1b1ff31c"
+              },
+              "models/rnnoise10Gb_15.pth": {
+                "byte_count": 11544286,
+                "checksum_sha256": "ff1f6b2a63dcf3b74eff95a77d4deb1b75e26a3a7fa6e4921210086313f412ba"
+              },
+              "src/rnnoise_data.c": {
+                "byte_count": 78003012,
+                "checksum_sha256": "d6021b7697677c4d2274c912975e143765552b0e6f25500aa660fdb4a9849be5"
+              },
+              "src/rnnoise_data_little.c": {
+                "byte_count": 30121147,
+                "checksum_sha256": "eea1aa6fd8726d161876508a6f7d79022bf6ec82508660b4c1ac27c4f9b76c04"
+              }
+            },
+            "artifact_name": "rnnoise_data-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37.tar.gz",
+            "artifact_url": "https://media.xiph.org/rnnoise/models/rnnoise_data-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37.tar.gz",
+            "artifact_version": "0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37",
+            "license": null,
+            "license_review": {
+              "artifact_review_report": "docs/validation_evidence/rnnoise_model_artifact_review_20260703.json",
+              "model_license_acceptance_status": "blocked_missing_separate_license",
+              "model_tarball_license_file_present": false,
+              "model_tarball_license_file_reviewed": true
+            },
+            "provenance": {
+              "artifact_checksum_verified_against_download": true,
+              "artifact_tarball_license_file_present": false,
+              "browsable_review_source_url": "https://github.com/xiph/rnnoise",
+              "download_script_model_version_contract_present": true,
+              "official_upstream_project_url": "https://gitlab.xiph.org/xiph/rnnoise",
+              "readme_states_model_files_downloaded_from_xiph": true,
+              "repository_license": "BSD-3-Clause"
+            },
+            "runtime_model_download_allowed": false
+          },
+          "model_artifact_review_report": {
+            "actual_byte_count": 58603099,
+            "actual_checksum_sha256": "0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37",
+            "artifact_name": "rnnoise_data-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37.tar.gz",
+            "artifact_tarball_license_file_present": false,
+            "artifact_url": "https://media.xiph.org/rnnoise/models/rnnoise_data-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37.tar.gz",
+            "byte_count_verified": true,
+            "checksum_verified": true,
+            "expected_byte_count": 58603099,
+            "expected_checksum_sha256": "0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37",
+            "file_member_count": 6,
+            "license_file_candidate_count": 0,
+            "license_file_candidate_paths": [],
+            "member_files": {
+              "models/rnnoise10Ga_12.pth": {
+                "byte_count": 11544286,
+                "checksum_sha256": "1f495605b553ce1f64643e3732249ede58a72c062f42c53e9f929bbd1b1ff31c"
+              },
+              "models/rnnoise10Gb_15.pth": {
+                "byte_count": 11544286,
+                "checksum_sha256": "ff1f6b2a63dcf3b74eff95a77d4deb1b75e26a3a7fa6e4921210086313f412ba"
+              },
+              "src/rnnoise_data.c": {
+                "byte_count": 78003012,
+                "checksum_sha256": "d6021b7697677c4d2274c912975e143765552b0e6f25500aa660fdb4a9849be5"
+              },
+              "src/rnnoise_data.h": {
+                "byte_count": 926,
+                "checksum_sha256": "09ff880bddd0fc74a2ae0e5ec6c8d65714031b08d0c3f672493acd9e189c5855"
+              },
+              "src/rnnoise_data_little.c": {
+                "byte_count": 30121147,
+                "checksum_sha256": "eea1aa6fd8726d161876508a6f7d79022bf6ec82508660b4c1ac27c4f9b76c04"
+              },
+              "src/rnnoise_data_little.h": {
+                "byte_count": 926,
+                "checksum_sha256": "09ff880bddd0fc74a2ae0e5ec6c8d65714031b08d0c3f672493acd9e189c5855"
+              }
+            },
+            "model_license_acceptance_status": "blocked_missing_separate_license",
+            "schema": "taption.rnnoise_model_artifact_review.v1",
+            "status": "license_file_absent_blocked"
+          },
+          "model_artifact_review_report_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/rnnoise_model_artifact_review_20260703.json",
+          "model_license_review": {
+            "artifact_review_report": "docs/validation_evidence/rnnoise_model_artifact_review_20260703.json",
+            "model_license_acceptance_status": "blocked_missing_separate_license",
+            "model_tarball_license_file_present": false,
+            "model_tarball_license_file_reviewed": true
+          },
+          "source": {
+            "license": "BSD-3-Clause",
+            "notice_captured": true,
+            "reviewed_archive_byte_count": 93359,
+            "reviewed_archive_url": "https://github.com/xiph/rnnoise/archive/70f1d256acd4b34a572f999a05c87bf00b67730d.tar.gz",
+            "reviewed_source_commit": "70f1d256acd4b34a572f999a05c87bf00b67730d",
+            "reviewed_source_url": "https://github.com/xiph/rnnoise",
+            "source_checksum_sha256": "f61ee0b3f4c4cd337303e003d333357c5eaf25ef5d75a742109ee59e9a0a3932",
+            "upstream_url": "https://gitlab.xiph.org/xiph/rnnoise"
+          }
+        },
+        "findings": [
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "model_license_named"
+          },
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "app_review_wording_approved"
+          },
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "privacy_wording_approved"
+          },
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "connected_device_performance_proof_present"
+          },
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "low_end_device_proof_present"
+          },
+          {
+            "actual": false,
+            "expected": true,
+            "gate": "playback_edit_responsiveness_proof_present"
+          }
+        ],
+        "gates": {
+          "app_review_wording_approved": false,
+          "app_review_wording_documented": true,
+          "app_target_integration_not_allowed_while_blocked": true,
+          "blocked_reasons_present_when_blocked": true,
+          "connected_device_performance_proof_present": false,
+          "delete_behavior_proof_present": true,
+          "json_loaded": true,
+          "low_end_device_proof_present": false,
+          "model_artifact_named": true,
+          "model_byte_count_pinned": true,
+          "model_checksum_pinned": true,
+          "model_license_missing_reviewed_when_blocked": true,
+          "model_license_named": false,
+          "model_official_xiph_provenance_documented": true,
+          "model_tarball_checksum_verified": true,
+          "model_tarball_license_absence_recorded": true,
+          "model_tarball_license_absence_report_verified": true,
+          "model_version_named": true,
+          "playback_edit_responsiveness_proof_present": false,
+          "privacy_wording_approved": false,
+          "privacy_wording_documented": true,
+          "runtime_model_download_disabled": true,
+          "schema_valid": true,
+          "source_checksum_pinned": true,
+          "source_commit_pinned": true,
+          "source_license_accepted": true,
+          "source_notice_captured": true,
+          "status_known": true,
+          "update_button_policy_documented": true,
+          "version_display_proof_present": true
+        },
+        "notes": [
+          "Blocked is the expected current state until source, model, lifecycle, App Review, and device proof are accepted.",
+          "Accepted must be true before RNNoise source/model code is linked into the app target."
+        ],
+        "safely_blocked": true,
+        "status": "blocked"
+      },
+      "id": "rnnoise-audio-noise-reduction",
+      "next_unblock_actions": [
+        "Attach reviewed RNNoise model artifact license and acceptance evidence.",
+        "Approve App Review/privacy wording for RNNoise.",
+        "Run connected-device and low-end-device performance proof without playback/edit regression."
+      ],
+      "safely_blocked": true,
+      "status": "blocked"
+    }
+  ],
+  "notes": [
+    "Blocked external gates are not completed action items.",
+    "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
+  ],
+  "ready_for_device_proof_count": 1,
+  "safely_blocked_count": 5,
+  "schema": "taption.live_action_item_gates.v1",
+  "status": "blocked_external_gates",
+  "unaccounted_blockers": [],
+  "unexpected_items": []
+}

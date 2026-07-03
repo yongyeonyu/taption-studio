@@ -39,7 +39,7 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             output = Path(temp) / "runbook.md"
             completed = run_writer(
-                REPO_ROOT / "docs/validation_evidence/live_action_item_gates_20260703.json",
+                REPO_ROOT / "docs/validation_evidence/live_action_item_gates_20260704.json",
                 output,
                 "--require-accounted",
             )
@@ -55,7 +55,7 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
         self.assertIn("Status: `ready_for_device_proof`", runbook)
         self.assertIn("enable host Automation Mode on demand", runbook)
         self.assertIn("automationmodetool status", runbook)
-        self.assertIn("ios/Scripts/run_touch_keyboard_xcui_device_test.sh", runbook)
+        self.assertIn("ios/Scripts/run_multitouch_xcui_device_test.sh", runbook)
         self.assertIn("`video-player-l-handle-topmost-touch-target`", runbook)
         self.assertIn("Status: `accepted`", runbook)
         self.assertIn("`app-store-closeout`", runbook)
