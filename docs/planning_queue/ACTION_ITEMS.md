@@ -1792,6 +1792,20 @@
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests
   -only-testing:TaptionTests/AISSProjectReaderTests -quiet`, and generic iOS
   build passed.
+- `2026-07-04 KST`: non-adjacent clips now materialize graph-only
+  `TimelineGapNode` ranges instead of pretending there is a clip seam. Each gap
+  binds the left clip, right clip, start cut boundary, and end cut boundary with
+  `clipPrecedesTimelineGap`, `timelineGapPrecedesClip`,
+  `timelineGapStartsAtCutBoundary`, and `timelineGapEndsAtCutBoundary` edges.
+  This keeps future multiclip trim, ripple, snap, Auto Caption, VAD/STT window
+  assembly, and export logic from rediscovering empty timeline ranges from raw
+  clip timing. It remains model-only: no UI, import flow, persistence, or runtime
+  Recognition behavior changes. Focused proof passed `cd ios && xcodebuild test
+  -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
+  build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`, and generic
+  iOS build passed.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
   2. The first multiclip feature goal is multiple clip import plus Auto Caption

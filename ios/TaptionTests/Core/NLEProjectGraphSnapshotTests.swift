@@ -21,6 +21,7 @@ struct NLEProjectGraphSnapshotTests {
         #expect(snapshot.cutBoundaryNodes.map(\.kind) == [.exact])
         let seam = try #require(snapshot.clipSeamNodes.first)
         #expect(snapshot.clipSeamNodes.count == 1)
+        #expect(snapshot.timelineGapNodes.isEmpty)
         #expect(seam.frame == 300)
         #expect(seam.time == 10)
         #expect(seam.leftClipNodeID == snapshot.clipNodes[0].id)
@@ -165,6 +166,19 @@ struct NLEProjectGraphSnapshotTests {
         #expect(snapshot.cutBoundaryNodes.map(\.frame).contains(300))
         #expect(snapshot.cutBoundaryNodes.map(\.frame).contains(360))
         #expect(snapshot.clipSeamNodes.isEmpty)
+        let gap = try #require(snapshot.timelineGapNodes.first)
+        #expect(snapshot.timelineGapNodes.count == 1)
+        #expect(gap.startFrame == 300)
+        #expect(gap.endFrame == 360)
+        #expect(gap.start == 10)
+        #expect(gap.end == 12)
+        #expect(gap.leftClipNodeID == snapshot.clipNodes[0].id)
+        #expect(gap.rightClipNodeID == snapshot.clipNodes[1].id)
+        #expect(projectContainedTimelineGapIDs(in: snapshot) == [gap.id])
+        #expect(clipPrecededTimelineGapIDs(for: snapshot.clipNodes[0], in: snapshot) == [gap.id])
+        #expect(timelineGapPrecededClipIDs(for: gap, in: snapshot) == [snapshot.clipNodes[1].id])
+        #expect(timelineGapStartCutIDs(for: gap, in: snapshot) == [gap.leftCutBoundaryNodeID])
+        #expect(timelineGapEndCutIDs(for: gap, in: snapshot) == [gap.rightCutBoundaryNodeID])
         #expect(!snapshot.edges.contains { $0.kind == .clipPrecedesClip })
     }
 
@@ -354,14 +368,18 @@ struct NLEProjectGraphSnapshotTests {
         #expect(projectContainedSpanIDs(in: snapshot) == spans.map(\.id).sorted())
         let seamCaption = try #require(snapshot.captionSegmentNodes.first { $0.startFrame == 285 && $0.endFrame == 315 })
         #expect(overlappedSpeechArtifactClipSpanIDs(for: seamCaption, in: snapshot) == spans.map(\.id).sorted())
-        #expect(
-            snapshot.nodeCount
-            == 1 + snapshot.mediaNodes.count + snapshot.clipNodes.count + snapshot.captionTrackNodes.count
-                + snapshot.captionSegmentNodes.count + snapshot.captionSegmentClipSpanNodes.count
-                + snapshot.cutBoundaryNodes.count
-                + snapshot.clipSeamNodes.count
-                + snapshot.speechArtifactNodes.count + snapshot.speechArtifactClipSpanNodes.count
-        )
+        let expectedNodeCount = 1
+            + snapshot.mediaNodes.count
+            + snapshot.clipNodes.count
+            + snapshot.captionTrackNodes.count
+            + snapshot.captionSegmentNodes.count
+            + snapshot.captionSegmentClipSpanNodes.count
+            + snapshot.cutBoundaryNodes.count
+            + snapshot.clipSeamNodes.count
+            + snapshot.timelineGapNodes.count
+            + snapshot.speechArtifactNodes.count
+            + snapshot.speechArtifactClipSpanNodes.count
+        #expect(snapshot.nodeCount == expectedNodeCount)
     }
 
     @Test func speechArtifactTouchingClipBoundaryDoesNotCrossCut() throws {
@@ -682,6 +700,68 @@ private func clipSeamCutIDs(
         .filter {
             $0.kind == .clipSeamUsesCutBoundary
                 && $0.sourceID == seam.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func projectContainedTimelineGapIDs(in snapshot: NLEProjectGraphSnapshot) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .projectContainsTimelineGap
+                && $0.sourceID == snapshot.project.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func clipPrecededTimelineGapIDs(
+    for clip: NLEProjectGraphSnapshot.ClipNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .clipPrecedesTimelineGap
+                && $0.sourceID == clip.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func timelineGapPrecededClipIDs(
+    for gap: NLEProjectGraphSnapshot.TimelineGapNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .timelineGapPrecedesClip
+                && $0.sourceID == gap.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func timelineGapStartCutIDs(
+    for gap: NLEProjectGraphSnapshot.TimelineGapNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .timelineGapStartsAtCutBoundary
+                && $0.sourceID == gap.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func timelineGapEndCutIDs(
+    for gap: NLEProjectGraphSnapshot.TimelineGapNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .timelineGapEndsAtCutBoundary
+                && $0.sourceID == gap.id
         }
         .map(\.targetID)
         .sorted()
