@@ -49,6 +49,20 @@ def load_dict(path: Path | None) -> dict[str, Any]:
     return load_json(path)
 
 
+def load_first_json_object(path: Path | None) -> dict[str, Any]:
+    if path is None:
+        return {}
+    text = read_text(path)
+    if not text.strip():
+        return {}
+    decoder = json.JSONDecoder()
+    try:
+        payload, _ = decoder.raw_decode(text.lstrip())
+    except json.JSONDecodeError:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
 def latest_file(root: Path, pattern: str) -> Path | None:
     candidates = [path for path in root.glob(pattern) if path.is_file()]
     if not candidates:
@@ -216,13 +230,96 @@ def device_lock_status(
     }
 
 
+def touch_keyboard_lhandle_analysis(report_dir: Path | None) -> dict[str, Any]:
+    if report_dir is None:
+        return {
+            "present": False,
+            "analysis_path": "",
+            "l_handle_physical_proof_passed": False,
+            "touch_retained_render_packet_proof_passed": False,
+        }
+    analysis_path = report_dir / "touch-keyboard-xcui-analysis.json"
+    payload = load_first_json_object(analysis_path)
+    if not payload:
+        return {
+            "present": False,
+            "analysis_path": str(analysis_path),
+            "l_handle_physical_proof_passed": False,
+            "touch_retained_render_packet_proof_passed": False,
+        }
+    failures = payload.get("failures") if isinstance(payload.get("failures"), list) else []
+    drag_count = int(payload.get("xcui_edit_l_handle_drag_count") or 0)
+    frontmost_count = int(payload.get("xcui_edit_l_handle_drag_frontmost_count") or 0)
+    topmost_count = int(payload.get("xcui_edit_l_handle_drag_topmost_ok_count") or 0)
+    target_size_count = int(payload.get("xcui_edit_l_handle_drag_touch_target_size_ok_count") or 0)
+    ready_size_count = int(payload.get("xcui_edit_l_handle_ready_size_ok_count") or 0)
+    nonzero_translation_count = int(payload.get("xcui_edit_l_handle_drag_nonzero_translation_count") or 0)
+    retained_packet_sample_count = int(payload.get("touch_drag_render_packet_sample_count") or 0)
+    retained_cache_hit_count = int(payload.get("touch_drag_retained_render_cache_hit_count") or 0)
+    return {
+        "present": True,
+        "analysis_path": str(analysis_path),
+        "failures": failures,
+        "touch_latency_p95_ms": payload.get("touch_latency_p95_ms"),
+        "touch_move_to_visual_p95_ms": payload.get("touch_move_to_visual_p95_ms"),
+        "l_handle_counts": {
+            "drag": drag_count,
+            "frontmost": frontmost_count,
+            "topmost_ok": topmost_count,
+            "touch_target_size_ok": target_size_count,
+            "ready_size_ok": ready_size_count,
+            "nonzero_translation": nonzero_translation_count,
+        },
+        "retained_render_counts": {
+            "packet_sample": retained_packet_sample_count,
+            "cache_hit": retained_cache_hit_count,
+        },
+        "l_handle_physical_proof_passed": (
+            not failures
+            and drag_count > 0
+            and frontmost_count == drag_count
+            and topmost_count == drag_count
+            and target_size_count == drag_count
+            and ready_size_count > 0
+            and nonzero_translation_count > 0
+        ),
+        "touch_retained_render_packet_proof_passed": (
+            not failures
+            and retained_packet_sample_count > 0
+            and retained_cache_hit_count > 0
+        ),
+    }
+
+
 def xcui_item(
     item_id: str,
     host_status: dict[str, Any],
     lock_status: dict[str, Any],
     *,
     proof_requirement: str,
+    touch_analysis: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    touch_analysis = touch_analysis or {}
+    if item_id == "video-player-l-handle-topmost-touch-target" and touch_analysis.get("l_handle_physical_proof_passed") is True:
+        return {
+            "id": item_id,
+            "status": "accepted",
+            "accepted": True,
+            "safely_blocked": False,
+            "blocked_reasons": [],
+            "next_unblock_actions": [],
+            "proof_requirement": proof_requirement,
+            "facts": {
+                "host_automation": host_status,
+                "device_lock": lock_status,
+                "touch_keyboard_lhandle_analysis": touch_analysis,
+            },
+            "proof_boundary": [
+                "This is connected-iPad XCUITest body evidence for the L-handle item.",
+                "It does not prove the broader retained-render, multitouch, playback, or boundary-handle touch-latency gates.",
+            ],
+        }
+
     on_demand_timeout = host_status.get("automation_mode_on_demand_timeout") is True
     automation_ready = (
         host_status["automation_mode_enabled"] is True
@@ -292,6 +389,7 @@ def xcui_item(
         "facts": {
             "host_automation": host_status,
             "device_lock": lock_status,
+            "touch_keyboard_lhandle_analysis": touch_analysis,
         },
         "proof_boundary": [
             "This is preflight evidence only.",
@@ -446,12 +544,14 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         args.use_live_device_lock,
         resolve(repo_root, args.device_lock_state_log),
     )
+    touch_analysis = touch_keyboard_lhandle_analysis(report_dir)
     items = [
         xcui_item(
             "touch-latency-procreate-class-input-pipeline",
             host_status,
             lock_status,
             proof_requirement="connected-iPad touch-drag retained-render XCUITest proof",
+            touch_analysis=touch_analysis,
         ),
         recognition_item(repo_root),
         xcui_item(
@@ -459,6 +559,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             host_status,
             lock_status,
             proof_requirement="connected-iPad edit-mode literal-coordinate proof for handle.video.bottom_left_resize",
+            touch_analysis=touch_analysis,
         ),
         app_store_item(repo_root),
         future_device_item(repo_root),

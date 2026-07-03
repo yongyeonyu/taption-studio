@@ -743,12 +743,14 @@
      persistence before enabling public Medium download.
   6. Run the VAD-assisted Whisper accuracy benchmark and keep the default path on
      the most accurate result, even if a faster path exists.
-     Smallest next artifact: add
-     `docs/speech_stt/whisper_vad_benchmark_20260703.json` plus
-     `ios/Scripts/audit_whisper_vad_benchmark.py` covering the same media/model
-     across `baseline_no_vad_windows`, `vad_raw_windows`, and
-     `vad_overlap_merge_windows`, and fail if VAD is faster but WER/CER or
-     timestamp drift regresses.
+     `2026-07-03`: the smallest audit artifact now exists at
+     `docs/speech_stt/whisper_vad_benchmark_20260703.json`, with
+     `ios/Scripts/audit_whisper_vad_benchmark.py` and focused fixture tests.
+     It accounts for `baseline_no_vad_windows`, `vad_raw_windows`, and
+     `vad_overlap_merge_windows`, but remains safely blocked until reference
+     transcript, hypothesis transcripts, same-media hashes, and real-device
+     proof logs are attached. The audit fails if VAD is faster but WER/CER,
+     timestamp drift, missed speech ranges, or speech coverage regress.
 - Medium unavailable improvement plan:
   1. Keep Medium unavailable until a Taption-controlled manifest entry is paired
      with actual connected-iPad post-relaunch no-redownload proof for
@@ -835,12 +837,23 @@
     `host_developer_tools_security_disabled` and directs the owner to
     `ios/Scripts/enable_xcui_host_automation.sh` before rerunning the physical
     L-handle proof.
+  - `2026-07-03` after passcode-off/Developer Tools recheck, the connected-iPad
+    L-handle body did run and pass at
+    `ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/`.
+    The run reports `xcui_status=0`, `beta_analysis_status=0`,
+    `stt_touch_analysis_status=0`, `failures=[]`,
+    `xcui_edit_l_handle_drag_count=6`,
+    `xcui_edit_l_handle_drag_frontmost_count=6`,
+    `xcui_edit_l_handle_drag_topmost_ok_count=6`,
+    `xcui_edit_l_handle_drag_touch_target_size_ok_count=6`, and
+    `xcui_edit_l_handle_ready_size_ok_count=1`. Host
+    `automationmodetool status` still prints disabled, but auth bypass plus
+    `passcodeRequired=false` allowed xcodebuild to enter the XCUITest body.
 - Remaining action:
-  - host XCUITest prerequisites are no longer the current blocker after
-    `touch-lhandle-keyboard-e2e-20260703T144105Z`; rerun the connected-iPad
-    edit-mode literal-coordinate proof for `handle.video.bottom_left_resize`
-    and require the analyzer to keep `editor_layout_l_handle_drag` topmost,
-    frontmost, 96pt touch target, and nonzero translation counts current.
+  - The edit-mode physical L-handle literal-coordinate proof is now current.
+    Keep it separate from the broader touch-latency gate; retained-render packet
+    evidence, multitouch pinch, boundary/slice handles, and playback-running vs
+    playback-stopped touch windows still need their own connected-device proof.
   - Benchmark the whole NLE interaction loop for perceived delay: app launch,
     media open, playback start, playhead follow, touch down, drag preview,
     scrub, snap, edit commit, and playback/edit overlap while Recognition is

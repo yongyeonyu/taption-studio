@@ -3,9 +3,9 @@
 - Source evidence: `/Users/u_mo_c/Documents/taption/docs/validation_evidence/live_action_item_gates_20260703.json`
 - Gate status: `blocked_external_gates`
 - All local gates accounted: `true`
-- Accepted count: `0` / `7`
+- Accepted count: `1` / `7`
 - Safely blocked count: `5` / `7`
-- Ready-for-device-proof count: `2`
+- Ready-for-device-proof count: `1`
 
 This runbook does not prove completion. It only lists the next evidence needed to move each remaining item.
 
@@ -46,14 +46,13 @@ ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 
 ## 3. `video-player-l-handle-topmost-touch-target`
 
-- Status: `ready_for_device_proof`
-- Accepted: `false`
+- Status: `accepted`
+- Accepted: `true`
 - Safely blocked: `false`
 - Blocked reasons:
   - none
 - Next unblock actions:
-  - Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.
-  - Run the required device proof: connected-iPad edit-mode literal-coordinate proof for handle.video.bottom_left_resize.
+  - none
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status

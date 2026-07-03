@@ -1,5 +1,5 @@
 {
-  "accepted_count": 0,
+  "accepted_count": 1,
   "all_local_gates_accounted": true,
   "item_count": 7,
   "item_order_matches_action_items": true,
@@ -9,13 +9,12 @@
       "blocked_reasons": [],
       "facts": {
         "device_lock": {
-          "command_available": true,
-          "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+          "device_id": "",
+          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/device-lock-state.log",
           "locked": false,
-          "output_excerpt": "23:48:02 Acquired tunnel connection to device. 23:48:02 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "00:09:01 Acquired tunnel connection to device. 00:09:01 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
-          "returncode": 0,
-          "source": "live"
+          "source": "log"
         },
         "host_automation": {
           "authentication_bypass_enabled": true,
@@ -23,25 +22,38 @@
           "automation_mode_enabled": false,
           "automation_mode_on_demand_allowed": true,
           "automation_mode_on_demand_timeout": false,
-          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-keyboard-e2e-20260703T144105Z/xcui-device-test.xcresult 2026-07-03 23:41:20.722 xcodebuild[28204:1536914] [MT] IDELaunchParametersSnapsh",
-          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-keyboard-e2e-20260703T144105Z/xcui-device-test.log",
-          "developer_tools_command": {
-            "available": true,
-            "output": "Developer mode is currently enabled.\n",
-            "returncode": 0
-          },
+          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/xcui-device-test.xcresult 2026-07-04 00:09:06.774 xcodebuild[38274:1719345] [MT] IDELaunchParameters",
+          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/xcui-device-test.log",
+          "developer_tools_command": {},
           "developer_tools_security_disabled": false,
           "developer_tools_security_enabled": true,
           "developer_tools_status_excerpt": "Developer mode is currently enabled.",
-          "live_command": {
-            "available": true,
-            "output": "Automation Mode is disabled.\nThis device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
-            "returncode": 0
-          },
-          "source": "live",
+          "live_command": {},
+          "source": "log",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-keyboard-e2e-20260703T144105Z/host-automation-mode.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/host-automation-mode.log",
           "status_log_exists": true
+        },
+        "touch_keyboard_lhandle_analysis": {
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/touch-keyboard-xcui-analysis.json",
+          "failures": [],
+          "l_handle_counts": {
+            "drag": 6,
+            "frontmost": 6,
+            "nonzero_translation": 4,
+            "ready_size_ok": 1,
+            "topmost_ok": 6,
+            "touch_target_size_ok": 6
+          },
+          "l_handle_physical_proof_passed": true,
+          "present": true,
+          "retained_render_counts": {
+            "cache_hit": 0,
+            "packet_sample": 0
+          },
+          "touch_latency_p95_ms": 2.970958244986832,
+          "touch_move_to_visual_p95_ms": 9.145541698671877,
+          "touch_retained_render_packet_proof_passed": false
         }
       },
       "id": "touch-latency-procreate-class-input-pipeline",
@@ -133,17 +145,16 @@
       "status": "blocked"
     },
     {
-      "accepted": false,
+      "accepted": true,
       "blocked_reasons": [],
       "facts": {
         "device_lock": {
-          "command_available": true,
-          "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+          "device_id": "",
+          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/device-lock-state.log",
           "locked": false,
-          "output_excerpt": "23:48:02 Acquired tunnel connection to device. 23:48:02 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "00:09:01 Acquired tunnel connection to device. 00:09:01 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
-          "returncode": 0,
-          "source": "live"
+          "source": "log"
         },
         "host_automation": {
           "authentication_bypass_enabled": true,
@@ -151,39 +162,49 @@
           "automation_mode_enabled": false,
           "automation_mode_on_demand_allowed": true,
           "automation_mode_on_demand_timeout": false,
-          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-keyboard-e2e-20260703T144105Z/xcui-device-test.xcresult 2026-07-03 23:41:20.722 xcodebuild[28204:1536914] [MT] IDELaunchParametersSnapsh",
-          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-keyboard-e2e-20260703T144105Z/xcui-device-test.log",
-          "developer_tools_command": {
-            "available": true,
-            "output": "Developer mode is currently enabled.\n",
-            "returncode": 0
-          },
+          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/xcui-device-test.xcresult 2026-07-04 00:09:06.774 xcodebuild[38274:1719345] [MT] IDELaunchParameters",
+          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/xcui-device-test.log",
+          "developer_tools_command": {},
           "developer_tools_security_disabled": false,
           "developer_tools_security_enabled": true,
           "developer_tools_status_excerpt": "Developer mode is currently enabled.",
-          "live_command": {
-            "available": true,
-            "output": "Automation Mode is disabled.\nThis device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
-            "returncode": 0
-          },
-          "source": "live",
+          "live_command": {},
+          "source": "log",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-keyboard-e2e-20260703T144105Z/host-automation-mode.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/host-automation-mode.log",
           "status_log_exists": true
+        },
+        "touch_keyboard_lhandle_analysis": {
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/touch-keyboard-xcui-analysis.json",
+          "failures": [],
+          "l_handle_counts": {
+            "drag": 6,
+            "frontmost": 6,
+            "nonzero_translation": 4,
+            "ready_size_ok": 1,
+            "topmost_ok": 6,
+            "touch_target_size_ok": 6
+          },
+          "l_handle_physical_proof_passed": true,
+          "present": true,
+          "retained_render_counts": {
+            "cache_hit": 0,
+            "packet_sample": 0
+          },
+          "touch_latency_p95_ms": 2.970958244986832,
+          "touch_move_to_visual_p95_ms": 9.145541698671877,
+          "touch_retained_render_packet_proof_passed": false
         }
       },
       "id": "video-player-l-handle-topmost-touch-target",
-      "next_unblock_actions": [
-        "Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.",
-        "Run the required device proof: connected-iPad edit-mode literal-coordinate proof for handle.video.bottom_left_resize."
-      ],
+      "next_unblock_actions": [],
       "proof_boundary": [
-        "This is preflight evidence only.",
-        "It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness."
+        "This is connected-iPad XCUITest body evidence for the L-handle item.",
+        "It does not prove the broader retained-render, multitouch, playback, or boundary-handle touch-latency gates."
       ],
       "proof_requirement": "connected-iPad edit-mode literal-coordinate proof for handle.video.bottom_left_resize",
       "safely_blocked": false,
-      "status": "ready_for_device_proof"
+      "status": "accepted"
     },
     {
       "accepted": false,
@@ -636,7 +657,7 @@
     "Blocked external gates are not completed action items.",
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
-  "ready_for_device_proof_count": 2,
+  "ready_for_device_proof_count": 1,
   "safely_blocked_count": 5,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",

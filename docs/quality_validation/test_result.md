@@ -67,23 +67,27 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     connected-iPad behavior proof remain
     separate open gates
     documented in `ACTION_ITEMS.md`.
-- latest post-release touch/L-handle physical XCUITest preflight proof:
-  - `ios/Reports/BetaDeviceTest/touch-latency-preflight-recheck-20260703T0250Z-build113/`
-    stopped before both XCUITest bodies with `touch_keyboard_lhandle=4`,
-    `multitouch_pinch=4`, and `report_writer=5`.
-  - Both subruns wrote `host-automation-mode-preflight-analysis.json` with
-    `preflight_status=blocked`,
-    `preflight_reason=host_automation_mode_disabled`,
-    `automation_mode_disabled=true`, `automation_mode_enabled=false`, and
-    `authentication_bypass_enabled=true`.
-  - This confirms the touch/L-handle physical proof remains a host Automation
-    Mode preflight blocker on build113, not a passing behavior proof and not a
-    touch behavior regression result.
-  - L-handle focused source/analyzer proof still passes:
-    `xcodebuild ... -only-testing:TaptionTests/EditorWidgetLayoutTests/padLandscapeCornerHandleHitRegions`
-    and `python3 -m unittest ios/Scripts/test_analyze_device_timeline_log.py -k l_handle`.
-    The only open L-handle gate is the connected-iPad edit-mode literal
-    coordinate XCUITest body for `handle.video.bottom_left_resize`.
+- latest post-release touch/L-handle physical XCUITest proof:
+  - `ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/`
+    ran on the connected iPad after passcode-off/Developer Tools recheck and
+    completed the XCUITest body with `xcui_status=0`,
+    `beta_analysis_status=0`, and `stt_touch_analysis_status=0`.
+  - Host `automationmodetool status` still reports disabled, but the same log
+    shows authentication bypass enabled; `device-lock-state.log` reports
+    `passcodeRequired=false` and `unlockedSinceBoot=true`, and xcodebuild
+    entered the physical-device test body instead of timing out preflight.
+  - `touch-keyboard-xcui-analysis.json` has `failures=[]`,
+    touch latency p95 `2.970958244986832ms`, touch move-to-visual p95
+    `9.145541698671877ms`, `xcui_edit_l_handle_drag_count=6`,
+    `xcui_edit_l_handle_drag_frontmost_count=6`,
+    `xcui_edit_l_handle_drag_topmost_ok_count=6`,
+    `xcui_edit_l_handle_drag_touch_target_size_ok_count=6`, and
+    `xcui_edit_l_handle_ready_size_ok_count=1`.
+  - The previous
+    `ios/Reports/BetaDeviceTest/touch-latency-preflight-recheck-20260703T0250Z-build113/`
+    preflight blocker remains useful historical evidence only. The open touch
+    work is now the broader retained-render/multitouch/playback-overlap proof,
+    not the edit-mode L-handle literal-coordinate proof.
 - latest post-release future-device release-scope proof:
   - `python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass`
     passed; Release remains iPad-only (`UIDeviceFamily=2`) with iPad landscape

@@ -1,0 +1,226 @@
+#!/usr/bin/env python3
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "ios/Scripts/audit_whisper_vad_benchmark.py"
+CURRENT_MANIFEST = REPO_ROOT / "docs/speech_stt/whisper_vad_benchmark_20260703.json"
+VARIANTS = (
+    "baseline_no_vad_windows",
+    "vad_raw_windows",
+    "vad_overlap_merge_windows",
+)
+
+
+def sha256_text(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def run_audit(manifest: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--repo-root",
+            str(REPO_ROOT),
+            "--manifest",
+            str(manifest),
+            *args,
+        ],
+        check=False,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+
+class WhisperVADBenchmarkAuditTests(unittest.TestCase):
+    def write_proof_log(self, root: Path, name: str) -> Path:
+        path = root / f"{name}.jsonl"
+        path.write_text(
+            json.dumps({"event": "whisper_progressive_proof_requested", "status": "started"}) + "\n"
+            + json.dumps({"event": "whisper_progressive_proof_completed", "status": "ok", "failures": []})
+            + "\n",
+            encoding="utf-8",
+        )
+        return path
+
+    def write_fixture(
+        self,
+        root: Path,
+        *,
+        vad_raw_wer: float = 0.08,
+        vad_overlap_drift: float = 0.08,
+        vad_status: str = "complete",
+        vad_elapsed: float = 0.8,
+        same_model: bool = True,
+        include_reference: bool = True,
+        selected_default: str = "vad_overlap_merge_windows",
+    ) -> Path:
+        reference_text = "안전하고 조용한 소형 SUV 주행 성능을 확인합니다"
+        hypothesis_text = "안전하고 조용한 소형 SUV 주행 성능을 확인합니다"
+        reference_path = root / "reference.txt"
+        hypothesis_path = root / "hypothesis.txt"
+        if include_reference:
+            reference_path.write_text(reference_text, encoding="utf-8")
+        hypothesis_path.write_text(hypothesis_text, encoding="utf-8")
+
+        variants: dict[str, dict] = {}
+        for variant_id in VARIANTS:
+            is_vad = variant_id != "baseline_no_vad_windows"
+            elapsed = {
+                "baseline_no_vad_windows": 120.0,
+                "vad_raw_windows": 96.0,
+                "vad_overlap_merge_windows": 92.0,
+            }[variant_id]
+            wer = 0.08
+            drift = 0.08
+            if variant_id == "vad_raw_windows":
+                wer = vad_raw_wer
+            if variant_id == "vad_overlap_merge_windows":
+                drift = vad_overlap_drift
+            variants[variant_id] = {
+                "status": "ok",
+                "proof_log": str(self.write_proof_log(root, variant_id)),
+                "hypothesis_transcript_path": str(hypothesis_path),
+                "hypothesis_transcript_sha256": sha256_text(hypothesis_text),
+                "media_sha256": "media-sha",
+                "duration_sec": 300.0,
+                "clip_start_sec": 0.0,
+                "clip_end_sec": 300.0,
+                "language_code": "ko-KR",
+                "audio_preprocessing_mode": "shared_clip_audio_cache",
+                "model_id": "large_multilingual" if same_model or variant_id != "vad_raw_windows" else "small_multilingual",
+                "runtime_variant": "openai_whisper-large-v3",
+                "device_id": "fixture-device",
+                "window_strategy": "vad" if is_vad else "fixed",
+                "vad_policy": "enabled" if is_vad else "disabled",
+                "vad_status": vad_status if is_vad else "disabled",
+                "vad_runtime_status": vad_status if is_vad else "disabled",
+                "runtime_vad_elapsed_sec": vad_elapsed if is_vad else 0.0,
+                "vad_segment_count": 4 if is_vad else 0,
+                "wer": wer,
+                "cer": 0.04,
+                "word_error_count": 2,
+                "char_error_count": 3,
+                "missed_speech_range_count": 0,
+                "speech_coverage_ratio": 1.0,
+                "timestamp_drift_p50_sec": 0.04,
+                "timestamp_drift_p95_sec": drift,
+                "timestamp_drift_max_sec": 0.10,
+                "first_visible_draft_latency_sec": 4.0,
+                "elapsed_sec": elapsed,
+                "runtime_transcription_elapsed_sec": 3.0,
+                "runtime_window_elapsed_sec": 4.0,
+                "whisper_real_time_factor": 0.08,
+                "recognized_subtitle_count": 72,
+                "process_rss_peak_bytes": 220_000_000,
+                "peak_memory_mb": 210.0,
+            }
+
+        manifest_path = root / "whisper_vad_benchmark.json"
+        manifest_path.write_text(
+            json.dumps(
+                {
+                    "schema_version": "taption.whisper_vad_benchmark.v1",
+                    "benchmark_id": "fixture",
+                    "selected_default_variant": selected_default,
+                    "reference": {
+                        "status": "accepted" if include_reference else "missing",
+                        "path": str(reference_path),
+                        "sha256": sha256_text(reference_text),
+                    },
+                    "tolerances": {
+                        "max_wer_regression": 0.0,
+                        "max_cer_regression": 0.0,
+                        "max_timestamp_drift_p95_regression_sec": 0.0,
+                        "max_timestamp_drift_max_regression_sec": 0.0,
+                        "timestamp_drift_max_ceiling_sec": 0.12,
+                    },
+                    "variants": variants,
+                },
+                ensure_ascii=False,
+                indent=2,
+                sort_keys=True,
+            ),
+            encoding="utf-8",
+        )
+        return manifest_path
+
+    def test_accepts_complete_equal_accuracy_faster_vad(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_fixture(Path(temp))
+            completed = run_audit(manifest, "--require-no-vad-accuracy-regression")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "accepted")
+        self.assertTrue(payload["accepted"])
+
+    def test_rejects_faster_vad_with_worse_wer(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_fixture(Path(temp), vad_raw_wer=0.09, selected_default="baseline_no_vad_windows")
+            completed = run_audit(manifest)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertIn("vad_raw_windows:vad_faster_but_quality_regressed", payload["failures"])
+
+    def test_rejects_faster_vad_with_worse_timestamp_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_fixture(Path(temp), vad_overlap_drift=0.09, selected_default="baseline_no_vad_windows")
+            completed = run_audit(manifest)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertIn("vad_overlap_merge_windows:vad_faster_but_quality_regressed", payload["failures"])
+
+    def test_rejects_missing_reference_transcript_for_accepted_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_fixture(Path(temp), include_reference=False)
+            completed = run_audit(manifest, "--require-accepted")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertIn("reference_transcript_file_missing", payload["blockers"])
+
+    def test_rejects_variant_model_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_fixture(Path(temp), same_model=False)
+            completed = run_audit(manifest)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertIn("variant_model_id_mismatch", payload["failures"])
+
+    def test_rejects_incomplete_vad_runtime_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_fixture(Path(temp), vad_status="pending", vad_elapsed=0.0)
+            completed = run_audit(manifest)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertIn("vad_raw_windows:vad_status_not_complete", payload["failures"])
+        self.assertIn("vad_raw_windows:runtime_vad_elapsed_sec_not_positive", payload["failures"])
+
+    def test_current_repo_manifest_is_accounted_but_not_accepted(self) -> None:
+        completed = run_audit(CURRENT_MANIFEST, "--require-accounted")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "blocked")
+        self.assertTrue(payload["all_required_variants_accounted"])
+        self.assertFalse(payload["accepted"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

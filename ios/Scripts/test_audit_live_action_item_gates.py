@@ -20,13 +20,23 @@ def run_audit(
     lock_state_text: str | None = None,
     developer_tools_status_text: str | None = None,
     xcui_log_text: str | None = None,
+    touch_analysis: dict | None = None,
 ) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as temp:
+        report_dir = Path(temp)
         status_log = Path(temp) / "host-automation-mode.log"
         status_log.write_text(status_text, encoding="utf-8")
         if xcui_log_text is not None:
             xcui_log = Path(temp) / "xcui-device-test.log"
             xcui_log.write_text(xcui_log_text, encoding="utf-8")
+        report_args: list[str] = []
+        if touch_analysis is not None:
+            analysis_path = report_dir / "touch-keyboard-xcui-analysis.json"
+            analysis_path.write_text(
+                json.dumps(touch_analysis, sort_keys=True) + "\ntrailing summary line\n",
+                encoding="utf-8",
+            )
+            report_args = ["--report-dir", str(report_dir)]
         developer_tools_args: list[str] = []
         if developer_tools_status_text is not None:
             developer_tools_log = Path(temp) / "host-developer-tools-security.log"
@@ -45,6 +55,7 @@ def run_audit(
                 str(REPO_ROOT),
                 "--host-automation-status-log",
                 str(status_log),
+                *report_args,
                 *developer_tools_args,
                 *lock_state_args,
                 *extra,
@@ -241,6 +252,40 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             "host_developer_tools_security_disabled",
             items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
         )
+
+    def test_l_handle_actual_analysis_accepts_only_l_handle_item(self) -> None:
+        completed = run_audit(
+            "Automation Mode is disabled.\n"
+            "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "--require-accounted",
+            lock_state_text="passcodeRequired: false\nlocked: false\n",
+            developer_tools_status_text="Developer mode is currently enabled.\n",
+            touch_analysis={
+                "failures": [],
+                "touch_latency_p95_ms": 2.97,
+                "touch_move_to_visual_p95_ms": 9.14,
+                "xcui_edit_l_handle_drag_count": 6,
+                "xcui_edit_l_handle_drag_frontmost_count": 6,
+                "xcui_edit_l_handle_drag_topmost_ok_count": 6,
+                "xcui_edit_l_handle_drag_touch_target_size_ok_count": 6,
+                "xcui_edit_l_handle_ready_size_ok_count": 1,
+                "xcui_edit_l_handle_drag_nonzero_translation_count": 4,
+            },
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        items = {item["id"]: item for item in payload["items"]}
+        self.assertEqual(
+            items["video-player-l-handle-topmost-touch-target"]["status"],
+            "accepted",
+        )
+        self.assertEqual(
+            items["touch-latency-procreate-class-input-pipeline"]["status"],
+            "ready_for_device_proof",
+        )
+        self.assertEqual(payload["accepted_count"], 1)
+        self.assertEqual(payload["ready_for_device_proof_count"], 1)
 
 
 if __name__ == "__main__":
