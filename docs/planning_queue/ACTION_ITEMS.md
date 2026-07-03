@@ -930,6 +930,26 @@
      text SHA-256 `c2bd4f6cf653b2f0abd21399ddf321e54e9d68373397b0da08e2a26c72c2dcec`,
      and timed JSON SHA-256
      `7be01e33e9523ed8b68a926f853b83be21da678211ea75c92b49047ec4413409`.
+     `2026-07-04 KST`: connected-iPad same-media `SIMULATE_EDIT=0` hypothesis
+     proofs now exist for the acceptance candidates and are backfilled into
+     `docs/speech_stt/whisper_vad_benchmark_20260703.json`. Baseline no-VAD
+     passed at
+     `ios/Reports/WhisperProgressiveProof/vad-policy-disabled-large-300s-nosim-20260703T182115Z/`
+     with failures `[]`, hypothesis text SHA-256
+     `e3da8ca8e0014fedf3d9b07c81b1f50ebe625c12ca609d1ed0219c2b51180f35`,
+     elapsed `20.17s`, first visible `1.98s`, subtitles `68`, and peak
+     memory `294.7MB`. `overlap_merge` passed at
+     `ios/Reports/WhisperProgressiveProof/vad-policy-overlap-merge-large-300s-nosim-20260703T182326Z/`
+     with failures `[]`, hypothesis text SHA-256
+     `b4ac16aa127a24b526722e13758df30b75e82af2547cbbd84e98a58b7921fe33`,
+     elapsed `23.83s`, first visible `3.41s`, subtitles `74`, peak memory
+     `316.6MB`, VAD elapsed `0.45s`, and `vad_segment_count=134`.
+     Baseline is currently faster and lighter; `overlap_merge` still cannot be
+     rejected or promoted on accuracy until reference-grounded WER/CER and
+     timestamp drift are computed. The audit now rejects simulated-edit proofs
+     for accuracy acceptance and can source identity/timing from the completed
+     proof event while still keeping the artifact `safely_blocked=true` with
+     failures `[]`.
 - Medium unavailable improvement plan:
   1. Keep Medium unavailable until a Taption-controlled manifest entry is paired
      with actual connected-iPad post-relaunch no-redownload proof for

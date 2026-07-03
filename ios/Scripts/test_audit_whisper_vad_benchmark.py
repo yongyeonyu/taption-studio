@@ -44,9 +44,21 @@ def run_audit(manifest: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 class WhisperVADBenchmarkAuditTests(unittest.TestCase):
-    def write_proof_log(self, root: Path, name: str, *, vad_policy: str | None) -> Path:
+    def write_proof_log(
+        self,
+        root: Path,
+        name: str,
+        *,
+        vad_policy: str | None,
+        simulate_user_edit: bool = False,
+    ) -> Path:
         path = root / f"{name}.jsonl"
-        completed = {"event": "whisper_progressive_proof_completed", "status": "ok", "failures": []}
+        completed = {
+            "event": "whisper_progressive_proof_completed",
+            "status": "ok",
+            "failures": [],
+            "simulate_user_edit": simulate_user_edit,
+        }
         if vad_policy is not None:
             completed["vad_policy"] = vad_policy
             completed["vad_window_policy"] = vad_policy
@@ -71,6 +83,7 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         selected_default: str = "vad_overlap_merge_windows",
         row_policy_overrides: dict[str, str] | None = None,
         proof_policy_overrides: dict[str, str | None] | None = None,
+        simulate_user_edit: bool = False,
     ) -> Path:
         reference_text = "안전하고 조용한 소형 SUV 주행 성능을 확인합니다"
         hypothesis_text = "안전하고 조용한 소형 SUV 주행 성능을 확인합니다"
@@ -103,7 +116,14 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
                 drift = vad_overlap_drift
             variants[variant_id] = {
                 "status": "ok",
-                "proof_log": str(self.write_proof_log(root, variant_id, vad_policy=proof_policy)),
+                "proof_log": str(
+                    self.write_proof_log(
+                        root,
+                        variant_id,
+                        vad_policy=proof_policy,
+                        simulate_user_edit=simulate_user_edit,
+                    )
+                ),
                 "hypothesis_transcript_path": str(hypothesis_path),
                 "hypothesis_transcript_sha256": sha256_text(hypothesis_text),
                 "media_sha256": "media-sha",
@@ -283,6 +303,17 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 5)
         payload = json.loads(completed.stdout)
         self.assertIn("selected_default_vad_raw_windows_not_allowed", payload["failures"])
+
+    def test_rejects_simulated_edit_proofs_for_accuracy_benchmark(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_fixture(Path(temp), simulate_user_edit=True)
+            completed = run_audit(manifest)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertIn("baseline_no_vad_windows:simulate_user_edit_not_false", payload["failures"])
+        self.assertIn("vad_raw_windows:simulate_user_edit_not_false", payload["failures"])
+        self.assertIn("vad_overlap_merge_windows:simulate_user_edit_not_false", payload["failures"])
 
     def test_current_repo_manifest_is_accounted_but_not_accepted(self) -> None:
         completed = run_audit(CURRENT_MANIFEST, "--require-accounted")

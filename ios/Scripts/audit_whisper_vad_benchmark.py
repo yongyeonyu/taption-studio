@@ -241,6 +241,7 @@ def field_from_variant(
     manifest: dict[str, Any],
     variant: dict[str, Any],
     summary: dict[str, Any],
+    proof_record: dict[str, Any],
     key: str,
 ) -> Any:
     shared = manifest.get("shared_fixture") if isinstance(manifest.get("shared_fixture"), dict) else {}
@@ -258,10 +259,18 @@ def field_from_variant(
         "device_id": ("device_id",),
     }
     if key in METRIC_ALIASES:
-        return first_value(variant, summary, keys=METRIC_ALIASES[key])
+        return first_value(variant, summary, proof_record, keys=METRIC_ALIASES[key])
     if key in root_aliases:
-        return first_value(variant, shared, media, model, manifest, keys=root_aliases[key])
-    return first_value(variant, summary, keys=(key,))
+        return first_value(
+            variant,
+            shared,
+            media,
+            model,
+            proof_record,
+            manifest,
+            keys=root_aliases[key],
+        )
+    return first_value(variant, summary, proof_record, keys=(key,))
 
 
 def file_hash_status(path: Path | None, expected_hash: Any, *, label: str) -> tuple[list[str], list[str], str]:
@@ -383,9 +392,26 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
         else:
             blockers.extend(transcript_blockers)
 
+        simulate_user_edit = first_value(
+            variant,
+            summary,
+            proof_log_record,
+            keys=("simulate_user_edit",),
+        )
+        if simulate_user_edit is not False:
+            issue = (
+                "simulate_user_edit_missing"
+                if simulate_user_edit is None
+                else "simulate_user_edit_not_false"
+            )
+            if variant_status in {"ok", "accepted", "complete"}:
+                failures.append(f"{variant_id}:{issue}")
+            else:
+                blockers.append(f"{variant_id}:{issue}")
+
         fields: dict[str, Any] = {}
         for field in IDENTITY_FIELDS:
-            fields[field] = field_from_variant(manifest, variant, summary, field)
+            fields[field] = field_from_variant(manifest, variant, summary, proof_log_record, field)
             if fields[field] in ("", None):
                 blockers.append(f"{variant_id}:{field}_missing")
             else:
@@ -393,7 +419,7 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
 
         metrics: dict[str, float] = {}
         for metric in QUALITY_METRICS:
-            value = as_float(field_from_variant(manifest, variant, summary, metric))
+            value = as_float(field_from_variant(manifest, variant, summary, proof_log_record, metric))
             if value is None:
                 blockers.append(f"{variant_id}:{metric}_missing")
             else:
@@ -401,15 +427,37 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
 
         timing: dict[str, float] = {}
         for metric in METRIC_ALIASES:
-            value = as_float(field_from_variant(manifest, variant, summary, metric))
+            value = as_float(field_from_variant(manifest, variant, summary, proof_log_record, metric))
             if value is not None:
                 timing[metric] = value
 
         if variant_id in VAD_VARIANTS:
-            vad_status = field_from_variant(manifest, variant, summary, "vad_status")
-            vad_runtime_status = field_from_variant(manifest, variant, summary, "vad_runtime_status")
-            vad_elapsed = as_float(field_from_variant(manifest, variant, summary, "runtime_vad_elapsed_sec"))
-            vad_segments = as_int(field_from_variant(manifest, variant, summary, "vad_segment_count"))
+            vad_status = field_from_variant(manifest, variant, summary, proof_log_record, "vad_status")
+            vad_runtime_status = field_from_variant(
+                manifest,
+                variant,
+                summary,
+                proof_log_record,
+                "vad_runtime_status",
+            )
+            vad_elapsed = as_float(
+                field_from_variant(
+                    manifest,
+                    variant,
+                    summary,
+                    proof_log_record,
+                    "runtime_vad_elapsed_sec",
+                )
+            )
+            vad_segments = as_int(
+                field_from_variant(
+                    manifest,
+                    variant,
+                    summary,
+                    proof_log_record,
+                    "vad_segment_count",
+                )
+            )
             vad_issues: list[str] = []
             if vad_status != "complete":
                 vad_issues.append("vad_status_not_complete")
@@ -436,6 +484,7 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
             "expected_vad_policy": expected_policy,
             "vad_policy": row_policy,
             "proof_log_vad_policy": proof_log_policy,
+            "simulate_user_edit": simulate_user_edit,
             "identity": fields,
             "quality": metrics,
             "timing": timing,
