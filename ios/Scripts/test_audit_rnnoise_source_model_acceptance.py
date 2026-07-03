@@ -42,6 +42,15 @@ def accepted_fixture() -> dict[str, object]:
             "artifact_version": "fixture-1",
             "artifact_checksum_sha256": checksum,
             "artifact_byte_count": 123456,
+            "provenance": {
+                "official_upstream_project_url": "https://gitlab.xiph.org/xiph/rnnoise",
+                "browsable_review_source_url": "https://github.com/xiph/rnnoise",
+                "repository_license": "BSD-3-Clause",
+                "readme_states_model_files_downloaded_from_xiph": True,
+                "download_script_model_version_contract_present": True,
+                "artifact_checksum_verified_against_download": True,
+                "artifact_tarball_license_file_present": False,
+            },
             "license": "BSD-3-Clause",
             "license_review": {
                 "model_tarball_license_file_reviewed": True,
@@ -90,6 +99,9 @@ class RNNoiseSourceModelAcceptanceAuditTests(unittest.TestCase):
         self.assertTrue(payload["gates"]["model_version_named"])
         self.assertTrue(payload["gates"]["model_checksum_pinned"])
         self.assertTrue(payload["gates"]["model_byte_count_pinned"])
+        self.assertTrue(payload["gates"]["model_official_xiph_provenance_documented"])
+        self.assertTrue(payload["gates"]["model_tarball_checksum_verified"])
+        self.assertTrue(payload["gates"]["model_tarball_license_absence_recorded"])
         self.assertFalse(payload["gates"]["model_license_named"])
         self.assertTrue(payload["gates"]["model_license_missing_reviewed_when_blocked"])
         self.assertTrue(payload["gates"]["version_display_proof_present"])
@@ -140,6 +152,19 @@ class RNNoiseSourceModelAcceptanceAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 5)
         payload = json.loads(completed.stdout)
         self.assertFalse(payload["gates"]["model_checksum_pinned"])
+
+    def test_missing_model_provenance_keeps_fixture_unaccepted(self) -> None:
+        data = accepted_fixture()
+        del data["model"]["provenance"]  # type: ignore[index]
+        with tempfile.TemporaryDirectory() as temp:
+            evidence = self.write_evidence(Path(temp), data)
+            completed = run_audit("--evidence", str(evidence), "--require-accepted")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertFalse(payload["gates"]["model_official_xiph_provenance_documented"])
+        self.assertFalse(payload["gates"]["model_tarball_checksum_verified"])
+        self.assertFalse(payload["gates"]["model_tarball_license_absence_recorded"])
 
     def test_blocked_evidence_requires_model_license_review_status(self) -> None:
         data = accepted_fixture()

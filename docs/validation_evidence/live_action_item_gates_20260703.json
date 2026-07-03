@@ -14,7 +14,7 @@
           "command_available": true,
           "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
           "locked": false,
-          "output_excerpt": "20:17:27 Acquired tunnel connection to device. 20:17:27 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "20:27:23 Acquired tunnel connection to device. 20:27:23 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "returncode": 0,
           "source": "live"
@@ -30,7 +30,7 @@
           },
           "source": "live",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/c132-touch-latency-automation-preflight-current-20260702T114350Z/host-automation-mode.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-latency-best-effort-on-demand-20260703T111919Z/host-automation-mode.log",
           "status_log_exists": true
         }
       },
@@ -131,7 +131,7 @@
           "command_available": true,
           "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
           "locked": false,
-          "output_excerpt": "20:17:27 Acquired tunnel connection to device. 20:17:27 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "20:27:23 Acquired tunnel connection to device. 20:27:23 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "returncode": 0,
           "source": "live"
@@ -147,7 +147,7 @@
           },
           "source": "live",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/c132-touch-latency-automation-preflight-current-20260702T114350Z/host-automation-mode.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-latency-best-effort-on-demand-20260703T111919Z/host-automation-mode.log",
           "status_log_exists": true
         }
       },
@@ -418,6 +418,15 @@
               "model_tarball_license_file_present": false,
               "model_tarball_license_file_reviewed": true
             },
+            "provenance": {
+              "artifact_checksum_verified_against_download": true,
+              "artifact_tarball_license_file_present": false,
+              "browsable_review_source_url": "https://github.com/xiph/rnnoise",
+              "download_script_model_version_contract_present": true,
+              "official_upstream_project_url": "https://gitlab.xiph.org/xiph/rnnoise",
+              "readme_states_model_files_downloaded_from_xiph": true,
+              "repository_license": "BSD-3-Clause"
+            },
             "runtime_model_download_allowed": false
           },
           "model_license_review": {
@@ -482,6 +491,9 @@
           "model_checksum_pinned": true,
           "model_license_missing_reviewed_when_blocked": true,
           "model_license_named": false,
+          "model_official_xiph_provenance_documented": true,
+          "model_tarball_checksum_verified": true,
+          "model_tarball_license_absence_recorded": true,
           "model_version_named": true,
           "playback_edit_responsiveness_proof_present": false,
           "privacy_wording_approved": false,

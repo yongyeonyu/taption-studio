@@ -1332,6 +1332,16 @@
     It remains `blocked` because the model tarball has no separate accepted
     model license file, and App Review/privacy wording plus connected/low-end
     device performance proof are still missing.
+  - `2026-07-03`: RNNoise model provenance is now split from license acceptance.
+    Official upstream project (`gitlab.xiph.org/xiph/rnnoise`), browsable review
+    source (`github.com/xiph/rnnoise`), repository BSD-3-Clause license,
+    README model-download-from-Xiph contract, local artifact checksum verification,
+    and tarball license-file absence are all machine-checked by
+    `audit_rnnoise_source_model_acceptance.py`. This improves the blocker:
+    provenance/checksum are accepted as evidence, but the model license remains
+    blocked because the reviewed tarball still has no separate license file and
+    owner/legal has not accepted applying the repository license to the model
+    artifact.
   - `2026-07-02`: hidden/internal RNNoise model lifecycle proof now exists in
     the test target without app-target integration or public UI. Focused XCTest
     `TaptionTests/OfflineNoiseReductionPrototypeBridgeTests` passed on

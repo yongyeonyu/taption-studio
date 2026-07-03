@@ -140,6 +140,25 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         "model_version_named": nonempty_string(field(evidence, "model.artifact_version")),
         "model_checksum_pinned": sha256(field(evidence, "model.artifact_checksum_sha256")),
         "model_byte_count_pinned": positive_int(field(evidence, "model.artifact_byte_count")),
+        "model_official_xiph_provenance_documented": (
+            field(evidence, "model.provenance.official_upstream_project_url")
+            == "https://gitlab.xiph.org/xiph/rnnoise"
+            and field(evidence, "model.provenance.browsable_review_source_url")
+            == "https://github.com/xiph/rnnoise"
+            and field(evidence, "model.provenance.repository_license") == "BSD-3-Clause"
+            and field(evidence, "model.provenance.readme_states_model_files_downloaded_from_xiph")
+            is True
+            and field(evidence, "model.provenance.download_script_model_version_contract_present")
+            is True
+        ),
+        "model_tarball_checksum_verified": (
+            field(evidence, "model.provenance.artifact_checksum_verified_against_download")
+            is True
+        ),
+        "model_tarball_license_absence_recorded": (
+            field(evidence, "model.provenance.artifact_tarball_license_file_present") is False
+            and field(evidence, "model.license_review.model_tarball_license_file_present") is False
+        ),
         "model_license_named": nonempty_string(field(evidence, "model.license")),
         "model_license_missing_reviewed_when_blocked": (
             field(evidence, "status") != "blocked"
@@ -193,6 +212,9 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         "model_version_named",
         "model_checksum_pinned",
         "model_byte_count_pinned",
+        "model_official_xiph_provenance_documented",
+        "model_tarball_checksum_verified",
+        "model_tarball_license_absence_recorded",
         "model_license_named",
         "runtime_model_download_disabled",
         "version_display_proof_present",
@@ -216,6 +238,9 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         and gates["app_target_integration_not_allowed_while_blocked"]
         and gates["blocked_reasons_present_when_blocked"]
         and gates["model_license_missing_reviewed_when_blocked"]
+        and gates["model_official_xiph_provenance_documented"]
+        and gates["model_tarball_checksum_verified"]
+        and gates["model_tarball_license_absence_recorded"]
         and gates["runtime_model_download_disabled"]
     )
     findings = [
