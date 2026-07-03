@@ -116,6 +116,8 @@ nonisolated enum TimelineTrackpadLatencyDiagnostic {
         location: CGPoint,
         allowsTwoFingerSlice: Bool,
         preservesKeyboard: Bool,
+        isPlaying: Bool = false,
+        touchWindowKind: String = "unknown",
         latencyKind: String? = nil
     ) -> [String: AutomationLogValue] {
         var fields: [String: AutomationLogValue] = [
@@ -134,7 +136,9 @@ nonisolated enum TimelineTrackpadLatencyDiagnostic {
             "y": .double(Double(location.y)),
             "allows_two_finger_slice": .bool(allowsTwoFingerSlice),
             "is_text_editing": .bool(preservesKeyboard),
-            "preserves_keyboard": .bool(preservesKeyboard)
+            "preserves_keyboard": .bool(preservesKeyboard),
+            "is_playing": .bool(isPlaying),
+            "touch_window_kind": .string(touchWindowKind)
         ]
         if let latencyKind {
             fields["latency_kind"] = .string(latencyKind)
@@ -228,7 +232,9 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         screenMode: String,
         location: CGPoint,
         allowsTwoFingerSlice: Bool,
-        preservesKeyboard: Bool
+        preservesKeyboard: Bool,
+        isPlaying: Bool = false,
+        touchWindowKind: String = "unknown"
     ) -> [String: AutomationLogValue] {
         let duration = max(0, endedUptime - beganUptime)
         let rawMoveDuration = max(0, (lastMoveUptime ?? endedUptime) - (firstMoveUptime ?? beganUptime))
@@ -282,7 +288,9 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             "y": .double(Double(location.y)),
             "allows_two_finger_slice": .bool(allowsTwoFingerSlice),
             "is_text_editing": .bool(preservesKeyboard),
-            "preserves_keyboard": .bool(preservesKeyboard)
+            "preserves_keyboard": .bool(preservesKeyboard),
+            "is_playing": .bool(isPlaying),
+            "touch_window_kind": .string(touchWindowKind)
         ]
     }
 
@@ -316,6 +324,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPanEnded: (CGFloat, CGPoint) -> Void
     let onDoubleTap: (CGPoint) -> Void
     let allowsTwoFingerSlice: Bool
+    let isPlaying: Bool
     let onTwoFingerSliceTriggered: () -> Void
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPinchBegan: () -> Void
@@ -353,6 +362,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.onPanEnded = onPanEnded
         view.onDoubleTap = onDoubleTap
         view.allowsTwoFingerSlice = allowsTwoFingerSlice
+        view.isPlaying = isPlaying
         view.onTwoFingerSliceTriggered = onTwoFingerSliceTriggered
         view.onTwoFingerSliceVisualOffsetChanged = onTwoFingerSliceVisualOffsetChanged
         view.onPinchBegan = onPinchBegan
@@ -403,6 +413,7 @@ final class TimelineTrackpadUIView: UIView {
     var onPanEnded: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onDoubleTap: (CGPoint) -> Void = { _ in }
     var allowsTwoFingerSlice = true
+    var isPlaying = false
     var onTwoFingerSliceTriggered: () -> Void = {}
     var onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void = { _ in }
     var onPinchBegan: () -> Void = {}
@@ -1117,7 +1128,9 @@ final class TimelineTrackpadUIView: UIView {
                 screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
                 location: diagnosticTouchLocation(),
                 allowsTwoFingerSlice: allowsTwoFingerSlice,
-                preservesKeyboard: preservesKeyboardOnTouch
+                preservesKeyboard: preservesKeyboardOnTouch,
+                isPlaying: isPlaying,
+                touchWindowKind: touchWindowKind()
             ),
             flush: true
         )
@@ -1144,7 +1157,9 @@ final class TimelineTrackpadUIView: UIView {
             screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
             location: location,
             allowsTwoFingerSlice: allowsTwoFingerSlice,
-            preservesKeyboard: preservesKeyboardOnTouch
+            preservesKeyboard: preservesKeyboardOnTouch,
+            isPlaying: isPlaying,
+            touchWindowKind: touchWindowKind()
         )
         InteractionDiagnosticsLogger.shared.log(
             "input_touch_trackpad",
@@ -1169,7 +1184,9 @@ final class TimelineTrackpadUIView: UIView {
             screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
             location: location,
             allowsTwoFingerSlice: allowsTwoFingerSlice,
-            preservesKeyboard: preservesKeyboardOnTouch
+            preservesKeyboard: preservesKeyboardOnTouch,
+            isPlaying: isPlaying,
+            touchWindowKind: touchWindowKind(for: modeName)
         )
         InteractionDiagnosticsLogger.shared.log(
             "input_touch_trackpad_mode",
@@ -1218,10 +1235,30 @@ final class TimelineTrackpadUIView: UIView {
                 location: location,
                 allowsTwoFingerSlice: allowsTwoFingerSlice,
                 preservesKeyboard: preservesKeyboardOnTouch,
+                isPlaying: isPlaying,
+                touchWindowKind: touchWindowKind(for: modeName),
                 latencyKind: kind
             ),
             flush: false
         )
+    }
+
+    private func touchWindowKind(for modeName: String? = nil) -> String {
+        let rawMode = modeName ?? String(describing: mode)
+        let normalized = rawMode
+            .replacingOccurrences(of: "_", with: "")
+            .replacingOccurrences(of: "-", with: "")
+            .lowercased()
+        if normalized.contains("pinch") {
+            return "pinch"
+        }
+        if normalized.contains("twofinger") && normalized.contains("slice") {
+            return "two_finger_slice"
+        }
+        if normalized.contains("playhead") {
+            return "playhead_drag"
+        }
+        return "trackpad_pan"
     }
 
     private func coalescedTouchCount(for touches: Set<UITouch>, event: UIEvent?) -> Int {

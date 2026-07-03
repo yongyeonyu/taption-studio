@@ -1442,6 +1442,7 @@ struct SubtitleFrameTrackView: View {
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
                                 preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                isPlaying: context.isPlaying,
                                 onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                                 onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                                 onBeginDrag: {
@@ -1471,6 +1472,7 @@ struct SubtitleFrameTrackView: View {
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
                                 preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                isPlaying: context.isPlaying,
                                 onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                                 onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                                 onBeginDrag: {
@@ -1508,6 +1510,7 @@ struct SubtitleFrameTrackView: View {
                         touchTargetHeight: startArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: startArrowTouchLayout.visualOffsetY,
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                        isPlaying: context.isPlaying,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                         onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                         onBeginDrag: { behavior in
@@ -1552,6 +1555,7 @@ struct SubtitleFrameTrackView: View {
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
                                 preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                isPlaying: context.isPlaying,
                                 onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                                 onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                                 onBeginDrag: {
@@ -1581,6 +1585,7 @@ struct SubtitleFrameTrackView: View {
                                 contentWidth: layout.contentWidth,
                                 totalFrames: totalFrames,
                                 preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                                isPlaying: context.isPlaying,
                                 onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                                 onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                                 onBeginDrag: {
@@ -1617,6 +1622,7 @@ struct SubtitleFrameTrackView: View {
                         touchTargetHeight: endArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: endArrowTouchLayout.visualOffsetY,
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
+                        isPlaying: context.isPlaying,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
                         onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                         onBeginDrag: { behavior in

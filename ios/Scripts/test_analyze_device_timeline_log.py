@@ -7432,6 +7432,274 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn("missing XCUITest multi-touch pinch mode evidence", result.stdout)
         self.assertIn("missing XCUITest multi-touch pinch drag summary evidence", result.stdout)
 
+    def test_xcui_subtitle_boundary_handle_proof_gate_passes(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-boundary-handle",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_subtitle_boundary_handle",
+                        "timestamp": now,
+                        "automation_session_id": "session-boundary-handle",
+                        "phase": "changed",
+                        "drag_handle_kind": "arrow",
+                        "drag_edge": "start",
+                        "drag_translation_x": 18,
+                        "target_frame_delta_from_original": 7,
+                        "touch_window_kind": "subtitle_boundary_handle",
+                        "is_playing": False,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-xcui-subtitle-boundary-handle-proof",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"xcui_subtitle_boundary_handle_drag_count": 1', result.stdout)
+        self.assertIn('"xcui_subtitle_boundary_handle_drag_nonzero_translation_count": 1', result.stdout)
+        self.assertIn('"xcui_subtitle_boundary_handle_drag_target_changed_count": 1', result.stdout)
+
+    def test_xcui_trackpad_two_finger_slice_proof_gate_passes(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-two-finger-slice",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_mode",
+                        "timestamp": now,
+                        "automation_session_id": "session-two-finger-slice",
+                        "input_kind": "multi_touch",
+                        "touch_count": 2,
+                        "mode": "two_finger_slice",
+                        "touch_window_kind": "two_finger_slice",
+                        "is_playing": False,
+                    },
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-two-finger-slice",
+                        "action": "trackpad_two_finger_slice_visual",
+                        "phase": "changed",
+                        "touch_window_kind": "two_finger_slice",
+                        "is_playing": False,
+                    },
+                    {
+                        "event": "input_editor_trace",
+                        "timestamp": now,
+                        "automation_session_id": "session-two-finger-slice",
+                        "action": "trackpad_two_finger_slice",
+                        "phase": "requested",
+                        "touch_window_kind": "two_finger_slice",
+                        "is_playing": False,
+                    },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": now,
+                        "automation_session_id": "session-two-finger-slice",
+                        "current_session_marker": True,
+                        "input_kind": "multi_touch",
+                        "touch_count": 2,
+                        "drag_mode": "two_finger_slice",
+                        "model_commit_count_per_drag": 1,
+                        "touch_down_elapsed_ms": 160,
+                        "touch_window_kind": "two_finger_slice",
+                        "is_playing": False,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-xcui-trackpad-two-finger-slice-proof",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"xcui_trackpad_two_finger_slice_mode_count": 1', result.stdout)
+        self.assertIn('"xcui_trackpad_two_finger_slice_visual_count": 1', result.stdout)
+        self.assertIn('"xcui_trackpad_two_finger_slice_requested_count": 1', result.stdout)
+        self.assertIn('"xcui_trackpad_two_finger_slice_drag_summary_count": 1', result.stdout)
+        self.assertIn('"xcui_trackpad_two_finger_slice_model_commit_count": 1', result.stdout)
+
+    def test_touch_window_playback_state_split_gate_requires_playing_and_stopped(self) -> None:
+        start = datetime.now(timezone.utc).replace(microsecond=0)
+
+        def timestamp(milliseconds: int) -> str:
+            return (start + timedelta(milliseconds=milliseconds)).isoformat().replace(
+                "+00:00",
+                "Z",
+            )
+
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": timestamp(0),
+                        "automation_session_id": "session-touch-state-split",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": timestamp(100),
+                        "automation_session_id": "session-touch-state-split",
+                        "c104_retained_render_window_state": "hit",
+                        "c104_retained_render_window_cache_hit": True,
+                        "c104_render_packet_stability_key": "stopped-pan",
+                    },
+                    {
+                        "event": "timeline_render_packet_sample",
+                        "timestamp": timestamp(300),
+                        "automation_session_id": "session-touch-state-split",
+                        "c104_retained_render_window_state": "hit",
+                        "c104_retained_render_window_cache_hit": True,
+                        "c104_render_packet_stability_key": "playing-playhead",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": timestamp(100),
+                        "automation_session_id": "session-touch-state-split",
+                        "latency_kind": "first_preview_pan_changed",
+                        "touch_down_elapsed_ms": 5,
+                        "touch_window_kind": "trackpad_pan",
+                        "is_playing": False,
+                    },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": timestamp(150),
+                        "automation_session_id": "session-touch-state-split",
+                        "current_session_marker": True,
+                        "input_kind": "touch",
+                        "touch_down_elapsed_ms": 100,
+                        "touch_move_to_visual_ms": 2,
+                        "touch_window_kind": "trackpad_pan",
+                        "is_playing": False,
+                    },
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": timestamp(300),
+                        "automation_session_id": "session-touch-state-split",
+                        "latency_kind": "first_preview_playhead_changed",
+                        "touch_down_elapsed_ms": 6,
+                        "touch_window_kind": "playhead_drag",
+                        "is_playing": True,
+                    },
+                    {
+                        "event": "input_touch_trackpad_drag_summary",
+                        "timestamp": timestamp(350),
+                        "automation_session_id": "session-touch-state-split",
+                        "current_session_marker": True,
+                        "input_kind": "touch",
+                        "touch_down_elapsed_ms": 120,
+                        "touch_move_to_visual_ms": 3,
+                        "touch_window_kind": "playhead_drag",
+                        "is_playing": True,
+                    },
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-window-playback-state-split",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn('"trackpad_pan|stopped": 1', result.stdout)
+        self.assertIn('"playhead_drag|playing": 1', result.stdout)
+
+    def test_touch_window_playback_state_split_gate_rejects_missing_playing(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+        with tempfile.TemporaryDirectory() as temp:
+            temp_path = Path(temp)
+            latest = self.write_jsonl(
+                temp_path,
+                "latest.jsonl",
+                [
+                    {
+                        "event": "app_launched",
+                        "timestamp": now,
+                        "automation_session_id": "session-touch-state-missing",
+                    }
+                ],
+            )
+            input_log = self.write_jsonl(
+                temp_path,
+                "input.jsonl",
+                [
+                    {
+                        "event": "input_touch_trackpad_latency",
+                        "timestamp": now,
+                        "automation_session_id": "session-touch-state-missing",
+                        "latency_kind": "first_preview_pan_changed",
+                        "touch_down_elapsed_ms": 5,
+                        "touch_window_kind": "trackpad_pan",
+                        "is_playing": False,
+                    }
+                ],
+            )
+
+            result = self.run_script(
+                "--latest",
+                str(latest),
+                "--input",
+                str(input_log),
+                "--require-fresh",
+                "--require-touch-window-playback-state-split",
+            )
+
+        self.assertEqual(result.returncode, 5)
+        self.assertIn("missing playing touch-window evidence", result.stdout)
+
     def test_xcui_touch_keyboard_edit_proof_gate_rejects_missing_keyboard_dismissal(self) -> None:
         now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
         with tempfile.TemporaryDirectory() as temp:

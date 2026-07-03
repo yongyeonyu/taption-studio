@@ -11,6 +11,7 @@ struct TimelineTrackpadView: View {
     let followsPlaybackCentered: Bool
     let viewportWidthOverride: CGFloat?
     var showsBorder = true
+    let isPlaying: Bool
     @Binding var zoomState: TimelineZoomState
     @Binding var viewportState: TimelineViewportState
     let interactionState: TouchWidgetPopupInteractionState
@@ -106,6 +107,7 @@ struct TimelineTrackpadView: View {
                         )
                     },
                     allowsTwoFingerSlice: allowsTwoFingerSlice,
+                    isPlaying: isPlaying,
                     onTwoFingerSliceTriggered: {
                         onUserNavigationStarted()
                         onTwoFingerSliceTriggered()

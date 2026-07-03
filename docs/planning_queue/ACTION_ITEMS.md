@@ -435,17 +435,31 @@
     `30/30`. Multitouch pinch analysis failures are `[]`, pinch drag summaries
     are `2`, pinch latency records are `2`, two-or-more-touch records are `10`,
     and move-to-visual p95 is `4.5447ms`.
+  - `2026-07-04 KST`: touch diagnostic logs now carry `is_playing` and
+    `touch_window_kind` for trackpad touch, trackpad mode, trackpad latency,
+    drag summary, subtitle boundary handle, and two-finger slice trace events.
+    `analyze_device_timeline_log.py` now emits dedicated boundary-handle,
+    two-finger-slice, and touch-window playback-state split fields, with new
+    fail-closed gates
+    `--require-xcui-subtitle-boundary-handle-proof`,
+    `--require-xcui-trackpad-two-finger-slice-proof`, and
+    `--require-touch-window-playback-state-split`. The comprehensive report
+    writer now surfaces separate rows for subtitle boundary handle,
+    two-finger slice, and playback-state split touch windows instead of hiding
+    those gaps under the broad touch/multitouch rows. Focused analyzer/report
+    tests, focused `TimelineTrackpadGesturePolicyTests`, `git diff --check`,
+    and generic iOS build passed.
 - Remaining actions:
-  1. Extend the physical proof beyond the narrow keyboard/high-zoom retained
-     path to include subtitle boundary handles, red slice handles, and
-     playback-running/stopped interaction windows.
-  2. Connected iPad proof must cover touch widget, playhead, subtitle boundary
-     handles, red slice handle, and global canvas movement with playback running
-     and stopped.
-  3. Add dedicated analyzer/report fields before claiming full closure:
-     boundary-handle XCUITest counts, red-slice/two-finger slice counts, and
-     touch-window latency/render/playback counters split by playback-running vs
-     playback-stopped windows.
+  1. Extend the physical XCUITest body beyond keyboard/L-handle/multitouch to
+     actually perform subtitle boundary-handle drags, red-slice/two-finger-slice
+     gestures, and playback-running plus playback-stopped touch windows.
+  2. Rerun connected-iPad comprehensive proof with the new analyzer gates:
+     `--require-xcui-subtitle-boundary-handle-proof`,
+     `--require-xcui-trackpad-two-finger-slice-proof`, and
+     `--require-touch-window-playback-state-split`.
+  3. Keep touch widget, playhead, subtitle boundary handles, red slice handle,
+     and global canvas movement with playback running/stopped as separate rows
+     in the report until all are proven by current-session real-device logs.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
@@ -844,6 +858,12 @@
      uses unclipped detector ranges without padding/merge, and `overlap_merge`
      preserves the current behavior. Analyzer/audit must reject any variant
      whose proof log policy does not match the benchmark row.
+     Python-audit-only tightening is not sufficient for this gate because it can
+     reject bad manifests but cannot produce honest `disabled` or `raw` proof
+     logs while the Swift proof path still always prepares VAD and the planner
+     still pads/merges/expands ranges. The next safe patch must include the
+     Swift planner/proof policy seam and the Python row/proof policy comparison
+     together, with production Recognition default unchanged.
 - Medium unavailable improvement plan:
   1. Keep Medium unavailable until a Taption-controlled manifest entry is paired
      with actual connected-iPad post-relaunch no-redownload proof for

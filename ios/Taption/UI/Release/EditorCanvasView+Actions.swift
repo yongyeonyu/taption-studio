@@ -463,7 +463,10 @@ extension EditorCanvasView {
             action: "trackpad_two_finger_slice_visual",
             phase: nextOffsetY == 0 ? "ended" : "changed",
             source: "timeline_trackpad",
-            fields: ["offset_y": .double(Double(nextOffsetY))],
+            fields: [
+                "offset_y": .double(Double(nextOffsetY)),
+                "touch_window_kind": .string("two_finger_slice")
+            ],
             flush: nextOffsetY == 0
         )
         trackpadSliceVisualOffsetY = nextOffsetY
@@ -489,7 +492,8 @@ extension EditorCanvasView {
             source: "timeline_trackpad",
             fields: [
                 "playhead_frame": .int(FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)),
-                "slice_visual_offset_y": .double(Double(trackpadSliceVisualOffsetY))
+                "slice_visual_offset_y": .double(Double(trackpadSliceVisualOffsetY)),
+                "touch_window_kind": .string("two_finger_slice")
             ],
             flush: true
         )

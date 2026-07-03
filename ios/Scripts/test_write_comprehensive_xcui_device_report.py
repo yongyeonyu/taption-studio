@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 import subprocess
 import tempfile
 import unittest
@@ -9,6 +10,10 @@ from pathlib import Path
 
 
 SCRIPT = Path(__file__).with_name("write_comprehensive_xcui_device_report.py")
+SPEC = importlib.util.spec_from_file_location("write_comprehensive_xcui_device_report", SCRIPT)
+REPORT_MODULE = importlib.util.module_from_spec(SPEC)
+assert SPEC and SPEC.loader
+SPEC.loader.exec_module(REPORT_MODULE)
 
 
 class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
@@ -72,6 +77,65 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
             ).read_text(encoding="utf-8")
             self.assertIn("blocked before test body: `True`", report_text)
             self.assertIn("host_automation_mode_disabled", report_text)
+
+    def test_feature_matrix_surfaces_boundary_slice_and_playback_split_rows(self) -> None:
+        rows = REPORT_MODULE.feature_matrix(
+            {
+                "touch_keyboard_lhandle": {
+                    "xcresult_result": "Passed",
+                    "analysis_failures": [],
+                    "analysis_present": True,
+                    "screenshot_count": 1,
+                    "attachment_text_count": 1,
+                    "analysis": {
+                        "touch_latency_record_count": 1,
+                        "touch_drag_summary_record_count": 1,
+                        "xcui_edit_l_handle_drag_count": 1,
+                        "xcui_edit_l_handle_ready_size_ok_count": 1,
+                        "xcui_touch_keyboard_text_changed_count": 1,
+                        "xcui_touch_keyboard_hide_dismiss_count": 1,
+                        "xcui_touch_keyboard_timeline_trackpad_visible_follow_count": 1,
+                        "xcui_touch_keyboard_trackpad_text_editing_drag_summary_count": 1,
+                        "xcui_subtitle_boundary_handle_drag_count": 1,
+                        "xcui_subtitle_boundary_handle_drag_nonzero_translation_count": 1,
+                        "xcui_subtitle_boundary_handle_drag_target_changed_count": 1,
+                        "xcui_trackpad_two_finger_slice_mode_count": 1,
+                        "xcui_trackpad_two_finger_slice_visual_count": 1,
+                        "xcui_trackpad_two_finger_slice_requested_count": 1,
+                        "xcui_trackpad_two_finger_slice_drag_summary_count": 1,
+                        "touch_window_counts_by_kind_and_playback_state": {
+                            "trackpad_pan|stopped": 1,
+                            "playhead_drag|playing": 1,
+                        },
+                        "touch_window_render_packet_sample_counts_by_kind_and_playback_state": {
+                            "trackpad_pan|stopped": 1,
+                            "playhead_drag|playing": 1,
+                        },
+                        "touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state": {
+                            "trackpad_pan|stopped": 1,
+                            "playhead_drag|playing": 1,
+                        },
+                    },
+                },
+                "multitouch_pinch": {
+                    "xcresult_result": "Passed",
+                    "analysis_failures": [],
+                    "analysis_present": True,
+                    "analysis": {
+                        "xcui_multitouch_two_or_more_touch_count": 1,
+                        "xcui_multitouch_pinch_mode_count": 1,
+                        "xcui_multitouch_pinch_drag_summary_count": 1,
+                        "xcui_multitouch_pinch_model_commit_count": 1,
+                    },
+                },
+            },
+            include_beta=False,
+        )
+
+        rows_by_feature = {row["feature"]: row for row in rows}
+        self.assertEqual(rows_by_feature["subtitle boundary handle"]["status"], "passed")
+        self.assertEqual(rows_by_feature["two-finger slice"]["status"], "passed")
+        self.assertEqual(rows_by_feature["touch windows playback split"]["status"], "passed")
 
 
 if __name__ == "__main__":

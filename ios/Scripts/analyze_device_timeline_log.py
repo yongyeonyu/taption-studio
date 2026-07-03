@@ -646,6 +646,24 @@ def parse_args() -> argparse.Namespace:
         ),
     )
     parser.add_argument(
+        "--require-xcui-subtitle-boundary-handle-proof",
+        action="store_true",
+        help="Fail unless input logs prove subtitle boundary handle drag evidence.",
+    )
+    parser.add_argument(
+        "--require-xcui-trackpad-two-finger-slice-proof",
+        action="store_true",
+        help="Fail unless input logs prove trackpad two-finger slice evidence.",
+    )
+    parser.add_argument(
+        "--require-touch-window-playback-state-split",
+        action="store_true",
+        help=(
+            "Fail unless touch-window diagnostics include both playing and "
+            "stopped windows with explicit touch_window_kind."
+        ),
+    )
+    parser.add_argument(
         "--max-timeline-visible-follow-dispatch-ms",
         type=float,
         help="Fail when timeline visible follow dispatch exceeds this threshold.",
@@ -2075,6 +2093,9 @@ def main() -> int:
         args.require_xcui_touch_keyboard_edit_proof
         or args.require_xcui_edit_l_handle_proof
         or args.require_xcui_multitouch_pinch_proof
+        or args.require_xcui_subtitle_boundary_handle_proof
+        or args.require_xcui_trackpad_two_finger_slice_proof
+        or args.require_touch_window_playback_state_split
     ):
         window_completion_timestamp = None
     scoped_records = records_in_session_window(
@@ -8072,6 +8093,64 @@ def main() -> int:
     xcui_multitouch_pinch_drag_summary_count = 0
     xcui_multitouch_pinch_model_commit_count = 0
     xcui_multitouch_two_or_more_touch_count = 0
+    xcui_subtitle_boundary_handle_drag_count = 0
+    xcui_subtitle_boundary_handle_drag_phase_counts: Counter[str] = Counter()
+    xcui_subtitle_boundary_handle_drag_handle_kind_counts: Counter[str] = Counter()
+    xcui_subtitle_boundary_handle_drag_edge_counts: Counter[str] = Counter()
+    xcui_subtitle_boundary_handle_drag_nonzero_translation_count = 0
+    xcui_subtitle_boundary_handle_drag_target_changed_count = 0
+    xcui_trackpad_two_finger_slice_mode_count = 0
+    xcui_trackpad_two_finger_slice_visual_count = 0
+    xcui_trackpad_two_finger_slice_requested_count = 0
+    xcui_trackpad_two_finger_slice_drag_summary_count = 0
+    xcui_trackpad_two_finger_slice_model_commit_count = 0
+    touch_window_counts_by_kind_and_playback_state: Counter[str] = Counter()
+    touch_window_latency_record_counts_by_kind_and_playback_state: Counter[str] = Counter()
+    touch_window_first_preview_values_by_kind_and_playback_state: dict[str, list[float]] = {}
+    touch_window_move_to_visual_values_by_kind_and_playback_state: dict[str, list[float]] = {}
+    touch_drag_summary_window_metadata: list[tuple[dt.datetime, dt.datetime, str, str]] = []
+    touch_window_render_packet_sample_counts_by_kind_and_playback_state: Counter[str] = Counter()
+    touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state: Counter[str] = Counter()
+
+    def playback_state(record: dict[str, Any]) -> str:
+        if record.get("is_playing") is True:
+            return "playing"
+        if record.get("is_playing") is False:
+            return "stopped"
+        return "unknown"
+
+    def touch_window_kind(record: dict[str, Any]) -> str:
+        value = record.get("touch_window_kind")
+        if isinstance(value, str) and value:
+            if value == "trackpad_two_finger_slice":
+                return "two_finger_slice"
+            return value
+        mode = record.get("mode") or record.get("drag_mode")
+        if isinstance(mode, str):
+            normalized = mode.replace("_", "").replace("-", "").lower()
+            if "pinch" in normalized:
+                return "pinch"
+            if "twofinger" in normalized and "slice" in normalized:
+                return "two_finger_slice"
+            if "playhead" in normalized:
+                return "playhead_drag"
+            if "pan" in normalized:
+                return "trackpad_pan"
+        action = record.get("action")
+        if action in {"trackpad_two_finger_slice", "trackpad_two_finger_slice_visual"}:
+            return "two_finger_slice"
+        return "unknown"
+
+    def touch_window_key(record: dict[str, Any]) -> str:
+        return f"{touch_window_kind(record)}|{playback_state(record)}"
+
+    def append_touch_window_value(
+        target: dict[str, list[float]],
+        key: str,
+        value: float | None,
+    ) -> None:
+        if value is not None and value >= 0:
+            target.setdefault(key, []).append(value)
     editor_selected_subtitle_change_count = 0
     editor_selected_subtitle_change_source_counts: Counter[str] = Counter()
     editor_selected_subtitle_change_phase_counts: Counter[str] = Counter()
@@ -8115,6 +8194,17 @@ def main() -> int:
                 if event_name == "input_touch_trackpad_drag_summary":
                     session_mismatch_touch_drag_summary_records += 1
                 continue
+            if event_name in {
+                "input_touch_trackpad",
+                "input_touch_trackpad_mode",
+                "input_touch_trackpad_latency",
+                "input_touch_trackpad_drag_summary",
+                "input_subtitle_boundary_handle",
+                "input_editor_trace",
+            }:
+                key = touch_window_key(record)
+                if not key.startswith("unknown|") and not key.endswith("|unknown"):
+                    touch_window_counts_by_kind_and_playback_state[key] += 1
             if (
                 event_name == "input_editor_trace"
                 and record.get("action") == "selected_subtitle_change"
@@ -8165,6 +8255,12 @@ def main() -> int:
                     and sensitivity_contract
                 ):
                     xcui_timeline_trackpad_visible_follow_count += 1
+            if event_name == "input_editor_trace":
+                action = record.get("action")
+                if action == "trackpad_two_finger_slice_visual":
+                    xcui_trackpad_two_finger_slice_visual_count += 1
+                if action == "trackpad_two_finger_slice":
+                    xcui_trackpad_two_finger_slice_requested_count += 1
             if event_name == "input_text_focus" and record.get("phase") == "text_changed":
                 xcui_text_changed_count += 1
                 accessibility_id = record.get("accessibility_id")
@@ -8180,6 +8276,31 @@ def main() -> int:
                 )
             ):
                 xcui_keyboard_hide_dismiss_count += 1
+            if event_name == "input_subtitle_boundary_handle":
+                phase = record.get("phase")
+                if not isinstance(phase, str) or not phase:
+                    phase = "unknown"
+                handle_kind = record.get("drag_handle_kind") or record.get("handle_kind")
+                if not isinstance(handle_kind, str) or not handle_kind:
+                    handle_kind = "unknown"
+                edge = record.get("drag_edge") or record.get("edge")
+                if not isinstance(edge, str) or not edge:
+                    edge = "unknown"
+                if phase in {"drag_begin", "drag_changed", "drag_ended", "began", "changed", "ended"}:
+                    xcui_subtitle_boundary_handle_drag_count += 1
+                    xcui_subtitle_boundary_handle_drag_phase_counts[phase] += 1
+                    xcui_subtitle_boundary_handle_drag_handle_kind_counts[handle_kind] += 1
+                    xcui_subtitle_boundary_handle_drag_edge_counts[edge] += 1
+                    translation_x = numeric(record, "drag_translation_x", "translation_x")
+                    translation_y = numeric(record, "translation_y")
+                    if (
+                        (translation_x is not None and abs(translation_x) > 0.01)
+                        or (translation_y is not None and abs(translation_y) > 0.01)
+                    ):
+                        xcui_subtitle_boundary_handle_drag_nonzero_translation_count += 1
+                    target_delta = numeric(record, "target_frame_delta_from_original")
+                    if target_delta is not None and abs(target_delta) > 0:
+                        xcui_subtitle_boundary_handle_drag_target_changed_count += 1
             if event_name == "input_touch_trackpad":
                 touch_trackpad_samples += 1
                 input_kind = record.get("input_kind")
@@ -8209,6 +8330,8 @@ def main() -> int:
                         xcui_multitouch_two_or_more_touch_count += 1
                     if mode_name == "pinch":
                         xcui_multitouch_pinch_mode_count += 1
+                    if touch_window_kind(record) == "two_finger_slice":
+                        xcui_trackpad_two_finger_slice_mode_count += 1
             if event_name == "input_touch_trackpad_latency":
                 elapsed = numeric(record, "touch_down_elapsed_ms")
                 if elapsed is None:
@@ -8218,6 +8341,15 @@ def main() -> int:
                     kind = "unknown"
                 touch_latency_kind_counts[kind] += 1
                 touch_latency_values.append(elapsed)
+                window_key = touch_window_key(record)
+                if not window_key.startswith("unknown|") and not window_key.endswith("|unknown"):
+                    touch_window_latency_record_counts_by_kind_and_playback_state[window_key] += 1
+                    if kind.startswith("first_preview_"):
+                        append_touch_window_value(
+                            touch_window_first_preview_values_by_kind_and_playback_state,
+                            window_key,
+                            elapsed,
+                        )
                 if kind.startswith("first_preview_"):
                     touch_first_preview_values.append(elapsed)
                 if kind == "first_mode_lock":
@@ -8248,6 +8380,16 @@ def main() -> int:
                             timestamp,
                         )
                     )
+                    window_key = touch_window_key(record)
+                    if not window_key.startswith("unknown|") and not window_key.endswith("|unknown"):
+                        touch_drag_summary_window_metadata.append(
+                            (
+                                timestamp - dt.timedelta(milliseconds=drag_duration),
+                                timestamp,
+                                touch_window_kind(record),
+                                playback_state(record),
+                            )
+                        )
                 else:
                     touch_drag_summary_missing_window_duration += 1
                 if (
@@ -8263,10 +8405,22 @@ def main() -> int:
                     model_commits = numeric(record, "model_commit_count_per_drag")
                     if model_commits is not None and model_commits > 0:
                         xcui_multitouch_pinch_model_commit_count += 1
+                if touch_window_kind(record) == "two_finger_slice":
+                    xcui_trackpad_two_finger_slice_drag_summary_count += 1
+                    model_commits = numeric(record, "model_commit_count_per_drag")
+                    if model_commits is not None and model_commits > 0:
+                        xcui_trackpad_two_finger_slice_model_commit_count += 1
                 move_to_visual = numeric(record, "touch_move_to_visual_ms")
                 if move_to_visual is not None and move_to_visual >= 0:
                     touch_drag_summary_detail_field_counts["touch_move_to_visual_ms"] += 1
                     touch_drag_summary_move_to_visual_values.append(move_to_visual)
+                    window_key = touch_window_key(record)
+                    if not window_key.startswith("unknown|") and not window_key.endswith("|unknown"):
+                        append_touch_window_value(
+                            touch_window_move_to_visual_values_by_kind_and_playback_state,
+                            window_key,
+                            move_to_visual,
+                        )
                 first_preview = numeric(record, "touch_down_to_first_preview_ms")
                 if first_preview is not None and first_preview >= 0:
                     touch_drag_summary_detail_field_counts["touch_down_to_first_preview_ms"] += 1
@@ -8337,6 +8491,12 @@ def main() -> int:
             stability_key = packet_record.get("c104_render_packet_stability_key")
             if isinstance(stability_key, str) and stability_key:
                 touch_drag_render_packet_stability_keys.add(stability_key)
+            for start, end, kind, state_name in touch_drag_summary_window_metadata:
+                if start <= packet_timestamp <= end:
+                    window_key = f"{kind}|{state_name}"
+                    touch_window_render_packet_sample_counts_by_kind_and_playback_state[window_key] += 1
+                    if cache_hit is True:
+                        touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state[window_key] += 1
         input_mismatches = {
             key: value for key, value in input_sessions.items()
             if isinstance(session_id, str) and key != session_id
@@ -8354,6 +8514,13 @@ def main() -> int:
 
     touch_first_preview_p95 = percentile(touch_first_preview_values, 95)
     touch_mode_lock_p95 = percentile(touch_mode_lock_values, 95)
+
+    def percentile_map(values_by_key: dict[str, list[float]], target: float) -> dict[str, float | None]:
+        return {
+            key: percentile(values, target)
+            for key, values in sorted(values_by_key.items())
+        }
+
     if args.require_touch_latency_evidence and not touch_latency_values:
         failures.append("missing touch latency evidence")
     if args.require_touch_drag_summary_evidence and touch_drag_summary_records == 0:
@@ -8446,6 +8613,48 @@ def main() -> int:
             failures.append("missing XCUITest multi-touch pinch drag summary evidence")
         if xcui_multitouch_pinch_model_commit_count == 0:
             failures.append("missing XCUITest multi-touch pinch model commit evidence")
+    if args.require_xcui_subtitle_boundary_handle_proof:
+        if xcui_subtitle_boundary_handle_drag_count == 0:
+            failures.append("missing XCUITest subtitle boundary handle drag evidence")
+        if xcui_subtitle_boundary_handle_drag_nonzero_translation_count == 0:
+            failures.append("missing XCUITest subtitle boundary handle nonzero translation evidence")
+        if xcui_subtitle_boundary_handle_drag_target_changed_count == 0:
+            failures.append("missing XCUITest subtitle boundary handle target movement evidence")
+    if args.require_xcui_trackpad_two_finger_slice_proof:
+        if xcui_trackpad_two_finger_slice_mode_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice mode evidence")
+        if xcui_trackpad_two_finger_slice_visual_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice visual evidence")
+        if xcui_trackpad_two_finger_slice_requested_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice request evidence")
+        if xcui_trackpad_two_finger_slice_drag_summary_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice drag summary evidence")
+        if xcui_trackpad_two_finger_slice_model_commit_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice model commit evidence")
+    if args.require_touch_window_playback_state_split:
+        for state_name in ("playing", "stopped"):
+            state_keys = [
+                key for key, count in touch_window_counts_by_kind_and_playback_state.items()
+                if count > 0 and key.endswith(f"|{state_name}")
+            ]
+            if not state_keys:
+                failures.append(f"missing {state_name} touch-window evidence")
+                continue
+            if not any(
+                touch_window_latency_record_counts_by_kind_and_playback_state.get(key, 0) > 0
+                for key in state_keys
+            ):
+                failures.append(f"missing {state_name} touch-window latency evidence")
+            if not any(
+                touch_window_render_packet_sample_counts_by_kind_and_playback_state.get(key, 0) > 0
+                for key in state_keys
+            ):
+                failures.append(f"missing {state_name} touch-window render packet evidence")
+            if not any(
+                touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state.get(key, 0) > 0
+                for key in state_keys
+            ):
+                failures.append(f"missing {state_name} touch-window retained render cache-hit evidence")
     timeline_visible_follow_dispatch_max = (
         max(timeline_visible_follow_dispatch_values)
         if timeline_visible_follow_dispatch_values
@@ -10120,6 +10329,24 @@ def main() -> int:
         "touch_drag_render_packet_stability_key_unique_count": len(
             touch_drag_render_packet_stability_keys
         ),
+        "touch_window_counts_by_kind_and_playback_state": dict(
+            touch_window_counts_by_kind_and_playback_state
+        ),
+        "touch_window_latency_record_counts_by_kind_and_playback_state": dict(
+            touch_window_latency_record_counts_by_kind_and_playback_state
+        ),
+        "touch_window_first_preview_p95_ms_by_kind_and_playback_state": (
+            percentile_map(touch_window_first_preview_values_by_kind_and_playback_state, 95)
+        ),
+        "touch_window_move_to_visual_p95_ms_by_kind_and_playback_state": (
+            percentile_map(touch_window_move_to_visual_values_by_kind_and_playback_state, 95)
+        ),
+        "touch_window_render_packet_sample_counts_by_kind_and_playback_state": dict(
+            touch_window_render_packet_sample_counts_by_kind_and_playback_state
+        ),
+        "touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state": dict(
+            touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state
+        ),
         "xcui_multitouch_record_count": xcui_multitouch_record_count,
         "xcui_multitouch_two_or_more_touch_count": (
             xcui_multitouch_two_or_more_touch_count
@@ -10132,6 +10359,33 @@ def main() -> int:
         ),
         "xcui_multitouch_pinch_model_commit_count": (
             xcui_multitouch_pinch_model_commit_count
+        ),
+        "xcui_subtitle_boundary_handle_drag_count": xcui_subtitle_boundary_handle_drag_count,
+        "xcui_subtitle_boundary_handle_drag_phase_counts": dict(
+            xcui_subtitle_boundary_handle_drag_phase_counts
+        ),
+        "xcui_subtitle_boundary_handle_drag_handle_kind_counts": dict(
+            xcui_subtitle_boundary_handle_drag_handle_kind_counts
+        ),
+        "xcui_subtitle_boundary_handle_drag_edge_counts": dict(
+            xcui_subtitle_boundary_handle_drag_edge_counts
+        ),
+        "xcui_subtitle_boundary_handle_drag_nonzero_translation_count": (
+            xcui_subtitle_boundary_handle_drag_nonzero_translation_count
+        ),
+        "xcui_subtitle_boundary_handle_drag_target_changed_count": (
+            xcui_subtitle_boundary_handle_drag_target_changed_count
+        ),
+        "xcui_trackpad_two_finger_slice_mode_count": xcui_trackpad_two_finger_slice_mode_count,
+        "xcui_trackpad_two_finger_slice_visual_count": xcui_trackpad_two_finger_slice_visual_count,
+        "xcui_trackpad_two_finger_slice_requested_count": (
+            xcui_trackpad_two_finger_slice_requested_count
+        ),
+        "xcui_trackpad_two_finger_slice_drag_summary_count": (
+            xcui_trackpad_two_finger_slice_drag_summary_count
+        ),
+        "xcui_trackpad_two_finger_slice_model_commit_count": (
+            xcui_trackpad_two_finger_slice_model_commit_count
         ),
         "timeline_visible_follow_sample_count": timeline_visible_follow_sample_count,
         "timeline_visible_follow_finished_count": timeline_visible_follow_finished_count,

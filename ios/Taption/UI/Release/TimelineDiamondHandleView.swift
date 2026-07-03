@@ -46,6 +46,7 @@ struct SubtitleBoundaryArrowHandleView: View {
     let touchTargetHeight: CGFloat
     let visualOffsetY: CGFloat
     let preservesKeyboardOnTouch: Bool
+    let isPlaying: Bool
     let onTouchBegan: () -> Void
     let onTouchEnded: () -> Void
     let onBeginDrag: (SubtitleBoundaryDragBehavior) -> Void
@@ -275,6 +276,8 @@ struct SubtitleBoundaryArrowHandleView: View {
         var fields: [String: AutomationLogValue] = [
             "screen": .string("editor"),
             "input_kind": .string("touch"),
+            "touch_window_kind": .string("subtitle_boundary_handle"),
+            "is_playing": .bool(isPlaying),
             "handle_kind": .string("arrow"),
             "drag_handle_kind": .string("arrow"),
             "phase": .string(phase),
@@ -401,6 +404,7 @@ struct DiamondHandleView: View {
     let contentWidth: CGFloat
     let totalFrames: Int
     let preservesKeyboardOnTouch: Bool
+    let isPlaying: Bool
     let onTouchBegan: () -> Void
     let onTouchEnded: () -> Void
     let onBeginDrag: () -> Void
@@ -553,6 +557,8 @@ struct DiamondHandleView: View {
         var fields: [String: AutomationLogValue] = [
             "screen": .string("editor"),
             "input_kind": .string("touch"),
+            "touch_window_kind": .string("subtitle_boundary_handle"),
+            "is_playing": .bool(isPlaying),
             "handle_kind": .string("diamond"),
             "drag_handle_kind": .string("diamond"),
             "phase": .string(phase),

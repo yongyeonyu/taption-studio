@@ -112,6 +112,17 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
     beta = subruns.get("beta_basic_features", {})
     beta_analysis = beta.get("analysis", {})
 
+    def any_analysis_count(field: str) -> int:
+        return int(touch_analysis.get(field, 0) or 0) + int(multi_analysis.get(field, 0) or 0)
+
+    def any_analysis_map(field: str) -> dict[str, Any]:
+        merged: dict[str, Any] = {}
+        for analysis in (touch_analysis, multi_analysis):
+            value = analysis.get(field, {})
+            if isinstance(value, dict):
+                merged.update(value)
+        return merged
+
     rows = [
         {
             "feature": "touch",
@@ -147,6 +158,37 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
                 multi_analysis.get("xcui_multitouch_pinch_model_commit_count", 0) > 0,
             ]),
             "evidence": "pinch mode, pinch preview latency, pinch drag summary, model commit",
+        },
+        {
+            "feature": "subtitle boundary handle",
+            "status": status_from_checks([
+                any_analysis_count("xcui_subtitle_boundary_handle_drag_count") > 0,
+                any_analysis_count("xcui_subtitle_boundary_handle_drag_nonzero_translation_count") > 0,
+                any_analysis_count("xcui_subtitle_boundary_handle_drag_target_changed_count") > 0,
+            ]),
+            "evidence": "subtitle boundary handle drag, translation, and target movement logs",
+        },
+        {
+            "feature": "two-finger slice",
+            "status": status_from_checks([
+                any_analysis_count("xcui_trackpad_two_finger_slice_mode_count") > 0,
+                any_analysis_count("xcui_trackpad_two_finger_slice_visual_count") > 0,
+                any_analysis_count("xcui_trackpad_two_finger_slice_requested_count") > 0,
+                any_analysis_count("xcui_trackpad_two_finger_slice_drag_summary_count") > 0,
+            ]),
+            "evidence": "trackpad two-finger slice mode, visual, request, and drag summary logs",
+        },
+        {
+            "feature": "touch windows playback split",
+            "status": status_from_checks([
+                any(key.endswith("|playing") for key in any_analysis_map("touch_window_counts_by_kind_and_playback_state")),
+                any(key.endswith("|stopped") for key in any_analysis_map("touch_window_counts_by_kind_and_playback_state")),
+                any(key.endswith("|playing") for key in any_analysis_map("touch_window_render_packet_sample_counts_by_kind_and_playback_state")),
+                any(key.endswith("|stopped") for key in any_analysis_map("touch_window_render_packet_sample_counts_by_kind_and_playback_state")),
+                any(key.endswith("|playing") for key in any_analysis_map("touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state")),
+                any(key.endswith("|stopped") for key in any_analysis_map("touch_window_retained_render_cache_hit_counts_by_kind_and_playback_state")),
+            ]),
+            "evidence": "playing/stopped touch windows with latency and retained-render cache-hit samples",
         },
         {
             "feature": "keyboard input",

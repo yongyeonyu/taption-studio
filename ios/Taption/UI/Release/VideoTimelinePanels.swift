@@ -390,6 +390,7 @@ struct SubtitleSegmentsPanelView: View {
                     followsPlaybackCentered: context.followsPlaybackCentered,
                 viewportWidthOverride: totalWidth,
                 showsBorder: false,
+                isPlaying: context.isPlaying,
                 zoomState: context.zoomState,
                 viewportState: context.viewportState,
                 interactionState: touchWidgetPopupInteractionState,
