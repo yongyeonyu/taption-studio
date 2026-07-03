@@ -615,6 +615,20 @@
     `post_relaunch_download_started_count=0`; the only missing model remains
     `medium_multilingual`, so the full Small/Medium/Large gate correctly stays
     blocked until connected-iPad manifest-accepted Medium download proof exists.
+  - `2026-07-03`: current-head connected-iPad refresh after the high-tier STT2
+    prewarm mitigation commit still shows the same model-lifecycle boundary on
+    the currently opened Downloads video. Relaunch proof
+    `ios/Reports/BetaDeviceTest/stt-model-lifecycle-current-refresh-20260703T123438Z/`
+    completed and failed only for the expected lifecycle gate:
+    `stt_model_lifecycle_post_relaunch_ok_model_ids=[large_multilingual, small_multilingual]`,
+    `stt_model_lifecycle_post_relaunch_download_event_count=0`, and missing
+    model `medium_multilingual`. Medium manifest-gate proof
+    `ios/Reports/BetaDeviceTest/stt-medium-manifest-gate-current-refresh-20260703T123513Z/`
+    passed with `failures=[]`,
+    `medium_manifest_download_rejection_record_count=1`, `completed_status=failed`
+    by design, and no Medium download task. This confirms the current app state:
+    Small/Large persist across relaunch without redownload, Medium remains
+    unavailable until a manifest-accepted install proof exists.
 - Remaining actions:
   1. Run connected-iPad post-relaunch persistence proof for Medium after a clean,
      manifest-accepted install. Small and Large now have connected-iPad

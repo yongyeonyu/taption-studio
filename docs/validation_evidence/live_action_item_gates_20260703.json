@@ -14,7 +14,7 @@
           "command_available": true,
           "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
           "locked": false,
-          "output_excerpt": "21:31:04 Acquired tunnel connection to device. 21:31:04 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "21:36:52 Acquired tunnel connection to device. 21:36:52 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "returncode": 0,
           "source": "live"
@@ -140,7 +140,7 @@
           "command_available": true,
           "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
           "locked": false,
-          "output_excerpt": "21:31:04 Acquired tunnel connection to device. 21:31:04 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "21:36:52 Acquired tunnel connection to device. 21:36:52 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "returncode": 0,
           "source": "live"
