@@ -570,4 +570,66 @@ struct TimelineTrackpadGesturePolicyTests {
         )
         #expect(decision == .pending)
     }
+
+    @Test func twoFingerSliceUsesInjectedVerticalDominanceRatio() {
+        let strictDecision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 100),
+            currentCentroid: CGPoint(x: 130, y: 116), // translationY = 16, translationX = 10
+            startDistance: 100,
+            currentDistance: 101,
+            sliceVerticalDominanceRatio: 1.8
+        )
+        let relaxedDecision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 100),
+            currentCentroid: CGPoint(x: 130, y: 116),
+            startDistance: 100,
+            currentDistance: 101,
+            sliceVerticalDominanceRatio: 1.5
+        )
+
+        #expect(strictDecision == .pending)
+        #expect(relaxedDecision == .slice)
+    }
+
+    @Test func twoFingerSliceUsesInjectedDistanceDominanceRatio() {
+        let strictDecision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 100),
+            currentCentroid: CGPoint(x: 121, y: 118), // translationY = 18, translationX = 1
+            startDistance: 100,
+            currentDistance: 111,
+            sliceVerticalDominanceRatio: 1.8,
+            sliceMaximumScaleDelta: 0.12
+        )
+        let relaxedDecision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 100),
+            currentCentroid: CGPoint(x: 121, y: 118),
+            startDistance: 100,
+            currentDistance: 111,
+            sliceVerticalDominanceRatio: 1.5,
+            sliceMaximumScaleDelta: 0.12
+        )
+
+        #expect(strictDecision == .pending)
+        #expect(relaxedDecision == .slice)
+    }
+
+    @Test func twoFingerSliceUsesInjectedMaximumScaleDelta() {
+        let strictDecision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 100),
+            currentCentroid: CGPoint(x: 121, y: 120), // translationY = 20, translationX = 1
+            startDistance: 100,
+            currentDistance: 108,
+            sliceMaximumScaleDelta: 0.07
+        )
+        let relaxedDecision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 100),
+            currentCentroid: CGPoint(x: 121, y: 120),
+            startDistance: 100,
+            currentDistance: 108,
+            sliceMaximumScaleDelta: 0.09
+        )
+
+        #expect(strictDecision == .pending)
+        #expect(relaxedDecision == .slice)
+    }
 }

@@ -26,8 +26,8 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let twoFingerPinchDistanceThreshold: CGFloat = 2.5
     static let twoFingerPinchDominanceRatio: CGFloat = 0.60
     static let twoFingerSliceTranslationThreshold: CGFloat = 14
-    static let twoFingerSliceVerticalDominanceRatio: CGFloat = 1.1
-    static let twoFingerSliceMaximumScaleDelta: CGFloat = 0.12
+    static let twoFingerSliceVerticalDominanceRatio: CGFloat = 1.8
+    static let twoFingerSliceMaximumScaleDelta: CGFloat = 0.06
     static let postMultiTouchDoubleTapSuppressionWindow: TimeInterval = 0.32
     static let singleFingerPanHighVelocityThreshold: CGFloat = 24
     static let singleFingerPlayheadHoldDeadZone: CGFloat = 12
@@ -140,9 +140,9 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         // 1. Slice (Vertical Swipe): Dominant vertical translation with minimal scale/pinch change
         if allowsSlice,
            abs(translationY) >= sliceTranslationThreshold,
-           abs(translationY) > abs(translationX) * 1.8,
-           abs(translationY) > distanceDelta * 1.8,
-           scaleDelta <= 0.06 {
+           abs(translationY) > abs(translationX) * sliceVerticalDominanceRatio,
+           abs(translationY) > distanceDelta * sliceVerticalDominanceRatio,
+           scaleDelta <= sliceMaximumScaleDelta {
             return .slice
         }
 

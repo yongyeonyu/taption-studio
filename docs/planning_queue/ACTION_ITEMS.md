@@ -534,6 +534,14 @@
     with `failures=[]`, replay source `6`, replay model commit `1`, and
     `touch_move_to_visual_p95_ms=1.1177`; physical slice counts remain `0`, so
     the manual physical-slice gap stays open.
+  - `2026-07-04 KST`: two-finger slice policy thresholds are now source-of-truth
+    parameters instead of hidden literals. The default constants were aligned
+    with the previous effective behavior (`sliceVerticalDominanceRatio=1.8`,
+    `sliceMaximumScaleDelta=0.06`), and `twoFingerDecision` now uses the
+    injectable parameters for vertical dominance, distance dominance, and scale
+    guard checks. This keeps current gesture feel stable while making focused
+    policy tests able to prove threshold changes before any future physical
+    slice proof rerun.
   - `2026-07-04 KST`: comprehensive XCUITest optional `beta_basic_features`
     runner drift is fixed. `run_comprehensive_xcui_device_validation.sh` no
     longer overrides the `basic_features` analyzer defaults with removed
