@@ -104,6 +104,25 @@
   `touch_drag_retained_render_cache_hit_count=29`,
   `touch_latency_p95_ms=2.2044`, and
   `touch_move_to_visual_p95_ms=7.3743`.
+- `2026-07-04 KST`: after Face ID/passcode removal was clarified, connected
+  iPad lock state was rechecked as `passcodeRequired=false` and
+  `unlockedSinceBoot=true`, then the same physical-device touch keyboard /
+  L-handle XCUITest body passed again in
+  `ios/Reports/BetaDeviceTest/20260703T161223Z-touch-keyboard-lhandle-after-passcode-off/`.
+  Host Automation Mode still prints disabled/auth-bypass-enabled, but
+  `host-automation-mode-preflight.json` records Developer Tools enabled and
+  `host_automation_mode_disabled_auth_bypass_on_demand`; xcodebuild entered the
+  test body, emitted fresh automation logs, and analyzer reports `failures=[]`,
+  `input_touch_trackpad_first_preview_p95_ms=2.2128`,
+  `touch_move_to_visual_p95_ms=7.2084`,
+  `timeline_visible_follow_dispatch_p95_ms=1.9875`,
+  `xcui_edit_l_handle_drag_count=6`,
+  `xcui_edit_l_handle_drag_frontmost_count=6`,
+  `xcui_touch_keyboard_text_changed_count=11`,
+  `xcui_touch_keyboard_hide_dismiss_count=1`,
+  `touch_drag_render_packet_sample_count=29`, and
+  `touch_drag_retained_render_cache_hit_count=29`. This confirms the earlier
+  block was preflight/passcode state, not touch behavior.
 - `2026-07-04 KST`: live action gate evidence was refreshed at
   `docs/validation_evidence/live_action_item_gates_20260704.json` using the
   retained-render iPad report plus durable host/device logs inside that report
@@ -381,6 +400,16 @@
     once the test enters focused-scale first, the same connected iPad reports
     `xcui_status=0`, `failures=[]`, retained render cache-hit samples `29`,
     touch latency p95 `2.2044ms`, and move-to-visual p95 `7.3743ms`.
+  - `2026-07-04 KST`: after the iPad passcode gate was removed, the connected
+    iPad re-run
+    `ios/Reports/BetaDeviceTest/20260703T161223Z-touch-keyboard-lhandle-after-passcode-off/`
+    entered the physical XCUITest body and passed. Device lock proof reports
+    `passcodeRequired=false` / `unlockedSinceBoot=true`; host preflight is a
+    warning-only on-demand state with Developer Tools enabled and authentication
+    bypass configured. Analyzer failures are `[]`, L-handle drags are `6/6`
+    frontmost, touch keyboard text changes are `11`, touch first-preview p95 is
+    `2.2128ms`, move-to-visual p95 is `7.2084ms`, visible-follow dispatch p95 is
+    `1.9875ms`, and retained render cache-hit samples remain `29`.
 - Remaining actions:
   1. Extend the physical proof beyond the narrow keyboard/high-zoom retained
      path to include multitouch, boundary handles, red slice handles, and
@@ -390,6 +419,10 @@
   2. Connected iPad proof must cover touch widget, playhead, subtitle boundary
      handles, red slice handle, and global canvas movement with playback running
      and stopped.
+  3. Add dedicated analyzer/report fields before claiming full closure:
+     boundary-handle XCUITest counts, red-slice/two-finger slice counts, and
+     touch-window latency/render/playback counters split by playback-running vs
+     playback-stopped windows.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
@@ -1200,6 +1233,18 @@
   `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
   'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- `2026-07-04 KST`: the NLE graph now derives internal clip-boundary cut nodes
+  when no explicit cut exists and links clips/captions through model-only edges:
+  `clipPrecedesClip`, `clipStartsAtCutBoundary`, `clipEndsAtCutBoundary`, and
+  `captionSegmentOverlapsClip`. Explicit cuts at the same frame are reused
+  instead of duplicated, captions use half-open overlap against clip timing, and
+  text-only caption edits still preserve caption segment node identity. This
+  keeps multiclip cut semantics available to future snap/trim/STT/VAD assembly
+  without changing UI, import flow, or project persistence. Focused proof passed
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
   2. The first multiclip feature goal is multiple clip import plus Auto Caption
@@ -1349,6 +1394,13 @@
     `python3 -m unittest ios/Scripts/test_audit_future_device_readiness.py ios/Scripts/test_audit_device_surface_release_scope.py`,
     `python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blocked`,
     and `python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass`.
+  - `2026-07-04 KST`: iPhone support remains a future-device gate, not public
+    release scope. The next valid closure evidence is one low-end iPhone
+    connected-device run that records memory, thermal, battery, Recognition
+    latency, playback/edit responsiveness, and resource-governor throttling on
+    a representative low-tier phone. The currently available iPhone 14 Pro can
+    only be used as rehearsal evidence and must not flip the low-end proof gate,
+    App Store iPhone copy, or `TARGETED_DEVICE_FAMILY`.
 - Remaining actions:
   1. Capture low-end phone connected-device performance proof before changing
      the Release target device family.

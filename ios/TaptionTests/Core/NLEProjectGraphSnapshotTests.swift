@@ -22,6 +22,17 @@ struct NLEProjectGraphSnapshotTests {
         #expect(snapshot.edges.contains {
             $0.kind == .clipUsesMedia && $0.sourceID == snapshot.clipNodes[0].id
         })
+        #expect(snapshot.edges.contains {
+            $0.kind == .clipEndsAtCutBoundary && $0.sourceID == snapshot.clipNodes[0].id
+        })
+        #expect(snapshot.edges.contains {
+            $0.kind == .clipStartsAtCutBoundary && $0.sourceID == snapshot.clipNodes[1].id
+        })
+        #expect(snapshot.edges.contains {
+            $0.kind == .clipPrecedesClip
+                && $0.sourceID == snapshot.clipNodes[0].id
+                && $0.targetID == snapshot.clipNodes[1].id
+        })
         #expect(snapshot.nodeCount == 1 + 2 + 2 + 2 + 1)
     }
 
@@ -73,6 +84,92 @@ struct NLEProjectGraphSnapshotTests {
         })
     }
 
+    @Test func derivesInternalClipBoundaryCutNodesWhenNoExplicitCutExists() throws {
+        let document = try AISSProjectReader.read(
+            data: Data(desktopProjectWithoutExplicitCutsJSON.utf8),
+            sourceURL: URL(fileURLWithPath: "/tmp/Desktop Sample.aissproj")
+        )
+        let snapshot = NLEProjectGraphSnapshot.make(from: document.mappedFields())
+
+        let derivedCut = try #require(snapshot.cutBoundaryNodes.first { $0.frame == 300 })
+        #expect(snapshot.cutBoundaryNodes.count == 1)
+        #expect(derivedCut.kind == .exact)
+        #expect(derivedCut.source == "timeline_clip_boundary")
+        #expect(derivedCut.detector == "clip_boundary_derived")
+        #expect(derivedCut.status == "derived")
+        #expect(derivedCut.time == 10)
+        #expect(snapshot.edges.contains {
+            $0.kind == .clipEndsAtCutBoundary
+                && $0.sourceID == snapshot.clipNodes[0].id
+                && $0.targetID == derivedCut.id
+        })
+        #expect(snapshot.edges.contains {
+            $0.kind == .clipStartsAtCutBoundary
+                && $0.sourceID == snapshot.clipNodes[1].id
+                && $0.targetID == derivedCut.id
+        })
+    }
+
+    @Test func doesNotDuplicateExplicitCutBoundaryAtClipSeam() throws {
+        let document = try AISSProjectReader.read(
+            data: Data(desktopProjectJSON.utf8),
+            sourceURL: URL(fileURLWithPath: "/tmp/Desktop Sample.aissproj")
+        )
+        let snapshot = NLEProjectGraphSnapshot.make(from: document.mappedFields())
+
+        let seamCuts = snapshot.cutBoundaryNodes.filter { $0.frame == 300 }
+        let explicitCut = try #require(seamCuts.first)
+        #expect(seamCuts.count == 1)
+        #expect(explicitCut.source == "fixture")
+        #expect(explicitCut.detector == "manual")
+        #expect(explicitCut.status == "accepted")
+        #expect(snapshot.edges.contains {
+            $0.kind == .clipEndsAtCutBoundary
+                && $0.sourceID == snapshot.clipNodes[0].id
+                && $0.targetID == explicitCut.id
+        })
+        #expect(snapshot.edges.contains {
+            $0.kind == .clipStartsAtCutBoundary
+                && $0.sourceID == snapshot.clipNodes[1].id
+                && $0.targetID == explicitCut.id
+        })
+    }
+
+    @Test func captionSegmentsOverlapTimelineClips() throws {
+        let snapshot = try makeLoadedSnapshot(finalSRT: captionOverlapSRT)
+        let editableSegments = snapshot.captionSegmentNodes
+            .filter { $0.role == .editable }
+            .sorted { $0.cueIndex < $1.cueIndex }
+        let clipA = try #require(snapshot.clipNodes.first { $0.clipID == "clip_a" })
+        let clipB = try #require(snapshot.clipNodes.first { $0.clipID == "clip_b" })
+
+        #expect(overlappedClipIDs(for: editableSegments[0], in: snapshot) == [clipA.id])
+        #expect(overlappedClipIDs(for: editableSegments[1], in: snapshot) == [clipA.id, clipB.id].sorted())
+    }
+
+    @Test func captionSegmentTouchingClipBoundaryDoesNotOverlapBothClips() throws {
+        let snapshot = try makeLoadedSnapshot(finalSRT: captionBoundaryTouchSRT)
+        let segment = try #require(snapshot.captionSegmentNodes.first { $0.role == .editable })
+        let clipA = try #require(snapshot.clipNodes.first { $0.clipID == "clip_a" })
+
+        #expect(segment.endFrame == 300)
+        #expect(overlappedClipIDs(for: segment, in: snapshot) == [clipA.id])
+    }
+
+    @Test func captionSegmentNodeIDSurvivesTextOnlyEdit() throws {
+        let first = try makeLoadedSnapshot(finalSRT: captionOverlapSRT)
+        let second = try makeLoadedSnapshot(finalSRT: captionOverlapRetextedSRT)
+
+        #expect(
+            first.captionSegmentNodes.filter { $0.role == .editable }.map(\.id)
+            == second.captionSegmentNodes.filter { $0.role == .editable }.map(\.id)
+        )
+        #expect(
+            first.captionSegmentNodes.filter { $0.role == .editable }.map(\.textCharacterCount)
+            != second.captionSegmentNodes.filter { $0.role == .editable }.map(\.textCharacterCount)
+        )
+    }
+
     @Test func graphSnapshotHasDeterministicNodeIDsAcrossRepeatedBuilds() throws {
         let document = try AISSProjectReader.read(data: Data(desktopProjectJSON.utf8), sourceURL: URL(fileURLWithPath: "/tmp/Desktop Sample.aissproj"))
         let first = NLEProjectGraphSnapshot.make(from: document.mappedFields())
@@ -95,6 +192,49 @@ struct NLEProjectGraphSnapshotTests {
         #expect(snapshot.clipNodes.isEmpty)
         #expect(snapshot.captionTrackNodes.isEmpty)
     }
+}
+
+private func overlappedClipIDs(
+    for segment: NLEProjectGraphSnapshot.CaptionSegmentNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .captionSegmentOverlapsClip
+                && $0.sourceID == segment.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func makeLoadedSnapshot(
+    projectJSON: String = desktopProjectJSON,
+    finalSRT: String,
+    sttSRT: String = referenceSRT
+) throws -> NLEProjectGraphSnapshot {
+    let temporaryDirectory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("nle-graph-\(UUID().uuidString)", isDirectory: true)
+    let subtitlesDirectory = temporaryDirectory
+        .appendingPathComponent("Desktop Sample.assets", isDirectory: true)
+        .appendingPathComponent("subtitles", isDirectory: true)
+    try FileManager.default.createDirectory(at: subtitlesDirectory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
+
+    let projectURL = temporaryDirectory.appendingPathComponent("Desktop Sample.aissproj")
+    try Data(projectJSON.utf8).write(to: projectURL)
+    try finalSRT.write(
+        to: subtitlesDirectory.appendingPathComponent("final.srt"),
+        atomically: true,
+        encoding: .utf8
+    )
+    try sttSRT.write(
+        to: subtitlesDirectory.appendingPathComponent("stt1.srt"),
+        atomically: true,
+        encoding: .utf8
+    )
+
+    let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: projectURL)
+    return NLEProjectGraphSnapshot.make(from: loaded)
 }
 
 private let desktopProjectJSON = """
@@ -225,6 +365,64 @@ private let desktopProjectJSON = """
     }
   }
 }
+"""
+
+private let desktopProjectWithoutExplicitCutsJSON = desktopProjectJSON.replacingOccurrences(
+    of: """
+  "analysis": {
+    "cut_boundaries": [
+      {
+        "frame": 300,
+        "time": 10,
+        "fps": 30,
+        "source": "fixture",
+        "detector": "manual",
+        "status": "accepted"
+      }
+    ]
+  },
+""",
+    with: """
+  "analysis": {
+    "cut_boundaries": []
+  },
+"""
+)
+
+private let captionOverlapSRT = """
+1
+00:00:01,000 --> 00:00:05,000
+Inside clip A
+
+2
+00:00:09,500 --> 00:00:10,500
+Crosses clip seam
+
+"""
+
+private let captionOverlapRetextedSRT = """
+1
+00:00:01,000 --> 00:00:05,000
+Retexted inside clip A with more words
+
+2
+00:00:09,500 --> 00:00:10,500
+Retexted seam subtitle with different words
+
+"""
+
+private let captionBoundaryTouchSRT = """
+1
+00:00:05,000 --> 00:00:10,000
+Touches boundary
+
+"""
+
+private let referenceSRT = """
+1
+00:00:00,000 --> 00:00:01,000
+Reference
+
 """
 
 private let photoLibraryProjectJSON = """

@@ -107,24 +107,10 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             captionSegmentsByTrackKey: captionSegmentsByTrackKey,
             fps: mappedFields.primaryFPS
         )
-        let cuts = mappedFields.cutBoundaries.map {
-            CutBoundaryNode(
-                id: stableID(prefix: "cut", parts: [
-                    "\($0.frame)",
-                    $0.kind.rawValue,
-                    $0.source,
-                    $0.detector,
-                    $0.status
-                ]),
-                frame: $0.frame,
-                time: $0.time,
-                fps: $0.fps,
-                kind: $0.kind,
-                source: $0.source,
-                detector: $0.detector,
-                status: $0.status
-            )
-        }
+        let cuts = cutBoundaryNodes(
+            for: mappedFields,
+            clipNodes: clips
+        )
         return NLEProjectGraphSnapshot(
             project: project,
             mediaNodes: mediaNodes,
@@ -325,7 +311,127 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         result += captionTrackNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsCaptionTrack) }
         result += captionSegmentNodes.map { Edge(sourceID: $0.trackNodeID, targetID: $0.id, kind: .trackContainsCaptionSegment) }
         result += cutBoundaryNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsCutBoundary) }
-        return result.sorted()
+        let canonicalCutIDByFrame = canonicalCutBoundaryIDsByFrame(cutBoundaryNodes)
+        for clip in clipNodes {
+            if let startCutID = canonicalCutIDByFrame[clip.timelineStartFrame] {
+                result.append(Edge(sourceID: clip.id, targetID: startCutID, kind: .clipStartsAtCutBoundary))
+            }
+            if let endCutID = canonicalCutIDByFrame[clip.timelineEndFrame] {
+                result.append(Edge(sourceID: clip.id, targetID: endCutID, kind: .clipEndsAtCutBoundary))
+            }
+        }
+
+        let timelineOrderedClips = clipNodes.sorted { lhs, rhs in
+            if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                if lhs.timelineEndFrame == rhs.timelineEndFrame {
+                    return lhs.id < rhs.id
+                }
+                return lhs.timelineEndFrame < rhs.timelineEndFrame
+            }
+            return lhs.timelineStartFrame < rhs.timelineStartFrame
+        }
+        for pair in zip(timelineOrderedClips, timelineOrderedClips.dropFirst())
+            where pair.0.timelineEndFrame == pair.1.timelineStartFrame {
+            result.append(Edge(sourceID: pair.0.id, targetID: pair.1.id, kind: .clipPrecedesClip))
+        }
+
+        for caption in captionSegmentNodes where !caption.isGap {
+            for clip in clipNodes where overlaps(caption: caption, clip: clip) {
+                result.append(Edge(sourceID: caption.id, targetID: clip.id, kind: .captionSegmentOverlapsClip))
+            }
+        }
+        return deduplicatedEdges(result)
+    }
+
+    private nonisolated static func cutBoundaryNodes(
+        for mappedFields: AISSProjectMappedFields,
+        clipNodes: [ClipNode]
+    ) -> [CutBoundaryNode] {
+        let explicit = mappedFields.cutBoundaries.map {
+            CutBoundaryNode(
+                id: stableID(prefix: "cut", parts: [
+                    "\($0.frame)",
+                    $0.kind.rawValue,
+                    $0.source,
+                    $0.detector,
+                    $0.status
+                ]),
+                frame: $0.frame,
+                time: $0.time,
+                fps: $0.fps,
+                kind: $0.kind,
+                source: $0.source,
+                detector: $0.detector,
+                status: $0.status
+            )
+        }
+        let explicitFrames = Set(explicit.map(\.frame))
+        let internalBoundaryFrames = Set(
+            clipNodes.flatMap { [$0.timelineStartFrame, $0.timelineEndFrame] }
+                .filter { $0 > 0 && $0 < mappedFields.totalFrames }
+        )
+        let derived = internalBoundaryFrames
+            .filter { !explicitFrames.contains($0) }
+            .map { frame in
+                CutBoundaryNode(
+                    id: stableID(prefix: "cut", parts: [
+                        "\(frame)",
+                        AISSProjectCutBoundaryKind.exact.rawValue,
+                        "timeline_clip_boundary",
+                        "clip_boundary_derived",
+                        "derived"
+                    ]),
+                    frame: frame,
+                    time: time(for: frame, fps: mappedFields.primaryFPS),
+                    fps: mappedFields.primaryFPS,
+                    kind: .exact,
+                    source: "timeline_clip_boundary",
+                    detector: "clip_boundary_derived",
+                    status: "derived"
+                )
+            }
+        return (explicit + derived).sorted { lhs, rhs in
+            if lhs.frame == rhs.frame {
+                if lhs.kind == rhs.kind {
+                    return lhs.id < rhs.id
+                }
+                return lhs.kind == .exact
+            }
+            return lhs.frame < rhs.frame
+        }
+    }
+
+    private nonisolated static func canonicalCutBoundaryIDsByFrame(
+        _ cutBoundaryNodes: [CutBoundaryNode]
+    ) -> [Int: String] {
+        Dictionary(
+            grouping: cutBoundaryNodes,
+            by: \.frame
+        ).mapValues { nodes in
+            nodes.sorted { lhs, rhs in
+                if lhs.kind == rhs.kind {
+                    return lhs.id < rhs.id
+                }
+                return lhs.kind == .exact
+            }[0].id
+        }
+    }
+
+    private nonisolated static func overlaps(
+        caption: CaptionSegmentNode,
+        clip: ClipNode
+    ) -> Bool {
+        caption.startFrame < clip.timelineEndFrame && caption.endFrame > clip.timelineStartFrame
+    }
+
+    private nonisolated static func deduplicatedEdges(_ edges: [Edge]) -> [Edge] {
+        var seen = Set<Edge>()
+        var result: [Edge] = []
+        for edge in edges.sorted() {
+            guard seen.insert(edge).inserted else { continue }
+            result.append(edge)
+        }
+        return result
     }
 
     private nonisolated static func mediaIdentity(for asset: MediaAsset, photoLibraryIdentifier: String?) -> String {
@@ -363,6 +469,11 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
     private nonisolated static func frame(for time: TimeInterval, fps: Double) -> Int {
         guard fps.isFinite, fps > 0, time.isFinite else { return 0 }
         return max(0, Int((time * fps).rounded()))
+    }
+
+    private nonisolated static func time(for frame: Int, fps: Double) -> TimeInterval {
+        guard fps.isFinite, fps > 0 else { return 0 }
+        return TimeInterval(max(0, frame)) / fps
     }
 }
 
@@ -454,10 +565,14 @@ extension NLEProjectGraphSnapshot {
         case projectContainsCaptionTrack
         case projectContainsCutBoundary
         case clipUsesMedia
+        case clipPrecedesClip
+        case clipStartsAtCutBoundary
+        case clipEndsAtCutBoundary
         case trackContainsCaptionSegment
+        case captionSegmentOverlapsClip
     }
 
-    nonisolated struct Edge: Comparable, Sendable {
+    nonisolated struct Edge: Comparable, Hashable, Sendable {
         let sourceID: String
         let targetID: String
         let kind: EdgeKind
