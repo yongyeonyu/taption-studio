@@ -614,9 +614,26 @@
     `REQUIRE_MODEL_INSTALL_CHECKSUM_CACHE_HIT=1` to fail closed unless the
     connected-device proof sees `cached_install_info`. Analyzer unit proof:
     `python3 -m unittest ios/Scripts/test_analyze_whisper_progressive_proof.py`
-    passed with the new opt-in gate. Next Large Recognition/NLE overlap rerun must
-    build/install from current HEAD, not `SKIP_BUILD=1`, so the source field and
-    checksum-cache path are part of the device binary evidence.
+    passed with the new opt-in gate.
+  - `2026-07-04 KST`: root cause for the failing Large checksum-cache proof was
+    that the proof/direct `WhisperKitRecognitionRuntime.downloadModel*` path read
+    `taption-model-install.json` but did not write it after a successful runtime
+    download. The menu path later repaired normal app state, but proof/runtime
+    calls still reported `model_install_checksum_source=artifact_digest` and
+    looked like repeat verification/download work. The runtime now persists
+    install-info beside the downloaded model folder. Seed run
+    `ios/Reports/WhisperProgressiveProof/recognition-model-install-info-seed-large-20260703T203542Z/`
+    built/installed the patched binary and wrote metadata; final connected-iPad
+    build/install proof
+    `ios/Reports/WhisperProgressiveProof/recognition-nle-overlap-cachehit-large-300s-buildinstall-runtime-metadata-20260703T203920Z/`
+    used `REQUIRE_MODEL_INSTALL_CHECKSUM_CACHE_HIT=1` and passed with
+    `failures=[]`, `model_id=large_multilingual`,
+    `model_install_checksum_source_event=whisper_progressive_proof_completed`,
+    `model_install_checksum_source=cached_install_info`, `completed_status=ok`,
+    `completed_count=1`, and `recognition_completed_count=0`. This closes the
+    Large overlap checksum-cache evidence gap. Still open: broader
+    Small/Medium/Large post-relaunch no-redownload proof and Medium manifest /
+    download acceptance.
   - `2026-07-02`: the Download button's local-cache skip path now writes
     `taption-model-install.json` with the actual artifact digest instead of an
     empty/stale checksum, so a complete local model folder is not turned into a
@@ -1178,6 +1195,19 @@
     `nominal`. This closes the current post-Recognition memory-pressure warning
     budget for Large overlap proof while preserving the separate
     model-lifecycle/no-redownload gate.
+  - `2026-07-04 KST`: follow-up connected-iPad build/install proof at
+    `ios/Reports/WhisperProgressiveProof/recognition-nle-overlap-cachehit-large-300s-buildinstall-runtime-metadata-20260703T203920Z/`
+    also passed the model install-info cache gate with `failures=[]`,
+    `model_install_checksum_source=cached_install_info`,
+    `playback_stutter_status=measured_ok`, `scrub_stutter_status=measured_ok`,
+    `edit_responsiveness_p95_ms=1.1215`, `seek_responsiveness_p95_ms=1.0366`,
+    `playback_toggle_responsiveness_p95_ms=515.5396`,
+    `resource_governor_worker_count_during_recognition=1`,
+    `resource_governor_throttle_policy_during_recognition=memory_pressure_throttle`,
+    `memory_pressure_stage_start/end=warning/warning`, RSS peak
+    `252362752`, thermal max `nominal`,
+    `whisperkit_runtime_cache_release_status=released`, and
+    `whisperkit_runtime_cache_release_deleted_model_files=false`.
   - `2026-07-04 KST`: playback active-subtitle sync now checks the cached current
     projection before touching the timeline cache. Same-subtitle playback ticks
     can keep the subtitle editor focused/highlighted while Recognition is running

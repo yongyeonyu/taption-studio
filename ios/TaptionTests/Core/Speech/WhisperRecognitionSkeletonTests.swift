@@ -256,6 +256,42 @@ struct WhisperRecognitionSkeletonTests {
         #expect(await store.record(for: modelID).state == .missing)
     }
 
+    @Test func runtimePersistsInstallInfoForLaterChecksumCacheReuse() throws {
+        let descriptor = try #require(WhisperRecognitionModelCatalog.descriptor(for: .largeMultilingual))
+        let modelFolder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TaptionWhisperInstallInfo-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent(descriptor.runtimeVariant, isDirectory: true)
+        defer {
+            try? FileManager.default.removeItem(at: modelFolder.deletingLastPathComponent())
+        }
+        try FileManager.default.createDirectory(at: modelFolder, withIntermediateDirectories: true)
+        let checksum = String(repeating: "b", count: 64)
+
+        #expect(
+            WhisperKitRecognitionRuntime.reusableInstallInfoChecksum(
+                descriptor: descriptor,
+                modelFolder: modelFolder
+            ) == nil
+        )
+        let installInfo = WhisperKitRecognitionRuntime.writeInstallInfoForDownloadedModel(
+            descriptor: descriptor,
+            modelFolder: modelFolder,
+            checksum: checksum
+        )
+
+        #expect(installInfo.modelID == descriptor.id)
+        #expect(installInfo.runtimeVariant == descriptor.runtimeVariant)
+        #expect(installInfo.modelRepository == descriptor.modelRepository)
+        #expect(installInfo.availableVersion == descriptor.availableVersion)
+        #expect(installInfo.localPathTail == modelFolder.lastPathComponent)
+        #expect(
+            WhisperKitRecognitionRuntime.reusableInstallInfoChecksum(
+                descriptor: descriptor,
+                modelFolder: modelFolder
+            ) == checksum
+        )
+    }
+
     @Test func languageResolverUsesRequestedThenSystemThenFallback() {
         let requested = WhisperRecognitionLanguageResolver.resolve(
             requestedLocaleIdentifier: "ko-KR",

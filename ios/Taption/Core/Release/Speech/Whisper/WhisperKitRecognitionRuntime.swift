@@ -81,14 +81,14 @@ actor WhisperKitRecognitionRuntime {
             useBackgroundSession: false,
             from: descriptor.modelRepository
         )
-        let cachedChecksum = Self.reusableInstallInfoChecksum(
+        let cachedInstallInfo = Self.reusableInstallInfo(
             descriptor: descriptor,
             modelFolder: modelFolder
         )
         let checksumSource: String
         let checksum: String
-        if let cachedChecksum {
-            checksum = cachedChecksum
+        if let cachedInstallInfo {
+            checksum = cachedInstallInfo.checksum
             checksumSource = WhisperRecognitionModelChecksumSource.cachedInstallInfo
         } else {
             checksum = try WhisperRecognitionModelChecksum.digest(
@@ -97,6 +97,12 @@ actor WhisperKitRecognitionRuntime {
             )
             checksumSource = WhisperRecognitionModelChecksumSource.artifactDigest
         }
+        let installInfo = cachedInstallInfo ?? Self.modelInstallInfo(
+            descriptor: descriptor,
+            modelFolder: modelFolder,
+            checksum: checksum
+        )
+        Self.writeInstallInfo(installInfo, modelFolder: modelFolder)
         await store.markInstalled(
             descriptor.id,
             localURL: modelFolder,
@@ -106,10 +112,31 @@ actor WhisperKitRecognitionRuntime {
         return await store.record(for: descriptor.id)
     }
 
-    private nonisolated static func reusableInstallInfoChecksum(
+    nonisolated static func reusableInstallInfoChecksum(
         descriptor: WhisperRecognitionModelDescriptor,
         modelFolder: URL
     ) -> String? {
+        reusableInstallInfo(descriptor: descriptor, modelFolder: modelFolder)?.checksum
+    }
+
+    nonisolated static func writeInstallInfoForDownloadedModel(
+        descriptor: WhisperRecognitionModelDescriptor,
+        modelFolder: URL,
+        checksum: String
+    ) -> WhisperRecognitionModelInstallInfo {
+        let installInfo = modelInstallInfo(
+            descriptor: descriptor,
+            modelFolder: modelFolder,
+            checksum: checksum
+        )
+        writeInstallInfo(installInfo, modelFolder: modelFolder)
+        return installInfo
+    }
+
+    private nonisolated static func reusableInstallInfo(
+        descriptor: WhisperRecognitionModelDescriptor,
+        modelFolder: URL
+    ) -> WhisperRecognitionModelInstallInfo? {
         let infoURL = modelFolder.appendingPathComponent(modelInstallInfoFilename, isDirectory: false)
         guard let data = try? Data(contentsOf: infoURL),
               let installInfo = try? JSONDecoder().decode(WhisperRecognitionModelInstallInfo.self, from: data),
@@ -121,7 +148,34 @@ actor WhisperKitRecognitionRuntime {
               installInfo.localPathTail == modelFolder.lastPathComponent else {
             return nil
         }
-        return installInfo.checksum
+        return installInfo
+    }
+
+    private nonisolated static func modelInstallInfo(
+        descriptor: WhisperRecognitionModelDescriptor,
+        modelFolder: URL,
+        checksum: String
+    ) -> WhisperRecognitionModelInstallInfo {
+        WhisperRecognitionModelInstallInfo(
+            modelID: descriptor.id,
+            runtimeVariant: descriptor.runtimeVariant,
+            modelRepository: descriptor.modelRepository,
+            installedVersion: descriptor.availableVersion,
+            availableVersion: descriptor.availableVersion,
+            checksum: checksum,
+            installedAtISO8601: ISO8601DateFormatter().string(from: Date()),
+            localPathTail: modelFolder.lastPathComponent
+        )
+    }
+
+    private nonisolated static func writeInstallInfo(
+        _ installInfo: WhisperRecognitionModelInstallInfo,
+        modelFolder: URL
+    ) {
+        let infoURL = modelFolder.appendingPathComponent(modelInstallInfoFilename, isDirectory: false)
+        guard let data = try? JSONEncoder().encode(installInfo) else { return }
+        try? FileManager.default.createDirectory(at: modelFolder, withIntermediateDirectories: true)
+        try? data.write(to: infoURL, options: [.atomic])
     }
 
     func deleteSmallModelRecord() async {

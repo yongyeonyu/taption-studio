@@ -25,6 +25,12 @@ Compact repeat-mistake ledger. Full historical text is archived at
   수 있다. download/prepare/prewarm/recognition completion/cancel/failure 경계에서
   전체 artifact digest를 계산해야 하면 utility/background task로 계산하고,
   MainActor에는 install-info write와 state update만 남긴다.
+- Whisper model install-info는 메뉴 download/hydrate 경로뿐 아니라
+  proof/direct `WhisperKitRecognitionRuntime.downloadModel*` 경로에서도 성공한
+  모델 폴더 옆에 즉시 써야 한다. 런타임이 metadata를 읽기만 하고 쓰지 않으면
+  실기기 proof가 매번 `model_install_checksum_source=artifact_digest`로 떨어져
+  재다운로드/재검증처럼 보이고, Large overlap checksum-cache gate가 false fail
+  된다.
 - Whisper model download 실패/취소/저장공간 정리 경로는 partial model
   artifacts를 지운 뒤 reason이 있는 cleanup/rollback 로그를 남겨야 한다.
   반쪽 모델 폴더가 남으면 다음 실행에서 installed처럼 보이거나 재다운로드
