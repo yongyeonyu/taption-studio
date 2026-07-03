@@ -78,6 +78,34 @@ def command_block(commands: list[str]) -> list[str]:
     return lines
 
 
+def proof_boundary_notes(item: dict[str, Any]) -> list[str]:
+    notes = as_list(item.get("proof_boundary"))
+    if item.get("id") != "touch-latency-procreate-class-input-pipeline":
+        return notes
+
+    facts = item.get("facts")
+    if not isinstance(facts, dict):
+        return notes
+    replay = facts.get("trackpad_two_finger_slice_replay_analysis")
+    if not isinstance(replay, dict) or replay.get("replay_proof_passed") is not True:
+        return notes
+    physical_counts = replay.get("physical_counts")
+    if not isinstance(physical_counts, dict) or int(physical_counts.get("model_commit") or 0) != 0:
+        return notes
+
+    replay_counts = replay.get("replay_counts")
+    required_counts = ["source", "mode", "visual", "requested", "drag_summary", "model_commit"]
+    if not isinstance(replay_counts, dict) or any(
+        int(replay_counts.get(key) or 0) <= 0 for key in required_counts
+    ):
+        return notes
+
+    notes.append(
+        "Two-finger slice runner is internal replay-only; physical two-finger slice remains manual-required and is not counted as physical UITouch evidence."
+    )
+    return notes
+
+
 def render_runbook(payload: dict[str, Any], input_path: Path) -> str:
     items = payload.get("items")
     if not isinstance(items, list) or not items:
@@ -104,6 +132,7 @@ def render_runbook(payload: dict[str, Any], input_path: Path) -> str:
         status = str(item.get("status") or "unknown")
         blocked_reasons = as_list(item.get("blocked_reasons"))
         next_actions = as_list(item.get("next_unblock_actions"))
+        proof_boundaries = proof_boundary_notes(item)
         commands = COMMANDS_BY_ITEM.get(item_id, [])
 
         lines.extend([
@@ -121,6 +150,11 @@ def render_runbook(payload: dict[str, Any], input_path: Path) -> str:
         lines.append("- Next unblock actions:")
         if next_actions:
             lines.extend(f"  - {action}" for action in next_actions)
+        else:
+            lines.append("  - none")
+        lines.append("- Proof boundary:")
+        if proof_boundaries:
+            lines.extend(f"  - {note}" for note in proof_boundaries)
         else:
             lines.append("  - none")
         lines.extend(["- Local command aids:", *command_block(commands), ""])

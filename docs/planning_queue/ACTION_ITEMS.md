@@ -50,6 +50,20 @@
 - remaining live action item count: `7`
 - current active order: `1 / 7`
 - current active item: `touch-latency-procreate-class-input-pipeline`
+- latest physical-device automation recheck: `2026-07-04 KST`
+  `ios/Reports/BetaDeviceTest/20260704T065000-touch-keyboard-xcui-live/`.
+  The connected iPad reports `passcodeRequired=false` and
+  `unlockedSinceBoot=true`. Host `automationmodetool status` still prints
+  disabled, but `authentication_bypass_enabled=true` and Developer Tools
+  security is enabled, so xcodebuild entered the XCUITest body on demand.
+  `xcui-device-test.xcresult` passed with `failedTests=0`; analyzer reports
+  `failures=[]`, `xcui_edit_l_handle_ready_count=1`,
+  `xcui_edit_l_handle_drag_nonzero_translation_count=4`,
+  `xcui_subtitle_boundary_handle_drag_count=5`,
+  `xcui_touch_keyboard_text_changed_count=11`, and
+  `timeline_visible_follow_dispatch_p95_ms=1.7218`. The runbook now explicitly
+  marks the two-finger slice runner as internal replay-only and keeps physical
+  two-finger slice as manual-required UITouch evidence.
 - latest completed NLE item: `complete-nle-100-percent-playback-optimization`
   closed on `2026-07-02` with
   `audit_nle_goal_completion.py --require-complete`, counts

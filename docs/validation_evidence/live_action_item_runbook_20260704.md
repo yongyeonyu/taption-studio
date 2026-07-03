@@ -19,6 +19,11 @@ This runbook does not prove completion. It only lists the next evidence needed t
 - Next unblock actions:
   - Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.
   - Run the required device proof: connected-iPad multitouch, boundary/slice handle, and playback-running/stopped touch proof.
+- Proof boundary:
+  - This includes connected-iPad keyboard/high-zoom retained-render touch proof.
+  - It does not complete the remaining multitouch, boundary/slice handle, or playback-running/stopped touch gates.
+  - This also includes an explicitly labeled internal replay proof for two-finger slice; it is not counted as physical UITouch evidence.
+  - Two-finger slice runner is internal replay-only; physical two-finger slice remains manual-required and is not counted as physical UITouch evidence.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status
@@ -39,6 +44,8 @@ ios/Scripts/run_two_finger_slice_xcui_device_test.sh
 - Next unblock actions:
   - Run connected-iPad Medium manifest-accepted download proof.
   - Relaunch the app and prove Small/Medium/Large hydrate with no redownload.
+- Proof boundary:
+  - none
 - Local command aids:
 ```bash
 python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root . --require-blocked
@@ -55,6 +62,9 @@ ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
   - none
 - Next unblock actions:
   - none
+- Proof boundary:
+  - This is connected-iPad XCUITest body evidence for the L-handle item.
+  - It does not complete the broader multitouch, playback, or boundary-handle touch-latency gates.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status
@@ -74,6 +84,8 @@ ios/Scripts/run_touch_keyboard_xcui_device_test.sh
   - Create App Store Text for version 01.00.56 in App Store Connect.
   - Paste the generated local account-entry packet values into App Store Connect.
   - Verify account-side metadata, privacy answers, screenshots, review notes, and paid pricing tier.
+- Proof boundary:
+  - none
 - Local command aids:
 ```bash
 python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root . --require-ready
@@ -91,6 +103,8 @@ python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --req
 - Next unblock actions:
   - Capture representative low-end phone connected-device performance proof with memory, thermal, battery, playback, and Recognition metrics.
   - Keep Release target device family iPad-only until the low-end phone proof passes.
+- Proof boundary:
+  - none
 - Local command aids:
 ```bash
 python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blocked
@@ -106,6 +120,8 @@ python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --requir
   - owner enablement decision is not present
 - Next unblock actions:
   - Record owner enablement decision before exposing high-tier STT2 as public/default UI.
+- Proof boundary:
+  - none
 - Local command aids:
 ```bash
 python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked
@@ -125,6 +141,8 @@ ios/Scripts/run_whisper_progressive_device_proof.sh
   - Attach reviewed RNNoise model artifact license and acceptance evidence.
   - Approve App Review/privacy wording for RNNoise.
   - Run connected-device and low-end-device performance proof without playback/edit regression.
+- Proof boundary:
+  - none
 - Local command aids:
 ```bash
 python3 ios/Scripts/audit_rnnoise_release_surface.py --repo-root . --require-pass
