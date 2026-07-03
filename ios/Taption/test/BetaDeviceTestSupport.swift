@@ -15,6 +15,7 @@ enum BetaDeviceTestPlan: String {
     case sttInstalledSmallPrewarm = "stt_installed_small_prewarm"
     case sttLargeDocumentPickerRepro = "stt_large_document_picker_repro"
     case sttModelLifecycleRelaunch = "stt_model_lifecycle_relaunch"
+    case touchKeyboardFixture = "touch_keyboard_fixture"
     case av1Route = "av1_route"
     case av1CancelCleanup = "av1_cancel_cleanup"
 }

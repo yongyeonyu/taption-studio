@@ -49,8 +49,10 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
 
         self.assertIn("# Taption Live Action Item Runbook", runbook)
         self.assertIn("`blocked_external_gates`", runbook)
+        self.assertIn("Ready-for-device-proof count: `2`", runbook)
         self.assertIn("`touch-latency-procreate-class-input-pipeline`", runbook)
-        self.assertIn("host_automation_mode_on_demand_timeout", runbook)
+        self.assertIn("Status: `ready_for_device_proof`", runbook)
+        self.assertIn("enable host Automation Mode on demand", runbook)
         self.assertIn("automationmodetool status", runbook)
         self.assertIn("ios/Scripts/run_touch_keyboard_xcui_device_test.sh", runbook)
         self.assertIn("`app-store-closeout`", runbook)

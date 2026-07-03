@@ -2070,10 +2070,17 @@ def main() -> int:
         session_id,
         launch_timestamp,
     )
+    window_completion_timestamp = completion_timestamp
+    if (
+        args.require_xcui_touch_keyboard_edit_proof
+        or args.require_xcui_edit_l_handle_proof
+        or args.require_xcui_multitouch_pinch_proof
+    ):
+        window_completion_timestamp = None
     scoped_records = records_in_session_window(
         records,
         launch_timestamp,
-        completion_timestamp,
+        window_completion_timestamp,
     )
     latest_file_bytes = latest_path.stat().st_size if latest_path.exists() else 0
     (

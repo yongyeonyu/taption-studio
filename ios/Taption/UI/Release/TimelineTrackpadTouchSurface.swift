@@ -990,15 +990,13 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     private func currentTouchDistance() -> CGFloat {
-        let points = Array(activeTouches.values.prefix(2))
-        guard points.count == 2 else { return 1 }
-        return hypot(points[0].x - points[1].x, points[0].y - points[1].y)
+        guard let points = firstTwoActiveTouchPoints() else { return 1 }
+        return hypot(points.0.x - points.1.x, points.0.y - points.1.y)
     }
 
     private func currentTouchCentroid() -> CGPoint {
-        let points = Array(activeTouches.values.prefix(2))
-        guard points.count == 2 else { return .zero }
-        return CGPoint(x: (points[0].x + points[1].x) / 2, y: (points[0].y + points[1].y) / 2)
+        guard let points = firstTwoActiveTouchPoints() else { return .zero }
+        return CGPoint(x: (points.0.x + points.1.x) / 2, y: (points.0.y + points.1.y) / 2)
     }
 
     private func currentSingleTouchPoint() -> CGPoint? {
@@ -1027,6 +1025,8 @@ final class TimelineTrackpadUIView: UIView {
                     position: activeTouch.value
                 )
             ]
+        } else if activeTouches.count == 2, let twoTouchPoints = twoTouchPointsForPublishing() {
+            points = twoTouchPoints
         } else {
             points = activeTouches.map { touch, point in
                 TimelineTrackpadTouchPoint(id: ObjectIdentifier(touch).hashValue, position: point)
@@ -1244,6 +1244,33 @@ final class TimelineTrackpadUIView: UIView {
             return currentTouchCentroid()
         }
         return .zero
+    }
+
+    private func firstTwoActiveTouchPoints() -> (CGPoint, CGPoint)? {
+        var iterator = activeTouches.values.makeIterator()
+        guard let first = iterator.next(),
+              let second = iterator.next()
+        else { return nil }
+        return (first, second)
+    }
+
+    private func twoTouchPointsForPublishing() -> [TimelineTrackpadTouchPoint]? {
+        var iterator = activeTouches.makeIterator()
+        guard let first = iterator.next(),
+              let second = iterator.next()
+        else { return nil }
+
+        let firstPoint = TimelineTrackpadTouchPoint(
+            id: ObjectIdentifier(first.key).hashValue,
+            position: first.value
+        )
+        let secondPoint = TimelineTrackpadTouchPoint(
+            id: ObjectIdentifier(second.key).hashValue,
+            position: second.value
+        )
+        return firstPoint.id < secondPoint.id
+            ? [firstPoint, secondPoint]
+            : [secondPoint, firstPoint]
     }
 
     private func beginKeyboardPreservingTouchIfNeeded() {

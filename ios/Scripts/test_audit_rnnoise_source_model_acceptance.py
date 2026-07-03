@@ -102,6 +102,7 @@ class RNNoiseSourceModelAcceptanceAuditTests(unittest.TestCase):
         self.assertTrue(payload["gates"]["model_official_xiph_provenance_documented"])
         self.assertTrue(payload["gates"]["model_tarball_checksum_verified"])
         self.assertTrue(payload["gates"]["model_tarball_license_absence_recorded"])
+        self.assertTrue(payload["gates"]["model_tarball_license_absence_report_verified"])
         self.assertFalse(payload["gates"]["model_license_named"])
         self.assertTrue(payload["gates"]["model_license_missing_reviewed_when_blocked"])
         self.assertTrue(payload["gates"]["version_display_proof_present"])
@@ -181,6 +182,26 @@ class RNNoiseSourceModelAcceptanceAuditTests(unittest.TestCase):
         payload = json.loads(completed.stdout)
         self.assertFalse(payload["safely_blocked"])
         self.assertFalse(payload["gates"]["model_license_missing_reviewed_when_blocked"])
+
+    def test_blocked_missing_license_requires_artifact_review_report(self) -> None:
+        data = accepted_fixture()
+        data["status"] = "blocked"
+        data["app_target_integration_allowed"] = False
+        data["blocked_reasons"] = ["model artifact license is not accepted"]
+        data["model"]["license"] = None  # type: ignore[index]
+        data["model"]["license_review"] = {  # type: ignore[index]
+            "model_tarball_license_file_reviewed": True,
+            "model_tarball_license_file_present": False,
+            "model_license_acceptance_status": "blocked_missing_separate_license",
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            evidence = self.write_evidence(Path(temp), data)
+            completed = run_audit("--evidence", str(evidence), "--require-blocked")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertFalse(payload["safely_blocked"])
+        self.assertFalse(payload["gates"]["model_tarball_license_absence_report_verified"])
 
     def test_missing_update_policy_doc_keeps_fixture_unaccepted(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

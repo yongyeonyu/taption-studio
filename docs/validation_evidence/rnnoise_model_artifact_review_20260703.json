@@ -1,0 +1,43 @@
+{
+  "actual_byte_count": 58603099,
+  "actual_checksum_sha256": "0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37",
+  "artifact_name": "rnnoise_data-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37.tar.gz",
+  "artifact_tarball_license_file_present": false,
+  "artifact_url": "https://media.xiph.org/rnnoise/models/rnnoise_data-0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37.tar.gz",
+  "byte_count_verified": true,
+  "checksum_verified": true,
+  "expected_byte_count": 58603099,
+  "expected_checksum_sha256": "0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37",
+  "file_member_count": 6,
+  "license_file_candidate_count": 0,
+  "license_file_candidate_paths": [],
+  "member_files": {
+    "models/rnnoise10Ga_12.pth": {
+      "byte_count": 11544286,
+      "checksum_sha256": "1f495605b553ce1f64643e3732249ede58a72c062f42c53e9f929bbd1b1ff31c"
+    },
+    "models/rnnoise10Gb_15.pth": {
+      "byte_count": 11544286,
+      "checksum_sha256": "ff1f6b2a63dcf3b74eff95a77d4deb1b75e26a3a7fa6e4921210086313f412ba"
+    },
+    "src/rnnoise_data.c": {
+      "byte_count": 78003012,
+      "checksum_sha256": "d6021b7697677c4d2274c912975e143765552b0e6f25500aa660fdb4a9849be5"
+    },
+    "src/rnnoise_data.h": {
+      "byte_count": 926,
+      "checksum_sha256": "09ff880bddd0fc74a2ae0e5ec6c8d65714031b08d0c3f672493acd9e189c5855"
+    },
+    "src/rnnoise_data_little.c": {
+      "byte_count": 30121147,
+      "checksum_sha256": "eea1aa6fd8726d161876508a6f7d79022bf6ec82508660b4c1ac27c4f9b76c04"
+    },
+    "src/rnnoise_data_little.h": {
+      "byte_count": 926,
+      "checksum_sha256": "09ff880bddd0fc74a2ae0e5ec6c8d65714031b08d0c3f672493acd9e189c5855"
+    }
+  },
+  "model_license_acceptance_status": "blocked_missing_separate_license",
+  "schema": "taption.rnnoise_model_artifact_review.v1",
+  "status": "license_file_absent_blocked"
+}

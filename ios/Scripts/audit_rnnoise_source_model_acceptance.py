@@ -66,6 +66,13 @@ def load_json(path: Path) -> dict[str, Any]:
     return data if isinstance(data, dict) else {"_json_error": "root is not object"}
 
 
+def resolve_path(repo_root: Path, value: Any) -> Path | None:
+    if not nonempty_string(value):
+        return None
+    path = Path(value)
+    return path if path.is_absolute() else repo_root / path
+
+
 def field(data: dict[str, Any], dotted: str) -> Any:
     current: Any = data
     for part in dotted.split("."):
@@ -96,6 +103,11 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
     source = field(evidence, "source") if isinstance(field(evidence, "source"), dict) else {}
     model = field(evidence, "model") if isinstance(field(evidence, "model"), dict) else {}
     blocked_reasons = field(evidence, "blocked_reasons")
+    artifact_review_report_path = resolve_path(
+        repo_root,
+        field(evidence, "model.license_review.artifact_review_report"),
+    )
+    artifact_review_report = load_json(artifact_review_report_path) if artifact_review_report_path else {}
     policy_text = read_text(
         repo_root / "docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md"
     )
@@ -158,6 +170,32 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         "model_tarball_license_absence_recorded": (
             field(evidence, "model.provenance.artifact_tarball_license_file_present") is False
             and field(evidence, "model.license_review.model_tarball_license_file_present") is False
+        ),
+        "model_tarball_license_absence_report_verified": (
+            nonempty_string(field(evidence, "model.license"))
+            or (
+                field(artifact_review_report, "schema")
+                == "taption.rnnoise_model_artifact_review.v1"
+                and field(artifact_review_report, "status") == "license_file_absent_blocked"
+                and field(artifact_review_report, "artifact_name")
+                == field(evidence, "model.artifact_name")
+                and field(artifact_review_report, "artifact_url")
+                == field(evidence, "model.artifact_url")
+                and field(artifact_review_report, "expected_checksum_sha256")
+                == field(evidence, "model.artifact_checksum_sha256")
+                and field(artifact_review_report, "actual_checksum_sha256")
+                == field(evidence, "model.artifact_checksum_sha256")
+                and field(artifact_review_report, "checksum_verified") is True
+                and field(artifact_review_report, "expected_byte_count")
+                == field(evidence, "model.artifact_byte_count")
+                and field(artifact_review_report, "actual_byte_count")
+                == field(evidence, "model.artifact_byte_count")
+                and field(artifact_review_report, "byte_count_verified") is True
+                and field(artifact_review_report, "artifact_tarball_license_file_present") is False
+                and field(artifact_review_report, "license_file_candidate_count") == 0
+                and field(artifact_review_report, "model_license_acceptance_status")
+                == "blocked_missing_separate_license"
+            )
         ),
         "model_license_named": nonempty_string(field(evidence, "model.license")),
         "model_license_missing_reviewed_when_blocked": (
@@ -241,6 +279,7 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
         and gates["model_official_xiph_provenance_documented"]
         and gates["model_tarball_checksum_verified"]
         and gates["model_tarball_license_absence_recorded"]
+        and gates["model_tarball_license_absence_report_verified"]
         and gates["runtime_model_download_disabled"]
     )
     findings = [
@@ -259,6 +298,10 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
             "source": source,
             "model": model,
             "model_license_review": field(evidence, "model.license_review") or {},
+            "model_artifact_review_report": artifact_review_report,
+            "model_artifact_review_report_path": (
+                str(artifact_review_report_path) if artifact_review_report_path else ""
+            ),
             "blocked_reasons": blocked_reasons if isinstance(blocked_reasons, list) else [],
             "missing_update_policy_phrases": missing_update_policy_phrases,
             "missing_source_notice_phrases": missing_source_notice_phrases,

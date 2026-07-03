@@ -55,11 +55,13 @@
   `audit_nle_goal_completion.py --require-complete`, counts
   `proved=15`, `partial=0`, `unproved=0`.
 - latest live-queue audit: `2026-07-03` post-`01.00.56 (113)` local/source
-  gates were rechecked after host Developer Tools security was enabled.
-  Touch/L-handle physical XCUITest still cannot enter the test body because
-  host Automation Mode remains disabled and the latest on-demand Xcode attempt
-  timed out while enabling Automation Mode. The connected iPad live lock check
-  now reports `passcodeRequired=false` and `unlockedSinceBoot=true`.
+  gates were rechecked after host Developer Tools security was enabled and the
+  connected iPad touch/L-handle keyboard XCUITest body successfully ran in
+  `ios/Reports/BetaDeviceTest/touch-lhandle-keyboard-e2e-20260703T144105Z/`.
+  Host Automation Mode still reports disabled, but authentication bypass is
+  configured and the successful proof shows on-demand XCUITest execution is no
+  longer blocked by Face ID/passcode or host preflight. The connected iPad live
+  lock check reports `passcodeRequired=false` and `unlockedSinceBoot=true`.
   Recognition Medium, App Store account-side metadata/pricing/screenshots/privacy
   answers, iPhone low-end performance, high-tier owner enablement, and RNNoise
   acceptance remain intentionally blocked by their explicit gates.
@@ -72,10 +74,11 @@
   docs/validation_evidence/live_action_item_gates_20260703.json
   --require-accounted`. The audit reports `status=blocked_external_gates`,
   `all_local_gates_accounted=true`, `accepted_count=0`,
-  `safely_blocked_count=7`, and `ready_for_device_proof_count=0`; item-level
-  blockers are host Automation Mode on-demand timeout, Medium manifest + post-relaunch
-  proof missing, App Store Text/account fields missing, low-end phone proof
-  missing, high-tier owner enablement missing, and RNNoise
+  `safely_blocked_count=5`, and `ready_for_device_proof_count=2`; touch latency
+  and video L-handle are ready for their next connected-device proof instead of
+  blocked on host Automation Mode. Remaining blockers are Medium manifest +
+  post-relaunch proof missing, App Store Text/account fields missing, low-end
+  phone proof missing, high-tier owner enablement missing, and RNNoise
   model/license/App Review/device proof missing. The post-refactor Medium and
   model-storage audits now read
   `WhisperRecognitionModelCatalogStore.swift` and
@@ -320,20 +323,40 @@
     `docs/validation_evidence/live_action_item_gates_20260703.json` reports
     `ready_for_device_proof_count=0`, `safely_blocked_count=7`, and touch plus
     L-handle blockers `host_automation_mode_on_demand_timeout`.
+  - `2026-07-03` connected-iPad touch/L-handle keyboard proof now enters the
+    XCUITest body and passes:
+    `ios/Reports/BetaDeviceTest/touch-lhandle-keyboard-e2e-20260703T144105Z/`.
+    `touch-keyboard-xcui-analysis.json` reports
+    `input_touch_trackpad_first_preview_p95_ms=2.5626`,
+    `touch_move_to_visual_p95_ms=8.2935`,
+    `timeline_visible_follow_dispatch_p95_ms=6.6252`,
+    `xcui_edit_l_handle_drag_count=6`,
+    `xcui_edit_l_handle_drag_frontmost_count=6`,
+    `xcui_touch_keyboard_text_changed_count=11`,
+    `xcui_touch_keyboard_hide_dismiss_count=1`, and
+    `xcui_touch_keyboard_trackpad_text_editing_drag_summary_count=1`.
+    This proves the preflight/body-entry gate and a narrow keyboard-preserving
+    touch/L-handle path; it does not yet close the broader touch-latency item
+    because retained-render overlap, multitouch, boundary handles, red slice
+    handle, and playback-running/stopped coverage still need current proof.
+  - `2026-07-03`: touch hot-path memory churn is being reduced by keeping
+    two-finger distance/centroid and touch-point publishing on iterator-based
+    paths instead of allocating short arrays or sorting the common two-touch
+    path on each move.
 - Remaining actions:
-  1. Enable host Automation Mode explicitly with administrator authentication or
-     restart macOS, then verify `/usr/bin/automationmodetool status` reports
-     `Automation Mode is enabled` before rerunning physical touch proof.
-  2. Run connected-iPad proof with
-     `--require-touch-drag-retained-render-packet-evidence` once Automation Mode
-     can be enabled by Xcode and allows the XCUITest body to execute; local
-     analyzer and preflight plumbing are ready, but actual device behavior proof
-     is still open.
+  1. Run connected-iPad proof with
+     `--require-touch-drag-retained-render-packet-evidence`; local analyzer and
+     preflight plumbing are ready, and the narrow touch/L-handle keyboard proof
+     confirms the XCUITest body can now run on demand.
+  2. Extend the physical proof beyond the narrow keyboard path to include
+     multitouch, retained render packet overlap, and playback-running/stopped
+     interaction windows.
   3. Connected iPad proof must cover touch widget, playhead, subtitle boundary
      handles, red slice handle, and global canvas movement with playback running
      and stopped.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
+  - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
   - `ios/Taption/UX/Release/TimelineTrackpadGesturePolicy.swift`
   - `ios/Taption/UX/Release/TimelineTrackpadCompletionPolicy.swift`
   - `ios/Taption/UX/Release/TimelineViewportState.swift`
@@ -660,6 +683,35 @@
     `medium_multilingual` is still missing, so the full Small/Medium/Large gate
     remains correctly blocked until manifest-accepted Medium install proof
     exists.
+  - `2026-07-03`: owner-requested STT follow-up is queued. Local Whisper
+    Recognition must be visibly progressive because fast on-device subtitle
+    generation is a paid-product differentiator: recognized text/segments should
+    appear as soon as reliable segment windows are available instead of being
+    held until the whole file completes. Accuracy remains the first priority, so
+    progressive display must publish stable/final windows or confidence/boundary
+    gated patches rather than lower-quality transient text.
+  - `2026-07-03`: owner reports Medium used to download and recognize in an
+    older version but now stays unavailable. Treat this as a regression audit,
+    not a simple flag flip: identify the exact commit/version where Medium
+    stopped working, compare old download repository/path/checksum/byte count
+    and current manifest gate, then prove install, recognition, delete, and
+    post-relaunch persistence on a connected iPad before reopening Medium
+    runtime download.
+  - `2026-07-03`: downloaded Whisper model rows must expose model information
+    after install, including model id/name, runtime variant, repository/source,
+    installed version or revision, installed byte size, checksum/digest proof,
+    installed date, local path category, and update availability state.
+  - `2026-07-03`: benchmark whether feeding VAD results into Whisper improves
+    accuracy and timing. Compare baseline Whisper, VAD-windowed Whisper, and
+    VAD-windowed plus overlap/merge policies on the same real-device media with
+    WER/CER, timestamp drift, first-visible latency, final elapsed time, segment
+    count, edit responsiveness, memory, and thermal fields. Do not promote the
+    VAD-assisted path unless it improves or preserves accuracy.
+  - `2026-07-03`: create checked-in STT1 and STT2 model catalog files for major
+    languages. Each catalog entry must record language/locale, model id, model
+    family, multilingual vs language-specialized scope, repository/source,
+    license/commercial-use status, model size, checksum/version requirements,
+    runtime compatibility, and release gate status.
 - Remaining actions:
   1. Run connected-iPad post-relaunch persistence proof for Medium after a clean,
      manifest-accepted install. Small and Large now have connected-iPad
@@ -670,6 +722,16 @@
      checksum-mismatch repair, storage-pressure cleanup, and download-failure
      rollback are in place, but connected-iPad post-relaunch proof for
      Medium after a clean manifest-accepted download remains open.
+  3. Implement accurate progressive Whisper publishing so reliable segments
+     appear during Recognition without waiting for the full job to finish.
+  4. Add model metadata display for installed models, including installed size
+     and version/revision, and keep update buttons visible only when a verified
+     newer manifest version exists.
+  5. Run the Medium regression audit against older working behavior, then attach
+     connected-iPad proof for install, recognition, delete, and relaunch
+     persistence before enabling public Medium download.
+  6. Run the VAD-assisted Whisper accuracy benchmark and keep the default path on
+     the most accurate result, even if a faster path exists.
 - Medium unavailable improvement plan:
   1. Keep Medium unavailable until a Taption-controlled manifest entry is paired
      with actual connected-iPad post-relaunch no-redownload proof for
@@ -760,10 +822,41 @@
   - enable host XCUITest prerequisites with
     `ios/Scripts/enable_xcui_host_automation.sh`, then run the connected-iPad
     edit-mode literal coordinate proof for `handle.video.bottom_left_resize`.
+  - Benchmark the whole NLE interaction loop for perceived delay: app launch,
+    media open, playback start, playhead follow, touch down, drag preview,
+    scrub, snap, edit commit, and playback/edit overlap while Recognition is
+    running. Record input-to-visual p50/p95/max, commit latency, frame progress,
+    heartbeat, memory, and thermal fields on real devices, then queue the
+    highest-impact fixes without changing unrelated UI behavior.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
   - `ios/Taption/UX/Common/EditorWidgetLayout.swift`
+
+### `ui-polish-file-info-exit-auto-caption-progress`
+
+- Requirement:
+  - Remove the background behind the file information text at the top of the
+    video player widget in both iPad and iPhone modes.
+  - Remove the border box around the `Exit` menu in both iPad and iPhone modes.
+  - In iPad mode only, show the Auto Caption progress bar directly under the
+    `Auto Caption` menu text while subtitle generation is running.
+  - The Auto Caption menu text must keep the same top alignment and vertical
+    position whether the progress bar is visible or hidden. Showing progress
+    must not make the menu text jump.
+  - The Auto Caption progress bar must be visually frontmost and remain visible
+    above overlapping menu/timeline layers.
+- Remaining actions:
+  1. Patch the iPad and iPhone video information overlay styles so file
+     information text remains readable without an opaque background.
+  2. Patch shared or per-device bottom-menu styling so `Exit` has no framed
+     border box while preserving hit target size and accessibility label.
+  3. Add an iPad-only reserved Auto Caption progress slot under the menu label,
+     keep label layout stable with and without progress, and move the progress
+     layer in front of adjacent UI.
+  4. Add focused layout tests or snapshot/log proof for iPad Auto Caption
+     progress visibility and label no-jump behavior; add iPad/iPhone proof for
+     the file-info and `Exit` visual cleanup.
 
 ## P0. Real-Device Automatic Validation
 
@@ -1010,6 +1103,37 @@
   2. Re-run version validation after any future build-number bump.
 
 ## P2. Post-Release Roadmap
+
+### `nle-project-compatibility-and-multiclip-editing`
+
+- Direction: Taption is moving toward a video-editing program, not only a
+  single-video subtitle editor. Project storage, import/export, and edit
+  operations must be planned around an NLE-style project graph.
+- Project compatibility plan:
+  1. Research LumaFusion, VLLO, and Final Cut Pro project/interchange formats
+     before implementation. Prefer documented, legally safe interchange formats
+     such as FCPXML/EDL/XML/package export where available; do not write private
+     proprietary project bundles unless the format is documented and allowed.
+  2. Define Taption's native project file/package structure so it can preserve
+     media references, clip timing, cuts, captions, waveform/VAD/STT artifacts,
+     edit history, and export settings without losing compatibility metadata.
+  3. Add import/export compatibility gates for each supported external NLE path:
+     media relinking, clip order, clip boundaries, timeline timebase, caption
+     text/timing, and round-trip loss reporting.
+- Multiclip first implementation target:
+  1. Add the ability to load additional video files into the same project.
+  2. The first multiclip feature goal is multiple clip import plus Auto Caption
+     generation across those clips.
+  3. Clip boundaries in a multiclip timeline must be treated as strong cut
+     boundaries for snapping, trimming, subtitle placement, and STT/VAD window
+     assembly.
+  4. Add cut, join, and clip-duration adjustment operations. Reuse the existing
+     subtitle segment UX pattern for handles, drag, snap, split, delete,
+     overwrite protection, and length adjustment so clip editing feels
+     consistent with subtitle editing.
+  5. Benchmark playback/edit latency for multiclip timelines separately from
+     single-clip timelines, including media-open time, waveform/VAD/STT cache
+     reuse, playhead follow, trim preview, and export assembly.
 
 ### `ipad-portrait-refinement-and-iphone-support`
 
@@ -1371,6 +1495,19 @@
   2. If the owner approves public/default high-tier exposure, rerun the
      connected-device mitigation proof on the target build/media before
      enabling it for users.
+  3. Build a separate STT2 model list/download surface. STT2 candidates must be
+     commercial-use-safe only, and must include both multilingual options and
+     language-specialized options where they are better for the user's app
+     language.
+  4. Add app-language-aware STT2 selection planning: Korean UI should prefer a
+     proven Korean-specialized model when its license, quality, and runtime
+     proof beat the multilingual default; German should do the same for a
+     German-specialized model; unsupported locales should fall back to the
+     verified multilingual model.
+  5. Keep STT2 model catalog entries fail-closed until license/commercial-use,
+     model artifact checksum, byte size, version, runtime compatibility,
+     privacy/App Review wording, and connected-device performance proof are all
+     accepted.
 
 ### `rnnoise-audio-noise-reduction`
 
@@ -1547,6 +1684,16 @@
     `safely_blocked=true` because model license naming, App Review/privacy
     approval, connected/low-end device proof, and playback/edit responsiveness
     proof are still false.
+  - `2026-07-03`: RNNoise model artifact license review is now reproducible
+    instead of narrative-only. `inspect_rnnoise_model_artifact.py` downloads or
+    inspects the pinned Xiph model tarball, verifies checksum
+    `0a8755f8e2d834eff6a54714ecc7d75f9932e845df35f8b59bc52a7cfe6e8b37`,
+    verifies byte count `58603099`, records all tar file checksums, and writes
+    `docs/validation_evidence/rnnoise_model_artifact_review_20260703.json`.
+    That report found `license_file_candidate_count=0` and
+    `artifact_tarball_license_file_present=false`, so the acceptance audit now
+    requires the report and still keeps the model license gate blocked with
+    `model_license_acceptance_status=blocked_missing_separate_license`.
 - Remaining actions:
   1. Replace the test-target prototype with a reviewed hidden/internal
      source/model wrapper only after the source/model acceptance audit reports

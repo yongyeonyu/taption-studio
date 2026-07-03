@@ -142,6 +142,22 @@ final class TaptionUITests: XCTestCase {
     ) -> XCUIApplication {
         let app = XCUIApplication()
         currentDiagnosticsRootURL = nil
+        let mediaFilename = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_MEDIA_FILENAME",
+            defaultValue: "taption-heydealer-first180s.mp4"
+        )
+        let subtitleFilename = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_SUBTITLE_FILENAME",
+            defaultValue: "taption-heydealer-first180s.srt"
+        )
+        let proofLogFilename = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_PROOF_LOG_FILENAME",
+            defaultValue: "beta-device-test-touch-keyboard-xcui.jsonl"
+        )
+        let testDirectory = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_TEST_DIRECTORY",
+            defaultValue: "Documents/test"
+        )
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
@@ -153,14 +169,14 @@ final class TaptionUITests: XCTestCase {
         app.launchEnvironment["AISS_FORCE_KEYBOARD_NAVIGATION_OVERLAY_MODE"] = "timeline"
         app.launchEnvironment["TAPTION_XCUI_STAGED_FIXTURE"] = "1"
         app.launchEnvironment["TAPTION_XCUI_TOUCH_KEYBOARD_PROOF"] = "1"
-        app.launchEnvironment["TAPTION_XCUI_STAGED_MEDIA_FILENAME"] = physicalDeviceStagedEnvironmentValue(
-            "TAPTION_XCUI_STAGED_MEDIA_FILENAME",
-            defaultValue: "taption-heydealer-first180s.mp4"
-        )
-        app.launchEnvironment["TAPTION_XCUI_STAGED_SUBTITLE_FILENAME"] = physicalDeviceStagedEnvironmentValue(
-            "TAPTION_XCUI_STAGED_SUBTITLE_FILENAME",
-            defaultValue: "taption-heydealer-first180s.srt"
-        )
+        app.launchEnvironment["TAPTION_XCUI_STAGED_MEDIA_FILENAME"] = mediaFilename
+        app.launchEnvironment["TAPTION_XCUI_STAGED_SUBTITLE_FILENAME"] = subtitleFilename
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST"] = "1"
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_PLAN"] = "touch_keyboard_fixture"
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME"] = mediaFilename
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME"] = subtitleFilename
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_LOG_FILENAME"] = proofLogFilename
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_DIRECTORY"] = testDirectory
         for (key, value) in extraEnvironment {
             app.launchEnvironment[key] = value
         }
@@ -4510,12 +4526,20 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testPhysicalDeviceTimelineTouchKeyboardEditProof() throws {
-        let app = launchAppWithStagedTouchKeyboardFixture()
+        let app = launchAppWithStagedTouchKeyboardFixture(
+            extraEnvironment: [
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "1",
+                "AISS_FORCE_EDITOR_INTERFACE_SETTINGS_JSON": #"{"invertsTrackpadDirection":false}"#
+            ]
+        )
 
         let nextButton = specialElement(app, id: "button.trackpad.special.next")
-        let trackpad = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == %@ OR label == %@", "trackpad.timeline", "Timeline Trackpad"))
-            .firstMatch
+        func timelineTrackpad() -> XCUIElement {
+            app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier == %@ OR label == %@", "trackpad.timeline", "Timeline Trackpad"))
+                .firstMatch
+        }
+        let trackpad = timelineTrackpad()
         let timeLabel = app.descendants(matching: .any)["label.video.time"]
 
         XCTAssertTrue(nextButton.waitForExistence(timeout: 30), "Missing timeline edit next button")
@@ -4551,9 +4575,11 @@ final class TaptionUITests: XCTestCase {
         )
 
         let startTimeValue = timeLabel.label
-        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.50))
-        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.50))
-        dragStart.press(forDuration: 0.08, thenDragTo: dragEnd)
+        let activeTrackpad = timelineTrackpad()
+        XCTAssertTrue(activeTrackpad.waitForExistence(timeout: 3), "Missing timeline trackpad before keyboard-preserving drag")
+        let dragStart = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
+        let dragEnd = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.205, dy: 0.5))
+        dragStart.press(forDuration: 0.25, thenDragTo: dragEnd)
 
         let movedPredicate = NSPredicate(format: "label != %@", startTimeValue)
         expectation(for: movedPredicate, evaluatedWith: timeLabel)

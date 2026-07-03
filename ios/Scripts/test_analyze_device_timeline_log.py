@@ -7118,6 +7118,12 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
                         "automation_session_id": "session-xcui-touch-keyboard",
                     },
                     {
+                        "event": "beta_device_test_completed",
+                        "timestamp": now,
+                        "automation_session_id": "session-xcui-touch-keyboard",
+                        "status": "ok",
+                    },
+                    {
                         "event": "editor_layout_l_handle_hit_surface_ready",
                         "timestamp": now,
                         "automation_session_id": "session-xcui-touch-keyboard",

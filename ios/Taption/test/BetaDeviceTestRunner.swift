@@ -261,6 +261,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .touchKeyboardFixture:
+            await performTouchKeyboardFixtureBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .av1Route:
             await performAV1RouteBetaDeviceTest(
                 configuration: configuration,
@@ -272,6 +277,43 @@ extension ContentViewModel {
                 proofLogger: proofLogger
             )
         }
+    }
+
+    func performTouchKeyboardFixtureBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let preparedMedia = prepareBetaDeviceTestMedia(
+            mediaURL: configuration.mediaURL,
+            duration: configuration.duration,
+            pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
+        try? await Task.sleep(nanoseconds: 700_000_000)
+
+        var fields = betaDeviceTestFields(configuration: configuration)
+        fields["workflow"] = .string("touch_keyboard_fixture")
+        fields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        fields["media_file_exists"] = .bool(FileManager.default.fileExists(atPath: configuration.mediaURL.path))
+        fields["player_ready"] = .bool(player != nil)
+        fields["total_frames"] = .int(videoState.totalFrames)
+        fields["paired_subtitle_exists"] = .bool(preparedMedia.pairedSubtitleExists)
+        fields["paired_subtitle_parsed_count"] = .int(preparedMedia.pairedSubtitleParsedCount)
+        fields["used_paired_subtitle"] = .bool(preparedMedia.usedPairedSubtitle)
+        fields["subtitle_count"] = .int(preparedMedia.subtitleCount)
+        fields["subtitle_source"] = .string(preparedMedia.subtitleSource)
+        fields["status"] = .string(
+            FileManager.default.fileExists(atPath: configuration.mediaURL.path)
+                && player != nil
+                && videoState.totalFrames > 0
+                && preparedMedia.subtitleCount > 0
+                ? "ok"
+                : "failed"
+        )
+        logAutomation("beta_device_test_touch_keyboard_fixture_ready", fields: fields)
+        proofLogger.log("beta_device_test_touch_keyboard_fixture_ready", fields: fields)
+        logAutomation("beta_device_test_completed", fields: fields)
+        proofLogger.log("beta_device_test_completed", fields: fields)
     }
 
     func requestBetaDeviceTestRequiredInterfaceOrientationIfNeeded(

@@ -48,6 +48,7 @@
     },
     "license": null,
     "license_review": {
+      "artifact_review_report": "docs/validation_evidence/rnnoise_model_artifact_review_20260703.json",
       "model_tarball_license_file_reviewed": true,
       "model_tarball_license_file_present": false,
       "model_license_acceptance_status": "blocked_missing_separate_license"
