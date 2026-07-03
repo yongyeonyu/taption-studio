@@ -248,7 +248,6 @@ struct TimelineTrackpadView: View {
     }
 
     private func beginPinch() {
-        onUserNavigationStarted()
         viewportState.releasePlaybackFollow()
         zoomState.beginPinch()
     }

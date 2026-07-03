@@ -364,6 +364,21 @@ final class TaptionUITests: XCTestCase {
         return [:]
     }
 
+    private func waitForElementLabel(
+        _ element: XCUIElement,
+        equals expectedLabel: String,
+        timeout: TimeInterval = 3
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if element.exists && element.label == expectedLabel {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        return element.exists && element.label == expectedLabel
+    }
+
     private func currentAutomationSessionID() throws -> String? {
         let latestEntries = try currentDiagnosticsEntriesSnapshot(fileName: "latest.jsonl")
         return latestEntries.last(where: {
@@ -1294,6 +1309,64 @@ final class TaptionUITests: XCTestCase {
             file: file,
             line: line
         )
+    }
+
+    private func subtitleBoundaryEndHandle(_ app: XCUIApplication) -> XCUIElement {
+        let endDiamondHandle = app.descendants(matching: .any)
+            .matching(identifier: "handle.diamond.end")
+            .firstMatch
+        if endDiamondHandle.waitForExistence(timeout: 2) {
+            return endDiamondHandle
+        }
+        return app.descendants(matching: .any)
+            .matching(identifier: "handle.subtitle_arrow.end")
+            .firstMatch
+    }
+
+    private func dragSubtitleBoundaryHandleOnPhysicalDevice(
+        _ app: XCUIApplication,
+        step: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let handle = subtitleBoundaryEndHandle(app)
+        XCTAssertTrue(handle.waitForExistence(timeout: 5), "\(step) missing end subtitle boundary handle", file: file, line: line)
+        let handleFrame = handle.frame
+        let dragOffsetX: CGFloat = handleFrame.midX < app.frame.midX ? 48 : -48
+        let dragStart = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        dragStart.press(
+            forDuration: 0.14,
+            thenDragTo: dragStart.withOffset(CGVector(dx: dragOffsetX, dy: 0))
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+
+        let initialMidX = handleFrame.midX
+        let deadline = Date().addingTimeInterval(2)
+        var movedFrame = subtitleBoundaryEndHandle(app).frame
+        while Date() < deadline {
+            let refreshedHandle = subtitleBoundaryEndHandle(app)
+            if refreshedHandle.exists {
+                movedFrame = refreshedHandle.frame
+                if abs(movedFrame.midX - initialMidX) > 2 {
+                    break
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        XCTAssertGreaterThan(
+            abs(movedFrame.midX - initialMidX),
+            2,
+            "\(step) should visibly move the end subtitle boundary handle on physical iPad: before=\(handleFrame) after=\(movedFrame)",
+            file: file,
+            line: line
+        )
+
+        let attachment = XCTAttachment(
+            string: "step=\(step) beforeHandleFrame=\(handleFrame) afterHandleFrame=\(movedFrame) dragOffsetX=\(dragOffsetX)"
+        )
+        attachment.name = "\(step)-subtitle-boundary-handle-proof"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     private func assertKeyboardRemainsVisibleWithoutHideEvent(
@@ -4620,6 +4693,45 @@ final class TaptionUITests: XCTestCase {
             beforeNextTextInputID,
             "Next should move the active inline editor after touch drag: \(keyboardNavigationDebugSummary(app))"
         )
+
+        dragSubtitleBoundaryHandleOnPhysicalDevice(
+            app,
+            step: "physical-touch-keyboard-subtitle-boundary-handle"
+        )
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-touch-keyboard-after-boundary-handle-drag"
+        )
+
+        let playPauseButton = app.buttons["button.video.playPause"].firstMatch
+        XCTAssertTrue(playPauseButton.waitForExistence(timeout: 5), "Missing footer play button before playback-state touch proof")
+        let videoFrame = app.descendants(matching: .any)["frame.landscape.video_player"].firstMatch
+        XCTAssertTrue(videoFrame.waitForExistence(timeout: 5), "Missing video frame before playback-state touch proof")
+        videoFrame.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        if !waitForElementLabel(playPauseButton, equals: "Pause", timeout: 3) {
+            playPauseButton.tap()
+        }
+        XCTAssertTrue(
+            waitForElementLabel(playPauseButton, equals: "Pause", timeout: 4),
+            "Playback should enter playing state before playing touch proof; playPauseLabel=\(playPauseButton.label)"
+        )
+        let playingTrackpad = timelineTrackpad()
+        XCTAssertTrue(playingTrackpad.waitForExistence(timeout: 3), "Missing timeline trackpad during playing touch proof")
+        playingTrackpad.pinch(withScale: 1.18, velocity: 0.6)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-touch-keyboard-after-playing-trackpad-pinch"
+        )
+        if playPauseButton.label == "Pause" {
+            playPauseButton.tap()
+            XCTAssertTrue(
+                waitForElementLabel(playPauseButton, equals: "Play", timeout: 4),
+                "Playback should pause after playing touch proof; playPauseLabel=\(playPauseButton.label)"
+            )
+        }
 
         let hideButton = keyboardHideButton(app)
         XCTAssertTrue(hideButton.waitForExistence(timeout: 5), "Missing software keyboard hide button")

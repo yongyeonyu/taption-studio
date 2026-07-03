@@ -449,17 +449,32 @@
     those gaps under the broad touch/multitouch rows. Focused analyzer/report
     tests, focused `TimelineTrackpadGesturePolicyTests`, `git diff --check`,
     and generic iOS build passed.
+  - `2026-07-04 KST`: connected-iPad touch proof now closes subtitle
+    boundary-handle and playback-state split coverage at
+    `ios/Reports/BetaDeviceTest/touch-boundary-playback-split-r7-20260703T180425Z/`.
+    XCUITest and analysis both passed with `failures=[]`,
+    `xcui_edit_l_handle_drag_count=6`,
+    `xcui_subtitle_boundary_handle_drag_count=5`,
+    `xcui_subtitle_boundary_handle_drag_nonzero_translation_count=5`,
+    `xcui_subtitle_boundary_handle_drag_target_changed_count=5`,
+    `touch_window_render_packet_sample_counts_by_kind_and_playback_state`
+    containing `trackpad_pan|playing=2` and `trackpad_pan|stopped=30`, and
+    retained render cache hits matching those counts. The behavioral fix was to
+    stop treating trackpad pinch as timeline navigation that pauses playback;
+    pan/playhead drag and two-finger slice still keep their navigation semantics.
 - Remaining actions:
-  1. Extend the physical XCUITest body beyond keyboard/L-handle/multitouch to
-     actually perform subtitle boundary-handle drags, red-slice/two-finger-slice
-     gestures, and playback-running plus playback-stopped touch windows.
-  2. Rerun connected-iPad comprehensive proof with the new analyzer gates:
-     `--require-xcui-subtitle-boundary-handle-proof`,
-     `--require-xcui-trackpad-two-finger-slice-proof`, and
-     `--require-touch-window-playback-state-split`.
+  1. Add a truthful two-finger slice proof path. XCTest currently has a reliable
+     pinch gesture but no same-direction two-finger vertical drag primitive for
+     the red-slice/two-finger-slice path, so do not fake this proof; either add a
+     production-safe automation hook or keep it as a manual physical gesture log
+     requirement.
+  2. Rerun connected-iPad comprehensive proof with
+     `--require-xcui-trackpad-two-finger-slice-proof` only after the physical body
+     can emit current-session slice mode, visual, request, drag-summary, and
+     model-commit evidence.
   3. Keep touch widget, playhead, subtitle boundary handles, red slice handle,
-     and global canvas movement with playback running/stopped as separate rows
-     in the report until all are proven by current-session real-device logs.
+     and global canvas movement as separate report rows so future regressions do
+     not hide under one broad touch pass.
 - Owner files:
   - `ios/Taption/UI/Release/TimelineTrackpadView.swift`
   - `ios/Taption/UI/Release/TimelineTrackpadTouchSurface.swift`
@@ -1005,9 +1020,10 @@
 - Remaining action:
   - The edit-mode physical L-handle literal-coordinate proof is now current.
     Keep it separate from the broader touch-latency gate; the
-    keyboard/high-zoom retained-render packet proof is also current, while
-    multitouch pinch, boundary/slice handles, and playback-running vs
-    playback-stopped touch windows still need their own connected-device proof.
+    keyboard/high-zoom retained-render packet proof, multitouch pinch,
+    boundary-handle, and playback-running vs playback-stopped touch-window proof
+    are also current. The remaining connected-device touch proof gap is the
+    red-slice/two-finger-slice gesture path.
   - Benchmark the whole NLE interaction loop for perceived delay: app launch,
     media open, playback start, playhead follow, touch down, drag preview,
     scrub, snap, edit commit, and playback/edit overlap while Recognition is
