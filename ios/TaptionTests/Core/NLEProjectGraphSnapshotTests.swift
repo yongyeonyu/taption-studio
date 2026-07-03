@@ -147,6 +147,28 @@ struct NLEProjectGraphSnapshotTests {
         #expect(overlappedClipIDs(for: editableSegments[1], in: snapshot) == [clipA.id, clipB.id].sorted())
     }
 
+    @Test func captionSegmentClipSpansProjectAcrossTimelineClips() throws {
+        let snapshot = try makeLoadedSnapshot(finalSRT: captionOverlapSRT)
+        let seamCaption = try #require(snapshot.captionSegmentNodes.first { $0.startFrame == 285 && $0.endFrame == 315 })
+        let clipA = try #require(snapshot.clipNodes.first { $0.clipID == "clip_a" })
+        let clipB = try #require(snapshot.clipNodes.first { $0.clipID == "clip_b" })
+        let spans = captionClipSpans(for: seamCaption, in: snapshot)
+
+        #expect(spans.map(\.clipNodeID) == [clipA.id, clipB.id])
+        #expect(spans.map(\.trackNodeID) == [seamCaption.trackNodeID, seamCaption.trackNodeID])
+        #expect(spans.map(\.role) == [.editable, .editable])
+        #expect(spans.map(\.cueIndex) == [2, 2])
+        #expect(spans.map(\.startFrame) == [285, 300])
+        #expect(spans.map(\.endFrame) == [300, 315])
+        #expect(spans.map(\.clipRelativeStartFrame) == [285, 0])
+        #expect(spans.map(\.clipRelativeEndFrame) == [300, 15])
+        #expect(projectedCaptionClipSpanIDs(for: seamCaption, in: snapshot) == spans.map(\.id).sorted())
+        #expect(clipContainedCaptionSpanIDs(for: clipA, in: snapshot).contains(spans[0].id))
+        #expect(clipContainedCaptionSpanIDs(for: clipB, in: snapshot).contains(spans[1].id))
+        #expect(projectContainedCaptionClipSpanIDs(in: snapshot).contains(spans[0].id))
+        #expect(projectContainedCaptionClipSpanIDs(in: snapshot).contains(spans[1].id))
+    }
+
     @Test func captionSegmentCrossingExplicitCutBoundaryLinksToCut() throws {
         let snapshot = try makeLoadedSnapshot(finalSRT: captionOverlapSRT)
         let crossingSegment = try #require(snapshot.captionSegmentNodes.first { $0.cueIndex == 2 && $0.role == .editable })
@@ -175,6 +197,11 @@ struct NLEProjectGraphSnapshotTests {
         #expect(segment.endFrame == 300)
         #expect(overlappedClipIDs(for: segment, in: snapshot) == [clipA.id])
         #expect(crossedCutBoundaryIDs(for: segment, in: snapshot).isEmpty)
+        let spans = captionClipSpans(for: segment, in: snapshot)
+        #expect(spans.count == 1)
+        #expect(spans.first?.clipNodeID == clipA.id)
+        #expect(spans.first?.startFrame == 150)
+        #expect(spans.first?.endFrame == 300)
     }
 
     @Test func captionSegmentNodeIDSurvivesTextOnlyEdit() throws {
@@ -189,6 +216,57 @@ struct NLEProjectGraphSnapshotTests {
             first.captionSegmentNodes.filter { $0.role == .editable }.map(\.textCharacterCount)
             != second.captionSegmentNodes.filter { $0.role == .editable }.map(\.textCharacterCount)
         )
+        #expect(first.captionSegmentClipSpanNodes.map(\.id) == second.captionSegmentClipSpanNodes.map(\.id))
+        #expect(first.captionSegmentClipSpanNodes == second.captionSegmentClipSpanNodes)
+    }
+
+    @Test func gapCaptionSegmentDoesNotCreateClipSpanNodes() throws {
+        let document = try AISSProjectReader.read(
+            data: Data(desktopProjectJSON.utf8),
+            sourceURL: URL(fileURLWithPath: "/tmp/Desktop Sample.aissproj")
+        )
+        let loaded = try AISSProjectEditableTrackLoader.loadEditableFinalTrack(from: document) { url in
+            if url.lastPathComponent == "final.srt" {
+                return captionOverlapSRT
+            }
+            if url.lastPathComponent == "stt1.srt" {
+                return referenceSRT
+            }
+            return ""
+        }
+        let gapLoaded = AISSProjectEditableTrackLoadResult(
+            document: loaded.document,
+            mappedFields: loaded.mappedFields,
+            track: loaded.track,
+            trackURL: loaded.trackURL,
+            subtitles: [
+                SubtitleSegment(
+                    index: 1,
+                    start: 9.5,
+                    end: 10.5,
+                    text: "Real caption across seam",
+                    isGap: false,
+                    source: "fixture"
+                ),
+                SubtitleSegment(
+                    index: 2,
+                    start: 9.5,
+                    end: 10.5,
+                    text: "",
+                    isGap: true,
+                    source: "placeholder_gap"
+                )
+            ],
+            referenceTracks: []
+        )
+        let snapshot = NLEProjectGraphSnapshot.make(from: gapLoaded)
+        let gapCaption = try #require(snapshot.captionSegmentNodes.first { $0.isGap })
+        let realCaption = try #require(snapshot.captionSegmentNodes.first { !$0.isGap })
+
+        #expect(overlappedClipIDs(for: gapCaption, in: snapshot).isEmpty)
+        #expect(projectedCaptionClipSpanIDs(for: gapCaption, in: snapshot).isEmpty)
+        #expect(captionClipSpans(for: realCaption, in: snapshot).count == 2)
+        #expect(snapshot.captionSegmentClipSpanNodes.count == 2)
     }
 
     @Test func speechArtifactRangesLinkToClipsAndCutBoundaries() throws {
@@ -229,7 +307,8 @@ struct NLEProjectGraphSnapshotTests {
         #expect(
             snapshot.nodeCount
             == 1 + snapshot.mediaNodes.count + snapshot.clipNodes.count + snapshot.captionTrackNodes.count
-                + snapshot.captionSegmentNodes.count + snapshot.cutBoundaryNodes.count
+                + snapshot.captionSegmentNodes.count + snapshot.captionSegmentClipSpanNodes.count
+                + snapshot.cutBoundaryNodes.count
                 + snapshot.speechArtifactNodes.count + snapshot.speechArtifactClipSpanNodes.count
         )
     }
@@ -333,6 +412,14 @@ struct NLEProjectGraphSnapshotTests {
 
         #expect(first.speechArtifactClipSpanNodes.map(\.id) == second.speechArtifactClipSpanNodes.map(\.id))
         #expect(first.speechArtifactClipSpanNodes == second.speechArtifactClipSpanNodes)
+    }
+
+    @Test func captionSegmentClipSpanNodeIDsStayDeterministicAcrossRepeatedBuilds() throws {
+        let first = try makeLoadedSnapshot(finalSRT: captionOverlapSRT)
+        let second = try makeLoadedSnapshot(finalSRT: captionOverlapSRT)
+
+        #expect(first.captionSegmentClipSpanNodes.map(\.id) == second.captionSegmentClipSpanNodes.map(\.id))
+        #expect(first.captionSegmentClipSpanNodes == second.captionSegmentClipSpanNodes)
     }
 
     @Test func duplicateSpeechArtifactsProduceDistinctClipSpanIDs() throws {
@@ -461,6 +548,19 @@ private func projectedClipSpanIDs(
         .sorted()
 }
 
+private func projectedCaptionClipSpanIDs(
+    for segment: NLEProjectGraphSnapshot.CaptionSegmentNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .captionSegmentProjectsToClipSpan
+                && $0.sourceID == segment.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
 private func clipContainedSpanIDs(
     for clip: NLEProjectGraphSnapshot.ClipNode,
     in snapshot: NLEProjectGraphSnapshot
@@ -468,6 +568,19 @@ private func clipContainedSpanIDs(
     snapshot.edges
         .filter {
             $0.kind == .clipContainsSpeechArtifactSpan
+                && $0.sourceID == clip.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func clipContainedCaptionSpanIDs(
+    for clip: NLEProjectGraphSnapshot.ClipNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .clipContainsCaptionSegmentSpan
                 && $0.sourceID == clip.id
         }
         .map(\.targetID)
@@ -484,12 +597,37 @@ private func projectContainedSpanIDs(in snapshot: NLEProjectGraphSnapshot) -> [S
         .sorted()
 }
 
+private func projectContainedCaptionClipSpanIDs(in snapshot: NLEProjectGraphSnapshot) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .projectContainsCaptionSegmentClipSpan
+                && $0.sourceID == snapshot.project.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
 private func clipSpans(
     for artifact: NLEProjectGraphSnapshot.SpeechArtifactNode,
     in snapshot: NLEProjectGraphSnapshot
 ) -> [NLEProjectGraphSnapshot.SpeechArtifactClipSpanNode] {
     let spanIDs = Set(projectedClipSpanIDs(for: artifact, in: snapshot))
     return snapshot.speechArtifactClipSpanNodes
+        .filter { spanIDs.contains($0.id) }
+        .sorted {
+            if $0.startFrame == $1.startFrame {
+                return $0.endFrame < $1.endFrame
+            }
+            return $0.startFrame < $1.startFrame
+        }
+}
+
+private func captionClipSpans(
+    for segment: NLEProjectGraphSnapshot.CaptionSegmentNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [NLEProjectGraphSnapshot.CaptionSegmentClipSpanNode] {
+    let spanIDs = Set(projectedCaptionClipSpanIDs(for: segment, in: snapshot))
+    return snapshot.captionSegmentClipSpanNodes
         .filter { spanIDs.contains($0.id) }
         .sorted {
             if $0.startFrame == $1.startFrame {

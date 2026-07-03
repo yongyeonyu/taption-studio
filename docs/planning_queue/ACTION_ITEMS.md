@@ -1719,6 +1719,18 @@
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- `2026-07-04 KST`: caption segments now project into graph-only
+  `CaptionSegmentClipSpanNode` ranges for each caption/clip intersection. These
+  spans preserve exact timeline frames, clip-relative frames, track role, and cue
+  index so future multiclip Auto Caption, trim, snap, split, and export logic can
+  work per clip without recalculating caption/clip intersections. Gap captions
+  and zero-width boundary touches do not create spans, and text-only caption
+  edits keep span identity stable. This remains model-only: no UI, import,
+  persistence, or runtime Recognition behavior changes. Focused proof:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
   2. The first multiclip feature goal is multiple clip import plus Auto Caption
