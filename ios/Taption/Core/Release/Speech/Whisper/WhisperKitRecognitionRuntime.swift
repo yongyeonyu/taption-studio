@@ -21,6 +21,8 @@ nonisolated struct WhisperKitRecognitionComputePolicy: Equatable, Sendable {
 }
 
 actor WhisperKitRecognitionRuntime {
+    private static let modelInstallInfoFilename = "taption-model-install.json"
+
     private let store: WhisperRecognitionModelStore
     private var cachedModelFolderPath: String?
     private var cachedWhisperKit: WhisperKit?
@@ -79,13 +81,47 @@ actor WhisperKitRecognitionRuntime {
             useBackgroundSession: false,
             from: descriptor.modelRepository
         )
-        let checksum = try WhisperRecognitionModelChecksum.digest(for: modelFolder)
+        let cachedChecksum = Self.reusableInstallInfoChecksum(
+            descriptor: descriptor,
+            modelFolder: modelFolder
+        )
+        let checksumSource: String
+        let checksum: String
+        if let cachedChecksum {
+            checksum = cachedChecksum
+            checksumSource = WhisperRecognitionModelChecksumSource.cachedInstallInfo
+        } else {
+            checksum = try WhisperRecognitionModelChecksum.digest(
+                for: modelFolder,
+                excludingRelativePaths: [Self.modelInstallInfoFilename]
+            )
+            checksumSource = WhisperRecognitionModelChecksumSource.artifactDigest
+        }
         await store.markInstalled(
             descriptor.id,
             localURL: modelFolder,
-            checksum: checksum
+            checksum: checksum,
+            checksumSource: checksumSource
         )
         return await store.record(for: descriptor.id)
+    }
+
+    private nonisolated static func reusableInstallInfoChecksum(
+        descriptor: WhisperRecognitionModelDescriptor,
+        modelFolder: URL
+    ) -> String? {
+        let infoURL = modelFolder.appendingPathComponent(modelInstallInfoFilename, isDirectory: false)
+        guard let data = try? Data(contentsOf: infoURL),
+              let installInfo = try? JSONDecoder().decode(WhisperRecognitionModelInstallInfo.self, from: data),
+              !installInfo.checksum.isEmpty,
+              installInfo.modelID == descriptor.id,
+              installInfo.runtimeVariant == descriptor.runtimeVariant,
+              installInfo.modelRepository == descriptor.modelRepository,
+              installInfo.availableVersion == descriptor.availableVersion,
+              installInfo.localPathTail == modelFolder.lastPathComponent else {
+            return nil
+        }
+        return installInfo.checksum
     }
 
     func deleteSmallModelRecord() async {

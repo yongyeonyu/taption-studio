@@ -163,6 +163,7 @@ def main() -> int:
     parser.add_argument("--require-connected-device-memory-pressure-evidence", action="store_true")
     parser.add_argument("--require-vad-runtime-evidence", action="store_true")
     parser.add_argument("--require-high-tier-final-assembly-selection-proof", action="store_true")
+    parser.add_argument("--require-model-install-checksum-cache-hit", action="store_true")
     parser.add_argument("--expect-vad-policy", choices=("disabled", "raw", "overlap_merge"))
     parser.add_argument("--min-snapshot-count", type=int, default=0)
     parser.add_argument("--min-progressive-update-count", type=int, default=0)
@@ -199,6 +200,11 @@ def main() -> int:
         if field(record, "event") == "whisper_progressive_placeholder_timeline_installed"
     ]
     completed = [record for record in records if field(record, "event") == "whisper_progressive_proof_completed"]
+    recognition_completed = [
+        record
+        for record in records
+        if field(record, "event") == "whisper_menu_recognition_completed"
+    ]
     stt2_candidate_completed = [
         record
         for record in records
@@ -217,6 +223,7 @@ def main() -> int:
         failures.append(f"invalid_json_record_count_{len(invalid)}")
 
     latest_completed = completed[-1] if completed else None
+    latest_recognition_completed = recognition_completed[-1] if recognition_completed else None
     if args.require_ok:
         if latest_completed is None:
             failures.append("missing_whisper_progressive_proof_completed")
@@ -224,6 +231,24 @@ def main() -> int:
             failures.append(f"completed_status_{field(latest_completed, 'status', 'missing')}")
         if failed:
             failures.append(f"failed_event_count_{len(failed)}")
+
+    model_install_checksum_source_record = latest_recognition_completed or latest_completed
+    model_install_checksum_source_event = string_field(
+        model_install_checksum_source_record,
+        "event",
+    )
+    model_install_checksum_source = string_field(
+        model_install_checksum_source_record,
+        "model_install_checksum_source",
+    )
+    if args.require_model_install_checksum_cache_hit:
+        if not model_install_checksum_source:
+            failures.append("missing_model_install_checksum_source")
+        elif model_install_checksum_source != "cached_install_info":
+            failures.append(
+                "model_install_checksum_source_"
+                f"{model_install_checksum_source}_expected_cached_install_info"
+            )
 
     requested_simulate_edit = any(field(record, "simulate_user_edit") is True for record in requested)
     requested_stt2_execute = any(
@@ -913,6 +938,9 @@ def main() -> int:
         "final_snapshot_edited_text_hash_matched": final_snapshot_hash_matched,
         "completed_count": len(completed),
         "completed_status": field(latest_completed, "status", ""),
+        "recognition_completed_count": len(recognition_completed),
+        "model_install_checksum_source_event": model_install_checksum_source_event,
+        "model_install_checksum_source": model_install_checksum_source,
         "completed_protected_row_count": numeric_int(latest_completed, "protected_row_count") if latest_completed else None,
         "completed_edited_text_hash_matched": completed_hash_matched,
         "progressive_update_count": progressive_update_count,

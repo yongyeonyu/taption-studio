@@ -2911,6 +2911,7 @@ extension ContentViewModel {
                 state: .installed,
                 localURL: modelURL,
                 checksum: installInfo.checksum,
+                checksumSource: WhisperRecognitionModelChecksumSource.cachedInstallInfo,
                 updatedAt: Date()
             )
         }
@@ -2932,6 +2933,7 @@ extension ContentViewModel {
                 state: .installed,
                 localURL: modelURL,
                 checksum: installInfo.checksum,
+                checksumSource: WhisperRecognitionModelChecksumSource.cachedInstallInfo,
                 updatedAt: Date()
             )
         }
@@ -3035,6 +3037,7 @@ extension ContentViewModel {
                 state: record.state,
                 localURL: finalModelURL,
                 checksum: installChecksum,
+                checksumSource: record.checksumSource,
                 updatedAt: record.updatedAt
             )
         }

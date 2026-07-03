@@ -776,6 +776,76 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertIn("missing_seek_responsiveness_p95_ms", payload["failures"])
         self.assertIn("missing_playback_toggle_responsiveness_p95_ms", payload["failures"])
 
+    def test_model_install_checksum_cache_gate_accepts_cached_source(self) -> None:
+        records = self.proof_records()
+        records[5]["model_install_checksum_source"] = "cached_install_info"
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-model-install-checksum-cache-hit",
+        )
+
+        self.assertEqual(result.returncode, 0)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["model_install_checksum_source"], "cached_install_info")
+        self.assertEqual(payload["model_install_checksum_source_event"], "whisper_progressive_proof_completed")
+
+    def test_model_install_checksum_cache_gate_accepts_menu_completion_source(self) -> None:
+        records = self.proof_records()
+        records.append(
+            {
+                "event": "whisper_menu_recognition_completed",
+                "model_install_checksum_source": "cached_install_info",
+                "status": "ok",
+            }
+        )
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-model-install-checksum-cache-hit",
+        )
+
+        self.assertEqual(result.returncode, 0)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["model_install_checksum_source"], "cached_install_info")
+        self.assertEqual(payload["model_install_checksum_source_event"], "whisper_menu_recognition_completed")
+
+    def test_model_install_checksum_cache_gate_rejects_missing_source(self) -> None:
+        result = self.run_analyzer(
+            self.proof_records(),
+            *self.strict_args(),
+            "--require-model-install-checksum-cache-hit",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_model_install_checksum_source", payload["failures"])
+
+    def test_model_install_checksum_cache_gate_rejects_artifact_digest_source(self) -> None:
+        records = self.proof_records()
+        records.append(
+            {
+                "event": "whisper_menu_recognition_completed",
+                "model_install_checksum_source": "artifact_digest",
+                "status": "ok",
+            }
+        )
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-model-install-checksum-cache-hit",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "model_install_checksum_source_artifact_digest_expected_cached_install_info",
+            payload["failures"],
+        )
+
     def test_parallelism_gate_rejects_missing_resource_governor_throttle(self) -> None:
         records = self.proof_records()
         records[5]["resource_governor_throttled_during_recognition"] = False

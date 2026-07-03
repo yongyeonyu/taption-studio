@@ -608,6 +608,15 @@
     Focused proof:
     `TaptionTests/ContentViewModelTests/whisperMenuInstallChecksumRefreshReusesCurrentInstallInfoOnly`
     passed.
+  - `2026-07-04 KST`: progressive proof now carries
+    `model_install_checksum_source` on `whisper_progressive_proof_completed`, and
+    `Scripts/run_whisper_progressive_device_proof.sh` can pass
+    `REQUIRE_MODEL_INSTALL_CHECKSUM_CACHE_HIT=1` to fail closed unless the
+    connected-device proof sees `cached_install_info`. Analyzer unit proof:
+    `python3 -m unittest ios/Scripts/test_analyze_whisper_progressive_proof.py`
+    passed with the new opt-in gate. Next Large Recognition/NLE overlap rerun must
+    build/install from current HEAD, not `SKIP_BUILD=1`, so the source field and
+    checksum-cache path are part of the device binary evidence.
   - `2026-07-02`: the Download button's local-cache skip path now writes
     `taption-model-install.json` with the actual artifact digest instead of an
     empty/stale checksum, so a complete local model folder is not turned into a

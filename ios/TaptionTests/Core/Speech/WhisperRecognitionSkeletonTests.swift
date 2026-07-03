@@ -238,6 +238,14 @@ struct WhisperRecognitionSkeletonTests {
         let installed = await store.record(for: modelID)
         #expect(installed.state == .installed)
         #expect(installed.checksum == "abc")
+        #expect(installed.checksumSource == WhisperRecognitionModelChecksumSource.artifactDigest)
+        await store.markInstalled(
+            modelID,
+            localURL: URL(fileURLWithPath: "/tmp/small.mlmodelc"),
+            checksum: "abc",
+            checksumSource: WhisperRecognitionModelChecksumSource.cachedInstallInfo
+        )
+        #expect(await store.record(for: modelID).checksumSource == WhisperRecognitionModelChecksumSource.cachedInstallInfo)
 
         let plan = await store.downloadPlan(for: modelID)
         #expect(plan.requiresChecksumVerification)

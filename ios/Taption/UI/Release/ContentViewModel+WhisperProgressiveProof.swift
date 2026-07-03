@@ -782,6 +782,7 @@ extension ContentViewModel {
                 "model_id": .string(modelID.rawValue),
                 "runtime_variant": .string(descriptor?.runtimeVariant ?? ""),
                 "model_prepare_elapsed_sec": .double(modelPrepareElapsed),
+                "model_install_checksum_source": .string(install.checksumSource ?? ""),
                 "whisperkit_prepare_elapsed_sec": .double(whisperKitPrepare.elapsed),
                 "whisperkit_cache_hit": .bool(whisperKitPrepare.cacheHit),
                 "model_prepare_includes_whisperkit_load": .bool(!prewarmBeforeTimer),

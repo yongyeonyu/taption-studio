@@ -653,7 +653,13 @@ nonisolated struct WhisperRecognitionModelRecord: Equatable, Sendable {
     let state: WhisperRecognitionModelInstallState
     let localURL: URL?
     let checksum: String?
+    let checksumSource: String?
     let updatedAt: Date
+}
+
+nonisolated enum WhisperRecognitionModelChecksumSource {
+    static let artifactDigest = "artifact_digest"
+    static let cachedInstallInfo = "cached_install_info"
 }
 
 nonisolated struct WhisperRecognitionModelDownloadPlan: Equatable, Sendable {
@@ -745,6 +751,7 @@ actor WhisperRecognitionModelStore {
             state: .missing,
             localURL: nil,
             checksum: nil,
+            checksumSource: nil,
             updatedAt: clock()
         )
     }
@@ -767,16 +774,23 @@ actor WhisperRecognitionModelStore {
             state: .downloading,
             localURL: nil,
             checksum: nil,
+            checksumSource: nil,
             updatedAt: clock()
         )
     }
 
-    func markInstalled(_ modelID: WhisperRecognitionModelID, localURL: URL, checksum: String) {
+    func markInstalled(
+        _ modelID: WhisperRecognitionModelID,
+        localURL: URL,
+        checksum: String,
+        checksumSource: String = WhisperRecognitionModelChecksumSource.artifactDigest
+    ) {
         records[modelID] = WhisperRecognitionModelRecord(
             modelID: modelID,
             state: .installed,
             localURL: localURL,
             checksum: checksum,
+            checksumSource: checksumSource,
             updatedAt: clock()
         )
     }
@@ -787,6 +801,7 @@ actor WhisperRecognitionModelStore {
             state: .missing,
             localURL: nil,
             checksum: nil,
+            checksumSource: nil,
             updatedAt: clock()
         )
     }
