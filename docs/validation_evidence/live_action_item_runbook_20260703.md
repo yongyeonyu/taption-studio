@@ -101,10 +101,8 @@ python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --requir
 - Safely blocked: `true`
 - Blocked reasons:
   - owner enablement decision is not present
-  - connected-device cold Large STT2 prepare mitigation proof is not present
 - Next unblock actions:
   - Record owner enablement decision before exposing high-tier STT2 as public/default UI.
-  - Run connected-device cold Large prepare mitigation proof and show reduced wait, persistent prepared-cache reuse, or owner-approved queued UI behavior.
 - Local command aids:
 ```bash
 python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --require-blocked

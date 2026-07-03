@@ -222,6 +222,13 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "stt2_status": "complete",
                 "stt2_benchmark_status": "ok",
                 "stt2_latency_sec": 7.2,
+                "stt2_download_elapsed_sec": 0.4,
+                "stt2_prepare_elapsed_sec": 0.01,
+                "stt2_whisperkit_prepare_elapsed_sec": 0.005,
+                "stt2_whisperkit_cache_hit": True,
+                "stt2_dedicated_prewarm_status": "ok",
+                "stt2_prepare_mitigation_policy": "dedicated_runtime_prewarm_cache_reuse",
+                "stt2_prepare_mitigation_status": "proof_dedicated_runtime_prewarm_reused",
                 "stt2_memory_bytes_peak": 123456789,
                 "stt2_snapshot_count": 2,
                 "stt2_recognized_subtitle_count": 4,
@@ -431,6 +438,13 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(payload["stt2_candidate_failed_count"], 0)
         self.assertEqual(payload["stt2_runtime_status"], "complete")
         self.assertEqual(payload["stt2_latency_sec"], 7.2)
+        self.assertEqual(payload["stt2_prepare_elapsed_sec"], 0.01)
+        self.assertTrue(payload["stt2_whisperkit_cache_hit"])
+        self.assertEqual(payload["stt2_dedicated_prewarm_status"], "ok")
+        self.assertEqual(
+            payload["stt2_prepare_mitigation_status"],
+            "proof_dedicated_runtime_prewarm_reused",
+        )
         self.assertEqual(payload["stt2_recognized_subtitle_count"], 4)
 
     def test_high_tier_final_assembly_gate_accepts_selected_source_alignment_proof(self) -> None:

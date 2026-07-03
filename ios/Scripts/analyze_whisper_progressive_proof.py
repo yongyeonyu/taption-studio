@@ -592,6 +592,27 @@ def main() -> int:
     stt2_worker_count = numeric_int(latest_completed, "stt2_worker_count") if latest_completed else None
     stt2_benchmark_status = string_field(latest_completed, "stt2_benchmark_status") if latest_completed else ""
     stt2_release_gate = string_field(latest_completed, "stt2_release_gate") if latest_completed else ""
+    stt2_download_elapsed_sec = (
+        numeric_float(latest_completed, "stt2_download_elapsed_sec") if latest_completed else None
+    )
+    stt2_prepare_elapsed_sec = (
+        numeric_float(latest_completed, "stt2_prepare_elapsed_sec") if latest_completed else None
+    )
+    stt2_whisperkit_prepare_elapsed_sec = (
+        numeric_float(latest_completed, "stt2_whisperkit_prepare_elapsed_sec") if latest_completed else None
+    )
+    stt2_whisperkit_cache_hit = (
+        bool_field(latest_completed, "stt2_whisperkit_cache_hit") if latest_completed else None
+    )
+    stt2_dedicated_prewarm_status = (
+        string_field(latest_completed, "stt2_dedicated_prewarm_status") if latest_completed else ""
+    )
+    stt2_prepare_mitigation_policy = (
+        string_field(latest_completed, "stt2_prepare_mitigation_policy") if latest_completed else ""
+    )
+    stt2_prepare_mitigation_status = (
+        string_field(latest_completed, "stt2_prepare_mitigation_status") if latest_completed else ""
+    )
     stt2_selected_source_ratio = (
         numeric_float(latest_completed, "stt2_selected_source_ratio") if latest_completed else None
     )
@@ -772,6 +793,13 @@ def main() -> int:
         "stt2_benchmark_status": stt2_benchmark_status,
         "stt2_release_gate": stt2_release_gate,
         "stt2_latency_sec": stt2_latency_sec,
+        "stt2_download_elapsed_sec": stt2_download_elapsed_sec,
+        "stt2_prepare_elapsed_sec": stt2_prepare_elapsed_sec,
+        "stt2_whisperkit_prepare_elapsed_sec": stt2_whisperkit_prepare_elapsed_sec,
+        "stt2_whisperkit_cache_hit": stt2_whisperkit_cache_hit,
+        "stt2_dedicated_prewarm_status": stt2_dedicated_prewarm_status,
+        "stt2_prepare_mitigation_policy": stt2_prepare_mitigation_policy,
+        "stt2_prepare_mitigation_status": stt2_prepare_mitigation_status,
         "stt2_memory_bytes_peak": stt2_memory_bytes_peak,
         "stt2_snapshot_count": stt2_snapshot_count,
         "stt2_recognized_subtitle_count": stt2_recognized_subtitle_count,

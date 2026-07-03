@@ -206,6 +206,14 @@ private struct WhisperProgressiveProofSTT2BenchmarkResult {
     let rows: [WhisperRecognitionDraftRow]
 }
 
+private struct WhisperProgressiveProofSTT2PrewarmResult {
+    let modelURL: URL
+    let downloadElapsed: TimeInterval
+    let prepareElapsed: TimeInterval
+    let whisperKitPrepareElapsed: TimeInterval
+    let cacheHit: Bool
+}
+
 extension ContentViewModel {
     private static var didStartWhisperProgressiveProof = false
 
@@ -403,6 +411,13 @@ extension ContentViewModel {
             guard let modelURL = install.localURL else {
                 throw WhisperKitRecognitionRuntimeError.unsupportedModel
             }
+            let stt2DedicatedRuntime = WhisperKitRecognitionRuntime()
+            let stt2DedicatedPrewarmTask = startWhisperProgressiveProofSTT2CandidatePrewarm(
+                runtime: stt2DedicatedRuntime,
+                modelBaseURL: modelBaseURL,
+                enabled: stt2CandidateEnabled && executeSTT2CandidateBenchmark,
+                proofLogger: proofLogger
+            )
             let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
             let startedAt: Date
             let startedUptime: TimeInterval
@@ -656,7 +671,8 @@ extension ContentViewModel {
             let stt2BenchmarkResult: WhisperProgressiveProofSTT2BenchmarkResult
             if stt2CandidateEnabled && executeSTT2CandidateBenchmark {
                 stt2BenchmarkResult = await performWhisperProgressiveProofSTT2CandidateBenchmark(
-                    runtime: runtime,
+                    runtime: stt2DedicatedRuntime,
+                    dedicatedPrewarmTask: stt2DedicatedPrewarmTask,
                     mediaURL: mediaURL,
                     modelBaseURL: modelBaseURL,
                     scratchURL: scratchURL,
@@ -870,8 +886,99 @@ extension ContentViewModel {
         ]
     }
 
+    private func startWhisperProgressiveProofSTT2CandidatePrewarm(
+        runtime: WhisperKitRecognitionRuntime,
+        modelBaseURL: URL,
+        enabled: Bool,
+        proofLogger: WhisperDeviceProofFileEventLogger
+    ) -> Task<WhisperProgressiveProofSTT2PrewarmResult?, Never>? {
+        guard enabled else { return nil }
+        let candidate = WhisperRecognitionSTT2Candidate.fixed
+        let started = ProcessInfo.processInfo.systemUptime
+        let startedFields: [String: AutomationLogValue] = [
+            "model_id": .string(candidate.runtimeModelID.rawValue),
+            "runtime_variant": .string(candidate.runtimeVariant),
+            "stt2_prepare_mitigation_policy": .string("dedicated_runtime_prewarm_cache_reuse"),
+            "stt2_prepare_mitigation_status": .string("proof_dedicated_runtime_prewarm_started"),
+            "status": .string("started")
+        ]
+        logAutomation("whisper_progressive_proof_stt2_candidate_prewarm_started", fields: startedFields)
+        proofLogger.log("whisper_progressive_proof_stt2_candidate_prewarm_started", fields: startedFields)
+
+        return Task { [weak self] in
+            do {
+                let downloadStarted = ProcessInfo.processInfo.systemUptime
+                let install = try await runtime.downloadModelForProgressiveProof(
+                    candidate.runtimeModelID,
+                    downloadBase: modelBaseURL
+                )
+                let downloadElapsed = max(0, ProcessInfo.processInfo.systemUptime - downloadStarted)
+                guard let modelURL = install.localURL else {
+                    throw WhisperKitRecognitionRuntimeError.unsupportedModel
+                }
+                let prepareStarted = ProcessInfo.processInfo.systemUptime
+                let prepare = try await runtime.prepareSmallModel(from: modelURL)
+                let prepareElapsed = max(0, ProcessInfo.processInfo.systemUptime - prepareStarted)
+                let elapsed = max(0, ProcessInfo.processInfo.systemUptime - started)
+                let completedFields: [String: AutomationLogValue] = [
+                    "model_id": .string(candidate.runtimeModelID.rawValue),
+                    "runtime_variant": .string(candidate.runtimeVariant),
+                    "model_folder": .string(modelURL.lastPathComponent),
+                    "stt2_dedicated_prewarm_elapsed_sec": .double(elapsed),
+                    "stt2_dedicated_prewarm_download_elapsed_sec": .double(downloadElapsed),
+                    "stt2_dedicated_prewarm_prepare_elapsed_sec": .double(prepareElapsed),
+                    "stt2_dedicated_prewarm_whisperkit_prepare_elapsed_sec": .double(prepare.elapsed),
+                    "stt2_dedicated_prewarm_cache_hit": .bool(prepare.cacheHit),
+                    "stt2_prepare_mitigation_policy": .string("dedicated_runtime_prewarm_cache_reuse"),
+                    "stt2_prepare_mitigation_status": .string("proof_dedicated_runtime_prewarm_completed"),
+                    "status": .string("ok")
+                ]
+                await MainActor.run {
+                    self?.logAutomation(
+                        "whisper_progressive_proof_stt2_candidate_prewarm_completed",
+                        fields: completedFields
+                    )
+                }
+                proofLogger.log(
+                    "whisper_progressive_proof_stt2_candidate_prewarm_completed",
+                    fields: completedFields
+                )
+                return WhisperProgressiveProofSTT2PrewarmResult(
+                    modelURL: modelURL,
+                    downloadElapsed: downloadElapsed,
+                    prepareElapsed: prepareElapsed,
+                    whisperKitPrepareElapsed: prepare.elapsed,
+                    cacheHit: prepare.cacheHit
+                )
+            } catch {
+                let elapsed = max(0, ProcessInfo.processInfo.systemUptime - started)
+                let failedFields: [String: AutomationLogValue] = [
+                    "model_id": .string(candidate.runtimeModelID.rawValue),
+                    "runtime_variant": .string(candidate.runtimeVariant),
+                    "stt2_dedicated_prewarm_elapsed_sec": .double(elapsed),
+                    "stt2_prepare_mitigation_policy": .string("dedicated_runtime_prewarm_cache_reuse"),
+                    "stt2_prepare_mitigation_status": .string("proof_dedicated_runtime_prewarm_failed"),
+                    "error": .string(String(describing: error)),
+                    "status": .string("failed")
+                ]
+                await MainActor.run {
+                    self?.logAutomation(
+                        "whisper_progressive_proof_stt2_candidate_prewarm_failed",
+                        fields: failedFields
+                    )
+                }
+                proofLogger.log(
+                    "whisper_progressive_proof_stt2_candidate_prewarm_failed",
+                    fields: failedFields
+                )
+                return nil
+            }
+        }
+    }
+
     private func performWhisperProgressiveProofSTT2CandidateBenchmark(
         runtime: WhisperKitRecognitionRuntime,
+        dedicatedPrewarmTask: Task<WhisperProgressiveProofSTT2PrewarmResult?, Never>?,
         mediaURL: URL,
         modelBaseURL: URL,
         scratchURL: URL,
@@ -902,22 +1009,44 @@ extension ContentViewModel {
             proofLogger.log(stageEvent, fields: fields)
         }
         do {
-            let downloadStarted = ProcessInfo.processInfo.systemUptime
-            logStage("download_started")
-            let install = try await runtime.downloadModelForProgressiveProof(
-                candidate.runtimeModelID,
-                downloadBase: modelBaseURL
-            )
-            let downloadElapsed = max(0, ProcessInfo.processInfo.systemUptime - downloadStarted)
-            logStage(
-                "download_completed",
-                fields: [
-                    "stt2_download_elapsed_sec": .double(downloadElapsed),
-                    "stt2_download_local_url_present": .bool(install.localURL != nil)
-                ]
-            )
-            guard let modelURL = install.localURL else {
-                throw WhisperKitRecognitionRuntimeError.unsupportedModel
+            let prewarmResult = await dedicatedPrewarmTask?.value
+            let modelURL: URL
+            let downloadElapsed: TimeInterval
+            if let prewarmResult {
+                modelURL = prewarmResult.modelURL
+                downloadElapsed = prewarmResult.downloadElapsed
+                logStage(
+                    "dedicated_prewarm_ready",
+                    fields: [
+                        "stt2_dedicated_prewarm_status": .string("ok"),
+                        "stt2_dedicated_prewarm_download_elapsed_sec": .double(prewarmResult.downloadElapsed),
+                        "stt2_dedicated_prewarm_prepare_elapsed_sec": .double(prewarmResult.prepareElapsed),
+                        "stt2_dedicated_prewarm_whisperkit_prepare_elapsed_sec": .double(prewarmResult.whisperKitPrepareElapsed),
+                        "stt2_dedicated_prewarm_cache_hit": .bool(prewarmResult.cacheHit),
+                        "stt2_prepare_mitigation_policy": .string("dedicated_runtime_prewarm_cache_reuse"),
+                        "stt2_prepare_mitigation_status": .string("proof_dedicated_runtime_prewarm_ready")
+                    ]
+                )
+            } else {
+                let downloadStarted = ProcessInfo.processInfo.systemUptime
+                logStage("download_started")
+                let install = try await runtime.downloadModelForProgressiveProof(
+                    candidate.runtimeModelID,
+                    downloadBase: modelBaseURL
+                )
+                downloadElapsed = max(0, ProcessInfo.processInfo.systemUptime - downloadStarted)
+                logStage(
+                    "download_completed",
+                    fields: [
+                        "stt2_download_elapsed_sec": .double(downloadElapsed),
+                        "stt2_download_local_url_present": .bool(install.localURL != nil),
+                        "stt2_dedicated_prewarm_status": .string("unavailable")
+                    ]
+                )
+                guard let installURL = install.localURL else {
+                    throw WhisperKitRecognitionRuntimeError.unsupportedModel
+                }
+                modelURL = installURL
             }
             let prepareStarted = ProcessInfo.processInfo.systemUptime
             logStage("prepare_started")
@@ -928,7 +1057,18 @@ extension ContentViewModel {
                 fields: [
                     "stt2_prepare_elapsed_sec": .double(prepareElapsed),
                     "stt2_whisperkit_prepare_elapsed_sec": .double(prepare.elapsed),
-                    "stt2_whisperkit_cache_hit": .bool(prepare.cacheHit)
+                    "stt2_whisperkit_cache_hit": .bool(prepare.cacheHit),
+                    "stt2_dedicated_prewarm_status": .string(prewarmResult == nil ? "unavailable" : "ok"),
+                    "stt2_prepare_mitigation_policy": .string(
+                        prewarmResult == nil
+                            ? "direct_prepare_without_dedicated_prewarm"
+                            : "dedicated_runtime_prewarm_cache_reuse"
+                    ),
+                    "stt2_prepare_mitigation_status": .string(
+                        prewarmResult == nil
+                            ? "proof_dedicated_runtime_prewarm_unavailable"
+                            : "proof_dedicated_runtime_prewarm_reused"
+                    )
                 ]
             )
             let stt2Profile = performanceProfile.throttledForInteractivePlayback()
@@ -980,9 +1120,21 @@ extension ContentViewModel {
                 "stt2_release_gate": .string("proof_only_benchmark"),
                 "stt2_cancellation_status": .string("not_cancelled"),
                 "stt2_latency_sec": .double(elapsed),
+                "stt2_download_elapsed_sec": .double(downloadElapsed),
                 "stt2_prepare_elapsed_sec": .double(prepareElapsed),
                 "stt2_whisperkit_prepare_elapsed_sec": .double(prepare.elapsed),
                 "stt2_whisperkit_cache_hit": .bool(prepare.cacheHit),
+                "stt2_dedicated_prewarm_status": .string(prewarmResult == nil ? "unavailable" : "ok"),
+                "stt2_prepare_mitigation_policy": .string(
+                    prewarmResult == nil
+                        ? "direct_prepare_without_dedicated_prewarm"
+                        : "dedicated_runtime_prewarm_cache_reuse"
+                ),
+                "stt2_prepare_mitigation_status": .string(
+                    prewarmResult == nil
+                        ? "proof_dedicated_runtime_prewarm_unavailable"
+                        : "proof_dedicated_runtime_prewarm_reused"
+                ),
                 "stt2_snapshot_count": .int(snapshotCount),
                 "stt2_recognized_subtitle_count": .int(recognizedRows.count),
                 "stt2_coverage_ratio": .double(coverageRatio),

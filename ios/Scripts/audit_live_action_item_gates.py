@@ -358,16 +358,24 @@ def future_device_item(repo_root: Path) -> dict[str, Any]:
 
 def high_tier_item(repo_root: Path) -> dict[str, Any]:
     result = analyze_high_tier(repo_root, repo_root / DEFAULT_HIGH_TIER_PROOF)
+    blocked_reasons = result.get("blocked_reasons", [])
+    next_unblock_actions: list[str] = []
+    if not result["accepted"]:
+        if "owner enablement decision is not present" in blocked_reasons:
+            next_unblock_actions.append(
+                "Record owner enablement decision before exposing high-tier STT2 as public/default UI."
+            )
+        if "connected-device cold Large STT2 prepare mitigation proof is not present" in blocked_reasons:
+            next_unblock_actions.append(
+                "Run connected-device cold Large prepare mitigation proof and show reduced wait, persistent prepared-cache reuse, or owner-approved queued UI behavior."
+            )
     return {
         "id": "high-tier-stt1-stt2-vad-ensemble",
         "status": result["status"],
         "accepted": result["accepted"],
         "safely_blocked": result["safely_blocked"],
-        "blocked_reasons": result.get("blocked_reasons", []),
-        "next_unblock_actions": [] if result["accepted"] else [
-            "Record owner enablement decision before exposing high-tier STT2 as public/default UI.",
-            "Run connected-device cold Large prepare mitigation proof and show reduced wait, persistent prepared-cache reuse, or owner-approved queued UI behavior.",
-        ],
+        "blocked_reasons": blocked_reasons,
+        "next_unblock_actions": next_unblock_actions,
         "facts": result,
     }
 

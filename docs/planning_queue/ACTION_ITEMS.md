@@ -56,11 +56,12 @@
   `proved=15`, `partial=0`, `unproved=0`.
 - latest live-queue audit: `2026-07-03` post-`01.00.56 (113)` local/source
   gates were rechecked. Touch/L-handle physical XCUITest still cannot enter the
-  test body because host Automation Mode remains disabled; the connected iPad
-  live lock check now reports `passcodeRequired=false` and
+  test body because host Developer Tools security is disabled; Automation Mode
+  remains disabled even though authentication bypass is configured. The
+  connected iPad live lock check now reports `passcodeRequired=false` and
   `unlockedSinceBoot=true`. Recognition Medium, App Store account-side
   metadata/pricing/screenshots/privacy answers, iPhone low-end performance,
-  high-tier owner/prepare, and RNNoise acceptance remain intentionally blocked
+  high-tier owner enablement, and RNNoise acceptance remain intentionally blocked
   by their explicit gates.
 - `2026-07-03` live action gate audit now records the whole remaining queue in
   `docs/validation_evidence/live_action_item_gates_20260703.json`. Validation
@@ -72,9 +73,9 @@
   --require-accounted`. The audit reports `status=blocked_external_gates`,
   `all_local_gates_accounted=true`, `accepted_count=0`,
   `safely_blocked_count=7`, and `ready_for_device_proof_count=0`; item-level
-  blockers are host Automation Mode disabled, Medium manifest + post-relaunch
+  blockers are host Developer Tools security disabled, Medium manifest + post-relaunch
   proof missing, App Store Text/account fields missing, low-end phone proof
-  missing, high-tier owner/cold Large prepare proof missing, and RNNoise
+  missing, high-tier owner enablement missing, and RNNoise
   model/license/App Review/device proof missing. The post-refactor Medium and
   model-storage audits now read
   `WhisperRecognitionModelCatalogStore.swift` and
@@ -1298,16 +1299,33 @@
     device`; immediate lock-state recheck reported `passcodeRequired: true`.
     Keep this as locked-device/DDI preflight evidence only, not Large prepare
     mitigation proof. Retry after the iPad is unlocked and remains awake.
+  - `2026-07-03`: connected-iPad dedicated STT2 prewarm mitigation proof passed
+    with
+    `ios/Reports/WhisperProgressiveProof/high-tier-prepare-mitigation-dedicated-prewarm-20260703T121334Z/`.
+    A pre-patch refresh
+    `high-tier-prepare-mitigation-refresh-20260703T120521Z` showed the proof path
+    bypassed the STT2 prewarm lane and still spent `68.147s` in Large prepare
+    with `stt2_whisperkit_cache_hit=false`. After the dedicated proof prewarm
+    runner change, the benchmark reused the prepared Large runtime/cache:
+    analyzer failures `[]`, `stt2_dedicated_prewarm_status=ok`,
+    `stt2_prepare_elapsed_sec=0.0006316249491646886`,
+    `stt2_whisperkit_prepare_elapsed_sec=0.000013125012628734112`,
+    `stt2_whisperkit_cache_hit=true`, STT2 latency `77.940s`, STT2 rows `71`,
+    final assembly `complete`, selected-source behavior `ok`, VAD alignment
+    max error `0.0s`, playback/scrub `measured_ok`, edit p95 `1.149ms`,
+    thermal max `nominal`, memory pressure end `warning`, and resource governor
+    throttle during recognition `true`.
+  - `2026-07-03`: high-tier exposure audit now reports `status=blocked`,
+    `safely_blocked=true`, findings `[]`, and blocked reasons only
+    `owner enablement decision is not present`. The public/default release path
+    remains single-model until the owner explicitly decides to expose the
+    high-tier STT1+STT2+VAD ensemble.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until an explicit owner
      enablement decision says to expose the high-tier ensemble.
-  2. Before any user-visible/default high-tier ensemble enablement, reduce or
-     prove mitigation for the cold Large prepare cost on a connected device.
-     The source queued UI and dedicated internal STT2 prewarm lane are now
-     present, but the current connected-iPad proof still spent `68.372s` in
-     prepare before transcription, so public/default exposure needs fresh
-     device proof for lower prepare wait, persistent prepared-cache reuse, or an
-     owner-approved queued UI release design.
+  2. If the owner approves public/default high-tier exposure, rerun the
+     connected-device mitigation proof on the target build/media before
+     enabling it for users.
 
 ### `rnnoise-audio-noise-reduction`
 

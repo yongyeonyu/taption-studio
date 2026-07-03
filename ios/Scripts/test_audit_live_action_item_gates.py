@@ -101,6 +101,14 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
                 "post_relaunch_small_medium_large_connected_ipad_proof_missing",
             ],
         )
+        self.assertEqual(
+            items["high-tier-stt1-stt2-vad-ensemble"]["blocked_reasons"],
+            ["owner enablement decision is not present"],
+        )
+        self.assertNotIn(
+            "cold Large prepare mitigation proof",
+            " ".join(items["high-tier-stt1-stt2-vad-ensemble"]["next_unblock_actions"]),
+        )
         self.assertTrue(
             items["app-store-closeout"]["facts"]["text_packet"]["ready_for_account_entry"]
         )

@@ -40,6 +40,12 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     metrics = passing_proof.get("metrics")
     if not isinstance(metrics, dict):
         metrics = {}
+    mitigation_proof = final_gate.get("cold_large_prepare_mitigation_proof")
+    if not isinstance(mitigation_proof, dict):
+        mitigation_proof = {}
+    mitigation_metrics = mitigation_proof.get("metrics")
+    if not isinstance(mitigation_metrics, dict):
+        mitigation_metrics = {}
     limitations = final_gate.get("remaining_limitations")
     if not isinstance(limitations, list):
         limitations = []
@@ -51,27 +57,48 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     content_view_model = read_text(
         repo_root / "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift"
     )
+    progressive_proof = read_text(
+        repo_root / "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveProof.swift"
+    )
     shared_menu = read_text(repo_root / "ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift")
     popups = read_text(repo_root / "ios/Taption/UI/Release/EditorCanvasView+Popups.swift")
     widgets = read_text(repo_root / "ios/Taption/UI/Release/EditorCanvasView+Widgets.swift")
     timeline = read_text(repo_root / "ios/Taption/UI/Release/VideoTimelinePanels.swift")
     tests = read_text(repo_root / "ios/TaptionTests/UI/ContentViewModelTests.swift")
 
-    stt2_prepare_elapsed = metrics.get("stt2_prepare_elapsed_sec")
+    mitigation_prepare_elapsed = mitigation_metrics.get("stt2_prepare_elapsed_sec")
+    if not isinstance(mitigation_prepare_elapsed, (int, float)):
+        mitigation_prepare_elapsed = None
+    stt2_prepare_elapsed = mitigation_prepare_elapsed
+    if stt2_prepare_elapsed is None:
+        stt2_prepare_elapsed = metrics.get("stt2_prepare_elapsed_sec")
     if not isinstance(stt2_prepare_elapsed, (int, float)):
         stt2_prepare_elapsed = None
+    mitigation_present = (
+        final_gate.get("cold_large_prepare_mitigation_present") is True
+        and mitigation_proof.get("status") == "passed"
+        and isinstance(mitigation_prepare_elapsed, (int, float))
+        and mitigation_prepare_elapsed < 30
+        and mitigation_metrics.get("stt2_whisperkit_cache_hit") is True
+        and mitigation_metrics.get("stt2_dedicated_prewarm_status") == "ok"
+    )
+    owner_enablement_present = final_gate.get("owner_enablement_decision_present") is True
 
     gates = {
         "final_assembly_passed_hidden_internal": final_gate.get("status") == "passed_hidden_internal",
         "connected_device_final_assembly_passed": passing_proof.get("status") == "passed",
         "cold_large_prepare_latency_recorded": stt2_prepare_elapsed is not None,
-        "cold_large_prepare_requires_mitigation": (
-            isinstance(stt2_prepare_elapsed, (int, float)) and stt2_prepare_elapsed >= 30
+        "cold_large_prepare_mitigation_state_valid": (
+            mitigation_present
+            or (isinstance(stt2_prepare_elapsed, (int, float)) and stt2_prepare_elapsed >= 30)
         ),
         "remaining_limitations_keep_owner_enablement": "owner enablement" in limitations_text,
         "remaining_limitations_keep_prepare_mitigation": (
-            "prewarm" in limitations_text
-            and ("prepared-cache" in limitations_text or "queued UI" in limitations_text)
+            mitigation_present
+            or (
+                "prewarm" in limitations_text
+                and ("prepared-cache" in limitations_text or "queued UI" in limitations_text)
+            )
         ),
         "source_mitigation_declares_no_public_exposure": (
             source_mitigation.get("status") == "source_queued_ui_and_dedicated_stt2_prewarm_present"
@@ -81,6 +108,8 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
         ),
         "source_mitigation_requires_connected_device_proof": (
             "Connected-device proof of reduced Large prepare latency is still required"
+            in str(source_mitigation.get("description") or "")
+            or "Connected-device mitigation proof is tracked separately"
             in str(source_mitigation.get("description") or "")
         ),
         "view_model_rejects_public_stt2_toggle": has_all(
@@ -118,6 +147,18 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
                 '"whisper_menu_stt2_candidate_prewarm_started"',
                 '"deferred_dedicated_runtime_prewarm"',
                 '"source_internal_stt2_prewarm_no_public_exposure"',
+            ],
+        ),
+        "proof_stt2_benchmark_uses_dedicated_prewarm_runtime": has_all(
+            progressive_proof,
+            [
+                "startWhisperProgressiveProofSTT2CandidatePrewarm",
+                "stt2DedicatedRuntime",
+                "dedicatedPrewarmTask",
+                '"whisper_progressive_proof_stt2_candidate_prewarm_started"',
+                '"whisper_progressive_proof_stt2_candidate_prewarm_completed"',
+                '"dedicated_runtime_prewarm_cache_reuse"',
+                '"proof_dedicated_runtime_prewarm_reused"',
             ],
         ),
         "popup_hides_stt2_controls_without_internal_gate": has_all(
@@ -176,12 +217,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
         ),
     }
 
-    accepted = (
-        final_gate.get("owner_enablement_decision_present") is True
-        and final_gate.get("cold_large_prepare_mitigation_present") is True
-        and stt2_prepare_elapsed is not None
-        and stt2_prepare_elapsed < 30
-    )
+    accepted = owner_enablement_present and mitigation_present
     safely_blocked = all(gates.values()) and not accepted
     status = "accepted" if accepted else "blocked" if safely_blocked else "fail"
     findings = [
@@ -207,12 +243,23 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
         "gates": gates,
         "findings": findings,
         "blocked_reasons": [] if accepted else [
-            "owner enablement decision is not present",
-            "connected-device cold Large STT2 prepare mitigation proof is not present",
+            reason for reason, present in [
+                ("owner enablement decision is not present", owner_enablement_present),
+                (
+                    "connected-device cold Large STT2 prepare mitigation proof is not present",
+                    mitigation_present,
+                ),
+            ]
+            if not present
         ],
         "source_mitigation_policy": source_mitigation,
+        "connected_device_mitigation_proof": mitigation_proof,
         "notes": [
-            "Blocked is expected until owner approval and connected-device Large prepare mitigation proof exist.",
+            (
+                "Blocked is expected until owner approval exists."
+                if mitigation_present
+                else "Blocked is expected until owner approval and connected-device Large prepare mitigation proof exist."
+            ),
             "The public/default release path must stay single-model while this audit is blocked.",
         ],
     }

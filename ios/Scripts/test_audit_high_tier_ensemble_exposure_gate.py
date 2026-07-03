@@ -36,20 +36,39 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
         public_toggle_guard: bool = True,
         source_mitigation_proof: bool = True,
         prepare_sec: float = 68.372,
+        connected_mitigation_proof: bool = False,
     ) -> None:
+        remaining_limitations = [
+            "High-tier ensemble remains hidden/internal until an explicit owner enablement decision.",
+        ]
+        if not connected_mitigation_proof:
+            remaining_limitations.append(
+                "Cold Large STT2 prepare still took 68.372 seconds on the connected iPad proof, so public/default exposure needs prewarm, prepared-cache reuse, or explicit queued UI."
+            )
         proof = {
             "final_assembly_selection_gate": {
                 "status": "passed_hidden_internal",
-                "remaining_limitations": [
-                    "High-tier ensemble remains hidden/internal until an explicit owner enablement decision.",
-                    "Cold Large STT2 prepare still took 68.372 seconds on the connected iPad proof, so public/default exposure needs prewarm, prepared-cache reuse, or explicit queued UI.",
-                ],
+                "remaining_limitations": remaining_limitations,
+                "cold_large_prepare_mitigation_present": connected_mitigation_proof,
+                "owner_enablement_decision_present": False,
                 "connected_device_passing_proof": {
                     "status": "passed",
                     "metrics": {
                         "stt2_prepare_elapsed_sec": prepare_sec,
                     },
                 },
+                "cold_large_prepare_mitigation_proof": (
+                    {
+                        "status": "passed",
+                        "metrics": {
+                            "stt2_prepare_elapsed_sec": 0.01,
+                            "stt2_whisperkit_cache_hit": True,
+                            "stt2_dedicated_prewarm_status": "ok",
+                        },
+                    }
+                    if connected_mitigation_proof
+                    else {}
+                ),
                 "cold_large_prepare_mitigation_source_policy": (
                     {
                         "status": "source_queued_ui_and_dedicated_stt2_prewarm_present",
@@ -87,6 +106,15 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
         write(
             root / "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift",
             guard,
+        )
+        write(
+            root / "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveProof.swift",
+            'startWhisperProgressiveProofSTT2CandidatePrewarm stt2DedicatedRuntime '
+            'dedicatedPrewarmTask '
+            '"whisper_progressive_proof_stt2_candidate_prewarm_started" '
+            '"whisper_progressive_proof_stt2_candidate_prewarm_completed" '
+            '"dedicated_runtime_prewarm_cache_reuse" '
+            '"proof_dedicated_runtime_prewarm_reused"',
         )
         write(
             root / "ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift",
@@ -144,6 +172,23 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
             "view_model_rejects_public_stt2_toggle",
             {finding["gate"] for finding in payload["findings"]},
         )
+
+    def test_connected_prepare_mitigation_leaves_only_owner_decision_blocker(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_repo(root, connected_mitigation_proof=True)
+
+            completed = run_audit(root, "--require-blocked")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "blocked")
+        self.assertTrue(payload["safely_blocked"])
+        self.assertEqual(
+            payload["blocked_reasons"],
+            ["owner enablement decision is not present"],
+        )
+        self.assertEqual(payload["stt2_prepare_elapsed_sec"], 0.01)
 
     def test_source_mitigation_must_not_claim_connected_device_proof(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
