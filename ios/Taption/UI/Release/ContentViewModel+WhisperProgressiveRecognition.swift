@@ -509,7 +509,8 @@ extension ContentViewModel {
         let editActive = timelineDragSession != nil || whisperProgressiveInteractiveEditIsActive()
         return WhisperRecognitionResourceGovernorState(
             playbackActive: isPlaying || playbackController.isPlaying,
-            editActive: editActive
+            editActive: editActive,
+            memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage
         )
     }
 
@@ -962,7 +963,8 @@ extension ContentViewModel {
             "resource_governor_worker_count": .int(metrics.resourceGovernorWorkerCount),
             "resource_governor_publish_interval_sec": .double(metrics.resourceGovernorPublishMinimumInterval),
             "resource_governor_playback_active": .bool(metrics.resourceGovernorPlaybackActive),
-            "resource_governor_edit_active": .bool(metrics.resourceGovernorEditActive)
+            "resource_governor_edit_active": .bool(metrics.resourceGovernorEditActive),
+            "resource_governor_memory_pressure_stage": .string(metrics.resourceGovernorMemoryPressureStage)
         ]
         if let elapsed = metrics.whisperAudioLoadingElapsed {
             fields["whisper_audio_loading_elapsed_sec"] = .double(elapsed)
@@ -1017,6 +1019,8 @@ extension ContentViewModel {
                 current["resource_governor_playback_active"] ?? .bool(false)
             merged["resource_governor_edit_active_during_recognition"] =
                 current["resource_governor_edit_active"] ?? .bool(false)
+            merged["resource_governor_memory_pressure_stage_during_recognition"] =
+                current["resource_governor_memory_pressure_stage"] ?? .string("normal")
             return merged
         }
 
@@ -1031,6 +1035,8 @@ extension ContentViewModel {
                 previous["resource_governor_playback_active_during_recognition"] ?? .bool(false)
             merged["resource_governor_edit_active_during_recognition"] =
                 previous["resource_governor_edit_active_during_recognition"] ?? .bool(false)
+            merged["resource_governor_memory_pressure_stage_during_recognition"] =
+                previous["resource_governor_memory_pressure_stage_during_recognition"] ?? .string("normal")
             return merged
         }
 
@@ -1044,6 +1050,8 @@ extension ContentViewModel {
             previous["resource_governor_playback_active"] ?? .bool(false)
         merged["resource_governor_edit_active_during_recognition"] =
             previous["resource_governor_edit_active"] ?? .bool(false)
+        merged["resource_governor_memory_pressure_stage_during_recognition"] =
+            previous["resource_governor_memory_pressure_stage"] ?? .string("normal")
         return merged
     }
 
@@ -1488,7 +1496,8 @@ extension ContentViewModel {
             baseProfile: livePerformanceProfile,
             modelID: modelID,
             playbackActive: resourceGovernorPlaybackActive,
-            editActive: resourceGovernorEditActive
+            editActive: resourceGovernorEditActive,
+            memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage
         )
         let performanceProfile = resourceGovernorDecision.profile
         let recognitionStartedUptime = ProcessInfo.processInfo.systemUptime

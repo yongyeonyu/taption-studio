@@ -757,6 +757,7 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
     let resourceGovernorPublishMinimumInterval: TimeInterval
     let resourceGovernorPlaybackActive: Bool
     let resourceGovernorEditActive: Bool
+    let resourceGovernorMemoryPressureStage: String
 
     init(
         audioExtractionElapsed: TimeInterval,
@@ -779,7 +780,8 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
         resourceGovernorWorkerCount: Int = 0,
         resourceGovernorPublishMinimumInterval: TimeInterval = 0,
         resourceGovernorPlaybackActive: Bool = false,
-        resourceGovernorEditActive: Bool = false
+        resourceGovernorEditActive: Bool = false,
+        resourceGovernorMemoryPressureStage: String = "normal"
     ) {
         self.audioExtractionElapsed = audioExtractionElapsed
         self.clipAudioCacheElapsed = max(0, clipAudioCacheElapsed)
@@ -802,6 +804,10 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
         self.resourceGovernorPublishMinimumInterval = max(0, resourceGovernorPublishMinimumInterval)
         self.resourceGovernorPlaybackActive = resourceGovernorPlaybackActive
         self.resourceGovernorEditActive = resourceGovernorEditActive
+        self.resourceGovernorMemoryPressureStage =
+            WhisperRecognitionResourceGovernorState.normalizedMemoryPressureStage(
+                resourceGovernorMemoryPressureStage
+            )
     }
 }
 

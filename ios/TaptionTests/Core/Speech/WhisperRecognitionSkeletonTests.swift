@@ -1503,6 +1503,20 @@ struct WhisperRecognitionSkeletonTests {
             playbackActive: false,
             editActive: false
         )
+        let memoryPressureSmall = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .smallMultilingual,
+            playbackActive: false,
+            editActive: false,
+            memoryPressureStage: "warning"
+        )
+        let interactiveCriticalLarge = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .largeMultilingual,
+            playbackActive: false,
+            editActive: true,
+            memoryPressureStage: "critical"
+        )
 
         #expect(medium.isThrottled)
         #expect(medium.policyID == "interactive_throttle")
@@ -1517,6 +1531,12 @@ struct WhisperRecognitionSkeletonTests {
         #expect(smallPlayback.profile == base)
         #expect(!idleLarge.isThrottled)
         #expect(idleLarge.profile == base)
+        #expect(memoryPressureSmall.isThrottled)
+        #expect(memoryPressureSmall.policyID == "memory_pressure_throttle")
+        #expect(memoryPressureSmall.profile.transcriptionWorkerCount == 1)
+        #expect(memoryPressureSmall.profile.stagePublishMinimumInterval == 0.45)
+        #expect(interactiveCriticalLarge.isThrottled)
+        #expect(interactiveCriticalLarge.policyID == "interactive_throttle")
     }
 
     @Test func accuracyFirstLiveDraftPublishingUsesStableUnbatchedProgressiveWindows() {

@@ -1075,6 +1075,20 @@
     while Recognition is running, not the full physical whole-loop UX proof.
     Keep `memory_pressure_stage_end=critical` as a memory-optimization signal
     even though thermal stayed nominal and the responsiveness gate passed.
+  - `2026-07-04 KST`: Recognition resource governor now carries live memory
+    pressure into per-window scheduling. If `PlaybackResourceSampler` reports
+    `warning` or `critical`, the Whisper progressive runtime selects a 1-worker
+    memory-pressure throttle even when playback/edit are idle; if edit/playback
+    is also active, the existing `interactive_throttle` policy remains the
+    reported reason. The analyzer now has a split
+    `--require-connected-device-memory-pressure-evidence` gate plus
+    `--max-memory-pressure-stage`; the existing Large overlap proof preserves
+    `memory_pressure_stage_end=critical` under the evidence gate but fails the
+    warning budget with
+    `memory_pressure_stage_end_too_high_value_critical_max_warning`. This is a
+    code-path hardening step; rerun the connected-iPad Large overlap proof to
+    confirm whether the new memory-pressure governor lowers end-stage pressure
+    below `critical`.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`

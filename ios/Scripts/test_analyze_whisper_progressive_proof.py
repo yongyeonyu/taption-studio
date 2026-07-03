@@ -178,6 +178,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "resource_governor_throttle_policy_during_recognition": "interactive_throttle",
                 "resource_governor_throttled_during_recognition": True,
                 "resource_governor_worker_count_during_recognition": 1,
+                "resource_governor_memory_pressure_stage_during_recognition": "warning",
                 "runtime_audio_extraction_elapsed_sec": 0.2,
                 "runtime_batch_window_count": 2,
                 "runtime_transcription_elapsed_sec": 1.3,
@@ -338,8 +339,72 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertEqual(payload["physical_memory_bytes"], 8_000_000_000)
         self.assertEqual(payload["memory_peak_sample_source"], "start_end_process_rss")
+        self.assertEqual(payload["resource_governor_memory_pressure_stage_during_recognition"], "warning")
         self.assertEqual(payload["battery_level_status"], "sampled")
         self.assertEqual(payload["thermal_state_max"], "fair")
+
+    def test_connected_device_memory_pressure_budget_accepts_warning(self) -> None:
+        result = self.run_analyzer(
+            self.proof_records(),
+            *self.strict_args(),
+            "--require-connected-device-resource-proof",
+            "--max-memory-pressure-stage",
+            "warning",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["memory_pressure_stage_end"], "warning")
+
+    def test_connected_device_memory_pressure_evidence_accepts_critical_without_budget(self) -> None:
+        records = self.proof_records()
+        records[5]["memory_pressure_stage_end"] = "critical"
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-connected-device-memory-pressure-evidence",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+        self.assertEqual(payload["memory_pressure_stage_end"], "critical")
+
+    def test_connected_device_memory_pressure_evidence_does_not_require_battery_or_thermal(self) -> None:
+        records = self.proof_records()
+        for key in list(records[5]):
+            if key.startswith("battery_") or key.startswith("thermal_"):
+                records[5].pop(key)
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-connected-device-memory-pressure-evidence",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+
+    def test_connected_device_memory_pressure_budget_rejects_critical(self) -> None:
+        records = self.proof_records()
+        records[5]["memory_pressure_stage_end"] = "critical"
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-connected-device-resource-proof",
+            "--max-memory-pressure-stage",
+            "warning",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "memory_pressure_stage_end_too_high_value_critical_max_warning",
+            payload["failures"],
+        )
 
     def test_connected_device_resource_gate_rejects_missing_resource_fields(self) -> None:
         records = self.proof_records()

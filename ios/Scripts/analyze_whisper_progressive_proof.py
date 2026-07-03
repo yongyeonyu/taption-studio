@@ -97,6 +97,13 @@ def is_known_state(value: str, allowed: set[str]) -> bool:
     return bool(value) and value in allowed
 
 
+MEMORY_PRESSURE_ORDER = {
+    "normal": 0,
+    "warning": 1,
+    "critical": 2,
+}
+
+
 def normalize_vad_policy(value: Any) -> str:
     if not isinstance(value, str):
         return ""
@@ -151,6 +158,7 @@ def main() -> int:
     parser.add_argument("--require-subtitle-patch-publish", action="store_true")
     parser.add_argument("--require-stt2-candidate-executed", action="store_true")
     parser.add_argument("--require-connected-device-resource-proof", action="store_true")
+    parser.add_argument("--require-connected-device-memory-pressure-evidence", action="store_true")
     parser.add_argument("--require-vad-runtime-evidence", action="store_true")
     parser.add_argument("--require-high-tier-final-assembly-selection-proof", action="store_true")
     parser.add_argument("--expect-vad-policy", choices=("disabled", "raw", "overlap_merge"))
@@ -162,6 +170,7 @@ def main() -> int:
     parser.add_argument("--max-edit-responsiveness-p95-ms", type=float)
     parser.add_argument("--max-seek-responsiveness-p95-ms", type=float)
     parser.add_argument("--max-playback-toggle-responsiveness-p95-ms", type=float)
+    parser.add_argument("--max-memory-pressure-stage", choices=tuple(MEMORY_PRESSURE_ORDER))
     parser.add_argument("--max-stt2-vad-alignment-error-sec", type=float, default=0.12)
     args = parser.parse_args()
 
@@ -550,6 +559,10 @@ def main() -> int:
     memory_pressure_stage_end = (
         string_field(latest_completed, "memory_pressure_stage_end") if latest_completed else ""
     )
+    resource_governor_memory_pressure_stage_during_recognition = (
+        string_field(latest_completed, "resource_governor_memory_pressure_stage_during_recognition")
+        if latest_completed else ""
+    )
     battery_level_start = numeric_float(latest_completed, "battery_level_start") if latest_completed else None
     battery_level_end = numeric_float(latest_completed, "battery_level_end") if latest_completed else None
     battery_delta_percent = numeric_float(latest_completed, "battery_delta_percent") if latest_completed else None
@@ -559,7 +572,11 @@ def main() -> int:
     thermal_state_start = string_field(latest_completed, "thermal_state_start") if latest_completed else ""
     thermal_state_end = string_field(latest_completed, "thermal_state_end") if latest_completed else ""
     thermal_state_max = string_field(latest_completed, "thermal_state_max") if latest_completed else ""
-    if args.require_connected_device_resource_proof:
+    require_memory_pressure_evidence = (
+        args.require_connected_device_resource_proof
+        or args.require_connected_device_memory_pressure_evidence
+    )
+    if require_memory_pressure_evidence:
         if physical_memory_bytes is None or physical_memory_bytes <= 0:
             failures.append(f"physical_memory_bytes_{physical_memory_bytes}")
         if available_memory_start_bytes is None or available_memory_start_bytes <= 0:
@@ -592,6 +609,7 @@ def main() -> int:
             failures.append(f"memory_pressure_stage_start_{memory_pressure_stage_start or 'missing'}")
         if memory_pressure_stage_end not in {"normal", "warning", "critical"}:
             failures.append(f"memory_pressure_stage_end_{memory_pressure_stage_end or 'missing'}")
+    if args.require_connected_device_resource_proof:
         if not is_ratio(battery_level_start):
             failures.append(f"battery_level_start_{battery_level_start}")
         if not is_ratio(battery_level_end):
@@ -610,6 +628,16 @@ def main() -> int:
             failures.append(f"thermal_state_end_{thermal_state_end or 'missing'}")
         if not is_known_state(thermal_state_max, {"nominal", "fair", "serious", "critical"}):
             failures.append(f"thermal_state_max_{thermal_state_max or 'missing'}")
+    if args.max_memory_pressure_stage is not None:
+        max_allowed_memory_pressure = MEMORY_PRESSURE_ORDER[args.max_memory_pressure_stage]
+        observed_memory_pressure = MEMORY_PRESSURE_ORDER.get(memory_pressure_stage_end)
+        if observed_memory_pressure is None:
+            failures.append(f"memory_pressure_stage_end_{memory_pressure_stage_end or 'missing'}")
+        elif observed_memory_pressure > max_allowed_memory_pressure:
+            failures.append(
+                "memory_pressure_stage_end_too_high_"
+                f"value_{memory_pressure_stage_end}_max_{args.max_memory_pressure_stage}"
+            )
 
     vad_status = string_field(latest_completed, "vad_status") if latest_completed else ""
     vad_runtime_status = string_field(latest_completed, "vad_runtime_status") if latest_completed else ""
@@ -872,6 +900,9 @@ def main() -> int:
         "process_cpu_percent_end": process_cpu_percent_end,
         "memory_pressure_stage_start": memory_pressure_stage_start,
         "memory_pressure_stage_end": memory_pressure_stage_end,
+        "resource_governor_memory_pressure_stage_during_recognition": (
+            resource_governor_memory_pressure_stage_during_recognition
+        ),
         "battery_level_start": battery_level_start,
         "battery_level_end": battery_level_end,
         "battery_delta_percent": battery_delta_percent,

@@ -275,7 +275,8 @@ actor WhisperKitRecognitionRuntime {
                                 baseProfile: performanceProfile,
                                 modelID: modelID,
                                 playbackActive: governorState.playbackActive,
-                                editActive: governorState.editActive
+                                editActive: governorState.editActive,
+                                memoryPressureStage: governorState.memoryPressureStage
                             )
                             let options = Self.progressiveDecodingOptions(
                                 languageCode: languageCode,
@@ -346,7 +347,8 @@ actor WhisperKitRecognitionRuntime {
                                         resourceGovernorWorkerCount: governorDecision.profile.transcriptionWorkerCount,
                                         resourceGovernorPublishMinimumInterval: governorDecision.profile.stagePublishMinimumInterval,
                                         resourceGovernorPlaybackActive: governorState.playbackActive,
-                                        resourceGovernorEditActive: governorState.editActive
+                                        resourceGovernorEditActive: governorState.editActive,
+                                        resourceGovernorMemoryPressureStage: governorState.memoryPressureStage
                                     )
                                 ))
                             }
@@ -376,7 +378,8 @@ actor WhisperKitRecognitionRuntime {
                             baseProfile: performanceProfile,
                             modelID: modelID,
                             playbackActive: governorState.playbackActive,
-                            editActive: governorState.editActive
+                            editActive: governorState.editActive,
+                            memoryPressureStage: governorState.memoryPressureStage
                         )
                         let options = Self.progressiveDecodingOptions(
                             languageCode: languageCode,
@@ -446,7 +449,8 @@ actor WhisperKitRecognitionRuntime {
                                 resourceGovernorWorkerCount: governorDecision.profile.transcriptionWorkerCount,
                                 resourceGovernorPublishMinimumInterval: governorDecision.profile.stagePublishMinimumInterval,
                                 resourceGovernorPlaybackActive: governorState.playbackActive,
-                                resourceGovernorEditActive: governorState.editActive
+                                resourceGovernorEditActive: governorState.editActive,
+                                resourceGovernorMemoryPressureStage: governorState.memoryPressureStage
                             )
                         ))
                         windowIndex += 1

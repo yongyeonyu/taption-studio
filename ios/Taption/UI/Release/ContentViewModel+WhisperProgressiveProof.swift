@@ -538,7 +538,8 @@ extension ContentViewModel {
                         || self.whisperProgressiveInteractiveEditIsActiveForProof()
                     return WhisperRecognitionResourceGovernorState(
                         playbackActive: self.isPlaying || self.playbackController.isPlaying,
-                        editActive: editActive
+                        editActive: editActive,
+                        memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage
                     )
                 }
             )
