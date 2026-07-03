@@ -81,11 +81,33 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         json_field(evidence, "device.post_relaunch_small_medium_large_connected_ipad_proof_present")
         is True
     )
-    evidence_allows_medium = manifest_download_proof and relaunch_all_models_proof
+    local_manifest_proof = (
+        taption_manifest_entry_present
+        and expected_checksum_proof
+        and expected_byte_count_proof
+        and local_manifest_acceptance_code_proof
+    )
+    evidence_allows_medium = (
+        local_manifest_proof
+        and manifest_download_proof
+        and relaunch_all_models_proof
+    )
 
     gates = {
         "evidence_loaded": bool(evidence),
         "medium_descriptor_found": runtime_supported is not None,
+        "runtime_enabled_requires_taption_manifest_entry": (
+            runtime_supported is not True or taption_manifest_entry_present
+        ),
+        "runtime_enabled_requires_expected_checksum_proof": (
+            runtime_supported is not True or expected_checksum_proof
+        ),
+        "runtime_enabled_requires_expected_byte_count_proof": (
+            runtime_supported is not True or expected_byte_count_proof
+        ),
+        "runtime_enabled_requires_local_manifest_acceptance_code_proof": (
+            runtime_supported is not True or local_manifest_acceptance_code_proof
+        ),
         "runtime_enabled_requires_connected_manifest_download_proof": (
             runtime_supported is not True or manifest_download_proof
         ),
@@ -125,6 +147,7 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
             "expected_checksum_proof_present": expected_checksum_proof,
             "expected_byte_count_proof_present": expected_byte_count_proof,
             "local_manifest_acceptance_code_proof_present": local_manifest_acceptance_code_proof,
+            "local_manifest_proof_present": local_manifest_proof,
             "connected_ipad_manifest_accepted_download_proof_present": manifest_download_proof,
             "post_relaunch_small_medium_large_connected_ipad_proof_present": relaunch_all_models_proof,
             "evidence_allows_medium_runtime_download": evidence_allows_medium,
@@ -133,7 +156,7 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         "findings": findings,
         "notes": [
             "Medium must not be enabled by flipping isRuntimeDownloadSupported alone.",
-            "Accepted requires both connected-iPad manifest-accepted download proof and post-relaunch Small/Medium/Large no-redownload proof.",
+            "Accepted requires local Taption manifest/checksum/byte-count/code proof, connected-iPad manifest-accepted download proof, and post-relaunch Small/Medium/Large no-redownload proof.",
         ],
     }
 

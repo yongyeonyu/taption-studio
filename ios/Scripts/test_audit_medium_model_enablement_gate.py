@@ -33,6 +33,10 @@ class MediumModelEnablementGateAuditTests(unittest.TestCase):
         runtime_supported: bool,
         manifest_download_proof: bool,
         relaunch_all_models_proof: bool,
+        taption_manifest_entry_present: bool = True,
+        expected_checksum_proof: bool = True,
+        expected_byte_count_proof: bool = True,
+        local_manifest_acceptance_code_proof: bool = True,
     ) -> None:
         catalog_path = root / "ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift"
         catalog_path.parent.mkdir(parents=True, exist_ok=True)
@@ -63,6 +67,10 @@ class MediumModelEnablementGateAuditTests(unittest.TestCase):
                 {
                     "manifest": {
                         "connected_ipad_manifest_accepted_download_proof_present": manifest_download_proof,
+                        "taption_controlled_manifest_entry_present": taption_manifest_entry_present,
+                        "expected_checksum_proof_present": expected_checksum_proof,
+                        "expected_byte_count_proof_present": expected_byte_count_proof,
+                        "local_manifest_acceptance_code_proof_present": local_manifest_acceptance_code_proof,
                     },
                     "device": {
                         "post_relaunch_small_medium_large_connected_ipad_proof_present": relaunch_all_models_proof,
@@ -113,6 +121,26 @@ class MediumModelEnablementGateAuditTests(unittest.TestCase):
         payload = json.loads(completed.stdout)
         self.assertTrue(payload["gates"]["runtime_enabled_requires_connected_manifest_download_proof"])
         self.assertFalse(payload["gates"]["runtime_enabled_requires_post_relaunch_all_models_proof"])
+
+    def test_runtime_enabled_with_connected_proofs_but_missing_local_manifest_proof_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(
+                root,
+                runtime_supported=True,
+                manifest_download_proof=True,
+                relaunch_all_models_proof=True,
+                expected_byte_count_proof=False,
+            )
+            completed = run_audit(root)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertFalse(payload["accepted"])
+        self.assertFalse(payload["facts"]["local_manifest_proof_present"])
+        self.assertFalse(payload["gates"]["runtime_enabled_requires_expected_byte_count_proof"])
+        self.assertTrue(payload["gates"]["runtime_enabled_requires_connected_manifest_download_proof"])
+        self.assertTrue(payload["gates"]["runtime_enabled_requires_post_relaunch_all_models_proof"])
 
     def test_runtime_enabled_with_all_proof_is_accepted(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

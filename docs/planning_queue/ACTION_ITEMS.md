@@ -942,6 +942,18 @@
     `medium_multilingual` is still missing, so the full Small/Medium/Large gate
     remains correctly blocked until manifest-accepted Medium install proof
     exists.
+  - `2026-07-04 KST`: standalone Medium enablement audit now matches the stricter
+    STT release matrix. Runtime-enabled accepted state requires local
+    Taption-controlled manifest entry proof, expected checksum proof, expected
+    byte-count proof, local manifest acceptance code proof, connected-iPad
+    manifest-accepted download proof, and post-relaunch Small/Medium/Large
+    no-redownload proof. A connected-proof-only state without local
+    manifest/checksum/byte-count/code proof now fails closed. Validation passed
+    `python3 -m unittest ios/Scripts/test_audit_medium_model_enablement_gate.py
+    ios/Scripts/test_analyze_stt_release_quality_matrix.py
+    ios/Scripts/test_audit_whisper_vad_benchmark.py` and
+    `python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root .
+    --require-blocked`.
   - `2026-07-03`: owner-requested STT follow-up is queued. Local Whisper
     Recognition must be visibly progressive because fast on-device subtitle
     generation is a paid-product differentiator: recognized text/segments should
@@ -1765,6 +1777,21 @@
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- `2026-07-04 KST`: adjacent clips now materialize graph-only `ClipSeamNode`
+  ranges that bind left clip, right clip, and the canonical explicit-or-derived
+  cut boundary at the shared frame. This gives future multiclip trim, join,
+  snap, STT/VAD window assembly, and export logic a single model owner for strong
+  clip seams instead of rediscovering adjacency from separate clip/cut edges.
+  Timeline gaps intentionally do not create seams. The reader also preserves
+  missing clip frame fields as `-1`, allowing the existing seconds-to-frame
+  mapper fallback to derive correct multiclip frames when project clips provide
+  `timeline_start` / `timeline_end` seconds but omit `timeline_*_frame`. Focused
+  proof passed `cd ios && xcodebuild test -project taption.xcodeproj -scheme
+  Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests
+  -only-testing:TaptionTests/AISSProjectReaderTests -quiet`, and generic iOS
+  build passed.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
   2. The first multiclip feature goal is multiple clip import plus Auto Caption

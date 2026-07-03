@@ -10,6 +10,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
     let captionSegmentNodes: [CaptionSegmentNode]
     let captionSegmentClipSpanNodes: [CaptionSegmentClipSpanNode]
     let cutBoundaryNodes: [CutBoundaryNode]
+    let clipSeamNodes: [ClipSeamNode]
     let speechArtifactNodes: [SpeechArtifactNode]
     let speechArtifactClipSpanNodes: [SpeechArtifactClipSpanNode]
     let edges: [Edge]
@@ -17,7 +18,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
     nonisolated var nodeCount: Int {
         1 + mediaNodes.count + clipNodes.count + captionTrackNodes.count
             + captionSegmentNodes.count + captionSegmentClipSpanNodes.count
-            + cutBoundaryNodes.count + speechArtifactNodes.count
+            + cutBoundaryNodes.count + clipSeamNodes.count + speechArtifactNodes.count
             + speechArtifactClipSpanNodes.count
     }
 
@@ -139,6 +140,11 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             for: mappedFields,
             clipNodes: clips
         )
+        let clipSeams = clipSeamNodes(
+            for: clips,
+            cutBoundaryNodes: cuts,
+            fps: mappedFields.primaryFPS
+        )
         let speechArtifactNodes = speechArtifactNodes(
             for: speechArtifacts,
             fps: mappedFields.primaryFPS
@@ -156,6 +162,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             captionSegmentNodes: captionSegments,
             captionSegmentClipSpanNodes: captionSegmentClipSpanNodes,
             cutBoundaryNodes: cuts,
+            clipSeamNodes: clipSeams,
             speechArtifactNodes: speechArtifactNodes,
             speechArtifactClipSpanNodes: speechArtifactClipSpanNodes,
             edges: edges(
@@ -166,6 +173,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                 captionSegmentNodes: captionSegments,
                 captionSegmentClipSpanNodes: captionSegmentClipSpanNodes,
                 cutBoundaryNodes: cuts,
+                clipSeamNodes: clipSeams,
                 speechArtifactNodes: speechArtifactNodes,
                 speechArtifactClipSpanNodes: speechArtifactClipSpanNodes
             )
@@ -343,6 +351,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         captionSegmentNodes: [CaptionSegmentNode],
         captionSegmentClipSpanNodes: [CaptionSegmentClipSpanNode],
         cutBoundaryNodes: [CutBoundaryNode],
+        clipSeamNodes: [ClipSeamNode],
         speechArtifactNodes: [SpeechArtifactNode],
         speechArtifactClipSpanNodes: [SpeechArtifactClipSpanNode]
     ) -> [Edge] {
@@ -364,6 +373,14 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             ]
         }
         result += cutBoundaryNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsCutBoundary) }
+        result += clipSeamNodes.flatMap {
+            [
+                Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsClipSeam),
+                Edge(sourceID: $0.leftClipNodeID, targetID: $0.id, kind: .clipEndsAtClipSeam),
+                Edge(sourceID: $0.rightClipNodeID, targetID: $0.id, kind: .clipStartsAtClipSeam),
+                Edge(sourceID: $0.id, targetID: $0.cutBoundaryNodeID, kind: .clipSeamUsesCutBoundary)
+            ]
+        }
         result += speechArtifactNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsSpeechArtifact) }
         result += speechArtifactClipSpanNodes.flatMap {
             [
@@ -424,6 +441,50 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             }
         }
         return deduplicatedEdges(result)
+    }
+
+    private nonisolated static func clipSeamNodes(
+        for clipNodes: [ClipNode],
+        cutBoundaryNodes: [CutBoundaryNode],
+        fps: Double
+    ) -> [ClipSeamNode] {
+        let canonicalCutIDByFrame = canonicalCutBoundaryIDsByFrame(cutBoundaryNodes)
+        let timelineOrderedClips = clipNodes.sorted { lhs, rhs in
+            if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                if lhs.timelineEndFrame == rhs.timelineEndFrame {
+                    return lhs.id < rhs.id
+                }
+                return lhs.timelineEndFrame < rhs.timelineEndFrame
+            }
+            return lhs.timelineStartFrame < rhs.timelineStartFrame
+        }
+        return zip(timelineOrderedClips, timelineOrderedClips.dropFirst()).compactMap { leftClip, rightClip in
+            let seamFrame = leftClip.timelineEndFrame
+            guard seamFrame == rightClip.timelineStartFrame,
+                  let cutBoundaryNodeID = canonicalCutIDByFrame[seamFrame] else {
+                return nil
+            }
+            return ClipSeamNode(
+                id: stableID(prefix: "clip-seam", parts: [
+                    leftClip.id,
+                    rightClip.id,
+                    "\(seamFrame)",
+                    cutBoundaryNodeID
+                ]),
+                frame: seamFrame,
+                time: time(for: seamFrame, fps: fps),
+                fps: fps,
+                leftClipNodeID: leftClip.id,
+                rightClipNodeID: rightClip.id,
+                cutBoundaryNodeID: cutBoundaryNodeID
+            )
+        }
+        .sorted { lhs, rhs in
+            if lhs.frame == rhs.frame {
+                return lhs.id < rhs.id
+            }
+            return lhs.frame < rhs.frame
+        }
     }
 
     private nonisolated static func captionSegmentClipSpanNodes(
@@ -868,6 +929,16 @@ extension NLEProjectGraphSnapshot {
         let status: String
     }
 
+    nonisolated struct ClipSeamNode: Equatable, Sendable {
+        let id: String
+        let frame: Int
+        let time: TimeInterval
+        let fps: Double
+        let leftClipNodeID: String
+        let rightClipNodeID: String
+        let cutBoundaryNodeID: String
+    }
+
     nonisolated struct SpeechArtifactNode: Equatable, Sendable {
         let id: String
         let kind: SpeechArtifactKind
@@ -899,14 +970,18 @@ extension NLEProjectGraphSnapshot {
         case projectContainsCaptionTrack
         case projectContainsCaptionSegmentClipSpan
         case projectContainsCutBoundary
+        case projectContainsClipSeam
         case projectContainsSpeechArtifact
         case projectContainsSpeechArtifactClipSpan
         case clipUsesMedia
         case clipPrecedesClip
         case clipStartsAtCutBoundary
         case clipEndsAtCutBoundary
+        case clipStartsAtClipSeam
+        case clipEndsAtClipSeam
         case clipContainsCaptionSegmentSpan
         case clipContainsSpeechArtifactSpan
+        case clipSeamUsesCutBoundary
         case trackContainsCaptionSegment
         case captionSegmentOverlapsClip
         case captionSegmentCrossesCutBoundary
