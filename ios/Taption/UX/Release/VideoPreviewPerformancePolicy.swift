@@ -11,15 +11,27 @@ enum VideoPreviewPerformancePolicy {
     }
 
     static var deferredMetadataLoadDelayNanoseconds: UInt64 {
-        0
+        deferredMetadataLoadDelayNanoseconds(for: DeviceResourceManager.currentProfile())
     }
 
     static var deferredWaveformLoadDelayNanoseconds: UInt64 {
-        0
+        deferredWaveformLoadDelayNanoseconds(for: DeviceResourceManager.currentProfile())
     }
 
     static var deferredWaveformSpeechRegionLoadDelayNanoseconds: UInt64 {
-        0
+        deferredWaveformSpeechRegionLoadDelayNanoseconds(for: DeviceResourceManager.currentProfile())
+    }
+
+    static func deferredMetadataLoadDelayNanoseconds(for profile: DeviceResourceProfile) -> UInt64 {
+        profile.deferredMetadataLoadDelayNanoseconds
+    }
+
+    static func deferredWaveformLoadDelayNanoseconds(for profile: DeviceResourceProfile) -> UInt64 {
+        profile.deferredWaveformLoadDelayNanoseconds
+    }
+
+    static func deferredWaveformSpeechRegionLoadDelayNanoseconds(for profile: DeviceResourceProfile) -> UInt64 {
+        profile.deferredWaveformLoadDelayNanoseconds
     }
 
     static var usesDisplayOnly720pHint: Bool {

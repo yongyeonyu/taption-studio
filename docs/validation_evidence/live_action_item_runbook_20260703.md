@@ -4,20 +4,21 @@
 - Gate status: `blocked_external_gates`
 - All local gates accounted: `true`
 - Accepted count: `0` / `7`
-- Safely blocked count: `7` / `7`
-- Ready-for-device-proof count: `0`
+- Safely blocked count: `5` / `7`
+- Ready-for-device-proof count: `2`
 
 This runbook does not prove completion. It only lists the next evidence needed to move each remaining item.
 
 ## 1. `touch-latency-procreate-class-input-pipeline`
 
-- Status: `blocked`
+- Status: `ready_for_device_proof`
 - Accepted: `false`
-- Safely blocked: `true`
+- Safely blocked: `false`
 - Blocked reasons:
-  - host_automation_mode_on_demand_timeout
+  - none
 - Next unblock actions:
-  - Enable host Automation Mode explicitly with administrator authentication or restart macOS, then verify `/usr/bin/automationmodetool status` reports enabled before rerunning XCUITest.
+  - Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.
+  - Run the required device proof: connected-iPad touch-drag retained-render XCUITest proof.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status
@@ -45,13 +46,14 @@ ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 
 ## 3. `video-player-l-handle-topmost-touch-target`
 
-- Status: `blocked`
+- Status: `ready_for_device_proof`
 - Accepted: `false`
-- Safely blocked: `true`
+- Safely blocked: `false`
 - Blocked reasons:
-  - host_automation_mode_on_demand_timeout
+  - none
 - Next unblock actions:
-  - Enable host Automation Mode explicitly with administrator authentication or restart macOS, then verify `/usr/bin/automationmodetool status` reports enabled before rerunning XCUITest.
+  - Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.
+  - Run the required device proof: connected-iPad edit-mode literal-coordinate proof for handle.video.bottom_left_resize.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status

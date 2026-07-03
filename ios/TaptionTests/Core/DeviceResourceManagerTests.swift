@@ -73,6 +73,36 @@ struct DeviceResourceManagerTests {
         #expect(profile.waveformExtractionFrameStride == 2)
     }
 
+    @Test func videoPreviewPolicyUsesTierDeferredLoadDelays() {
+        let lowProfile = DeviceResourceManager.currentProfile(
+            processInfo: StubProcessInfo(
+                physicalMemory: 3_000_000_000,
+                processorCount: 6,
+                activeProcessorCount: 3,
+                lowPowerModeEnabled: false,
+                thermalState: .nominal
+            ),
+            device: StubDevice(idiom: .phone, systemVersion: "18.0")
+        )
+        let highProfile = DeviceResourceManager.currentProfile(
+            processInfo: StubProcessInfo(
+                physicalMemory: 12_000_000_000,
+                processorCount: 10,
+                activeProcessorCount: 8,
+                lowPowerModeEnabled: false,
+                thermalState: .nominal
+            ),
+            device: StubDevice(idiom: .pad, systemVersion: "18.0")
+        )
+
+        #expect(VideoPreviewPerformancePolicy.deferredMetadataLoadDelayNanoseconds(for: lowProfile) == 120_000_000)
+        #expect(VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds(for: lowProfile) == 180_000_000)
+        #expect(VideoPreviewPerformancePolicy.deferredWaveformSpeechRegionLoadDelayNanoseconds(for: lowProfile) == 180_000_000)
+        #expect(VideoPreviewPerformancePolicy.deferredMetadataLoadDelayNanoseconds(for: highProfile) == 0)
+        #expect(VideoPreviewPerformancePolicy.deferredWaveformLoadDelayNanoseconds(for: highProfile) == 0)
+        #expect(VideoPreviewPerformancePolicy.deferredWaveformSpeechRegionLoadDelayNanoseconds(for: highProfile) == 0)
+    }
+
     @Test func allCurrentFeatureFlagsStaySupportedOnCurrentDeploymentTarget() {
         let profile = DeviceResourceManager.currentProfile(
             processInfo: StubProcessInfo(

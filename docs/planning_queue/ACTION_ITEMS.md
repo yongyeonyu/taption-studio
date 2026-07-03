@@ -343,11 +343,22 @@
     two-finger distance/centroid and touch-point publishing on iterator-based
     paths instead of allocating short arrays or sorting the common two-touch
     path on each move.
+  - `2026-07-03`: media-open resource pressure is being reduced by wiring
+    `VideoPreviewPerformancePolicy` deferred metadata, waveform, and waveform
+    speech-region starts to `DeviceResourceManager` tier delays instead of
+    hard-coded zero-delay starts. High-tier iPad stays immediate, while low-tier,
+    low-power, or thermally constrained devices stagger noncritical media
+    analysis work so playback/edit interaction can become responsive first.
 - Remaining actions:
   1. Run connected-iPad proof with
      `--require-touch-drag-retained-render-packet-evidence`; local analyzer and
      preflight plumbing are ready, and the narrow touch/L-handle keyboard proof
      confirms the XCUITest body can now run on demand.
+     Concrete next commands are
+     `ios/Scripts/run_comprehensive_xcui_device_validation.sh`,
+     `ios/Scripts/run_touch_keyboard_xcui_device_test.sh` followed by
+     `analyze_device_timeline_log.py --require-touch-drag-retained-render-packet-evidence`,
+     and `ios/Scripts/run_multitouch_xcui_device_test.sh`.
   2. Extend the physical proof beyond the narrow keyboard path to include
      multitouch, retained render packet overlap, and playback-running/stopped
      interaction windows.
@@ -732,6 +743,12 @@
      persistence before enabling public Medium download.
   6. Run the VAD-assisted Whisper accuracy benchmark and keep the default path on
      the most accurate result, even if a faster path exists.
+     Smallest next artifact: add
+     `docs/speech_stt/whisper_vad_benchmark_20260703.json` plus
+     `ios/Scripts/audit_whisper_vad_benchmark.py` covering the same media/model
+     across `baseline_no_vad_windows`, `vad_raw_windows`, and
+     `vad_overlap_merge_windows`, and fail if VAD is faster but WER/CER or
+     timestamp drift regresses.
 - Medium unavailable improvement plan:
   1. Keep Medium unavailable until a Taption-controlled manifest entry is paired
      with actual connected-iPad post-relaunch no-redownload proof for
@@ -819,9 +836,11 @@
     `ios/Scripts/enable_xcui_host_automation.sh` before rerunning the physical
     L-handle proof.
 - Remaining action:
-  - enable host XCUITest prerequisites with
-    `ios/Scripts/enable_xcui_host_automation.sh`, then run the connected-iPad
-    edit-mode literal coordinate proof for `handle.video.bottom_left_resize`.
+  - host XCUITest prerequisites are no longer the current blocker after
+    `touch-lhandle-keyboard-e2e-20260703T144105Z`; rerun the connected-iPad
+    edit-mode literal-coordinate proof for `handle.video.bottom_left_resize`
+    and require the analyzer to keep `editor_layout_l_handle_drag` topmost,
+    frontmost, 96pt touch target, and nonzero translation counts current.
   - Benchmark the whole NLE interaction loop for perceived delay: app launch,
     media open, playback start, playhead follow, touch down, drag preview,
     scrub, snap, edit commit, and playback/edit overlap while Recognition is
