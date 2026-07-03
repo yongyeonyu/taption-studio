@@ -155,6 +155,7 @@ def main() -> int:
     parser.add_argument("--require-playback-edit-measured", action="store_true")
     parser.add_argument("--require-resource-governor-throttle-during-recognition", action="store_true")
     parser.add_argument("--require-edit-active-resource-governor", action="store_true")
+    parser.add_argument("--require-memory-pressure-resource-governor", action="store_true")
     parser.add_argument("--require-subtitle-patch-publish", action="store_true")
     parser.add_argument("--require-stt2-candidate-executed", action="store_true")
     parser.add_argument("--require-connected-device-resource-proof", action="store_true")
@@ -498,10 +499,17 @@ def main() -> int:
         bool_field(latest_completed, "resource_governor_edit_active_during_recognition")
         if latest_completed else None
     )
+    resource_governor_memory_pressure_stage_during_recognition = (
+        string_field(latest_completed, "resource_governor_memory_pressure_stage_during_recognition")
+        if latest_completed else ""
+    )
     if args.require_resource_governor_throttle_during_recognition:
         if resource_governor_throttled_during_recognition is not True:
             failures.append("missing_resource_governor_throttled_during_recognition")
-        if resource_governor_throttle_policy_during_recognition != "interactive_throttle":
+        if resource_governor_throttle_policy_during_recognition not in {
+            "interactive_throttle",
+            "memory_pressure_throttle",
+        }:
             failures.append(
                 "resource_governor_throttle_policy_during_recognition_"
                 f"{resource_governor_throttle_policy_during_recognition or 'missing'}"
@@ -511,11 +519,22 @@ def main() -> int:
                 "resource_governor_worker_count_during_recognition_"
                 f"{resource_governor_worker_count_during_recognition}"
             )
-        if not (
-            resource_governor_playback_active_during_recognition is True
-            or resource_governor_edit_active_during_recognition is True
+        if (
+            resource_governor_throttle_policy_during_recognition == "interactive_throttle"
+            and not (
+                resource_governor_playback_active_during_recognition is True
+                or resource_governor_edit_active_during_recognition is True
+            )
         ):
             failures.append("missing_resource_governor_interactive_lane_during_recognition")
+        if (
+            resource_governor_throttle_policy_during_recognition == "memory_pressure_throttle"
+            and resource_governor_memory_pressure_stage_during_recognition not in {"warning", "critical"}
+        ):
+            failures.append(
+                "resource_governor_memory_pressure_stage_during_recognition_"
+                f"{resource_governor_memory_pressure_stage_during_recognition or 'missing'}"
+            )
     if args.require_edit_active_resource_governor:
         if resource_governor_throttled_during_recognition is not True:
             failures.append("missing_edit_active_resource_governor_throttle")
@@ -531,6 +550,24 @@ def main() -> int:
             )
         if resource_governor_edit_active_during_recognition is not True:
             failures.append("missing_resource_governor_edit_active_during_recognition")
+    if args.require_memory_pressure_resource_governor:
+        if resource_governor_throttled_during_recognition is not True:
+            failures.append("missing_memory_pressure_resource_governor_throttle")
+        if resource_governor_throttle_policy_during_recognition != "memory_pressure_throttle":
+            failures.append(
+                "memory_pressure_resource_governor_policy_"
+                f"{resource_governor_throttle_policy_during_recognition or 'missing'}"
+            )
+        if resource_governor_worker_count_during_recognition != 1:
+            failures.append(
+                "memory_pressure_resource_governor_worker_count_"
+                f"{resource_governor_worker_count_during_recognition}"
+            )
+        if resource_governor_memory_pressure_stage_during_recognition not in {"warning", "critical"}:
+            failures.append(
+                "memory_pressure_resource_governor_stage_"
+                f"{resource_governor_memory_pressure_stage_during_recognition or 'missing'}"
+            )
 
     physical_memory_bytes = numeric_int(latest_completed, "physical_memory_bytes") if latest_completed else None
     available_memory_start_bytes = (
@@ -558,10 +595,6 @@ def main() -> int:
     )
     memory_pressure_stage_end = (
         string_field(latest_completed, "memory_pressure_stage_end") if latest_completed else ""
-    )
-    resource_governor_memory_pressure_stage_during_recognition = (
-        string_field(latest_completed, "resource_governor_memory_pressure_stage_during_recognition")
-        if latest_completed else ""
     )
     battery_level_start = numeric_float(latest_completed, "battery_level_start") if latest_completed else None
     battery_level_end = numeric_float(latest_completed, "battery_level_end") if latest_completed else None

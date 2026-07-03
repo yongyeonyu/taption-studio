@@ -1089,6 +1089,20 @@
     code-path hardening step; rerun the connected-iPad Large overlap proof to
     confirm whether the new memory-pressure governor lowers end-stage pressure
     below `critical`.
+  - `2026-07-04 KST`: connected-iPad Large Recognition overlap memory-governor
+    rerun completed at
+    `ios/Reports/WhisperProgressiveProof/recognition-nle-overlap-memory-governor-large-300s-20260703T185340Z/`.
+    The new governor evidence path passes with `failures=[]`,
+    `resource_governor_throttle_policy_during_recognition=memory_pressure_throttle`,
+    `resource_governor_worker_count_during_recognition=1`,
+    `resource_governor_memory_pressure_stage_during_recognition=critical`,
+    edit p95 `0.9896ms`, seek p95 `1.1873ms`, playback-toggle p95 `517.3534ms`,
+    and thermal max `nominal`. The warning budget still fails only
+    `memory_pressure_stage_end_too_high_value_critical_max_warning`
+    (`available_memory_end_bytes=1507426304`, ratio `0.1912`, RSS peak
+    `279.1MB`). Treat this as proof that the memory-pressure governor activates
+    correctly, while the memory-pressure optimization gate remains open until a
+    rerun ends at `warning` or better.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`

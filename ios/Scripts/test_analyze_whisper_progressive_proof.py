@@ -758,8 +758,55 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             payload["failures"],
         )
         self.assertIn("resource_governor_worker_count_during_recognition_4", payload["failures"])
+
+    def test_resource_governor_gate_rejects_interactive_policy_without_interactive_lane(self) -> None:
+        records = self.proof_records()
+        records[5]["resource_governor_playback_active_during_recognition"] = False
+        records[5]["resource_governor_edit_active_during_recognition"] = False
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-resource-governor-throttle-during-recognition",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
         self.assertIn(
             "missing_resource_governor_interactive_lane_during_recognition",
+            payload["failures"],
+        )
+
+    def test_resource_governor_gate_accepts_memory_pressure_throttle(self) -> None:
+        records = self.proof_records()
+        records[5]["resource_governor_throttle_policy_during_recognition"] = "memory_pressure_throttle"
+        records[5]["resource_governor_playback_active_during_recognition"] = False
+        records[5]["resource_governor_edit_active_during_recognition"] = False
+        records[5]["resource_governor_memory_pressure_stage_during_recognition"] = "critical"
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-resource-governor-throttle-during-recognition",
+            "--require-memory-pressure-resource-governor",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["resource_governor_throttle_policy_during_recognition"], "memory_pressure_throttle")
+        self.assertEqual(payload["resource_governor_memory_pressure_stage_during_recognition"], "critical")
+
+    def test_memory_pressure_resource_governor_gate_rejects_non_memory_policy(self) -> None:
+        result = self.run_analyzer(
+            self.proof_records(),
+            *self.strict_args(),
+            "--require-memory-pressure-resource-governor",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "memory_pressure_resource_governor_policy_interactive_throttle",
             payload["failures"],
         )
 
