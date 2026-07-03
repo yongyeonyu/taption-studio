@@ -39,6 +39,18 @@
     "post_relaunch_small_large_connected_ipad_proof_present": true,
     "post_relaunch_small_medium_large_connected_ipad_proof_present": false
   },
+  "device_file_state": {
+    "current_connected_ipad_file_list": "ios/Reports/Logs/device-file-list/whisper-menu-files-current.json",
+    "openai_whisper_small_hits": 118,
+    "openai_whisper_small_install_json_hits": 2,
+    "openai_whisper_small_incomplete_hits": 0,
+    "openai_whisper_medium_hits": 0,
+    "openai_whisper_medium_install_json_hits": 0,
+    "openai_whisper_medium_incomplete_hits": 0,
+    "openai_whisper_large_hits": 110,
+    "openai_whisper_large_install_json_hits": 2,
+    "openai_whisper_large_incomplete_hits": 0
+  },
   "evidence": {
     "action_items": "docs/planning_queue/ACTION_ITEMS.md",
     "complete_ledger": "docs/planning_queue/complete_action_item.md",
@@ -67,6 +79,9 @@
       "Connected iPad relaunch-only refresh proof ios/Reports/BetaDeviceTest/stt-model-lifecycle-after-medium-refresh-20260703T120115Z/ confirmed Small and Large still restore after hydrate with post_relaunch_download_started_count=0 after the Medium rejection refresh; the only missing post-relaunch model remains medium_multilingual",
       "Connected iPad current-head relaunch-only refresh proof ios/Reports/BetaDeviceTest/stt-model-lifecycle-current-refresh-20260703T123438Z/ confirmed Small and Large still restore after hydrate with post_relaunch_download_started_count=0; the only missing post-relaunch model remains medium_multilingual, so post_relaunch_small_medium_large_connected_ipad_proof_present stays false",
       "Connected iPad current-head Medium manifest gate refresh ios/Reports/BetaDeviceTest/stt-medium-manifest-gate-current-refresh-20260703T123513Z/ passed --require-medium-manifest-download-rejection with failures=[], medium_manifest_download_rejection_record_count=1, runtime_download_supported=false, phase=failed by design, and no Medium download task",
+      "Connected iPad device file listing ios/Reports/Logs/device-file-list/whisper-menu-files-current.json confirmed Documents/WhisperModels/Menu contains Small and Large entries but openai_whisper-medium hits=0 and medium incomplete hits=0, so the current real-device state is not a stuck installed Medium; Medium is absent until a manifest-accepted install proof exists",
+      "Connected iPad Medium manifest gate proof ios/Reports/BetaDeviceTest/stt-medium-manifest-gate-post-automation-gate-20260703T130347Z/ passed after the host Automation gate update with failures=[], medium_manifest_download_rejection_record_count=1, completed_status=failed by design, and no Medium download task",
+      "Connected iPad relaunch-only proof ios/Reports/BetaDeviceTest/stt-model-lifecycle-after-medium-post-automation-gate-20260703T130425Z/ restored Small and Large with post_relaunch_download_started_count=0 and failed only because medium_multilingual is still missing, so post_relaunch_small_medium_large_connected_ipad_proof_present remains false",
       "ContentViewModelTests/whisperMenuHydratesHuggingFaceDownloadCacheIntoUserVisibleDocumentsFolder verifies complete Documents/WhisperModels/Menu/models/<repo>/.cache/huggingface/download/<variant> artifacts are migrated to canonical user-visible Documents/WhisperModels/Menu/models/<repo>/<variant>; focused simulator test attempt was blocked before test body by RequestDenied/Busy, while generic iOS build passed",
       "ContentViewModelTests/whisperMenuStoragePressureCleanupRemovesPartialModelArtifacts verifies partial model artifacts are removed with reason=storage_pressure",
       "ContentViewModelTests/whisperMenuDownloadFailureRollbackRemovesPartialModelArtifacts verifies download_failed rollback removes partial artifacts and logs whisper_menu_model_download_rollback_completed",

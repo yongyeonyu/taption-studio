@@ -643,6 +643,23 @@
     by design, and no Medium download task. This confirms the current app state:
     Small/Large persist across relaunch without redownload, Medium remains
     unavailable until a manifest-accepted install proof exists.
+  - `2026-07-03`: post-Automation-gate connected-iPad refresh reconfirmed the
+    same Medium boundary without XCUITest. Device file listing
+    `ios/Reports/Logs/device-file-list/whisper-menu-files-current.json` shows
+    `openai_whisper-small` and `openai_whisper-large-v3-v20240930_626MB`
+    entries but `openai_whisper-medium hits=0` and Medium incomplete hits `0`,
+    so the current real-device state is not a stuck installed Medium; Medium is
+    absent. Medium manifest-gate proof
+    `ios/Reports/BetaDeviceTest/stt-medium-manifest-gate-post-automation-gate-20260703T130347Z/`
+    passed with `failures=[]`,
+    `medium_manifest_download_rejection_record_count=1`, and no Medium download
+    task. Follow-up relaunch proof
+    `ios/Reports/BetaDeviceTest/stt-model-lifecycle-after-medium-post-automation-gate-20260703T130425Z/`
+    restored `small_multilingual` and `large_multilingual` with
+    `post_relaunch_download_event_count=0` and failed only because
+    `medium_multilingual` is still missing, so the full Small/Medium/Large gate
+    remains correctly blocked until manifest-accepted Medium install proof
+    exists.
 - Remaining actions:
   1. Run connected-iPad post-relaunch persistence proof for Medium after a clean,
      manifest-accepted install. Small and Large now have connected-iPad
