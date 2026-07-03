@@ -391,6 +391,9 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             for speechArtifact in speechArtifactNodes where overlaps(caption: caption, speechArtifact: speechArtifact) {
                 result.append(Edge(sourceID: caption.id, targetID: speechArtifact.id, kind: .captionSegmentOverlapsSpeechArtifact))
             }
+            for span in speechArtifactClipSpanNodes where overlaps(caption: caption, speechArtifactClipSpan: span) {
+                result.append(Edge(sourceID: caption.id, targetID: span.id, kind: .captionSegmentOverlapsSpeechArtifactClipSpan))
+            }
         }
 
         for speechArtifact in speechArtifactNodes {
@@ -595,6 +598,13 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         speechArtifact: SpeechArtifactNode
     ) -> Bool {
         caption.startFrame < speechArtifact.endFrame && caption.endFrame > speechArtifact.startFrame
+    }
+
+    private nonisolated static func overlaps(
+        caption: CaptionSegmentNode,
+        speechArtifactClipSpan: SpeechArtifactClipSpanNode
+    ) -> Bool {
+        caption.startFrame < speechArtifactClipSpan.endFrame && caption.endFrame > speechArtifactClipSpan.startFrame
     }
 
     private nonisolated static func overlaps(
@@ -817,6 +827,7 @@ extension NLEProjectGraphSnapshot {
         case captionSegmentOverlapsClip
         case captionSegmentCrossesCutBoundary
         case captionSegmentOverlapsSpeechArtifact
+        case captionSegmentOverlapsSpeechArtifactClipSpan
         case speechArtifactOverlapsClip
         case speechArtifactCrossesCutBoundary
         case speechArtifactProjectsToClipSpan

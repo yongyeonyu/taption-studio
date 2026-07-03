@@ -1690,6 +1690,19 @@
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- `2026-07-04 KST`: caption segments now also link directly to overlapped
+  `SpeechArtifactClipSpanNode` ranges with
+  `captionSegmentOverlapsSpeechArtifactClipSpan`. The edge uses the same
+  half-open timing semantics as clip/artifact overlap, skips gap captions, and
+  preserves the model-only boundary: no UI, import, persistence, or runtime
+  speech behavior changes. This gives future multiclip Auto Caption, trim,
+  split, snap, and export logic a direct per-clip speech/caption join instead
+  of forcing it to rediscover clip intersections from the parent speech
+  artifact. Focused proof:
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
   2. The first multiclip feature goal is multiple clip import plus Auto Caption

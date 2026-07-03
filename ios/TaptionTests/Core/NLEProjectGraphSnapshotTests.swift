@@ -224,6 +224,8 @@ struct NLEProjectGraphSnapshotTests {
         #expect(clipContainedSpanIDs(for: clipA, in: snapshot) == [spans[0].id])
         #expect(clipContainedSpanIDs(for: clipB, in: snapshot) == [spans[1].id])
         #expect(projectContainedSpanIDs(in: snapshot) == spans.map(\.id).sorted())
+        let seamCaption = try #require(snapshot.captionSegmentNodes.first { $0.startFrame == 285 && $0.endFrame == 315 })
+        #expect(overlappedSpeechArtifactClipSpanIDs(for: seamCaption, in: snapshot) == spans.map(\.id).sorted())
         #expect(
             snapshot.nodeCount
             == 1 + snapshot.mediaNodes.count + snapshot.clipNodes.count + snapshot.captionTrackNodes.count
@@ -258,6 +260,28 @@ struct NLEProjectGraphSnapshotTests {
         #expect(spans.first?.endFrame == 300)
     }
 
+    @Test func captionSegmentTouchingSpeechArtifactClipSpanBoundaryDoesNotOverlap() throws {
+        let snapshot = try makeLoadedSnapshot(
+            finalSRT: captionBoundaryTouchSRT,
+            speechArtifacts: [
+                .init(
+                    kind: .vadSpeechRange,
+                    source: "shared_clip_audio_cache",
+                    start: 10,
+                    end: 10.5,
+                    signature: "vad-starts-at-boundary"
+                )
+            ]
+        )
+        let caption = try #require(snapshot.captionSegmentNodes.first { $0.startFrame == 150 && $0.endFrame == 300 })
+        let artifact = try #require(snapshot.speechArtifactNodes.first)
+        let spans = clipSpans(for: artifact, in: snapshot)
+
+        #expect(spans.count == 1)
+        #expect(spans.first?.startFrame == 300)
+        #expect(overlappedSpeechArtifactClipSpanIDs(for: caption, in: snapshot).isEmpty)
+    }
+
     @Test func sttReferenceCaptionSegmentsOverlapSpeechArtifactsWithoutTextIdentityChurn() throws {
         let artifacts: [NLEProjectGraphSnapshot.SpeechArtifactRange] = [
             .init(
@@ -288,6 +312,10 @@ struct NLEProjectGraphSnapshotTests {
         #expect(overlappedSpeechArtifactIDs(for: firstReference, in: first) == [firstArtifact.id])
         #expect(overlappedSpeechArtifactIDs(for: secondReference, in: second) == [secondArtifact.id])
         #expect(clipSpans(for: firstArtifact, in: first).map(\.id) == clipSpans(for: secondArtifact, in: second).map(\.id))
+        #expect(
+            overlappedSpeechArtifactClipSpanIDs(for: firstReference, in: first)
+            == overlappedSpeechArtifactClipSpanIDs(for: secondReference, in: second)
+        )
     }
 
     @Test func speechArtifactClipSpanNodeIDsStayDeterministicAcrossRepeatedBuilds() throws {
@@ -321,6 +349,8 @@ struct NLEProjectGraphSnapshotTests {
         #expect(snapshot.speechArtifactClipSpanNodes.count == 4)
         #expect(Set(snapshot.speechArtifactNodes.map(\.id)).count == 2)
         #expect(Set(snapshot.speechArtifactClipSpanNodes.map(\.id)).count == 4)
+        let seamCaption = try #require(snapshot.captionSegmentNodes.first { $0.startFrame == 285 && $0.endFrame == 315 })
+        #expect(overlappedSpeechArtifactClipSpanIDs(for: seamCaption, in: snapshot) == snapshot.speechArtifactClipSpanNodes.map(\.id).sorted())
     }
 
     @Test func zeroWidthSpeechArtifactDoesNotCreateArtifactOrClipSpanNodes() throws {
@@ -476,6 +506,19 @@ private func overlappedSpeechArtifactIDs(
     snapshot.edges
         .filter {
             $0.kind == .captionSegmentOverlapsSpeechArtifact
+                && $0.sourceID == segment.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func overlappedSpeechArtifactClipSpanIDs(
+    for segment: NLEProjectGraphSnapshot.CaptionSegmentNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .captionSegmentOverlapsSpeechArtifactClipSpan
                 && $0.sourceID == segment.id
         }
         .map(\.targetID)
