@@ -1624,7 +1624,7 @@ extension ContentViewModel {
     }
 
     func stopWhisperRecognition() {
-        let stt2Status: WhisperRecognitionEnsembleLaneStatus = whisperRecognitionMenuState.usesSTT2Candidate ? .on : .off
+        let stt2Status: WhisperRecognitionEnsembleLaneStatus = whisperRecognitionMenuState.usesSTT2Candidate ? .queued : .off
         let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "stop")
         pendingSpeechAutoCaptionReplacement = nil
         guard let task = whisperUserRecognitionTask else {
@@ -2403,7 +2403,7 @@ extension ContentViewModel {
     ) async {
         defer { whisperUserRecognitionTask = nil }
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
-        let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .on : .off
+        let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
         var recognitionModelURL: URL?
         do {
             let record = try await ensureWhisperMenuModelDownloaded(modelID)

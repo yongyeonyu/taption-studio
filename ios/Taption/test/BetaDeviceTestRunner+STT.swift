@@ -450,7 +450,7 @@ extension ContentViewModel {
         )
         setWhisperRecognitionSTT2CandidateEnabled(true)
         let stt2ToggleOnPassed = whisperRecognitionMenuState.usesSTT2Candidate
-            && whisperRecognitionMenuState.compactEnsembleStatusText.contains("STT2 on")
+            && whisperRecognitionMenuState.compactEnsembleStatusText.contains("STT2 queued")
         var stt2ToggleFields = betaDeviceTestWhisperSTT2CandidateProofFields(
             enabled: whisperRecognitionMenuState.usesSTT2Candidate,
             runtimeStatus: "not_run"

@@ -1993,6 +1993,12 @@
     `whisper_ensemble_mode_proof.json` records this as source policy only. It
     does not close public/default exposure because connected-device proof still
     measured Large prepare at `68.372s`, and owner enablement is still absent.
+  - `2026-07-04 KST`: the remaining STT2 queued UI drift was tightened. Menu
+    stop/async recognition paths now keep the enabled STT2 candidate as
+    `queued` instead of briefly reporting `on`, and the beta-device STT menu
+    runner now asserts `STT2 queued` for `stt_menu_use_stt2_toggle_on`. This
+    keeps source/runtime proof wording aligned with the hidden/internal policy:
+    STT2 is queued metadata, not a public/default running second recognizer.
   - `2026-07-03` post-`01.00.53 (110)` exposure audit still reports
     `status=blocked`, `safely_blocked=true`, with findings `[]`.
     Connected-device final assembly proof remains accepted for the
