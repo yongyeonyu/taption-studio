@@ -1087,6 +1087,12 @@
      safely blocked because accepted reference transcript/timed rows and the
      raw-window completed proof are still missing; do not promote a
      VAD-assisted default before this audit accepts.
+     `2026-07-04 KST`: the VAD benchmark audit now treats computed transcript
+     scores as authoritative whenever raw transcript/timed artifacts are
+     available. If a completed proof reports WER/CER, timestamp drift,
+     missed-speech count, or speech coverage that disagrees with the computed
+     value beyond tolerance, the audit fails with a reported-vs-computed
+     mismatch instead of trusting the self-reported metric.
 - Medium unavailable improvement plan:
   1. Keep Medium unavailable until a Taption-controlled manifest entry is paired
      with actual connected-iPad post-relaunch no-redownload proof for

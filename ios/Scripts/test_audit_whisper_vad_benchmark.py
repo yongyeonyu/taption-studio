@@ -74,7 +74,7 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         self,
         root: Path,
         *,
-        vad_raw_wer: float = 0.08,
+        vad_raw_wer: float = 0.0,
         vad_overlap_drift: float = 0.08,
         vad_status: str = "complete",
         vad_elapsed: float = 0.8,
@@ -108,7 +108,7 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
                 "vad_raw_windows": 96.0,
                 "vad_overlap_merge_windows": 92.0,
             }[variant_id]
-            wer = 0.08
+            wer = 0.0
             drift = 0.08
             if variant_id == "vad_raw_windows":
                 wer = vad_raw_wer
@@ -146,9 +146,9 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
                 "runtime_vad_elapsed_sec": vad_elapsed if is_vad else 0.0,
                 "vad_segment_count": 4 if is_vad else 0,
                 "wer": wer,
-                "cer": 0.04,
-                "word_error_count": 2,
-                "char_error_count": 3,
+                "cer": 0.0,
+                "word_error_count": 0,
+                "char_error_count": 0,
                 "missed_speech_range_count": 0,
                 "speech_coverage_ratio": 1.0,
                 "timestamp_drift_p50_sec": 0.04,
@@ -231,6 +231,7 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         raw_text: str = "alpha beta gamma",
         overlap_shift: float = 0.0,
         selected_default: str = "vad_overlap_merge_windows",
+        reported_quality_overrides: dict[str, dict[str, float]] | None = None,
     ) -> Path:
         reference_text = "alpha beta gamma"
         reference_path = root / "reference.txt"
@@ -294,6 +295,7 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
                     "vad_overlap_merge_windows": 11.0,
                 }[variant_id],
             }
+            variants[variant_id].update((reported_quality_overrides or {}).get(variant_id, {}))
 
         manifest_path = root / "whisper_vad_scoring_benchmark.json"
         manifest_path.write_text(
@@ -340,7 +342,11 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
 
     def test_rejects_faster_vad_with_worse_wer(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
-            manifest = self.write_fixture(Path(temp), vad_raw_wer=0.09, selected_default="baseline_no_vad_windows")
+            manifest = self.write_transcript_scoring_fixture(
+                Path(temp),
+                raw_text="alpha beta delta",
+                selected_default="baseline_no_vad_windows",
+            )
             completed = run_audit(manifest)
 
         self.assertEqual(completed.returncode, 5)
@@ -498,6 +504,75 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 5)
         payload = json.loads(completed.stdout)
         self.assertIn("vad_overlap_merge_windows:timestamp_drift_max_sec_exceeds_ceiling", payload["failures"])
+
+    def test_rejects_reported_metric_that_disagrees_with_computed_transcript_score(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_transcript_scoring_fixture(
+                Path(temp),
+                raw_text="alpha beta delta",
+                selected_default="baseline_no_vad_windows",
+                reported_quality_overrides={
+                    "vad_raw_windows": {
+                        "wer": 0.0,
+                    },
+                },
+            )
+            completed = run_audit(manifest)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        raw = payload["variant_summaries"]["vad_raw_windows"]
+        self.assertIn("vad_raw_windows:wer_reported_computed_mismatch", payload["failures"])
+        self.assertEqual(raw["quality_reported"]["wer"], 0.0)
+        self.assertAlmostEqual(raw["quality_computed"]["wer"], 1 / 3)
+        self.assertAlmostEqual(raw["quality"]["wer"], 1 / 3)
+        self.assertEqual(raw["quality_sources"]["wer"], "computed_transcript")
+        self.assertEqual(raw["quality_mismatches"][0]["metric"], "wer")
+
+    def test_rejects_reported_timestamp_drift_that_disagrees_with_computed_score(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_transcript_scoring_fixture(
+                Path(temp),
+                overlap_shift=0.02,
+                selected_default="baseline_no_vad_windows",
+                reported_quality_overrides={
+                    "vad_overlap_merge_windows": {
+                        "timestamp_drift_max_sec": 0.0,
+                    },
+                },
+            )
+            completed = run_audit(manifest)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        overlap = payload["variant_summaries"]["vad_overlap_merge_windows"]
+        self.assertIn(
+            "vad_overlap_merge_windows:timestamp_drift_max_sec_reported_computed_mismatch",
+            payload["failures"],
+        )
+        self.assertEqual(overlap["quality_reported"]["timestamp_drift_max_sec"], 0.0)
+        self.assertAlmostEqual(overlap["quality_computed"]["timestamp_drift_max_sec"], 0.02)
+        self.assertAlmostEqual(overlap["quality"]["timestamp_drift_max_sec"], 0.02)
+        self.assertEqual(overlap["quality_sources"]["timestamp_drift_max_sec"], "computed_transcript")
+
+    def test_accepts_reported_metric_within_computed_tolerance(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_transcript_scoring_fixture(
+                Path(temp),
+                reported_quality_overrides={
+                    "baseline_no_vad_windows": {
+                        "wer": 0.0000005,
+                    },
+                },
+            )
+            completed = run_audit(manifest, "--require-no-vad-accuracy-regression")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        baseline = payload["variant_summaries"]["baseline_no_vad_windows"]
+        self.assertEqual(baseline["quality_mismatches"], [])
+        self.assertEqual(baseline["quality_reported"]["wer"], 0.0000005)
+        self.assertEqual(baseline["quality"]["wer"], 0.0)
 
     def test_current_repo_manifest_is_accounted_but_not_accepted(self) -> None:
         completed = run_audit(CURRENT_MANIFEST, "--require-accounted")

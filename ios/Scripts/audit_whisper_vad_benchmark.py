@@ -48,6 +48,7 @@ LOWER_IS_BETTER = {
     "missed_speech_range_count",
 }
 HIGHER_IS_BETTER = {"speech_coverage_ratio"}
+METRIC_MISMATCH_TOLERANCE = 1e-6
 METRIC_ALIASES = {
     "elapsed_sec": ("elapsed_sec", "final_elapsed_sec", "recognition_elapsed_after_prepare_sec"),
     "first_visible_draft_latency_sec": (
@@ -201,6 +202,10 @@ def error_rate(reference_tokens: Sequence[str], hypothesis_tokens: Sequence[str]
     if not reference_tokens:
         return 0.0 if not hypothesis_tokens else 1.0
     return edit_distance(reference_tokens, hypothesis_tokens) / len(reference_tokens)
+
+
+def metrics_match(lhs: float, rhs: float) -> bool:
+    return abs(lhs - rhs) <= METRIC_MISMATCH_TOLERANCE
 
 
 def percentile_nearest_rank(values: Sequence[float], percentile: float) -> float | None:
@@ -666,15 +671,35 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
                 identity_values[field][variant_id] = fields[field]
 
         metrics: dict[str, float] = {}
+        reported_metrics: dict[str, float] = {}
+        computed_metrics: dict[str, float] = {}
         metric_sources: dict[str, str] = {}
+        metric_mismatches: list[dict[str, float | str]] = []
         for metric in QUALITY_METRICS:
-            value = as_float(field_from_variant(manifest, variant, summary, proof_log_record, metric))
+            reported_value = as_float(field_from_variant(manifest, variant, summary, proof_log_record, metric))
+            computed_value = as_float(transcript_scores["metrics"].get(metric))
+            value = reported_value
             source = "reported"
-            if value is None:
-                computed_value = as_float(transcript_scores["metrics"].get(metric))
-                if computed_value is not None:
-                    value = computed_value
-                    source = "computed_transcript"
+            if reported_value is not None:
+                reported_metrics[metric] = reported_value
+            if computed_value is not None:
+                computed_metrics[metric] = computed_value
+                value = computed_value
+                source = "computed_transcript"
+                if reported_value is not None and not metrics_match(reported_value, computed_value):
+                    mismatch = f"{metric}_reported_computed_mismatch"
+                    metric_mismatches.append(
+                        {
+                            "metric": metric,
+                            "reported": reported_value,
+                            "computed": computed_value,
+                            "tolerance": METRIC_MISMATCH_TOLERANCE,
+                        }
+                    )
+                    if variant_status in {"ok", "accepted", "complete"}:
+                        failures.append(f"{variant_id}:{mismatch}")
+                    else:
+                        blockers.append(f"{variant_id}:{mismatch}")
             if value is None:
                 blockers.append(f"{variant_id}:{metric}_missing")
             else:
@@ -745,7 +770,10 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
             "simulate_user_edit": simulate_user_edit,
             "identity": fields,
             "quality": metrics,
+            "quality_reported": reported_metrics,
+            "quality_computed": computed_metrics,
             "quality_sources": metric_sources,
+            "quality_mismatches": metric_mismatches,
             "transcript_scoring": transcript_scores,
             "timing": timing,
         }
