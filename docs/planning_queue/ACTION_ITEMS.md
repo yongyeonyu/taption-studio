@@ -1077,6 +1077,16 @@
      for accuracy acceptance and can source identity/timing from the completed
      proof event while still keeping the artifact `safely_blocked=true` with
      failures `[]`.
+     `2026-07-04 KST`: `audit_whisper_vad_benchmark.py` now computes
+     transcript-grounded WER/CER from reference/hypothesis transcripts and
+     timestamp drift, missed-speech count, and speech coverage from timed rows
+     when those raw artifacts are present. The live action-item gate and runbook
+     now include this VAD benchmark audit under
+     `recognition-model-lifecycle-hardening`, so Medium lifecycle proof and
+     VAD/Whisper accuracy proof stay visible together. Current manifest remains
+     safely blocked because accepted reference transcript/timed rows and the
+     raw-window completed proof are still missing; do not promote a
+     VAD-assisted default before this audit accepts.
 - Medium unavailable improvement plan:
   1. Keep Medium unavailable until a Taption-controlled manifest entry is paired
      with actual connected-iPad post-relaunch no-redownload proof for

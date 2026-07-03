@@ -41,14 +41,17 @@ ios/Scripts/run_two_finger_slice_xcui_device_test.sh
 - Blocked reasons:
   - medium_manifest_accepted_download_proof_missing
   - post_relaunch_small_medium_large_connected_ipad_proof_missing
+  - whisper_vad_accuracy_benchmark_not_accepted
 - Next unblock actions:
   - Run connected-iPad Medium manifest-accepted download proof.
   - Relaunch the app and prove Small/Medium/Large hydrate with no redownload.
+  - Attach accepted reference transcript/timed transcript proof, rerun the same-media VAD benchmark, and pass audit_whisper_vad_benchmark.py.
 - Proof boundary:
   - none
 - Local command aids:
 ```bash
 python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root . --require-blocked
+python3 ios/Scripts/audit_whisper_vad_benchmark.py --repo-root . --require-no-vad-accuracy-regression
 ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh
 ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 ```

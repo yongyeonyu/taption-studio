@@ -14,6 +14,7 @@ from audit_app_store_connect_account_probe import analyze as analyze_app_store_a
 from audit_future_device_readiness import audit as audit_future_device
 from audit_high_tier_ensemble_exposure_gate import analyze as analyze_high_tier
 from audit_medium_model_enablement_gate import audit as audit_medium
+from audit_whisper_vad_benchmark import audit as audit_whisper_vad
 from audit_rnnoise_source_model_acceptance import audit as audit_rnnoise
 from audit_whisper_model_storage_surface import analyze as analyze_whisper_storage
 from audit_xcui_automation_mode_preflight import classify_status, load_json, read_text
@@ -25,6 +26,7 @@ DEFAULT_FUTURE_DEVICE_EVIDENCE = Path("docs/validation_evidence/future_device_re
 DEFAULT_HIGH_TIER_PROOF = Path("docs/validation_evidence/whisper_ensemble_mode_proof.json")
 DEFAULT_MEDIUM_EVIDENCE = Path("docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json")
 DEFAULT_RNNOISE_EVIDENCE = Path("docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json")
+DEFAULT_WHISPER_VAD_BENCHMARK = Path("docs/speech_stt/whisper_vad_benchmark_20260703.json")
 
 
 LIVE_ORDER = [
@@ -510,8 +512,19 @@ def xcui_item(
 def recognition_item(repo_root: Path) -> dict[str, Any]:
     medium = audit_medium(repo_root, repo_root / DEFAULT_MEDIUM_EVIDENCE)
     storage = analyze_whisper_storage(repo_root)
-    accepted = medium["accepted"] is True and storage["status"] == "pass"
-    safely_blocked = medium["safely_blocked"] is True and storage["status"] == "pass"
+    vad_benchmark = audit_whisper_vad(repo_root, repo_root / DEFAULT_WHISPER_VAD_BENCHMARK)
+    accepted = (
+        medium["accepted"] is True
+        and storage["status"] == "pass"
+        and vad_benchmark["accepted"] is True
+    )
+    safely_blocked = (
+        not accepted
+        and storage["status"] == "pass"
+        and medium["status"] != "fail"
+        and vad_benchmark["status"] != "fail"
+        and (medium["safely_blocked"] is True or vad_benchmark["safely_blocked"] is True)
+    )
     medium_facts = medium.get("facts", {})
     local_manifest_ready = all(
         medium_facts.get(field) is True
@@ -536,6 +549,11 @@ def recognition_item(repo_root: Path) -> dict[str, Any]:
         if medium_facts.get("post_relaunch_small_medium_large_connected_ipad_proof_present") is not True:
             blocked_reasons.append("post_relaunch_small_medium_large_connected_ipad_proof_missing")
             next_unblock_actions.append("Relaunch the app and prove Small/Medium/Large hydrate with no redownload.")
+        if vad_benchmark["accepted"] is not True:
+            blocked_reasons.append("whisper_vad_accuracy_benchmark_not_accepted")
+            next_unblock_actions.append(
+                "Attach accepted reference transcript/timed transcript proof, rerun the same-media VAD benchmark, and pass audit_whisper_vad_benchmark.py."
+            )
     return {
         "id": "recognition-model-lifecycle-hardening",
         "status": "accepted" if accepted else ("blocked" if safely_blocked else "fail"),
@@ -546,6 +564,7 @@ def recognition_item(repo_root: Path) -> dict[str, Any]:
         "facts": {
             "medium_enablement": medium,
             "whisper_storage_surface": storage,
+            "whisper_vad_benchmark": vad_benchmark,
         },
     }
 

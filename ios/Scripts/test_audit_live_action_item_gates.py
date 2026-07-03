@@ -122,7 +122,12 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             [
                 "medium_manifest_accepted_download_proof_missing",
                 "post_relaunch_small_medium_large_connected_ipad_proof_missing",
+                "whisper_vad_accuracy_benchmark_not_accepted",
             ],
+        )
+        self.assertIn(
+            "whisper_vad_benchmark",
+            items["recognition-model-lifecycle-hardening"]["facts"],
         )
         self.assertEqual(
             items["high-tier-stt1-stt2-vad-ensemble"]["blocked_reasons"],

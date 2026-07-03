@@ -8,7 +8,7 @@ import hashlib
 import json
 from pathlib import Path
 import sys
-from typing import Any
+from typing import Any, Sequence
 
 
 DEFAULT_MANIFEST = Path("docs/speech_stt/whisper_vad_benchmark_20260703.json")
@@ -163,6 +163,208 @@ def as_int(value: Any) -> int | None:
         return None
 
 
+def normalized_transcript_text(value: str) -> str:
+    return " ".join(value.casefold().split())
+
+
+def word_tokens(value: str) -> list[str]:
+    return normalized_transcript_text(value).split()
+
+
+def character_tokens(value: str) -> list[str]:
+    return [character for character in normalized_transcript_text(value) if not character.isspace()]
+
+
+def edit_distance(lhs: Sequence[str], rhs: Sequence[str]) -> int:
+    if not lhs:
+        return len(rhs)
+    if not rhs:
+        return len(lhs)
+
+    previous = list(range(len(rhs) + 1))
+    for lhs_index, lhs_token in enumerate(lhs, start=1):
+        current = [lhs_index]
+        for rhs_index, rhs_token in enumerate(rhs, start=1):
+            substitution_cost = 0 if lhs_token == rhs_token else 1
+            current.append(
+                min(
+                    previous[rhs_index] + 1,
+                    current[rhs_index - 1] + 1,
+                    previous[rhs_index - 1] + substitution_cost,
+                )
+            )
+        previous = current
+    return previous[-1]
+
+
+def error_rate(reference_tokens: Sequence[str], hypothesis_tokens: Sequence[str]) -> float | None:
+    if not reference_tokens:
+        return 0.0 if not hypothesis_tokens else 1.0
+    return edit_distance(reference_tokens, hypothesis_tokens) / len(reference_tokens)
+
+
+def percentile_nearest_rank(values: Sequence[float], percentile: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    rank = max(1, int((percentile / 100.0) * len(ordered) + 0.999999))
+    return ordered[min(rank - 1, len(ordered) - 1)]
+
+
+def load_transcript_payload(path: Path | None) -> Any:
+    if path is None or not path.exists():
+        return None
+    raw_text = path.read_text(encoding="utf-8", errors="ignore")
+    if path.suffix.lower() == ".json":
+        try:
+            return json.loads(raw_text)
+        except json.JSONDecodeError:
+            return raw_text
+    return raw_text
+
+
+def timed_rows_from_payload(payload: Any) -> list[dict[str, Any]]:
+    if isinstance(payload, dict):
+        raw_rows = (
+            payload.get("rows")
+            or payload.get("segments")
+            or payload.get("captions")
+            or payload.get("subtitles")
+        )
+    elif isinstance(payload, list):
+        raw_rows = payload
+    else:
+        raw_rows = None
+    if not isinstance(raw_rows, list):
+        return []
+
+    rows: list[dict[str, Any]] = []
+    for item in raw_rows:
+        if not isinstance(item, dict):
+            continue
+        start = as_float(
+            item.get("start")
+            if "start" in item
+            else item.get("start_sec", item.get("startSeconds"))
+        )
+        end = as_float(
+            item.get("end")
+            if "end" in item
+            else item.get("end_sec", item.get("endSeconds"))
+        )
+        text = str(item.get("text") or item.get("caption") or item.get("transcript") or "")
+        if start is None or end is None or end <= start:
+            continue
+        rows.append({"start": start, "end": end, "text": text})
+    rows.sort(key=lambda row: (row["start"], row["end"], row["text"]))
+    return rows
+
+
+def transcript_text_from_payload(payload: Any) -> str:
+    if isinstance(payload, str):
+        return payload
+    rows = timed_rows_from_payload(payload)
+    if rows:
+        return "\n".join(str(row.get("text") or "") for row in rows)
+    if isinstance(payload, dict):
+        text = payload.get("text") or payload.get("transcript")
+        if isinstance(text, str):
+            return text
+    return ""
+
+
+def range_overlap_duration(lhs: dict[str, Any], rhs: dict[str, Any]) -> float:
+    return max(0.0, min(lhs["end"], rhs["end"]) - max(lhs["start"], rhs["start"]))
+
+
+def total_duration(rows: Sequence[dict[str, Any]]) -> float:
+    return sum(max(0.0, row["end"] - row["start"]) for row in rows)
+
+
+def compute_transcript_scores(
+    reference_path: Path | None,
+    reference_timed_path: Path | None,
+    hypothesis_path: Path | None,
+    hypothesis_timed_path: Path | None,
+) -> dict[str, Any]:
+    reference_payload = load_transcript_payload(reference_timed_path) if reference_timed_path else None
+    if reference_payload is None:
+        reference_payload = load_transcript_payload(reference_path)
+    hypothesis_payload = load_transcript_payload(hypothesis_timed_path) if hypothesis_timed_path else None
+    if hypothesis_payload is None:
+        hypothesis_payload = load_transcript_payload(hypothesis_path)
+
+    reference_text = transcript_text_from_payload(reference_payload)
+    hypothesis_text = transcript_text_from_payload(hypothesis_payload)
+    metrics: dict[str, float] = {}
+    counts: dict[str, int] = {}
+
+    if reference_payload is not None and hypothesis_payload is not None and (reference_text or hypothesis_text):
+        reference_words = word_tokens(reference_text)
+        hypothesis_words = word_tokens(hypothesis_text)
+        reference_characters = character_tokens(reference_text)
+        hypothesis_characters = character_tokens(hypothesis_text)
+        word_errors = edit_distance(reference_words, hypothesis_words)
+        character_errors = edit_distance(reference_characters, hypothesis_characters)
+        counts.update(
+            {
+                "reference_word_count": len(reference_words),
+                "hypothesis_word_count": len(hypothesis_words),
+                "word_error_count": word_errors,
+                "reference_char_count": len(reference_characters),
+                "hypothesis_char_count": len(hypothesis_characters),
+                "char_error_count": character_errors,
+            }
+        )
+        wer = error_rate(reference_words, hypothesis_words)
+        cer = error_rate(reference_characters, hypothesis_characters)
+        if wer is not None:
+            metrics["wer"] = wer
+        if cer is not None:
+            metrics["cer"] = cer
+
+    reference_rows = timed_rows_from_payload(reference_payload)
+    hypothesis_rows = timed_rows_from_payload(hypothesis_payload)
+    if reference_rows and hypothesis_rows:
+        drifts = [
+            max(
+                abs(reference_row["start"] - hypothesis_row["start"]),
+                abs(reference_row["end"] - hypothesis_row["end"]),
+            )
+            for reference_row, hypothesis_row in zip(reference_rows, hypothesis_rows)
+        ]
+        drift_p95 = percentile_nearest_rank(drifts, 95.0)
+        if drift_p95 is not None:
+            metrics["timestamp_drift_p95_sec"] = drift_p95
+        if drifts:
+            metrics["timestamp_drift_max_sec"] = max(drifts)
+
+        missed_ranges = 0
+        covered_duration = 0.0
+        for reference_row in reference_rows:
+            overlaps = [range_overlap_duration(reference_row, row) for row in hypothesis_rows]
+            best_overlap = max(overlaps) if overlaps else 0.0
+            if best_overlap <= 0:
+                missed_ranges += 1
+            covered_duration += min(best_overlap, max(0.0, reference_row["end"] - reference_row["start"]))
+        reference_duration = total_duration(reference_rows)
+        metrics["missed_speech_range_count"] = float(missed_ranges)
+        metrics["speech_coverage_ratio"] = covered_duration / reference_duration if reference_duration > 0 else 0.0
+        counts.update(
+            {
+                "reference_timed_row_count": len(reference_rows),
+                "hypothesis_timed_row_count": len(hypothesis_rows),
+            }
+        )
+
+    return {
+        "available": bool(metrics),
+        "metrics": metrics,
+        "counts": counts,
+        "method": "levenshtein_text_and_row_order_timestamp_alignment",
+    }
+
+
 def variant_entries(manifest: dict[str, Any]) -> tuple[list[tuple[str, dict[str, Any]]], list[str]]:
     raw_variants: Any = manifest.get("variants")
     if raw_variants is None:
@@ -288,6 +490,12 @@ def file_hash_status(path: Path | None, expected_hash: Any, *, label: str) -> tu
     return failures, blockers, actual_hash
 
 
+def optional_file_hash_status(path: Path | None, expected_hash: Any, *, label: str) -> tuple[list[str], list[str], str]:
+    if path is None and not expected_hash:
+        return [], [], ""
+    return file_hash_status(path, expected_hash, label=label)
+
+
 def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     manifest_path = manifest_path if manifest_path.is_absolute() else repo_root / manifest_path
@@ -319,17 +527,38 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
         manifest_path,
         reference.get("path") or manifest.get("reference_transcript_path"),
     )
+    reference_timed_path = resolve_path(
+        repo_root,
+        manifest_path,
+        reference.get("timed_path")
+        or reference.get("timed_transcript_path")
+        or reference.get("reference_timed_transcript_path")
+        or manifest.get("reference_timed_transcript_path"),
+    )
     expected_reference_hash = reference.get("sha256") or manifest.get("reference_transcript_sha256")
+    expected_reference_timed_hash = (
+        reference.get("timed_sha256")
+        or reference.get("timed_transcript_sha256")
+        or reference.get("reference_timed_transcript_sha256")
+        or manifest.get("reference_timed_transcript_sha256")
+    )
     reference_failures, reference_blockers, actual_reference_hash = file_hash_status(
         reference_path,
         expected_reference_hash,
         label="reference_transcript",
     )
+    reference_timed_failures, reference_timed_blockers, actual_reference_timed_hash = optional_file_hash_status(
+        reference_timed_path,
+        expected_reference_timed_hash,
+        label="reference_timed_transcript",
+    )
     reference_status = str(reference.get("status") or manifest.get("reference_status") or "")
     if reference_status and reference_status not in {"accepted", "ok", "complete", "ready"}:
         blockers.append("reference_transcript_not_accepted")
     failures.extend(reference_failures)
+    failures.extend(reference_timed_failures)
     blockers.extend(reference_blockers)
+    blockers.extend(reference_timed_blockers)
 
     tolerances = manifest.get("tolerances") if isinstance(manifest.get("tolerances"), dict) else {}
     quality_tolerance = {
@@ -392,6 +621,25 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
         else:
             blockers.extend(transcript_blockers)
 
+        timed_transcript_path = resolve_path(repo_root, manifest_path, variant.get("hypothesis_timed_transcript_path"))
+        timed_transcript_failures, timed_transcript_blockers, actual_timed_transcript_hash = optional_file_hash_status(
+            timed_transcript_path,
+            variant.get("hypothesis_timed_transcript_sha256"),
+            label=f"{variant_id}_hypothesis_timed_transcript",
+        )
+        if variant_status in {"ok", "accepted", "complete"}:
+            failures.extend(timed_transcript_failures)
+            blockers.extend(timed_transcript_blockers)
+        else:
+            blockers.extend(timed_transcript_blockers)
+
+        transcript_scores = compute_transcript_scores(
+            reference_path,
+            reference_timed_path,
+            transcript_path,
+            timed_transcript_path,
+        )
+
         simulate_user_edit = first_value(
             variant,
             summary,
@@ -418,12 +666,20 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
                 identity_values[field][variant_id] = fields[field]
 
         metrics: dict[str, float] = {}
+        metric_sources: dict[str, str] = {}
         for metric in QUALITY_METRICS:
             value = as_float(field_from_variant(manifest, variant, summary, proof_log_record, metric))
+            source = "reported"
+            if value is None:
+                computed_value = as_float(transcript_scores["metrics"].get(metric))
+                if computed_value is not None:
+                    value = computed_value
+                    source = "computed_transcript"
             if value is None:
                 blockers.append(f"{variant_id}:{metric}_missing")
             else:
                 metrics[metric] = value
+                metric_sources[metric] = source
 
         timing: dict[str, float] = {}
         for metric in METRIC_ALIASES:
@@ -481,12 +737,16 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
             "analysis_summary_path": str(summary_path) if summary_path else "",
             "hypothesis_transcript_path": str(transcript_path) if transcript_path else "",
             "hypothesis_transcript_sha256_actual": actual_transcript_hash,
+            "hypothesis_timed_transcript_path": str(timed_transcript_path) if timed_transcript_path else "",
+            "hypothesis_timed_transcript_sha256_actual": actual_timed_transcript_hash,
             "expected_vad_policy": expected_policy,
             "vad_policy": row_policy,
             "proof_log_vad_policy": proof_log_policy,
             "simulate_user_edit": simulate_user_edit,
             "identity": fields,
             "quality": metrics,
+            "quality_sources": metric_sources,
+            "transcript_scoring": transcript_scores,
             "timing": timing,
         }
 
@@ -559,6 +819,8 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
         "duplicate_variant_ids": duplicate_ids,
         "reference_transcript_path": str(reference_path) if reference_path else "",
         "reference_transcript_sha256_actual": actual_reference_hash,
+        "reference_timed_transcript_path": str(reference_timed_path) if reference_timed_path else "",
+        "reference_timed_transcript_sha256_actual": actual_reference_timed_hash,
         "timestamp_drift_max_ceiling_sec": timestamp_hard_ceiling,
         "comparisons": comparisons,
         "variant_summaries": variant_summaries,

@@ -193,6 +193,141 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         )
         return manifest_path
 
+    def write_timed_transcript(self, path: Path, rows: list[dict]) -> str:
+        payload = {
+            "schema_version": "taption.whisper_progressive_hypothesis.v1",
+            "row_count": len(rows),
+            "rows": rows,
+        }
+        text = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
+        path.write_text(text, encoding="utf-8")
+        return sha256_text(text)
+
+    def rows_for_text(self, text: str, *, shift: float = 0.0) -> list[dict]:
+        words = text.split()
+        first = " ".join(words[:2])
+        second = " ".join(words[2:])
+        return [
+            {
+                "duration": 1.0,
+                "end": 1.0 + shift,
+                "start": 0.0 + shift,
+                "state": "stable_draft",
+                "text": first,
+            },
+            {
+                "duration": 1.0,
+                "end": 2.0 + shift,
+                "start": 1.0 + shift,
+                "state": "stable_draft",
+                "text": second,
+            },
+        ]
+
+    def write_transcript_scoring_fixture(
+        self,
+        root: Path,
+        *,
+        raw_text: str = "alpha beta gamma",
+        overlap_shift: float = 0.0,
+        selected_default: str = "vad_overlap_merge_windows",
+    ) -> Path:
+        reference_text = "alpha beta gamma"
+        reference_path = root / "reference.txt"
+        reference_path.write_text(reference_text, encoding="utf-8")
+        reference_timed_path = root / "reference-timed.json"
+        reference_timed_sha = self.write_timed_transcript(
+            reference_timed_path,
+            self.rows_for_text(reference_text),
+        )
+
+        variants: dict[str, dict] = {}
+        for variant_id in VARIANTS:
+            is_vad = variant_id != "baseline_no_vad_windows"
+            policy = {
+                "baseline_no_vad_windows": "disabled",
+                "vad_raw_windows": "raw",
+                "vad_overlap_merge_windows": "overlap_merge",
+            }[variant_id]
+            hypothesis_text = reference_text
+            shift = 0.0
+            if variant_id == "vad_raw_windows":
+                hypothesis_text = raw_text
+            if variant_id == "vad_overlap_merge_windows":
+                shift = overlap_shift
+            hypothesis_path = root / f"{variant_id}-hypothesis.txt"
+            hypothesis_path.write_text(hypothesis_text, encoding="utf-8")
+            timed_path = root / f"{variant_id}-hypothesis-timed.json"
+            timed_sha = self.write_timed_transcript(
+                timed_path,
+                self.rows_for_text(hypothesis_text, shift=shift),
+            )
+            variants[variant_id] = {
+                "status": "ok",
+                "proof_log": str(self.write_proof_log(root, variant_id, vad_policy=policy)),
+                "hypothesis_transcript_path": str(hypothesis_path),
+                "hypothesis_transcript_sha256": sha256_text(hypothesis_text),
+                "hypothesis_timed_transcript_path": str(timed_path),
+                "hypothesis_timed_transcript_sha256": timed_sha,
+                "media_sha256": "media-sha",
+                "duration_sec": 300.0,
+                "clip_start_sec": 0.0,
+                "clip_end_sec": 300.0,
+                "language_code": "en-US",
+                "audio_preprocessing_mode": "shared_clip_audio_cache",
+                "model_id": "large_multilingual",
+                "runtime_variant": "openai_whisper-large-v3",
+                "device_id": "fixture-device",
+                "window_strategy": {
+                    "baseline_no_vad_windows": "fixed_windows",
+                    "vad_raw_windows": "vad_raw_windows",
+                    "vad_overlap_merge_windows": "vad_windows_with_overlap_merge",
+                }[variant_id],
+                "vad_policy": policy,
+                "vad_status": "complete" if is_vad else "disabled",
+                "vad_runtime_status": "complete" if is_vad else "disabled",
+                "runtime_vad_elapsed_sec": 0.8 if is_vad else 0.0,
+                "vad_segment_count": 4 if is_vad else 0,
+                "elapsed_sec": {
+                    "baseline_no_vad_windows": 12.0,
+                    "vad_raw_windows": 10.0,
+                    "vad_overlap_merge_windows": 11.0,
+                }[variant_id],
+            }
+
+        manifest_path = root / "whisper_vad_scoring_benchmark.json"
+        manifest_path.write_text(
+            json.dumps(
+                {
+                    "schema_version": "taption.whisper_vad_benchmark.v1",
+                    "benchmark_id": "fixture-transcript-scoring",
+                    "selected_default_variant": selected_default,
+                    "reference": {
+                        "status": "accepted",
+                        "path": str(reference_path),
+                        "sha256": sha256_text(reference_text),
+                        "timed_transcript_path": str(reference_timed_path),
+                        "timed_transcript_sha256": reference_timed_sha,
+                    },
+                    "tolerances": {
+                        "max_wer_regression": 0.0,
+                        "max_cer_regression": 0.0,
+                        "max_timestamp_drift_p95_regression_sec": 0.0,
+                        "max_timestamp_drift_max_regression_sec": 0.0,
+                        "max_missed_speech_range_regression": 0.0,
+                        "max_speech_coverage_regression": 0.0,
+                        "timestamp_drift_max_ceiling_sec": 0.12,
+                    },
+                    "variants": variants,
+                },
+                ensure_ascii=False,
+                indent=2,
+                sort_keys=True,
+            ),
+            encoding="utf-8",
+        )
+        return manifest_path
+
     def test_accepts_complete_equal_accuracy_faster_vad(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = self.write_fixture(Path(temp))
@@ -314,6 +449,55 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         self.assertIn("baseline_no_vad_windows:simulate_user_edit_not_false", payload["failures"])
         self.assertIn("vad_raw_windows:simulate_user_edit_not_false", payload["failures"])
         self.assertIn("vad_overlap_merge_windows:simulate_user_edit_not_false", payload["failures"])
+
+    def test_computes_transcript_grounded_metrics_when_reported_metrics_missing(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_transcript_scoring_fixture(Path(temp))
+            completed = run_audit(manifest, "--require-no-vad-accuracy-regression")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        baseline = payload["variant_summaries"]["baseline_no_vad_windows"]
+        self.assertEqual(payload["status"], "accepted")
+        self.assertEqual(baseline["quality"]["wer"], 0.0)
+        self.assertEqual(baseline["quality"]["cer"], 0.0)
+        self.assertEqual(baseline["quality"]["timestamp_drift_max_sec"], 0.0)
+        self.assertEqual(baseline["quality"]["speech_coverage_ratio"], 1.0)
+        self.assertEqual(baseline["quality_sources"]["wer"], "computed_transcript")
+        self.assertEqual(
+            baseline["transcript_scoring"]["method"],
+            "levenshtein_text_and_row_order_timestamp_alignment",
+        )
+
+    def test_rejects_computed_faster_vad_with_worse_wer(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_transcript_scoring_fixture(
+                Path(temp),
+                raw_text="alpha beta delta",
+                selected_default="baseline_no_vad_windows",
+            )
+            completed = run_audit(manifest)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertIn("vad_raw_windows:vad_faster_but_quality_regressed", payload["failures"])
+        self.assertEqual(
+            payload["variant_summaries"]["vad_raw_windows"]["quality_sources"]["wer"],
+            "computed_transcript",
+        )
+
+    def test_rejects_computed_timestamp_drift_ceiling(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_transcript_scoring_fixture(
+                Path(temp),
+                overlap_shift=0.13,
+                selected_default="baseline_no_vad_windows",
+            )
+            completed = run_audit(manifest)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertIn("vad_overlap_merge_windows:timestamp_drift_max_sec_exceeds_ceiling", payload["failures"])
 
     def test_current_repo_manifest_is_accounted_but_not_accepted(self) -> None:
         completed = run_audit(CURRENT_MANIFEST, "--require-accounted")
