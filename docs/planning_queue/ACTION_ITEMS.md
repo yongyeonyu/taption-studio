@@ -602,6 +602,18 @@
     `manifest.connected_ipad_manifest_accepted_download_proof_present=false`
     plus
     `device.post_relaunch_small_medium_large_connected_ipad_proof_present=false`.
+  - `2026-07-03`: fresh connected-iPad proof rechecked the exact currently opened
+    Downloads video (`디자인, 주행 성능, 안정성까지! ... 신형 코나 ...mp4`) without
+    XCUITest. `stt-medium-manifest-gate-refresh-20260703T115932Z` passed the
+    analyzer with `failures=[]`,
+    `medium_manifest_download_rejection_record_count=1`,
+    `runtime_download_supported=false`, and no download task for Medium. The
+    follow-up relaunch proof
+    `stt-model-lifecycle-after-medium-refresh-20260703T120115Z` confirmed
+    `small_multilingual` and `large_multilingual` still hydrate with
+    `post_relaunch_download_started_count=0`; the only missing model remains
+    `medium_multilingual`, so the full Small/Medium/Large gate correctly stays
+    blocked until connected-iPad manifest-accepted Medium download proof exists.
 - Remaining actions:
   1. Run connected-iPad post-relaunch persistence proof for Medium after a clean,
      manifest-accepted install. Small and Large now have connected-iPad
