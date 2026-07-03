@@ -520,6 +520,30 @@
     with `failures=[]`, replay source `6`, replay model commit `1`, and
     `touch_move_to_visual_p95_ms=1.1177`; physical slice counts remain `0`, so
     the manual physical-slice gap stays open.
+  - `2026-07-04 KST`: comprehensive XCUITest optional `beta_basic_features`
+    runner drift is fixed. `run_comprehensive_xcui_device_validation.sh` no
+    longer overrides the `basic_features` analyzer defaults with removed
+    navigation-responsiveness flags. Focused script test
+    `python3 -m unittest ios/Scripts/test_run_comprehensive_xcui_device_validation.py`
+    and full `test_analyze_beta_device_test.py` passed. Connected-iPad
+    `basic_features` subrun at
+    `ios/Reports/BetaDeviceTest/20260703T211051Z-beta-basic-default-analyzer/`
+    also passed with `failures=[]`, `completed_status=ok`,
+    `media_open_waveform_vad_auto_start_assertion_passed=true`, and
+    `close_indicator_visual_contract_passed=true`.
+  - `2026-07-04 KST`: after Face ID/passcode-off recheck, connected iPad
+    touch/keyboard/L-handle XCUITest entered the body and passed again at
+    `ios/Reports/BetaDeviceTest/faceid-off-touch-lhandle-recheck-20260703T211521Z/`.
+    Device lock state reported `passcodeRequired=false` and
+    `unlockedSinceBoot=true`; host Automation Mode still reports disabled, but
+    authentication bypass and Developer Tools security are enabled, so xcodebuild
+    can enable Automation Mode on demand. Analysis passed with `failures=[]`,
+    `xcui_edit_l_handle_drag_count=6`,
+    `xcui_edit_l_handle_drag_frontmost_count=6`,
+    `xcui_edit_l_handle_drag_topmost_ok_count=6`,
+    `xcui_edit_l_handle_drag_touch_target_size_ok_count=6`,
+    `xcui_subtitle_boundary_handle_drag_count=5`, and
+    `timeline_visible_follow_dispatch_p95_ms=2.1746`.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch

@@ -96,7 +96,6 @@ if [[ "$RUN_BETA_BASIC_FEATURES" == "1" ]]; then
       MEDIA_PATH="$MEDIA_PATH" \
       SUBTITLE_PATH="$SUBTITLE_PATH" \
       PROOF_LOG_FILENAME="beta-device-test-basic-features.jsonl" \
-      BETA_ANALYZER_ARGS="--require-real-device-navigation-responsiveness --max-real-device-first-response-ms 33.4 --max-real-device-settle-ms 150" \
       "$ROOT_DIR/Scripts/run_beta_device_test.sh"
 fi
 
