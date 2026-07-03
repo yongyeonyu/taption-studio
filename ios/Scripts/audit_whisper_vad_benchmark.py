@@ -63,6 +63,50 @@ METRIC_ALIASES = {
 }
 
 
+def normalize_vad_policy(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    normalized = value.strip().lower().replace("-", "_")
+    if normalized in {
+        "disabled",
+        "no_vad",
+        "baseline_no_vad_windows",
+        "fixed_windows",
+        "duration_windows",
+    }:
+        return "disabled"
+    if normalized in {"raw", "enabled_raw", "vad_raw", "vad_raw_windows", "raw_detector_ranges"}:
+        return "raw"
+    if normalized in {
+        "overlap_merge",
+        "enabled_overlap_merge",
+        "vad_overlap_merge",
+        "vad_overlap_merge_windows",
+        "vad_windows_with_overlap_merge",
+        "padded_overlap_merge",
+        "enabled",
+    }:
+        return "overlap_merge"
+    return ""
+
+
+def expected_vad_policy(variant_id: str) -> str:
+    return {
+        "baseline_no_vad_windows": "disabled",
+        "vad_raw_windows": "raw",
+        "vad_overlap_merge_windows": "overlap_merge",
+    }.get(variant_id, "")
+
+
+def first_policy_value(*payloads: dict[str, Any]) -> str:
+    for payload in payloads:
+        for key in ("proof_vad_policy", "vad_window_policy", "vad_policy", "vad_stt_window_policy", "window_strategy"):
+            policy = normalize_vad_policy(payload.get(key))
+            if policy:
+                return policy
+    return ""
+
+
 def load_json(path: Path) -> dict[str, Any]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
@@ -301,6 +345,24 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
         summary = load_json(summary_path) if summary_path else {}
         proof_log_path = resolve_path(repo_root, manifest_path, variant.get("proof_log"))
         proof_log = inspect_proof_log(proof_log_path)
+        expected_policy = expected_vad_policy(variant_id)
+        row_policy = first_policy_value(variant, summary)
+        proof_log_record = proof_log.get("completed_record") if isinstance(proof_log.get("completed_record"), dict) else {}
+        proof_log_policy = first_policy_value(proof_log_record)
+        policy_issues: list[str] = []
+        if not row_policy:
+            policy_issues.append("vad_policy_missing_or_unknown")
+        elif row_policy != expected_policy:
+            policy_issues.append("vad_policy_unexpected")
+        if proof_log_record:
+            if not proof_log_policy:
+                policy_issues.append("proof_log_vad_policy_missing")
+            elif row_policy and proof_log_policy != row_policy:
+                policy_issues.append("proof_log_vad_policy_mismatch")
+        if variant_status in {"ok", "accepted", "complete"}:
+            failures.extend(f"{variant_id}:{issue}" for issue in policy_issues)
+        else:
+            blockers.extend(f"{variant_id}:{issue}" for issue in policy_issues)
         if variant_status in {"ok", "accepted", "complete"}:
             failures.extend(f"{variant_id}:{failure}" for failure in proof_log["failures"])
             blockers.extend(f"{variant_id}:{blocker}" for blocker in proof_log["blockers"])
@@ -371,6 +433,9 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
             "analysis_summary_path": str(summary_path) if summary_path else "",
             "hypothesis_transcript_path": str(transcript_path) if transcript_path else "",
             "hypothesis_transcript_sha256_actual": actual_transcript_hash,
+            "expected_vad_policy": expected_policy,
+            "vad_policy": row_policy,
+            "proof_log_vad_policy": proof_log_policy,
             "identity": fields,
             "quality": metrics,
             "timing": timing,
@@ -385,6 +450,8 @@ def audit(repo_root: Path, manifest_path: Path) -> dict[str, Any]:
     baseline_timing = baseline.get("timing") if isinstance(baseline.get("timing"), dict) else {}
     baseline_elapsed = as_float(baseline_timing.get("elapsed_sec"))
     selected_default = str(manifest.get("selected_default_variant") or "")
+    if selected_default == "vad_raw_windows":
+        failures.append("selected_default_vad_raw_windows_not_allowed")
     comparisons: list[dict[str, Any]] = []
 
     for variant_id in VAD_VARIANTS:

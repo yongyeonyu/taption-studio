@@ -44,11 +44,15 @@ def run_audit(manifest: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 class WhisperVADBenchmarkAuditTests(unittest.TestCase):
-    def write_proof_log(self, root: Path, name: str) -> Path:
+    def write_proof_log(self, root: Path, name: str, *, vad_policy: str | None) -> Path:
         path = root / f"{name}.jsonl"
+        completed = {"event": "whisper_progressive_proof_completed", "status": "ok", "failures": []}
+        if vad_policy is not None:
+            completed["vad_policy"] = vad_policy
+            completed["vad_window_policy"] = vad_policy
         path.write_text(
             json.dumps({"event": "whisper_progressive_proof_requested", "status": "started"}) + "\n"
-            + json.dumps({"event": "whisper_progressive_proof_completed", "status": "ok", "failures": []})
+            + json.dumps(completed)
             + "\n",
             encoding="utf-8",
         )
@@ -65,6 +69,8 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         same_model: bool = True,
         include_reference: bool = True,
         selected_default: str = "vad_overlap_merge_windows",
+        row_policy_overrides: dict[str, str] | None = None,
+        proof_policy_overrides: dict[str, str | None] | None = None,
     ) -> Path:
         reference_text = "안전하고 조용한 소형 SUV 주행 성능을 확인합니다"
         hypothesis_text = "안전하고 조용한 소형 SUV 주행 성능을 확인합니다"
@@ -77,6 +83,13 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         variants: dict[str, dict] = {}
         for variant_id in VARIANTS:
             is_vad = variant_id != "baseline_no_vad_windows"
+            default_policy = {
+                "baseline_no_vad_windows": "disabled",
+                "vad_raw_windows": "raw",
+                "vad_overlap_merge_windows": "overlap_merge",
+            }[variant_id]
+            row_policy = (row_policy_overrides or {}).get(variant_id, default_policy)
+            proof_policy = (proof_policy_overrides or {}).get(variant_id, default_policy)
             elapsed = {
                 "baseline_no_vad_windows": 120.0,
                 "vad_raw_windows": 96.0,
@@ -90,7 +103,7 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
                 drift = vad_overlap_drift
             variants[variant_id] = {
                 "status": "ok",
-                "proof_log": str(self.write_proof_log(root, variant_id)),
+                "proof_log": str(self.write_proof_log(root, variant_id, vad_policy=proof_policy)),
                 "hypothesis_transcript_path": str(hypothesis_path),
                 "hypothesis_transcript_sha256": sha256_text(hypothesis_text),
                 "media_sha256": "media-sha",
@@ -102,8 +115,12 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
                 "model_id": "large_multilingual" if same_model or variant_id != "vad_raw_windows" else "small_multilingual",
                 "runtime_variant": "openai_whisper-large-v3",
                 "device_id": "fixture-device",
-                "window_strategy": "vad" if is_vad else "fixed",
-                "vad_policy": "enabled" if is_vad else "disabled",
+                "window_strategy": {
+                    "baseline_no_vad_windows": "fixed_windows",
+                    "vad_raw_windows": "vad_raw_windows",
+                    "vad_overlap_merge_windows": "vad_windows_with_overlap_merge",
+                }[variant_id],
+                "vad_policy": row_policy,
                 "vad_status": vad_status if is_vad else "disabled",
                 "vad_runtime_status": vad_status if is_vad else "disabled",
                 "runtime_vad_elapsed_sec": vad_elapsed if is_vad else 0.0,
@@ -211,6 +228,61 @@ class WhisperVADBenchmarkAuditTests(unittest.TestCase):
         payload = json.loads(completed.stdout)
         self.assertIn("vad_raw_windows:vad_status_not_complete", payload["failures"])
         self.assertIn("vad_raw_windows:runtime_vad_elapsed_sec_not_positive", payload["failures"])
+
+    def test_accepts_policy_aliases_after_normalization(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_fixture(
+                Path(temp),
+                row_policy_overrides={
+                    "baseline_no_vad_windows": "duration_windows",
+                    "vad_raw_windows": "enabled_raw",
+                    "vad_overlap_merge_windows": "enabled_overlap_merge",
+                },
+            )
+            completed = run_audit(manifest, "--require-no-vad-accuracy-regression")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["variant_summaries"]["vad_raw_windows"]["vad_policy"], "raw")
+        self.assertEqual(
+            payload["variant_summaries"]["vad_overlap_merge_windows"]["vad_policy"],
+            "overlap_merge",
+        )
+
+    def test_rejects_missing_proof_log_policy_for_completed_variant(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_fixture(
+                Path(temp),
+                proof_policy_overrides={"vad_raw_windows": None},
+                selected_default="baseline_no_vad_windows",
+            )
+            completed = run_audit(manifest)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertIn("vad_raw_windows:proof_log_vad_policy_missing", payload["failures"])
+
+    def test_rejects_proof_log_policy_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_fixture(
+                Path(temp),
+                proof_policy_overrides={"vad_raw_windows": "overlap_merge"},
+                selected_default="baseline_no_vad_windows",
+            )
+            completed = run_audit(manifest)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertIn("vad_raw_windows:proof_log_vad_policy_mismatch", payload["failures"])
+
+    def test_rejects_raw_selected_default_even_when_quality_equal(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = self.write_fixture(Path(temp), selected_default="vad_raw_windows")
+            completed = run_audit(manifest)
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertIn("selected_default_vad_raw_windows_not_allowed", payload["failures"])
 
     def test_current_repo_manifest_is_accounted_but_not_accepted(self) -> None:
         completed = run_audit(CURRENT_MANIFEST, "--require-accounted")

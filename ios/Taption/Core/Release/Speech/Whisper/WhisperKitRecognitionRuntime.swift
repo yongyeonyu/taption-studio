@@ -176,6 +176,7 @@ actor WhisperKitRecognitionRuntime {
         windowStrategy: WhisperRecognitionWindowStrategyID = .defaultStrategy,
         preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice,
         vadSpeechRanges: [RecognitionTimeRange] = [],
+        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault,
         vadElapsed: TimeInterval = 0,
         cachedClipAudioResult: WhisperRecognitionAudioExtractionResult? = nil,
         cachedClipAudioElapsed: TimeInterval = 0,
@@ -192,7 +193,8 @@ actor WhisperKitRecognitionRuntime {
                         windowDuration: windowDuration,
                         performanceProfile: performanceProfile,
                         windowStrategy: windowStrategy,
-                        vadSpeechRanges: vadSpeechRanges
+                        vadSpeechRanges: vadSpeechRanges,
+                        vadWindowPolicy: vadWindowPolicy
                     )
                     var coordinator = WhisperRecognitionProgressiveDraftCoordinator()
                     var progressController = WhisperRecognitionProgressController()
@@ -319,6 +321,7 @@ actor WhisperKitRecognitionRuntime {
                                     sequence: item.window.sequence,
                                     isFinal: isFinal,
                                     windowStrategyID: plan.windowStrategyID,
+                                    vadWindowPolicy: plan.vadWindowPolicy,
                                     plannedWindowCount: plan.windows.count,
                                     effectiveWindowDuration: plan.effectiveWindowDuration,
                                     audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
@@ -418,6 +421,7 @@ actor WhisperKitRecognitionRuntime {
                             sequence: window.sequence,
                             isFinal: isFinal,
                             windowStrategyID: plan.windowStrategyID,
+                            vadWindowPolicy: plan.vadWindowPolicy,
                             plannedWindowCount: plan.windows.count,
                             effectiveWindowDuration: plan.effectiveWindowDuration,
                             audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,

@@ -295,6 +295,7 @@ extension ContentViewModel {
             in: environment,
             defaultValue: false
         )
+        let vadWindowPolicy = Self.whisperProgressiveProofVADWindowPolicy(environment: environment)
         let preprocessingMode = Self.whisperProgressiveProofPreprocessingMode(environment: environment)
         let locale = WhisperProgressiveProofAuditPolicy.normalizedLocaleIdentifier(
             environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_LOCALE"]
@@ -333,6 +334,10 @@ extension ContentViewModel {
         ]
         startedFields.merge(auditFields, uniquingKeysWith: { _, new in new })
         startedFields.merge(
+            Self.whisperProgressiveProofVADPolicyFields(vadWindowPolicy),
+            uniquingKeysWith: { _, new in new }
+        )
+        startedFields.merge(
             Self.whisperProgressiveProofSTT2Fields(
                 candidateEnabled: stt2CandidateEnabled,
                 stt1Status: "running"
@@ -368,6 +373,7 @@ extension ContentViewModel {
                 shouldSimulateEdit: shouldSimulateEdit,
                 prewarmBeforeTimer: prewarmBeforeTimer,
                 cancelAfterVisibleDraft: cancelAfterVisibleDraft,
+                vadWindowPolicy: vadWindowPolicy,
                 stt2CandidateEnabled: stt2CandidateEnabled,
                 executeSTT2CandidateBenchmark: executeSTT2CandidateBenchmark,
                 proofLogger: proofLogger
@@ -390,6 +396,7 @@ extension ContentViewModel {
         shouldSimulateEdit: Bool,
         prewarmBeforeTimer: Bool,
         cancelAfterVisibleDraft: Bool,
+        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID,
         stt2CandidateEnabled: Bool,
         executeSTT2CandidateBenchmark: Bool,
         proofLogger: WhisperDeviceProofFileEventLogger
@@ -476,10 +483,13 @@ extension ContentViewModel {
                     duration: max(10, windowDuration + 5)
                 )
             }
-            let vadPlan = await prepareWhisperRecognitionVADWindowPlan(
-                mediaURL: mediaURL,
-                duration: duration
-            )
+            let vadPlan = vadWindowPolicy == .disabled
+                ? Self.whisperRecognitionDisabledVADWindowPlan(duration: duration)
+                : await prepareWhisperRecognitionVADWindowPlan(
+                    mediaURL: mediaURL,
+                    duration: duration,
+                    vadWindowPolicy: vadWindowPolicy
+                )
             let stream = await runtime.transcribeSmallModelMediaProgressively(
                 mediaURL: mediaURL,
                 modelFolder: modelURL,
@@ -493,6 +503,7 @@ extension ContentViewModel {
                 windowStrategy: windowStrategy,
                 preprocessingMode: preprocessingMode,
                 vadSpeechRanges: vadPlan.speechRanges,
+                vadWindowPolicy: vadWindowPolicy,
                 vadElapsed: vadPlan.elapsed,
                 resourceGovernorStateProvider: { [weak self] in
                     guard let self else { return .idle }
@@ -683,6 +694,7 @@ extension ContentViewModel {
                     preprocessingMode: preprocessingMode,
                     vadSpeechRanges: vadPlan.speechRanges,
                     vadElapsed: vadPlan.elapsed,
+                    vadWindowPolicy: vadWindowPolicy,
                     proofLogger: proofLogger
                 )
             } else {
@@ -752,6 +764,10 @@ extension ContentViewModel {
             fields.merge(stt2BenchmarkResult.fields, uniquingKeysWith: { _, new in new })
             fields.merge(Self.whisperRecognitionVADFields(vadPlan), uniquingKeysWith: { _, new in new })
             fields.merge(
+                Self.whisperProgressiveProofVADPolicyFields(vadWindowPolicy),
+                uniquingKeysWith: { _, new in new }
+            )
+            fields.merge(
                 Self.whisperProgressiveProofFinalAssemblyFields(
                     stt1Rows: lastPacket?.snapshot.rows ?? [],
                     stt2Rows: stt2BenchmarkResult.rows,
@@ -770,6 +786,7 @@ extension ContentViewModel {
             }
             if let lastPacket {
                 fields["window_strategy"] = .string(lastPacket.windowStrategyID.rawValue)
+                fields["vad_window_policy"] = .string(lastPacket.vadWindowPolicy.rawValue)
                 fields["planned_window_count"] = .int(lastPacket.plannedWindowCount)
                 fields["effective_window_sec"] = .double(lastPacket.effectiveWindowDuration)
             }
@@ -989,6 +1006,7 @@ extension ContentViewModel {
         preprocessingMode: WhisperAudioPreprocessingMode,
         vadSpeechRanges: [RecognitionTimeRange],
         vadElapsed: TimeInterval,
+        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID,
         proofLogger: WhisperDeviceProofFileEventLogger
     ) async -> WhisperProgressiveProofSTT2BenchmarkResult {
         let candidate = WhisperRecognitionSTT2Candidate.fixed
@@ -1093,6 +1111,7 @@ extension ContentViewModel {
                 windowStrategy: .defaultStrategy,
                 preprocessingMode: preprocessingMode,
                 vadSpeechRanges: vadSpeechRanges,
+                vadWindowPolicy: vadWindowPolicy,
                 vadElapsed: vadElapsed,
                 resourceGovernorStateProvider: { .idle }
             )
@@ -1691,6 +1710,53 @@ extension ContentViewModel {
             return .smallMultilingual
         }
         return modelID
+    }
+
+    private static func whisperProgressiveProofVADWindowPolicy(
+        environment: [String: String]
+    ) -> WhisperRecognitionVADWindowPolicyID {
+        let rawValue = environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_VAD_POLICY"]
+            ?? environment["TAPTION_WHISPER_PROGRESSIVE_DEVICE_PROOF_VAD_WINDOW_POLICY"]
+        return WhisperRecognitionVADWindowPolicyID.normalized(rawValue) ?? .productionDefault
+    }
+
+    private static func whisperProgressiveProofVADPolicyFields(
+        _ policy: WhisperRecognitionVADWindowPolicyID
+    ) -> [String: AutomationLogValue] {
+        [
+            "proof_vad_policy": .string(policy.rawValue),
+            "vad_policy": .string(policy.rawValue),
+            "vad_window_policy": .string(policy.rawValue),
+            "vad_benchmark_variant_id": .string(whisperProgressiveProofVADBenchmarkVariantID(policy)),
+            "vad_preparation_skipped": .bool(policy == .disabled),
+            "vad_stt_window_policy": .string(whisperProgressiveProofVADSTTWindowPolicy(policy))
+        ]
+    }
+
+    private static func whisperProgressiveProofVADBenchmarkVariantID(
+        _ policy: WhisperRecognitionVADWindowPolicyID
+    ) -> String {
+        switch policy {
+        case .disabled:
+            return "baseline_no_vad_windows"
+        case .raw:
+            return "vad_raw_windows"
+        case .overlapMerge:
+            return "vad_overlap_merge_windows"
+        }
+    }
+
+    private static func whisperProgressiveProofVADSTTWindowPolicy(
+        _ policy: WhisperRecognitionVADWindowPolicyID
+    ) -> String {
+        switch policy {
+        case .disabled:
+            return "duration_windows"
+        case .raw:
+            return "raw_detector_ranges"
+        case .overlapMerge:
+            return "padded_overlap_merge"
+        }
     }
 
     private static func whisperProgressiveProofPreprocessingMode(

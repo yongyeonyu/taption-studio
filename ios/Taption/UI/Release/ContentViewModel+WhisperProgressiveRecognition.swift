@@ -31,6 +31,7 @@ nonisolated private struct WhisperProgressiveSubtitlePublishPatch: Sendable {
 nonisolated struct WhisperRecognitionVADWindowPlan: Sendable {
     let runtimeStatus: String
     let source: String
+    let vadWindowPolicy: WhisperRecognitionVADWindowPolicyID
     let speechRanges: [RecognitionTimeRange]
     let rawRangeCount: Int
     let rangeCount: Int
@@ -2422,6 +2423,7 @@ extension ContentViewModel {
                     return WhisperRecognitionVADWindowPlan(
                         runtimeStatus: "unavailable",
                         source: "shared_clip_audio_cache_failed",
+                        vadWindowPolicy: .productionDefault,
                         speechRanges: [],
                         rawRangeCount: 0,
                         rangeCount: 0,
@@ -2441,6 +2443,7 @@ extension ContentViewModel {
                 ) ?? WhisperRecognitionVADWindowPlan(
                     runtimeStatus: "unavailable",
                     source: "view_model_released",
+                    vadWindowPolicy: .productionDefault,
                     speechRanges: [],
                     rawRangeCount: 0,
                     rangeCount: 0,
@@ -2474,6 +2477,7 @@ extension ContentViewModel {
                 performanceProfile: performanceProfile,
                 windowStrategy: .defaultStrategy,
                 vadSpeechRanges: vadPlan.speechRanges,
+                vadWindowPolicy: vadPlan.vadWindowPolicy,
                 vadElapsed: vadPlan.elapsed,
                 cachedClipAudioResult: sharedClipAudioCache.audioResult,
                 cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
@@ -2663,19 +2667,22 @@ extension ContentViewModel {
 
     func prepareWhisperRecognitionVADWindowPlan(
         mediaURL: URL,
-        duration: TimeInterval
+        duration: TimeInterval,
+        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault
     ) async -> WhisperRecognitionVADWindowPlan {
         await prepareWhisperRecognitionVADWindowPlan(
             mediaURL: mediaURL,
             duration: duration,
-            sharedClipAudioCache: nil
+            sharedClipAudioCache: nil,
+            vadWindowPolicy: vadWindowPolicy
         )
     }
 
     private func prepareWhisperRecognitionVADWindowPlan(
         mediaURL: URL,
         duration: TimeInterval,
-        sharedClipAudioCache: WhisperRecognitionSharedClipAudioCache? = nil
+        sharedClipAudioCache: WhisperRecognitionSharedClipAudioCache? = nil,
+        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault
     ) async -> WhisperRecognitionVADWindowPlan {
         if sharedClipAudioCache == nil {
             let cachedRanges = Self.whisperRecognitionVADSpeechRanges(
@@ -2692,7 +2699,8 @@ extension ContentViewModel {
                     detectorLabel: "Waveform VAD",
                     detectorSource: "waveform_cache",
                     usesSharedClipAudioCache: false,
-                    sharedClipAudioCacheElapsed: 0
+                    sharedClipAudioCacheElapsed: 0,
+                    vadWindowPolicy: vadWindowPolicy
                 )
                 let fields = Self.whisperRecognitionVADFields(plan)
                 whisperProgressiveLatestVADMetricFields = fields
@@ -2717,7 +2725,8 @@ extension ContentViewModel {
                 result,
                 source: "waveform_existing_task",
                 duration: duration,
-                elapsedOverride: ProcessInfo.processInfo.systemUptime - startedAt
+                elapsedOverride: ProcessInfo.processInfo.systemUptime - startedAt,
+                vadWindowPolicy: vadWindowPolicy
             )
         }
 
@@ -2749,7 +2758,8 @@ extension ContentViewModel {
             duration: duration,
             elapsedOverride: ProcessInfo.processInfo.systemUptime - startedAt,
             usesSharedClipAudioCache: sharedClipAudioCache != nil,
-            sharedClipAudioCacheElapsed: sharedClipAudioCache?.elapsed ?? 0
+            sharedClipAudioCacheElapsed: sharedClipAudioCache?.elapsed ?? 0,
+            vadWindowPolicy: vadWindowPolicy
         )
     }
 
@@ -2759,13 +2769,15 @@ extension ContentViewModel {
         duration: TimeInterval,
         elapsedOverride: TimeInterval? = nil,
         usesSharedClipAudioCache: Bool = false,
-        sharedClipAudioCacheElapsed: TimeInterval = 0
+        sharedClipAudioCacheElapsed: TimeInterval = 0,
+        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault
     ) -> WhisperRecognitionVADWindowPlan {
         let elapsed = max(0, elapsedOverride ?? (Double(result.elapsedMilliseconds) / 1000))
         if result.isCancelled {
             let plan = WhisperRecognitionVADWindowPlan(
                 runtimeStatus: "cancelled",
                 source: source,
+                vadWindowPolicy: vadWindowPolicy,
                 speechRanges: [],
                 rawRangeCount: result.extraction.speechRanges.count,
                 rangeCount: 0,
@@ -2796,7 +2808,8 @@ extension ContentViewModel {
             detectorLabel: result.extraction.detectorLabel,
             detectorSource: result.extraction.detectorSource,
             usesSharedClipAudioCache: usesSharedClipAudioCache,
-            sharedClipAudioCacheElapsed: sharedClipAudioCacheElapsed
+            sharedClipAudioCacheElapsed: sharedClipAudioCacheElapsed,
+            vadWindowPolicy: vadWindowPolicy
         )
         let fields = Self.whisperRecognitionVADFields(plan)
         whisperProgressiveLatestVADMetricFields = fields
@@ -3101,7 +3114,8 @@ extension ContentViewModel {
         detectorLabel: String,
         detectorSource: String,
         usesSharedClipAudioCache: Bool = false,
-        sharedClipAudioCacheElapsed: TimeInterval = 0
+        sharedClipAudioCacheElapsed: TimeInterval = 0,
+        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault
     ) -> WhisperRecognitionVADWindowPlan {
         let coverage = speechRanges.reduce(0) { total, range in
             total + max(0, range.end - range.start)
@@ -3109,6 +3123,7 @@ extension ContentViewModel {
         return WhisperRecognitionVADWindowPlan(
             runtimeStatus: speechRanges.isEmpty ? "empty" : "complete",
             source: source,
+            vadWindowPolicy: vadWindowPolicy,
             speechRanges: speechRanges,
             rawRangeCount: rawRanges.count,
             rangeCount: speechRanges.count,
@@ -3122,12 +3137,34 @@ extension ContentViewModel {
         )
     }
 
+    static func whisperRecognitionDisabledVADWindowPlan(
+        duration: TimeInterval
+    ) -> WhisperRecognitionVADWindowPlan {
+        WhisperRecognitionVADWindowPlan(
+            runtimeStatus: "disabled",
+            source: "proof_policy_disabled",
+            vadWindowPolicy: .disabled,
+            speechRanges: [],
+            rawRangeCount: 0,
+            rangeCount: 0,
+            coverage: 0,
+            duration: max(0, duration),
+            elapsed: 0,
+            detectorLabel: "",
+            detectorSource: "",
+            usesSharedClipAudioCache: false,
+            sharedClipAudioCacheElapsed: 0
+        )
+    }
+
     static func whisperRecognitionVADFields(
         _ plan: WhisperRecognitionVADWindowPlan
     ) -> [String: AutomationLogValue] {
         [
             "vad_runtime_status": .string(plan.runtimeStatus),
             "vad_source": .string(plan.source),
+            "vad_window_policy": .string(plan.vadWindowPolicy.rawValue),
+            "vad_policy": .string(plan.vadWindowPolicy.rawValue),
             "vad_raw_range_count": .int(plan.rawRangeCount),
             "vad_range_count": .int(plan.rangeCount),
             "vad_segment_count": .int(plan.rangeCount),

@@ -82,6 +82,41 @@ def is_known_state(value: str, allowed: set[str]) -> bool:
     return bool(value) and value in allowed
 
 
+def normalize_vad_policy(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    normalized = value.strip().lower().replace("-", "_")
+    if normalized in {
+        "disabled",
+        "no_vad",
+        "baseline_no_vad_windows",
+        "fixed_windows",
+        "duration_windows",
+    }:
+        return "disabled"
+    if normalized in {"raw", "enabled_raw", "vad_raw", "vad_raw_windows", "raw_detector_ranges"}:
+        return "raw"
+    if normalized in {
+        "overlap_merge",
+        "enabled_overlap_merge",
+        "vad_overlap_merge",
+        "vad_overlap_merge_windows",
+        "vad_windows_with_overlap_merge",
+        "padded_overlap_merge",
+        "enabled",
+    }:
+        return "overlap_merge"
+    return ""
+
+
+def record_vad_policy(record: dict[str, Any] | None) -> str:
+    for key in ("proof_vad_policy", "vad_window_policy", "vad_policy", "vad_stt_window_policy"):
+        policy = normalize_vad_policy(field(record, key))
+        if policy:
+            return policy
+    return ""
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Analyze Taption Whisper progressive proof logs.")
     parser.add_argument("--log", "--proof-log", dest="log", required=True, type=Path)
@@ -103,6 +138,7 @@ def main() -> int:
     parser.add_argument("--require-connected-device-resource-proof", action="store_true")
     parser.add_argument("--require-vad-runtime-evidence", action="store_true")
     parser.add_argument("--require-high-tier-final-assembly-selection-proof", action="store_true")
+    parser.add_argument("--expect-vad-policy", choices=("disabled", "raw", "overlap_merge"))
     parser.add_argument("--min-snapshot-count", type=int, default=0)
     parser.add_argument("--min-progressive-update-count", type=int, default=0)
     parser.add_argument("--max-first-visible-draft-latency-sec", type=float)
@@ -531,6 +567,13 @@ def main() -> int:
     vad_runtime_status = string_field(latest_completed, "vad_runtime_status") if latest_completed else ""
     runtime_vad_elapsed_sec = numeric_float(latest_completed, "runtime_vad_elapsed_sec") if latest_completed else None
     vad_segment_count = numeric_int(latest_completed, "vad_segment_count") if latest_completed else None
+    completed_vad_policy = record_vad_policy(latest_completed)
+    expected_vad_policy = normalize_vad_policy(args.expect_vad_policy)
+    if expected_vad_policy:
+        if not completed_vad_policy:
+            failures.append("vad_policy_missing")
+        elif completed_vad_policy != expected_vad_policy:
+            failures.append(f"vad_policy_{completed_vad_policy}_expected_{expected_vad_policy}")
     if args.require_vad_runtime_evidence:
         if vad_status != "complete":
             failures.append(f"vad_status_{vad_status or 'missing'}")
@@ -780,6 +823,8 @@ def main() -> int:
         "thermal_state_max": thermal_state_max,
         "vad_status": vad_status,
         "vad_runtime_status": vad_runtime_status,
+        "vad_policy": completed_vad_policy,
+        "expected_vad_policy": expected_vad_policy,
         "runtime_vad_elapsed_sec": runtime_vad_elapsed_sec,
         "vad_segment_count": vad_segment_count,
         "subtitle_patch_snapshot_count": len(patch_snapshots),

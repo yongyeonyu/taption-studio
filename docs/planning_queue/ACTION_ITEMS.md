@@ -853,17 +853,17 @@
      transcript, hypothesis transcripts, same-media hashes, and real-device
      proof logs are attached. The audit fails if VAD is faster but WER/CER,
      timestamp drift, missed speech ranges, or speech coverage regress.
-     `2026-07-04 KST`: next implementation must add the proof-only VAD window
-     policy seam first: `disabled` ignores VAD and uses duration windows, `raw`
-     uses unclipped detector ranges without padding/merge, and `overlap_merge`
-     preserves the current behavior. Analyzer/audit must reject any variant
-     whose proof log policy does not match the benchmark row.
-     Python-audit-only tightening is not sufficient for this gate because it can
-     reject bad manifests but cannot produce honest `disabled` or `raw` proof
-     logs while the Swift proof path still always prepares VAD and the planner
-     still pads/merges/expands ranges. The next safe patch must include the
-     Swift planner/proof policy seam and the Python row/proof policy comparison
-     together, with production Recognition default unchanged.
+     `2026-07-04 KST`: proof-only VAD window policy seam is now implemented in
+     Swift planner/proof/runtime plus Python analyzer/audit. `disabled` skips
+     VAD preparation and uses duration windows, `raw` uses detector ranges
+     without padding/merge/min-duration expansion, and `overlap_merge` preserves
+     the current production default behavior. Device proof logs now carry
+     `proof_vad_policy` / `vad_window_policy`, the proof runner accepts
+     `PROOF_VAD_POLICY=disabled|raw|overlap_merge`, and audit rejects row/proof
+     policy mismatches or `vad_raw_windows` as selected default. Remaining gate:
+     run the same connected-iPad media through all three variants, attach
+     transcript-grounded proof logs to `whisper_vad_benchmark_20260703.json`,
+     then keep default on the most accurate non-regressing path.
 - Medium unavailable improvement plan:
   1. Keep Medium unavailable until a Taption-controlled manifest entry is paired
      with actual connected-iPad post-relaunch no-redownload proof for

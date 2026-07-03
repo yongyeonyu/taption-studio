@@ -44,6 +44,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "event": "whisper_progressive_proof_requested",
                 "simulate_user_edit": True,
                 "status": "started",
+                "proof_vad_policy": "overlap_merge",
             },
             {
                 "duration_sec": 60,
@@ -174,6 +175,8 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "scrub_stutter_status": "measured_ok",
                 "status": "ok",
                 "subtitle_count": 2,
+                "vad_policy": "overlap_merge",
+                "vad_window_policy": "overlap_merge",
                 "vad_segment_count": 3,
                 "vad_status": "complete",
                 "vad_runtime_status": "complete",
@@ -358,6 +361,49 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertIn("vad_status_missing", payload["failures"])
         self.assertIn("runtime_vad_elapsed_sec_0.0", payload["failures"])
         self.assertIn("vad_segment_count_None", payload["failures"])
+
+    def test_vad_policy_gate_accepts_disabled_skip_fields(self) -> None:
+        records = self.proof_records()
+        records[0]["proof_vad_policy"] = "disabled"
+        records[5].update(
+            {
+                "proof_vad_policy": "disabled",
+                "vad_policy": "disabled",
+                "vad_window_policy": "disabled",
+                "vad_status": "disabled",
+                "vad_runtime_status": "disabled",
+                "runtime_vad_elapsed_sec": 0,
+                "vad_segment_count": 0,
+            }
+        )
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--expect-vad-policy",
+            "disabled",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["vad_policy"], "disabled")
+        self.assertEqual(payload["expected_vad_policy"], "disabled")
+
+    def test_vad_policy_gate_rejects_policy_mismatch(self) -> None:
+        records = self.proof_records()
+        records[5]["vad_policy"] = "raw"
+        records[5]["vad_window_policy"] = "raw"
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--expect-vad-policy",
+            "overlap_merge",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("vad_policy_raw_expected_overlap_merge", payload["failures"])
 
     def test_edit_active_governor_gate_accepts_edit_throttle_evidence(self) -> None:
         records = self.proof_records()

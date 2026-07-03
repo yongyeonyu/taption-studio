@@ -1131,6 +1131,138 @@ struct WhisperRecognitionSkeletonTests {
         ])
     }
 
+    @Test func vadWindowPolicyDefaultMatchesOverlapMerge() {
+        let profile = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 180,
+            firstStableWindowDuration: 5,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+        let ranges = [
+            RecognitionTimeRange(start: 10, end: 20),
+            RecognitionTimeRange(start: 20.5, end: 25),
+            RecognitionTimeRange(start: 70, end: 72)
+        ]
+
+        let defaultPlan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 120,
+            windowDuration: 30,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow,
+            vadSpeechRanges: ranges
+        )
+        let explicitPlan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 120,
+            windowDuration: 30,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow,
+            vadSpeechRanges: ranges,
+            vadWindowPolicy: .overlapMerge
+        )
+
+        #expect(defaultPlan.vadWindowPolicy == .overlapMerge)
+        #expect(defaultPlan.windows.map(\.timeRange) == explicitPlan.windows.map(\.timeRange))
+    }
+
+    @Test func disabledVADWindowPolicyFallsBackToDurationWindowsEvenWhenRangesExist() {
+        let profile = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 180,
+            firstStableWindowDuration: 5,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 65,
+            windowDuration: 30,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 10, end: 20),
+                RecognitionTimeRange(start: 20.5, end: 25),
+                RecognitionTimeRange(start: 70, end: 72)
+            ],
+            vadWindowPolicy: .disabled
+        )
+
+        #expect(plan.vadWindowPolicy == .disabled)
+        #expect(plan.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 5),
+            RecognitionTimeRange(start: 5, end: 30),
+            RecognitionTimeRange(start: 30, end: 60),
+            RecognitionTimeRange(start: 60, end: 65)
+        ])
+    }
+
+    @Test func rawVADWindowPolicyUsesUnpaddedUnmergedRanges() {
+        let profile = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 180,
+            firstStableWindowDuration: 5,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 120,
+            windowDuration: 30,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 10, end: 20),
+                RecognitionTimeRange(start: 20.5, end: 25),
+                RecognitionTimeRange(start: 70, end: 72)
+            ],
+            vadWindowPolicy: .raw
+        )
+
+        #expect(plan.vadWindowPolicy == .raw)
+        #expect(plan.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 10, end: 20),
+            RecognitionTimeRange(start: 20.5, end: 25),
+            RecognitionTimeRange(start: 70, end: 72)
+        ])
+    }
+
+    @Test func rawVADWindowPolicyChunksLongRangesWithoutMerging() {
+        let profile = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 180,
+            firstStableWindowDuration: 5,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 120,
+            windowDuration: 30,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 10, end: 80),
+                RecognitionTimeRange(start: 85, end: 90)
+            ],
+            vadWindowPolicy: .raw
+        )
+
+        #expect(plan.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 10, end: 40),
+            RecognitionTimeRange(start: 40, end: 70),
+            RecognitionTimeRange(start: 70, end: 80),
+            RecognitionTimeRange(start: 85, end: 90)
+        ])
+    }
+
     @Test func progressiveCoordinatorStabilizesCompletedWindowOnly() {
         let jobID = UUID()
         let firstWindow = WhisperRecognitionProgressiveWindow(
