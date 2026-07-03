@@ -56,6 +56,23 @@ def latest_file(root: Path, pattern: str) -> Path | None:
     return max(candidates, key=lambda path: path.stat().st_mtime)
 
 
+def xcui_automation_mode_timeout_status(report_dir: Path | None) -> dict[str, Any]:
+    if report_dir is None:
+        return {
+            "present": False,
+            "log_path": "",
+            "status_excerpt": "",
+        }
+    log_path = report_dir / "xcui-device-test.log"
+    text = read_text(log_path)
+    timed_out = "Timed out while enabling automation mode" in text
+    return {
+        "present": timed_out,
+        "log_path": str(log_path) if log_path.exists() else "",
+        "status_excerpt": " ".join(text.split())[:240],
+    }
+
+
 def run_command(command: list[str], timeout_sec: float = 10.0) -> dict[str, Any]:
     try:
         completed = subprocess.run(
@@ -91,6 +108,9 @@ def host_automation_status(
         candidate = report_dir / "host-automation-mode.log"
     if candidate is None:
         candidate = latest_file(repo_root / "ios/Reports/BetaDeviceTest", "*/host-automation-mode.log")
+    timeout_report_dir = report_dir
+    if timeout_report_dir is None and candidate is not None:
+        timeout_report_dir = candidate.parent
 
     source = "missing"
     text = ""
@@ -122,6 +142,7 @@ def host_automation_status(
         and flags["authentication_bypass_enabled"]
         and not developer_tools_disabled
     )
+    on_demand_timeout = xcui_automation_mode_timeout_status(timeout_report_dir)
     return {
         "source": source,
         "status_log": str(candidate) if candidate else "",
@@ -130,6 +151,9 @@ def host_automation_status(
         "automation_mode_disabled": flags["automation_mode_disabled"],
         "authentication_bypass_enabled": flags["authentication_bypass_enabled"],
         "automation_mode_on_demand_allowed": on_demand_allowed,
+        "automation_mode_on_demand_timeout": on_demand_timeout["present"],
+        "automation_mode_on_demand_timeout_log": on_demand_timeout["log_path"],
+        "automation_mode_on_demand_timeout_excerpt": on_demand_timeout["status_excerpt"],
         "developer_tools_security_enabled": developer_tools_enabled,
         "developer_tools_security_disabled": developer_tools_disabled,
         "developer_tools_status_excerpt": " ".join(developer_tools_text.split())[:240],
@@ -199,9 +223,13 @@ def xcui_item(
     *,
     proof_requirement: str,
 ) -> dict[str, Any]:
+    on_demand_timeout = host_status.get("automation_mode_on_demand_timeout") is True
     automation_ready = (
         host_status["automation_mode_enabled"] is True
-        or host_status.get("automation_mode_on_demand_allowed") is True
+        or (
+            host_status.get("automation_mode_on_demand_allowed") is True
+            and not on_demand_timeout
+        )
     )
     developer_tools_blocked = host_status.get("developer_tools_security_disabled") is True
     automation_ready = automation_ready and not developer_tools_blocked
@@ -219,6 +247,8 @@ def xcui_item(
     blocked_reasons: list[str] = []
     if developer_tools_blocked:
         blocked_reasons.append("host_developer_tools_security_disabled")
+    elif on_demand_timeout:
+        blocked_reasons.append("host_automation_mode_on_demand_timeout")
     elif host_status.get("automation_mode_on_demand_allowed") is True:
         pass
     elif host_status["automation_mode_disabled"]:
@@ -233,6 +263,10 @@ def xcui_item(
     if developer_tools_blocked:
         next_unblock_actions.append(
             "Run `ios/Scripts/enable_xcui_host_automation.sh` in Terminal, authenticate, then rerun the XCUITest proof."
+        )
+    elif on_demand_timeout:
+        next_unblock_actions.append(
+            "Enable host Automation Mode explicitly with administrator authentication or restart macOS, then verify `/usr/bin/automationmodetool status` reports enabled before rerunning XCUITest."
         )
     elif host_status.get("automation_mode_on_demand_allowed") is True and not host_status["automation_mode_enabled"]:
         next_unblock_actions.append(

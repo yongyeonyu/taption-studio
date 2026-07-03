@@ -15,9 +15,9 @@ This runbook does not prove completion. It only lists the next evidence needed t
 - Accepted: `false`
 - Safely blocked: `true`
 - Blocked reasons:
-  - host_developer_tools_security_disabled
+  - host_automation_mode_on_demand_timeout
 - Next unblock actions:
-  - Run `ios/Scripts/enable_xcui_host_automation.sh` in Terminal, authenticate, then rerun the XCUITest proof.
+  - Enable host Automation Mode explicitly with administrator authentication or restart macOS, then verify `/usr/bin/automationmodetool status` reports enabled before rerunning XCUITest.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status
@@ -49,9 +49,9 @@ ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 - Accepted: `false`
 - Safely blocked: `true`
 - Blocked reasons:
-  - host_developer_tools_security_disabled
+  - host_automation_mode_on_demand_timeout
 - Next unblock actions:
-  - Run `ios/Scripts/enable_xcui_host_automation.sh` in Terminal, authenticate, then rerun the XCUITest proof.
+  - Enable host Automation Mode explicitly with administrator authentication or restart macOS, then verify `/usr/bin/automationmodetool status` reports enabled before rerunning XCUITest.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status

@@ -55,14 +55,14 @@
   `audit_nle_goal_completion.py --require-complete`, counts
   `proved=15`, `partial=0`, `unproved=0`.
 - latest live-queue audit: `2026-07-03` post-`01.00.56 (113)` local/source
-  gates were rechecked. Touch/L-handle physical XCUITest still cannot enter the
-  test body because host Developer Tools security is disabled; Automation Mode
-  remains disabled even though authentication bypass is configured. The
-  connected iPad live lock check now reports `passcodeRequired=false` and
-  `unlockedSinceBoot=true`. Recognition Medium, App Store account-side
-  metadata/pricing/screenshots/privacy answers, iPhone low-end performance,
-  high-tier owner enablement, and RNNoise acceptance remain intentionally blocked
-  by their explicit gates.
+  gates were rechecked after host Developer Tools security was enabled.
+  Touch/L-handle physical XCUITest still cannot enter the test body because
+  host Automation Mode remains disabled and the latest on-demand Xcode attempt
+  timed out while enabling Automation Mode. The connected iPad live lock check
+  now reports `passcodeRequired=false` and `unlockedSinceBoot=true`.
+  Recognition Medium, App Store account-side metadata/pricing/screenshots/privacy
+  answers, iPhone low-end performance, high-tier owner enablement, and RNNoise
+  acceptance remain intentionally blocked by their explicit gates.
 - `2026-07-03` live action gate audit now records the whole remaining queue in
   `docs/validation_evidence/live_action_item_gates_20260703.json`. Validation
   passed `python3 ios/Scripts/test_audit_live_action_item_gates.py` and
@@ -73,7 +73,7 @@
   --require-accounted`. The audit reports `status=blocked_external_gates`,
   `all_local_gates_accounted=true`, `accepted_count=0`,
   `safely_blocked_count=7`, and `ready_for_device_proof_count=0`; item-level
-  blockers are host Developer Tools security disabled, Medium manifest + post-relaunch
+  blockers are host Automation Mode on-demand timeout, Medium manifest + post-relaunch
   proof missing, App Store Text/account fields missing, low-end phone proof
   missing, high-tier owner enablement missing, and RNNoise
   model/license/App Review/device proof missing. The post-refactor Medium and
@@ -306,10 +306,24 @@
     exits quickly with `xcui_status=4`, proving the blocker without waiting for
     the Xcode timeout. This is still preflight evidence only, not touch behavior
     proof.
+  - `2026-07-03` follow-up host setup enabled Developer Tools security:
+    `/usr/sbin/DevToolsSecurity -status` now reports
+    `Developer mode is currently enabled`, and the connected iPad lock check
+    reports `passcodeRequired=false` / `unlockedSinceBoot=true`. The connected
+    iPad retry
+    `ios/Reports/BetaDeviceTest/touch-lhandle-after-devtools-enable-20260703T124526Z/`
+    resolved packages and built for testing, but `test-without-building` still
+    failed before the UI test body with `Timed out while enabling automation
+    mode`. `audit_live_action_item_gates.py` now treats that latest
+    `xcui-device-test.log` as `host_automation_mode_on_demand_timeout` instead
+    of marking touch/L-handle as ready for proof. Current
+    `docs/validation_evidence/live_action_item_gates_20260703.json` reports
+    `ready_for_device_proof_count=0`, `safely_blocked_count=7`, and touch plus
+    L-handle blockers `host_automation_mode_on_demand_timeout`.
 - Remaining actions:
-  1. Run `ios/Scripts/enable_xcui_host_automation.sh` in Terminal, authenticate
-     when prompted, and verify `/usr/sbin/DevToolsSecurity -status` reports
-     enabled before rerunning physical touch proof.
+  1. Enable host Automation Mode explicitly with administrator authentication or
+     restart macOS, then verify `/usr/bin/automationmodetool status` reports
+     `Automation Mode is enabled` before rerunning physical touch proof.
   2. Run connected-iPad proof with
      `--require-touch-drag-retained-render-packet-evidence` once Automation Mode
      can be enabled by Xcode and allows the XCUITest body to execute; local

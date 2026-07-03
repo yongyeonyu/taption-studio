@@ -19,10 +19,14 @@ def run_audit(
     *extra: str,
     lock_state_text: str | None = None,
     developer_tools_status_text: str | None = None,
+    xcui_log_text: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as temp:
         status_log = Path(temp) / "host-automation-mode.log"
         status_log.write_text(status_text, encoding="utf-8")
+        if xcui_log_text is not None:
+            xcui_log = Path(temp) / "xcui-device-test.log"
+            xcui_log.write_text(xcui_log_text, encoding="utf-8")
         developer_tools_args: list[str] = []
         if developer_tools_status_text is not None:
             developer_tools_log = Path(temp) / "host-developer-tools-security.log"
@@ -175,6 +179,45 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             )
         )
         self.assertEqual(payload["ready_for_device_proof_count"], 2)
+
+    def test_on_demand_timeout_blocks_physical_items_until_automation_is_enabled(self) -> None:
+        completed = run_audit(
+            "Automation Mode is disabled.\n"
+            "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "--require-accounted",
+            lock_state_text="passcodeRequired: false\nlocked: false\n",
+            developer_tools_status_text="Developer mode is currently enabled.\n",
+            xcui_log_text=(
+                "Testing failed:\n"
+                "\tTaptionUITests-Runner encountered an error "
+                "(The test runner failed to initialize for UI testing. "
+                "(Underlying Error: Timed out while enabling automation mode.))\n"
+            ),
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        items = {item["id"]: item for item in payload["items"]}
+        touch_item = items["touch-latency-procreate-class-input-pipeline"]
+        host_facts = touch_item["facts"]["host_automation"]
+        self.assertTrue(host_facts["automation_mode_on_demand_allowed"])
+        self.assertTrue(host_facts["automation_mode_on_demand_timeout"])
+        self.assertEqual(touch_item["status"], "blocked")
+        self.assertIn(
+            "host_automation_mode_on_demand_timeout",
+            touch_item["blocked_reasons"],
+        )
+        self.assertTrue(
+            any(
+                "verify `/usr/bin/automationmodetool status` reports enabled" in action
+                for action in touch_item["next_unblock_actions"]
+            )
+        )
+        self.assertEqual(
+            items["video-player-l-handle-topmost-touch-target"]["status"],
+            "blocked",
+        )
+        self.assertEqual(payload["ready_for_device_proof_count"], 0)
 
     def test_disabled_developer_tools_blocks_on_demand_device_proof(self) -> None:
         completed = run_audit(
