@@ -37,19 +37,31 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
         build: str = "112",
         text_created: bool = False,
         all_fields: bool = False,
+        build_log_valid: bool = True,
     ) -> Path:
         build_log = root / "ios/Reports/Logs/build.log"
         text_log = root / "ios/Reports/Logs/text.log"
         delivery_uuid = "1e2015b1-f9dc-43dd-b762-c4a298afdade"
-        write(
-            build_log,
-            "\n".join([
-                "=                BUILD-STATUS: VALID",
-                f"=               DELIVERY-UUID: {delivery_uuid}",
-                "=               IMPORT-STATUS: VALID",
-                "=     IS-ON-APP-STORE-CONNECT: true",
-            ]),
-        )
+        if build_log_valid:
+            write(
+                build_log,
+                "\n".join([
+                    "=                BUILD-STATUS: VALID",
+                    f"=               DELIVERY-UUID: {delivery_uuid}",
+                    "=               IMPORT-STATUS: VALID",
+                    "=     IS-ON-APP-STORE-CONNECT: true",
+                    "altool_build_status_rc=0",
+                ]),
+            )
+        else:
+            write(
+                build_log,
+                "\n".join([
+                    "ERROR: Expected delivery ID argument is missing, --delivery-id. (29)",
+                    "ERROR: ExitFailure (31)",
+                    "altool_build_status_rc=1",
+                ]),
+            )
         if text_created:
             write(text_log, f"Downloaded App Store Text for appleID 6776651515, version {version} and iOS App.")
         else:
@@ -119,6 +131,19 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
         payload = json.loads(completed.stdout)
         self.assertEqual(payload["status"], "blocked")
         self.assertIn("metadata_verified", payload["facts"]["missing_account_fields"])
+
+    def test_failed_build_status_log_is_not_accepted_from_summary_excerpt(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            proof = self.make_probe(root, build_log_valid=False)
+            completed = run_audit(root, "--proof", str(proof), "--require-blocked")
+
+        self.assertEqual(completed.returncode, 5, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "fail")
+        self.assertFalse(payload["gates"]["build_status_log_confirms_valid"])
+        self.assertFalse(payload["gates"]["build_status_log_has_no_failure"])
+        self.assertTrue(payload["gates"]["build_status_summary_confirms_valid"])
 
     def test_all_account_fields_and_version_text_can_pass(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

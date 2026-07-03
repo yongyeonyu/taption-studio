@@ -82,19 +82,35 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
         and build_status.get("is_on_app_store_connect") is True
         and bool(delivery_uuid)
     )
-    build_status_log_or_summary_confirms_valid = any(
-        "BUILD-STATUS: VALID" in source
-        and "IMPORT-STATUS: VALID" in source
-        and "IS-ON-APP-STORE-CONNECT: true" in source
-        and delivery_uuid in source
-        for source in [build_log, build_summary]
+    build_status_log_confirms_valid = (
+        "BUILD-STATUS: VALID" in build_log
+        and "IMPORT-STATUS: VALID" in build_log
+        and "IS-ON-APP-STORE-CONNECT: true" in build_log
+        and delivery_uuid in build_log
+    )
+    build_status_summary_confirms_valid = (
+        "BUILD-STATUS: VALID" in build_summary
+        and "IMPORT-STATUS: VALID" in build_summary
+        and "IS-ON-APP-STORE-CONNECT: true" in build_summary
+        and delivery_uuid in build_summary
+    )
+    build_status_log_has_failure = any(
+        failure_token in build_log
+        for failure_token in [
+            "ERROR:",
+            "ExitFailure",
+            "Expected delivery ID argument is missing",
+            "altool_build_status_rc=1",
+        ]
     )
 
     gates = {
         "proof_loaded": True,
         "probe_is_read_only": proof.get("probe_mode") == "read_only",
         "delivery_uuid_present": bool(delivery_uuid),
-        "build_status_log_or_summary_confirms_valid": build_status_log_or_summary_confirms_valid,
+        "build_status_log_confirms_valid": build_status_log_confirms_valid,
+        "build_status_summary_confirms_valid": build_status_summary_confirms_valid,
+        "build_status_log_has_no_failure": not build_status_log_has_failure,
         "testflight_build_valid": build_status_fields_confirm_valid,
         "app_store_text_log_or_excerpt_exists": bool(text_log or text_failure_excerpt),
         "app_store_text_version_missing_confirmed": version_text_missing_confirmed,
@@ -104,7 +120,8 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     }
 
     accepted = (
-        gates["build_status_log_or_summary_confirms_valid"]
+        gates["build_status_log_confirms_valid"]
+        and gates["build_status_log_has_no_failure"]
         and gates["testflight_build_valid"]
         and gates["app_store_text_version_created"]
         and gates["account_side_fields_verified"]
@@ -112,7 +129,8 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
     )
     safely_blocked = (
         gates["probe_is_read_only"]
-        and gates["build_status_log_or_summary_confirms_valid"]
+        and gates["build_status_log_confirms_valid"]
+        and gates["build_status_log_has_no_failure"]
         and gates["testflight_build_valid"]
         and gates["app_store_text_version_missing_confirmed"]
         and not accepted
@@ -126,6 +144,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
             "app_store_text_version_created",
             "account_side_fields_verified",
             "account_side_closeout_ready",
+            "build_status_summary_confirms_valid",
         }
         and value is not True
     ]
@@ -147,6 +166,7 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
             "delivery_uuid": delivery_uuid,
             "build_log_path": str(build_log_path),
             "build_log_present": bool(build_log),
+            "build_log_has_failure": build_status_log_has_failure,
             "app_store_text_log_path": str(text_log_path),
             "app_store_text_log_present": bool(text_log),
             "missing_account_fields": missing_account_fields,

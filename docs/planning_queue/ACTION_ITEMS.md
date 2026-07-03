@@ -890,6 +890,17 @@
     `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py
     ios/Scripts/test_audit_app_store_connect_account_probe.py`. Account-side
     App Store Text creation and field verification remain open.
+  - `2026-07-03`: App Store Connect build-status proof was rechecked with the
+    delivery UUID query path after a stale rerun had overwritten the build-status
+    log with an `Expected delivery ID argument is missing` failure. The refreshed
+    `ios/Reports/Logs/app-store-build-status-01.00.56-113.log` now records
+    `altool_build_status_rc=0`, `BUILD-STATUS: VALID`, `IMPORT-STATUS: VALID`,
+    and `IS-ON-APP-STORE-CONNECT: true` for delivery UUID
+    `81a21000-87df-4566-8dbc-d3ee2b989c4e`. The account probe audit now requires
+    the actual build-status log to confirm VALID and rejects a proof that only
+    has a valid `summary_excerpt` over a failed log. This strengthens the proof
+    boundary only; App Store Text creation and account-side field verification
+    remain open.
   - `2026-07-03`: local App Store Text/account-entry packet is now generated from
     the Swift App Store copy source at
     `docs/validation_evidence/app_store_text_submission_packet_20260703.json`.

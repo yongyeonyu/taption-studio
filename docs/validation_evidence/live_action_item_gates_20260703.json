@@ -14,7 +14,7 @@
           "command_available": true,
           "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
           "locked": false,
-          "output_excerpt": "20:27:23 Acquired tunnel connection to device. 20:27:23 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "20:36:06 Acquired tunnel connection to device. 20:36:06 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "returncode": 0,
           "source": "live"
@@ -131,7 +131,7 @@
           "command_available": true,
           "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
           "locked": false,
-          "output_excerpt": "20:27:23 Acquired tunnel connection to device. 20:27:23 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "20:36:06 Acquired tunnel connection to device. 20:36:06 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "returncode": 0,
           "source": "live"
@@ -181,6 +181,7 @@
               "metadata/privacy/screenshots/review notes/pricing remain unverified account-side fields"
             ],
             "build": "113",
+            "build_log_has_failure": false,
             "build_log_path": "/Users/u_mo_c/Documents/taption/ios/Reports/Logs/app-store-build-status-01.00.56-113.log",
             "build_log_present": true,
             "bundle_id": "com.taption.app",
@@ -201,7 +202,9 @@
             "app_store_text_log_or_excerpt_exists": true,
             "app_store_text_version_created": false,
             "app_store_text_version_missing_confirmed": true,
-            "build_status_log_or_summary_confirms_valid": true,
+            "build_status_log_confirms_valid": true,
+            "build_status_log_has_no_failure": true,
+            "build_status_summary_confirms_valid": true,
             "delivery_uuid_present": true,
             "probe_is_read_only": true,
             "proof_loaded": true,
