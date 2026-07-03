@@ -173,6 +173,7 @@ def main() -> int:
     parser.add_argument("--max-edit-responsiveness-p95-ms", type=float)
     parser.add_argument("--max-seek-responsiveness-p95-ms", type=float)
     parser.add_argument("--max-playback-toggle-responsiveness-p95-ms", type=float)
+    parser.add_argument("--max-playback-toggle-start-command-p95-ms", type=float)
     parser.add_argument("--max-memory-pressure-stage", choices=tuple(MEMORY_PRESSURE_ORDER))
     parser.add_argument("--max-stt2-vad-alignment-error-sec", type=float, default=0.12)
     args = parser.parse_args()
@@ -471,6 +472,18 @@ def main() -> int:
     playback_toggle_responsiveness_p95_ms = (
         numeric_float(latest_completed, "playback_toggle_responsiveness_p95_ms") if latest_completed else None
     )
+    playback_toggle_start_command_sample_count = (
+        numeric_int(latest_completed, "playback_toggle_start_command_sample_count") if latest_completed else None
+    )
+    playback_toggle_start_command_p95_ms = (
+        numeric_float(latest_completed, "playback_toggle_start_command_p95_ms") if latest_completed else None
+    )
+    playback_frame_progress_wait_sample_count = (
+        numeric_int(latest_completed, "playback_frame_progress_wait_sample_count") if latest_completed else None
+    )
+    playback_frame_progress_wait_p95_ms = (
+        numeric_float(latest_completed, "playback_frame_progress_wait_p95_ms") if latest_completed else None
+    )
     if args.require_playback_edit_measured:
         if playback_stutter_status != "measured_ok":
             failures.append(f"playback_stutter_status_{playback_stutter_status or 'missing'}")
@@ -503,6 +516,12 @@ def main() -> int:
         metric_name="playback_toggle_responsiveness_p95_ms",
         value=playback_toggle_responsiveness_p95_ms,
         limit=args.max_playback_toggle_responsiveness_p95_ms,
+    )
+    append_max_metric_failure(
+        failures,
+        metric_name="playback_toggle_start_command_p95_ms",
+        value=playback_toggle_start_command_p95_ms,
+        limit=args.max_playback_toggle_start_command_p95_ms,
     )
 
     resource_governor_throttled_during_recognition = (
@@ -983,6 +1002,10 @@ def main() -> int:
         "seek_responsiveness_p95_ms": seek_responsiveness_p95_ms,
         "playback_toggle_sample_count": playback_toggle_sample_count,
         "playback_toggle_responsiveness_p95_ms": playback_toggle_responsiveness_p95_ms,
+        "playback_toggle_start_command_sample_count": playback_toggle_start_command_sample_count,
+        "playback_toggle_start_command_p95_ms": playback_toggle_start_command_p95_ms,
+        "playback_frame_progress_wait_sample_count": playback_frame_progress_wait_sample_count,
+        "playback_frame_progress_wait_p95_ms": playback_frame_progress_wait_p95_ms,
         "resource_governor_throttled_during_recognition": resource_governor_throttled_during_recognition,
         "resource_governor_throttle_policy_during_recognition": (
             resource_governor_throttle_policy_during_recognition

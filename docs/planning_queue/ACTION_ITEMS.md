@@ -1269,6 +1269,24 @@
     `playbackTimelineCacheSnapshot` nil. Rerun the connected-iPad Recognition/NLE
     overlap proof to measure the full physical whole-loop improvement separately
     from the existing proof-simulated playback-toggle field.
+  - `2026-07-04 KST`: Recognition/NLE overlap proof now separates playback
+    toggle command latency from the deliberate frame-progress observation wait.
+    Existing `playback_toggle_responsiveness_p95_ms` remains a legacy total
+    field that includes the 500ms progress wait; new fields
+    `playback_toggle_start_command_p95_ms` and
+    `playback_frame_progress_wait_p95_ms` split the actual start command from
+    the wait. A connected-iPad 20s smoke at
+    `ios/Reports/WhisperProgressiveProof/playback-toggle-command-split-smoke-20260703T212457Z/`
+    emitted the new metrics and passes relaxed playback/edit budgets with
+    `failures=[]`, `edit_responsiveness_p95_ms=0.7314`,
+    `seek_responsiveness_p95_ms=0.7046`,
+    `playback_toggle_start_command_p95_ms=3.7311`,
+    `playback_frame_progress_wait_p95_ms=510.0247`, and legacy total
+    `playback_toggle_responsiveness_p95_ms=515.5691`. The short smoke is not a
+    replacement for the strict Large overlap proof because it intentionally
+    failed strict progressive-update criteria; use it only as metric-emission
+    proof and rerun the Large overlap gate with
+    `MAX_PLAYBACK_TOGGLE_START_COMMAND_P95_MS`.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`

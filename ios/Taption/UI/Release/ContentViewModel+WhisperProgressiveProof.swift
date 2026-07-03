@@ -193,6 +193,8 @@ private struct WhisperProgressiveProofInteractiveSample {
     let editElapsedMilliseconds: Double
     let seekElapsedMilliseconds: Double
     let playbackToggleElapsedMilliseconds: Double
+    let playbackToggleStartCommandElapsedMilliseconds: Double
+    let playbackFrameProgressWaitElapsedMilliseconds: Double
     let playbackWasReady: Bool
     let playbackFrameDelta: Int
     let playbackTimeDeltaSeconds: Double
@@ -558,6 +560,8 @@ extension ContentViewModel {
             var editElapsedSamples: [Double] = []
             var seekElapsedSamples: [Double] = []
             var playbackToggleElapsedSamples: [Double] = []
+            var playbackToggleStartCommandElapsedSamples: [Double] = []
+            var playbackFrameProgressWaitElapsedSamples: [Double] = []
             var playbackReadySamples: [Bool] = []
             var playbackFrameDeltaSamples: [Int] = []
             var playbackTimeDeltaSamples: [Double] = []
@@ -621,6 +625,14 @@ extension ContentViewModel {
                     seekElapsedSamples.append(sample.seekElapsedMilliseconds)
                     playbackToggleElapsedSamples.append(sample.playbackToggleElapsedMilliseconds)
                     playbackReadySamples.append(sample.playbackWasReady)
+                    if sample.playbackWasReady {
+                        playbackToggleStartCommandElapsedSamples.append(
+                            sample.playbackToggleStartCommandElapsedMilliseconds
+                        )
+                        playbackFrameProgressWaitElapsedSamples.append(
+                            sample.playbackFrameProgressWaitElapsedMilliseconds
+                        )
+                    }
                     playbackFrameDeltaSamples.append(sample.playbackFrameDelta)
                     playbackTimeDeltaSamples.append(sample.playbackTimeDeltaSeconds)
                     playbackProgressedSamples.append(sample.playbackProgressed)
@@ -817,6 +829,8 @@ extension ContentViewModel {
                     editElapsedMilliseconds: editElapsedSamples,
                     seekElapsedMilliseconds: seekElapsedSamples,
                     playbackToggleElapsedMilliseconds: playbackToggleElapsedSamples,
+                    playbackToggleStartCommandElapsedMilliseconds: playbackToggleStartCommandElapsedSamples,
+                    playbackFrameProgressWaitElapsedMilliseconds: playbackFrameProgressWaitElapsedSamples,
                     playbackReadySamples: playbackReadySamples,
                     playbackFrameDeltaSamples: playbackFrameDeltaSamples,
                     playbackTimeDeltaSamples: playbackTimeDeltaSamples,
@@ -1372,11 +1386,17 @@ extension ContentViewModel {
 
         let playbackStarted = ProcessInfo.processInfo.systemUptime
         let playbackWasReady = player != nil
+        var playbackToggleStartCommandElapsed: TimeInterval = 0
+        var playbackFrameProgressWaitElapsed: TimeInterval = 0
         let frameBeforePlaybackStart = videoState.currentFrame
         let timeBeforePlaybackStart = player?.currentTime().seconds
         if playbackWasReady {
+            let commandStarted = ProcessInfo.processInfo.systemUptime
             togglePlayback(preservingSelectionForEditing: true)
+            playbackToggleStartCommandElapsed = ProcessInfo.processInfo.systemUptime - commandStarted
+            let waitStarted = ProcessInfo.processInfo.systemUptime
             try? await Task.sleep(nanoseconds: 500_000_000)
+            playbackFrameProgressWaitElapsed = ProcessInfo.processInfo.systemUptime - waitStarted
         }
         let playbackActiveAfterStart = isPlaying
         let frameAfterPlaybackStart = videoState.currentFrame
@@ -1400,6 +1420,8 @@ extension ContentViewModel {
             "edit_elapsed_ms": .double(editElapsed * 1_000),
             "seek_elapsed_ms": .double(seekElapsed * 1_000),
             "playback_toggle_elapsed_ms": .double(playbackElapsed * 1_000),
+            "playback_toggle_start_command_elapsed_ms": .double(playbackToggleStartCommandElapsed * 1_000),
+            "playback_frame_progress_wait_elapsed_ms": .double(playbackFrameProgressWaitElapsed * 1_000),
             "playback_ready": .bool(playbackWasReady),
             "playback_active_after_start": .bool(playbackActiveAfterStart),
             "frame_before_playback_start": .int(frameBeforePlaybackStart),
@@ -1432,6 +1454,8 @@ extension ContentViewModel {
             editElapsedMilliseconds: editElapsed * 1_000,
             seekElapsedMilliseconds: seekElapsed * 1_000,
             playbackToggleElapsedMilliseconds: playbackElapsed * 1_000,
+            playbackToggleStartCommandElapsedMilliseconds: playbackToggleStartCommandElapsed * 1_000,
+            playbackFrameProgressWaitElapsedMilliseconds: playbackFrameProgressWaitElapsed * 1_000,
             playbackWasReady: playbackWasReady,
             playbackFrameDelta: playbackFrameDelta,
             playbackTimeDeltaSeconds: playbackTimeDelta,
@@ -1586,6 +1610,8 @@ extension ContentViewModel {
         editElapsedMilliseconds: [Double],
         seekElapsedMilliseconds: [Double],
         playbackToggleElapsedMilliseconds: [Double],
+        playbackToggleStartCommandElapsedMilliseconds: [Double],
+        playbackFrameProgressWaitElapsedMilliseconds: [Double],
         playbackReadySamples: [Bool],
         playbackFrameDeltaSamples: [Int],
         playbackTimeDeltaSamples: [Double],
@@ -1609,6 +1635,12 @@ extension ContentViewModel {
             "edit_responsiveness_sample_count": .int(editElapsedMilliseconds.count),
             "seek_responsiveness_sample_count": .int(seekElapsedMilliseconds.count),
             "playback_toggle_sample_count": .int(playbackToggleElapsedMilliseconds.count),
+            "playback_toggle_start_command_sample_count": .int(
+                playbackToggleStartCommandElapsedMilliseconds.count
+            ),
+            "playback_frame_progress_wait_sample_count": .int(
+                playbackFrameProgressWaitElapsedMilliseconds.count
+            ),
             "playback_ready_sample_count": .int(playbackReadyCount),
             "playback_frame_progress_sample_count": .int(playbackFrameDeltaSamples.count),
             "playback_frame_progressed_count": .int(playbackProgressedCount),
@@ -1632,6 +1664,22 @@ extension ContentViewModel {
         if !playbackToggleElapsedMilliseconds.isEmpty {
             fields["playback_toggle_responsiveness_p95_ms"] = .double(
                 WhisperProgressiveProofMetricPolicy.percentile(playbackToggleElapsedMilliseconds.sorted(), 0.95)
+            )
+        }
+        if !playbackToggleStartCommandElapsedMilliseconds.isEmpty {
+            fields["playback_toggle_start_command_p95_ms"] = .double(
+                WhisperProgressiveProofMetricPolicy.percentile(
+                    playbackToggleStartCommandElapsedMilliseconds.sorted(),
+                    0.95
+                )
+            )
+        }
+        if !playbackFrameProgressWaitElapsedMilliseconds.isEmpty {
+            fields["playback_frame_progress_wait_p95_ms"] = .double(
+                WhisperProgressiveProofMetricPolicy.percentile(
+                    playbackFrameProgressWaitElapsedMilliseconds.sorted(),
+                    0.95
+                )
             )
         }
         return fields

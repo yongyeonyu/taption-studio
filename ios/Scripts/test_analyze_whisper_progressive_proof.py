@@ -66,6 +66,8 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "recognition_stream_active": True,
                 "status": "ok",
                 "window_sequence": 1,
+                "playback_toggle_start_command_elapsed_ms": 8.5,
+                "playback_frame_progress_wait_elapsed_ms": 501.0,
             },
             {
                 "current_edited_text_hash": EDITED_TEXT_HASH,
@@ -179,6 +181,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "seek_responsiveness_sample_count": 2,
                 "playback_toggle_responsiveness_p95_ms": 520.5,
                 "playback_toggle_sample_count": 2,
+                "playback_toggle_start_command_p95_ms": 9.5,
+                "playback_toggle_start_command_sample_count": 2,
+                "playback_frame_progress_wait_p95_ms": 501.0,
+                "playback_frame_progress_wait_sample_count": 2,
                 "resource_governor_edit_active_during_recognition": False,
                 "resource_governor_playback_active_during_recognition": True,
                 "resource_governor_throttle_policy_during_recognition": "interactive_throttle",
@@ -312,6 +318,8 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "2",
             "--max-playback-toggle-responsiveness-p95-ms",
             "750",
+            "--max-playback-toggle-start-command-p95-ms",
+            "33.4",
         )
 
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
@@ -327,6 +335,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(payload["seek_responsiveness_p95_ms"], 1.1)
         self.assertEqual(payload["playback_toggle_sample_count"], 2)
         self.assertEqual(payload["playback_toggle_responsiveness_p95_ms"], 520.5)
+        self.assertEqual(payload["playback_toggle_start_command_sample_count"], 2)
+        self.assertEqual(payload["playback_toggle_start_command_p95_ms"], 9.5)
+        self.assertEqual(payload["playback_frame_progress_wait_sample_count"], 2)
+        self.assertEqual(payload["playback_frame_progress_wait_p95_ms"], 501.0)
         self.assertTrue(payload["resource_governor_throttled_during_recognition"])
         self.assertEqual(
             payload["resource_governor_throttle_policy_during_recognition"],
@@ -736,6 +748,7 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         records[5]["edit_responsiveness_p95_ms"] = 3.5
         records[5]["seek_responsiveness_p95_ms"] = 4.25
         records[5]["playback_toggle_responsiveness_p95_ms"] = 900.0
+        records[5]["playback_toggle_start_command_p95_ms"] = 45.0
 
         result = self.run_analyzer(
             records,
@@ -746,6 +759,8 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "2",
             "--max-playback-toggle-responsiveness-p95-ms",
             "750",
+            "--max-playback-toggle-start-command-p95-ms",
+            "33.4",
         )
 
         self.assertEqual(result.returncode, 5)
@@ -756,11 +771,16 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "playback_toggle_responsiveness_p95_ms_too_high_value_900.0_max_750.0",
             payload["failures"],
         )
+        self.assertIn(
+            "playback_toggle_start_command_p95_ms_too_high_value_45.0_max_33.4",
+            payload["failures"],
+        )
 
     def test_parallelism_budget_gate_rejects_missing_measurements(self) -> None:
         records = self.proof_records()
         records[5].pop("seek_responsiveness_p95_ms")
         records[5].pop("playback_toggle_responsiveness_p95_ms")
+        records[5].pop("playback_toggle_start_command_p95_ms")
 
         result = self.run_analyzer(
             records,
@@ -769,12 +789,15 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "2",
             "--max-playback-toggle-responsiveness-p95-ms",
             "750",
+            "--max-playback-toggle-start-command-p95-ms",
+            "33.4",
         )
 
         self.assertEqual(result.returncode, 5)
         payload = json.loads(result.stdout)
         self.assertIn("missing_seek_responsiveness_p95_ms", payload["failures"])
         self.assertIn("missing_playback_toggle_responsiveness_p95_ms", payload["failures"])
+        self.assertIn("missing_playback_toggle_start_command_p95_ms", payload["failures"])
 
     def test_model_install_checksum_cache_gate_accepts_cached_source(self) -> None:
         records = self.proof_records()

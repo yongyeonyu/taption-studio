@@ -194,6 +194,13 @@ Compact repeat-mistake ledger. Full historical text is archived at
   `stt_large_document_picker_repro`를 통과시키지 말고,
   `required_media_filename_prefix` / `stt_large_downloads_fixture_filename_prefix`
   로그를 확인한다.
+- Recognition/NLE overlap proof의 `playback_toggle_responsiveness_p95_ms`는
+  legacy total metric이다. 이 값에는 start command 이후 프레임 진행을
+  확인하기 위한 deliberate 500ms wait가 포함되므로, command latency처럼
+  읽고 playback code를 최적화하지 않는다. command 지연 판단은
+  `playback_toggle_start_command_p95_ms`, observation wait 판단은
+  `playback_frame_progress_wait_p95_ms`를 사용한다. player가 준비되지 않은
+  샘플은 command/wait p95 요약에 0ms로 포함시키지 않는다.
 
 ## RNNoise Proof Rules
 
