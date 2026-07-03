@@ -149,8 +149,12 @@ extension ContentViewModelTests {
         model.isPlaying = true
 
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 15) == true)
+        #expect(model.playbackTimelineCacheSnapshot != nil)
+        model.playbackTimelineCacheSnapshot = nil
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 16) == false)
+        #expect(model.playbackTimelineCacheSnapshot == nil)
         #expect(model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: 17) == false)
+        #expect(model.playbackTimelineCacheSnapshot == nil)
         model.logPlaybackSwiftUIPublishBudgetSample()
 
         #expect(model.selectedSubtitleID == nil)

@@ -817,11 +817,8 @@ extension ContentViewModel {
 
     @discardableResult
     func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
-        let timelineState = playbackTimelineStateForActiveSubtitleSync()
-        let selectionIndex = timelineState.timelineSubtitleFrameIndex
-        let playbackBoundarySnapshot = timelineState.playbackBoundarySnapshot
         let previousProjection = lastPlaybackActiveSubtitleProjection
-        if let projection = lastPlaybackActiveSubtitleProjection,
+        if let projection = previousProjection,
            timelineDragSession == nil,
            pendingPlaybackSelectionOverride == nil,
            projection.contains(frame: currentFrame),
@@ -832,6 +829,9 @@ extension ContentViewModel {
             return false
         }
 
+        let timelineState = playbackTimelineStateForActiveSubtitleSync()
+        let selectionIndex = timelineState.timelineSubtitleFrameIndex
+        let playbackBoundarySnapshot = timelineState.playbackBoundarySnapshot
         let lookup = playbackActiveSubtitleProjection(
             currentFrame: currentFrame,
             boundarySnapshot: playbackBoundarySnapshot,

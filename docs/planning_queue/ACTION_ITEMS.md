@@ -1159,6 +1159,15 @@
     `nominal`. This closes the current post-Recognition memory-pressure warning
     budget for Large overlap proof while preserving the separate
     model-lifecycle/no-redownload gate.
+  - `2026-07-04 KST`: playback active-subtitle sync now checks the cached current
+    projection before touching the timeline cache. Same-subtitle playback ticks
+    can keep the subtitle editor focused/highlighted while Recognition is running
+    without rebuilding or reading timeline derived state. Focused proof:
+    `TaptionTests/ContentViewModelTests/playbackActiveSubtitleProjectionReusesWithinSameSegment`
+    passed after asserting in-segment reuse leaves
+    `playbackTimelineCacheSnapshot` nil. Rerun the connected-iPad Recognition/NLE
+    overlap proof to measure the full physical whole-loop improvement separately
+    from the existing proof-simulated playback-toggle field.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
