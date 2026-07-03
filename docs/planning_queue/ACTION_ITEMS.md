@@ -60,6 +60,31 @@
   App Store account-side metadata/pricing/screenshots/privacy answers, iPhone
   low-end performance, high-tier owner/prepare,
   and RNNoise acceptance remain intentionally blocked by their explicit gates.
+- `2026-07-03` live action gate audit now records the whole remaining queue in
+  `docs/validation_evidence/live_action_item_gates_20260703.json`. Validation
+  passed `python3 ios/Scripts/test_audit_live_action_item_gates.py` and
+  `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root .
+  --use-live-host-status --device-id 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
+  --use-live-device-lock --output
+  docs/validation_evidence/live_action_item_gates_20260703.json
+  --require-accounted`. The audit reports `status=blocked_external_gates`,
+  `all_local_gates_accounted=true`, `accepted_count=0`,
+  `safely_blocked_count=7`, and `ready_for_device_proof_count=0`; item-level
+  blockers are host Automation Mode disabled/device locked, Medium manifest +
+  post-relaunch proof missing, App Store Text/account fields missing, low-end
+  phone proof missing, high-tier owner/cold Large prepare proof missing, and
+  RNNoise model/license/App Review/device proof missing.
+- The same live gate now includes `next_unblock_actions` for each item, so the
+  next run can move directly from `blocked_external_gates` to the correct
+  connected-device, account-side, owner-decision, or license proof instead of
+  reinterpreting narrative notes.
+- `2026-07-03`: the live gate can now render a command-oriented unblock runbook
+  at `docs/validation_evidence/live_action_item_runbook_20260703.md`.
+  Validation passed `python3 ios/Scripts/test_write_live_action_item_runbook.py`
+  and `python3 ios/Scripts/write_live_action_item_runbook.py --repo-root .
+  --require-accounted`. The runbook preserves the proof boundary that no item
+  is completed yet; it lists the next required command/evidence for each
+  external blocker.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
   2. `recognition-model-lifecycle-hardening`
@@ -237,6 +262,10 @@
     physical touch/L-handle/multitouch row failed and sets
     `blocked before test body: True`, so this is current preflight blocker
     evidence only, not behavior proof or behavior failure.
+  - `2026-07-03` post-Mac-restart host/device recheck still cannot start this
+    proof body: `/usr/bin/automationmodetool status` reports `Automation Mode is
+    disabled` and connected-iPad lock state reports `passcodeRequired: true`.
+    Keep this as preflight blocker evidence only.
 - Remaining actions:
   1. Run connected-iPad proof with
      `--require-touch-drag-retained-render-packet-evidence` once Automation Mode
@@ -592,6 +621,10 @@
     `preflight_reason=host_automation_mode_disabled`, so the remaining gate is
     still the connected-iPad edit-mode literal-coordinate proof for
     `handle.video.bottom_left_resize`.
+  - `2026-07-03` post-Mac-restart recheck still reports host Automation Mode
+    disabled and the connected iPad locked (`passcodeRequired: true`). This is
+    current proof preflight evidence only; it must not be counted as L-handle
+    behavior proof or failure.
 - Remaining action:
   - connected-iPad edit-mode literal coordinate proof for
     `handle.video.bottom_left_resize`; current iPad attempts still fail before
@@ -798,6 +831,34 @@
     remaining closeout is still account-side App Store Text/metadata/privacy/
     screenshots/review notes/pricing, not local source copy or support URL
     rendering.
+  - `2026-07-03` post-Mac-restart local App Store copy gate was refreshed after
+    the support/marketing URLs moved to the public GitHub support README.
+    Focused `AppStoreProductPageCopyTests` now expect
+    `https://github.com/yongyeonyu/taption-support` for both `marketingURL` and
+    `supportURL`. Validation passed focused
+    `xcodebuild ... -only-testing:TaptionTests/AppStoreProductPageCopyTests`,
+    `audit_paid_public_release_surface.py --url-render-proof
+    docs/validation_evidence/app_store_url_render_proof_20260703.json
+    --require-pass`,
+    `audit_app_store_connect_account_probe.py --require-blocked`, and
+    `python3 -m unittest ios/Scripts/test_audit_paid_public_release_surface.py
+    ios/Scripts/test_audit_app_store_connect_account_probe.py`. Account-side
+    App Store Text creation and field verification remain open.
+  - `2026-07-03`: local App Store Text/account-entry packet is now generated from
+    the Swift App Store copy source at
+    `docs/validation_evidence/app_store_text_submission_packet_20260703.json`.
+    The packet records version `01.00.56`, build `113`, delivery UUID
+    `81a21000-87df-4566-8dbc-d3ee2b989c4e`, product page text, URLs, paid/privacy
+    labels, review notes, screenshot captions, and screenshot file hashes. It
+    passed `ready_for_account_entry=true` with no budget, required-token, or
+    forbidden-claim failures, and screenshot evidence `10` files for `6`
+    captions. Validation passed `python3 -m py_compile
+    ios/Scripts/write_app_store_text_submission_packet.py
+    ios/Scripts/test_write_app_store_text_submission_packet.py`,
+    `python3 ios/Scripts/test_write_app_store_text_submission_packet.py`, and
+    `python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root .
+    --require-ready`. This prepares the account-entry content but still does not
+    prove App Store Connect version text was created or saved.
 - Remaining actions:
   1. Create or verify the App Store Connect app version text for `01.00.56`,
      then verify metadata, privacy answers, screenshots, review notes, and paid
@@ -1133,6 +1194,14 @@
     Public/default exposure remains blocked only by the missing owner enablement
     decision and missing connected-device cold Large prepare mitigation proof;
     hidden/internal final assembly proof remains separate.
+  - `2026-07-03` post-Mac-restart connected-iPad mitigation proof attempt
+    `ios/Reports/WhisperProgressiveProof/high-tier-prepare-mitigation-recheck-20260703T052602Z/`
+    did not reach app launch, STT1, STT2, VAD, or final-assembly measurement.
+    Package resolve passed, but the device build stopped at destination
+    availability with `The developer disk image could not be mounted on this
+    device`; immediate lock-state recheck reported `passcodeRequired: true`.
+    Keep this as locked-device/DDI preflight evidence only, not Large prepare
+    mitigation proof. Retry after the iPad is unlocked and remains awake.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until an explicit owner
      enablement decision says to expose the high-tier ensemble.

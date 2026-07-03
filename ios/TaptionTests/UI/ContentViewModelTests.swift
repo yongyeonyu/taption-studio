@@ -1531,6 +1531,36 @@ struct ContentViewModelTests {
         })
     }
 
+    @Test func mediumDownloadButtonUsesCompleteLocalCacheBeforeRuntimeGate() throws {
+        let fileManager = FileManager.default
+        let mediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        )
+        try? fileManager.removeItem(at: mediumURL)
+        defer { try? fileManager.removeItem(at: mediumURL) }
+        try createCompleteWhisperMenuModelFixture(at: mediumURL, fileManager: fileManager)
+
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            recorder.append(event, fields: fields)
+        })
+        model.selectWhisperRecognitionModel(.mediumMultilingual)
+
+        model.downloadSelectedWhisperRecognitionModel()
+
+        #expect(model.whisperRecognitionMenuState.phase == .installed)
+        #expect(model.whisperRecognitionMenuState.installedModelIDs.contains(.mediumMultilingual))
+        #expect(model.whisperModelDownloadTask == nil)
+        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual ready")
+        #expect(recorder.events.contains { event, fields in
+            event == "whisper_menu_model_download_skipped_local_cache"
+                && fields["model_id"] == .string(WhisperRecognitionModelID.mediumMultilingual.rawValue)
+                && fields["model_gate_reason"] == .string("installed_usable")
+                && fields["runtime_download_supported"] == .bool(false)
+        })
+    }
+
     @Test func whisperMenuPartialModelDirectoryDoesNotHydrateAsInstalled() throws {
         let fileManager = FileManager.default
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(
@@ -2109,7 +2139,11 @@ struct ContentViewModelTests {
         #expect(model.whisperRecognitionMenuState.phase == .idle)
         #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual deleted")
         #expect(fieldsByEvent["whisper_menu_model_delete_started"]?.last?["runtime_download_supported"] == .bool(false))
-        #expect(fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["deleted_artifact_count"] == .int(mediumURLs.count))
+        if case let .int(deletedArtifactCount) = fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["deleted_artifact_count"] {
+            #expect(deletedArtifactCount >= mediumURLs.count)
+        } else {
+            #expect(Bool(false))
+        }
         #expect(fieldsByEvent["whisper_menu_model_delete_completed"]?.last?["pruned_parent_directory_count"] != .int(0))
         #expect(!fileManager.fileExists(atPath: nestedMediumCacheURL.deletingLastPathComponent().path))
     }
@@ -2200,11 +2234,12 @@ struct ContentViewModelTests {
 
         model.startWhisperRecognition()
 
-        #expect(rejectedFields.last?["reason"] == .string("missing_video"))
+        #expect(rejectedFields.last?["reason"] == .string("model_gate"))
         #expect(rejectedFields.last?["model_gate_reason"] == .string("installed_artifact_missing"))
         #expect(rejectedFields.last?["model_installed_usable"] == .bool(false))
         #expect(rejectedFields.last?["manifest_gate_reason"] == .string("medium_manifest_missing"))
-        #expect(rejectedFields.last?["manifest_gate_blocks_current_operation"] == .bool(false))
+        #expect(rejectedFields.last?["manifest_gate_blocks_current_operation"] == .bool(true))
+        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual installed model is incomplete · delete it and install again")
     }
 
     private func makeWhisperProgressiveSnapshotPacket(

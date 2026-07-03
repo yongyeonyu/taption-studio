@@ -2892,6 +2892,7 @@ extension ContentViewModel {
                 modelID: modelID,
                 timeout: 120
             )
+            var effectivePrewarmPrepared = prewarmPrepared
             recordAssertion(
                 "stt_installed_small_prewarm_task_completed_before_start",
                 passed: prewarmPrepared,
@@ -2902,40 +2903,132 @@ extension ContentViewModel {
                     "prewarm_task_present": .bool(whisperModelPrewarmTask != nil)
                 ]
             )
+            if !effectivePrewarmPrepared {
+                whisperModelPrewarmTask?.cancel()
+                whisperModelPrewarmTask = nil
+                whisperModelPrewarmModelID = nil
+                whisperModelPrewarmModelPath = nil
+                whisperMenuLastRecognitionPrepareProofFields = [:]
+            }
+
+            let selectedModelIDBeforeRepair = whisperRecognitionMenuState.selectedModelID
+            let recognitionTaskBeforeRepair = whisperUserRecognitionTask != nil
+            let recognitionTaskMatchesBeforeRepair = recognitionTaskBeforeRepair
+                && selectedModelIDBeforeRepair == modelID
+                && whisperRecognitionMenuState.phase == .recognizing
+            let foreignPrewarmBeforeRepair = whisperModelPrewarmModelID != nil
+                && whisperModelPrewarmModelID != modelID
+            var startStateRepaired = false
+            var startStateAdoptedExistingRecognition = false
+            if recognitionTaskMatchesBeforeRepair {
+                startStateAdoptedExistingRecognition = true
+            } else if recognitionTaskBeforeRepair {
+                stopWhisperRecognition()
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                whisperMenuLastRecognitionPrepareProofFields = [:]
+                startStateRepaired = true
+            }
+            if selectedModelIDBeforeRepair != modelID || foreignPrewarmBeforeRepair {
+                whisperModelPrewarmTask?.cancel()
+                whisperModelPrewarmTask = nil
+                whisperModelPrewarmModelID = nil
+                whisperModelPrewarmModelPath = nil
+                whisperMenuModelURLsByID[modelID] = installedModelURL
+                whisperRecognitionMenuState = WhisperRecognitionMenuState(
+                    selectedModelID: modelID,
+                    installedModelIDs: [modelID],
+                    modelInstallInfosByID: [modelID: modelInstallInfo],
+                    phase: .idle,
+                    progressFraction: 1,
+                    detailText: "\(modelDisplayName) ready"
+                )
+                whisperMenuLastRecognitionPrepareProofFields = [:]
+                prewarmSelectedWhisperRecognitionModelForMenu()
+                effectivePrewarmPrepared = await waitForBetaDeviceTestWhisperPrewarmPrepared(
+                    modelID: modelID,
+                    timeout: 120
+                )
+                startStateRepaired = true
+            }
+            let startSelectedModelMatches = whisperRecognitionMenuState.selectedModelID == modelID
+            let startRecognitionTaskAbsentOrAdopted = whisperUserRecognitionTask == nil
+                || startStateAdoptedExistingRecognition
+            let startPrewarmModelMatches = whisperModelPrewarmModelID == nil
+                || whisperModelPrewarmModelID == modelID
+            let startModelIsolated = startSelectedModelMatches
+                && startRecognitionTaskAbsentOrAdopted
+                && startPrewarmModelMatches
+            recordAssertion(
+                "stt_installed_small_start_model_isolated",
+                passed: startModelIsolated && effectivePrewarmPrepared,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "selected_model_id_before_repair": .string(selectedModelIDBeforeRepair.rawValue),
+                    "selected_model_id_after_repair": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                    "recognition_task_present_before_repair": .bool(recognitionTaskBeforeRepair),
+                    "recognition_task_matches_before_repair": .bool(recognitionTaskMatchesBeforeRepair),
+                    "recognition_task_present_after_repair": .bool(whisperUserRecognitionTask != nil),
+                    "foreign_prewarm_before_repair": .bool(foreignPrewarmBeforeRepair),
+                    "prewarm_model_id_after_repair": .string(whisperModelPrewarmModelID?.rawValue ?? ""),
+                    "prewarm_task_present_after_repair": .bool(whisperModelPrewarmTask != nil),
+                    "prewarm_prepared_after_repair": .bool(effectivePrewarmPrepared),
+                    "state_repaired": .bool(startStateRepaired),
+                    "state_adopted_existing_recognition": .bool(startStateAdoptedExistingRecognition)
+                ]
+            )
 
             let resourceProfile = DeviceResourceManager.currentProfile()
-        let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
-        let recognitionBackgroundPlaybackActiveAtStart = isPlaying || playbackController.isPlaying
-        let recognitionBackgroundEditActiveAtStart = timelineDragSession != nil
-        let recognitionBackgroundTaskPriorityLabelAtStart = Self.whisperRecognitionBackgroundTaskPriorityLabel(
-            modelID: modelID,
-            playbackActive: recognitionBackgroundPlaybackActiveAtStart,
-            editActive: recognitionBackgroundEditActiveAtStart
-        )
-        let recognitionStartRequestedAt = ProcessInfo.processInfo.systemUptime
-        startWhisperRecognition()
-        proofLogger.log(
-            "whisper_menu_recognition_background_lane_started",
-            fields: [
-                "workflow": .string(workflow),
-                "model_id": .string(modelID.rawValue),
-                "shared_clip_audio_cache_task_priority": .string(recognitionBackgroundTaskPriorityLabelAtStart),
-                "resource_governor_playback_active": .bool(recognitionBackgroundPlaybackActiveAtStart),
-                "resource_governor_edit_active": .bool(recognitionBackgroundEditActiveAtStart),
-                "status": .string("started")
-            ]
-        )
-        let recognitionStartProof = await waitForBetaDeviceTestWhisperRecognitionStartProgress(
-            startedAt: recognitionStartRequestedAt,
-            timeout: 8
-        )
-        let recognitionStartProgress = recognitionStartProof.progressFraction
-        let recognitionStartElapsed = recognitionStartProof.elapsed
-        let recognitionProgressVisible = recognitionStartProof.progressVisible
-        let recognitionStarted = recognitionStartProof.started
+            let performanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
+            let recognitionBackgroundPlaybackActiveAtStart = isPlaying || playbackController.isPlaying
+            let recognitionBackgroundEditActiveAtStart = timelineDragSession != nil
+            let recognitionBackgroundTaskPriorityLabelAtStart = Self.whisperRecognitionBackgroundTaskPriorityLabel(
+                modelID: modelID,
+                playbackActive: recognitionBackgroundPlaybackActiveAtStart,
+                editActive: recognitionBackgroundEditActiveAtStart
+            )
+            let recognitionStartRequestedAt = ProcessInfo.processInfo.systemUptime
+            if !startStateAdoptedExistingRecognition {
+                whisperMenuLastRecognitionPrepareProofFields = [:]
+                startWhisperRecognition()
+            }
+            proofLogger.log(
+                "whisper_menu_recognition_background_lane_started",
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "shared_clip_audio_cache_task_priority": .string(recognitionBackgroundTaskPriorityLabelAtStart),
+                    "resource_governor_playback_active": .bool(recognitionBackgroundPlaybackActiveAtStart),
+                    "resource_governor_edit_active": .bool(recognitionBackgroundEditActiveAtStart),
+                    "recognition_start_source": .string(
+                        startStateAdoptedExistingRecognition
+                            ? "existing_ui_task"
+                            : "beta_runner_start"
+                    ),
+                    "status": .string(startStateAdoptedExistingRecognition ? "adopted_existing" : "started")
+                ]
+            )
+            let recognitionStartProof = await waitForBetaDeviceTestWhisperRecognitionStartProgress(
+                startedAt: recognitionStartRequestedAt,
+                timeout: 8
+            )
+            let recognitionStartProgress = recognitionStartProof.progressFraction
+            let recognitionStartElapsed = recognitionStartProof.elapsed
+            let recognitionProgressVisible = recognitionStartProof.progressVisible
+            let recognitionModelMatches = whisperRecognitionMenuState.selectedModelID == modelID
+            let recognitionStarted = recognitionStartProof.started
+                && recognitionModelMatches
+                && whisperUserRecognitionTask != nil
             var recognitionStartedFields: [String: AutomationLogValue] = [
                 "workflow": .string(workflow),
                 "model_id": .string(modelID.rawValue),
+                "selected_model_id_after_start": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                "recognition_model_match": .bool(recognitionModelMatches),
+                "recognition_start_source": .string(
+                    startStateAdoptedExistingRecognition
+                        ? "existing_ui_task"
+                        : "beta_runner_start"
+                ),
                 "runtime_variant": .string(modelInstallInfo.runtimeVariant),
                 "installed_version": .string(modelInstallInfo.installedVersion),
                 "available_version": .string(modelInstallInfo.availableVersion),
@@ -2965,14 +3058,16 @@ extension ContentViewModel {
                     "recognition_started": .bool(recognitionStarted),
                     "progress_surface": .string("bottom_menu"),
                     "progress_accessibility_id": .string("progress.stt_recognition"),
-                "progress_visible": .bool(recognitionProgressVisible),
-                "progress_fraction": .double(recognitionStartProgress),
-                "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
-                "progress_sample_after_render_turn": .bool(true),
-                "phase": .string(recognitionStartProof.phase),
-                "recognition_task_present": .bool(recognitionStartProof.taskPresent)
-            ]
-        )
+                    "progress_visible": .bool(recognitionProgressVisible),
+                    "progress_fraction": .double(recognitionStartProgress),
+                    "tap_to_progress_elapsed_sec": .double(recognitionStartElapsed),
+                    "progress_sample_after_render_turn": .bool(true),
+                    "phase": .string(recognitionStartProof.phase),
+                    "recognition_task_present": .bool(recognitionStartProof.taskPresent),
+                    "selected_model_id_after_start": .string(whisperRecognitionMenuState.selectedModelID.rawValue),
+                    "recognition_model_match": .bool(recognitionModelMatches)
+                ]
+            )
 
             var playbackDuringRecognitionStarted = false
             if configuration.sttPlaybackDuringRecognition {
@@ -3933,12 +4028,35 @@ extension ContentViewModel {
     ) async -> Bool {
         let deadline = ProcessInfo.processInfo.systemUptime + max(0, timeout)
         while ProcessInfo.processInfo.systemUptime < deadline {
+            if let activePrewarmModelID = whisperModelPrewarmModelID,
+               activePrewarmModelID != modelID {
+                return false
+            }
+            if whisperUserRecognitionTask != nil,
+               whisperRecognitionMenuState.selectedModelID != modelID {
+                return false
+            }
             guard whisperModelPrewarmModelID == modelID,
                   let task = whisperModelPrewarmTask else {
                 try? await Task.sleep(nanoseconds: 100_000_000)
                 continue
             }
-            return await task.value != nil
+            let remainingSeconds = max(0, deadline - ProcessInfo.processInfo.systemUptime)
+            let remainingNanoseconds = UInt64(remainingSeconds * 1_000_000_000)
+            return await withTaskGroup(of: Bool.self) { group in
+                group.addTask {
+                    await task.value != nil
+                }
+                group.addTask {
+                    if remainingNanoseconds > 0 {
+                        try? await Task.sleep(nanoseconds: remainingNanoseconds)
+                    }
+                    return false
+                }
+                let result = await group.next() ?? false
+                group.cancelAll()
+                return result
+            }
         }
         return false
     }

@@ -1,0 +1,156 @@
+{
+  "account_probe_path": "/Users/u_mo_c/Documents/taption/docs/validation_evidence/app_store_connect_account_probe_20260703.json",
+  "account_side_closeout_ready": false,
+  "account_side_fields_from_probe": {
+    "metadata_verified": false,
+    "paid_pricing_tier_verified": false,
+    "privacy_answers_verified": false,
+    "review_notes_verified": false,
+    "screenshots_verified": false
+  },
+  "account_ui_checklist": [
+    "Create App Store Text for the listed version before metadata upload.",
+    "Paste app name, subtitle, promotional text, keywords, description, URLs, category, and age rating from this packet.",
+    "Set pricing to paid upfront and verify no first-release in-app purchase.",
+    "Set privacy answers to Data Not Collected only if the account UI matches the documented no-upload behavior.",
+    "Upload and visually verify screenshots before marking screenshots_verified true.",
+    "Paste review notes and verify reviewer-facing Auto Caption/privacy/ad-surface wording."
+  ],
+  "budget_violations": [],
+  "build": "113",
+  "bundle_id": "com.taption.app",
+  "delivery_uuid": "81a21000-87df-4566-8dbc-d3ee2b989c4e",
+  "field_lengths": {
+    "app_name": 14,
+    "description": 1762,
+    "keywords": 86,
+    "promotional_text": 148,
+    "subtitle": 24
+  },
+  "forbidden_public_claims": [],
+  "generated_by": "ios/Scripts/write_app_store_text_submission_packet.py",
+  "limits": {
+    "app_name": 30,
+    "description": 4000,
+    "keywords": 100,
+    "promotional_text": 170,
+    "subtitle": 30
+  },
+  "metadata": {
+    "age_rating": "4+",
+    "app_name": "taption editor",
+    "description": "taption is a touch-first subtitle editor for creators who need to repair SRT timing quickly on iPad.\n\nThe first public release is optimized for iPad landscape and includes a portrait integrated edit mode that keeps the software keyboard, touchpad, player, waveform, and segment timeline in one editing surface.\n\nOpen a subtitle file, a video file, or a matching SRT and video pair. taption keeps the subtitle editor, video preview, waveform, ruler, playhead, and segment timeline synced by frame so timing edits feel like a lightweight video editing tool.\n\nCreate automatic subtitle drafts with on-device Auto Caption. Media stays on the device, model resources are static app-container files, and model files can be removed from the Auto Caption menu when storage needs to be reclaimed.\n\nBuilt for touch and Apple Pencil:\n- Pan and pinch the timeline from a dedicated trackpad area.\n- Drag arrows to trim start and end frames.\n- Use diamond handles for connected subtitle boundaries.\n- Snap subtitle edits to nearby segment edges.\n- Split a subtitle from the playhead, then divide the original text in the popup.\n- Merge subtitles or delete a covered subtitle with explicit proposal actions.\n- Double-tap text when keyboard editing is needed.\n\nThe black neon interface is designed for long editing sessions, fast scanning, and precise frame-based corrections. Style controls let you preview subtitle text, border, shadow, and background settings before export.\n\ntaption's first public release is planned as a paid upfront app. It does not show banner, interstitial, rewarded, export-gate, ATT, or ad-consent surfaces in the initial public build.\n\ntaption keeps user-selected subtitle and video files on device unless the user shares or saves output through iOS.",
+    "keywords": "subtitles,srt,caption,video editor,subtitle editor,timeline,waveform,iPad,auto caption",
+    "marketing_url": "https://github.com/yongyeonyu/taption-support",
+    "primary_category": "Photo & Video",
+    "privacy_policy_url": "https://amenable-pizza-5d4.notion.site/Privacy-Policy-37b046cfee7f8115bc65c4121bb11aaf",
+    "promotional_text": "Edit SRT subtitles and create on-device Auto Caption drafts with a touch-first iPad timeline, video preview, waveform, split, merge, and snap tools.",
+    "subtitle": "Create and Edit Captions",
+    "support_url": "https://github.com/yongyeonyu/taption-support"
+  },
+  "missing_description_tokens": [],
+  "missing_review_note_tokens": [],
+  "pricing_privacy": {
+    "in_app_purchase": "None for first public release",
+    "price_tier": "Paid upfront",
+    "privacy_label": "Data Not Collected",
+    "public_release_device_family": "iPad",
+    "public_release_orientation": "Landscape and portrait integrated edit mode"
+  },
+  "proof": {
+    "account_side_closeout_ready": false,
+    "budget_violations": [],
+    "forbidden_public_claims": [],
+    "metadata_packet_present": true,
+    "missing_description_tokens": [],
+    "missing_review_note_tokens": [],
+    "ready_for_account_entry": true,
+    "screenshot_files_present": true
+  },
+  "proof_boundary": [
+    "This packet prepares local App Store Text/account-entry content.",
+    "It does not prove App Store Connect version text exists.",
+    "It does not prove account-side metadata, privacy answers, screenshots, review notes, or pricing were saved."
+  ],
+  "ready_for_account_entry": true,
+  "review_notes": [
+    "The current build is an on-device SRT subtitle editor for iPad. Public release scope is iPad only, landscape plus portrait integrated edit mode.",
+    "Open File accepts SRT, supported video files, matching same-basename SRT/video pairs, and staged desktop .aissproj editable final.srt tracks.",
+    "Current user-visible export saves edited SRT through the iOS document exporter.",
+    "First public release configuration is paid upfront with no separate in-app ad-removal product.",
+    "First public release policy suppresses banner, interstitial, rewarded, export-gate, ATT, and ad-consent surfaces.",
+    "On-device Auto Caption is included in the paid app; model resources are static, checksum-oriented local ML resource files, not executable code, and are removable from the Auto Caption menu.",
+    "Auto Caption and editing must not interrupt playback, dragging, playhead split, text editing, or active rendering.",
+    "The app does not upload user media, subtitle text, waveform data, Auto Caption drafts, or local diagnostics in the current build."
+  ],
+  "schema": "taption.app_store_text_submission_packet.v1",
+  "screenshots": {
+    "caption_count": 6,
+    "captions": [
+      "Edit SRT subtitles on a frame-based timeline.",
+      "Trim segments with arrows, diamonds, snap points, and trackpad zoom.",
+      "Pull the playhead down to split timing before dividing subtitle text.",
+      "Keep video preview, waveform, editor, and playhead in sync.",
+      "Style subtitle overlays with touch-friendly controls.",
+      "Open matching subtitle and video files together."
+    ],
+    "directory": "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots",
+    "files": [
+      {
+        "byte_count": 260710,
+        "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots/screenshot_01.png",
+        "sha256": "e2be74a4f295779668b4868bbd7a2d30146e34dc1e1dce672df07e98d846c45d"
+      },
+      {
+        "byte_count": 481819,
+        "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots/screenshot_02.png",
+        "sha256": "df700318b33423773b2203c3fbe96e7e2068dbce6db6db073538ed060e1724ec"
+      },
+      {
+        "byte_count": 368351,
+        "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots/screenshot_03.png",
+        "sha256": "520db3307995d5e796ef52b80bcaf18e5dc8f42e23a0d375a4687ba0825e50a1"
+      },
+      {
+        "byte_count": 428861,
+        "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots/screenshot_04.png",
+        "sha256": "9e34db83dcb2f9b0db40703be8209ea8f7cc30f98b2c37abf6b679f462e2bb57"
+      },
+      {
+        "byte_count": 455799,
+        "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots/screenshot_05.png",
+        "sha256": "f98ff6d06862b44c14cc13c49f528d5a56feb9c8c9bd06ea903c2be66864820a"
+      },
+      {
+        "byte_count": 530620,
+        "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots/screenshot_06.png",
+        "sha256": "9ac99945f6e7529bed4ea8c82f1ab2c91d5815ea78f49e1a1f7be578f92bb962"
+      },
+      {
+        "byte_count": 486017,
+        "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots/screenshot_07.png",
+        "sha256": "29007994d86892bed93ed81872da3c83be30a8305fb6e7f3e0dc242a74ff5d02"
+      },
+      {
+        "byte_count": 340393,
+        "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots/screenshot_08.png",
+        "sha256": "a9bc061d3710a6bcb9dd6ee5abfef1fc853fa00eb4b41e8aaf6f2e99cfe1ffc7"
+      },
+      {
+        "byte_count": 445474,
+        "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots/screenshot_09.png",
+        "sha256": "fe5b236c2453f7db4848dbaeb69732ee0f647e6397726284e105befe5296c3cc"
+      },
+      {
+        "byte_count": 543951,
+        "path": "/Users/u_mo_c/Documents/taption/ios/Reports/Snapshots/app_store_submission_2026-06-11/screenshots/screenshot_10.png",
+        "sha256": "f72bc1a75501d5b530d4ca8502bce437e7459274fdd1d60b26221cb8f5812169"
+      }
+    ],
+    "screenshot_count": 10
+  },
+  "sku": "taption-ios-001",
+  "source_path": "ios/Taption/Core/Common/AppStore/AppStoreProductPageCopy.swift",
+  "source_sha256": "f54a6e14338c99b16eb2aaf5bdd84fe0b19c2e813b99ddf83f43e462f8037f5d",
+  "version": "01.00.56"
+}

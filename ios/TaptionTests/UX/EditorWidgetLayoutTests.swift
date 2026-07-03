@@ -84,9 +84,9 @@ struct EditorWidgetLayoutTests {
         #expect(EditorWidgetLayoutBuilder.mode(for: size, keyboardFocused: false) == .phonePortrait)
         #expect(specs.map(\.kind) == [
             .videoPlayer,
+            .subtitleEditor,
             .waveform,
             .subtitleSegments,
-            .subtitleEditor,
             .bottomMenu
         ])
         #expect(specs.allSatisfy { $0.frame.width == size.width })
@@ -103,17 +103,31 @@ struct EditorWidgetLayoutTests {
     @Test func phonePortraitLayoutExposesSharedFrameContract() throws {
         let size = CGSize(width: 393, height: 852)
         let layout = try #require(EditorWidgetLayoutBuilder.phonePortraitLayout(for: size))
+        let videoFrame = try #require(layout.specs.first(where: { $0.kind == .videoPlayer })?.frame)
+        let subtitleEditorFrame = try #require(layout.specs.first(where: { $0.kind == .subtitleEditor })?.frame)
+        let waveformFrame = try #require(layout.specs.first(where: { $0.kind == .waveform })?.frame)
 
-        #expect(layout.videoHeight == max(210, size.height * 0.28))
-        #expect(layout.waveformHeight == min(max(96, size.height * 0.12), 120))
-        #expect(layout.segmentsY == layout.videoHeight + layout.waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing)
-        #expect(layout.editorY == layout.segmentsY + layout.segmentsHeight)
-        #expect(layout.editorHeight > 0)
+        #expect(layout.videoHeight == max(160, size.height * 0.27))
+        #expect(videoFrame.minY == 0)
+        #expect(videoFrame.minX == 0)
+        #expect(videoFrame.width == size.width)
+        #expect(layout.editorY == layout.videoHeight)
+        #expect(layout.editorHeight == layout.subtitleEditorHeight)
+        #expect(layout.editorHeight >= 170)
+        #expect(layout.editorHeight <= 220)
+        #expect(subtitleEditorFrame.minY == videoFrame.maxY)
+        #expect(subtitleEditorFrame.height == layout.editorHeight)
+        #expect(layout.waveformHeight == min(max(72, size.height * 0.12), 120))
+        #expect(layout.waveformY == layout.editorY + layout.editorHeight)
+        #expect(waveformFrame.minY == subtitleEditorFrame.maxY)
+        #expect(layout.segmentsY == layout.waveformY + layout.waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing)
+        let segmentMetrics = SubtitleSegmentsPanelLayoutMetrics.resolve(for: layout.segmentsHeight)
+        #expect(segmentMetrics.trackpadHeight >= 150)
         #expect(layout.specs.map(\.kind) == [
             .videoPlayer,
+            .subtitleEditor,
             .waveform,
             .subtitleSegments,
-            .subtitleEditor,
             .bottomMenu
         ])
     }
@@ -133,9 +147,9 @@ struct EditorWidgetLayoutTests {
 
             #expect(specs.map(\.kind) == [
                 .videoPlayer,
+                .subtitleEditor,
                 .waveform,
                 .subtitleSegments,
-                .subtitleEditor,
                 .bottomMenu
             ])
             #expect(specs.allSatisfy { !$0.frame.isNull && !$0.frame.isInfinite })
@@ -542,6 +556,23 @@ struct EditorWidgetLayoutTests {
                 safeAreaTop: -10,
                 legacyBannerVisible: true
             ) == 0
+        )
+    }
+
+    @Test func phonePortraitPaidPublicLayoutUsesTopCompaction() {
+        #expect(
+            EditorTopBannerLayout.paidPublicReservedHeight(
+                safeAreaTop: 59,
+                legacyBannerVisible: true,
+                usesPhonePortraitTopCompaction: true
+            ) == 0
+        )
+        #expect(
+            EditorTopBannerLayout.paidPublicReservedHeight(
+                safeAreaTop: 59,
+                legacyBannerVisible: true,
+                usesPhonePortraitTopCompaction: false
+            ) == 59
         )
     }
 

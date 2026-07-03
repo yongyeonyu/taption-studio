@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "ios/Scripts/write_live_action_item_runbook.py"
+
+
+def run_writer(input_path: Path, output_path: Path, *extra: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--repo-root",
+            str(REPO_ROOT),
+            "--input",
+            str(input_path),
+            "--output",
+            str(output_path),
+            *extra,
+        ],
+        check=False,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+
+class LiveActionItemRunbookWriterTests(unittest.TestCase):
+    def test_current_live_gate_writes_runbook(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "runbook.md"
+            completed = run_writer(
+                REPO_ROOT / "docs/validation_evidence/live_action_item_gates_20260703.json",
+                output,
+                "--require-accounted",
+            )
+
+            self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+            runbook = output.read_text(encoding="utf-8")
+
+        self.assertIn("# Taption Live Action Item Runbook", runbook)
+        self.assertIn("`blocked_external_gates`", runbook)
+        self.assertIn("`touch-latency-procreate-class-input-pipeline`", runbook)
+        self.assertIn("host_automation_mode_disabled", runbook)
+        self.assertIn("ios/Scripts/run_touch_keyboard_xcui_device_test.sh", runbook)
+        self.assertIn("`app-store-closeout`", runbook)
+        self.assertIn("write_app_store_text_submission_packet.py", runbook)
+
+    def test_require_accounted_rejects_unaccounted_gate(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            input_path = Path(temp) / "gate.json"
+            output = Path(temp) / "runbook.md"
+            input_path.write_text(
+                json.dumps({
+                    "schema": "taption.live_action_item_gates.v1",
+                    "status": "fail",
+                    "all_local_gates_accounted": False,
+                    "items": [
+                        {
+                            "id": "fixture",
+                            "status": "fail",
+                            "accepted": False,
+                            "safely_blocked": False,
+                            "blocked_reasons": ["fixture"],
+                            "next_unblock_actions": ["fix fixture"],
+                        }
+                    ],
+                }),
+                encoding="utf-8",
+            )
+
+            completed = run_writer(input_path, output, "--require-accounted")
+
+        self.assertEqual(completed.returncode, 5)
+        self.assertIn("not fully accounted", completed.stderr)
+        self.assertFalse(output.exists())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

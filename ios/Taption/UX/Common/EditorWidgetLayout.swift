@@ -207,22 +207,24 @@ nonisolated struct EditorPhonePortraitLayout: Equatable {
     let canvasSize: CGSize
     let bottomHeight: CGFloat
     let videoHeight: CGFloat
+    let subtitleEditorHeight: CGFloat
     let waveformHeight: CGFloat
     let segmentsHeight: CGFloat
 
-    var segmentsY: CGFloat {
-        videoHeight + waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
-    }
-
     var editorY: CGFloat {
-        segmentsY + segmentsHeight
+        videoHeight
     }
 
     var editorHeight: CGFloat {
-        max(
-            1,
-            canvasSize.height - bottomHeight - EditorBottomMenuLayoutMetrics.verticalLift - editorY
-        )
+        subtitleEditorHeight
+    }
+
+    var waveformY: CGFloat {
+        editorY + editorHeight
+    }
+
+    var segmentsY: CGFloat {
+        waveformY + waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
     }
 
     var specs: [EditorWidgetSpec] {
@@ -232,16 +234,16 @@ nonisolated struct EditorPhonePortraitLayout: Equatable {
                 frame: CGRect(x: 0, y: 0, width: canvasSize.width, height: videoHeight)
             ),
             EditorWidgetSpec(
+                kind: .subtitleEditor,
+                frame: CGRect(x: 0, y: editorY, width: canvasSize.width, height: editorHeight)
+            ),
+            EditorWidgetSpec(
                 kind: .waveform,
-                frame: CGRect(x: 0, y: videoHeight, width: canvasSize.width, height: waveformHeight)
+                frame: CGRect(x: 0, y: waveformY, width: canvasSize.width, height: waveformHeight)
             ),
             EditorWidgetSpec(
                 kind: .subtitleSegments,
                 frame: CGRect(x: 0, y: segmentsY, width: canvasSize.width, height: segmentsHeight)
-            ),
-            EditorWidgetSpec(
-                kind: .subtitleEditor,
-                frame: CGRect(x: 0, y: editorY, width: canvasSize.width, height: editorHeight)
             ),
             EditorWidgetSpec(
                 kind: .bottomMenu,
@@ -338,6 +340,20 @@ nonisolated enum EditorTopBannerLayout {
         legacyBannerVisible: Bool
     ) -> CGFloat {
         max(0, safeAreaTop)
+    }
+
+    static func paidPublicReservedHeight(
+        safeAreaTop: CGFloat,
+        legacyBannerVisible: Bool,
+        usesPhonePortraitTopCompaction: Bool
+    ) -> CGFloat {
+        if usesPhonePortraitTopCompaction {
+            return 0
+        }
+        return paidPublicReservedHeight(
+            safeAreaTop: safeAreaTop,
+            legacyBannerVisible: legacyBannerVisible
+        )
     }
 }
 

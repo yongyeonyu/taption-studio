@@ -476,6 +476,50 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             || editingTimelineSubtitleID != nil
     }
 
+    static func shouldUsePhoneOutsideKeyboardEditDismissOverlay(
+        baseMode: EditorWidgetLayoutMode,
+        keyboardHeight: CGFloat,
+        isSubtitleEditorTextFocused: Bool,
+        isTimelineSubtitleTextFocused: Bool,
+        editingSubtitleEditorID: UUID?,
+        editingTimelineSubtitleID: UUID?
+    ) -> Bool {
+        guard baseMode == .phonePortrait,
+              keyboardHeight > 80 else {
+            return false
+        }
+        return shouldIgnoreKeyboardSafeAreaDuringTextEditing(
+            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+            editingTimelineSubtitleID: editingTimelineSubtitleID
+        )
+    }
+
+    static func phoneOutsideKeyboardEditDismissFrame(
+        containerSize: CGSize,
+        keyboardHeight: CGFloat
+    ) -> CGRect? {
+        guard containerSize.width > 0,
+              containerSize.height > 0,
+              keyboardHeight > 80 else {
+            return nil
+        }
+        let keyboardTopY = min(
+            containerSize.height,
+            max(0, containerSize.height - max(0, keyboardHeight))
+        )
+        guard keyboardTopY > 0 else {
+            return nil
+        }
+        return CGRect(
+            x: 0,
+            y: 0,
+            width: containerSize.width,
+            height: keyboardTopY
+        )
+    }
+
     static func subtitleSegmentsKeyboardLiftInset(
         keyboardHeight: CGFloat,
         isSubtitleEditorTextFocused: Bool,

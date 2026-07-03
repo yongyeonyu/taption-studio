@@ -184,6 +184,86 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
+    @Test func phoneOutsideKeyboardEditDismissOverlayOnlyCoversPhoneTextEditingAboveKeyboard() {
+        let segmentID = UUID()
+
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldUsePhoneOutsideKeyboardEditDismissOverlay(
+                baseMode: .phonePortrait,
+                keyboardHeight: 336,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: true,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: segmentID
+            )
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldUsePhoneOutsideKeyboardEditDismissOverlay(
+                baseMode: .phonePortrait,
+                keyboardHeight: 336,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: segmentID
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldUsePhoneOutsideKeyboardEditDismissOverlay(
+                baseMode: .padPortraitIntegrated,
+                keyboardHeight: 336,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: true,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: segmentID
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldUsePhoneOutsideKeyboardEditDismissOverlay(
+                baseMode: .phonePortrait,
+                keyboardHeight: 0,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: true,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: segmentID
+            )
+        )
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldUsePhoneOutsideKeyboardEditDismissOverlay(
+                baseMode: .phonePortrait,
+                keyboardHeight: 336,
+                isSubtitleEditorTextFocused: false,
+                isTimelineSubtitleTextFocused: false,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: nil
+            )
+        )
+    }
+
+    @Test func phoneOutsideKeyboardEditDismissFrameStopsAtKeyboardTop() throws {
+        let frame = try #require(
+            KeyboardNavigationOverlayPolicy.phoneOutsideKeyboardEditDismissFrame(
+                containerSize: CGSize(width: 393, height: 852),
+                keyboardHeight: 336
+            )
+        )
+
+        #expect(frame.origin == .zero)
+        #expect(frame.width == 393)
+        #expect(frame.height == 516)
+        #expect(
+            KeyboardNavigationOverlayPolicy.phoneOutsideKeyboardEditDismissFrame(
+                containerSize: CGSize(width: 393, height: 852),
+                keyboardHeight: 80
+            ) == nil
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.phoneOutsideKeyboardEditDismissFrame(
+                containerSize: CGSize(width: 393, height: 852),
+                keyboardHeight: 900
+            ) == nil
+        )
+    }
+
     @Test func resolvedCenterKeepsMoveHandleAboveKeyboardBounds() {
         let container = CGSize(width: 1194, height: 834)
         let keyboardHeight: CGFloat = 320

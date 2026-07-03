@@ -79,6 +79,16 @@ struct VideoSourceStatusDisplayPolicyTests {
         #expect(!routeBHitRect.intersects(videoInfoButtonRect))
     }
 
+    @Test func phoneVideoSourceStatusAutoHidesButPadKeepsRendering() {
+        #expect(VideoSourceStatusVisibilityPolicy.phoneAutoHideDelay == 3.0)
+        #expect(VideoSourceStatusVisibilityPolicy.shouldAutoHide(isPhone: true, isVideoLoaded: true))
+        #expect(!VideoSourceStatusVisibilityPolicy.shouldAutoHide(isPhone: true, isVideoLoaded: false))
+        #expect(!VideoSourceStatusVisibilityPolicy.shouldAutoHide(isPhone: false, isVideoLoaded: true))
+        #expect(VideoSourceStatusVisibilityPolicy.shouldRender(isPhone: true, isPhoneStatusVisible: true))
+        #expect(!VideoSourceStatusVisibilityPolicy.shouldRender(isPhone: true, isPhoneStatusVisible: false))
+        #expect(VideoSourceStatusVisibilityPolicy.shouldRender(isPhone: false, isPhoneStatusVisible: false))
+    }
+
     @Test func closeIndicatorKeepsRedDimBehindOnlyTheXInsideExistingHitTarget() {
         #expect(EditorCloseIndicatorVisualContract.hitTargetSize == 34)
         #expect(EditorCloseIndicatorVisualContract.redDimDiameter == 24)

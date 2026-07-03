@@ -514,9 +514,12 @@ struct EditorCanvasView: View {
         GeometryReader { proxy in
             let chromeStyle = editorInterfaceSettings.palette
             let keyboardFocus = currentKeyboardFocusContext
+            let baseLayoutMode = EditorWidgetLayoutBuilder.mode(for: proxy.size, keyboardFocus: .none)
+            let usesPhonePortraitTopCompaction = baseLayoutMode == .phonePortrait
             let topReservedHeight = EditorTopBannerLayout.paidPublicReservedHeight(
                 safeAreaTop: proxy.safeAreaInsets.top,
-                legacyBannerVisible: homeBannerAdPresentation.isVisible
+                legacyBannerVisible: homeBannerAdPresentation.isVisible,
+                usesPhonePortraitTopCompaction: usesPhonePortraitTopCompaction
             )
             let layoutKeyboardFocus = EditorWidgetLayoutBuilder.layoutFocusContextForEditorCanvas(
                 keyboardFocus: keyboardFocus,
@@ -642,6 +645,12 @@ struct EditorCanvasView: View {
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
             .background(chromeStyle.appBackground)
             .animation(.easeOut(duration: 0.18), value: widgetSpecs)
+            .overlay(alignment: .topLeading) {
+                phoneOutsideKeyboardEditDismissOverlay(
+                    containerSize: proxy.size,
+                    baseMode: baseLayoutMode
+                )
+            }
             .overlay {
                 popupOverlays()
             }

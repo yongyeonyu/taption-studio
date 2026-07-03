@@ -27,13 +27,24 @@ extension EditorWidgetLayoutBuilder {
 
     nonisolated static func makePhonePortraitLayout(for size: CGSize) -> EditorPhonePortraitLayout {
         let bottomHeight = EditorBottomMenuLayoutMetrics.minimumPhoneHeight
-        let videoHeight = max(210, size.height * 0.28)
-        let waveformHeight = min(max(96, size.height * 0.12), 120)
-        let segmentsHeight = min(max(150, size.height * 0.22), 230)
+        let videoHeight = max(160, size.height * 0.27)
+        let subtitleEditorHeight = min(max(170, size.height * 0.24), 220)
+        let waveformHeight = min(max(72, size.height * 0.12), 120)
+        let availableSegmentsHeight = max(
+            1,
+            size.height
+                - bottomHeight
+                - videoHeight
+                - subtitleEditorHeight
+                - waveformHeight
+                - EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
+        )
+        let segmentsHeight = availableSegmentsHeight
         return EditorPhonePortraitLayout(
             canvasSize: size,
             bottomHeight: bottomHeight,
             videoHeight: videoHeight,
+            subtitleEditorHeight: subtitleEditorHeight,
             waveformHeight: waveformHeight,
             segmentsHeight: segmentsHeight
         )

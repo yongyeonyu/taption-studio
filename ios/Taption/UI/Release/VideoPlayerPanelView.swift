@@ -36,12 +36,15 @@ struct VideoPlayerPanelView: View {
     @State private var isVolumeInteracting = false
     @State private var isKeyboardPreservingTouchActive = false
     @State private var livePlaybackPosition: (currentTime: TimeInterval, currentFrame: Int)?
+    @State private var isPhoneSourceStatusVisible = true
+    @State private var sourceStatusVisibilitySequence = 0
     private let volumeSliderInteractionWidth: CGFloat = 132
 
     var body: some View {
         BorderPanel(title: AppUIStrings.videoPanelTitle, showsTitle: false, drawsBorder: false) {
             GeometryReader { proxy in
                 let compact = proxy.size.width < 520
+                let isPhone = UIDevice.current.userInterfaceIdiom == .phone
                 let volumeSliderTrailingPadding: CGFloat = compact ? 8 : 16
                 let dismissExclusionWidth: CGFloat = volumeSliderTrailingPadding + volumeSliderInteractionWidth
                 let chromeStyle = editorInterfaceSettings.palette
@@ -223,6 +226,7 @@ struct VideoPlayerPanelView: View {
                             player: player,
                             volume: $volume,
                             isInteracting: $isVolumeInteracting,
+                            compact: compact,
                             preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                             onKeyboardPreservingTouchBegan: onKeyboardPreservingTouchBegan,
                             onKeyboardPreservingTouchEnded: onKeyboardPreservingTouchEnded
@@ -251,7 +255,11 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     Group {
-                        if isVideoLoaded {
+                        if isVideoLoaded,
+                           VideoSourceStatusVisibilityPolicy.shouldRender(
+                               isPhone: isPhone,
+                               isPhoneStatusVisible: isPhoneSourceStatusVisible
+                           ) {
                             VideoSourceStatusView(
                                 videoState: videoState,
                                 isVideoLoaded: isVideoLoaded,
@@ -266,14 +274,27 @@ struct VideoPlayerPanelView: View {
                     .padding(.trailing, compact ? 8 : 10)
                     .zIndex(70)
                 }
+                .simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone))
                 .simultaneousGesture(keyboardPreservingTouchGesture)
                 .onDisappear {
                     endKeyboardPreservingTouchIfNeeded()
+                    cancelPhoneSourceStatusVisibility()
                 }
             }
         }
+        .onAppear {
+            schedulePhoneSourceStatusAutoHideIfNeeded(reason: "appear")
+        }
         .onReceive(playTimePublisher) { position in
             livePlaybackPosition = position
+        }
+        .onChange(of: isVideoLoaded) { _, loaded in
+            if loaded {
+                schedulePhoneSourceStatusAutoHideIfNeeded(reason: "video_loaded")
+            } else {
+                cancelPhoneSourceStatusVisibility()
+                isPhoneSourceStatusVisible = false
+            }
         }
         .onChange(of: videoState.currentFrame) { _, _ in
             if !isPlaying {
@@ -282,6 +303,7 @@ struct VideoPlayerPanelView: View {
         }
         .onChange(of: videoState.sourceName) { _, _ in
             livePlaybackPosition = nil
+            schedulePhoneSourceStatusAutoHideIfNeeded(reason: "source_changed")
         }
     }
 
@@ -311,6 +333,59 @@ struct VideoPlayerPanelView: View {
             .onEnded { _ in
                 endKeyboardPreservingTouchIfNeeded()
             }
+    }
+
+    private func phoneSourceStatusRevealGesture(isPhone: Bool) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { _ in
+                guard isPhone, isVideoLoaded, !isPhoneSourceStatusVisible else { return }
+                schedulePhoneSourceStatusAutoHideIfNeeded(reason: "video_touch")
+            }
+    }
+
+    private func schedulePhoneSourceStatusAutoHideIfNeeded(reason: String) {
+        guard VideoSourceStatusVisibilityPolicy.shouldAutoHide(
+            isPhone: UIDevice.current.userInterfaceIdiom == .phone,
+            isVideoLoaded: isVideoLoaded
+        ) else {
+            isPhoneSourceStatusVisible = true
+            return
+        }
+        sourceStatusVisibilitySequence += 1
+        let sequence = sourceStatusVisibilitySequence
+        withAnimation(.easeOut(duration: 0.16)) {
+            isPhoneSourceStatusVisible = true
+        }
+        AutomationLogger.shared.log(
+            "video_source_status_visible",
+            fields: [
+                "reason": .string(reason),
+                "auto_hide_sec": .double(VideoSourceStatusVisibilityPolicy.phoneAutoHideDelay)
+            ]
+        )
+        DispatchQueue.main.asyncAfter(deadline: .now() + VideoSourceStatusVisibilityPolicy.phoneAutoHideDelay) {
+            guard sourceStatusVisibilitySequence == sequence,
+                  VideoSourceStatusVisibilityPolicy.shouldAutoHide(
+                      isPhone: UIDevice.current.userInterfaceIdiom == .phone,
+                      isVideoLoaded: isVideoLoaded
+                  ) else {
+                return
+            }
+            withAnimation(.easeOut(duration: 0.20)) {
+                isPhoneSourceStatusVisible = false
+            }
+            AutomationLogger.shared.log(
+                "video_source_status_hidden",
+                fields: [
+                    "reason": .string(reason),
+                    "auto_hide_sec": .double(VideoSourceStatusVisibilityPolicy.phoneAutoHideDelay)
+                ]
+            )
+        }
+    }
+
+    private func cancelPhoneSourceStatusVisibility() {
+        sourceStatusVisibilitySequence += 1
     }
 
     private var forcedCenterOverlaySymbolName: String? {
@@ -959,22 +1034,36 @@ struct VideoSourceStatusView: View {
     }
 }
 
+nonisolated enum VideoSourceStatusVisibilityPolicy {
+    static let phoneAutoHideDelay: TimeInterval = 3.0
+
+    static func shouldRender(isPhone: Bool, isPhoneStatusVisible: Bool) -> Bool {
+        !isPhone || isPhoneStatusVisible
+    }
+
+    static func shouldAutoHide(isPhone: Bool, isVideoLoaded: Bool) -> Bool {
+        isPhone && isVideoLoaded
+    }
+}
+
 struct VerticalVolumeSlider: View {
     let player: AVPlayer?
     @Binding var volume: Float
     @Binding var isInteracting: Bool
+    let compact: Bool
     let preservesKeyboardOnTouch: Bool
     let onKeyboardPreservingTouchBegan: () -> Void
     let onKeyboardPreservingTouchEnded: () -> Void
-    private let volumeTrackHeight: CGFloat = 180
-    private let volumeTrackWidth: CGFloat = 36
-    private let volumeTrackSideInset: CGFloat = 10
-    private let volumeSliderIconHeight: CGFloat = 24
-    private let volumeSliderIconWidth: CGFloat = 24
-    private let volumeSliderSpacing: CGFloat = 8
-    private let volumeSliderTrackHorizontalPadding: CGFloat = 10
-    private let volumeSliderTrackVerticalPadding: CGFloat = 6
-    private let volumeSliderTrackTopPadding: CGFloat = 6
+
+    private var volumeTrackHeight: CGFloat { compact ? 112 : 180 }
+    private var volumeTrackWidth: CGFloat { compact ? 30 : 36 }
+    private var volumeTrackSideInset: CGFloat { compact ? 6 : 10 }
+    private var volumeSliderIconHeight: CGFloat { compact ? 22 : 24 }
+    private var volumeSliderIconWidth: CGFloat { compact ? 22 : 24 }
+    private var volumeSliderSpacing: CGFloat { compact ? 6 : 8 }
+    private var volumeSliderTrackHorizontalPadding: CGFloat { compact ? 8 : 10 }
+    private var volumeSliderTrackVerticalPadding: CGFloat { 6 }
+    private var volumeSliderTrackTopPadding: CGFloat { compact ? 4 : 6 }
 
     @State private var isDraggingVolume = false
     @State private var isKeyboardPreservingTouchActive = false

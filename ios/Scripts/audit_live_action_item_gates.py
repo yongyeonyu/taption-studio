@@ -1,0 +1,438 @@
+#!/usr/bin/env python3
+"""Summarize current live ACTION_ITEMS gates from existing local audits."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import sys
+from typing import Any
+
+from audit_app_store_connect_account_probe import analyze as analyze_app_store_account
+from audit_future_device_readiness import audit as audit_future_device
+from audit_high_tier_ensemble_exposure_gate import analyze as analyze_high_tier
+from audit_medium_model_enablement_gate import audit as audit_medium
+from audit_rnnoise_source_model_acceptance import audit as audit_rnnoise
+from audit_whisper_model_storage_surface import analyze as analyze_whisper_storage
+from audit_xcui_automation_mode_preflight import classify_status, load_json, read_text
+
+
+DEFAULT_ACCOUNT_PROBE = Path("docs/validation_evidence/app_store_connect_account_probe_20260703.json")
+DEFAULT_APP_STORE_PACKET = Path("docs/validation_evidence/app_store_text_submission_packet_20260703.json")
+DEFAULT_FUTURE_DEVICE_EVIDENCE = Path("docs/validation_evidence/future_device_readiness_20260702.json")
+DEFAULT_HIGH_TIER_PROOF = Path("docs/validation_evidence/whisper_ensemble_mode_proof.json")
+DEFAULT_MEDIUM_EVIDENCE = Path("docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json")
+DEFAULT_RNNOISE_EVIDENCE = Path("docs/validation_evidence/rnnoise_source_model_acceptance_20260702.json")
+
+
+LIVE_ORDER = [
+    "touch-latency-procreate-class-input-pipeline",
+    "recognition-model-lifecycle-hardening",
+    "video-player-l-handle-topmost-touch-target",
+    "app-store-closeout",
+    "ipad-portrait-refinement-and-iphone-support",
+    "high-tier-stt1-stt2-vad-ensemble",
+    "rnnoise-audio-noise-reduction",
+]
+
+
+def resolve(repo_root: Path, value: Path | str | None) -> Path | None:
+    if value is None:
+        return None
+    path = Path(value)
+    return path if path.is_absolute() else repo_root / path
+
+
+def load_dict(path: Path | None) -> dict[str, Any]:
+    return load_json(path)
+
+
+def latest_file(root: Path, pattern: str) -> Path | None:
+    candidates = [path for path in root.glob(pattern) if path.is_file()]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda path: path.stat().st_mtime)
+
+
+def run_command(command: list[str], timeout_sec: float = 10.0) -> dict[str, Any]:
+    try:
+        completed = subprocess.run(
+            command,
+            check=False,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=timeout_sec,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired) as error:
+        return {
+            "available": False,
+            "returncode": None,
+            "output": str(error),
+        }
+    return {
+        "available": True,
+        "returncode": completed.returncode,
+        "output": completed.stdout,
+    }
+
+
+def host_automation_status(
+    repo_root: Path,
+    status_log: Path | None,
+    report_dir: Path | None,
+    use_live_host_status: bool,
+) -> dict[str, Any]:
+    candidate = status_log
+    if candidate is None and report_dir is not None:
+        candidate = report_dir / "host-automation-mode.log"
+    if candidate is None:
+        candidate = latest_file(repo_root / "ios/Reports/BetaDeviceTest", "*/host-automation-mode.log")
+
+    source = "missing"
+    text = ""
+    if candidate is not None:
+        text = read_text(candidate)
+        if text.strip():
+            source = "log"
+
+    live_result: dict[str, Any] = {}
+    if use_live_host_status:
+        live_result = run_command(["/usr/bin/automationmodetool", "status"])
+        live_text = str(live_result.get("output") or "")
+        if live_text.strip():
+            text = live_text
+            source = "live"
+
+    flags = classify_status(text)
+    return {
+        "source": source,
+        "status_log": str(candidate) if candidate else "",
+        "status_log_exists": bool(candidate and candidate.exists()),
+        "automation_mode_enabled": flags["automation_mode_enabled"],
+        "automation_mode_disabled": flags["automation_mode_disabled"],
+        "authentication_bypass_enabled": flags["authentication_bypass_enabled"],
+        "status_excerpt": " ".join(text.split())[:240],
+        "live_command": live_result,
+    }
+
+
+def parse_device_lock_output(output: str) -> tuple[bool | None, bool | None]:
+    lower = output.lower()
+    if not lower.strip():
+        return None, None
+    passcode_required = "passcoderequired: true" in lower or "passcode required: true" in lower
+    passcode_not_required = "passcoderequired: false" in lower or "passcode required: false" in lower
+    unlocked = "unlocked: true" in lower or "locked: false" in lower
+    explicitly_locked = "locked: true" in lower
+    locked = passcode_required or (explicitly_locked and not unlocked)
+    if not locked and (unlocked or passcode_not_required):
+        return False, False
+    return locked, passcode_required
+
+
+def device_lock_status(
+    device_id: str | None,
+    use_live_device_lock: bool,
+    lock_state_log: Path | None,
+) -> dict[str, Any]:
+    if lock_state_log is not None:
+        output = read_text(lock_state_log)
+        locked, passcode_required = parse_device_lock_output(output)
+        return {
+            "source": "log",
+            "device_id": device_id or "",
+            "locked": locked,
+            "passcode_required": passcode_required,
+            "lock_state_log": str(lock_state_log),
+            "output_excerpt": " ".join(output.split())[:300],
+        }
+    if not device_id or not use_live_device_lock:
+        return {
+            "source": "not_checked",
+            "device_id": device_id or "",
+            "locked": None,
+            "passcode_required": None,
+            "output_excerpt": "",
+        }
+    command = ["xcrun", "devicectl", "device", "info", "lockState", "--device", device_id]
+    result = run_command(command, timeout_sec=15.0)
+    output = str(result.get("output") or "")
+    locked, passcode_required = parse_device_lock_output(output)
+    return {
+        "source": "live",
+        "device_id": device_id,
+        "locked": locked,
+        "passcode_required": passcode_required,
+        "command_available": result.get("available"),
+        "returncode": result.get("returncode"),
+        "output_excerpt": " ".join(output.split())[:300],
+    }
+
+
+def xcui_item(
+    item_id: str,
+    host_status: dict[str, Any],
+    lock_status: dict[str, Any],
+    *,
+    proof_requirement: str,
+) -> dict[str, Any]:
+    automation_ready = host_status["automation_mode_enabled"] is True
+    device_ready = lock_status["locked"] is False
+    preflight_checked = host_status["source"] != "missing" or lock_status["source"] != "not_checked"
+    blocked = preflight_checked and (not automation_ready or not device_ready)
+    ready = automation_ready and device_ready
+    if ready:
+        status = "ready_for_device_proof"
+    elif blocked:
+        status = "blocked"
+    else:
+        status = "needs_preflight"
+
+    blocked_reasons: list[str] = []
+    if host_status["automation_mode_disabled"]:
+        blocked_reasons.append("host_automation_mode_disabled")
+    elif not automation_ready:
+        blocked_reasons.append("host_automation_mode_not_proved_enabled")
+    if lock_status["locked"] is True:
+        blocked_reasons.append("connected_device_locked")
+    elif lock_status["locked"] is None:
+        blocked_reasons.append("connected_device_lock_state_not_checked")
+    next_unblock_actions: list[str] = []
+    if not automation_ready:
+        next_unblock_actions.append("Enable host Automation Mode and verify `/usr/bin/automationmodetool status` reports enabled.")
+    if lock_status["locked"] is True:
+        next_unblock_actions.append("Unlock the connected iPad and keep it awake before starting the XCUITest proof.")
+    elif lock_status["locked"] is None:
+        next_unblock_actions.append("Run `xcrun devicectl device info lockState --device <UDID>` and attach the output.")
+    if ready:
+        next_unblock_actions.append(f"Run the required device proof: {proof_requirement}.")
+
+    return {
+        "id": item_id,
+        "status": status,
+        "accepted": False,
+        "safely_blocked": blocked,
+        "blocked_reasons": blocked_reasons,
+        "next_unblock_actions": next_unblock_actions,
+        "proof_requirement": proof_requirement,
+        "facts": {
+            "host_automation": host_status,
+            "device_lock": lock_status,
+        },
+        "proof_boundary": [
+            "This is preflight evidence only.",
+            "It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.",
+        ],
+    }
+
+
+def recognition_item(repo_root: Path) -> dict[str, Any]:
+    medium = audit_medium(repo_root, repo_root / DEFAULT_MEDIUM_EVIDENCE)
+    storage = analyze_whisper_storage(repo_root)
+    accepted = medium["accepted"] is True and storage["status"] == "pass"
+    safely_blocked = medium["safely_blocked"] is True and storage["status"] == "pass"
+    return {
+        "id": "recognition-model-lifecycle-hardening",
+        "status": "accepted" if accepted else ("blocked" if safely_blocked else "fail"),
+        "accepted": accepted,
+        "safely_blocked": safely_blocked,
+        "blocked_reasons": [] if accepted else [
+            "medium_manifest_accepted_download_proof_missing",
+            "post_relaunch_small_medium_large_connected_ipad_proof_missing",
+        ],
+        "next_unblock_actions": [] if accepted else [
+            "Attach a Taption-controlled Medium manifest entry with checksum, byte count, repository, and non-executable download metadata.",
+            "Run connected-iPad Medium manifest-accepted download proof.",
+            "Relaunch the app and prove Small/Medium/Large hydrate with no redownload.",
+        ],
+        "facts": {
+            "medium_enablement": medium,
+            "whisper_storage_surface": storage,
+        },
+    }
+
+
+def app_store_item(repo_root: Path) -> dict[str, Any]:
+    account = analyze_app_store_account(repo_root, repo_root / DEFAULT_ACCOUNT_PROBE)
+    packet = load_dict(repo_root / DEFAULT_APP_STORE_PACKET)
+    packet_ready = packet.get("ready_for_account_entry") is True
+    accepted = account["accepted"] is True
+    safely_blocked = account["safely_blocked"] is True and packet_ready
+    return {
+        "id": "app-store-closeout",
+        "status": "accepted" if accepted else ("blocked" if safely_blocked else "fail"),
+        "accepted": accepted,
+        "safely_blocked": safely_blocked,
+        "blocked_reasons": [] if accepted else account.get("facts", {}).get("blocked_reasons", []),
+        "next_unblock_actions": [] if accepted else [
+            "Create App Store Text for version 01.00.56 in App Store Connect.",
+            "Paste the generated local account-entry packet values into App Store Connect.",
+            "Verify account-side metadata, privacy answers, screenshots, review notes, and paid pricing tier.",
+        ],
+        "facts": {
+            "account_probe": account,
+            "text_packet": {
+                "path": str(repo_root / DEFAULT_APP_STORE_PACKET),
+                "ready_for_account_entry": packet_ready,
+                "version": packet.get("version"),
+                "build": packet.get("build"),
+                "delivery_uuid": packet.get("delivery_uuid"),
+                "account_side_closeout_ready": packet.get("account_side_closeout_ready"),
+            },
+        },
+    }
+
+
+def future_device_item(repo_root: Path) -> dict[str, Any]:
+    result = audit_future_device(repo_root, repo_root / DEFAULT_FUTURE_DEVICE_EVIDENCE)
+    return {
+        "id": "ipad-portrait-refinement-and-iphone-support",
+        "status": result["status"],
+        "accepted": result["accepted"],
+        "safely_blocked": result["safely_blocked"],
+        "blocked_reasons": result.get("facts", {}).get("blocked_reasons", []),
+        "next_unblock_actions": [] if result["accepted"] else [
+            "Capture representative low-end phone connected-device performance proof with memory, thermal, battery, playback, and Recognition metrics.",
+            "Keep Release target device family iPad-only until the low-end phone proof passes.",
+        ],
+        "facts": result,
+    }
+
+
+def high_tier_item(repo_root: Path) -> dict[str, Any]:
+    result = analyze_high_tier(repo_root, repo_root / DEFAULT_HIGH_TIER_PROOF)
+    return {
+        "id": "high-tier-stt1-stt2-vad-ensemble",
+        "status": result["status"],
+        "accepted": result["accepted"],
+        "safely_blocked": result["safely_blocked"],
+        "blocked_reasons": result.get("blocked_reasons", []),
+        "next_unblock_actions": [] if result["accepted"] else [
+            "Record owner enablement decision before exposing high-tier STT2 as public/default UI.",
+            "Run connected-device cold Large prepare mitigation proof and show reduced wait, persistent prepared-cache reuse, or owner-approved queued UI behavior.",
+        ],
+        "facts": result,
+    }
+
+
+def rnnoise_item(repo_root: Path) -> dict[str, Any]:
+    result = audit_rnnoise(repo_root / DEFAULT_RNNOISE_EVIDENCE, repo_root)
+    return {
+        "id": "rnnoise-audio-noise-reduction",
+        "status": result["status"],
+        "accepted": result["accepted"],
+        "safely_blocked": result["safely_blocked"],
+        "blocked_reasons": result.get("facts", {}).get("blocked_reasons", []),
+        "next_unblock_actions": [] if result["accepted"] else [
+            "Attach reviewed RNNoise model artifact license and acceptance evidence.",
+            "Approve App Review/privacy wording for RNNoise.",
+            "Run connected-device and low-end-device performance proof without playback/edit regression.",
+        ],
+        "facts": result,
+    }
+
+
+def audit(args: argparse.Namespace) -> dict[str, Any]:
+    repo_root = Path(args.repo_root).resolve()
+    report_dir = resolve(repo_root, args.report_dir)
+    host_status = host_automation_status(
+        repo_root,
+        resolve(repo_root, args.host_automation_status_log),
+        report_dir,
+        args.use_live_host_status,
+    )
+    lock_status = device_lock_status(
+        args.device_id,
+        args.use_live_device_lock,
+        resolve(repo_root, args.device_lock_state_log),
+    )
+    items = [
+        xcui_item(
+            "touch-latency-procreate-class-input-pipeline",
+            host_status,
+            lock_status,
+            proof_requirement="connected-iPad touch-drag retained-render XCUITest proof",
+        ),
+        recognition_item(repo_root),
+        xcui_item(
+            "video-player-l-handle-topmost-touch-target",
+            host_status,
+            lock_status,
+            proof_requirement="connected-iPad edit-mode literal-coordinate proof for handle.video.bottom_left_resize",
+        ),
+        app_store_item(repo_root),
+        future_device_item(repo_root),
+        high_tier_item(repo_root),
+        rnnoise_item(repo_root),
+    ]
+    unexpected = [
+        item for item in items
+        if item["status"] not in {"accepted", "blocked", "ready_for_device_proof"}
+    ]
+    unaccounted_blockers = [
+        item for item in items
+        if item["status"] == "blocked" and item["safely_blocked"] is not True
+    ]
+    order_matches = [item["id"] for item in items] == LIVE_ORDER
+    all_local_gates_accounted = order_matches and not unexpected and not unaccounted_blockers
+    accepted_count = sum(1 for item in items if item["accepted"])
+    safely_blocked_count = sum(1 for item in items if item["safely_blocked"])
+    ready_for_device_proof_count = sum(1 for item in items if item["status"] == "ready_for_device_proof")
+    overall_status = (
+        "accepted" if accepted_count == len(items)
+        else "blocked_external_gates" if all_local_gates_accounted
+        else "fail"
+    )
+    return {
+        "schema": "taption.live_action_item_gates.v1",
+        "status": overall_status,
+        "all_local_gates_accounted": all_local_gates_accounted,
+        "item_order_matches_action_items": order_matches,
+        "accepted_count": accepted_count,
+        "safely_blocked_count": safely_blocked_count,
+        "ready_for_device_proof_count": ready_for_device_proof_count,
+        "item_count": len(items),
+        "items": items,
+        "unexpected_items": unexpected,
+        "unaccounted_blockers": unaccounted_blockers,
+        "notes": [
+            "Blocked external gates are not completed action items.",
+            "This audit prevents local/source gates from being confused with account, device, owner, or license proof.",
+        ],
+    }
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo-root", default=".", help="Taption repository root")
+    parser.add_argument("--report-dir", help="Beta device report directory with host preflight files")
+    parser.add_argument("--host-automation-status-log", help="Explicit automationmodetool status log")
+    parser.add_argument("--use-live-host-status", action="store_true", help="Run automationmodetool status now")
+    parser.add_argument("--device-id", help="Connected device UDID for live lock-state check")
+    parser.add_argument("--device-lock-state-log", help="Explicit devicectl lockState output log")
+    parser.add_argument("--use-live-device-lock", action="store_true", help="Run devicectl lockState now")
+    parser.add_argument("--output", help="Optional JSON output path")
+    parser.add_argument("--require-accounted", action="store_true", help="Exit 5 unless all live items are accounted")
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    result = audit(args)
+    text = json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True)
+    print(text)
+    if args.output:
+        output_path = resolve(Path(args.repo_root).resolve(), args.output)
+        assert output_path is not None
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(text + "\n", encoding="utf-8")
+    if args.require_accounted and not result["all_local_gates_accounted"]:
+        return 5
+    return 0 if result["status"] in {"accepted", "blocked_external_gates"} else 5
+
+
+if __name__ == "__main__":
+    sys.exit(main())

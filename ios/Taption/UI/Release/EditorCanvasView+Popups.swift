@@ -61,6 +61,34 @@ extension EditorCanvasView {
             .accessibilityHidden(true)
     }
 
+    @ViewBuilder
+    func phoneOutsideKeyboardEditDismissOverlay(
+        containerSize: CGSize,
+        baseMode: EditorWidgetLayoutMode
+    ) -> some View {
+        if KeyboardNavigationOverlayPolicy.shouldUsePhoneOutsideKeyboardEditDismissOverlay(
+            baseMode: baseMode,
+            keyboardHeight: keyboardHeight,
+            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
+            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
+            editingSubtitleEditorID: editingSubtitleEditorID,
+            editingTimelineSubtitleID: editingTimelineSubtitleID
+        ),
+           let frame = KeyboardNavigationOverlayPolicy.phoneOutsideKeyboardEditDismissFrame(
+               containerSize: containerSize,
+               keyboardHeight: keyboardHeight
+           ) {
+            Color.black.opacity(0.001)
+                .frame(width: frame.width, height: frame.height)
+                .offset(x: frame.minX, y: frame.minY)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    dismissActiveSubtitleEditor()
+                }
+                .accessibilityHidden(true)
+        }
+    }
+
     func presentPremiumFeaturePrompt(_ feature: PremiumFeature) {
         premiumFeaturePrompt = feature
     }

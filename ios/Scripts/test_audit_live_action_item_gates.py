@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = REPO_ROOT / "ios/Scripts/audit_live_action_item_gates.py"
+
+
+def run_audit(
+    status_text: str,
+    *extra: str,
+    lock_state_text: str | None = None,
+) -> subprocess.CompletedProcess[str]:
+    with tempfile.TemporaryDirectory() as temp:
+        status_log = Path(temp) / "host-automation-mode.log"
+        status_log.write_text(status_text, encoding="utf-8")
+        lock_state_args: list[str] = []
+        if lock_state_text is not None:
+            lock_state_log = Path(temp) / "device-lock-state.log"
+            lock_state_log.write_text(lock_state_text, encoding="utf-8")
+            lock_state_args = ["--device-lock-state-log", str(lock_state_log)]
+        return subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--repo-root",
+                str(REPO_ROOT),
+                "--host-automation-status-log",
+                str(status_log),
+                *lock_state_args,
+                *extra,
+            ],
+            check=False,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+
+
+class LiveActionItemGateAuditTests(unittest.TestCase):
+    def test_current_repo_live_items_are_accounted_with_disabled_automation(self) -> None:
+        completed = run_audit(
+            "Automation Mode is disabled.\n"
+            "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "--require-accounted",
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["schema"], "taption.live_action_item_gates.v1")
+        self.assertEqual(payload["status"], "blocked_external_gates")
+        self.assertTrue(payload["all_local_gates_accounted"])
+        self.assertEqual(payload["item_count"], 7)
+        items = {item["id"]: item for item in payload["items"]}
+        self.assertEqual(
+            items["touch-latency-procreate-class-input-pipeline"]["status"],
+            "blocked",
+        )
+        self.assertIn(
+            "host_automation_mode_disabled",
+            items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
+        )
+        self.assertTrue(items["touch-latency-procreate-class-input-pipeline"]["next_unblock_actions"])
+        self.assertEqual(
+            items["recognition-model-lifecycle-hardening"]["status"],
+            "blocked",
+        )
+        self.assertTrue(items["recognition-model-lifecycle-hardening"]["next_unblock_actions"])
+        self.assertTrue(
+            items["app-store-closeout"]["facts"]["text_packet"]["ready_for_account_entry"]
+        )
+        self.assertEqual(
+            items["app-store-closeout"]["status"],
+            "blocked",
+        )
+        self.assertTrue(items["app-store-closeout"]["next_unblock_actions"])
+
+    def test_enabled_automation_marks_physical_items_ready_for_device_proof(self) -> None:
+        completed = run_audit(
+            "Automation Mode is enabled.\n",
+            "--require-accounted",
+            lock_state_text="passcodeRequired: false\nlocked: false\n",
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        items = {item["id"]: item for item in payload["items"]}
+        self.assertEqual(
+            items["touch-latency-procreate-class-input-pipeline"]["status"],
+            "ready_for_device_proof",
+        )
+        self.assertEqual(
+            items["video-player-l-handle-topmost-touch-target"]["status"],
+            "ready_for_device_proof",
+        )
+        self.assertTrue(
+            any(
+                "Run the required device proof" in action
+                for action in items["video-player-l-handle-topmost-touch-target"]["next_unblock_actions"]
+            )
+        )
+        self.assertEqual(payload["ready_for_device_proof_count"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

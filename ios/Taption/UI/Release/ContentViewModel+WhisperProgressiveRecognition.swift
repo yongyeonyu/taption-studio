@@ -1292,10 +1292,6 @@ extension ContentViewModel {
     func downloadSelectedWhisperRecognitionModel() {
         guard canRunWhisperMenuModelOperation else { return }
         let modelID = whisperRecognitionMenuState.selectedModelID
-        guard whisperMenuModelCanDownload(modelID) else {
-            rejectWhisperMenuAction("download_model", modelID: modelID, reason: "model_gate")
-            return
-        }
         if let modelURL = installedWhisperMenuModelURL(for: modelID) {
             let installChecksum = (try? WhisperRecognitionModelChecksum.digest(
                 for: modelURL,
@@ -1330,6 +1326,10 @@ extension ContentViewModel {
                 fields: fields
             )
             prewarmWhisperMenuModelIfAvailable(modelID, reason: "local_cache_restored")
+            return
+        }
+        guard whisperMenuModelCanDownload(modelID) else {
+            rejectWhisperMenuAction("download_model", modelID: modelID, reason: "model_gate")
             return
         }
 
@@ -1461,7 +1461,7 @@ extension ContentViewModel {
     func startWhisperRecognition() {
         guard canRunWhisperMenuModelOperation else { return }
         let modelID = whisperRecognitionMenuState.selectedModelID
-        guard whisperMenuModelCanDownload(modelID) else {
+        guard whisperMenuModelIsReadyForRecognition(modelID) || whisperMenuModelCanDownload(modelID) else {
             rejectWhisperMenuAction("start_recognition", modelID: modelID, reason: "model_gate")
             return
         }
@@ -1649,7 +1649,7 @@ extension ContentViewModel {
            prewarmModelID != modelID {
             requestCancelWhisperMenuModelPrewarm(reason: "selected_model_changed")
         }
-        guard whisperMenuModelCanDownload(modelID) else {
+        guard whisperMenuModelIsReadyForRecognition(modelID) || whisperMenuModelCanDownload(modelID) else {
             logWhisperMenuModelPrewarmSkipped(modelID: modelID, reason: "model_gate", trigger: reason)
             return
         }
@@ -2848,6 +2848,9 @@ extension ContentViewModel {
                 updatedAt: Date()
             )
         }
+        guard whisperMenuModelCanDownload(modelID) else {
+            throw WhisperKitRecognitionRuntimeError.unsupportedModel
+        }
         updateWhisperRecognitionMenuState(
             phase: .downloading,
             progressFraction: Self.whisperMenuInitialDownloadProgress,
@@ -3209,6 +3212,10 @@ extension ContentViewModel {
 
     private func whisperMenuModelGateDetail(_ modelID: WhisperRecognitionModelID) -> String {
         let displayName = whisperMenuModelDisplayName(modelID)
+        if whisperRecognitionMenuState.installedModelIDs.contains(modelID),
+           !whisperMenuModelIsReadyForRecognition(modelID) {
+            return "\(displayName) installed model is incomplete · delete it and install again"
+        }
         let decision = WhisperRecognitionModelExpansionGate.decision(for: modelID)
         switch decision.reason {
         case "medium_manifest_missing", "medium_manifest_entry_invalid", "medium_download_proof_missing":
@@ -3818,13 +3825,21 @@ extension ContentViewModel {
         }
 
         var seen: Set<String> = []
-        return candidates.filter { candidate in
+        let uniqueCandidates = candidates.filter { candidate in
             guard !baseURLs.contains(where: { $0.path == candidate.path }),
                   !seen.contains(candidate.path) else {
                 return false
             }
             seen.insert(candidate.path)
             return true
+        }
+        return uniqueCandidates.sorted { lhs, rhs in
+            let lhsDepth = lhs.pathComponents.count
+            let rhsDepth = rhs.pathComponents.count
+            if lhsDepth == rhsDepth {
+                return lhs.path > rhs.path
+            }
+            return lhsDepth > rhsDepth
         }
     }
 

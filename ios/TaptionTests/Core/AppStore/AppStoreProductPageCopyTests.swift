@@ -15,8 +15,8 @@ struct AppStoreProductPageCopyTests {
         #expect(AppStoreSubmissionMetadata.priceTier == "Paid upfront")
         #expect(AppStoreSubmissionMetadata.inAppPurchase == "None for first public release")
         #expect(AppStoreSubmissionMetadata.privacyLabel == "Data Not Collected")
-        #expect(AppStoreSubmissionMetadata.marketingURL == "https://amenable-pizza-5d4.notion.site/Taption-Help-Manual-37b046cfee7f800abe35c8be94cb3181")
-        #expect(AppStoreSubmissionMetadata.supportURL == "https://amenable-pizza-5d4.notion.site/Taption-Help-Manual-37b046cfee7f800abe35c8be94cb3181")
+        #expect(AppStoreSubmissionMetadata.marketingURL == "https://github.com/yongyeonyu/taption-support")
+        #expect(AppStoreSubmissionMetadata.supportURL == "https://github.com/yongyeonyu/taption-support")
         #expect(AppStoreSubmissionMetadata.privacyPolicyURL == "https://amenable-pizza-5d4.notion.site/Privacy-Policy-37b046cfee7f8115bc65c4121bb11aaf")
     }
 
