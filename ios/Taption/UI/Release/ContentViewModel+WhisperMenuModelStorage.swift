@@ -1,0 +1,545 @@
+import Foundation
+
+extension ContentViewModel {
+    struct WhisperMenuRestoredModels {
+        var installedModelIDs: Set<WhisperRecognitionModelID> = []
+        var modelURLsByID: [WhisperRecognitionModelID: URL] = [:]
+        var installInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo] = [:]
+        var migratedModelIDs: Set<WhisperRecognitionModelID> = []
+        var checksumVerifiedModelIDs: Set<WhisperRecognitionModelID> = []
+        var checksumMismatchModelIDs: Set<WhisperRecognitionModelID> = []
+        var checksumMismatchRepairedModelIDs: Set<WhisperRecognitionModelID> = []
+        var checksumUnreadableModelIDs: Set<WhisperRecognitionModelID> = []
+        var partialRepairedModelIDs: Set<WhisperRecognitionModelID> = []
+        var partialRepairFailedModelIDs: Set<WhisperRecognitionModelID> = []
+    }
+
+    nonisolated static let whisperMenuModelInstallInfoFilename = "taption-model-install.json"
+    nonisolated static let completeWhisperMenuModelArtifactRelativePaths = [
+        "AudioEncoder.mlmodelc/coremldata.bin",
+        "AudioEncoder.mlmodelc/metadata.json",
+        "AudioEncoder.mlmodelc/model.mil",
+        "AudioEncoder.mlmodelc/weights/weight.bin",
+        "MelSpectrogram.mlmodelc/coremldata.bin",
+        "MelSpectrogram.mlmodelc/metadata.json",
+        "MelSpectrogram.mlmodelc/model.mil",
+        "MelSpectrogram.mlmodelc/weights/weight.bin",
+        "TextDecoder.mlmodelc/coremldata.bin",
+        "TextDecoder.mlmodelc/metadata.json",
+        "TextDecoder.mlmodelc/model.mil",
+        "TextDecoder.mlmodelc/weights/weight.bin",
+        "config.json",
+        "generation_config.json"
+    ]
+
+    nonisolated static func whisperMenuModelBaseURL(fileManager: FileManager) -> URL {
+        let baseURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first
+            ?? fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        return baseURL
+            .appendingPathComponent("WhisperModels", isDirectory: true)
+            .appendingPathComponent("Menu", isDirectory: true)
+    }
+
+    nonisolated static func legacyWhisperMenuModelBaseURL(fileManager: FileManager) -> URL {
+        let baseURL = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        return baseURL
+            .appendingPathComponent("WhisperModels", isDirectory: true)
+            .appendingPathComponent("Menu", isDirectory: true)
+    }
+
+    nonisolated static func whisperMenuModelDirectoryURL(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager
+    ) -> URL {
+        whisperMenuModelDirectoryURL(
+            for: modelID,
+            baseURL: whisperMenuModelBaseURL(fileManager: fileManager)
+        )
+    }
+
+    nonisolated static func legacyWhisperMenuModelDirectoryURL(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager
+    ) -> URL {
+        whisperMenuModelDirectoryURL(
+            for: modelID,
+            baseURL: legacyWhisperMenuModelBaseURL(fileManager: fileManager)
+        )
+    }
+
+    nonisolated static func whisperMenuModelDirectoryURL(
+        for modelID: WhisperRecognitionModelID,
+        baseURL: URL
+    ) -> URL {
+        let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
+        let folderName = descriptor?.runtimeVariant ?? modelID.rawValue
+        guard let descriptor else {
+            return baseURL.appendingPathComponent(folderName, isDirectory: true)
+        }
+        let repositoryBaseURL = whisperMenuModelRepositoryBaseURL(for: descriptor, baseURL: baseURL)
+        return repositoryBaseURL.appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    nonisolated static func whisperMenuModelDownloadCacheDirectoryURL(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager
+    ) -> URL {
+        whisperMenuModelDownloadCacheDirectoryURL(
+            for: modelID,
+            baseURL: whisperMenuModelBaseURL(fileManager: fileManager)
+        )
+    }
+
+    nonisolated static func legacyWhisperMenuModelDownloadCacheDirectoryURL(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager
+    ) -> URL {
+        whisperMenuModelDownloadCacheDirectoryURL(
+            for: modelID,
+            baseURL: legacyWhisperMenuModelBaseURL(fileManager: fileManager)
+        )
+    }
+
+    nonisolated static func whisperMenuModelDownloadCacheDirectoryURL(
+        for modelID: WhisperRecognitionModelID,
+        baseURL: URL
+    ) -> URL {
+        let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
+        let folderName = descriptor?.runtimeVariant ?? modelID.rawValue
+        let repositoryBaseURL: URL
+        if let descriptor {
+            repositoryBaseURL = whisperMenuModelRepositoryBaseURL(for: descriptor, baseURL: baseURL)
+        } else {
+            repositoryBaseURL = baseURL.appendingPathComponent("models", isDirectory: true)
+        }
+        return repositoryBaseURL
+            .appendingPathComponent(".cache", isDirectory: true)
+            .appendingPathComponent("huggingface", isDirectory: true)
+            .appendingPathComponent("download", isDirectory: true)
+            .appendingPathComponent(folderName, isDirectory: true)
+    }
+
+    nonisolated static func whisperMenuModelRepositoryBaseURL(
+        for descriptor: WhisperRecognitionModelDescriptor,
+        baseURL: URL
+    ) -> URL {
+        descriptor.modelRepository
+            .split(separator: "/")
+            .reduce(
+                baseURL.appendingPathComponent("models", isDirectory: true)
+            ) { partialURL, component in
+                partialURL.appendingPathComponent(String(component), isDirectory: true)
+            }
+    }
+
+    nonisolated static func isCompleteWhisperMenuModelDirectory(
+        _ modelURL: URL,
+        fileManager: FileManager
+    ) -> Bool {
+        guard fileManager.fileExists(atPath: modelURL.path) else { return false }
+        return completeWhisperMenuModelArtifactRelativePaths.allSatisfy { relativePath in
+            let artifactURL = whisperMenuModelArtifactURL(modelURL: modelURL, relativePath: relativePath)
+            var isDirectory: ObjCBool = false
+            guard fileManager.fileExists(atPath: artifactURL.path, isDirectory: &isDirectory) else {
+                return false
+            }
+            return !isDirectory.boolValue
+        }
+    }
+
+    nonisolated static func whisperMenuModelArtifactURL(
+        modelURL: URL,
+        relativePath: String
+    ) -> URL {
+        relativePath.split(separator: "/").reduce(modelURL) { partialURL, component in
+            partialURL.appendingPathComponent(String(component), isDirectory: false)
+        }
+    }
+
+    static func verifiedWhisperMenuModelInstallInfo(
+        for modelID: WhisperRecognitionModelID,
+        modelURL: URL,
+        fileManager: FileManager
+    ) -> WhisperRecognitionModelInstallInfo? {
+        guard isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager),
+              let actualChecksum = try? WhisperRecognitionModelChecksum.digest(
+                for: modelURL,
+                excludingRelativePaths: [whisperMenuModelInstallInfoFilename]
+              )
+        else {
+            return nil
+        }
+        let savedInstallInfo = readWhisperMenuModelInstallInfo(modelURL: modelURL, fileManager: fileManager)
+        let installInfo = whisperMenuModelInstallInfo(
+            for: modelID,
+            modelURL: modelURL,
+            checksum: actualChecksum,
+            installedVersion: savedInstallInfo?.installedVersion,
+            installedAtISO8601: savedInstallInfo?.installedAtISO8601
+        )
+        if savedInstallInfo != installInfo {
+            writeWhisperMenuModelInstallInfo(installInfo, modelURL: modelURL, fileManager: fileManager)
+        }
+        return installInfo
+    }
+
+    static func restoredWhisperMenuModels(fileManager: FileManager) -> WhisperMenuRestoredModels {
+        var restored = WhisperMenuRestoredModels()
+        for descriptor in WhisperRecognitionModelCatalog.descriptors {
+            let migrationResult = migrateLegacyWhisperMenuModelIfNeeded(
+                for: descriptor.id,
+                fileManager: fileManager
+            )
+            let modelURL = migrationResult.modelURL
+            guard isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager) else {
+                switch repairIncompleteWhisperMenuModelDirectoryIfPresent(modelURL, fileManager: fileManager) {
+                case .some(true):
+                    restored.partialRepairedModelIDs.insert(descriptor.id)
+                case .some(false):
+                    restored.partialRepairFailedModelIDs.insert(descriptor.id)
+                case nil:
+                    break
+                }
+                continue
+            }
+            guard let actualChecksum = try? WhisperRecognitionModelChecksum.digest(
+                for: modelURL,
+                excludingRelativePaths: [whisperMenuModelInstallInfoFilename]
+            ) else {
+                restored.checksumUnreadableModelIDs.insert(descriptor.id)
+                continue
+            }
+            let savedInstallInfo = readWhisperMenuModelInstallInfo(modelURL: modelURL, fileManager: fileManager)
+            if let savedChecksum = savedInstallInfo?.checksum,
+               !savedChecksum.isEmpty,
+               savedChecksum != actualChecksum {
+                restored.checksumMismatchModelIDs.insert(descriptor.id)
+                restored.checksumMismatchRepairedModelIDs.insert(descriptor.id)
+            }
+            let installInfo = whisperMenuModelInstallInfo(
+                for: descriptor.id,
+                modelURL: modelURL,
+                checksum: actualChecksum,
+                installedVersion: savedInstallInfo?.installedVersion,
+                installedAtISO8601: savedInstallInfo?.installedAtISO8601
+            )
+            if savedInstallInfo != installInfo {
+                writeWhisperMenuModelInstallInfo(installInfo, modelURL: modelURL, fileManager: fileManager)
+            }
+            restored.installedModelIDs.insert(descriptor.id)
+            restored.modelURLsByID[descriptor.id] = modelURL
+            restored.installInfosByID[descriptor.id] = installInfo
+            restored.checksumVerifiedModelIDs.insert(descriptor.id)
+            if migrationResult.migratedFromLegacy {
+                restored.migratedModelIDs.insert(descriptor.id)
+            }
+        }
+        return restored
+    }
+
+    static func repairIncompleteWhisperMenuModelDirectoryIfPresent(
+        _ modelURL: URL,
+        fileManager: FileManager
+    ) -> Bool? {
+        var isDirectory: ObjCBool = false
+        guard fileManager.fileExists(atPath: modelURL.path, isDirectory: &isDirectory) else {
+            return nil
+        }
+        guard isDirectory.boolValue else {
+            return nil
+        }
+        do {
+            try fileManager.removeItem(at: modelURL)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    static func migrateLegacyWhisperMenuModelIfNeeded(
+        for modelID: WhisperRecognitionModelID,
+        fileManager: FileManager
+    ) -> (modelURL: URL, migratedFromLegacy: Bool) {
+        let modelURL = whisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager)
+        if isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager) {
+            markWhisperMenuStorageUserVisible(at: modelURL.deletingLastPathComponent())
+            return (modelURL, false)
+        }
+
+        let restoreCandidates = [
+            whisperMenuModelDownloadCacheDirectoryURL(for: modelID, fileManager: fileManager),
+            legacyWhisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager),
+            legacyWhisperMenuModelDownloadCacheDirectoryURL(for: modelID, fileManager: fileManager)
+        ].map(\.standardizedFileURL)
+
+        for restoreCandidate in restoreCandidates
+        where isCompleteWhisperMenuModelDirectory(restoreCandidate, fileManager: fileManager) {
+            do {
+                try fileManager.createDirectory(
+                    at: modelURL.deletingLastPathComponent(),
+                    withIntermediateDirectories: true
+                )
+                if fileManager.fileExists(atPath: modelURL.path) {
+                    try? fileManager.removeItem(at: modelURL)
+                }
+                try fileManager.moveItem(at: restoreCandidate, to: modelURL)
+                markWhisperMenuStorageUserVisible(at: modelURL.deletingLastPathComponent())
+                return (modelURL, true)
+            } catch {
+                if !isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager) {
+                    try? fileManager.copyItem(at: restoreCandidate, to: modelURL)
+                }
+                if isCompleteWhisperMenuModelDirectory(modelURL, fileManager: fileManager) {
+                    markWhisperMenuStorageUserVisible(at: modelURL.deletingLastPathComponent())
+                    return (modelURL, true)
+                }
+                return (restoreCandidate, false)
+            }
+        }
+
+        return (modelURL, false)
+    }
+
+    static func whisperMenuModelInstallInfo(
+        for modelID: WhisperRecognitionModelID,
+        modelURL: URL,
+        checksum: String,
+        installedVersion: String? = nil,
+        installedAtISO8601: String? = nil
+    ) -> WhisperRecognitionModelInstallInfo {
+        let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
+        let availableVersion = descriptor?.availableVersion ?? ""
+        return WhisperRecognitionModelInstallInfo(
+            modelID: modelID,
+            runtimeVariant: descriptor?.runtimeVariant ?? modelID.rawValue,
+            modelRepository: descriptor?.modelRepository ?? "",
+            installedVersion: installedVersion ?? availableVersion,
+            availableVersion: availableVersion,
+            checksum: checksum,
+            installedAtISO8601: installedAtISO8601 ?? ISO8601DateFormatter().string(from: Date()),
+            localPathTail: modelURL.lastPathComponent
+        )
+    }
+
+    static func readWhisperMenuModelInstallInfo(
+        modelURL: URL,
+        fileManager: FileManager
+    ) -> WhisperRecognitionModelInstallInfo? {
+        let infoURL = modelURL.appendingPathComponent(whisperMenuModelInstallInfoFilename, isDirectory: false)
+        guard let data = try? Data(contentsOf: infoURL) else { return nil }
+        return try? JSONDecoder().decode(WhisperRecognitionModelInstallInfo.self, from: data)
+    }
+
+    static func writeWhisperMenuModelInstallInfo(
+        _ installInfo: WhisperRecognitionModelInstallInfo,
+        modelURL: URL,
+        fileManager: FileManager
+    ) {
+        let infoURL = modelURL.appendingPathComponent(whisperMenuModelInstallInfoFilename, isDirectory: false)
+        guard let data = try? JSONEncoder().encode(installInfo) else { return }
+        try? fileManager.createDirectory(at: modelURL, withIntermediateDirectories: true)
+        markWhisperMenuStorageUserVisible(at: modelURL.deletingLastPathComponent())
+        try? data.write(to: infoURL, options: [.atomic])
+    }
+
+    static func markWhisperMenuStorageUserVisible(at directoryURL: URL) {
+        var url = directoryURL
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        try? url.setResourceValues(resourceValues)
+    }
+
+    static func whisperMenuModelDeleteCandidateURLs(
+        for modelID: WhisperRecognitionModelID,
+        recordedURL: URL?,
+        fileManager: FileManager
+    ) -> [URL] {
+        let baseURLs = whisperMenuModelDeleteBaseURLs(fileManager: fileManager)
+        let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
+        var candidates = [
+            recordedURL,
+            whisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager),
+            legacyWhisperMenuModelDirectoryURL(for: modelID, fileManager: fileManager)
+        ].compactMap { $0?.standardizedFileURL }
+        for baseURL in baseURLs {
+            candidates.append(baseURL.appendingPathComponent(modelID.rawValue, isDirectory: true))
+            if let descriptor {
+                let repositoryBaseURL = descriptor.modelRepository
+                    .split(separator: "/")
+                    .reduce(baseURL.appendingPathComponent("models", isDirectory: true)) { partialURL, component in
+                        partialURL.appendingPathComponent(String(component), isDirectory: true)
+                    }
+                candidates.append(baseURL.appendingPathComponent(descriptor.runtimeVariant, isDirectory: true))
+                candidates.append(baseURL.appendingPathComponent(descriptor.displayName, isDirectory: true))
+                candidates.append(baseURL.appendingPathComponent(descriptor.runtimeVariant.replacingOccurrences(of: "_", with: "-"), isDirectory: true))
+                candidates.append(baseURL.appendingPathComponent(descriptor.runtimeVariant.replacingOccurrences(of: "-", with: "_"), isDirectory: true))
+                candidates.append(repositoryBaseURL.appendingPathComponent(descriptor.runtimeVariant, isDirectory: true))
+                candidates.append(
+                    repositoryBaseURL
+                        .appendingPathComponent(".cache", isDirectory: true)
+                        .appendingPathComponent("huggingface", isDirectory: true)
+                        .appendingPathComponent("download", isDirectory: true)
+                        .appendingPathComponent(descriptor.runtimeVariant, isDirectory: true)
+                )
+            }
+        }
+
+        let deletionTokens = whisperMenuModelDeletionTokens(for: modelID)
+        for baseURL in baseURLs {
+            if let children = try? fileManager.contentsOfDirectory(
+                at: baseURL,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: []
+            ) {
+                for child in children where whisperMenuModelDeleteCandidateMatches(child, tokens: deletionTokens) {
+                    candidates.append(child.standardizedFileURL)
+                }
+            }
+            candidates.append(contentsOf: whisperMenuRecursiveDeleteCandidateURLs(
+                under: baseURL,
+                tokens: deletionTokens,
+                fileManager: fileManager
+            ))
+        }
+
+        var seen: Set<String> = []
+        let uniqueCandidates = candidates.filter { candidate in
+            guard !baseURLs.contains(where: { $0.path == candidate.path }),
+                  !seen.contains(candidate.path) else {
+                return false
+            }
+            seen.insert(candidate.path)
+            return true
+        }
+        return uniqueCandidates.sorted { lhs, rhs in
+            let lhsDepth = lhs.pathComponents.count
+            let rhsDepth = rhs.pathComponents.count
+            if lhsDepth == rhsDepth {
+                return lhs.path > rhs.path
+            }
+            return lhsDepth > rhsDepth
+        }
+    }
+
+    static func whisperMenuModelDeleteBaseURLs(fileManager: FileManager) -> [URL] {
+        var seen: Set<String> = []
+        return [
+            whisperMenuModelBaseURL(fileManager: fileManager),
+            legacyWhisperMenuModelBaseURL(fileManager: fileManager)
+        ]
+        .map(\.standardizedFileURL)
+        .filter { url in
+            guard !seen.contains(url.path) else { return false }
+            seen.insert(url.path)
+            return true
+        }
+    }
+
+    static func pruneEmptyWhisperMenuParentDirectories(
+        startingAt directories: [URL],
+        baseURLs: [URL],
+        fileManager: FileManager
+    ) -> Int {
+        let basePaths = Set(baseURLs.map(\.path))
+        var prunedPaths: Set<String> = []
+        var prunedCount = 0
+        for directory in directories {
+            var currentURL = directory.standardizedFileURL
+            while baseURLs.contains(where: { currentURL.path.hasPrefix($0.path + "/") }),
+                  !basePaths.contains(currentURL.path),
+                  !prunedPaths.contains(currentURL.path) {
+                guard let children = try? fileManager.contentsOfDirectory(
+                    at: currentURL,
+                    includingPropertiesForKeys: nil,
+                    options: []
+                ), children.isEmpty else {
+                    break
+                }
+                do {
+                    try fileManager.removeItem(at: currentURL)
+                    prunedPaths.insert(currentURL.path)
+                    prunedCount += 1
+                    currentURL = currentURL.deletingLastPathComponent().standardizedFileURL
+                } catch {
+                    break
+                }
+            }
+        }
+        return prunedCount
+    }
+
+    static func whisperMenuRecursiveDeleteCandidateURLs(
+        under baseURL: URL,
+        tokens: Set<String>,
+        fileManager: FileManager,
+        maxDepth: Int = 8
+    ) -> [URL] {
+        guard maxDepth > 0,
+              fileManager.fileExists(atPath: baseURL.path),
+              let enumerator = fileManager.enumerator(
+                at: baseURL,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsPackageDescendants]
+              ) else {
+            return []
+        }
+        var matches: [URL] = []
+        for case let url as URL in enumerator {
+            let relativePath = url.standardizedFileURL.path.replacingOccurrences(
+                of: baseURL.standardizedFileURL.path + "/",
+                with: ""
+            )
+            let depth = relativePath.split(separator: "/").count
+            if whisperMenuModelDeleteCandidateMatches(url, tokens: tokens)
+                || whisperMenuModelDeleteCandidateMatchesPath(url, tokens: tokens) {
+                matches.append(url.standardizedFileURL)
+            }
+            if depth > maxDepth {
+                enumerator.skipDescendants()
+                continue
+            }
+        }
+        return matches
+    }
+
+    static func whisperMenuModelDeletionTokens(for modelID: WhisperRecognitionModelID) -> Set<String> {
+        var rawTokens = [modelID.rawValue]
+        if let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID) {
+            rawTokens.append(descriptor.runtimeVariant)
+            rawTokens.append(descriptor.displayName)
+        }
+        switch modelID {
+        case .smallMultilingual:
+            rawTokens.append("small")
+        case .mediumMultilingual:
+            rawTokens.append("medium")
+        case .largeMultilingual:
+            rawTokens.append("large")
+        }
+        return Set(rawTokens.map(whisperMenuModelDeletionToken).filter { $0.count >= 5 })
+    }
+
+    static func whisperMenuModelDeleteCandidateMatches(_ url: URL, tokens: Set<String>) -> Bool {
+        let candidate = whisperMenuModelDeletionToken(url.lastPathComponent)
+        guard !candidate.isEmpty else { return false }
+        return tokens.contains { token in
+            candidate.contains(token) || token.contains(candidate)
+        }
+    }
+
+    static func whisperMenuModelDeleteCandidateMatchesPath(_ url: URL, tokens: Set<String>) -> Bool {
+        let candidate = whisperMenuModelDeletionToken(url.path)
+        guard !candidate.isEmpty else { return false }
+        return tokens.contains { token in
+            candidate.contains(token)
+        }
+    }
+
+    static func whisperMenuModelDeletionToken(_ value: String) -> String {
+        value
+            .lowercased()
+            .filter { $0.isLetter || $0.isNumber }
+    }
+}
