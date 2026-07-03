@@ -551,6 +551,20 @@
     `manifest.connected_ipad_manifest_accepted_download_proof_present=false`
     plus
     `device.post_relaunch_small_medium_large_connected_ipad_proof_present=false`.
+  - `2026-07-03`: live action gate/runbook wording now reflects that the local
+    Taption-controlled Medium manifest entry, expected checksum/byte-count proof,
+    and local manifest acceptance code proof are already present. The
+    Recognition item no longer asks to attach another manifest entry; its only
+    remaining unblock actions are connected-iPad Medium manifest-accepted
+    download proof and post-relaunch Small/Medium/Large no-redownload proof.
+    Validation passed focused Medium/live-gate/runbook unit tests,
+    `audit_medium_model_enablement_gate.py --require-blocked`, and live
+    `audit_live_action_item_gates.py --require-accounted`. The STT release
+    matrix still intentionally exits `5` with 7/7 proof cases passing, 6/7
+    evidence gates passing, and only
+    `manifest.connected_ipad_manifest_accepted_download_proof_present=false`
+    plus
+    `device.post_relaunch_small_medium_large_connected_ipad_proof_present=false`.
 - Remaining actions:
   1. Run connected-iPad post-relaunch persistence proof for Medium after a clean,
      manifest-accepted install. Small and Large now have connected-iPad

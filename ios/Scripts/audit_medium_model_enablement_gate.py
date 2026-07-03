@@ -61,6 +61,22 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         json_field(evidence, "manifest.connected_ipad_manifest_accepted_download_proof_present")
         is True
     )
+    taption_manifest_entry_present = (
+        json_field(evidence, "manifest.taption_controlled_manifest_entry_present")
+        is True
+    )
+    expected_checksum_proof = (
+        json_field(evidence, "manifest.expected_checksum_proof_present")
+        is True
+    )
+    expected_byte_count_proof = (
+        json_field(evidence, "manifest.expected_byte_count_proof_present")
+        is True
+    )
+    local_manifest_acceptance_code_proof = (
+        json_field(evidence, "manifest.local_manifest_acceptance_code_proof_present")
+        is True
+    )
     relaunch_all_models_proof = (
         json_field(evidence, "device.post_relaunch_small_medium_large_connected_ipad_proof_present")
         is True
@@ -105,6 +121,10 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         "model_catalog_path": str(repo_root / MODEL_CATALOG_PATH),
         "facts": {
             "medium_runtime_download_supported": runtime_supported,
+            "taption_controlled_manifest_entry_present": taption_manifest_entry_present,
+            "expected_checksum_proof_present": expected_checksum_proof,
+            "expected_byte_count_proof_present": expected_byte_count_proof,
+            "local_manifest_acceptance_code_proof_present": local_manifest_acceptance_code_proof,
             "connected_ipad_manifest_accepted_download_proof_present": manifest_download_proof,
             "post_relaunch_small_medium_large_connected_ipad_proof_present": relaunch_all_models_proof,
             "evidence_allows_medium_runtime_download": evidence_allows_medium,

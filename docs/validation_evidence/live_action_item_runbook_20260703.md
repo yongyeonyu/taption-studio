@@ -34,7 +34,6 @@ ios/Scripts/run_touch_keyboard_xcui_device_test.sh
   - medium_manifest_accepted_download_proof_missing
   - post_relaunch_small_medium_large_connected_ipad_proof_missing
 - Next unblock actions:
-  - Attach a Taption-controlled Medium manifest entry with checksum, byte count, repository, and non-executable download metadata.
   - Run connected-iPad Medium manifest-accepted download proof.
   - Relaunch the app and prove Small/Medium/Large hydrate with no redownload.
 - Local command aids:

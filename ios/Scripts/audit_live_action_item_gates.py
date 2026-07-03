@@ -234,20 +234,37 @@ def recognition_item(repo_root: Path) -> dict[str, Any]:
     storage = analyze_whisper_storage(repo_root)
     accepted = medium["accepted"] is True and storage["status"] == "pass"
     safely_blocked = medium["safely_blocked"] is True and storage["status"] == "pass"
+    medium_facts = medium.get("facts", {})
+    local_manifest_ready = all(
+        medium_facts.get(field) is True
+        for field in [
+            "taption_controlled_manifest_entry_present",
+            "expected_checksum_proof_present",
+            "expected_byte_count_proof_present",
+            "local_manifest_acceptance_code_proof_present",
+        ]
+    )
+    blocked_reasons: list[str] = []
+    next_unblock_actions: list[str] = []
+    if not accepted:
+        if not local_manifest_ready:
+            blocked_reasons.append("medium_local_manifest_entry_or_code_proof_missing")
+            next_unblock_actions.append(
+                "Attach a Taption-controlled Medium manifest entry with checksum, byte count, repository, and non-executable download metadata."
+            )
+        if medium_facts.get("connected_ipad_manifest_accepted_download_proof_present") is not True:
+            blocked_reasons.append("medium_manifest_accepted_download_proof_missing")
+            next_unblock_actions.append("Run connected-iPad Medium manifest-accepted download proof.")
+        if medium_facts.get("post_relaunch_small_medium_large_connected_ipad_proof_present") is not True:
+            blocked_reasons.append("post_relaunch_small_medium_large_connected_ipad_proof_missing")
+            next_unblock_actions.append("Relaunch the app and prove Small/Medium/Large hydrate with no redownload.")
     return {
         "id": "recognition-model-lifecycle-hardening",
         "status": "accepted" if accepted else ("blocked" if safely_blocked else "fail"),
         "accepted": accepted,
         "safely_blocked": safely_blocked,
-        "blocked_reasons": [] if accepted else [
-            "medium_manifest_accepted_download_proof_missing",
-            "post_relaunch_small_medium_large_connected_ipad_proof_missing",
-        ],
-        "next_unblock_actions": [] if accepted else [
-            "Attach a Taption-controlled Medium manifest entry with checksum, byte count, repository, and non-executable download metadata.",
-            "Run connected-iPad Medium manifest-accepted download proof.",
-            "Relaunch the app and prove Small/Medium/Large hydrate with no redownload.",
-        ],
+        "blocked_reasons": blocked_reasons,
+        "next_unblock_actions": next_unblock_actions,
         "facts": {
             "medium_enablement": medium,
             "whisper_storage_surface": storage,

@@ -79,6 +79,8 @@ class MediumModelEnablementGateAuditTests(unittest.TestCase):
         payload = json.loads(completed.stdout)
         self.assertEqual(payload["status"], "blocked")
         self.assertFalse(payload["facts"]["medium_runtime_download_supported"])
+        self.assertTrue(payload["facts"]["taption_controlled_manifest_entry_present"])
+        self.assertTrue(payload["facts"]["local_manifest_acceptance_code_proof_present"])
 
     def test_flag_flip_without_connected_proof_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

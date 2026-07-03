@@ -14,7 +14,7 @@
           "command_available": true,
           "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
           "locked": false,
-          "output_excerpt": "20:12:11 Acquired tunnel connection to device. 20:12:11 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "20:17:27 Acquired tunnel connection to device. 20:17:27 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "returncode": 0,
           "source": "live"
@@ -59,8 +59,12 @@
           "facts": {
             "connected_ipad_manifest_accepted_download_proof_present": false,
             "evidence_allows_medium_runtime_download": false,
+            "expected_byte_count_proof_present": true,
+            "expected_checksum_proof_present": true,
+            "local_manifest_acceptance_code_proof_present": true,
             "medium_runtime_download_supported": false,
-            "post_relaunch_small_medium_large_connected_ipad_proof_present": false
+            "post_relaunch_small_medium_large_connected_ipad_proof_present": false,
+            "taption_controlled_manifest_entry_present": true
           },
           "findings": [],
           "gates": {
@@ -111,7 +115,6 @@
       },
       "id": "recognition-model-lifecycle-hardening",
       "next_unblock_actions": [
-        "Attach a Taption-controlled Medium manifest entry with checksum, byte count, repository, and non-executable download metadata.",
         "Run connected-iPad Medium manifest-accepted download proof.",
         "Relaunch the app and prove Small/Medium/Large hydrate with no redownload."
       ],
@@ -128,7 +131,7 @@
           "command_available": true,
           "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
           "locked": false,
-          "output_excerpt": "20:12:11 Acquired tunnel connection to device. 20:12:11 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "20:17:27 Acquired tunnel connection to device. 20:17:27 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "returncode": 0,
           "source": "live"

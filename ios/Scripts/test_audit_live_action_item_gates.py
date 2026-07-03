@@ -74,6 +74,17 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             "blocked",
         )
         self.assertTrue(items["recognition-model-lifecycle-hardening"]["next_unblock_actions"])
+        self.assertNotIn(
+            "Attach a Taption-controlled Medium manifest entry",
+            " ".join(items["recognition-model-lifecycle-hardening"]["next_unblock_actions"]),
+        )
+        self.assertEqual(
+            items["recognition-model-lifecycle-hardening"]["blocked_reasons"],
+            [
+                "medium_manifest_accepted_download_proof_missing",
+                "post_relaunch_small_medium_large_connected_ipad_proof_missing",
+            ],
+        )
         self.assertTrue(
             items["app-store-closeout"]["facts"]["text_packet"]["ready_for_account_entry"]
         )
