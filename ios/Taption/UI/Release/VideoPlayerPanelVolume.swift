@@ -1,0 +1,474 @@
+import SwiftUI
+import AVFoundation
+import MediaPlayer
+import UIKit
+import os
+
+final class SystemVolumeBridge {
+    static let shared = SystemVolumeBridge()
+    private static let disabledEnvironmentKey = "AISS_DISABLE_SYSTEM_VOLUME_BRIDGE"
+
+    private let volumeView = MPVolumeView(
+        frame: CGRect(x: -2000, y: -2000, width: 64, height: 44)
+    )
+    private var cachedSystemVolumeSlider: UISlider?
+    private let maxVolumeSetAttempts = 18
+    private let volumeSetBaseDelay: TimeInterval = 0.12
+    private let volumeSetMaxDelay: TimeInterval = 1.0
+    private var queuedVolumeSetRequests = [(id: String, volume: Float)]()
+
+    private init() {
+        volumeView.alpha = 0.0001
+        volumeView.showsVolumeSlider = true
+        volumeView.isAccessibilityElement = false
+        if let window = Self.keyWindow() {
+            window.addSubview(volumeView)
+        }
+    }
+
+    @MainActor
+    func setSystemVolume(_ volume: Float) {
+        let clamped = min(1, max(0, volume))
+        guard !Self.isDisabledForCurrentProcess else {
+            AutomationLogger.shared.log(
+                "system_volume_bridge_set_skipped",
+                fields: [
+                    "requested_volume": .double(Double(clamped)),
+                    "reason": .string("disabled_by_environment")
+                ]
+            )
+            return
+        }
+        let requestID = UUID().uuidString
+        queuedVolumeSetRequests.append((id: requestID, volume: clamped))
+        AutomationLogger.shared.log(
+            "system_volume_bridge_request_received",
+            fields: [
+                "requested_volume": .double(Double(clamped)),
+                "pending_requests": .int(queuedVolumeSetRequests.count),
+                "request_id": .string(requestID)
+            ]
+        )
+        setSystemVolume(attempt: 1, requestID: requestID)
+    }
+
+    @MainActor
+    func warmupIfNeeded() {
+        guard !Self.isDisabledForCurrentProcess else { return }
+        _ = ensureVolumeSlider()
+    }
+
+    private static var isDisabledForCurrentProcess: Bool {
+        ProcessInfo.processInfo.environment[disabledEnvironmentKey] == "1"
+    }
+
+    @MainActor
+    private func setSystemVolume(attempt: Int, requestID: String) {
+        guard let request = queuedVolumeSetRequests.last(where: { $0.id == requestID }) else { return }
+        let requestedVolume = request.volume
+        if let slider = ensureVolumeSlider() {
+            queuedVolumeSetRequests.removeAll(where: { $0.id == requestID })
+            let previous = slider.value
+            slider.value = requestedVolume
+            slider.sendActions(for: .valueChanged)
+            AutomationLogger.shared.log(
+                "system_volume_bridge_set",
+                fields: [
+                    "requested_volume": .double(Double(requestedVolume)),
+                    "attempt": .int(attempt),
+                    "pending_requests": .int(queuedVolumeSetRequests.count),
+                    "slider_attached": .bool(cachedSystemVolumeSlider != nil),
+                    "previous": .double(Double(previous)),
+                    "request_id": .string(requestID)
+                ]
+            )
+            videoPlayerPanelLogger.debug(
+                "system_volume_bridge_set request: \(requestedVolume, privacy: .public) before: \(previous, privacy: .public) remaining: \(self.queuedVolumeSetRequests.count, privacy: .public)"
+            )
+            return
+        }
+
+        let cachedRequestCount = queuedVolumeSetRequests.count
+        AutomationLogger.shared.log(
+            "system_volume_bridge_slider_missing",
+            fields: [
+                "requested_volume": .double(Double(requestedVolume)),
+                "attempt": .int(attempt),
+                "max_attempts": .int(maxVolumeSetAttempts),
+                "pending_requests": .int(cachedRequestCount),
+                "request_id": .string(requestID)
+            ]
+        )
+        videoPlayerPanelLogger.debug(
+            "system_volume_bridge_slider_missing requested: \(requestedVolume, privacy: .public) attempt: \(attempt, privacy: .public)"
+        )
+
+        guard attempt < maxVolumeSetAttempts else {
+            queuedVolumeSetRequests.removeAll(where: { $0.id == requestID })
+            AutomationLogger.shared.log(
+                "system_volume_bridge_set_dropped",
+                fields: [
+                    "requested_volume": .double(Double(requestedVolume)),
+                    "attempt": .int(attempt),
+                    "request_id": .string(requestID)
+                ]
+            )
+            return
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + min(volumeSetMaxDelay, volumeSetBaseDelay * Double(attempt))) { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.setSystemVolume(attempt: attempt + 1, requestID: requestID)
+            }
+        }
+    }
+
+    @MainActor
+    private func ensureVolumeSlider() -> UISlider? {
+        let currentKeyWindow = Self.keyWindow()
+        if let currentKeyWindow, volumeView.window != currentKeyWindow {
+            AutomationLogger.shared.log(
+                "system_volume_bridge_view_attached",
+                fields: [
+                    "had_window": .bool(volumeView.window != nil),
+                    "had_superview": .bool(volumeView.superview != nil),
+                    "cached_slider_before": .bool(cachedSystemVolumeSlider != nil)
+                ]
+            )
+            volumeView.removeFromSuperview()
+            volumeView.frame = CGRect(x: -2000, y: -2000, width: 64, height: 44)
+            currentKeyWindow.addSubview(volumeView)
+            cachedSystemVolumeSlider = nil
+        }
+
+        if let cachedSystemVolumeSlider {
+            let hasSuperview = cachedSystemVolumeSlider.superview != nil
+            let hasWindow = cachedSystemVolumeSlider.window != nil
+            let isHidden = cachedSystemVolumeSlider.isHidden
+            if !hasSuperview || !hasWindow || isHidden {
+                AutomationLogger.shared.log(
+                    "system_volume_bridge_cached_slider_invalid",
+                    fields: [
+                        "has_superview": .bool(hasSuperview),
+                        "has_window": .bool(hasWindow),
+                        "is_hidden": .bool(isHidden)
+                    ]
+                )
+                self.cachedSystemVolumeSlider = nil
+            } else {
+                return cachedSystemVolumeSlider
+            }
+        }
+
+        volumeView.layoutIfNeeded()
+
+        guard let slider = findSlider(in: volumeView) else {
+            AutomationLogger.shared.log(
+                "system_volume_bridge_slider_search_failed",
+                fields: [
+                    "subview_count": .int(volumeView.subviews.count),
+                    "slider_view": .string(String(describing: type(of: volumeView)))
+                ]
+            )
+            return nil
+        }
+
+        cachedSystemVolumeSlider = slider
+        AutomationLogger.shared.log(
+            "system_volume_bridge_slider_found",
+            fields: [
+                "minimum_value": .double(Double(slider.minimumValue)),
+                "maximum_value": .double(Double(slider.maximumValue)),
+                "current_value": .double(Double(slider.value))
+            ]
+        )
+        return slider
+    }
+
+    @MainActor
+    private func findSlider(in view: UIView) -> UISlider? {
+        if let slider = view as? UISlider {
+            return slider
+        }
+
+        for subview in view.subviews {
+            if let slider = findSlider(in: subview) {
+                return slider
+            }
+        }
+
+        return nil
+    }
+
+    private static func keyWindow() -> UIWindow? {
+        let scenes = UIApplication.shared.connectedScenes
+        for scene in scenes {
+            guard let scene = scene as? UIWindowScene else {
+                continue
+            }
+
+            for window in scene.windows {
+                if window.isKeyWindow {
+                    return window
+                }
+            }
+        }
+
+        return scenes.compactMap { $0 as? UIWindowScene }.first?.windows.first
+    }
+}
+
+struct VerticalVolumeSlider: View {
+    let player: AVPlayer?
+    @Binding var volume: Float
+    @Binding var isInteracting: Bool
+    let compact: Bool
+    let preservesKeyboardOnTouch: Bool
+    let onKeyboardPreservingTouchBegan: () -> Void
+    let onKeyboardPreservingTouchEnded: () -> Void
+
+    private var volumeTrackHeight: CGFloat { compact ? 112 : 180 }
+    private var volumeTrackWidth: CGFloat { compact ? 30 : 36 }
+    private var volumeTrackSideInset: CGFloat { compact ? 6 : 10 }
+    private var volumeSliderIconHeight: CGFloat { compact ? 22 : 24 }
+    private var volumeSliderIconWidth: CGFloat { compact ? 22 : 24 }
+    private var volumeSliderSpacing: CGFloat { compact ? 6 : 8 }
+    private var volumeSliderTrackHorizontalPadding: CGFloat { compact ? 8 : 10 }
+    private var volumeSliderTrackVerticalPadding: CGFloat { 6 }
+    private var volumeSliderTrackTopPadding: CGFloat { compact ? 4 : 6 }
+
+    @State private var isDraggingVolume = false
+    @State private var isKeyboardPreservingTouchActive = false
+
+    private var volumeSliderInteractionHeight: CGFloat {
+        volumeTrackHeight + volumeSliderTrackVerticalPadding * 2
+    }
+
+    private var volumeSliderInteractionAreaHeight: CGFloat {
+        volumeSliderIconHeight + volumeSliderSpacing + volumeSliderInteractionHeight
+    }
+
+    private var volumeTrackContainerHeight: CGFloat {
+        volumeTrackHeight + (volumeSliderTrackVerticalPadding * 2)
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(systemName: volume == 0 ? "speaker.slash.fill" : (volume < 0.33 ? "speaker.1.fill" : (volume < 0.66 ? "speaker.2.fill" : "speaker.3.fill")))
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: volumeSliderIconWidth, height: volumeSliderIconHeight)
+                .background(Color.black.opacity(0.35))
+                .clipShape(Circle())
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    beginKeyboardPreservingTouchIfNeeded()
+                    AutomationLogger.shared.log(
+                        "video_panel_volume_slider_tapped",
+                        fields: [
+                            "from_volume": .double(Double(volume)),
+                            "to_volume": .double(Double(volume > 0 ? 0 : 0.5))
+                        ]
+                    )
+                    applyVolume(volume > 0 ? 0 : 0.5)
+                    endInteractionSoon()
+                }
+                .accessibilityElement()
+                .accessibilityIdentifier("button.video_panel.mute_toggle")
+                .accessibilityLabel("Toggle mute")
+
+            volumeSliderTrack
+        }
+        .frame(width: volumeTrackWidth + volumeTrackSideInset * 2, height: volumeSliderInteractionAreaHeight)
+        .contentShape(Rectangle())
+        .padding(6)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Color.black.opacity(0.3))
+        )
+        .opacity(isInteracting ? 1.0 : 0.3)
+        .background(
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear {
+                        let globalFrame = geo.frame(in: .global)
+                        VolumeSliderWindowOverlayManager.shared.install(
+                            frame: globalFrame,
+                            trackHeight: volumeTrackHeight,
+                            verticalPadding: volumeSliderTrackVerticalPadding,
+                            currentVolume: volume
+                        )
+                        VolumeSliderWindowOverlayManager.shared.onDragBegan = {
+                            applyVolumeInteractionStart()
+                        }
+                        VolumeSliderWindowOverlayManager.shared.onVolumeChanged = { newVolume in
+                            applyVolume(newVolume)
+                        }
+                        VolumeSliderWindowOverlayManager.shared.onDragEnded = { finalVolume in
+                            applyVolume(finalVolume)
+                            finalizeDragDirect()
+                        }
+                    }
+                    .onChange(of: geo.frame(in: .global)) { _, newFrame in
+                        if VolumeSliderWindowOverlayManager.shared.isInstalled {
+                            VolumeSliderWindowOverlayManager.shared.install(
+                                frame: newFrame,
+                                trackHeight: volumeTrackHeight,
+                                verticalPadding: volumeSliderTrackVerticalPadding,
+                                currentVolume: volume
+                            )
+                        }
+                    }
+            }
+        )
+        .onDisappear {
+            endKeyboardPreservingTouchIfNeeded()
+            VolumeSliderWindowOverlayManager.shared.uninstall()
+        }
+        .onChange(of: volume) { _, newValue in
+            VolumeSliderWindowOverlayManager.shared.setVolume(newValue)
+        }
+    }
+
+    private var volumeSliderTrack: some View {
+        let trackContainerWidth = volumeTrackWidth + volumeSliderTrackHorizontalPadding * 2
+        return ZStack(alignment: .center) {
+            VolumeSliderTrackRepresentable(
+                volume: $volume,
+                trackHeight: volumeTrackHeight,
+                horizontalPadding: volumeSliderTrackHorizontalPadding,
+                verticalPadding: volumeSliderTrackVerticalPadding,
+                onDragBegan: {
+                    applyVolumeInteractionStart()
+                },
+                onDragEnded: { finalVolume in
+                    applyVolume(finalVolume)
+                    finalizeDragDirect()
+                }
+            )
+            .frame(width: trackContainerWidth, height: volumeTrackContainerHeight)
+
+            VStack(spacing: 0) {
+                Spacer().frame(height: volumeSliderTrackVerticalPadding)
+                ZStack(alignment: .bottom) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.24))
+                        .frame(width: 5, height: volumeTrackHeight)
+                    Capsule()
+                        .fill(Color.white)
+                        .frame(width: 5, height: volumeTrackHeight * CGFloat(volume))
+                }
+                .frame(width: volumeTrackWidth, height: volumeTrackHeight)
+                Spacer().frame(height: volumeSliderTrackVerticalPadding)
+            }
+            .frame(width: trackContainerWidth, height: volumeTrackContainerHeight)
+            .allowsHitTesting(false)
+        }
+        .frame(width: trackContainerWidth, height: volumeTrackContainerHeight)
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("slider.video_panel.volume")
+        .accessibilityLabel("Volume slider track")
+        .accessibilityValue("\(Int(volume * 100))%")
+        .padding(.top, volumeSliderTrackTopPadding)
+        .padding(.horizontal, 6)
+        .onAppear {
+            AutomationLogger.shared.log(
+                "video_panel_volume_slider_track_appear",
+                fields: [
+                    "track_height": .double(Double(volumeTrackHeight)),
+                    "track_width": .double(Double(volumeTrackWidth)),
+                    "horizontal_padding": .double(Double(volumeSliderTrackHorizontalPadding)),
+                    "vertical_padding": .double(Double(volumeSliderTrackVerticalPadding)),
+                    "track_top_padding": .double(Double(volumeSliderTrackTopPadding)),
+                    "initial_volume": .double(Double(volume)),
+                    "has_player": .bool(player != nil)
+                ]
+            )
+        }
+    }
+
+
+
+    private func applyVolume(_ newVolume: Float) {
+        if !isInteracting {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isInteracting = true
+            }
+        }
+        let clamped = min(1, max(0, newVolume))
+        let previousVolume = player?.volume ?? 0
+
+        volume = clamped
+        AudioSessionManager.activatePlaybackSession()
+        let hadPlayer = player != nil
+        if player == nil {
+            AutomationLogger.shared.log(
+                "video_panel_volume_slider_apply_player_missing",
+                fields: [
+                    "requested_volume": .double(Double(clamped))
+                ]
+            )
+        }
+        player?.volume = clamped
+        player?.isMuted = clamped <= 0
+        videoPlayerPanelLogger.debug(
+            "video_panel_volume_slider_changed request: \(newVolume, privacy: .public) clamped: \(clamped, privacy: .public) before_player: \(previousVolume, privacy: .public) after_player: \(player?.volume ?? 0, privacy: .public) has_player: \(hadPlayer, privacy: .public)"
+        )
+        AutomationLogger.shared.log(
+            "video_panel_volume_slider_player_synced",
+            fields: [
+                "requested_volume": .double(Double(newVolume)),
+                "clamped_volume": .double(Double(clamped)),
+                "actual_player_volume": .double(Double(player?.volume ?? 0)),
+                "has_player": .bool(hadPlayer),
+                "player_muted": .bool(player?.isMuted ?? false)
+            ]
+        )
+        SystemVolumeBridge.shared.setSystemVolume(clamped)
+    }
+
+    private func applyVolumeInteractionStart() {
+        beginKeyboardPreservingTouchIfNeeded()
+        if !isInteracting {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isInteracting = true
+            }
+        }
+        isDraggingVolume = true
+        AutomationLogger.shared.log(
+            "video_panel_volume_slider_uikit_interaction_start",
+            fields: ["current_volume": .double(Double(volume))]
+        )
+    }
+
+    private func finalizeDragDirect() {
+        isDraggingVolume = false
+        AutomationLogger.shared.log(
+            "video_panel_volume_slider_uikit_interaction_end",
+            fields: ["final_volume": .double(Double(volume))]
+        )
+        endInteractionSoon()
+    }
+
+    private func endInteractionSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isInteracting = false
+            }
+            endKeyboardPreservingTouchIfNeeded()
+        }
+    }
+
+    private func beginKeyboardPreservingTouchIfNeeded() {
+        guard preservesKeyboardOnTouch, !isKeyboardPreservingTouchActive else { return }
+        isKeyboardPreservingTouchActive = true
+        onKeyboardPreservingTouchBegan()
+    }
+
+    private func endKeyboardPreservingTouchIfNeeded() {
+        guard isKeyboardPreservingTouchActive else { return }
+        isKeyboardPreservingTouchActive = false
+        onKeyboardPreservingTouchEnded()
+    }
+}
