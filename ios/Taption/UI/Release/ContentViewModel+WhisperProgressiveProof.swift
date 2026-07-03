@@ -483,11 +483,19 @@ extension ContentViewModel {
                     duration: max(10, windowDuration + 5)
                 )
             }
+            let sharedClipAudioCache = try await Self.prepareWhisperRecognitionSharedClipAudioCache(
+                mediaURL: mediaURL,
+                duration: duration,
+                scratchDirectory: scratchURL,
+                preprocessingMode: preprocessingMode
+            )
+            defer { Self.removeWhisperRecognitionTemporaryAudio(sharedClipAudioCache.audioResult) }
             let vadPlan = vadWindowPolicy == .disabled
                 ? Self.whisperRecognitionDisabledVADWindowPlan(duration: duration)
                 : await prepareWhisperRecognitionVADWindowPlan(
                     mediaURL: mediaURL,
                     duration: duration,
+                    sharedClipAudioCache: sharedClipAudioCache,
                     vadWindowPolicy: vadWindowPolicy
                 )
             let stream = await runtime.transcribeSmallModelMediaProgressively(
@@ -505,6 +513,8 @@ extension ContentViewModel {
                 vadSpeechRanges: vadPlan.speechRanges,
                 vadWindowPolicy: vadWindowPolicy,
                 vadElapsed: vadPlan.elapsed,
+                cachedClipAudioResult: sharedClipAudioCache.audioResult,
+                cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
                 resourceGovernorStateProvider: { [weak self] in
                     guard let self else { return .idle }
                     let editActive = self.timelineDragSession != nil
@@ -695,6 +705,8 @@ extension ContentViewModel {
                     vadSpeechRanges: vadPlan.speechRanges,
                     vadElapsed: vadPlan.elapsed,
                     vadWindowPolicy: vadWindowPolicy,
+                    cachedClipAudioResult: sharedClipAudioCache.audioResult,
+                    cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
                     proofLogger: proofLogger
                 )
             } else {
@@ -1007,6 +1019,8 @@ extension ContentViewModel {
         vadSpeechRanges: [RecognitionTimeRange],
         vadElapsed: TimeInterval,
         vadWindowPolicy: WhisperRecognitionVADWindowPolicyID,
+        cachedClipAudioResult: WhisperRecognitionAudioExtractionResult?,
+        cachedClipAudioElapsed: TimeInterval,
         proofLogger: WhisperDeviceProofFileEventLogger
     ) async -> WhisperProgressiveProofSTT2BenchmarkResult {
         let candidate = WhisperRecognitionSTT2Candidate.fixed
@@ -1113,6 +1127,8 @@ extension ContentViewModel {
                 vadSpeechRanges: vadSpeechRanges,
                 vadWindowPolicy: vadWindowPolicy,
                 vadElapsed: vadElapsed,
+                cachedClipAudioResult: cachedClipAudioResult,
+                cachedClipAudioElapsed: cachedClipAudioElapsed,
                 resourceGovernorStateProvider: { .idle }
             )
             var snapshotCount = 0

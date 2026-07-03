@@ -49,7 +49,7 @@ nonisolated struct WhisperRecognitionVADWindowPlan: Sendable {
     }
 }
 
-nonisolated private struct WhisperRecognitionSharedClipAudioCache: Sendable {
+nonisolated struct WhisperRecognitionSharedClipAudioCache: Sendable {
     let audioResult: WhisperRecognitionAudioExtractionResult
     let elapsed: TimeInterval
 }
@@ -2634,10 +2634,11 @@ extension ContentViewModel {
         }
     }
 
-    nonisolated private static func prepareWhisperRecognitionSharedClipAudioCache(
+    nonisolated static func prepareWhisperRecognitionSharedClipAudioCache(
         mediaURL: URL,
         duration: TimeInterval,
-        scratchDirectory: URL
+        scratchDirectory: URL,
+        preprocessingMode: WhisperAudioPreprocessingMode = .denoisePlusClearVoice
     ) async throws -> WhisperRecognitionSharedClipAudioCache {
         let startedAt = ProcessInfo.processInfo.systemUptime
         let extractor = WhisperRecognitionMediaAudioExtractor()
@@ -2647,7 +2648,7 @@ extension ContentViewModel {
                 outputDirectory: scratchDirectory,
                 maximumDuration: duration > 0 ? duration : nil,
                 startTime: 0,
-                preprocessingMode: .denoisePlusClearVoice
+                preprocessingMode: preprocessingMode
             )
         )
         return WhisperRecognitionSharedClipAudioCache(
@@ -2656,7 +2657,7 @@ extension ContentViewModel {
         )
     }
 
-    nonisolated private static func removeWhisperRecognitionTemporaryAudio(
+    nonisolated static func removeWhisperRecognitionTemporaryAudio(
         _ result: WhisperRecognitionAudioExtractionResult,
         fileManager: FileManager = .default
     ) {
@@ -2678,7 +2679,7 @@ extension ContentViewModel {
         )
     }
 
-    private func prepareWhisperRecognitionVADWindowPlan(
+    func prepareWhisperRecognitionVADWindowPlan(
         mediaURL: URL,
         duration: TimeInterval,
         sharedClipAudioCache: WhisperRecognitionSharedClipAudioCache? = nil,

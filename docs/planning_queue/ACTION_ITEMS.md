@@ -864,6 +864,31 @@
      run the same connected-iPad media through all three variants, attach
      transcript-grounded proof logs to `whisper_vad_benchmark_20260703.json`,
      then keep default on the most accurate non-regressing path.
+     `2026-07-04 KST`: first connected-iPad same-media runtime pass used
+     `/Users/u_mo_c/Downloads/내 프로젝트 (5).MP4`, `large_multilingual`,
+     `filter_off`, `duration=300s`, `window=60s`. `disabled` completed at
+     `ios/Reports/WhisperProgressiveProof/vad-policy-disabled-large-300s-20260703T170522Z/`
+     with failures `[]`, recognition elapsed `22.52s`, first visible draft
+     `1.97s`, recognized subtitles `68`, peak memory `281MB`,
+     `vad_status=disabled`, and `runtime_vad_elapsed_sec=0`. `overlap_merge`
+     completed at
+     `ios/Reports/WhisperProgressiveProof/vad-policy-overlap-merge-large-300s-20260703T171623Z/`
+     with failures `[]`, recognition elapsed `25.97s`, first visible draft
+     `4.15s`, recognized subtitles `74`, peak memory `310MB`,
+     `vad_status=complete`, `vad_segment_count=134`, and VAD elapsed `1.21s`.
+     `raw` was intentionally stopped after it stalled at
+     `ios/Reports/WhisperProgressiveProof/vad-policy-raw-large-300s-20260703T170814Z/`;
+     it had already expanded to `planned_window_count=134` and was only at
+     window `25/134`, generated-through `67.97s`, with no completed proof. Treat
+     this as further evidence that raw detector windows are benchmark-only and
+     must not become default. Because this pass used the default simulated edit
+     path, a transcript-grounded accuracy pass still needs `SIMULATE_EDIT=0`
+     plus reference transcript / WER-CER / timestamp drift scoring before the
+     benchmark manifest can be accepted.
+     `2026-07-04 KST`: proof recognition now reuses the shared clip audio cache
+     for VAD and STT, matching the production Recognition path and reducing
+     duplicated audio extraction / temporary audio churn during large-media
+     proof runs.
 - Medium unavailable improvement plan:
   1. Keep Medium unavailable until a Taption-controlled manifest entry is paired
      with actual connected-iPad post-relaunch no-redownload proof for
