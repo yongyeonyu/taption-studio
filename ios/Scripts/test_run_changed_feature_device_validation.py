@@ -538,6 +538,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 "ios/Scripts/run_touch_keyboard_xcui_device_test.sh",
                 "--changed-file",
                 "ios/Scripts/run_multitouch_xcui_device_test.sh",
+                "--changed-file",
+                "ios/Scripts/run_two_finger_slice_xcui_device_test.sh",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))

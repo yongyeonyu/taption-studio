@@ -78,6 +78,14 @@ def latest_touch_keyboard_report_dir(repo_root: Path) -> Path | None:
     return analysis.parent if analysis is not None else None
 
 
+def latest_two_finger_slice_replay_report_dir(repo_root: Path) -> Path | None:
+    analysis = latest_file(
+        repo_root / "ios/Reports/BetaDeviceTest",
+        "*/two-finger-slice-xcui-analysis.json",
+    )
+    return analysis.parent if analysis is not None else None
+
+
 def latest_report_file(report_dir: Path | None, *patterns: str) -> Path | None:
     if report_dir is None:
         return None
@@ -87,6 +95,17 @@ def latest_report_file(report_dir: Path | None, *patterns: str) -> Path | None:
     if not candidates:
         return None
     return max(candidates, key=lambda path: path.stat().st_mtime)
+
+
+def two_finger_slice_replay_report_dir(repo_root: Path, report_dir: Path | None) -> Path | None:
+    if report_dir is not None:
+        direct = report_dir / "two-finger-slice-xcui-analysis.json"
+        if direct.is_file():
+            return report_dir
+        nested = latest_file(report_dir, "*/two-finger-slice-xcui-analysis.json")
+        if nested is not None:
+            return nested.parent
+    return latest_two_finger_slice_replay_report_dir(repo_root)
 
 
 def xcui_automation_mode_timeout_status(report_dir: Path | None) -> dict[str, Any]:
@@ -310,6 +329,57 @@ def touch_keyboard_lhandle_analysis(report_dir: Path | None) -> dict[str, Any]:
     }
 
 
+def trackpad_two_finger_slice_replay_analysis(report_dir: Path | None) -> dict[str, Any]:
+    if report_dir is None:
+        return {
+            "present": False,
+            "analysis_path": "",
+            "replay_proof_passed": False,
+        }
+    analysis_path = report_dir / "two-finger-slice-xcui-analysis.json"
+    payload = load_first_json_object(analysis_path)
+    if not payload:
+        return {
+            "present": False,
+            "analysis_path": str(analysis_path),
+            "replay_proof_passed": False,
+        }
+    failures = payload.get("failures") if isinstance(payload.get("failures"), list) else []
+    source_count = int(payload.get("xcui_trackpad_two_finger_slice_replay_source_count") or 0)
+    mode_count = int(payload.get("xcui_trackpad_two_finger_slice_replay_mode_count") or 0)
+    visual_count = int(payload.get("xcui_trackpad_two_finger_slice_replay_visual_count") or 0)
+    requested_count = int(payload.get("xcui_trackpad_two_finger_slice_replay_requested_count") or 0)
+    drag_summary_count = int(payload.get("xcui_trackpad_two_finger_slice_replay_drag_summary_count") or 0)
+    model_commit_count = int(payload.get("xcui_trackpad_two_finger_slice_replay_model_commit_count") or 0)
+    physical_model_commit_count = int(payload.get("xcui_trackpad_two_finger_slice_model_commit_count") or 0)
+    return {
+        "present": True,
+        "analysis_path": str(analysis_path),
+        "failures": failures,
+        "replay_counts": {
+            "source": source_count,
+            "mode": mode_count,
+            "visual": visual_count,
+            "requested": requested_count,
+            "drag_summary": drag_summary_count,
+            "model_commit": model_commit_count,
+        },
+        "physical_counts": {
+            "model_commit": physical_model_commit_count,
+        },
+        "replay_proof_passed": (
+            not failures
+            and source_count > 0
+            and mode_count > 0
+            and visual_count > 0
+            and requested_count > 0
+            and drag_summary_count > 0
+            and model_commit_count > 0
+            and physical_model_commit_count == 0
+        ),
+    }
+
+
 def xcui_item(
     item_id: str,
     host_status: dict[str, Any],
@@ -317,8 +387,10 @@ def xcui_item(
     *,
     proof_requirement: str,
     touch_analysis: dict[str, Any] | None = None,
+    slice_replay_analysis: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     touch_analysis = touch_analysis or {}
+    slice_replay_analysis = slice_replay_analysis or {}
     if item_id == "video-player-l-handle-topmost-touch-target" and touch_analysis.get("l_handle_physical_proof_passed") is True:
         return {
             "id": item_id,
@@ -332,6 +404,7 @@ def xcui_item(
                 "host_automation": host_status,
                 "device_lock": lock_status,
                 "touch_keyboard_lhandle_analysis": touch_analysis,
+                "trackpad_two_finger_slice_replay_analysis": slice_replay_analysis,
             },
             "proof_boundary": [
                 "This is connected-iPad XCUITest body evidence for the L-handle item.",
@@ -408,6 +481,13 @@ def xcui_item(
             "This includes connected-iPad keyboard/high-zoom retained-render touch proof.",
             "It does not complete the remaining multitouch, boundary/slice handle, or playback-running/stopped touch gates.",
         ]
+    if (
+        item_id == "touch-latency-procreate-class-input-pipeline"
+        and slice_replay_analysis.get("replay_proof_passed") is True
+    ):
+        proof_boundary.append(
+            "This also includes an explicitly labeled internal replay proof for two-finger slice; it is not counted as physical UITouch evidence."
+        )
 
     return {
         "id": item_id,
@@ -421,6 +501,7 @@ def xcui_item(
             "host_automation": host_status,
             "device_lock": lock_status,
             "touch_keyboard_lhandle_analysis": touch_analysis,
+            "trackpad_two_finger_slice_replay_analysis": slice_replay_analysis,
         },
         "proof_boundary": proof_boundary,
     }
@@ -593,7 +674,9 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         args.use_live_device_lock,
         device_lock_state_log,
     )
+    slice_replay_report_dir = two_finger_slice_replay_report_dir(repo_root, report_dir)
     touch_analysis = touch_keyboard_lhandle_analysis(report_dir)
+    slice_replay_analysis = trackpad_two_finger_slice_replay_analysis(slice_replay_report_dir)
     items = [
         xcui_item(
             "touch-latency-procreate-class-input-pipeline",
@@ -604,6 +687,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
                 "playback-running/stopped touch proof"
             ),
             touch_analysis=touch_analysis,
+            slice_replay_analysis=slice_replay_analysis,
         ),
         recognition_item(repo_root),
         xcui_item(
@@ -612,6 +696,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             lock_status,
             proof_requirement="connected-iPad edit-mode literal-coordinate proof for handle.video.bottom_left_resize",
             touch_analysis=touch_analysis,
+            slice_replay_analysis=slice_replay_analysis,
         ),
         app_store_item(repo_root),
         future_device_item(repo_root),

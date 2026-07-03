@@ -186,6 +186,52 @@ final class TaptionUITests: XCTestCase {
         return app
     }
 
+    private func launchAppWithStagedTrackpadFixture(
+        extraEnvironment: [String: String] = [:]
+    ) -> XCUIApplication {
+        let app = XCUIApplication()
+        currentDiagnosticsRootURL = nil
+        let mediaFilename = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_MEDIA_FILENAME",
+            defaultValue: "taption-heydealer-first180s.mp4"
+        )
+        let subtitleFilename = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_SUBTITLE_FILENAME",
+            defaultValue: "taption-heydealer-first180s.srt"
+        )
+        let proofLogFilename = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_PROOF_LOG_FILENAME",
+            defaultValue: "beta-device-test-trackpad-xcui.jsonl"
+        )
+        let testDirectory = physicalDeviceStagedEnvironmentValue(
+            "TAPTION_XCUI_STAGED_TEST_DIRECTORY",
+            defaultValue: "Documents/test"
+        )
+        app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        app.launchEnvironment["AISS_ENABLE_KEYBOARD_HIDE_DEBUG"] = "1"
+        app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "0"
+        app.launchEnvironment["TAPTION_XCUI_STAGED_FIXTURE"] = "1"
+        app.launchEnvironment["TAPTION_XCUI_STAGED_MEDIA_FILENAME"] = mediaFilename
+        app.launchEnvironment["TAPTION_XCUI_STAGED_SUBTITLE_FILENAME"] = subtitleFilename
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST"] = "1"
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_PLAN"] = "touch_keyboard_fixture"
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME"] = mediaFilename
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME"] = subtitleFilename
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_LOG_FILENAME"] = proofLogFilename
+        app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_DIRECTORY"] = testDirectory
+        for (key, value) in extraEnvironment {
+            app.launchEnvironment[key] = value
+        }
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        currentDiagnosticsStartDate = Date().addingTimeInterval(-0.25)
+        app.launch()
+        return app
+    }
+
     private func launchAppForRealDocumentPicker(extraEnvironment: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         currentDiagnosticsRootURL = nil
@@ -4799,6 +4845,43 @@ final class TaptionUITests: XCTestCase {
             ].joined(separator: "\n")
         )
         summary.name = "physical-multitouch-pinch-summary"
+        summary.lifetime = .keepAlways
+        add(summary)
+    }
+
+    @MainActor
+    func testPhysicalDeviceTrackpadTwoFingerSliceReplayProof() throws {
+        let app = launchAppWithStagedTrackpadFixture(
+            extraEnvironment: [
+                "AISS_FORCE_PLAYHEAD_MOVEMENT_LOCK": "0",
+                "TAPTION_XCUI_TRACKPAD_TWO_FINGER_SLICE_REPLAY": "1"
+            ]
+        )
+
+        let trackpad = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == %@ OR label == %@", "trackpad.timeline", "Timeline Trackpad"))
+            .firstMatch
+        let replayButton = app.buttons["button.trackpad.two_finger_slice_replay"].firstMatch
+
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 30), "Missing timeline trackpad for physical two-finger slice replay proof")
+        XCTAssertTrue(replayButton.waitForExistence(timeout: 10), "Missing two-finger slice replay trigger")
+
+        let beforeValue = globalCanvasDebugValue(app, timeout: 10)
+        replayButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+
+        XCTAssertTrue(app.exists, "App should remain alive after physical two-finger slice replay proof")
+        let afterValue = globalCanvasDebugValue(app, timeout: 5)
+        let summary = XCTAttachment(
+            string: [
+                "before_global_canvas=\(beforeValue)",
+                "after_global_canvas=\(afterValue)",
+                "trackpadFrame=\(trackpad.frame)",
+                "replayButtonFrame=\(replayButton.frame)",
+                "keyboardDebug=\(keyboardNavigationDebugSummary(app))"
+            ].joined(separator: "\n")
+        )
+        summary.name = "physical-two-finger-slice-replay-summary"
         summary.lifetime = .keepAlways
         add(summary)
     }

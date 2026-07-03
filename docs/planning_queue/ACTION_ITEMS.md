@@ -471,14 +471,31 @@
     but they must stay labeled separately from XCUITest proof until the runner
     can emit a real current-session `TimelineTrackpadTouchSurface` multi-touch
     mode + drag-summary chain.
+  - `2026-07-04 KST`: added an explicitly labeled internal replay path for the
+    two-finger slice chain behind `TAPTION_XCUI_TRACKPAD_TWO_FINGER_SLICE_REPLAY`
+    and a focused runner `ios/Scripts/run_two_finger_slice_xcui_device_test.sh`.
+    The analyzer, live gate, and comprehensive report keep this as
+    `two-finger slice replay` evidence and do not count it as physical UITouch
+    proof. Device execution is still required before this can be closed.
+  - `2026-07-04 KST`: connected-iPad replay proof passed at
+    `ios/Reports/BetaDeviceTest/two-finger-slice-replay-r3-20260703T194420Z/`.
+    XCUITest entered the app body through host Automation Mode on-demand, with
+    device lock state `passcodeRequired=false` and `unlockedSinceBoot=true`.
+    Analyzer reports `failures=[]`, replay source `6`, mode `2`, visual `2`,
+    request `1`, drag summary `1`, replay model commit `1`, physical model
+    commit `0`, and `touch_move_to_visual_p95_ms=1.6723`. The separate
+    comprehensive run
+    `ios/Reports/BetaDeviceTest/touch-comprehensive-replay-r3-20260703T194530Z/`
+    has subruns `touch_keyboard_lhandle=0`, `multitouch_pinch=0`, and
+    `two_finger_slice_replay=0`; its report status is
+    `passed_with_manual_physical_slice_gap`, with `two-finger slice replay`
+    passed and the physical `two-finger slice` row kept as `manual_required`.
+    `proof_log=missing` is limited to the legacy `Documents/test/...jsonl`
+    retrieval; automation input/latest logs were collected and analyzed.
 - Remaining actions:
-  1. Add a truthful two-finger slice proof path. XCTest currently has a reliable
-     pinch gesture but no same-direction two-finger vertical drag primitive for
-     the red-slice/two-finger-slice path, so do not fake this proof; either add a
-     production-safe internal touch replay that is explicitly reported as replay
-     evidence, or keep it as a manual physical gesture log requirement. A hook
-     that directly calls `requestTrackpadTwoFingerSlice()` is not enough for the
-     XCUITest row.
+  1. Keep any future physical same-direction two-finger drag as a separate
+     proof row if XCTest or manual production observation can emit real UITouch
+     evidence; do not merge it with the internal replay row.
   2. Rerun connected-iPad comprehensive proof with
      `--require-xcui-trackpad-two-finger-slice-proof` only after the physical body
      can emit current-session slice mode, visual, request, drag-summary, and

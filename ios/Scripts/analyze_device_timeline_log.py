@@ -656,6 +656,16 @@ def parse_args() -> argparse.Namespace:
         help="Fail unless input logs prove trackpad two-finger slice evidence.",
     )
     parser.add_argument(
+        "--require-xcui-trackpad-two-finger-slice-replay-source",
+        action="store_true",
+        help="Fail unless trackpad two-finger slice evidence is explicitly labeled as internal replay.",
+    )
+    parser.add_argument(
+        "--require-xcui-trackpad-two-finger-slice-replay-proof",
+        action="store_true",
+        help="Fail unless internal replay logs prove the trackpad two-finger slice chain.",
+    )
+    parser.add_argument(
         "--require-touch-window-playback-state-split",
         action="store_true",
         help=(
@@ -8104,6 +8114,12 @@ def main() -> int:
     xcui_trackpad_two_finger_slice_requested_count = 0
     xcui_trackpad_two_finger_slice_drag_summary_count = 0
     xcui_trackpad_two_finger_slice_model_commit_count = 0
+    xcui_trackpad_two_finger_slice_replay_source_count = 0
+    xcui_trackpad_two_finger_slice_replay_mode_count = 0
+    xcui_trackpad_two_finger_slice_replay_visual_count = 0
+    xcui_trackpad_two_finger_slice_replay_requested_count = 0
+    xcui_trackpad_two_finger_slice_replay_drag_summary_count = 0
+    xcui_trackpad_two_finger_slice_replay_model_commit_count = 0
     touch_window_counts_by_kind_and_playback_state: Counter[str] = Counter()
     touch_window_latency_record_counts_by_kind_and_playback_state: Counter[str] = Counter()
     touch_window_first_preview_values_by_kind_and_playback_state: dict[str, list[float]] = {}
@@ -8140,6 +8156,14 @@ def main() -> int:
         if action in {"trackpad_two_finger_slice", "trackpad_two_finger_slice_visual"}:
             return "two_finger_slice"
         return "unknown"
+
+    def is_two_finger_slice_replay(record: dict[str, Any]) -> bool:
+        source = record.get("touch_replay_source")
+        return (
+            isinstance(source, str)
+            and source == "xcui_internal_two_finger_slice_replay"
+            and touch_window_kind(record) == "two_finger_slice"
+        )
 
     def touch_window_key(record: dict[str, Any]) -> str:
         return f"{touch_window_kind(record)}|{playback_state(record)}"
@@ -8257,10 +8281,17 @@ def main() -> int:
                     xcui_timeline_trackpad_visible_follow_count += 1
             if event_name == "input_editor_trace":
                 action = record.get("action")
-                if action == "trackpad_two_finger_slice_visual":
-                    xcui_trackpad_two_finger_slice_visual_count += 1
-                if action == "trackpad_two_finger_slice":
-                    xcui_trackpad_two_finger_slice_requested_count += 1
+                if is_two_finger_slice_replay(record):
+                    xcui_trackpad_two_finger_slice_replay_source_count += 1
+                    if action == "trackpad_two_finger_slice_visual":
+                        xcui_trackpad_two_finger_slice_replay_visual_count += 1
+                    if action == "trackpad_two_finger_slice":
+                        xcui_trackpad_two_finger_slice_replay_requested_count += 1
+                else:
+                    if action == "trackpad_two_finger_slice_visual":
+                        xcui_trackpad_two_finger_slice_visual_count += 1
+                    if action == "trackpad_two_finger_slice":
+                        xcui_trackpad_two_finger_slice_requested_count += 1
             if event_name == "input_text_focus" and record.get("phase") == "text_changed":
                 xcui_text_changed_count += 1
                 accessibility_id = record.get("accessibility_id")
@@ -8331,7 +8362,11 @@ def main() -> int:
                     if mode_name == "pinch":
                         xcui_multitouch_pinch_mode_count += 1
                     if touch_window_kind(record) == "two_finger_slice":
-                        xcui_trackpad_two_finger_slice_mode_count += 1
+                        if is_two_finger_slice_replay(record):
+                            xcui_trackpad_two_finger_slice_replay_source_count += 1
+                            xcui_trackpad_two_finger_slice_replay_mode_count += 1
+                        else:
+                            xcui_trackpad_two_finger_slice_mode_count += 1
             if event_name == "input_touch_trackpad_latency":
                 elapsed = numeric(record, "touch_down_elapsed_ms")
                 if elapsed is None:
@@ -8406,10 +8441,17 @@ def main() -> int:
                     if model_commits is not None and model_commits > 0:
                         xcui_multitouch_pinch_model_commit_count += 1
                 if touch_window_kind(record) == "two_finger_slice":
-                    xcui_trackpad_two_finger_slice_drag_summary_count += 1
+                    if is_two_finger_slice_replay(record):
+                        xcui_trackpad_two_finger_slice_replay_source_count += 1
+                        xcui_trackpad_two_finger_slice_replay_drag_summary_count += 1
+                    else:
+                        xcui_trackpad_two_finger_slice_drag_summary_count += 1
                     model_commits = numeric(record, "model_commit_count_per_drag")
                     if model_commits is not None and model_commits > 0:
-                        xcui_trackpad_two_finger_slice_model_commit_count += 1
+                        if is_two_finger_slice_replay(record):
+                            xcui_trackpad_two_finger_slice_replay_model_commit_count += 1
+                        else:
+                            xcui_trackpad_two_finger_slice_model_commit_count += 1
                 move_to_visual = numeric(record, "touch_move_to_visual_ms")
                 if move_to_visual is not None and move_to_visual >= 0:
                     touch_drag_summary_detail_field_counts["touch_move_to_visual_ms"] += 1
@@ -8631,6 +8673,22 @@ def main() -> int:
             failures.append("missing XCUITest trackpad two-finger slice drag summary evidence")
         if xcui_trackpad_two_finger_slice_model_commit_count == 0:
             failures.append("missing XCUITest trackpad two-finger slice model commit evidence")
+    if args.require_xcui_trackpad_two_finger_slice_replay_source:
+        if xcui_trackpad_two_finger_slice_replay_source_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice replay source evidence")
+    if args.require_xcui_trackpad_two_finger_slice_replay_proof:
+        if xcui_trackpad_two_finger_slice_replay_mode_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice replay mode evidence")
+        if xcui_trackpad_two_finger_slice_replay_visual_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice replay visual evidence")
+        if xcui_trackpad_two_finger_slice_replay_requested_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice replay request evidence")
+        if xcui_trackpad_two_finger_slice_replay_drag_summary_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice replay drag summary evidence")
+        if xcui_trackpad_two_finger_slice_replay_model_commit_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice replay model commit evidence")
+        if xcui_trackpad_two_finger_slice_replay_source_count == 0:
+            failures.append("missing XCUITest trackpad two-finger slice replay source evidence")
     if args.require_touch_window_playback_state_split:
         for state_name in ("playing", "stopped"):
             state_keys = [
@@ -10386,6 +10444,24 @@ def main() -> int:
         ),
         "xcui_trackpad_two_finger_slice_model_commit_count": (
             xcui_trackpad_two_finger_slice_model_commit_count
+        ),
+        "xcui_trackpad_two_finger_slice_replay_source_count": (
+            xcui_trackpad_two_finger_slice_replay_source_count
+        ),
+        "xcui_trackpad_two_finger_slice_replay_mode_count": (
+            xcui_trackpad_two_finger_slice_replay_mode_count
+        ),
+        "xcui_trackpad_two_finger_slice_replay_visual_count": (
+            xcui_trackpad_two_finger_slice_replay_visual_count
+        ),
+        "xcui_trackpad_two_finger_slice_replay_requested_count": (
+            xcui_trackpad_two_finger_slice_replay_requested_count
+        ),
+        "xcui_trackpad_two_finger_slice_replay_drag_summary_count": (
+            xcui_trackpad_two_finger_slice_replay_drag_summary_count
+        ),
+        "xcui_trackpad_two_finger_slice_replay_model_commit_count": (
+            xcui_trackpad_two_finger_slice_replay_model_commit_count
         ),
         "timeline_visible_follow_sample_count": timeline_visible_follow_sample_count,
         "timeline_visible_follow_finished_count": timeline_visible_follow_finished_count,

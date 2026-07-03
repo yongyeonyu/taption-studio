@@ -25,6 +25,7 @@ This runbook does not prove completion. It only lists the next evidence needed t
 xcrun devicectl device info lockState --device 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
 ios/Scripts/run_comprehensive_xcui_device_validation.sh
 ios/Scripts/run_multitouch_xcui_device_test.sh
+ios/Scripts/run_two_finger_slice_xcui_device_test.sh
 ```
 
 ## 2. `recognition-model-lifecycle-hardening`

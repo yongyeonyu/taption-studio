@@ -9,10 +9,10 @@
       "blocked_reasons": [],
       "facts": {
         "device_lock": {
-          "device_id": "",
-          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/device-lock-state-20260704.log",
+          "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-comprehensive-replay-r3-20260703T194530Z/touch_keyboard_lhandle/device-lock-state.log",
           "locked": false,
-          "output_excerpt": "00:56:28 Acquired tunnel connection to device. 00:56:28 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "04:46:17 Acquired tunnel connection to device. 04:46:17 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "source": "log"
         },
@@ -22,25 +22,33 @@
           "automation_mode_enabled": false,
           "automation_mode_on_demand_allowed": true,
           "automation_mode_on_demand_timeout": false,
-          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/xcui-device-test.xcresult 2026-07-04 00:49:57.750 xcodebuild[75265:1932922] [MT] IDELaunchParametersSnapsh",
-          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/xcui-device-test.log",
-          "developer_tools_command": {},
+          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-comprehensive-replay-r3-20260703T194530Z/touch_keyboard_lhandle/xcui-device-test.xcresult 2026-07-04 04:46:22.812 xcodebuild[4629:2885099] [MT] ",
+          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-comprehensive-replay-r3-20260703T194530Z/touch_keyboard_lhandle/xcui-device-test.log",
+          "developer_tools_command": {
+            "available": true,
+            "output": "Developer mode is currently enabled.\n",
+            "returncode": 0
+          },
           "developer_tools_security_disabled": false,
           "developer_tools_security_enabled": true,
           "developer_tools_status_excerpt": "Developer mode is currently enabled.",
-          "live_command": {},
-          "source": "log",
+          "live_command": {
+            "available": true,
+            "output": "Automation Mode is disabled.\nThis device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "returncode": 0
+          },
+          "source": "live",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/host-automation-mode-current-20260704.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-comprehensive-replay-r3-20260703T194530Z/touch_keyboard_lhandle/host-automation-mode.log",
           "status_log_exists": true
         },
         "touch_keyboard_lhandle_analysis": {
-          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/touch-keyboard-xcui-analysis.json",
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-comprehensive-replay-r3-20260703T194530Z/touch_keyboard_lhandle/touch-keyboard-xcui-analysis.json",
           "failures": [],
           "l_handle_counts": {
             "drag": 6,
             "frontmost": 6,
-            "nonzero_translation": 4,
+            "nonzero_translation": 3,
             "ready_size_ok": 1,
             "topmost_ok": 6,
             "touch_target_size_ok": 6
@@ -48,12 +56,29 @@
           "l_handle_physical_proof_passed": true,
           "present": true,
           "retained_render_counts": {
-            "cache_hit": 29,
-            "packet_sample": 29
+            "cache_hit": 8,
+            "packet_sample": 8
           },
-          "touch_latency_p95_ms": 2.204416668973863,
-          "touch_move_to_visual_p95_ms": 7.374333334155381,
+          "touch_latency_p95_ms": 2.505541662685573,
+          "touch_move_to_visual_p95_ms": 7.205416681244969,
           "touch_retained_render_packet_proof_passed": true
+        },
+        "trackpad_two_finger_slice_replay_analysis": {
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/two-finger-slice-replay-r3-20260703T194420Z/two-finger-slice-xcui-analysis.json",
+          "failures": [],
+          "physical_counts": {
+            "model_commit": 0
+          },
+          "present": true,
+          "replay_counts": {
+            "drag_summary": 1,
+            "mode": 2,
+            "model_commit": 1,
+            "requested": 1,
+            "source": 6,
+            "visual": 2
+          },
+          "replay_proof_passed": true
         }
       },
       "id": "touch-latency-procreate-class-input-pipeline",
@@ -63,7 +88,8 @@
       ],
       "proof_boundary": [
         "This includes connected-iPad keyboard/high-zoom retained-render touch proof.",
-        "It does not complete the remaining multitouch, boundary/slice handle, or playback-running/stopped touch gates."
+        "It does not complete the remaining multitouch, boundary/slice handle, or playback-running/stopped touch gates.",
+        "This also includes an explicitly labeled internal replay proof for two-finger slice; it is not counted as physical UITouch evidence."
       ],
       "proof_requirement": "connected-iPad multitouch, boundary/slice handle, and playback-running/stopped touch proof",
       "safely_blocked": false,
@@ -149,10 +175,10 @@
       "blocked_reasons": [],
       "facts": {
         "device_lock": {
-          "device_id": "",
-          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/device-lock-state-20260704.log",
+          "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-comprehensive-replay-r3-20260703T194530Z/touch_keyboard_lhandle/device-lock-state.log",
           "locked": false,
-          "output_excerpt": "00:56:28 Acquired tunnel connection to device. 00:56:28 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "04:46:17 Acquired tunnel connection to device. 04:46:17 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "source": "log"
         },
@@ -162,25 +188,33 @@
           "automation_mode_enabled": false,
           "automation_mode_on_demand_allowed": true,
           "automation_mode_on_demand_timeout": false,
-          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/xcui-device-test.xcresult 2026-07-04 00:49:57.750 xcodebuild[75265:1932922] [MT] IDELaunchParametersSnapsh",
-          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/xcui-device-test.log",
-          "developer_tools_command": {},
+          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-comprehensive-replay-r3-20260703T194530Z/touch_keyboard_lhandle/xcui-device-test.xcresult 2026-07-04 04:46:22.812 xcodebuild[4629:2885099] [MT] ",
+          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-comprehensive-replay-r3-20260703T194530Z/touch_keyboard_lhandle/xcui-device-test.log",
+          "developer_tools_command": {
+            "available": true,
+            "output": "Developer mode is currently enabled.\n",
+            "returncode": 0
+          },
           "developer_tools_security_disabled": false,
           "developer_tools_security_enabled": true,
           "developer_tools_status_excerpt": "Developer mode is currently enabled.",
-          "live_command": {},
-          "source": "log",
+          "live_command": {
+            "available": true,
+            "output": "Automation Mode is disabled.\nThis device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "returncode": 0
+          },
+          "source": "live",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/host-automation-mode-current-20260704.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-comprehensive-replay-r3-20260703T194530Z/touch_keyboard_lhandle/host-automation-mode.log",
           "status_log_exists": true
         },
         "touch_keyboard_lhandle_analysis": {
-          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/touch-keyboard-xcui-analysis.json",
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-comprehensive-replay-r3-20260703T194530Z/touch_keyboard_lhandle/touch-keyboard-xcui-analysis.json",
           "failures": [],
           "l_handle_counts": {
             "drag": 6,
             "frontmost": 6,
-            "nonzero_translation": 4,
+            "nonzero_translation": 3,
             "ready_size_ok": 1,
             "topmost_ok": 6,
             "touch_target_size_ok": 6
@@ -188,12 +222,29 @@
           "l_handle_physical_proof_passed": true,
           "present": true,
           "retained_render_counts": {
-            "cache_hit": 29,
-            "packet_sample": 29
+            "cache_hit": 8,
+            "packet_sample": 8
           },
-          "touch_latency_p95_ms": 2.204416668973863,
-          "touch_move_to_visual_p95_ms": 7.374333334155381,
+          "touch_latency_p95_ms": 2.505541662685573,
+          "touch_move_to_visual_p95_ms": 7.205416681244969,
           "touch_retained_render_packet_proof_passed": true
+        },
+        "trackpad_two_finger_slice_replay_analysis": {
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/two-finger-slice-replay-r3-20260703T194420Z/two-finger-slice-xcui-analysis.json",
+          "failures": [],
+          "physical_counts": {
+            "model_commit": 0
+          },
+          "present": true,
+          "replay_counts": {
+            "drag_summary": 1,
+            "mode": 2,
+            "model_commit": 1,
+            "requested": 1,
+            "source": 6,
+            "visual": 2
+          },
+          "replay_proof_passed": true
         }
       },
       "id": "video-player-l-handle-topmost-touch-target",

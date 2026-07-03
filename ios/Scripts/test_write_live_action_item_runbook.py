@@ -56,6 +56,7 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
         self.assertIn("enable host Automation Mode on demand", runbook)
         self.assertIn("automationmodetool status", runbook)
         self.assertIn("ios/Scripts/run_multitouch_xcui_device_test.sh", runbook)
+        self.assertIn("ios/Scripts/run_two_finger_slice_xcui_device_test.sh", runbook)
         self.assertIn("`video-player-l-handle-topmost-touch-target`", runbook)
         self.assertIn("Status: `accepted`", runbook)
         self.assertIn("`app-store-closeout`", runbook)

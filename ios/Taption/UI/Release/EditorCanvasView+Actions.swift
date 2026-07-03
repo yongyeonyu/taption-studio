@@ -459,14 +459,18 @@ extension EditorCanvasView {
             handleTimelineUserNavigationStarted()
             onPausePlaybackForTimelineInteraction()
         }
+        var fields: [String: AutomationLogValue] = [
+            "offset_y": .double(Double(nextOffsetY)),
+            "touch_window_kind": .string("two_finger_slice")
+        ]
+        if Self.isTrackpadTwoFingerSliceReplayContextActive {
+            fields["touch_replay_source"] = .string("xcui_internal_two_finger_slice_replay")
+        }
         logEditorInteractionTrace(
             action: "trackpad_two_finger_slice_visual",
             phase: nextOffsetY == 0 ? "ended" : "changed",
             source: "timeline_trackpad",
-            fields: [
-                "offset_y": .double(Double(nextOffsetY)),
-                "touch_window_kind": .string("two_finger_slice")
-            ],
+            fields: fields,
             flush: nextOffsetY == 0
         )
         trackpadSliceVisualOffsetY = nextOffsetY
@@ -486,15 +490,19 @@ extension EditorCanvasView {
 
     func requestTrackpadTwoFingerSlice() {
         guard isVideoLoaded, timelineTotalFrames > 0 else { return }
+        var fields: [String: AutomationLogValue] = [
+            "playhead_frame": .int(FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)),
+            "slice_visual_offset_y": .double(Double(trackpadSliceVisualOffsetY)),
+            "touch_window_kind": .string("two_finger_slice")
+        ]
+        if Self.isTrackpadTwoFingerSliceReplayContextActive {
+            fields["touch_replay_source"] = .string("xcui_internal_two_finger_slice_replay")
+        }
         logEditorInteractionTrace(
             action: "trackpad_two_finger_slice",
             phase: "requested",
             source: "timeline_trackpad",
-            fields: [
-                "playhead_frame": .int(FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: timelineTotalFrames)),
-                "slice_visual_offset_y": .double(Double(trackpadSliceVisualOffsetY)),
-                "touch_window_kind": .string("two_finger_slice")
-            ],
+            fields: fields,
             flush: true
         )
         if trackpadSliceVisualOffsetY <= -34 {
@@ -533,6 +541,10 @@ extension EditorCanvasView {
                 playheadFrame: silence.playheadFrame
             )
         }
+    }
+
+    private static var isTrackpadTwoFingerSliceReplayContextActive: Bool {
+        TimelineTrackpadAutomationProofContext.isTwoFingerSliceReplayActive
     }
 
     func requestSubtitleSplit(segmentID: UUID, splitFrame: Int) {

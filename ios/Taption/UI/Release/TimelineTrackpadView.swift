@@ -38,6 +38,7 @@ struct TimelineTrackpadView: View {
     @State private var panGlobalCanvasAnchor: (frame: Int, x: CGFloat)?
     @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat)?
     @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter.immediateResponse()
+    @State private var automationTwoFingerSliceReplayToken = 0
 
     var body: some View {
         GeometryReader { proxy in
@@ -147,7 +148,8 @@ struct TimelineTrackpadView: View {
                         isPlayheadMovementModeActive = isActive
                         onPlayheadMovementModeChanged(isActive)
                     },
-                    forcesPlayheadMovementMode: forcePlayheadMovementMode
+                    forcesPlayheadMovementMode: forcePlayheadMovementMode,
+                    automationTwoFingerSliceReplayToken: automationTwoFingerSliceReplayToken
                 )
                 .allowsHitTesting(interactionState.allowsTrackpadGestures)
                 touchPointLayer
@@ -156,6 +158,22 @@ struct TimelineTrackpadView: View {
                 if showsBorder {
                     Rectangle()
                         .stroke(editorInterfaceSettings.palette.touchWidgetBorder, lineWidth: 1)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if Self.showsAutomationTwoFingerSliceReplayControl {
+                    Button {
+                        automationTwoFingerSliceReplayToken += 1
+                    } label: {
+                        Rectangle()
+                            .fill(Color.white.opacity(0.001))
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("button.trackpad.two_finger_slice_replay")
+                    .accessibilityLabel("Two finger slice replay")
+                    .zIndex(20)
                 }
             }
         }
@@ -182,6 +200,10 @@ struct TimelineTrackpadView: View {
 
     private var effectivePlayheadMovementMode: Bool {
         forcePlayheadMovementMode || isPlayheadMovementModeActive
+    }
+
+    private static var showsAutomationTwoFingerSliceReplayControl: Bool {
+        ProcessInfo.processInfo.environment["TAPTION_XCUI_TRACKPAD_TWO_FINGER_SLICE_REPLAY"] == "1"
     }
 
     private var touchPointLayer: some View {

@@ -21,6 +21,7 @@ def run_audit(
     developer_tools_status_text: str | None = None,
     xcui_log_text: str | None = None,
     touch_analysis: dict | None = None,
+    slice_analysis: dict | None = None,
 ) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as temp:
         report_dir = Path(temp)
@@ -36,6 +37,13 @@ def run_audit(
                 json.dumps(touch_analysis, sort_keys=True) + "\ntrailing summary line\n",
                 encoding="utf-8",
             )
+        if slice_analysis is not None:
+            analysis_path = report_dir / "two-finger-slice-xcui-analysis.json"
+            analysis_path.write_text(
+                json.dumps(slice_analysis, sort_keys=True) + "\ntrailing summary line\n",
+                encoding="utf-8",
+            )
+        if touch_analysis is not None or slice_analysis is not None:
             report_args = ["--report-dir", str(report_dir)]
         developer_tools_args: list[str] = []
         if developer_tools_status_text is not None:
@@ -321,6 +329,36 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             "playback-running/stopped",
             touch_item["proof_requirement"],
         )
+
+    def test_two_finger_slice_replay_analysis_stays_separate_from_physical_proof(self) -> None:
+        completed = run_audit(
+            "Automation Mode is disabled.\n"
+            "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "--require-accounted",
+            lock_state_text="passcodeRequired: false\nlocked: false\n",
+            developer_tools_status_text="Developer mode is currently enabled.\n",
+            slice_analysis={
+                "failures": [],
+                "xcui_trackpad_two_finger_slice_model_commit_count": 0,
+                "xcui_trackpad_two_finger_slice_replay_source_count": 4,
+                "xcui_trackpad_two_finger_slice_replay_mode_count": 1,
+                "xcui_trackpad_two_finger_slice_replay_visual_count": 1,
+                "xcui_trackpad_two_finger_slice_replay_requested_count": 1,
+                "xcui_trackpad_two_finger_slice_replay_drag_summary_count": 1,
+                "xcui_trackpad_two_finger_slice_replay_model_commit_count": 1,
+            },
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        items = {item["id"]: item for item in payload["items"]}
+        touch_item = items["touch-latency-procreate-class-input-pipeline"]
+        replay = touch_item["facts"]["trackpad_two_finger_slice_replay_analysis"]
+        self.assertEqual(touch_item["status"], "ready_for_device_proof")
+        self.assertTrue(replay["replay_proof_passed"])
+        self.assertEqual(replay["physical_counts"]["model_commit"], 0)
+        self.assertIn("internal replay proof", " ".join(touch_item["proof_boundary"]))
+        self.assertIn("not counted as physical UITouch evidence", " ".join(touch_item["proof_boundary"]))
 
     def test_default_command_discovers_latest_touch_keyboard_report(self) -> None:
         reports_root = REPO_ROOT / "ios/Reports/BetaDeviceTest"

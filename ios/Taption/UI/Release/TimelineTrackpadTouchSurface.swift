@@ -1,6 +1,23 @@
 import SwiftUI
 import UIKit
 
+enum TimelineTrackpadAutomationProofContext {
+    private static let twoFingerSliceReplayKey = "taption.timelineTrackpad.twoFingerSliceReplay.active"
+
+    static var isTwoFingerSliceReplayActive: Bool {
+        get {
+            Thread.current.threadDictionary[twoFingerSliceReplayKey] as? Bool == true
+        }
+        set {
+            if newValue {
+                Thread.current.threadDictionary[twoFingerSliceReplayKey] = true
+            } else {
+                Thread.current.threadDictionary.removeObject(forKey: twoFingerSliceReplayKey)
+            }
+        }
+    }
+}
+
 struct TimelineTrackpadTouchPoint: Identifiable, Equatable {
     let id: Int
     let position: CGPoint
@@ -335,6 +352,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPlayheadDragEnded: (CGPoint) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void
     let forcesPlayheadMovementMode: Bool
+    let automationTwoFingerSliceReplayToken: Int
 
     func makeUIView(context: Context) -> TimelineTrackpadUIView {
         let view = TimelineTrackpadUIView()
@@ -347,6 +365,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     func updateUIView(_ uiView: TimelineTrackpadUIView, context: Context) {
         updateCallbacks(on: uiView)
         updateAccessibility(on: uiView)
+        uiView.performAutomationTwoFingerSliceReplayIfNeeded(token: automationTwoFingerSliceReplayToken)
     }
 
     private func updateCallbacks(on view: TimelineTrackpadUIView) {
@@ -454,6 +473,7 @@ final class TimelineTrackpadUIView: UIView {
     private var didLogFirstPreviewLatency = false
     private var dragSummaryDiagnostic: TimelineTrackpadDragSummaryDiagnostic?
     private var currentMoveBeganUptime: CFTimeInterval?
+    private var lastAutomationTwoFingerSliceReplayToken = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -474,6 +494,170 @@ final class TimelineTrackpadUIView: UIView {
         isOpaque = false
         isExclusiveTouch = false
         isMultipleTouchEnabled = true
+    }
+
+    func performAutomationTwoFingerSliceReplayIfNeeded(token: Int) {
+        guard token > 0, token != lastAutomationTwoFingerSliceReplayToken else { return }
+        lastAutomationTwoFingerSliceReplayToken = token
+        performAutomationTwoFingerSliceReplay()
+    }
+
+    private func performAutomationTwoFingerSliceReplay() {
+        guard allowsTwoFingerSlice else {
+            InteractionDiagnosticsLogger.shared.log(
+                "input_touch_trackpad_replay",
+                fields: [
+                    "touch_replay_source": .string("xcui_internal_two_finger_slice_replay"),
+                    "touch_replay_status": .string("blocked"),
+                    "touch_replay_reason": .string("two_finger_slice_disabled"),
+                    "touch_window_kind": .string("two_finger_slice"),
+                    "allows_two_finger_slice": .bool(false)
+                ],
+                flush: true
+            )
+            return
+        }
+
+        let replaySource = "xcui_internal_two_finger_slice_replay"
+        let beganUptime = CACurrentMediaTime()
+        let startCentroid = CGPoint(x: max(1, bounds.midX), y: max(48, bounds.midY))
+        let endCentroid = CGPoint(x: startCentroid.x, y: max(0, startCentroid.y - 42))
+        let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: startCentroid,
+            currentCentroid: endCentroid,
+            startDistance: 84,
+            currentDistance: 84,
+            allowsSlice: allowsTwoFingerSlice
+        )
+        guard decision == .slice else {
+            InteractionDiagnosticsLogger.shared.log(
+                "input_touch_trackpad_replay",
+                fields: [
+                    "touch_replay_source": .string(replaySource),
+                    "touch_replay_status": .string("blocked"),
+                    "touch_replay_reason": .string("policy_not_slice"),
+                    "touch_window_kind": .string("two_finger_slice"),
+                    "allows_two_finger_slice": .bool(allowsTwoFingerSlice)
+                ],
+                flush: true
+            )
+            return
+        }
+
+        touchLatencySequenceID += 1
+        let sequenceID = touchLatencySequenceID
+        var diagnostic = TimelineTrackpadDragSummaryDiagnostic(
+            sequenceID: sequenceID,
+            beganUptime: beganUptime
+        )
+
+        var beganFields = TimelineTrackpadLatencyDiagnostic.fields(
+            sequenceID: sequenceID,
+            beganUptime: beganUptime,
+            now: beganUptime,
+            phase: "began",
+            touchCount: 2,
+            changedTouchCount: 2,
+            coalescedTouchCount: 0,
+            predictedTouchCount: 0,
+            mode: "two_finger_pending",
+            inputKind: "multi_touch",
+            screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
+            location: startCentroid,
+            allowsTwoFingerSlice: allowsTwoFingerSlice,
+            preservesKeyboard: preservesKeyboardOnTouch,
+            isPlaying: isPlaying,
+            touchWindowKind: "two_finger_slice"
+        )
+        beganFields["touch_replay_source"] = .string(replaySource)
+        InteractionDiagnosticsLogger.shared.log(
+            "input_touch_trackpad",
+            fields: beganFields,
+            flush: false
+        )
+
+        var pendingFields = beganFields
+        pendingFields["phase"] = .string("mode")
+        InteractionDiagnosticsLogger.shared.log(
+            "input_touch_trackpad_mode",
+            fields: pendingFields,
+            flush: false
+        )
+
+        let moveUptime = CACurrentMediaTime()
+        diagnostic.recordMove(
+            changedTouchCount: 2,
+            coalescedTouchCount: 0,
+            predictedTouchCount: 0,
+            at: moveUptime
+        )
+        diagnostic.recordGestureIntentLock(lockedUptime: moveUptime)
+
+        var sliceModeFields = TimelineTrackpadLatencyDiagnostic.fields(
+            sequenceID: sequenceID,
+            beganUptime: beganUptime,
+            now: moveUptime,
+            phase: "mode",
+            touchCount: 2,
+            changedTouchCount: 0,
+            coalescedTouchCount: 0,
+            predictedTouchCount: 0,
+            mode: "two_finger_slice",
+            inputKind: "multi_touch",
+            screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
+            location: endCentroid,
+            allowsTwoFingerSlice: allowsTwoFingerSlice,
+            preservesKeyboard: preservesKeyboardOnTouch,
+            isPlaying: isPlaying,
+            touchWindowKind: "two_finger_slice"
+        )
+        sliceModeFields["touch_replay_source"] = .string(replaySource)
+        InteractionDiagnosticsLogger.shared.log(
+            "input_touch_trackpad_mode",
+            fields: sliceModeFields,
+            flush: true
+        )
+
+        TimelineTrackpadAutomationProofContext.isTwoFingerSliceReplayActive = true
+        defer {
+            TimelineTrackpadAutomationProofContext.isTwoFingerSliceReplayActive = false
+        }
+
+        let visualOffset = TimelineTrackpadGesturePolicy.twoFingerSliceVisualOffsetY(
+            startCentroid: startCentroid,
+            currentCentroid: endCentroid
+        )
+        onTwoFingerSliceVisualOffsetChanged(visualOffset)
+        diagnostic.recordVisualCallback(
+            mode: "two_finger_slice",
+            moveBeganUptime: moveUptime,
+            callbackCompletedUptime: CACurrentMediaTime(),
+            countsAsModelCommit: false
+        )
+
+        onTwoFingerSliceTriggered()
+        diagnostic.recordModelCommit(mode: "two_finger_slice")
+        onTwoFingerSliceVisualOffsetChanged(0)
+
+        var summaryFields = diagnostic.fields(
+            endedUptime: CACurrentMediaTime(),
+            phase: "ended",
+            touchCount: 2,
+            mode: "two_finger_slice",
+            inputKind: "multi_touch",
+            screenMode: preservesKeyboardOnTouch ? "editor_text_editing" : "editor",
+            location: endCentroid,
+            allowsTwoFingerSlice: allowsTwoFingerSlice,
+            preservesKeyboard: preservesKeyboardOnTouch,
+            isPlaying: isPlaying,
+            touchWindowKind: "two_finger_slice"
+        )
+        summaryFields["touch_replay_source"] = .string(replaySource)
+        InteractionDiagnosticsLogger.shared.log(
+            "input_touch_trackpad_drag_summary",
+            fields: summaryFields,
+            flush: true
+        )
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

@@ -77,6 +77,15 @@ run_subrun "multitouch_pinch" \
     SUBTITLE_PATH="$SUBTITLE_PATH" \
     "$ROOT_DIR/Scripts/run_multitouch_xcui_device_test.sh"
 
+run_subrun "two_finger_slice_replay" \
+  env \
+    DEVICE_ID="$DEVICE_ID" \
+    RUN_ID="$RUN_ID-two-finger-slice-replay" \
+    REPORT_DIR="$REPORT_ROOT/two_finger_slice_replay" \
+    MEDIA_PATH="$MEDIA_PATH" \
+    SUBTITLE_PATH="$SUBTITLE_PATH" \
+    "$ROOT_DIR/Scripts/run_two_finger_slice_xcui_device_test.sh"
+
 if [[ "$RUN_BETA_BASIC_FEATURES" == "1" ]]; then
   run_subrun "beta_basic_features" \
     env \

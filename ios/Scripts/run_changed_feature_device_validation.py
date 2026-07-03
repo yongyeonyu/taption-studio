@@ -366,6 +366,7 @@ OWNER_RULES = [
             "ios/Scripts/run_stt_prewarm_touch_overlap_xcui_device_test.sh",
             "ios/Scripts/run_touch_keyboard_xcui_device_test.sh",
             "ios/Scripts/run_multitouch_xcui_device_test.sh",
+            "ios/Scripts/run_two_finger_slice_xcui_device_test.sh",
             "ios/Scripts/analyze_beta_device_test.py",
             "ios/Scripts/analyze_recognition_backend_alternatives.py",
             "ios/Scripts/analyze_stt_release_quality_matrix.py",

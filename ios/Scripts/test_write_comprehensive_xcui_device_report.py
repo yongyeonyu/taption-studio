@@ -56,6 +56,7 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
             report_root = Path(temp)
             self.write_preflight_blocker(report_root, "touch_keyboard_lhandle")
             self.write_preflight_blocker(report_root, "multitouch_pinch")
+            self.write_preflight_blocker(report_root, "two_finger_slice_replay")
 
             result = self.run_script(report_root)
 
@@ -104,6 +105,12 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
                         "xcui_trackpad_two_finger_slice_requested_count": 1,
                         "xcui_trackpad_two_finger_slice_drag_summary_count": 1,
                         "xcui_trackpad_two_finger_slice_model_commit_count": 1,
+                        "xcui_trackpad_two_finger_slice_replay_source_count": 4,
+                        "xcui_trackpad_two_finger_slice_replay_mode_count": 1,
+                        "xcui_trackpad_two_finger_slice_replay_visual_count": 1,
+                        "xcui_trackpad_two_finger_slice_replay_requested_count": 1,
+                        "xcui_trackpad_two_finger_slice_replay_drag_summary_count": 1,
+                        "xcui_trackpad_two_finger_slice_replay_model_commit_count": 1,
                         "touch_window_counts_by_kind_and_playback_state": {
                             "trackpad_pan|stopped": 1,
                             "playhead_drag|playing": 1,
@@ -136,7 +143,52 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
         rows_by_feature = {row["feature"]: row for row in rows}
         self.assertEqual(rows_by_feature["subtitle boundary handle"]["status"], "passed")
         self.assertEqual(rows_by_feature["two-finger slice"]["status"], "passed")
+        self.assertEqual(rows_by_feature["two-finger slice replay"]["status"], "passed")
+        self.assertIn("internal replay", rows_by_feature["two-finger slice replay"]["evidence"])
         self.assertEqual(rows_by_feature["touch windows playback split"]["status"], "passed")
+
+    def test_feature_matrix_keeps_physical_slice_manual_when_replay_passes(self) -> None:
+        rows = REPORT_MODULE.feature_matrix(
+            {
+                "touch_keyboard_lhandle": {
+                    "xcresult_result": "Passed",
+                    "analysis_failures": [],
+                    "analysis_present": True,
+                    "analysis": {},
+                },
+                "multitouch_pinch": {
+                    "xcresult_result": "Passed",
+                    "analysis_failures": [],
+                    "analysis_present": True,
+                    "analysis": {},
+                },
+                "two_finger_slice_replay": {
+                    "xcresult_result": "Passed",
+                    "analysis_failures": [],
+                    "analysis_present": True,
+                    "analysis": {
+                        "xcui_trackpad_two_finger_slice_replay_source_count": 6,
+                        "xcui_trackpad_two_finger_slice_replay_mode_count": 2,
+                        "xcui_trackpad_two_finger_slice_replay_visual_count": 2,
+                        "xcui_trackpad_two_finger_slice_replay_requested_count": 1,
+                        "xcui_trackpad_two_finger_slice_replay_drag_summary_count": 1,
+                        "xcui_trackpad_two_finger_slice_replay_model_commit_count": 1,
+                    },
+                },
+            },
+            include_beta=False,
+        )
+
+        rows_by_feature = {row["feature"]: row for row in rows}
+        self.assertEqual(rows_by_feature["two-finger slice"]["status"], "manual_required")
+        self.assertEqual(rows_by_feature["two-finger slice replay"]["status"], "passed")
+        self.assertEqual(
+            REPORT_MODULE.suite_status([
+                {"status": "passed"},
+                {"status": "manual_required"},
+            ]),
+            "passed_with_manual_physical_slice_gap",
+        )
 
     def test_feature_matrix_rejects_two_finger_slice_without_model_commit(self) -> None:
         rows = REPORT_MODULE.feature_matrix(
@@ -164,6 +216,7 @@ class ComprehensiveXCUIDeviceReportTests(unittest.TestCase):
 
         rows_by_feature = {row["feature"]: row for row in rows}
         self.assertEqual(rows_by_feature["two-finger slice"]["status"], "failed")
+        self.assertEqual(rows_by_feature["two-finger slice replay"]["status"], "failed")
 
 
 if __name__ == "__main__":
