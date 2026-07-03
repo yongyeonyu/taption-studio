@@ -1,0 +1,766 @@
+import CryptoKit
+import Foundation
+
+nonisolated enum WhisperRecognitionModelID: String, CaseIterable, Codable, Hashable, Sendable {
+    case smallMultilingual = "small_multilingual"
+    case mediumMultilingual = "medium_multilingual"
+    case largeMultilingual = "large_multilingual"
+}
+
+nonisolated enum WhisperRecognitionMenuPhase: String, Equatable, Sendable {
+    case idle
+    case downloading
+    case installed
+    case recognizing
+    case deleting
+    case cancelled
+    case failed
+
+    var isBusy: Bool {
+        switch self {
+        case .downloading, .recognizing, .deleting:
+            return true
+        case .idle, .installed, .cancelled, .failed:
+            return false
+        }
+    }
+}
+
+nonisolated enum WhisperRecognitionEnsembleLane: String, Codable, CaseIterable, Sendable {
+    case stt1 = "STT1"
+    case stt2 = "STT2"
+    case vad = "VAD"
+}
+
+nonisolated enum WhisperRecognitionEnsembleLaneStatus: String, Codable, Sendable {
+    case off
+    case on
+    case queued
+    case running
+    case complete
+    case failed
+    case blocked
+}
+
+nonisolated struct WhisperRecognitionEnsembleIndicator: Equatable, Codable, Sendable {
+    let lane: WhisperRecognitionEnsembleLane
+    let status: WhisperRecognitionEnsembleLaneStatus
+
+    var compactLabel: String {
+        "\(lane.rawValue) \(status.rawValue)"
+    }
+}
+
+nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
+    var selectedModelID: WhisperRecognitionModelID
+    var installedModelIDs: Set<WhisperRecognitionModelID>
+    var modelInstallInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo]
+    var usesSTT2Candidate: Bool
+    var phase: WhisperRecognitionMenuPhase
+    var progressFraction: Double
+    var detailText: String
+    var ensembleIndicators: [WhisperRecognitionEnsembleIndicator]
+
+    init(
+        selectedModelID: WhisperRecognitionModelID = .smallMultilingual,
+        installedModelIDs: Set<WhisperRecognitionModelID> = [],
+        modelInstallInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo] = [:],
+        usesSTT2Candidate: Bool = false,
+        phase: WhisperRecognitionMenuPhase = .idle,
+        progressFraction: Double = 0,
+        detailText: String = "Whisper ready",
+        ensembleIndicators: [WhisperRecognitionEnsembleIndicator] = WhisperRecognitionMenuState.defaultEnsembleIndicators
+    ) {
+        self.selectedModelID = selectedModelID
+        self.installedModelIDs = installedModelIDs
+        self.modelInstallInfosByID = modelInstallInfosByID
+        self.usesSTT2Candidate = usesSTT2Candidate
+        self.phase = phase
+        self.progressFraction = min(1, max(0, progressFraction))
+        self.detailText = detailText
+        self.ensembleIndicators = ensembleIndicators
+    }
+
+    var isRecognitionRunning: Bool {
+        phase == .recognizing
+    }
+
+    var isSelectedModelInstalled: Bool {
+        installedModelIDs.contains(selectedModelID)
+    }
+
+    var selectedModelInstallInfo: WhisperRecognitionModelInstallInfo? {
+        modelInstallInfosByID[selectedModelID]
+    }
+
+    var isSelectedModelUpdateAvailable: Bool {
+        selectedModelInstallInfo?.isUpdateAvailable == true
+    }
+
+    static let defaultEnsembleIndicators: [WhisperRecognitionEnsembleIndicator] = [
+        WhisperRecognitionEnsembleIndicator(lane: .stt1, status: .off),
+        WhisperRecognitionEnsembleIndicator(lane: .stt2, status: .off),
+        WhisperRecognitionEnsembleIndicator(lane: .vad, status: .on)
+    ]
+
+    var compactEnsembleStatusText: String {
+        ensembleIndicators.map(\.compactLabel).joined(separator: " · ")
+    }
+}
+
+nonisolated struct WhisperRecognitionModelInstallInfo: Equatable, Codable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let runtimeVariant: String
+    let modelRepository: String
+    let installedVersion: String
+    let availableVersion: String
+    let checksum: String
+    let installedAtISO8601: String
+    let localPathTail: String
+
+    var isUpdateAvailable: Bool {
+        !installedVersion.isEmpty
+            && !availableVersion.isEmpty
+            && installedVersion != availableVersion
+    }
+}
+
+nonisolated struct WhisperRecognitionSTT2Candidate: Equatable, Codable, Sendable {
+    let sourceModelID: String
+    let sourceModelCardURL: String
+    let sourceLicense: String
+    let runtimeModelID: WhisperRecognitionModelID
+    let runtimeVariant: String
+    let modelRepository: String
+    let licenseMetadataStatus: String
+    let releaseGate: String
+
+    static let fixed = WhisperRecognitionSTT2Candidate(
+        sourceModelID: "openai/whisper-large-v3-turbo",
+        sourceModelCardURL: "https://huggingface.co/openai/whisper-large-v3-turbo",
+        sourceLicense: "mit",
+        runtimeModelID: .largeMultilingual,
+        runtimeVariant: "openai_whisper-large-v3-v20240930_626MB",
+        modelRepository: "argmaxinc/whisperkit-coreml",
+        licenseMetadataStatus: "source_license_mit_checked_2026-06-28_release_review_required",
+        releaseGate: "candidate_metadata_only"
+    )
+}
+
+nonisolated enum WhisperRecognitionModelGate: String, Codable, Sendable {
+    case firstProof = "first_proof"
+    case blockedUntilSmallProof = "blocked_until_small_proof"
+    case blockedUntilManifestProof = "blocked_until_manifest_proof"
+}
+
+nonisolated struct WhisperRecognitionModelDescriptor: Equatable, Codable, Sendable {
+    let id: WhisperRecognitionModelID
+    let displayName: String
+    let family: String
+    let runtimeVariant: String
+    let modelRepository: String
+    let isMultilingual: Bool
+    let gate: WhisperRecognitionModelGate
+    let requiresChecksum: Bool
+    let isRuntimeDownloadSupported: Bool
+
+    var isEnabledForFirstProof: Bool {
+        gate == .firstProof
+    }
+
+    var availableVersion: String {
+        runtimeVariant
+    }
+}
+
+nonisolated enum WhisperRecognitionModelCatalog {
+    static let descriptors: [WhisperRecognitionModelDescriptor] = [
+        WhisperRecognitionModelDescriptor(
+            id: .smallMultilingual,
+            displayName: "Small Multilingual",
+            family: "Whisper",
+            runtimeVariant: "openai_whisper-small",
+            modelRepository: "argmaxinc/whisperkit-coreml",
+            isMultilingual: true,
+            gate: .firstProof,
+            requiresChecksum: true,
+            isRuntimeDownloadSupported: true
+        ),
+        WhisperRecognitionModelDescriptor(
+            id: .mediumMultilingual,
+            displayName: "Medium Multilingual",
+            family: "Whisper",
+            runtimeVariant: "openai_whisper-medium",
+            modelRepository: "argmaxinc/whisperkit-coreml",
+            isMultilingual: true,
+            gate: .blockedUntilManifestProof,
+            requiresChecksum: true,
+            isRuntimeDownloadSupported: false
+        ),
+        WhisperRecognitionModelDescriptor(
+            id: .largeMultilingual,
+            displayName: "Large Multilingual",
+            family: "Whisper",
+            runtimeVariant: "openai_whisper-large-v3-v20240930_626MB",
+            modelRepository: "argmaxinc/whisperkit-coreml",
+            isMultilingual: true,
+            gate: .blockedUntilSmallProof,
+            requiresChecksum: true,
+            isRuntimeDownloadSupported: true
+        )
+    ]
+
+    static var firstProofModel: WhisperRecognitionModelDescriptor {
+        descriptors.first { $0.gate == .firstProof }!
+    }
+
+    static func descriptor(for id: WhisperRecognitionModelID) -> WhisperRecognitionModelDescriptor? {
+        descriptors.first { $0.id == id }
+    }
+
+    static func runtimeDownloadIsSupported(for id: WhisperRecognitionModelID) -> Bool {
+        descriptor(for: id)?.isRuntimeDownloadSupported == true
+    }
+}
+
+nonisolated struct WhisperRecognitionSmallPipelineProof: Equatable, Codable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let sameClipProofPath: String
+    let baselineProofRunID: String
+    let completed: Bool
+    let checksumVerified: Bool
+    let subtitleCount: Int
+    let elapsedSeconds: TimeInterval
+
+    var isAccepted: Bool {
+        modelID == .smallMultilingual
+            && completed
+            && checksumVerified
+            && !sameClipProofPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !baselineProofRunID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && subtitleCount > 0
+            && elapsedSeconds > 0
+    }
+}
+
+nonisolated struct WhisperRecognitionModelManifestEntry: Equatable, Codable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let runtimeVariant: String
+    let modelRepository: String
+    let checksumAlgorithm: String
+    let expectedChecksum: String
+    let expectedByteCount: Int
+    let archiveFilename: String
+    let downloadPath: String
+    let downloadsExecutableCode: Bool
+
+    var isStructurallyValid: Bool {
+        runtimeVariant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            && modelRepository.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            && checksumAlgorithm == WhisperRecognitionModelChecksum.algorithm
+            && Self.isSHA256(expectedChecksum)
+            && expectedByteCount > 0
+            && archiveFilename.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            && downloadPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            && !downloadsExecutableCode
+    }
+
+    static func isSHA256(_ value: String) -> Bool {
+        value.count == 64 && value.allSatisfy { character in
+            character.isNumber || ("a"..."f").contains(character.lowercased())
+        }
+    }
+}
+
+nonisolated struct WhisperRecognitionModelManifest: Equatable, Codable, Sendable {
+    let schemaVersion: Int
+    let issuer: String
+    let manifestID: String
+    let generatedAt: Date
+    let entries: [WhisperRecognitionModelManifestEntry]
+
+    var isTaptionControlled: Bool {
+        schemaVersion >= 1
+            && issuer == "Taption"
+            && !manifestID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func entry(for modelID: WhisperRecognitionModelID) -> WhisperRecognitionModelManifestEntry? {
+        entries.first { $0.modelID == modelID }
+    }
+}
+
+nonisolated struct WhisperRecognitionModelDownloadProof: Equatable, Codable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let manifestID: String
+    let expectedChecksum: String
+    let actualChecksum: String
+    let expectedByteCount: Int
+    let actualByteCount: Int
+    let downloadedFromTaptionManifest: Bool
+    let downloadRetryCount: Int
+    let downloadDurationSeconds: TimeInterval
+    let resolvedLocalPath: String
+
+    var isAccepted: Bool {
+        downloadedFromTaptionManifest
+            && !manifestID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && expectedChecksum == actualChecksum
+            && WhisperRecognitionModelManifestEntry.isSHA256(actualChecksum)
+            && expectedByteCount > 0
+            && expectedByteCount == actualByteCount
+            && downloadRetryCount >= 0
+            && downloadDurationSeconds >= 0
+            && !resolvedLocalPath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+nonisolated struct WhisperRecognitionModelExpansionDecision: Equatable, Codable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let isExpansionEligible: Bool
+    let isDownloadEnabled: Bool
+    let reason: String
+    let requiredProofFields: [String]
+}
+
+nonisolated enum WhisperRecognitionModelExpansionGate {
+    static let mediumRequiredProofFields = [
+        "manifest.schemaVersion",
+        "manifest.issuer",
+        "manifest.manifestID",
+        "entry.modelID",
+        "entry.downloadsExecutableCode",
+        "entry.checksumAlgorithm",
+        "entry.expectedChecksum",
+        "entry.expectedByteCount",
+        "downloadProof.actualChecksum",
+        "downloadProof.actualByteCount",
+        "downloadProof.downloadedFromTaptionManifest",
+        "downloadProof.downloadRetryCount",
+        "downloadProof.downloadDurationSeconds",
+        "downloadProof.resolvedLocalPath"
+    ]
+
+    static let largeRequiredProofFields = [
+        "smallProof.sameClipProofPath",
+        "smallProof.baselineProofRunID",
+        "smallProof.completed",
+        "smallProof.checksumVerified",
+        "smallProof.subtitleCount",
+        "smallProof.elapsedSeconds"
+    ]
+
+    static func decision(
+        for modelID: WhisperRecognitionModelID,
+        manifest: WhisperRecognitionModelManifest? = nil,
+        downloadProof: WhisperRecognitionModelDownloadProof? = nil,
+        smallProof: WhisperRecognitionSmallPipelineProof? = nil
+    ) -> WhisperRecognitionModelExpansionDecision {
+        switch modelID {
+        case .smallMultilingual:
+            return WhisperRecognitionModelExpansionDecision(
+                modelID: modelID,
+                isExpansionEligible: true,
+                isDownloadEnabled: true,
+                reason: "small_first_proof_model",
+                requiredProofFields: []
+            )
+        case .mediumMultilingual:
+            return mediumDecision(modelID: modelID, manifest: manifest, downloadProof: downloadProof)
+        case .largeMultilingual:
+            return largeDecision(modelID: modelID, smallProof: smallProof)
+        }
+    }
+
+    private static func mediumDecision(
+        modelID: WhisperRecognitionModelID,
+        manifest: WhisperRecognitionModelManifest?,
+        downloadProof: WhisperRecognitionModelDownloadProof?
+    ) -> WhisperRecognitionModelExpansionDecision {
+        guard let manifest, manifest.isTaptionControlled else {
+            return blocked(modelID: modelID, reason: "medium_manifest_missing", fields: mediumRequiredProofFields)
+        }
+        guard let entry = manifest.entry(for: modelID), entry.isStructurallyValid else {
+            return blocked(modelID: modelID, reason: "medium_manifest_entry_invalid", fields: mediumRequiredProofFields)
+        }
+        guard let downloadProof,
+              downloadProof.modelID == modelID,
+              downloadProof.manifestID == manifest.manifestID,
+              downloadProof.expectedChecksum == entry.expectedChecksum,
+              downloadProof.expectedByteCount == entry.expectedByteCount,
+              downloadProof.isAccepted else {
+            return blocked(modelID: modelID, reason: "medium_download_proof_missing", fields: mediumRequiredProofFields)
+        }
+        return WhisperRecognitionModelExpansionDecision(
+            modelID: modelID,
+            isExpansionEligible: true,
+            isDownloadEnabled: true,
+            reason: "medium_manifest_checksum_download_proof_passed",
+            requiredProofFields: []
+        )
+    }
+
+    private static func largeDecision(
+        modelID: WhisperRecognitionModelID,
+        smallProof: WhisperRecognitionSmallPipelineProof?
+    ) -> WhisperRecognitionModelExpansionDecision {
+        guard smallProof?.isAccepted == true else {
+            return blocked(modelID: modelID, reason: "large_requires_small_pipeline_proof", fields: largeRequiredProofFields)
+        }
+        return WhisperRecognitionModelExpansionDecision(
+            modelID: modelID,
+            isExpansionEligible: true,
+            isDownloadEnabled: false,
+            reason: "large_small_pipeline_proof_passed_runtime_download_deferred",
+            requiredProofFields: ["large.runtimeDownloadProof", "large.memoryThermalBenchmark"]
+        )
+    }
+
+    private static func blocked(
+        modelID: WhisperRecognitionModelID,
+        reason: String,
+        fields: [String]
+    ) -> WhisperRecognitionModelExpansionDecision {
+        WhisperRecognitionModelExpansionDecision(
+            modelID: modelID,
+            isExpansionEligible: false,
+            isDownloadEnabled: false,
+            reason: reason,
+            requiredProofFields: fields
+        )
+    }
+}
+
+nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
+    let deviceTier: DevicePerformanceTier
+    let transcriptionWorkerCount: Int
+    let stagePublishMinimumInterval: TimeInterval
+    let firstProofClipLimit: TimeInterval
+    let firstStableWindowDuration: TimeInterval
+    let keepsPlaybackLaneIndependent: Bool
+    let batchesDraftSubtitlePublishes: Bool
+
+    static func firstProof(for profile: DeviceResourceProfile) -> WhisperRecognitionPerformanceProfile {
+        makeFirstProof(for: profile, effectiveTier: profile.performanceTier)
+    }
+
+    static func progressiveProof(
+        for profile: DeviceResourceProfile,
+        modelID: WhisperRecognitionModelID,
+        duration: TimeInterval
+    ) -> WhisperRecognitionPerformanceProfile {
+        let base = firstProof(for: profile)
+        guard modelID == .mediumMultilingual,
+              duration > base.firstProofClipLimit,
+              profile.performanceTier == .high else {
+            return base
+        }
+        return makeFirstProof(for: profile, effectiveTier: .medium)
+    }
+
+    func accuracyFirstLiveDraftPublishing(modelID: WhisperRecognitionModelID) -> WhisperRecognitionPerformanceProfile {
+        WhisperRecognitionPerformanceProfile(
+            deviceTier: deviceTier,
+            transcriptionWorkerCount: transcriptionWorkerCount,
+            stagePublishMinimumInterval: stagePublishMinimumInterval,
+            firstProofClipLimit: firstProofClipLimit,
+            firstStableWindowDuration: max(
+                firstStableWindowDuration,
+                Self.accuracyFirstMinimumLiveWindowDuration(for: modelID, tier: deviceTier)
+            ),
+            keepsPlaybackLaneIndependent: keepsPlaybackLaneIndependent,
+            batchesDraftSubtitlePublishes: false
+        )
+    }
+
+    func throttledForInteractivePlayback() -> WhisperRecognitionPerformanceProfile {
+        WhisperRecognitionPerformanceProfile(
+            deviceTier: deviceTier,
+            transcriptionWorkerCount: 1,
+            stagePublishMinimumInterval: max(stagePublishMinimumInterval, 0.45),
+            firstProofClipLimit: firstProofClipLimit,
+            firstStableWindowDuration: firstStableWindowDuration,
+            keepsPlaybackLaneIndependent: keepsPlaybackLaneIndependent,
+            batchesDraftSubtitlePublishes: false
+        )
+    }
+
+    private static func makeFirstProof(
+        for profile: DeviceResourceProfile,
+        effectiveTier: DevicePerformanceTier
+    ) -> WhisperRecognitionPerformanceProfile {
+        let workerCount: Int
+        let publishInterval: TimeInterval
+        let firstWindowDuration: TimeInterval
+        switch effectiveTier {
+        case .high:
+            workerCount = min(4, max(2, profile.activeProcessorCount - 2))
+            publishInterval = 0.25
+            firstWindowDuration = 2
+        case .medium:
+            workerCount = min(2, max(1, profile.activeProcessorCount - 2))
+            publishInterval = 0.35
+            firstWindowDuration = 5
+        case .low:
+            workerCount = 1
+            publishInterval = 0.5
+            firstWindowDuration = 8
+        }
+
+        return WhisperRecognitionPerformanceProfile(
+            deviceTier: effectiveTier,
+            transcriptionWorkerCount: workerCount,
+            stagePublishMinimumInterval: publishInterval,
+            firstProofClipLimit: 60,
+            firstStableWindowDuration: firstWindowDuration,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+    }
+
+    private static func accuracyFirstMinimumLiveWindowDuration(
+        for modelID: WhisperRecognitionModelID,
+        tier: DevicePerformanceTier
+    ) -> TimeInterval {
+        switch modelID {
+        case .smallMultilingual:
+            return tier == .low ? 8 : 5
+        case .mediumMultilingual:
+            return tier == .low ? 10 : 8
+        case .largeMultilingual:
+            return tier == .low ? 12 : 8
+        }
+    }
+
+    static let balancedFirstProof = WhisperRecognitionPerformanceProfile(
+        deviceTier: .medium,
+        transcriptionWorkerCount: 2,
+        stagePublishMinimumInterval: 0.35,
+        firstProofClipLimit: 60,
+        firstStableWindowDuration: 8,
+        keepsPlaybackLaneIndependent: true,
+        batchesDraftSubtitlePublishes: true
+    )
+}
+
+nonisolated struct WhisperRecognitionResourceGovernorDecision: Equatable, Sendable {
+    let profile: WhisperRecognitionPerformanceProfile
+    let policyID: String
+    let isThrottled: Bool
+}
+
+nonisolated struct WhisperRecognitionResourceGovernorState: Equatable, Sendable {
+    let playbackActive: Bool
+    let editActive: Bool
+
+    nonisolated static let idle = WhisperRecognitionResourceGovernorState(
+        playbackActive: false,
+        editActive: false
+    )
+}
+
+nonisolated enum WhisperRecognitionResourceGovernor {
+    static func governedProfile(
+        baseProfile: WhisperRecognitionPerformanceProfile,
+        modelID: WhisperRecognitionModelID,
+        playbackActive: Bool,
+        editActive: Bool
+    ) -> WhisperRecognitionResourceGovernorDecision {
+        let modelNeedsThrottle = modelID == .mediumMultilingual || modelID == .largeMultilingual
+        let shouldThrottle = editActive || (playbackActive && modelNeedsThrottle)
+        guard shouldThrottle else {
+            return WhisperRecognitionResourceGovernorDecision(
+                profile: baseProfile,
+                policyID: "standard",
+                isThrottled: false
+            )
+        }
+        return WhisperRecognitionResourceGovernorDecision(
+            profile: baseProfile.throttledForInteractivePlayback(),
+            policyID: "interactive_throttle",
+            isThrottled: true
+        )
+    }
+}
+
+nonisolated enum WhisperRecognitionWindowStrategyID: String, CaseIterable, Codable, Sendable {
+    case wholeFile = "whole_file"
+    case window180Seconds = "window_180s"
+    case window600Seconds = "window_600s"
+    case adaptiveWindow = "adaptive_window"
+
+    static let defaultStrategy: WhisperRecognitionWindowStrategyID = .adaptiveWindow
+
+    var defaultWindowDuration: TimeInterval {
+        switch self {
+        case .wholeFile:
+            return 0
+        case .window180Seconds, .adaptiveWindow:
+            return 180
+        case .window600Seconds:
+            return 600
+        }
+    }
+
+    static func normalized(_ rawValue: String?) -> WhisperRecognitionWindowStrategyID? {
+        guard let rawValue else { return nil }
+        let normalized = rawValue
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .replacingOccurrences(of: "-", with: "_")
+        guard !normalized.isEmpty else { return nil }
+        return Self(rawValue: normalized)
+    }
+}
+
+nonisolated enum WhisperRecognitionModelInstallState: String, Codable, Equatable, Sendable {
+    case missing
+    case downloading
+    case installed
+    case deleting
+    case failed
+}
+
+nonisolated struct WhisperRecognitionModelRecord: Equatable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let state: WhisperRecognitionModelInstallState
+    let localURL: URL?
+    let checksum: String?
+    let updatedAt: Date
+}
+
+nonisolated struct WhisperRecognitionModelDownloadPlan: Equatable, Sendable {
+    let modelID: WhisperRecognitionModelID
+    let runtimeVariant: String
+    let modelRepository: String
+    let requiresChecksumVerification: Bool
+    let storesInAppContainer: Bool
+    let downloadsExecutableCode: Bool
+}
+
+nonisolated enum WhisperRecognitionModelChecksum {
+    static let algorithm = "sha256-directory-v1"
+
+    static func digest(
+        for url: URL,
+        excludingRelativePaths excludedRelativePaths: Set<String> = []
+    ) throws -> String {
+        var hasher = SHA256()
+        let fileURLs = try regularFileURLs(under: url)
+        for fileURL in fileURLs {
+            let relativePath = fileURL.path.replacingOccurrences(of: url.path + "/", with: "")
+            if excludedRelativePaths.contains(relativePath) {
+                continue
+            }
+            hasher.update(data: Data(relativePath.utf8))
+            hasher.update(data: Data([0]))
+            try update(&hasher, withContentsOf: fileURL)
+            hasher.update(data: Data([0]))
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func byteCount(
+        for url: URL,
+        excludingRelativePaths excludedRelativePaths: Set<String> = []
+    ) throws -> Int {
+        let fileURLs = try regularFileURLs(under: url)
+        return try fileURLs.reduce(0) { partialCount, fileURL in
+            let relativePath = fileURL.path.replacingOccurrences(of: url.path + "/", with: "")
+            if excludedRelativePaths.contains(relativePath) {
+                return partialCount
+            }
+            let attributes = try FileManager.default.attributesOfItem(atPath: fileURL.path)
+            let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
+            return partialCount + size
+        }
+    }
+
+    private static func regularFileURLs(under url: URL) throws -> [URL] {
+        let resourceKeys: Set<URLResourceKey> = [.isRegularFileKey]
+        guard let enumerator = FileManager.default.enumerator(
+            at: url,
+            includingPropertiesForKeys: Array(resourceKeys),
+            options: [.skipsHiddenFiles]
+        ) else {
+            return []
+        }
+        return try enumerator.compactMap { item in
+            guard let fileURL = item as? URL else { return nil }
+            let values = try fileURL.resourceValues(forKeys: resourceKeys)
+            return values.isRegularFile == true ? fileURL : nil
+        }
+        .sorted { $0.path < $1.path }
+    }
+
+    private static func update(_ hasher: inout SHA256, withContentsOf fileURL: URL) throws {
+        let handle = try FileHandle(forReadingFrom: fileURL)
+        defer { try? handle.close() }
+        while true {
+            let chunk = try handle.read(upToCount: 1024 * 1024) ?? Data()
+            if chunk.isEmpty { break }
+            hasher.update(data: chunk)
+        }
+    }
+}
+
+actor WhisperRecognitionModelStore {
+    private var records: [WhisperRecognitionModelID: WhisperRecognitionModelRecord] = [:]
+    private let clock: @Sendable () -> Date
+
+    init(clock: @escaping @Sendable () -> Date = Date.init) {
+        self.clock = clock
+    }
+
+    func record(for modelID: WhisperRecognitionModelID) -> WhisperRecognitionModelRecord {
+        records[modelID] ?? WhisperRecognitionModelRecord(
+            modelID: modelID,
+            state: .missing,
+            localURL: nil,
+            checksum: nil,
+            updatedAt: clock()
+        )
+    }
+
+    func downloadPlan(for modelID: WhisperRecognitionModelID) -> WhisperRecognitionModelDownloadPlan {
+        let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
+        return WhisperRecognitionModelDownloadPlan(
+            modelID: modelID,
+            runtimeVariant: descriptor?.runtimeVariant ?? "",
+            modelRepository: descriptor?.modelRepository ?? "",
+            requiresChecksumVerification: descriptor?.requiresChecksum ?? true,
+            storesInAppContainer: true,
+            downloadsExecutableCode: false
+        )
+    }
+
+    func markDownloading(_ modelID: WhisperRecognitionModelID) {
+        records[modelID] = WhisperRecognitionModelRecord(
+            modelID: modelID,
+            state: .downloading,
+            localURL: nil,
+            checksum: nil,
+            updatedAt: clock()
+        )
+    }
+
+    func markInstalled(_ modelID: WhisperRecognitionModelID, localURL: URL, checksum: String) {
+        records[modelID] = WhisperRecognitionModelRecord(
+            modelID: modelID,
+            state: .installed,
+            localURL: localURL,
+            checksum: checksum,
+            updatedAt: clock()
+        )
+    }
+
+    func delete(_ modelID: WhisperRecognitionModelID) {
+        records[modelID] = WhisperRecognitionModelRecord(
+            modelID: modelID,
+            state: .missing,
+            localURL: nil,
+            checksum: nil,
+            updatedAt: clock()
+        )
+    }
+}
