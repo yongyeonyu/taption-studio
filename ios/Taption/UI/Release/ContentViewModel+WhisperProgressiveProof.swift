@@ -659,7 +659,22 @@ extension ContentViewModel {
                 if cancelAfterVisibleDraft, hasVisibleDraft, !packet.isFinal {
                     let cancelledAt = ProcessInfo.processInfo.systemUptime
                     let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "proof_cancelled")
-                    let proofResourceEnd = Self.whisperProgressiveProofResourceSample()
+                    let proofResourceBeforeCacheRelease = Self.whisperProgressiveProofResourceSample()
+                    let runtimeCacheReleaseFields = await releaseWhisperRecognitionRuntimeCacheIfNeeded(
+                        modelURL: modelURL,
+                        memoryPressureStage: proofResourceBeforeCacheRelease.resource.pressureStage,
+                        trigger: "progressive_proof_cancelled",
+                        runtime: runtime
+                    )
+                    let runtimeCacheReleased: Bool
+                    if case let .bool(value)? = runtimeCacheReleaseFields["whisperkit_runtime_cache_released"] {
+                        runtimeCacheReleased = value
+                    } else {
+                        runtimeCacheReleased = false
+                    }
+                    let proofResourceEnd = runtimeCacheReleased
+                        ? Self.whisperProgressiveProofResourceSample()
+                        : proofResourceBeforeCacheRelease
                     var cancelFields: [String: AutomationLogValue] = [
                         "model_id": .string(modelID.rawValue),
                         "runtime_variant": .string(descriptor?.runtimeVariant ?? ""),
@@ -697,6 +712,9 @@ extension ContentViewModel {
                         ),
                         uniquingKeysWith: { _, new in new }
                     )
+                    cancelFields.merge(runtimeCacheReleaseFields, uniquingKeysWith: { _, new in new })
+                    cancelFields["whisperkit_runtime_cache_release_memory_pressure_stage_before"] =
+                        .string(proofResourceBeforeCacheRelease.resource.pressureStage)
                     cancelFields.merge(auditFields, uniquingKeysWith: { _, new in new })
                     statusMessage = "Auto Caption proof cancelled."
                     logAutomation("whisper_progressive_proof_cancelled", fields: cancelFields)
@@ -735,7 +753,22 @@ extension ContentViewModel {
                 proofLogURL: proofLogURL
             )
             let elapsed = Date().timeIntervalSince(startedAt)
-            let proofResourceEnd = Self.whisperProgressiveProofResourceSample()
+            let proofResourceBeforeCacheRelease = Self.whisperProgressiveProofResourceSample()
+            let runtimeCacheReleaseFields = await releaseWhisperRecognitionRuntimeCacheIfNeeded(
+                modelURL: modelURL,
+                memoryPressureStage: proofResourceBeforeCacheRelease.resource.pressureStage,
+                trigger: "progressive_proof_completed",
+                runtime: runtime
+            )
+            let runtimeCacheReleased: Bool
+            if case let .bool(value)? = runtimeCacheReleaseFields["whisperkit_runtime_cache_released"] {
+                runtimeCacheReleased = value
+            } else {
+                runtimeCacheReleased = false
+            }
+            let proofResourceEnd = runtimeCacheReleased
+                ? Self.whisperProgressiveProofResourceSample()
+                : proofResourceBeforeCacheRelease
             var fields: [String: AutomationLogValue] = [
                 "snapshot_count": .int(snapshotCount),
                 "visible_draft_snapshot_count": .int(visibleDraftSnapshotCount),
@@ -775,6 +808,9 @@ extension ContentViewModel {
                 ),
                 uniquingKeysWith: { _, new in new }
             )
+            fields.merge(runtimeCacheReleaseFields, uniquingKeysWith: { _, new in new })
+            fields["whisperkit_runtime_cache_release_memory_pressure_stage_before"] =
+                .string(proofResourceBeforeCacheRelease.resource.pressureStage)
             fields.merge(
                 Self.whisperProgressiveProofInteractionSummaryFields(
                     editElapsedMilliseconds: editElapsedSamples,

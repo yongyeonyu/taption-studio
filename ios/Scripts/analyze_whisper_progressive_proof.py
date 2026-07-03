@@ -156,6 +156,7 @@ def main() -> int:
     parser.add_argument("--require-resource-governor-throttle-during-recognition", action="store_true")
     parser.add_argument("--require-edit-active-resource-governor", action="store_true")
     parser.add_argument("--require-memory-pressure-resource-governor", action="store_true")
+    parser.add_argument("--require-whisperkit-runtime-cache-release-under-memory-pressure", action="store_true")
     parser.add_argument("--require-subtitle-patch-publish", action="store_true")
     parser.add_argument("--require-stt2-candidate-executed", action="store_true")
     parser.add_argument("--require-connected-device-resource-proof", action="store_true")
@@ -596,6 +597,27 @@ def main() -> int:
     memory_pressure_stage_end = (
         string_field(latest_completed, "memory_pressure_stage_end") if latest_completed else ""
     )
+    whisperkit_runtime_cache_released = (
+        bool_field(latest_completed, "whisperkit_runtime_cache_released") if latest_completed else None
+    )
+    whisperkit_runtime_cache_release_status = (
+        string_field(latest_completed, "whisperkit_runtime_cache_release_status") if latest_completed else ""
+    )
+    whisperkit_runtime_cache_release_trigger = (
+        string_field(latest_completed, "whisperkit_runtime_cache_release_trigger") if latest_completed else ""
+    )
+    whisperkit_runtime_cache_release_memory_pressure_stage = (
+        string_field(latest_completed, "whisperkit_runtime_cache_release_memory_pressure_stage")
+        if latest_completed else ""
+    )
+    whisperkit_runtime_cache_release_memory_pressure_stage_before = (
+        string_field(latest_completed, "whisperkit_runtime_cache_release_memory_pressure_stage_before")
+        if latest_completed else ""
+    )
+    whisperkit_runtime_cache_release_deleted_model_files = (
+        bool_field(latest_completed, "whisperkit_runtime_cache_release_deleted_model_files")
+        if latest_completed else None
+    )
     battery_level_start = numeric_float(latest_completed, "battery_level_start") if latest_completed else None
     battery_level_end = numeric_float(latest_completed, "battery_level_end") if latest_completed else None
     battery_delta_percent = numeric_float(latest_completed, "battery_delta_percent") if latest_completed else None
@@ -670,6 +692,32 @@ def main() -> int:
             failures.append(
                 "memory_pressure_stage_end_too_high_"
                 f"value_{memory_pressure_stage_end}_max_{args.max_memory_pressure_stage}"
+            )
+    if args.require_whisperkit_runtime_cache_release_under_memory_pressure:
+        if whisperkit_runtime_cache_released is not True:
+            failures.append("missing_whisperkit_runtime_cache_released")
+        if whisperkit_runtime_cache_release_status != "released":
+            failures.append(
+                "whisperkit_runtime_cache_release_status_"
+                f"{whisperkit_runtime_cache_release_status or 'missing'}"
+            )
+        if whisperkit_runtime_cache_release_memory_pressure_stage not in {"warning", "critical"}:
+            failures.append(
+                "whisperkit_runtime_cache_release_memory_pressure_stage_"
+                f"{whisperkit_runtime_cache_release_memory_pressure_stage or 'missing'}"
+            )
+        if (
+            whisperkit_runtime_cache_release_memory_pressure_stage_before
+            and whisperkit_runtime_cache_release_memory_pressure_stage_before not in {"warning", "critical"}
+        ):
+            failures.append(
+                "whisperkit_runtime_cache_release_memory_pressure_stage_before_"
+                f"{whisperkit_runtime_cache_release_memory_pressure_stage_before}"
+            )
+        if whisperkit_runtime_cache_release_deleted_model_files is not False:
+            failures.append(
+                "whisperkit_runtime_cache_release_deleted_model_files_"
+                f"{whisperkit_runtime_cache_release_deleted_model_files}"
             )
 
     vad_status = string_field(latest_completed, "vad_status") if latest_completed else ""
@@ -933,6 +981,18 @@ def main() -> int:
         "process_cpu_percent_end": process_cpu_percent_end,
         "memory_pressure_stage_start": memory_pressure_stage_start,
         "memory_pressure_stage_end": memory_pressure_stage_end,
+        "whisperkit_runtime_cache_released": whisperkit_runtime_cache_released,
+        "whisperkit_runtime_cache_release_status": whisperkit_runtime_cache_release_status,
+        "whisperkit_runtime_cache_release_trigger": whisperkit_runtime_cache_release_trigger,
+        "whisperkit_runtime_cache_release_memory_pressure_stage": (
+            whisperkit_runtime_cache_release_memory_pressure_stage
+        ),
+        "whisperkit_runtime_cache_release_memory_pressure_stage_before": (
+            whisperkit_runtime_cache_release_memory_pressure_stage_before
+        ),
+        "whisperkit_runtime_cache_release_deleted_model_files": (
+            whisperkit_runtime_cache_release_deleted_model_files
+        ),
         "resource_governor_memory_pressure_stage_during_recognition": (
             resource_governor_memory_pressure_stage_during_recognition
         ),

@@ -514,6 +514,30 @@ extension ContentViewModel {
         )
     }
 
+    func releaseWhisperRecognitionRuntimeCacheIfNeeded(
+        modelURL: URL?,
+        memoryPressureStage: String,
+        trigger: String,
+        runtime: WhisperKitRecognitionRuntime? = nil
+    ) async -> [String: AutomationLogValue] {
+        let normalizedStage = WhisperRecognitionResourceGovernorState.normalizedMemoryPressureStage(memoryPressureStage)
+        let shouldRelease = normalizedStage == "warning" || normalizedStage == "critical"
+        let releaseRuntime = runtime ?? whisperRecognitionRuntime
+        let released = shouldRelease
+            ? await releaseRuntime.releaseCachedModelForMemoryPressure(stage: normalizedStage)
+            : false
+        return [
+            "whisperkit_runtime_cache_release_trigger": .string(trigger),
+            "whisperkit_runtime_cache_release_memory_pressure_stage": .string(normalizedStage),
+            "whisperkit_runtime_cache_release_status": .string(
+                released ? "released" : (shouldRelease ? "no_cached_model" : "kept")
+            ),
+            "whisperkit_runtime_cache_released": .bool(released),
+            "whisperkit_runtime_cache_release_deleted_model_files": .bool(false),
+            "whisperkit_runtime_cache_release_model_folder": .string(modelURL?.lastPathComponent ?? "")
+        ]
+    }
+
     func flushPendingWhisperProgressiveSnapshotAfterDrag(reason: String) {
         guard timelineDragSession == nil,
               let pending = pendingWhisperProgressiveSnapshot
@@ -2375,11 +2399,13 @@ extension ContentViewModel {
         defer { whisperUserRecognitionTask = nil }
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .on : .off
+        var recognitionModelURL: URL?
         do {
             let record = try await ensureWhisperMenuModelDownloaded(modelID)
             guard let modelURL = record.localURL ?? whisperMenuModelURLsByID[modelID] else {
                 throw WhisperKitRecognitionRuntimeError.unsupportedModel
             }
+            recognitionModelURL = modelURL
             whisperMenuModelURLsByID[modelID] = modelURL
             var installed = whisperRecognitionMenuState.installedModelIDs
             installed.insert(modelID)
@@ -2568,6 +2594,15 @@ extension ContentViewModel {
                     uniquingKeysWith: { _, new in new }
                 )
             }
+            let completionMemoryPressureStage = PlaybackResourceSampler.memoryOnlySample().pressureStage
+            fields.merge(
+                await releaseWhisperRecognitionRuntimeCacheIfNeeded(
+                    modelURL: modelURL,
+                    memoryPressureStage: completionMemoryPressureStage,
+                    trigger: "recognition_completed"
+                ),
+                uniquingKeysWith: { _, new in new }
+            )
             fields.merge(
                 Self.whisperProgressiveCompletionRuntimeFields(
                     lastPacket?.runtimeMetrics,
@@ -2605,6 +2640,15 @@ extension ContentViewModel {
                 Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
                 uniquingKeysWith: { _, new in new }
             )
+            let cancellationMemoryPressureStage = PlaybackResourceSampler.memoryOnlySample().pressureStage
+            fields.merge(
+                await releaseWhisperRecognitionRuntimeCacheIfNeeded(
+                    modelURL: recognitionModelURL,
+                    memoryPressureStage: cancellationMemoryPressureStage,
+                    trigger: "recognition_cancelled"
+                ),
+                uniquingKeysWith: { _, new in new }
+            )
             logAutomation(
                 "whisper_menu_recognition_cancelled",
                 fields: fields
@@ -2637,6 +2681,15 @@ extension ContentViewModel {
             )
             fields.merge(
                 Self.whisperMenuRecognitionComputeFields(workerCount: performanceProfile.transcriptionWorkerCount),
+                uniquingKeysWith: { _, new in new }
+            )
+            let failureMemoryPressureStage = PlaybackResourceSampler.memoryOnlySample().pressureStage
+            fields.merge(
+                await releaseWhisperRecognitionRuntimeCacheIfNeeded(
+                    modelURL: recognitionModelURL,
+                    memoryPressureStage: failureMemoryPressureStage,
+                    trigger: "recognition_failed"
+                ),
                 uniquingKeysWith: { _, new in new }
             )
             logAutomation("whisper_menu_recognition_failed", fields: fields)

@@ -164,6 +164,12 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "thermal_state_start": "nominal",
                 "thermal_state_end": "fair",
                 "thermal_state_max": "fair",
+                "whisperkit_runtime_cache_released": True,
+                "whisperkit_runtime_cache_release_status": "released",
+                "whisperkit_runtime_cache_release_trigger": "progressive_proof_completed",
+                "whisperkit_runtime_cache_release_memory_pressure_stage": "warning",
+                "whisperkit_runtime_cache_release_memory_pressure_stage_before": "warning",
+                "whisperkit_runtime_cache_release_deleted_model_files": False,
                 "protected_row_count": 1,
                 "recognized_subtitle_count": 2,
                 "recognition_first_visible_draft_latency_sec": 1.4,
@@ -342,6 +348,8 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(payload["resource_governor_memory_pressure_stage_during_recognition"], "warning")
         self.assertEqual(payload["battery_level_status"], "sampled")
         self.assertEqual(payload["thermal_state_max"], "fair")
+        self.assertTrue(payload["whisperkit_runtime_cache_released"])
+        self.assertFalse(payload["whisperkit_runtime_cache_release_deleted_model_files"])
 
     def test_connected_device_memory_pressure_budget_accepts_warning(self) -> None:
         result = self.run_analyzer(
@@ -405,6 +413,38 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
             "memory_pressure_stage_end_too_high_value_critical_max_warning",
             payload["failures"],
         )
+
+    def test_whisperkit_runtime_cache_release_gate_accepts_pressure_release(self) -> None:
+        result = self.run_analyzer(
+            self.proof_records(),
+            *self.strict_args(),
+            "--require-whisperkit-runtime-cache-release-under-memory-pressure",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["whisperkit_runtime_cache_released"])
+        self.assertEqual(payload["whisperkit_runtime_cache_release_status"], "released")
+        self.assertEqual(payload["whisperkit_runtime_cache_release_memory_pressure_stage"], "warning")
+        self.assertFalse(payload["whisperkit_runtime_cache_release_deleted_model_files"])
+
+    def test_whisperkit_runtime_cache_release_gate_rejects_model_file_delete(self) -> None:
+        records = self.proof_records()
+        records[5]["whisperkit_runtime_cache_released"] = False
+        records[5]["whisperkit_runtime_cache_release_status"] = "kept"
+        records[5]["whisperkit_runtime_cache_release_deleted_model_files"] = True
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-whisperkit-runtime-cache-release-under-memory-pressure",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_whisperkit_runtime_cache_released", payload["failures"])
+        self.assertIn("whisperkit_runtime_cache_release_status_kept", payload["failures"])
+        self.assertIn("whisperkit_runtime_cache_release_deleted_model_files_True", payload["failures"])
 
     def test_connected_device_resource_gate_rejects_missing_resource_fields(self) -> None:
         records = self.proof_records()

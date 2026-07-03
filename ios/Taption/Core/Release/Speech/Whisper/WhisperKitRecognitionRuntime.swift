@@ -106,6 +106,19 @@ actor WhisperKitRecognitionRuntime {
         }
     }
 
+    func releaseCachedModelForMemoryPressure(stage: String) -> Bool {
+        let normalizedStage = WhisperRecognitionResourceGovernorState.normalizedMemoryPressureStage(stage)
+        guard normalizedStage == "warning" || normalizedStage == "critical" else {
+            return false
+        }
+        guard cachedWhisperKit != nil || cachedModelFolderPath != nil else {
+            return false
+        }
+        cachedModelFolderPath = nil
+        cachedWhisperKit = nil
+        return true
+    }
+
     func deleteSmallModelArtifact(_ record: WhisperRecognitionModelRecord) async throws {
         if let localURL = record.localURL,
            FileManager.default.fileExists(atPath: localURL.path) {

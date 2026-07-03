@@ -1048,6 +1048,19 @@
     `xcui_edit_l_handle_ready_size_ok_count=1`. Host
     `automationmodetool status` still prints disabled, but auth bypass plus
     `passcodeRequired=false` allowed xcodebuild to enter the XCUITest body.
+  - `2026-07-04 KST`: after the owner clarified Face ID was off, the iPad lock
+    state was checked again and reports `passcodeRequired=false` /
+    `unlockedSinceBoot=true`; the iPhone still reports `passcodeRequired=true`.
+    The connected-iPad touch keyboard / L-handle XCUITest body passed again at
+    `ios/Reports/BetaDeviceTest/automation-passcode-off-lhandle-20260703T190719Z/`.
+    Analyzer reports `failures=[]`, `xcui_status=0`,
+    `xcui_edit_l_handle_drag_count=6`,
+    `xcui_edit_l_handle_drag_frontmost_count=6`,
+    `xcui_touch_keyboard_text_changed_count=11`,
+    `timeline_visible_follow_dispatch_p95_ms=1.5873`, and
+    `touch_move_to_visual_p95_ms=7.3090`. Host Automation Mode still prints
+    disabled, but no-auth on-demand execution is proven by the successful body
+    run.
 - Remaining action:
   - The edit-mode physical L-handle literal-coordinate proof is now current.
     Keep it separate from the broader touch-latency gate; the
@@ -1103,6 +1116,32 @@
     `279.1MB`). Treat this as proof that the memory-pressure governor activates
     correctly, while the memory-pressure optimization gate remains open until a
     rerun ends at `warning` or better.
+  - `2026-07-04 KST`: next memory-pressure mitigation is to release only the
+    in-memory WhisperKit runtime cache when Recognition completion, cancellation,
+    failure, or progressive proof completion samples memory pressure at
+    `warning`/`critical`. This must not delete, rewrite, or invalidate the
+    installed model directory or model manifest; proof fields must include
+    `whisperkit_runtime_cache_released=true`,
+    `whisperkit_runtime_cache_release_status=released`,
+    `whisperkit_runtime_cache_release_deleted_model_files=false`, the release
+    trigger, and the before/after memory-pressure stage. Keep the existing
+    model lifecycle/no-redownload proof separate; rerun the connected-iPad Large
+    overlap proof and pass the warning budget before closing the memory-pressure
+    optimization gate.
+  - `2026-07-04 KST`: connected-iPad Large overlap proof passed after wiring
+    the progressive proof runtime itself into the cache-release path at
+    `ios/Reports/WhisperProgressiveProof/recognition-nle-overlap-cache-release-large-300s-20260703T191623Z/`.
+    Analyzer reports `failures=[]`, `memory_pressure_stage_end=warning`,
+    `whisperkit_runtime_cache_released=true`,
+    `whisperkit_runtime_cache_release_status=released`,
+    `whisperkit_runtime_cache_release_deleted_model_files=false`,
+    `resource_governor_throttle_policy_during_recognition=memory_pressure_throttle`,
+    `edit_responsiveness_p95_ms=1.0125`,
+    `seek_responsiveness_p95_ms=0.8916`,
+    `playback_toggle_responsiveness_p95_ms=514.3098`, and thermal max
+    `nominal`. This closes the current post-Recognition memory-pressure warning
+    budget for Large overlap proof while preserving the separate
+    model-lifecycle/no-redownload gate.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
