@@ -16,19 +16,20 @@
     "status": "missing_reference_transcript",
     "word_count": null
   },
-  "repo_head": "a1c622987a20e1ecbd815371c6bd10670e8dc485",
+  "repo_head": "5bdcfba91e043ca172a22c40dc1b999c7862d759",
   "schema_version": "taption.whisper_vad_benchmark.v1",
   "selected_default_variant": "baseline_no_vad_windows",
   "selection_reason": "Default remains no-VAD until transcript-grounded VAD accuracy proof is accepted.",
   "shared_fixture": {
-    "audio_preprocessing_mode": "shared_clip_audio_cache",
+    "audio_preprocessing_mode": "filter_off",
     "clip_end_sec": 300.0,
     "clip_start_sec": 0.0,
     "duration_sec": null,
     "language_code": "ko-KR",
     "media_filename": "내프로젝트(5).mp4 or 디자인_주행성능_안정성까지...mp4",
     "media_id": "owner-real-device-long-form-korean-video",
-    "media_sha256": ""
+    "media_sha256": "",
+    "vad_source_cache": "shared_clip_audio_cache"
   },
   "status": "blocked_missing_reference_and_variant_proofs",
   "tolerances": {

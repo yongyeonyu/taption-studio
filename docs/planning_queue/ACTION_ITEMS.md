@@ -67,20 +67,18 @@
   acceptance remain intentionally blocked by their explicit gates.
 - `2026-07-03` live action gate audit now records the whole remaining queue in
   `docs/validation_evidence/live_action_item_gates_20260703.json`. Validation
-  passed `python3 ios/Scripts/test_audit_live_action_item_gates.py` and
-  `python3 ios/Scripts/audit_live_action_item_gates.py --repo-root .
-  --use-live-host-status --device-id 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E
-  --use-live-device-lock --output
-  docs/validation_evidence/live_action_item_gates_20260703.json
-  --require-accounted`. The audit reports `status=blocked_external_gates`,
-  `all_local_gates_accounted=true`, `accepted_count=0`,
-  `safely_blocked_count=5`, and `ready_for_device_proof_count=2`; touch latency
-  and video L-handle are ready for their next connected-device proof instead of
-  blocked on host Automation Mode. Remaining blockers are Medium manifest +
-  post-relaunch proof missing, App Store Text/account fields missing, low-end
-  phone proof missing, high-tier owner enablement missing, and RNNoise
-  model/license/App Review/device proof missing. The post-refactor Medium and
-  model-storage audits now read
+  passed `python3 -m unittest ios/Scripts/test_audit_live_action_item_gates.py`
+  and the report-dir audit against
+  `ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/`.
+  The audit reports `status=blocked_external_gates`,
+  `all_local_gates_accounted=true`, `accepted_count=1`,
+  `safely_blocked_count=5`, and `ready_for_device_proof_count=1`; the video
+  L-handle item is accepted from connected-iPad XCUITest body evidence, while
+  touch latency remains ready for a separate retained-render packet proof.
+  Remaining blockers are Medium manifest + post-relaunch proof missing, App
+  Store Text/account fields missing, low-end phone proof missing, high-tier
+  owner enablement missing, and RNNoise model/license/App Review/device proof
+  missing. The post-refactor Medium and model-storage audits now read
   `WhisperRecognitionModelCatalogStore.swift` and
   `ContentViewModel+WhisperMenuModelStorage.swift` instead of stale pre-split
   owner files.
@@ -1152,6 +1150,16 @@
   3. Add import/export compatibility gates for each supported external NLE path:
      media relinking, clip order, clip boundaries, timeline timebase, caption
      text/timing, and round-trip loss reporting.
+- `2026-07-03`: first pure model graph slice landed in
+  `NLEProjectGraphSnapshot`. It builds deterministic project/media/clip/caption
+  track/caption segment/cut nodes and graph edges from `AISSProjectMappedFields`
+  or `AISSProjectEditableTrackLoadResult` without touching `ContentViewModel` or
+  UI state. Segment node IDs are derived from track id, cue index, frame range,
+  and duplicate ordinal, not subtitle UUID or text, so text edits do not change
+  graph identity. Focused proof:
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
   2. The first multiclip feature goal is multiple clip import plus Auto Caption

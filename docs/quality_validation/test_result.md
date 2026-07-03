@@ -62,11 +62,19 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     gating, external-AI source-surface policy, and their focused Python unit
     tests. The remaining App Store closeout gate is account-side only.
   - Current-head connected-iPad NLE behavior proof, Medium, App Store
-    account-side metadata/pricing/screenshots/privacy proof, touch/L-handle
+    account-side metadata/pricing/screenshots/privacy proof, touch retained-render
     physical XCUITest, future iPhone support, RNNoise acceptance, and build113
-    connected-iPad behavior proof remain
-    separate open gates
-    documented in `ACTION_ITEMS.md`.
+    connected-iPad behavior proof remain separate open gates documented in
+    `ACTION_ITEMS.md`. The L-handle physical XCUITest gate is now accepted
+    separately and must not be used as retained-render touch proof.
+- latest NLE project graph model proof:
+  - `NLEProjectGraphSnapshot` now builds deterministic project/media/clip/caption
+    track/caption segment/cut nodes plus graph edges from AISS mapped fields or
+    editable-track load results without UI wiring.
+  - Focused proof passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+    -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - latest post-release touch/L-handle physical XCUITest proof:
   - `ios/Reports/BetaDeviceTest/touch-lhandle-after-passcode-off-20260703T150837Z/`
     ran on the connected iPad after passcode-off/Developer Tools recheck and

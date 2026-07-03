@@ -1,0 +1,484 @@
+import CoreGraphics
+import CryptoKit
+import Foundation
+
+nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
+    let project: ProjectNode
+    let mediaNodes: [MediaNode]
+    let clipNodes: [ClipNode]
+    let captionTrackNodes: [CaptionTrackNode]
+    let captionSegmentNodes: [CaptionSegmentNode]
+    let cutBoundaryNodes: [CutBoundaryNode]
+    let edges: [Edge]
+
+    nonisolated var nodeCount: Int {
+        1 + mediaNodes.count + clipNodes.count + captionTrackNodes.count + captionSegmentNodes.count + cutBoundaryNodes.count
+    }
+
+    nonisolated static func make(from mappedFields: AISSProjectMappedFields) -> NLEProjectGraphSnapshot {
+        make(
+            from: mappedFields,
+            editableSegmentCountOverride: nil,
+            referenceSegmentCountOverrides: [:],
+            captionSegmentsByTrackKey: [:]
+        )
+    }
+
+    nonisolated static func make(from loadResult: AISSProjectEditableTrackLoadResult) -> NLEProjectGraphSnapshot {
+        let referenceOverrides = Dictionary(
+            uniqueKeysWithValues: loadResult.referenceTracks.map {
+                ($0.track.key, $0.preservedSegmentCount)
+            }
+        )
+        var captionSegmentsByTrackKey = [loadResult.track.key: loadResult.subtitles]
+        for referenceTrack in loadResult.referenceTracks {
+            captionSegmentsByTrackKey[referenceTrack.track.key] = referenceTrack.subtitles
+        }
+        return make(
+            from: loadResult.mappedFields,
+            editableSegmentCountOverride: loadResult.subtitles.count,
+            referenceSegmentCountOverrides: referenceOverrides,
+            captionSegmentsByTrackKey: captionSegmentsByTrackKey
+        )
+    }
+
+    private nonisolated static func make(
+        from mappedFields: AISSProjectMappedFields,
+        editableSegmentCountOverride: Int?,
+        referenceSegmentCountOverrides: [String: Int],
+        captionSegmentsByTrackKey: [String: [SubtitleSegment]]
+    ) -> NLEProjectGraphSnapshot {
+        let project = ProjectNode(
+            id: stableID(prefix: "project", parts: [
+                mappedFields.sourceURL?.stableGraphIdentity ?? mappedFields.title,
+                mappedFields.storageSchema,
+                mappedFields.mode
+            ]),
+            title: mappedFields.title,
+            sourceURL: mappedFields.sourceURL,
+            storageSchema: mappedFields.storageSchema,
+            mode: mappedFields.mode,
+            primaryFPS: mappedFields.primaryFPS,
+            frameDuration: mappedFields.frameDuration,
+            totalFrames: mappedFields.totalFrames,
+            totalDuration: mappedFields.totalDuration,
+            lastPlayheadFrame: mappedFields.lastPlayheadFrame
+        )
+        let mediaNodes = mediaNodes(for: mappedFields)
+        let mediaIDByIdentity = Dictionary(uniqueKeysWithValues: mediaNodes.map { ($0.stableIdentity, $0.id) })
+        let clips = mappedFields.clips
+            .sorted { lhs, rhs in
+                if lhs.order == rhs.order {
+                    return lhs.timelineStartFrame < rhs.timelineStartFrame
+                }
+                return lhs.order < rhs.order
+            }
+            .map { clip in
+                let mediaIdentity = mediaIdentity(for: clip, mappedFields: mappedFields)
+                return ClipNode(
+                    id: stableID(prefix: "clip", parts: [
+                        clip.id,
+                        "\(clip.order)",
+                        "\(clip.timelineStartFrame)",
+                        "\(clip.timelineEndFrame)"
+                    ]),
+                    clipID: clip.id,
+                    order: clip.order,
+                    kind: clip.kind,
+                    mediaNodeID: mediaIDByIdentity[mediaIdentity] ?? stableID(prefix: "media", parts: [mediaIdentity]),
+                    displayName: clip.displayName,
+                    timelineStartFrame: clip.timelineStartFrame,
+                    timelineEndFrame: clip.timelineEndFrame,
+                    timelineStart: clip.timelineStart,
+                    timelineEnd: clip.timelineEnd,
+                    sourceFrameCount: clip.sourceFrameCount,
+                    sourceDuration: clip.sourceDuration,
+                    fps: clip.fps,
+                    sourceSize: clip.sourceSize
+                )
+            }
+        let captionTracks = captionTrackNodes(
+            for: mappedFields,
+            editableSegmentCountOverride: editableSegmentCountOverride,
+            referenceSegmentCountOverrides: referenceSegmentCountOverrides
+        )
+        let captionSegments = captionSegmentNodes(
+            for: captionTracks,
+            captionSegmentsByTrackKey: captionSegmentsByTrackKey,
+            fps: mappedFields.primaryFPS
+        )
+        let cuts = mappedFields.cutBoundaries.map {
+            CutBoundaryNode(
+                id: stableID(prefix: "cut", parts: [
+                    "\($0.frame)",
+                    $0.kind.rawValue,
+                    $0.source,
+                    $0.detector,
+                    $0.status
+                ]),
+                frame: $0.frame,
+                time: $0.time,
+                fps: $0.fps,
+                kind: $0.kind,
+                source: $0.source,
+                detector: $0.detector,
+                status: $0.status
+            )
+        }
+        return NLEProjectGraphSnapshot(
+            project: project,
+            mediaNodes: mediaNodes,
+            clipNodes: clips,
+            captionTrackNodes: captionTracks,
+            captionSegmentNodes: captionSegments,
+            cutBoundaryNodes: cuts,
+            edges: edges(
+                project: project,
+                mediaNodes: mediaNodes,
+                clipNodes: clips,
+                captionTrackNodes: captionTracks,
+                captionSegmentNodes: captionSegments,
+                cutBoundaryNodes: cuts
+            )
+        )
+    }
+
+    private nonisolated static func mediaNodes(for mappedFields: AISSProjectMappedFields) -> [MediaNode] {
+        var seen = Set<String>()
+        var nodes: [MediaNode] = []
+
+        func append(
+            identity: String,
+            kind: MediaAssetKind,
+            url: URL?,
+            displayName: String,
+            duration: TimeInterval?,
+            sourceSize: CGSize?,
+            photoLibraryIdentifier: String?
+        ) {
+            guard seen.insert(identity).inserted else { return }
+            nodes.append(
+                MediaNode(
+                    id: stableID(prefix: "media", parts: [identity]),
+                    stableIdentity: identity,
+                    kind: kind,
+                    url: url,
+                    displayName: displayName,
+                    duration: duration,
+                    sourceSize: sourceSize,
+                    photoLibraryIdentifier: photoLibraryIdentifier
+                )
+            )
+        }
+
+        if let asset = mappedFields.mediaAsset {
+            append(
+                identity: mediaIdentity(for: asset, photoLibraryIdentifier: mappedFields.photoLibraryVideoIdentifier),
+                kind: asset.kind,
+                url: asset.url,
+                displayName: asset.displayName,
+                duration: asset.duration,
+                sourceSize: asset.sourceSize,
+                photoLibraryIdentifier: mappedFields.photoLibraryVideoIdentifier
+            )
+        }
+
+        for clip in mappedFields.clips {
+            append(
+                identity: mediaIdentity(for: clip, mappedFields: mappedFields),
+                kind: clip.kind,
+                url: clip.sourceURL,
+                displayName: clip.displayName,
+                duration: clip.sourceDuration > 0 ? clip.sourceDuration : nil,
+                sourceSize: clip.sourceSize,
+                photoLibraryIdentifier: clip.sourceURL?.scheme == "ph" ? mappedFields.photoLibraryVideoIdentifier : nil
+            )
+        }
+
+        return nodes.sorted { lhs, rhs in
+            if lhs.displayName == rhs.displayName {
+                return lhs.id < rhs.id
+            }
+            return lhs.displayName < rhs.displayName
+        }
+    }
+
+    private nonisolated static func captionTrackNodes(
+        for mappedFields: AISSProjectMappedFields,
+        editableSegmentCountOverride: Int?,
+        referenceSegmentCountOverrides: [String: Int]
+    ) -> [CaptionTrackNode] {
+        var tracks: [CaptionTrackNode] = []
+        if let editable = mappedFields.editableFinalTrack {
+            tracks.append(
+                captionTrackNode(
+                    for: editable,
+                    segmentCountOverride: editableSegmentCountOverride
+                )
+            )
+        }
+        tracks.append(
+            contentsOf: mappedFields.referenceTextTracks.map {
+                captionTrackNode(
+                    for: $0,
+                    segmentCountOverride: referenceSegmentCountOverrides[$0.key]
+                )
+            }
+        )
+        return tracks.sorted { lhs, rhs in
+            if lhs.role == rhs.role {
+                return lhs.id < rhs.id
+            }
+            return lhs.role == .editable
+        }
+    }
+
+    private nonisolated static func captionTrackNode(
+        for track: AISSProjectResolvedTextTrack,
+        segmentCountOverride: Int?
+    ) -> CaptionTrackNode {
+        CaptionTrackNode(
+            id: stableID(prefix: "caption", parts: [
+                track.role.rawValue,
+                track.key,
+                track.path,
+                track.source
+            ]),
+            key: track.key,
+            source: track.source,
+            role: track.role,
+            path: track.path,
+            url: track.url,
+            format: track.format,
+            segmentCount: segmentCountOverride ?? track.segmentCount,
+            signature: track.signature
+        )
+    }
+
+    private nonisolated static func captionSegmentNodes(
+        for tracks: [CaptionTrackNode],
+        captionSegmentsByTrackKey: [String: [SubtitleSegment]],
+        fps: Double
+    ) -> [CaptionSegmentNode] {
+        tracks.flatMap { track in
+            var duplicateOrdinals: [String: Int] = [:]
+            return (captionSegmentsByTrackKey[track.key] ?? []).map { segment in
+                let startFrame = frame(for: segment.start, fps: fps)
+                let endFrame = frame(for: segment.end, fps: fps)
+                let duplicateKey = "\(segment.index)|\(startFrame)|\(endFrame)"
+                let ordinal = duplicateOrdinals[duplicateKey, default: 0]
+                duplicateOrdinals[duplicateKey] = ordinal + 1
+                return CaptionSegmentNode(
+                    id: stableID(prefix: "caption-segment", parts: [
+                        track.id,
+                        "\(segment.index)",
+                        "\(startFrame)",
+                        "\(endFrame)",
+                        "\(ordinal)"
+                    ]),
+                    trackNodeID: track.id,
+                    trackKey: track.key,
+                    role: track.role,
+                    cueIndex: segment.index,
+                    duplicateOrdinal: ordinal,
+                    start: segment.start,
+                    end: segment.end,
+                    startFrame: startFrame,
+                    endFrame: endFrame,
+                    isGap: segment.isGap,
+                    textCharacterCount: segment.text.count,
+                    speaker: segment.speaker,
+                    source: segment.source
+                )
+            }
+        }
+        .sorted { lhs, rhs in
+            if lhs.trackNodeID == rhs.trackNodeID {
+                if lhs.startFrame == rhs.startFrame {
+                    if lhs.endFrame == rhs.endFrame {
+                        return lhs.duplicateOrdinal < rhs.duplicateOrdinal
+                    }
+                    return lhs.endFrame < rhs.endFrame
+                }
+                return lhs.startFrame < rhs.startFrame
+            }
+            return lhs.trackNodeID < rhs.trackNodeID
+        }
+    }
+
+    private nonisolated static func edges(
+        project: ProjectNode,
+        mediaNodes: [MediaNode],
+        clipNodes: [ClipNode],
+        captionTrackNodes: [CaptionTrackNode],
+        captionSegmentNodes: [CaptionSegmentNode],
+        cutBoundaryNodes: [CutBoundaryNode]
+    ) -> [Edge] {
+        var result: [Edge] = []
+        result += mediaNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsMedia) }
+        result += clipNodes.flatMap {
+            [
+                Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsClip),
+                Edge(sourceID: $0.id, targetID: $0.mediaNodeID, kind: .clipUsesMedia)
+            ]
+        }
+        result += captionTrackNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsCaptionTrack) }
+        result += captionSegmentNodes.map { Edge(sourceID: $0.trackNodeID, targetID: $0.id, kind: .trackContainsCaptionSegment) }
+        result += cutBoundaryNodes.map { Edge(sourceID: project.id, targetID: $0.id, kind: .projectContainsCutBoundary) }
+        return result.sorted()
+    }
+
+    private nonisolated static func mediaIdentity(for asset: MediaAsset, photoLibraryIdentifier: String?) -> String {
+        if let photoLibraryIdentifier, !photoLibraryIdentifier.isEmpty {
+            return "ph:\(photoLibraryIdentifier)"
+        }
+        return asset.url.stableGraphIdentity
+    }
+
+    private nonisolated static func mediaIdentity(
+        for clip: AISSProjectMappedClip,
+        mappedFields: AISSProjectMappedFields
+    ) -> String {
+        if clip.sourceURL?.scheme == "ph",
+           let identifier = mappedFields.photoLibraryVideoIdentifier,
+           !identifier.isEmpty {
+            return "ph:\(identifier)"
+        }
+        if let sourceURL = clip.sourceURL {
+            return sourceURL.stableGraphIdentity
+        }
+        return "clip-source:\(clip.displayName):\(clip.order)"
+    }
+
+    private nonisolated static func stableID(prefix: String, parts: [String]) -> String {
+        let payload = parts
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .joined(separator: "|")
+        let digest = SHA256.hash(data: Data(payload.utf8))
+        let hash = digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+        return "\(prefix):\(hash)"
+    }
+
+    private nonisolated static func frame(for time: TimeInterval, fps: Double) -> Int {
+        guard fps.isFinite, fps > 0, time.isFinite else { return 0 }
+        return max(0, Int((time * fps).rounded()))
+    }
+}
+
+extension NLEProjectGraphSnapshot {
+    nonisolated struct ProjectNode: Equatable, Sendable {
+        let id: String
+        let title: String
+        let sourceURL: URL?
+        let storageSchema: String
+        let mode: String
+        let primaryFPS: Double
+        let frameDuration: TimeInterval
+        let totalFrames: Int
+        let totalDuration: TimeInterval
+        let lastPlayheadFrame: Int
+    }
+
+    nonisolated struct MediaNode: Equatable, Sendable {
+        let id: String
+        let stableIdentity: String
+        let kind: MediaAssetKind
+        let url: URL?
+        let displayName: String
+        let duration: TimeInterval?
+        let sourceSize: CGSize?
+        let photoLibraryIdentifier: String?
+    }
+
+    nonisolated struct ClipNode: Equatable, Sendable {
+        let id: String
+        let clipID: String
+        let order: Int
+        let kind: MediaAssetKind
+        let mediaNodeID: String
+        let displayName: String
+        let timelineStartFrame: Int
+        let timelineEndFrame: Int
+        let timelineStart: TimeInterval
+        let timelineEnd: TimeInterval
+        let sourceFrameCount: Int
+        let sourceDuration: TimeInterval
+        let fps: Double
+        let sourceSize: CGSize?
+    }
+
+    nonisolated struct CaptionTrackNode: Equatable, Sendable {
+        let id: String
+        let key: String
+        let source: String
+        let role: AISSProjectTextTrackRole
+        let path: String
+        let url: URL?
+        let format: String
+        let segmentCount: Int
+        let signature: String
+    }
+
+    nonisolated struct CaptionSegmentNode: Equatable, Sendable {
+        let id: String
+        let trackNodeID: String
+        let trackKey: String
+        let role: AISSProjectTextTrackRole
+        let cueIndex: Int
+        let duplicateOrdinal: Int
+        let start: TimeInterval
+        let end: TimeInterval
+        let startFrame: Int
+        let endFrame: Int
+        let isGap: Bool
+        let textCharacterCount: Int
+        let speaker: String?
+        let source: String?
+    }
+
+    nonisolated struct CutBoundaryNode: Equatable, Sendable {
+        let id: String
+        let frame: Int
+        let time: TimeInterval
+        let fps: Double
+        let kind: AISSProjectCutBoundaryKind
+        let source: String
+        let detector: String
+        let status: String
+    }
+
+    nonisolated enum EdgeKind: String, Equatable, Sendable {
+        case projectContainsMedia
+        case projectContainsClip
+        case projectContainsCaptionTrack
+        case projectContainsCutBoundary
+        case clipUsesMedia
+        case trackContainsCaptionSegment
+    }
+
+    nonisolated struct Edge: Comparable, Sendable {
+        let sourceID: String
+        let targetID: String
+        let kind: EdgeKind
+
+        nonisolated static func < (lhs: Edge, rhs: Edge) -> Bool {
+            if lhs.sourceID == rhs.sourceID {
+                if lhs.targetID == rhs.targetID {
+                    return lhs.kind.rawValue < rhs.kind.rawValue
+                }
+                return lhs.targetID < rhs.targetID
+            }
+            return lhs.sourceID < rhs.sourceID
+        }
+    }
+}
+
+private extension URL {
+    nonisolated var stableGraphIdentity: String {
+        if isFileURL {
+            return standardizedFileURL.path
+        }
+        return absoluteString
+    }
+}
