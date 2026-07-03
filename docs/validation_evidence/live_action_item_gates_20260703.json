@@ -7,16 +7,15 @@
     {
       "accepted": false,
       "blocked_reasons": [
-        "host_automation_mode_disabled",
-        "connected_device_locked"
+        "host_automation_mode_disabled"
       ],
       "facts": {
         "device_lock": {
           "command_available": true,
           "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
-          "locked": true,
-          "output_excerpt": "15:22:02 Acquired tunnel connection to device. 15:22:02 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: true • unlockedSinceBoot: true",
-          "passcode_required": true,
+          "locked": false,
+          "output_excerpt": "20:12:11 Acquired tunnel connection to device. 20:12:11 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "passcode_required": false,
           "returncode": 0,
           "source": "live"
         },
@@ -37,8 +36,7 @@
       },
       "id": "touch-latency-procreate-class-input-pipeline",
       "next_unblock_actions": [
-        "Enable host Automation Mode and verify `/usr/bin/automationmodetool status` reports enabled.",
-        "Unlock the connected iPad and keep it awake before starting the XCUITest proof."
+        "Enable host Automation Mode and verify `/usr/bin/automationmodetool status` reports enabled."
       ],
       "proof_boundary": [
         "This is preflight evidence only.",
@@ -72,12 +70,12 @@
             "runtime_enabled_requires_connected_manifest_download_proof": true,
             "runtime_enabled_requires_post_relaunch_all_models_proof": true
           },
+          "model_catalog_path": "/Users/u_mo_c/Documents/taption/ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift",
           "notes": [
             "Medium must not be enabled by flipping isRuntimeDownloadSupported alone.",
             "Accepted requires both connected-iPad manifest-accepted download proof and post-relaunch Small/Medium/Large no-redownload proof."
           ],
           "safely_blocked": true,
-          "skeleton_path": "/Users/u_mo_c/Documents/taption/ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift",
           "status": "blocked"
         },
         "whisper_storage_surface": {
@@ -87,7 +85,7 @@
             "opening_documents_in_place_enabled": true,
             "primary_application_support_index": 130,
             "primary_document_directory_index": 46,
-            "source": "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift",
+            "source": "ios/Taption/UI/Release/ContentViewModel+WhisperMenuModelStorage.swift",
             "storage_root": "Documents/WhisperModels/Menu"
           },
           "findings": [],
@@ -123,16 +121,15 @@
     {
       "accepted": false,
       "blocked_reasons": [
-        "host_automation_mode_disabled",
-        "connected_device_locked"
+        "host_automation_mode_disabled"
       ],
       "facts": {
         "device_lock": {
           "command_available": true,
           "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
-          "locked": true,
-          "output_excerpt": "15:22:02 Acquired tunnel connection to device. 15:22:02 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: true • unlockedSinceBoot: true",
-          "passcode_required": true,
+          "locked": false,
+          "output_excerpt": "20:12:11 Acquired tunnel connection to device. 20:12:11 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "passcode_required": false,
           "returncode": 0,
           "source": "live"
         },
@@ -153,8 +150,7 @@
       },
       "id": "video-player-l-handle-topmost-touch-target",
       "next_unblock_actions": [
-        "Enable host Automation Mode and verify `/usr/bin/automationmodetool status` reports enabled.",
-        "Unlock the connected iPad and keep it awake before starting the XCUITest proof."
+        "Enable host Automation Mode and verify `/usr/bin/automationmodetool status` reports enabled."
       ],
       "proof_boundary": [
         "This is preflight evidence only.",

@@ -34,9 +34,9 @@ class MediumModelEnablementGateAuditTests(unittest.TestCase):
         manifest_download_proof: bool,
         relaunch_all_models_proof: bool,
     ) -> None:
-        skeleton_path = root / "ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift"
-        skeleton_path.parent.mkdir(parents=True, exist_ok=True)
-        skeleton_path.write_text(
+        catalog_path = root / "ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift"
+        catalog_path.parent.mkdir(parents=True, exist_ok=True)
+        catalog_path.write_text(
             textwrap.dedent(
                 f"""\
                 enum Fixture {{

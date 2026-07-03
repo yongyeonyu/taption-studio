@@ -51,7 +51,7 @@ def write_fixture_repo(
         ),
         encoding="utf-8",
     )
-    source_path = root / "ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift"
+    source_path = root / "ios/Taption/UI/Release/ContentViewModel+WhisperMenuModelStorage.swift"
     source_path.parent.mkdir(parents=True, exist_ok=True)
     source_path.write_text(
         primary_source
@@ -82,7 +82,7 @@ def write_fixture_repo(
 
                 static func migrate() {
                     _ = ".cache/huggingface/download"
-                    _ = "migrated_model_count"
+                    _ = "migratedModelIDs"
                 }
             }
             """
@@ -140,7 +140,7 @@ class WhisperModelStorageSurfaceAuditTests(unittest.TestCase):
 
                         static func migrate() {
                             _ = ".cache/huggingface/download"
-                            _ = "migrated_model_count"
+                            _ = "migratedModelIDs"
                         }
                     }
                     """

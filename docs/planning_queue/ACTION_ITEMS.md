@@ -56,10 +56,12 @@
   `proved=15`, `partial=0`, `unproved=0`.
 - latest live-queue audit: `2026-07-03` post-`01.00.56 (113)` local/source
   gates were rechecked. Touch/L-handle physical XCUITest still cannot enter the
-  test body because host Automation Mode remains disabled; Recognition Medium,
-  App Store account-side metadata/pricing/screenshots/privacy answers, iPhone
-  low-end performance, high-tier owner/prepare,
-  and RNNoise acceptance remain intentionally blocked by their explicit gates.
+  test body because host Automation Mode remains disabled; the connected iPad
+  live lock check now reports `passcodeRequired=false` and
+  `unlockedSinceBoot=true`. Recognition Medium, App Store account-side
+  metadata/pricing/screenshots/privacy answers, iPhone low-end performance,
+  high-tier owner/prepare, and RNNoise acceptance remain intentionally blocked
+  by their explicit gates.
 - `2026-07-03` live action gate audit now records the whole remaining queue in
   `docs/validation_evidence/live_action_item_gates_20260703.json`. Validation
   passed `python3 ios/Scripts/test_audit_live_action_item_gates.py` and
@@ -70,10 +72,14 @@
   --require-accounted`. The audit reports `status=blocked_external_gates`,
   `all_local_gates_accounted=true`, `accepted_count=0`,
   `safely_blocked_count=7`, and `ready_for_device_proof_count=0`; item-level
-  blockers are host Automation Mode disabled/device locked, Medium manifest +
-  post-relaunch proof missing, App Store Text/account fields missing, low-end
-  phone proof missing, high-tier owner/cold Large prepare proof missing, and
-  RNNoise model/license/App Review/device proof missing.
+  blockers are host Automation Mode disabled, Medium manifest + post-relaunch
+  proof missing, App Store Text/account fields missing, low-end phone proof
+  missing, high-tier owner/cold Large prepare proof missing, and RNNoise
+  model/license/App Review/device proof missing. The post-refactor Medium and
+  model-storage audits now read
+  `WhisperRecognitionModelCatalogStore.swift` and
+  `ContentViewModel+WhisperMenuModelStorage.swift` instead of stale pre-split
+  owner files.
 - The same live gate now includes `next_unblock_actions` for each item, so the
   next run can move directly from `blocked_external_gates` to the correct
   connected-device, account-side, owner-decision, or license proof instead of

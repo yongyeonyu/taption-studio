@@ -12,7 +12,7 @@ from typing import Any
 
 
 DEFAULT_EVIDENCE_PATH = Path("docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json")
-SKELETON_PATH = Path("ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift")
+MODEL_CATALOG_PATH = Path("ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift")
 
 
 def read_text(path: Path) -> str:
@@ -55,8 +55,8 @@ def medium_runtime_download_supported(skeleton_text: str) -> bool | None:
 def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     evidence = load_json(evidence_path)
-    skeleton_text = read_text(repo_root / SKELETON_PATH)
-    runtime_supported = medium_runtime_download_supported(skeleton_text)
+    catalog_text = read_text(repo_root / MODEL_CATALOG_PATH)
+    runtime_supported = medium_runtime_download_supported(catalog_text)
     manifest_download_proof = (
         json_field(evidence, "manifest.connected_ipad_manifest_accepted_download_proof_present")
         is True
@@ -102,7 +102,7 @@ def audit(repo_root: Path, evidence_path: Path) -> dict[str, Any]:
         "accepted": accepted,
         "safely_blocked": safely_blocked,
         "evidence_path": str(evidence_path),
-        "skeleton_path": str(repo_root / SKELETON_PATH),
+        "model_catalog_path": str(repo_root / MODEL_CATALOG_PATH),
         "facts": {
             "medium_runtime_download_supported": runtime_supported,
             "connected_ipad_manifest_accepted_download_proof_present": manifest_download_proof,

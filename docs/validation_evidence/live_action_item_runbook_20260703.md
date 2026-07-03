@@ -16,10 +16,8 @@ This runbook does not prove completion. It only lists the next evidence needed t
 - Safely blocked: `true`
 - Blocked reasons:
   - host_automation_mode_disabled
-  - connected_device_locked
 - Next unblock actions:
   - Enable host Automation Mode and verify `/usr/bin/automationmodetool status` reports enabled.
-  - Unlock the connected iPad and keep it awake before starting the XCUITest proof.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status
@@ -53,10 +51,8 @@ ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 - Safely blocked: `true`
 - Blocked reasons:
   - host_automation_mode_disabled
-  - connected_device_locked
 - Next unblock actions:
   - Enable host Automation Mode and verify `/usr/bin/automationmodetool status` reports enabled.
-  - Unlock the connected iPad and keep it awake before starting the XCUITest proof.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status

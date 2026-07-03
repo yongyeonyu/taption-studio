@@ -12,7 +12,7 @@ from typing import Any
 
 
 INFO_PLIST_PATH = Path("ios/Taption/Info.plist")
-WHISPER_SOURCE_PATH = Path("ios/Taption/UI/Release/ContentViewModel+WhisperProgressiveRecognition.swift")
+WHISPER_SOURCE_PATH = Path("ios/Taption/UI/Release/ContentViewModel+WhisperMenuModelStorage.swift")
 
 
 def read_text(path: Path) -> str:
@@ -80,7 +80,10 @@ def analyze(repo_root: Path) -> dict[str, Any]:
         token_present(source, ".cache")
         and token_present(source, "huggingface")
         and token_present(source, "download")
-        and token_present(source, "migrated_model_count")
+        and (
+            token_present(source, "migrateLegacyWhisperMenuModelIfNeeded")
+            or token_present(source, "migratedModelIDs")
+        )
     )
 
     gates = {
