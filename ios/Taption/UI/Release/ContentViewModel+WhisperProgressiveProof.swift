@@ -78,6 +78,11 @@ nonisolated enum WhisperProgressiveProofAuditPolicy {
         return digest.map { String(format: "%02x", $0) }.joined()
     }
 
+    static func dataHash(_ data: Data) -> String {
+        let digest = SHA256.hash(data: data)
+        return digest.map { String(format: "%02x", $0) }.joined()
+    }
+
     static func utf8ByteCount(_ text: String) -> Int {
         Data(text.utf8).count
     }
@@ -212,6 +217,16 @@ private struct WhisperProgressiveProofSTT2PrewarmResult {
     let prepareElapsed: TimeInterval
     let whisperKitPrepareElapsed: TimeInterval
     let cacheHit: Bool
+}
+
+private struct WhisperProgressiveProofTranscriptArtifact {
+    let textURL: URL
+    let timedURL: URL
+    let rowCount: Int
+    let textByteCount: Int
+    let textSHA256: String
+    let timedByteCount: Int
+    let timedSHA256: String
 }
 
 extension ContentViewModel {
@@ -376,6 +391,7 @@ extension ContentViewModel {
                 vadWindowPolicy: vadWindowPolicy,
                 stt2CandidateEnabled: stt2CandidateEnabled,
                 executeSTT2CandidateBenchmark: executeSTT2CandidateBenchmark,
+                proofLogURL: proofLogURL,
                 proofLogger: proofLogger
             )
         }
@@ -399,6 +415,7 @@ extension ContentViewModel {
         vadWindowPolicy: WhisperRecognitionVADWindowPolicyID,
         stt2CandidateEnabled: Bool,
         executeSTT2CandidateBenchmark: Bool,
+        proofLogURL: URL,
         proofLogger: WhisperDeviceProofFileEventLogger
     ) async {
         whisperProgressiveLatestRuntimeMetricFields = [:]
@@ -712,6 +729,10 @@ extension ContentViewModel {
             } else {
                 stt2BenchmarkResult = WhisperProgressiveProofSTT2BenchmarkResult(fields: [:], rows: [])
             }
+            let hypothesisTranscriptArtifact = try? Self.writeWhisperProgressiveProofTranscriptArtifacts(
+                rows: lastPacket?.snapshot.rows ?? [],
+                proofLogURL: proofLogURL
+            )
             let elapsed = Date().timeIntervalSince(startedAt)
             let proofResourceEnd = Self.whisperProgressiveProofResourceSample()
             var fields: [String: AutomationLogValue] = [
@@ -774,6 +795,14 @@ extension ContentViewModel {
                 uniquingKeysWith: { _, new in new }
             )
             fields.merge(stt2BenchmarkResult.fields, uniquingKeysWith: { _, new in new })
+            if let hypothesisTranscriptArtifact {
+                fields.merge(
+                    Self.whisperProgressiveProofTranscriptArtifactFields(hypothesisTranscriptArtifact),
+                    uniquingKeysWith: { _, new in new }
+                )
+            } else {
+                fields["hypothesis_transcript_status"] = .string("unavailable")
+            }
             fields.merge(Self.whisperRecognitionVADFields(vadPlan), uniquingKeysWith: { _, new in new })
             fields.merge(
                 Self.whisperProgressiveProofVADPolicyFields(vadWindowPolicy),
@@ -1796,6 +1825,90 @@ extension ContentViewModel {
         return progressiveDocumentsDirectory(fileManager: fileManager)
             .appendingPathComponent("WhisperProof", isDirectory: true)
             .appendingPathComponent(filename, isDirectory: false)
+    }
+
+    private static func writeWhisperProgressiveProofTranscriptArtifacts(
+        rows: [WhisperRecognitionDraftRow],
+        proofLogURL: URL,
+        fileManager: FileManager = .default
+    ) throws -> WhisperProgressiveProofTranscriptArtifact {
+        let artifactDirectory = proofLogURL.deletingLastPathComponent()
+        try fileManager.createDirectory(at: artifactDirectory, withIntermediateDirectories: true)
+        let baseName = proofLogURL.deletingPathExtension().lastPathComponent
+        let textURL = artifactDirectory.appendingPathComponent("\(baseName)-hypothesis.txt", isDirectory: false)
+        let timedURL = artifactDirectory.appendingPathComponent("\(baseName)-hypothesis-timed.json", isDirectory: false)
+        var normalizedRows: [WhisperRecognitionDraftRow] = []
+        for row in rows {
+            let text = row.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { continue }
+            normalizedRows.append(
+                WhisperRecognitionDraftRow(
+                    id: row.id,
+                    start: row.start,
+                    end: row.end,
+                    text: text,
+                    speakerID: row.speakerID,
+                    state: row.state,
+                    sourceWindowID: row.sourceWindowID
+                )
+            )
+        }
+        normalizedRows.sort { lhs, rhs in
+            lhs.start == rhs.start ? lhs.end < rhs.end : lhs.start < rhs.start
+        }
+        let transcriptText = normalizedRows.map { $0.text }.joined(separator: "\n")
+        let transcriptData = Data(transcriptText.utf8)
+        try transcriptData.write(to: textURL, options: Data.WritingOptions.atomic)
+
+        var timedRows: [[String: Any]] = []
+        for row in normalizedRows {
+            let timedRow: [String: Any] = [
+                "id": row.id.uuidString,
+                "start": row.start,
+                "end": row.end,
+                "duration": max(0, row.end - row.start),
+                "text": row.text,
+                "state": row.state.rawValue,
+                "speaker_id": row.speakerID ?? "",
+                "source_window_id": row.sourceWindowID?.uuidString ?? ""
+            ]
+            timedRows.append(timedRow)
+        }
+        let timedPayload: [String: Any] = [
+            "schema_version": "taption.whisper_progressive_hypothesis.v1",
+            "row_count": normalizedRows.count,
+            "rows": timedRows
+        ]
+        let timedData = try JSONSerialization.data(
+            withJSONObject: timedPayload,
+            options: [.prettyPrinted, .sortedKeys]
+        )
+        try timedData.write(to: timedURL, options: Data.WritingOptions.atomic)
+
+        return WhisperProgressiveProofTranscriptArtifact(
+            textURL: textURL,
+            timedURL: timedURL,
+            rowCount: normalizedRows.count,
+            textByteCount: transcriptData.count,
+            textSHA256: WhisperProgressiveProofAuditPolicy.dataHash(transcriptData),
+            timedByteCount: timedData.count,
+            timedSHA256: WhisperProgressiveProofAuditPolicy.dataHash(timedData)
+        )
+    }
+
+    private static func whisperProgressiveProofTranscriptArtifactFields(
+        _ artifact: WhisperProgressiveProofTranscriptArtifact
+    ) -> [String: AutomationLogValue] {
+        [
+            "hypothesis_transcript_status": .string("written"),
+            "hypothesis_transcript_filename": .string(artifact.textURL.lastPathComponent),
+            "hypothesis_transcript_sha256": .string(artifact.textSHA256),
+            "hypothesis_transcript_utf8_byte_count": .int(artifact.textByteCount),
+            "hypothesis_transcript_row_count": .int(artifact.rowCount),
+            "hypothesis_timed_transcript_filename": .string(artifact.timedURL.lastPathComponent),
+            "hypothesis_timed_transcript_sha256": .string(artifact.timedSHA256),
+            "hypothesis_timed_transcript_byte_count": .int(artifact.timedByteCount)
+        ]
     }
 
     private static func whisperProgressiveProofModelBaseURL(fileManager: FileManager) -> URL {

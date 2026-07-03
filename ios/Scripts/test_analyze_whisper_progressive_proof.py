@@ -123,6 +123,14 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "elapsed_sec": 5.2,
                 "event": "whisper_progressive_proof_completed",
                 "first_visible_draft_latency_sec": 4.2,
+                "hypothesis_timed_transcript_byte_count": 456,
+                "hypothesis_timed_transcript_filename": "whisper-progressive-proof-unit-hypothesis-timed.json",
+                "hypothesis_timed_transcript_sha256": "b" * 64,
+                "hypothesis_transcript_filename": "whisper-progressive-proof-unit-hypothesis.txt",
+                "hypothesis_transcript_row_count": 2,
+                "hypothesis_transcript_sha256": "a" * 64,
+                "hypothesis_transcript_status": "written",
+                "hypothesis_transcript_utf8_byte_count": 123,
                 "model_prepare_elapsed_sec": 0,
                 "one_line_violation_count": 0,
                 "prestart_prepare_elapsed_sec": 19.4,
@@ -266,6 +274,20 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertEqual(payload["placeholder_gap_count"], 1)
         self.assertEqual(payload["placeholder_latency_sec"], 0.03)
         self.assertEqual(payload["recognized_subtitle_count"], 2)
+        self.assertEqual(payload["hypothesis_transcript_status"], "written")
+        self.assertEqual(
+            payload["hypothesis_transcript_filename"],
+            "whisper-progressive-proof-unit-hypothesis.txt",
+        )
+        self.assertEqual(payload["hypothesis_transcript_sha256"], "a" * 64)
+        self.assertEqual(payload["hypothesis_transcript_utf8_byte_count"], 123)
+        self.assertEqual(payload["hypothesis_transcript_row_count"], 2)
+        self.assertEqual(
+            payload["hypothesis_timed_transcript_filename"],
+            "whisper-progressive-proof-unit-hypothesis-timed.json",
+        )
+        self.assertEqual(payload["hypothesis_timed_transcript_sha256"], "b" * 64)
+        self.assertEqual(payload["hypothesis_timed_transcript_byte_count"], 456)
 
     def test_parallelism_gate_accepts_measured_playback_edit_and_governor(self) -> None:
         result = self.run_analyzer(

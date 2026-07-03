@@ -21,6 +21,9 @@ WINDOW_STRATEGY="${WINDOW_STRATEGY:-adaptive_window}"
 SIMULATE_EDIT="${SIMULATE_EDIT:-1}"
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
 PROOF_LOG_FILENAME="${PROOF_LOG_FILENAME:-whisper-progressive-proof-$RUN_ID.jsonl}"
+PROOF_LOG_BASENAME="${PROOF_LOG_FILENAME%.jsonl}"
+PROOF_HYPOTHESIS_TRANSCRIPT_FILENAME="${PROOF_HYPOTHESIS_TRANSCRIPT_FILENAME:-$PROOF_LOG_BASENAME-hypothesis.txt}"
+PROOF_HYPOTHESIS_TIMED_TRANSCRIPT_FILENAME="${PROOF_HYPOTHESIS_TIMED_TRANSCRIPT_FILENAME:-$PROOF_LOG_BASENAME-hypothesis-timed.json}"
 REPORT_DIR="${REPORT_DIR:-$ROOT_DIR/Reports/WhisperProgressiveProof/$RUN_ID}"
 LOG_DIR="$ROOT_DIR/Reports/Logs"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-$ROOT_DIR/build/WhisperProgressiveProofDerivedData}"
@@ -116,8 +119,8 @@ case "$PROOF_VAD_POLICY" in
     ;;
 esac
 
-if [[ "$MEDIA_FILENAME" == *\"* || "$MEDIA_FILENAME" == *\\* || "$PROOF_LOG_FILENAME" == *\"* || "$PROOF_LOG_FILENAME" == *\\* || "$WINDOW_STRATEGY" == *\"* || "$WINDOW_STRATEGY" == *\\* || "$PROOF_LOCALE" == *\"* || "$PROOF_LOCALE" == *\\* || "$PROOF_LANGUAGE_CODE" == *\"* || "$PROOF_LANGUAGE_CODE" == *\\* || "$PROOF_CLIP_ID" == *\"* || "$PROOF_CLIP_ID" == *\\* || "$PROOF_MEDIA_OWNERSHIP" == *\"* || "$PROOF_MEDIA_OWNERSHIP" == *\\* || "$PROOF_MODEL_ID" == *\"* || "$PROOF_MODEL_ID" == *\\* || "$PROOF_PREPROCESSING_MODE" == *\"* || "$PROOF_PREPROCESSING_MODE" == *\\* || "$PROOF_VAD_POLICY" == *\"* || "$PROOF_VAD_POLICY" == *\\* || "$PROOF_CANCEL_AFTER_VISIBLE_DRAFT" == *\"* || "$PROOF_CANCEL_AFTER_VISIBLE_DRAFT" == *\\* || "$PROOF_STT2_CANDIDATE_ENABLED" == *\"* || "$PROOF_STT2_CANDIDATE_ENABLED" == *\\* || "$PROOF_EXECUTE_STT2_CANDIDATE" == *\"* || "$PROOF_EXECUTE_STT2_CANDIDATE" == *\\* || "$RUN_ID" == *\"* || "$RUN_ID" == *\\* ]]; then
-  echo "MEDIA_FILENAME, PROOF_LOG_FILENAME, WINDOW_STRATEGY, PROOF_LOCALE, PROOF_LANGUAGE_CODE, PROOF_CLIP_ID, PROOF_MEDIA_OWNERSHIP, PROOF_MODEL_ID, PROOF_PREPROCESSING_MODE, PROOF_VAD_POLICY, PROOF_CANCEL_AFTER_VISIBLE_DRAFT, PROOF_STT2_CANDIDATE_ENABLED, PROOF_EXECUTE_STT2_CANDIDATE, and RUN_ID must not contain quotes or backslashes." >&2
+if [[ "$MEDIA_FILENAME" == *\"* || "$MEDIA_FILENAME" == *\\* || "$PROOF_LOG_FILENAME" == *\"* || "$PROOF_LOG_FILENAME" == *\\* || "$PROOF_HYPOTHESIS_TRANSCRIPT_FILENAME" == *\"* || "$PROOF_HYPOTHESIS_TRANSCRIPT_FILENAME" == *\\* || "$PROOF_HYPOTHESIS_TIMED_TRANSCRIPT_FILENAME" == *\"* || "$PROOF_HYPOTHESIS_TIMED_TRANSCRIPT_FILENAME" == *\\* || "$WINDOW_STRATEGY" == *\"* || "$WINDOW_STRATEGY" == *\\* || "$PROOF_LOCALE" == *\"* || "$PROOF_LOCALE" == *\\* || "$PROOF_LANGUAGE_CODE" == *\"* || "$PROOF_LANGUAGE_CODE" == *\\* || "$PROOF_CLIP_ID" == *\"* || "$PROOF_CLIP_ID" == *\\* || "$PROOF_MEDIA_OWNERSHIP" == *\"* || "$PROOF_MEDIA_OWNERSHIP" == *\\* || "$PROOF_MODEL_ID" == *\"* || "$PROOF_MODEL_ID" == *\\* || "$PROOF_PREPROCESSING_MODE" == *\"* || "$PROOF_PREPROCESSING_MODE" == *\\* || "$PROOF_VAD_POLICY" == *\"* || "$PROOF_VAD_POLICY" == *\\* || "$PROOF_CANCEL_AFTER_VISIBLE_DRAFT" == *\"* || "$PROOF_CANCEL_AFTER_VISIBLE_DRAFT" == *\\* || "$PROOF_STT2_CANDIDATE_ENABLED" == *\"* || "$PROOF_STT2_CANDIDATE_ENABLED" == *\\* || "$PROOF_EXECUTE_STT2_CANDIDATE" == *\"* || "$PROOF_EXECUTE_STT2_CANDIDATE" == *\\* || "$RUN_ID" == *\"* || "$RUN_ID" == *\\* ]]; then
+  echo "MEDIA_FILENAME, PROOF_LOG_FILENAME, transcript filenames, WINDOW_STRATEGY, PROOF_LOCALE, PROOF_LANGUAGE_CODE, PROOF_CLIP_ID, PROOF_MEDIA_OWNERSHIP, PROOF_MODEL_ID, PROOF_PREPROCESSING_MODE, PROOF_VAD_POLICY, PROOF_CANCEL_AFTER_VISIBLE_DRAFT, PROOF_STT2_CANDIDATE_ENABLED, PROOF_EXECUTE_STT2_CANDIDATE, and RUN_ID must not contain quotes or backslashes." >&2
   exit 2
 fi
 
@@ -265,6 +268,33 @@ done
 snapshot_count=0
 if [[ -f "$REPORT_DIR/$PROOF_LOG_FILENAME" ]]; then
   snapshot_count="$(grep -c "whisper_progressive_review_snapshot" "$REPORT_DIR/$PROOF_LOG_FILENAME" || true)"
+fi
+
+copy_optional_proof_artifact() {
+  local filename="$1"
+  local label="$2"
+  local remote_path="Documents/WhisperProof/$filename"
+  local destination_path="$REPORT_DIR/$filename"
+  if xcrun devicectl device copy from \
+    --timeout "$PROOF_LOG_COPY_TIMEOUT_SECONDS" \
+    --device "$DEVICE_ID" \
+    --domain-type appDataContainer \
+    --domain-identifier "$BUNDLE_ID" \
+    --source "$remote_path" \
+    --destination "$destination_path" \
+    >"$REPORT_DIR/device-copy-$label.out" 2>"$REPORT_DIR/device-copy-$label.err"; then
+    if [[ -f "$destination_path" ]]; then
+      local digest
+      digest="$(shasum -a 256 "$destination_path" | awk '{print $1}')"
+      echo "$label=$destination_path"
+      echo "${label}_sha256=$digest"
+    fi
+  fi
+}
+
+if [[ "$status" == "completed" ]]; then
+  copy_optional_proof_artifact "$PROOF_HYPOTHESIS_TRANSCRIPT_FILENAME" "hypothesis_transcript"
+  copy_optional_proof_artifact "$PROOF_HYPOTHESIS_TIMED_TRANSCRIPT_FILENAME" "hypothesis_timed_transcript"
 fi
 
 run_progressive_analyzer() {

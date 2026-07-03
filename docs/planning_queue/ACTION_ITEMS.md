@@ -889,6 +889,21 @@
      for VAD and STT, matching the production Recognition path and reducing
      duplicated audio extraction / temporary audio churn during large-media
      proof runs.
+     `2026-07-04 KST`: Whisper progressive proof must now emit and collect
+     transcript artifacts for transcript-grounded VAD scoring. The proof
+     producer writes `*-hypothesis.txt` plus `*-hypothesis-timed.json` from the
+     final recognition rows, the device runner copies those files next to the
+     JSONL proof log, and the analyzer summary preserves their filenames,
+     row/byte counts, and SHA-256 values. The next acceptance step is still to
+     run `SIMULATE_EDIT=0` same-media proofs, attach a reference transcript, and
+     compute WER/CER plus timestamp drift before selecting any VAD-assisted
+     default.
+     Connected-iPad smoke proof passed at
+     `ios/Reports/WhisperProgressiveProof/transcript-artifact-smoke-20260703T173336Z/`
+     with failures `[]`, transcript status `written`, row count `5`,
+     text SHA-256 `c2bd4f6cf653b2f0abd21399ddf321e54e9d68373397b0da08e2a26c72c2dcec`,
+     and timed JSON SHA-256
+     `7be01e33e9523ed8b68a926f853b83be21da678211ea75c92b49047ec4413409`.
 - Medium unavailable improvement plan:
   1. Keep Medium unavailable until a Taption-controlled manifest entry is paired
      with actual connected-iPad post-relaunch no-redownload proof for
