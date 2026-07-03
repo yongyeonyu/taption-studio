@@ -63,6 +63,11 @@ Compact repeat-mistake ledger. Full historical text is archived at
   default로 채우면 안 된다. Analyzer는 measured status, positive playback
   samples/frame progress/time delta, edit responsiveness sample/p95, 그리고
   recognition 중 interactive throttle aggregate를 함께 요구해야 한다.
+- Comprehensive touch XCUITest에서 optional beta/basic-features subrun이 stale
+  analyzer args로 실패해도 touch behavior failure로 합치지 않는다. Touch
+  rows는 touch/lhandle/multitouch/slice/playback split analyzer evidence로
+  판정하고, beta/basic analyzer drift는 별도 runner maintenance item으로
+  분리한다.
 - Direct proof 경로도 실제 앱 자동자막 경로와 같은 resource-governor
   state provider를 써야 한다. Proof-only stream에서 provider를 빼면 실제
   playback/edit 중 throttle이 가능한 코드라도 strict proof에서는

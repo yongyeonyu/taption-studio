@@ -422,6 +422,11 @@ final class TimelineTrackpadUIView: UIView {
         case pinch
     }
 
+    private struct TwoFingerTouchSample {
+        let centroid: CGPoint
+        let distance: CGFloat
+    }
+
     var onTouchPointsChanged: ([TimelineTrackpadTouchPoint]) -> Void = { _ in }
     var preservesKeyboardOnTouch = false
     var onKeyboardPreservingTouchBegan: () -> Void = {}
@@ -766,7 +771,8 @@ final class TimelineTrackpadUIView: UIView {
         lastMultiTouchInteractionTimestamp = CACurrentMediaTime()
         EditorMultiFingerUndoRedoGestureSuppression.suppressUndoForCurrentPinchSession()
         resetStartPoints()
-        pinchStartDistance = max(1, currentTouchDistance())
+        let sample = currentTwoFingerTouchSample()
+        pinchStartDistance = max(1, sample.distance)
         lastPinchMagnification = 1
         logTouchMode("pinch")
         onPinchBegan()
@@ -778,8 +784,9 @@ final class TimelineTrackpadUIView: UIView {
         mode = .twoFingerPending
         lastMultiTouchInteractionTimestamp = CACurrentMediaTime()
         resetStartPoints()
-        pinchStartDistance = max(1, currentTouchDistance())
-        twoFingerStartCentroid = currentTouchCentroid()
+        let sample = currentTwoFingerTouchSample()
+        pinchStartDistance = max(1, sample.distance)
+        twoFingerStartCentroid = sample.centroid
         twoFingerLatestCentroid = twoFingerStartCentroid
         resetTwoFingerSliceVisualOffset()
         lastPinchMagnification = 1
@@ -902,21 +909,24 @@ final class TimelineTrackpadUIView: UIView {
     private func handleTwoFingerMove() {
         switch mode {
         case .pinch:
-            let magnification = currentPinchMagnification()
+            let sample = currentTwoFingerTouchSample()
+            let magnification = currentPinchMagnification(distance: sample.distance)
             lastPinchMagnification = magnification
             logFirstPreviewLatencyIfNeeded(kind: "pinch_changed")
             onPinchChanged(magnification)
             recordVisualDragCallback()
         case .twoFingerSlice:
-            twoFingerLatestCentroid = currentTouchCentroid()
+            let sample = currentTwoFingerTouchSample()
+            twoFingerLatestCentroid = sample.centroid
             emitTwoFingerSliceVisualOffset()
         case .twoFingerPending:
-            twoFingerLatestCentroid = currentTouchCentroid()
+            let sample = currentTwoFingerTouchSample()
+            twoFingerLatestCentroid = sample.centroid
             let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
                 startCentroid: twoFingerStartCentroid,
                 currentCentroid: twoFingerLatestCentroid,
                 startDistance: pinchStartDistance,
-                currentDistance: currentTouchDistance(),
+                currentDistance: sample.distance,
                 allowsSlice: allowsTwoFingerSlice
             )
             switch decision {
@@ -1180,18 +1190,28 @@ final class TimelineTrackpadUIView: UIView {
         currentPanTranslationX() + panTranslationCarryoverX
     }
 
-    private func currentPinchMagnification() -> CGFloat {
-        max(0.05, currentTouchDistance() / max(1, pinchStartDistance))
+    private func currentPinchMagnification(distance: CGFloat? = nil) -> CGFloat {
+        max(0.05, (distance ?? currentTouchDistance()) / max(1, pinchStartDistance))
     }
 
     private func currentTouchDistance() -> CGFloat {
-        guard let points = firstTwoActiveTouchPoints() else { return 1 }
-        return hypot(points.0.x - points.1.x, points.0.y - points.1.y)
+        currentTwoFingerTouchSample().distance
     }
 
     private func currentTouchCentroid() -> CGPoint {
-        guard let points = firstTwoActiveTouchPoints() else { return .zero }
-        return CGPoint(x: (points.0.x + points.1.x) / 2, y: (points.0.y + points.1.y) / 2)
+        currentTwoFingerTouchSample().centroid
+    }
+
+    private func currentTwoFingerTouchSample() -> TwoFingerTouchSample {
+        guard let points = firstTwoActiveTouchPoints() else {
+            return TwoFingerTouchSample(centroid: .zero, distance: 1)
+        }
+        let dx = points.0.x - points.1.x
+        let dy = points.0.y - points.1.y
+        return TwoFingerTouchSample(
+            centroid: CGPoint(x: (points.0.x + points.1.x) / 2, y: (points.0.y + points.1.y) / 2),
+            distance: hypot(dx, dy)
+        )
     }
 
     private func currentSingleTouchPoint() -> CGPoint? {

@@ -492,6 +492,34 @@
     passed and the physical `two-finger slice` row kept as `manual_required`.
     `proof_log=missing` is limited to the legacy `Documents/test/...jsonl`
     retrieval; automation input/latest logs were collected and analyzed.
+  - `2026-07-04 KST`: touch-only connected-iPad comprehensive closeout rerun
+    passed the executable XCUITest rows at
+    `ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/`
+    with `touch_keyboard_lhandle=0`, `multitouch_pinch=0`,
+    `two_finger_slice_replay=0`, and `report_writer=0`. The report status is
+    still `passed_with_manual_physical_slice_gap`: touch, drag, multitouch,
+    boundary handle, playback split, keyboard, screenshots/frame proof, and
+    analyzer gates passed, while the physical `two-finger slice` row remains
+    `manual_required`. A prior same-session comprehensive run
+    `ios/Reports/BetaDeviceTest/20260703T204454Z-comprehensive-xcui-device-validation/`
+    proved the same touch rows but failed optional `beta_basic_features` because
+    `run_beta_device_test.sh` passed stale analyzer args
+    `--require-real-device-navigation-responsiveness` /
+    `--max-real-device-first-response-ms` that the current
+    `analyze_beta_device_test.py` no longer accepts; keep that as analyzer/runner
+    drift, not touch behavior failure.
+  - `2026-07-04 KST`: two-finger touch hot path now builds a single
+    `TwoFingerTouchSample` per pending/slice/pinch move and reuses its centroid
+    and distance for slice visual offset, pinch magnification, and
+    `twoFingerDecision`. This removes duplicate `firstTwoActiveTouchPoints()`
+    reads from the same move sample without changing gesture thresholds. Local
+    proof passed focused `TimelineTrackpadGesturePolicyTests` /
+    `TimelineTrackpadCompletionPolicyTests`, `git diff --check`, and generic iOS
+    build. Connected-iPad focused replay proof passed at
+    `ios/Reports/BetaDeviceTest/20260703T210422Z-two-finger-slice-sample-cache/`
+    with `failures=[]`, replay source `6`, replay model commit `1`, and
+    `touch_move_to_visual_p95_ms=1.1177`; physical slice counts remain `0`, so
+    the manual physical-slice gap stays open.
 - Remaining actions:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
