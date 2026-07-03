@@ -217,7 +217,8 @@ def analyze(repo_root: Path, proof_path: Path) -> dict[str, Any]:
         ),
     }
 
-    accepted = owner_enablement_present and mitigation_present
+    exposure_gates_passed = all(gates.values())
+    accepted = exposure_gates_passed and owner_enablement_present and mitigation_present
     safely_blocked = all(gates.values()) and not accepted
     status = "accepted" if accepted else "blocked" if safely_blocked else "fail"
     findings = [

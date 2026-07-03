@@ -133,9 +133,12 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         let safeCurrentDistance = max(1, currentDistance)
         let translationX = currentCentroid.x - startCentroid.x
         let translationY = currentCentroid.y - startCentroid.y
-        let centroidDelta = hypot(translationX, translationY)
+        let centroidDeltaSquared = translationX * translationX + translationY * translationY
         let distanceDelta = abs(safeCurrentDistance - safeStartDistance)
+        let distanceDeltaSquared = distanceDelta * distanceDelta
         let scaleDelta = abs(safeCurrentDistance / safeStartDistance - 1)
+        let effectivePinchDominanceRatio = max(0, pinchDominanceRatio)
+        let pinchDominanceRatioSquared = effectivePinchDominanceRatio * effectivePinchDominanceRatio
 
         // 1. Slice (Vertical Swipe): Dominant vertical translation with minimal scale/pinch change
         if allowsSlice,
@@ -148,7 +151,8 @@ nonisolated enum TimelineTrackpadGesturePolicy {
 
         // 2. Pinch (Horizontal Zoom): Dominant change in finger distance with minimal vertical swipe
         if scaleDelta >= pinchScaleThreshold,
-           distanceDelta >= max(pinchDistanceThreshold, centroidDelta * pinchDominanceRatio),
+           distanceDelta >= pinchDistanceThreshold,
+           distanceDeltaSquared >= centroidDeltaSquared * pinchDominanceRatioSquared,
            distanceDelta > abs(translationY) * 1.5 {
             return .pinch
         }

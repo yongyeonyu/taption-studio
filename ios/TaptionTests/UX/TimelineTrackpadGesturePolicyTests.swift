@@ -211,6 +211,26 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(decision == .pinch)
     }
 
+    @Test func pinchUsesInjectedCentroidDominanceRatioWithoutChangingThreshold() {
+        let defaultDecision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 40),
+            currentCentroid: CGPoint(x: 135, y: 40),
+            startDistance: 100,
+            currentDistance: 110,
+            pinchDominanceRatio: 0.60
+        )
+        let stricterDecision = TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: CGPoint(x: 120, y: 40),
+            currentCentroid: CGPoint(x: 135, y: 40),
+            startDistance: 100,
+            currentDistance: 110,
+            pinchDominanceRatio: 0.70
+        )
+
+        #expect(defaultDecision == .pinch)
+        #expect(stricterDecision == .pending)
+    }
+
     @Test func twoFingerDownwardDragStartsSliceInsteadOfPinch() {
         let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
             startCentroid: CGPoint(x: 120, y: 40),

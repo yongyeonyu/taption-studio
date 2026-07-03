@@ -37,6 +37,7 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
         source_mitigation_proof: bool = True,
         prepare_sec: float = 68.372,
         connected_mitigation_proof: bool = False,
+        owner_enablement_present: bool = False,
     ) -> None:
         remaining_limitations = [
             "High-tier ensemble remains hidden/internal until an explicit owner enablement decision.",
@@ -50,7 +51,7 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
                 "status": "passed_hidden_internal",
                 "remaining_limitations": remaining_limitations,
                 "cold_large_prepare_mitigation_present": connected_mitigation_proof,
-                "owner_enablement_decision_present": False,
+                "owner_enablement_decision_present": owner_enablement_present,
                 "connected_device_passing_proof": {
                     "status": "passed",
                     "metrics": {
@@ -202,6 +203,27 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
         gates = {finding["gate"] for finding in payload["findings"]}
         self.assertIn("source_mitigation_declares_no_public_exposure", gates)
         self.assertIn("source_mitigation_requires_connected_device_proof", gates)
+
+    def test_accepted_requires_public_exposure_gates_too(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.make_repo(
+                root,
+                public_toggle_guard=False,
+                connected_mitigation_proof=True,
+                owner_enablement_present=True,
+            )
+
+            completed = run_audit(root, "--require-accepted")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["status"], "fail")
+        self.assertFalse(payload["accepted"])
+        self.assertIn(
+            "view_model_rejects_public_stt2_toggle",
+            {finding["gate"] for finding in payload["findings"]},
+        )
 
 
 if __name__ == "__main__":

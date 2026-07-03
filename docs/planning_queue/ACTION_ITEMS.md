@@ -542,6 +542,17 @@
     guard checks. This keeps current gesture feel stable while making focused
     policy tests able to prove threshold changes before any future physical
     slice proof rerun.
+  - `2026-07-04 KST`: two-finger pinch/slice intent arbitration removed the
+    per-move `hypot`/sqrt call from `twoFingerDecision`. Pinch centroid
+    dominance now compares squared distance deltas against squared centroid
+    travel while preserving the same injected dominance threshold semantics.
+    This keeps gesture UX unchanged but reduces math cost in the trackpad
+    multi-touch hot path. Focused proof passed `cd ios && xcodebuild test
+    -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
+    build/TrackpadGesturePolicyDerivedData -parallel-testing-enabled NO
+    -only-testing:TaptionTests/TimelineTrackpadGesturePolicyTests -quiet`,
+    `git diff --check`, and generic iOS build.
   - `2026-07-04 KST`: comprehensive XCUITest optional `beta_basic_features`
     runner drift is fixed. `run_comprehensive_xcui_device_validation.sh` no
     longer overrides the `basic_features` analyzer defaults with removed
@@ -2188,6 +2199,15 @@
     `owner enablement decision is not present`. The public/default release path
     remains single-model until the owner explicitly decides to expose the
     high-tier STT1+STT2+VAD ensemble.
+  - `2026-07-04 KST`: high-tier accepted-state auditing is now fail-closed
+    against public/default exposure drift. Even if owner enablement and
+    connected-device Large prepare mitigation proof are present,
+    `audit_high_tier_ensemble_exposure_gate.py --require-accepted` now also
+    requires every source/UI/test exposure gate to pass, including the release
+    STT2 toggle rejection gate. Focused proof passed
+    `python3 -m unittest ios/Scripts/test_audit_high_tier_ensemble_exposure_gate.py`
+    and `python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root
+    . --require-blocked`.
 - Remaining actions:
   1. Keep default Recognition on the single-model path until an explicit owner
      enablement decision says to expose the high-tier ensemble.
