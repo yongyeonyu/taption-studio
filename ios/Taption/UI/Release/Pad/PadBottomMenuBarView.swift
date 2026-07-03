@@ -222,6 +222,7 @@ struct PadBottomMenuBarView: View {
                 state: whisperRecognitionMenuState,
                 showsSTT2CandidateControls: showsSTT2CandidateControls,
                 selectedMenuID: selectedMenuID,
+                showsInlineProgress: BottomMenuProgressPresentation.showsInlineSTTProgress(isPhone: false),
                 onPresentMenu: onSTTRecognitionMenu
             )
             footerButton(.settings, AppUIStrings.settingsMenuTitle, translationKey: MainMenuTranslationKey.settings, action: onSettings)
@@ -230,12 +231,6 @@ struct PadBottomMenuBarView: View {
                 .exit,
                 AppUIStrings.exitMenuTitle,
                 translationKey: MainMenuTranslationKey.exit,
-                backgroundColor: BottomMenuItemPresentation.exitBackgroundColor(
-                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                ),
-                borderColor: BottomMenuItemPresentation.exitBorderColor(
-                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                ),
                 action: onExit
             )
         }

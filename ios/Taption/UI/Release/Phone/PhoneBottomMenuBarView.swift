@@ -230,6 +230,7 @@ struct PhoneBottomMenuBarView: View {
             showsSTT2CandidateControls: showsSTT2CandidateControls,
             selectedMenuID: selectedMenuID,
             compact: compact,
+            showsInlineProgress: BottomMenuProgressPresentation.showsInlineSTTProgress(isPhone: true),
             onPresentMenu: onSTTRecognitionMenu
         )
     }
@@ -242,12 +243,6 @@ struct PhoneBottomMenuBarView: View {
             accessibilityID: "button.exit",
             compactMenuFontSize: 15,
             minHeight: footerSideButtonSize,
-            backgroundColor: BottomMenuItemPresentation.exitBackgroundColor(
-                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-            ),
-            borderColor: BottomMenuItemPresentation.exitBorderColor(
-                whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-            ),
             action: onExit
         )
     }

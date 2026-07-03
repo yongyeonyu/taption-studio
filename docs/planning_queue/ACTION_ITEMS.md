@@ -566,7 +566,7 @@
     `xcui_edit_l_handle_drag_touch_target_size_ok_count=6`,
     `xcui_subtitle_boundary_handle_drag_count=5`, and
     `timeline_visible_follow_dispatch_p95_ms=2.1746`.
-- Remaining actions:
+- Status:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch
      evidence; do not merge it with the internal replay row.
@@ -1390,16 +1390,30 @@
   - The Auto Caption progress bar must be visually frontmost and remain visible
     above overlapping menu/timeline layers.
 - Remaining actions:
-  1. Patch the iPad and iPhone video information overlay styles so file
-     information text remains readable without an opaque background.
-  2. Patch shared or per-device bottom-menu styling so `Exit` has no framed
-     border box while preserving hit target size and accessibility label.
-  3. Add an iPad-only reserved Auto Caption progress slot under the menu label,
-     keep label layout stable with and without progress, and move the progress
-     layer in front of adjacent UI.
-  4. Add focused layout tests or snapshot/log proof for iPad Auto Caption
-     progress visibility and label no-jump behavior; add iPad/iPhone proof for
-     the file-info and `Exit` visual cleanup.
+  1. 완료: iPad / iPhone 공용 `VideoSourceStatusView`에서 file information
+     text의 opaque background와 border stroke를 제거하고, readability는
+     text shadow contract로 유지했다.
+  2. 완료: iPad / iPhone bottom menu `Exit` 호출부에서 framed background /
+     border 인자를 제거했고, shared button의 hit target과 accessibility
+     label / identifier는 유지했다.
+  3. 완료: Auto Caption inline progress는 iPad-only policy로 연결했고, bar는
+     label layout height를 늘리지 않는 overlay slot으로 이동했다. Phone은
+     inline progress를 숨기고 recognition activity dot만 유지한다.
+  4. 완료: focused UX policy tests가 file-info text-only chrome, `Exit`
+     text-only chrome, iPad-only Auto Caption progress, layout-neutral progress
+     overlay, and frontmost progress z-index contract를 검증한다.
+  5. 남은 proof: connected-iPad STT / bottom-menu frontmost runtime proof는
+     host Automation Mode timeout이 해소된 뒤
+     `run_stt_installed_small_prewarm_beta_plan.sh` 또는 equivalent current
+     STT progress beta plan으로 재실행해야 한다.
+  - `2026-07-04 KST`: local validation passed `git diff --check`,
+    `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+    'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+    -only-testing:TaptionTests/BottomMenuPresentationTests
+    -only-testing:TaptionTests/VideoSourceStatusDisplayPolicyTests -quiet`,
+    and `xcodebuild -project taption.xcodeproj -scheme Taption -destination
+    'generic/platform=iOS' build -quiet`. This is local code / policy proof
+    only; it does not replace current physical-device progress visibility proof.
 
 ## P0. Real-Device Automatic Validation
 

@@ -323,12 +323,12 @@ struct VideoSourceStatusView: View {
             .padding(.horizontal, compact ? 8 : 10)
             .padding(.vertical, compact ? 5 : 6)
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .background(editorInterfaceSettings.palette.panelBackground.opacity(0.72))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .stroke(editorInterfaceSettings.palette.border.opacity(0.52), lineWidth: 1)
+            .shadow(
+                color: Color.black.opacity(VideoSourceStatusChromePolicy.textShadowOpacity),
+                radius: VideoSourceStatusChromePolicy.textShadowRadius,
+                x: 0,
+                y: VideoSourceStatusChromePolicy.textShadowY
             )
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(!isVideoLoaded)

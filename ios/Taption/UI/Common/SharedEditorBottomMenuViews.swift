@@ -134,6 +134,7 @@ struct STTRecognitionMenuButton: View {
     var showsSTT2CandidateControls = false
     let selectedMenuID: BottomMenuItemID?
     var compact = false
+    var showsInlineProgress = true
     let onPresentMenu: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -152,6 +153,7 @@ struct STTRecognitionMenuButton: View {
     }
 
     private var visibleProgressFraction: Double? {
+        guard showsInlineProgress else { return nil }
         if isDownloadingSelectedModel || isRecognizing {
             return state.progressFraction
         }
@@ -174,8 +176,8 @@ struct STTRecognitionMenuButton: View {
                     ? "progress.stt_model_download"
                     : "progress.stt_recognition",
                 progressTint: progressTint,
-                reservesProgressSlot: true,
-                showsActivityDot: isRecognizing,
+                reservesProgressSlot: showsInlineProgress,
+                showsActivityDot: isRecognizing && !showsInlineProgress,
                 activityDotColor: Color.blue
             )
         }
@@ -809,7 +811,7 @@ struct BottomMenuTextLabel: View {
     var activityDotColor: Color = Color.cyan
 
     var body: some View {
-        VStack(spacing: reservesProgressArea ? BottomMenuProgressPresentation.textProgressSpacing : 0) {
+        ZStack(alignment: .top) {
             Text(title)
                 .font(.system(size: fontSize, weight: .bold))
                 .lineLimit(1)
@@ -823,14 +825,19 @@ struct BottomMenuTextLabel: View {
                             tint: progressTint
                         )
                         .accessibilityIdentifier(progressAccessibilityID ?? "progress.bottom_menu")
+                        .zIndex(BottomMenuProgressPresentation.progressLayerZIndex)
                     } else {
                         Color.clear
                             .accessibilityHidden(true)
                     }
                 }
                 .frame(width: max(42, minWidth - 2), height: BottomMenuProgressPresentation.barHeight)
+                .frame(minWidth: minWidth, minHeight: minHeight, alignment: .bottom)
+                .allowsHitTesting(false)
+                .zIndex(BottomMenuProgressPresentation.progressLayerZIndex)
             }
         }
+        .frame(minWidth: minWidth, minHeight: minHeight)
         .contentShape(Rectangle())
         .overlay(alignment: .topLeading) {
             if showsPremiumBadge {

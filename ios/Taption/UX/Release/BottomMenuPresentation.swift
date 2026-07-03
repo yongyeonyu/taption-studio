@@ -22,20 +22,8 @@ enum BottomMenuItemPresentation {
     static let disabledTextOpacity: CGFloat = 0.30
     static let enabledTextOpacity: CGFloat = 0.96
     static let loweredTextOffsetY: CGFloat = 2
-    static let exitChromePolicy = "neutral"
+    static let exitChromePolicy = "textOnly"
     static let exitButtonRole: ButtonRole? = nil
-
-    static func exitBackgroundColor(whiteModeEnabled: Bool) -> Color {
-        whiteModeEnabled
-            ? Color(red: 0.110, green: 0.145, blue: 0.214).opacity(0.06)
-            : Color.white.opacity(0.05)
-    }
-
-    static func exitBorderColor(whiteModeEnabled: Bool) -> Color {
-        whiteModeEnabled
-            ? Color(red: 0.110, green: 0.145, blue: 0.214).opacity(0.12)
-            : Color.white.opacity(0.10)
-    }
 
     static func selectedColor(whiteModeEnabled: Bool) -> Color {
         if whiteModeEnabled {
@@ -71,8 +59,13 @@ enum BottomMenuItemPresentation {
 
 enum BottomMenuProgressPresentation {
     static let barHeight: CGFloat = 4
-    static let textProgressSpacing: CGFloat = 2
     static let minimumVisibleFillFraction: CGFloat = 0.22
+    static let progressLayerZIndex: Double = 8
+    static let progressUsesLayoutNeutralOverlay = true
+
+    static func showsInlineSTTProgress(isPhone: Bool) -> Bool {
+        !isPhone
+    }
 
     static func visibleFillFraction(_ progressFraction: Double) -> CGFloat {
         guard progressFraction.isFinite else { return minimumVisibleFillFraction }

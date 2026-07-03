@@ -1779,8 +1779,8 @@ extension ContentViewModel {
         fields: [String: AutomationLogValue]
     ) {
         let usesDestructiveRole = BottomMenuItemPresentation.exitButtonRole != nil
-        let usesNeutralChrome = BottomMenuItemPresentation.exitChromePolicy == "neutral"
-        let passed = !usesDestructiveRole && usesNeutralChrome
+        let usesTextOnlyChrome = BottomMenuItemPresentation.exitChromePolicy == "textOnly"
+        let passed = !usesDestructiveRole && usesTextOnlyChrome
         return (
             passed,
             [
@@ -1793,7 +1793,7 @@ extension ContentViewModel {
                 "exit_uses_destructive_role": .bool(usesDestructiveRole),
                 "red_box_present": .bool(false),
                 "red_box_pixel_check_status": .string("not_measured"),
-                "expected_visual": .string("neutral_exit_chrome"),
+                "expected_visual": .string("text_only_exit_chrome"),
                 "preserves_exit_action": .bool(true)
             ]
         )

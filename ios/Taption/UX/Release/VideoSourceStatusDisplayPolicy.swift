@@ -38,3 +38,11 @@ enum VideoSourceStatusDisplayPolicy {
         )
     }
 }
+
+enum VideoSourceStatusChromePolicy {
+    static let backgroundOpacity: CGFloat = 0
+    static let borderOpacity: CGFloat = 0
+    static let textShadowOpacity: CGFloat = 0.72
+    static let textShadowRadius: CGFloat = 2
+    static let textShadowY: CGFloat = 1
+}
