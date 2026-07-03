@@ -462,12 +462,23 @@
     retained render cache hits matching those counts. The behavioral fix was to
     stop treating trackpad pinch as timeline navigation that pauses playback;
     pan/playhead drag and two-finger slice still keep their navigation semantics.
+  - `2026-07-04 KST`: follow-up proof hardening keeps the two-finger slice row
+    fail-closed until a model commit is present. Analyzer tests now reject
+    hook-only visual/request events, stale-session slice events, and drag
+    summaries with `model_commit_count_per_drag=0`; the comprehensive report row
+    also requires `xcui_trackpad_two_finger_slice_model_commit_count > 0`.
+    Manual physical iPad slice logs may be collected as production observation,
+    but they must stay labeled separately from XCUITest proof until the runner
+    can emit a real current-session `TimelineTrackpadTouchSurface` multi-touch
+    mode + drag-summary chain.
 - Remaining actions:
   1. Add a truthful two-finger slice proof path. XCTest currently has a reliable
      pinch gesture but no same-direction two-finger vertical drag primitive for
      the red-slice/two-finger-slice path, so do not fake this proof; either add a
-     production-safe automation hook or keep it as a manual physical gesture log
-     requirement.
+     production-safe internal touch replay that is explicitly reported as replay
+     evidence, or keep it as a manual physical gesture log requirement. A hook
+     that directly calls `requestTrackpadTwoFingerSlice()` is not enough for the
+     XCUITest row.
   2. Rerun connected-iPad comprehensive proof with
      `--require-xcui-trackpad-two-finger-slice-proof` only after the physical body
      can emit current-session slice mode, visual, request, drag-summary, and

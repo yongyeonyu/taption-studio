@@ -7559,6 +7559,96 @@ class AnalyzeDeviceTimelineLogTests(unittest.TestCase):
         self.assertIn('"xcui_trackpad_two_finger_slice_drag_summary_count": 1', result.stdout)
         self.assertIn('"xcui_trackpad_two_finger_slice_model_commit_count": 1', result.stdout)
 
+    def test_xcui_trackpad_two_finger_slice_proof_gate_rejects_weak_evidence(self) -> None:
+        now = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+        def run_with_input(records: list[dict]) -> subprocess.CompletedProcess[str]:
+            with tempfile.TemporaryDirectory() as temp:
+                temp_path = Path(temp)
+                latest = self.write_jsonl(
+                    temp_path,
+                    "latest.jsonl",
+                    [
+                        {
+                            "event": "app_launched",
+                            "timestamp": now,
+                            "automation_session_id": "session-two-finger-slice",
+                        }
+                    ],
+                )
+                input_log = self.write_jsonl(temp_path, "input.jsonl", records)
+                return self.run_script(
+                    "--latest",
+                    str(latest),
+                    "--input",
+                    str(input_log),
+                    "--require-fresh",
+                    "--require-xcui-trackpad-two-finger-slice-proof",
+                )
+
+        base_records = [
+            {
+                "event": "input_touch_trackpad_mode",
+                "timestamp": now,
+                "automation_session_id": "session-two-finger-slice",
+                "input_kind": "multi_touch",
+                "touch_count": 2,
+                "mode": "two_finger_slice",
+                "touch_window_kind": "two_finger_slice",
+            },
+            {
+                "event": "input_editor_trace",
+                "timestamp": now,
+                "automation_session_id": "session-two-finger-slice",
+                "action": "trackpad_two_finger_slice_visual",
+            },
+            {
+                "event": "input_editor_trace",
+                "timestamp": now,
+                "automation_session_id": "session-two-finger-slice",
+                "action": "trackpad_two_finger_slice",
+            },
+            {
+                "event": "input_touch_trackpad_drag_summary",
+                "timestamp": now,
+                "automation_session_id": "session-two-finger-slice",
+                "current_session_marker": True,
+                "input_kind": "multi_touch",
+                "touch_count": 2,
+                "drag_mode": "two_finger_slice",
+                "model_commit_count_per_drag": 0,
+                "touch_window_kind": "two_finger_slice",
+            },
+        ]
+
+        zero_commit_result = run_with_input(base_records)
+        self.assertNotEqual(zero_commit_result.returncode, 0, zero_commit_result.stdout)
+        self.assertIn(
+            "missing XCUITest trackpad two-finger slice model commit evidence",
+            zero_commit_result.stdout,
+        )
+
+        hook_only_result = run_with_input(base_records[1:3])
+        self.assertNotEqual(hook_only_result.returncode, 0, hook_only_result.stdout)
+        self.assertIn(
+            "missing XCUITest trackpad two-finger slice mode evidence",
+            hook_only_result.stdout,
+        )
+        self.assertIn(
+            "missing XCUITest trackpad two-finger slice drag summary evidence",
+            hook_only_result.stdout,
+        )
+
+        mismatched_session_records = [
+            {**record, "automation_session_id": "stale-session"} for record in base_records
+        ]
+        mismatched_session_result = run_with_input(mismatched_session_records)
+        self.assertNotEqual(mismatched_session_result.returncode, 0, mismatched_session_result.stdout)
+        self.assertIn(
+            "missing XCUITest trackpad two-finger slice mode evidence",
+            mismatched_session_result.stdout,
+        )
+
     def test_touch_window_playback_state_split_gate_requires_playing_and_stopped(self) -> None:
         start = datetime.now(timezone.utc).replace(microsecond=0)
 

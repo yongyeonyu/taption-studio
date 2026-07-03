@@ -175,8 +175,9 @@ def feature_matrix(subruns: dict[str, dict[str, Any]], include_beta: bool) -> li
                 any_analysis_count("xcui_trackpad_two_finger_slice_visual_count") > 0,
                 any_analysis_count("xcui_trackpad_two_finger_slice_requested_count") > 0,
                 any_analysis_count("xcui_trackpad_two_finger_slice_drag_summary_count") > 0,
+                any_analysis_count("xcui_trackpad_two_finger_slice_model_commit_count") > 0,
             ]),
-            "evidence": "trackpad two-finger slice mode, visual, request, and drag summary logs",
+            "evidence": "trackpad two-finger slice mode, visual, request, drag summary, and model commit logs",
         },
         {
             "feature": "touch windows playback split",
