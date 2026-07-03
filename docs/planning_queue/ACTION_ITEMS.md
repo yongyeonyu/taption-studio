@@ -123,6 +123,21 @@
   `touch_drag_render_packet_sample_count=29`, and
   `touch_drag_retained_render_cache_hit_count=29`. This confirms the earlier
   block was preflight/passcode state, not touch behavior.
+- `2026-07-04 KST`: the connected-iPad comprehensive XCUITest proof passed
+  with keyboard/L-handle plus multitouch pinch in
+  `ios/Reports/BetaDeviceTest/20260703T162004Z-touch-comprehensive-no-basic/`.
+  `COMPREHENSIVE_XCUI_DEVICE_VALIDATION_REPORT.md` reports `Overall: PASS`,
+  `touch_keyboard_lhandle=0`, `multitouch_pinch=0`, and `report_writer=0`.
+  Keyboard/L-handle analysis reports `failures=[]`,
+  `input_touch_trackpad_first_preview_p95_ms=2.2009`,
+  `touch_move_to_visual_p95_ms=7.1489`,
+  `timeline_visible_follow_dispatch_p95_ms=1.6054`, L-handle drags `6/6`
+  frontmost, keyboard text changes `11`, retained render samples/cache hits
+  `30/30`. Multitouch analysis reports `failures=[]`,
+  `xcui_multitouch_pinch_drag_summary_count=2`,
+  `xcui_multitouch_pinch_latency_count=2`,
+  `xcui_multitouch_two_or_more_touch_count=10`, and
+  `touch_move_to_visual_p95_ms=4.5447`.
 - `2026-07-04 KST`: live action gate evidence was refreshed at
   `docs/validation_evidence/live_action_item_gates_20260704.json` using the
   retained-render iPad report plus durable host/device logs inside that report
@@ -410,12 +425,20 @@
     frontmost, touch keyboard text changes are `11`, touch first-preview p95 is
     `2.2128ms`, move-to-visual p95 is `7.2084ms`, visible-follow dispatch p95 is
     `1.9875ms`, and retained render cache-hit samples remain `29`.
+  - `2026-07-04 KST`: connected-iPad comprehensive XCUITest proof passed at
+    `ios/Reports/BetaDeviceTest/20260703T162004Z-touch-comprehensive-no-basic/`
+    with `Overall: PASS`, `touch_keyboard_lhandle=0`, `multitouch_pinch=0`,
+    and `report_writer=0`. Keyboard/L-handle analysis failures are `[]`,
+    first-preview p95 is `2.2009ms`, move-to-visual p95 is `7.1489ms`,
+    visible-follow dispatch p95 is `1.6054ms`, L-handle drags are `6/6`
+    frontmost, text changes are `11`, and retained render samples/cache hits are
+    `30/30`. Multitouch pinch analysis failures are `[]`, pinch drag summaries
+    are `2`, pinch latency records are `2`, two-or-more-touch records are `10`,
+    and move-to-visual p95 is `4.5447ms`.
 - Remaining actions:
   1. Extend the physical proof beyond the narrow keyboard/high-zoom retained
-     path to include multitouch, boundary handles, red slice handles, and
-     playback-running/stopped interaction windows. Concrete next commands are
-     `ios/Scripts/run_comprehensive_xcui_device_validation.sh` and
-     `ios/Scripts/run_multitouch_xcui_device_test.sh`.
+     path to include subtitle boundary handles, red slice handles, and
+     playback-running/stopped interaction windows.
   2. Connected iPad proof must cover touch widget, playhead, subtitle boundary
      handles, red slice handle, and global canvas movement with playback running
      and stopped.
@@ -1241,6 +1264,18 @@
   text-only caption edits still preserve caption segment node identity. This
   keeps multiclip cut semantics available to future snap/trim/STT/VAD assembly
   without changing UI, import flow, or project persistence. Focused proof passed
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- `2026-07-04 KST`: the NLE graph now also links caption segments that cross a
+  strong cut boundary with `captionSegmentCrossesCutBoundary`. The edge uses the
+  canonical cut node for each frame, works for both explicit and
+  clip-boundary-derived cuts, skips gap captions, and preserves half-open timing
+  semantics so a caption ending exactly at the cut does not cross it. This gives
+  future STT/VAD assembly, caption split, trim, and export logic a model-level
+  signal for subtitles that must be reviewed or split at multiclip cut seams
+  without changing UI, import flow, or persistence. Focused proof passed
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -derivedDataPath build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO

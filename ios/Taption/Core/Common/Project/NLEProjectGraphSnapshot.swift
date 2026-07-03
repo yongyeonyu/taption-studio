@@ -339,6 +339,11 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             for clip in clipNodes where overlaps(caption: caption, clip: clip) {
                 result.append(Edge(sourceID: caption.id, targetID: clip.id, kind: .captionSegmentOverlapsClip))
             }
+            for cutBoundary in cutBoundaryNodes where crosses(caption: caption, cutBoundary: cutBoundary) {
+                if let canonicalCutID = canonicalCutIDByFrame[cutBoundary.frame] {
+                    result.append(Edge(sourceID: caption.id, targetID: canonicalCutID, kind: .captionSegmentCrossesCutBoundary))
+                }
+            }
         }
         return deduplicatedEdges(result)
     }
@@ -422,6 +427,13 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         clip: ClipNode
     ) -> Bool {
         caption.startFrame < clip.timelineEndFrame && caption.endFrame > clip.timelineStartFrame
+    }
+
+    private nonisolated static func crosses(
+        caption: CaptionSegmentNode,
+        cutBoundary: CutBoundaryNode
+    ) -> Bool {
+        caption.startFrame < cutBoundary.frame && caption.endFrame > cutBoundary.frame
     }
 
     private nonisolated static func deduplicatedEdges(_ edges: [Edge]) -> [Edge] {
@@ -570,6 +582,7 @@ extension NLEProjectGraphSnapshot {
         case clipEndsAtCutBoundary
         case trackContainsCaptionSegment
         case captionSegmentOverlapsClip
+        case captionSegmentCrossesCutBoundary
     }
 
     nonisolated struct Edge: Comparable, Hashable, Sendable {

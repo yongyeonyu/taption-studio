@@ -147,6 +147,26 @@ struct NLEProjectGraphSnapshotTests {
         #expect(overlappedClipIDs(for: editableSegments[1], in: snapshot) == [clipA.id, clipB.id].sorted())
     }
 
+    @Test func captionSegmentCrossingExplicitCutBoundaryLinksToCut() throws {
+        let snapshot = try makeLoadedSnapshot(finalSRT: captionOverlapSRT)
+        let crossingSegment = try #require(snapshot.captionSegmentNodes.first { $0.cueIndex == 2 && $0.role == .editable })
+        let explicitCut = try #require(snapshot.cutBoundaryNodes.first { $0.frame == 300 })
+
+        #expect(crossedCutBoundaryIDs(for: crossingSegment, in: snapshot) == [explicitCut.id])
+    }
+
+    @Test func captionSegmentCrossingDerivedCutBoundaryLinksToCut() throws {
+        let snapshot = try makeLoadedSnapshot(
+            projectJSON: desktopProjectWithoutExplicitCutsJSON,
+            finalSRT: captionOverlapSRT
+        )
+        let crossingSegment = try #require(snapshot.captionSegmentNodes.first { $0.cueIndex == 2 && $0.role == .editable })
+        let derivedCut = try #require(snapshot.cutBoundaryNodes.first { $0.frame == 300 })
+
+        #expect(derivedCut.status == "derived")
+        #expect(crossedCutBoundaryIDs(for: crossingSegment, in: snapshot) == [derivedCut.id])
+    }
+
     @Test func captionSegmentTouchingClipBoundaryDoesNotOverlapBothClips() throws {
         let snapshot = try makeLoadedSnapshot(finalSRT: captionBoundaryTouchSRT)
         let segment = try #require(snapshot.captionSegmentNodes.first { $0.role == .editable })
@@ -154,6 +174,7 @@ struct NLEProjectGraphSnapshotTests {
 
         #expect(segment.endFrame == 300)
         #expect(overlappedClipIDs(for: segment, in: snapshot) == [clipA.id])
+        #expect(crossedCutBoundaryIDs(for: segment, in: snapshot).isEmpty)
     }
 
     @Test func captionSegmentNodeIDSurvivesTextOnlyEdit() throws {
@@ -201,6 +222,19 @@ private func overlappedClipIDs(
     snapshot.edges
         .filter {
             $0.kind == .captionSegmentOverlapsClip
+                && $0.sourceID == segment.id
+        }
+        .map(\.targetID)
+        .sorted()
+}
+
+private func crossedCutBoundaryIDs(
+    for segment: NLEProjectGraphSnapshot.CaptionSegmentNode,
+    in snapshot: NLEProjectGraphSnapshot
+) -> [String] {
+    snapshot.edges
+        .filter {
+            $0.kind == .captionSegmentCrossesCutBoundary
                 && $0.sourceID == segment.id
         }
         .map(\.targetID)
