@@ -84,6 +84,7 @@ def host_automation_status(
     status_log: Path | None,
     report_dir: Path | None,
     use_live_host_status: bool,
+    developer_tools_status_log: Path | None = None,
 ) -> dict[str, Any]:
     candidate = status_log
     if candidate is None and report_dir is not None:
@@ -99,14 +100,28 @@ def host_automation_status(
             source = "log"
 
     live_result: dict[str, Any] = {}
+    developer_tools_result: dict[str, Any] = {}
+    developer_tools_text = ""
+    if developer_tools_status_log is not None:
+        developer_tools_text = read_text(developer_tools_status_log)
     if use_live_host_status:
         live_result = run_command(["/usr/bin/automationmodetool", "status"])
         live_text = str(live_result.get("output") or "")
         if live_text.strip():
             text = live_text
             source = "live"
+        developer_tools_result = run_command(["/usr/sbin/DevToolsSecurity", "-status"])
+        developer_tools_text = str(developer_tools_result.get("output") or "")
 
     flags = classify_status(text)
+    developer_tools_lower = developer_tools_text.lower()
+    developer_tools_enabled = "developer mode is currently enabled" in developer_tools_lower
+    developer_tools_disabled = "developer mode is currently disabled" in developer_tools_lower
+    on_demand_allowed = (
+        flags["automation_mode_disabled"]
+        and flags["authentication_bypass_enabled"]
+        and not developer_tools_disabled
+    )
     return {
         "source": source,
         "status_log": str(candidate) if candidate else "",
@@ -114,8 +129,13 @@ def host_automation_status(
         "automation_mode_enabled": flags["automation_mode_enabled"],
         "automation_mode_disabled": flags["automation_mode_disabled"],
         "authentication_bypass_enabled": flags["authentication_bypass_enabled"],
+        "automation_mode_on_demand_allowed": on_demand_allowed,
+        "developer_tools_security_enabled": developer_tools_enabled,
+        "developer_tools_security_disabled": developer_tools_disabled,
+        "developer_tools_status_excerpt": " ".join(developer_tools_text.split())[:240],
         "status_excerpt": " ".join(text.split())[:240],
         "live_command": live_result,
+        "developer_tools_command": developer_tools_result,
     }
 
 
@@ -179,7 +199,12 @@ def xcui_item(
     *,
     proof_requirement: str,
 ) -> dict[str, Any]:
-    automation_ready = host_status["automation_mode_enabled"] is True
+    automation_ready = (
+        host_status["automation_mode_enabled"] is True
+        or host_status.get("automation_mode_on_demand_allowed") is True
+    )
+    developer_tools_blocked = host_status.get("developer_tools_security_disabled") is True
+    automation_ready = automation_ready and not developer_tools_blocked
     device_ready = lock_status["locked"] is False
     preflight_checked = host_status["source"] != "missing" or lock_status["source"] != "not_checked"
     blocked = preflight_checked and (not automation_ready or not device_ready)
@@ -192,7 +217,11 @@ def xcui_item(
         status = "needs_preflight"
 
     blocked_reasons: list[str] = []
-    if host_status["automation_mode_disabled"]:
+    if developer_tools_blocked:
+        blocked_reasons.append("host_developer_tools_security_disabled")
+    elif host_status.get("automation_mode_on_demand_allowed") is True:
+        pass
+    elif host_status["automation_mode_disabled"]:
         blocked_reasons.append("host_automation_mode_disabled")
     elif not automation_ready:
         blocked_reasons.append("host_automation_mode_not_proved_enabled")
@@ -201,7 +230,15 @@ def xcui_item(
     elif lock_status["locked"] is None:
         blocked_reasons.append("connected_device_lock_state_not_checked")
     next_unblock_actions: list[str] = []
-    if not automation_ready:
+    if developer_tools_blocked:
+        next_unblock_actions.append(
+            "Run `ios/Scripts/enable_xcui_host_automation.sh` in Terminal, authenticate, then rerun the XCUITest proof."
+        )
+    elif host_status.get("automation_mode_on_demand_allowed") is True and not host_status["automation_mode_enabled"]:
+        next_unblock_actions.append(
+            "Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured."
+        )
+    elif not automation_ready:
         next_unblock_actions.append("Enable host Automation Mode and verify `/usr/bin/automationmodetool status` reports enabled.")
     if lock_status["locked"] is True:
         next_unblock_actions.append("Unlock the connected iPad and keep it awake before starting the XCUITest proof.")
@@ -360,6 +397,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         resolve(repo_root, args.host_automation_status_log),
         report_dir,
         args.use_live_host_status,
+        resolve(repo_root, args.developer_tools_status_log),
     )
     lock_status = device_lock_status(
         args.device_id,
@@ -427,6 +465,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--repo-root", default=".", help="Taption repository root")
     parser.add_argument("--report-dir", help="Beta device report directory with host preflight files")
     parser.add_argument("--host-automation-status-log", help="Explicit automationmodetool status log")
+    parser.add_argument("--developer-tools-status-log", help="Explicit DevToolsSecurity -status output log")
     parser.add_argument("--use-live-host-status", action="store_true", help="Run automationmodetool status now")
     parser.add_argument("--device-id", help="Connected device UDID for live lock-state check")
     parser.add_argument("--device-lock-state-log", help="Explicit devicectl lockState output log")

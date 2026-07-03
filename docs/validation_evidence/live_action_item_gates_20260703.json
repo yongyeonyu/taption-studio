@@ -7,14 +7,14 @@
     {
       "accepted": false,
       "blocked_reasons": [
-        "host_automation_mode_disabled"
+        "host_developer_tools_security_disabled"
       ],
       "facts": {
         "device_lock": {
           "command_available": true,
           "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
           "locked": false,
-          "output_excerpt": "20:36:06 Acquired tunnel connection to device. 20:36:06 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "20:47:24 Acquired tunnel connection to device. 20:47:24 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "returncode": 0,
           "source": "live"
@@ -23,6 +23,15 @@
           "authentication_bypass_enabled": true,
           "automation_mode_disabled": true,
           "automation_mode_enabled": false,
+          "automation_mode_on_demand_allowed": false,
+          "developer_tools_command": {
+            "available": true,
+            "output": "Developer mode is currently disabled.\n",
+            "returncode": 0
+          },
+          "developer_tools_security_disabled": true,
+          "developer_tools_security_enabled": false,
+          "developer_tools_status_excerpt": "Developer mode is currently disabled.",
           "live_command": {
             "available": true,
             "output": "Automation Mode is disabled.\nThis device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
@@ -30,13 +39,13 @@
           },
           "source": "live",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-latency-best-effort-on-demand-20260703T111919Z/host-automation-mode.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-devtools-preflight-20260703T114711Z/host-automation-mode.log",
           "status_log_exists": true
         }
       },
       "id": "touch-latency-procreate-class-input-pipeline",
       "next_unblock_actions": [
-        "Enable host Automation Mode and verify `/usr/bin/automationmodetool status` reports enabled."
+        "Run `ios/Scripts/enable_xcui_host_automation.sh` in Terminal, authenticate, then rerun the XCUITest proof."
       ],
       "proof_boundary": [
         "This is preflight evidence only.",
@@ -124,14 +133,14 @@
     {
       "accepted": false,
       "blocked_reasons": [
-        "host_automation_mode_disabled"
+        "host_developer_tools_security_disabled"
       ],
       "facts": {
         "device_lock": {
           "command_available": true,
           "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
           "locked": false,
-          "output_excerpt": "20:36:06 Acquired tunnel connection to device. 20:36:06 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "20:47:24 Acquired tunnel connection to device. 20:47:24 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "returncode": 0,
           "source": "live"
@@ -140,6 +149,15 @@
           "authentication_bypass_enabled": true,
           "automation_mode_disabled": true,
           "automation_mode_enabled": false,
+          "automation_mode_on_demand_allowed": false,
+          "developer_tools_command": {
+            "available": true,
+            "output": "Developer mode is currently disabled.\n",
+            "returncode": 0
+          },
+          "developer_tools_security_disabled": true,
+          "developer_tools_security_enabled": false,
+          "developer_tools_status_excerpt": "Developer mode is currently disabled.",
           "live_command": {
             "available": true,
             "output": "Automation Mode is disabled.\nThis device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
@@ -147,13 +165,13 @@
           },
           "source": "live",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-latency-best-effort-on-demand-20260703T111919Z/host-automation-mode.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/touch-lhandle-devtools-preflight-20260703T114711Z/host-automation-mode.log",
           "status_log_exists": true
         }
       },
       "id": "video-player-l-handle-topmost-touch-target",
       "next_unblock_actions": [
-        "Enable host Automation Mode and verify `/usr/bin/automationmodetool status` reports enabled."
+        "Run `ios/Scripts/enable_xcui_host_automation.sh` in Terminal, authenticate, then rerun the XCUITest proof."
       ],
       "proof_boundary": [
         "This is preflight evidence only.",

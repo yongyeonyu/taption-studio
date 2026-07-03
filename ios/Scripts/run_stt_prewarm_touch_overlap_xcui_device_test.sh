@@ -30,6 +30,7 @@ COPY_OUTPUT_JSON_PATH="$REPORT_DIR/device-copy-test-output.json"
 HOST_AUTOMATION_MODE_LOG_PATH="$REPORT_DIR/host-automation-mode.log"
 HOST_AUTOMATION_MODE_PREFLIGHT_PATH="$REPORT_DIR/host-automation-mode-preflight.json"
 HOST_AUTOMATION_MODE_PREFLIGHT_ANALYSIS_PATH="$REPORT_DIR/host-automation-mode-preflight-analysis.json"
+HOST_DEVELOPER_TOOLS_LOG_PATH="$REPORT_DIR/host-developer-tools-security.log"
 REMOTE_AUTOMATION_DIR="${REMOTE_AUTOMATION_DIR:-tmp/TaptionTemporaryWorkspace/Diagnostics/Automation}"
 REMOTE_AUTOMATION_LOG_PATH="${REMOTE_AUTOMATION_LOG_PATH:-$REMOTE_AUTOMATION_DIR/latest.jsonl}"
 REMOTE_INPUT_LOG_PATH="${REMOTE_INPUT_LOG_PATH:-$REMOTE_AUTOMATION_DIR/input.jsonl}"
@@ -83,11 +84,14 @@ write_host_automation_mode_preflight() {
   local status="$1"
   local reason="$2"
   local tool_available="$3"
+  local developer_tools_enabled="${4:-unknown}"
   HOST_AUTOMATION_MODE_LOG_PATH="$HOST_AUTOMATION_MODE_LOG_PATH" \
   HOST_AUTOMATION_MODE_PREFLIGHT_PATH="$HOST_AUTOMATION_MODE_PREFLIGHT_PATH" \
+  HOST_DEVELOPER_TOOLS_LOG_PATH="$HOST_DEVELOPER_TOOLS_LOG_PATH" \
   HOST_AUTOMATION_MODE_STATUS="$status" \
   HOST_AUTOMATION_MODE_REASON="$reason" \
   HOST_AUTOMATION_MODE_TOOL_AVAILABLE="$tool_available" \
+  HOST_DEVELOPER_TOOLS_ENABLED="$developer_tools_enabled" \
   REQUIRE_HOST_AUTOMATION_MODE_ENABLED="$REQUIRE_HOST_AUTOMATION_MODE_ENABLED" \
     python3 - <<'PY'
 import json
@@ -95,7 +99,9 @@ import os
 from pathlib import Path
 
 status_text = Path(os.environ["HOST_AUTOMATION_MODE_LOG_PATH"]).read_text(encoding="utf-8")
+developer_tools_text = Path(os.environ["HOST_DEVELOPER_TOOLS_LOG_PATH"]).read_text(encoding="utf-8")
 lower = status_text.lower()
+developer_tools_lower = developer_tools_text.lower()
 payload = {
     "status": os.environ["HOST_AUTOMATION_MODE_STATUS"],
     "reason": os.environ["HOST_AUTOMATION_MODE_REASON"],
@@ -104,7 +110,10 @@ payload = {
     "automation_mode_disabled": "automation mode is disabled" in lower,
     "automation_mode_enabled": "automation mode is enabled" in lower and "automation mode is disabled" not in lower,
     "authentication_bypass_enabled": "does not require user authentication" in lower,
+    "developer_tools_security_enabled": os.environ["HOST_DEVELOPER_TOOLS_ENABLED"] == "1",
+    "developer_tools_security_disabled": "developer mode is currently disabled" in developer_tools_lower,
     "status_excerpt": " ".join(status_text.split())[:240],
+    "developer_tools_status_excerpt": " ".join(developer_tools_text.split())[:240],
 }
 Path(os.environ["HOST_AUTOMATION_MODE_PREFLIGHT_PATH"]).write_text(
     json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
@@ -114,18 +123,47 @@ PY
 }
 
 run_host_automation_mode_preflight() {
+  local developer_tools_enabled="unknown"
+  if command -v /usr/sbin/DevToolsSecurity >/dev/null 2>&1; then
+    /usr/sbin/DevToolsSecurity -status >"$HOST_DEVELOPER_TOOLS_LOG_PATH" 2>&1 || true
+    if grep -qi "Developer mode is currently enabled" "$HOST_DEVELOPER_TOOLS_LOG_PATH"; then
+      developer_tools_enabled="1"
+    elif grep -qi "Developer mode is currently disabled" "$HOST_DEVELOPER_TOOLS_LOG_PATH"; then
+      developer_tools_enabled="0"
+    fi
+  else
+    printf 'DevToolsSecurity not found\n' >"$HOST_DEVELOPER_TOOLS_LOG_PATH"
+  fi
+
   if ! command -v automationmodetool >/dev/null 2>&1; then
     printf 'automationmodetool not found\n' >"$HOST_AUTOMATION_MODE_LOG_PATH"
-    write_host_automation_mode_preflight "skipped" "automationmodetool_unavailable" "0"
+    write_host_automation_mode_preflight "skipped" "automationmodetool_unavailable" "0" "$developer_tools_enabled"
     return 0
   fi
 
   local automation_mode_status
   automation_mode_status="$(automationmodetool status 2>&1 || true)"
   printf '%s\n' "$automation_mode_status" >"$HOST_AUTOMATION_MODE_LOG_PATH"
+  if [[ "$developer_tools_enabled" == "0" ]]; then
+    write_host_automation_mode_preflight "blocked" "host_developer_tools_security_disabled" "1" "$developer_tools_enabled"
+    cat >&2 <<EOF
+host Developer Tools security is disabled; xcodebuild times out while enabling Automation Mode for physical-device UI tests.
+Run this once in Terminal, authenticate when prompted, then rerun this script:
+  ios/Scripts/enable_xcui_host_automation.sh
+developer tools log: $HOST_DEVELOPER_TOOLS_LOG_PATH
+automation status log: $HOST_AUTOMATION_MODE_LOG_PATH
+EOF
+    exit 4
+  fi
   if printf '%s\n' "$automation_mode_status" | grep -qi "Automation Mode is disabled"; then
-    if [[ "$REQUIRE_HOST_AUTOMATION_MODE_ENABLED" == "1" ]]; then
-      write_host_automation_mode_preflight "blocked" "host_automation_mode_disabled" "1"
+    if printf '%s\n' "$automation_mode_status" | grep -q "DOES NOT REQUIRE user authentication"; then
+      write_host_automation_mode_preflight "warning" "host_automation_mode_disabled_auth_bypass_on_demand" "1" "$developer_tools_enabled"
+      cat >&2 <<EOF
+host Automation Mode is currently disabled, but this host allows XCUITest to enable it without user authentication.
+Continuing so xcodebuild can enable Automation Mode on demand. status log: $HOST_AUTOMATION_MODE_LOG_PATH
+EOF
+    elif [[ "$REQUIRE_HOST_AUTOMATION_MODE_ENABLED" == "1" ]]; then
+      write_host_automation_mode_preflight "blocked" "host_automation_mode_disabled" "1" "$developer_tools_enabled"
       python3 "$ROOT_DIR/Scripts/audit_xcui_automation_mode_preflight.py" \
         --report-dir "$REPORT_DIR" \
         --require-enabled \
@@ -137,10 +175,11 @@ status log: $HOST_AUTOMATION_MODE_LOG_PATH
 preflight: $HOST_AUTOMATION_MODE_PREFLIGHT_ANALYSIS_PATH
 EOF
       exit 4
+    else
+      write_host_automation_mode_preflight "warning" "host_automation_mode_disabled_best_effort" "1" "$developer_tools_enabled"
     fi
-    write_host_automation_mode_preflight "warning" "host_automation_mode_disabled_best_effort" "1"
   else
-    write_host_automation_mode_preflight "ready" "host_automation_mode_available" "1"
+    write_host_automation_mode_preflight "ready" "host_automation_mode_available" "1" "$developer_tools_enabled"
   fi
 }
 

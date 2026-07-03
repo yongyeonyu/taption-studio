@@ -290,12 +290,31 @@
     missing visible-follow, and missing XCUITest L-handle evidence. Do not retry
     this best-effort bypass as behavior proof; the remaining gate still requires
     host Automation Mode to report enabled before the test body can run.
+  - `2026-07-03` on-demand enable diagnosis found the missing host prerequisite:
+    `automationmodetool status` still reports disabled/auth-bypass-enabled, and
+    `/usr/sbin/DevToolsSecurity -status` reports `Developer mode is currently
+    disabled`. Xcode reached `test-without-building` in
+    `ios/Reports/BetaDeviceTest/touch-lhandle-on-demand-20260703T114230Z/`, then
+    failed before the UI test body with `Timed out while enabling automation
+    mode`. The wrapper now detects Developer Tools security disabled before the
+    expensive build/test path, writes `host_developer_tools_security_disabled`
+    into `host-automation-mode-preflight.json`, and points to
+    `ios/Scripts/enable_xcui_host_automation.sh` for the one-time sudo setup.
+    The follow-up preflight
+    `ios/Reports/BetaDeviceTest/touch-lhandle-devtools-preflight-20260703T114711Z/`
+    exits quickly with `xcui_status=4`, proving the blocker without waiting for
+    the Xcode timeout. This is still preflight evidence only, not touch behavior
+    proof.
 - Remaining actions:
-  1. Run connected-iPad proof with
+  1. Run `ios/Scripts/enable_xcui_host_automation.sh` in Terminal, authenticate
+     when prompted, and verify `/usr/sbin/DevToolsSecurity -status` reports
+     enabled before rerunning physical touch proof.
+  2. Run connected-iPad proof with
      `--require-touch-drag-retained-render-packet-evidence` once Automation Mode
-     reports enabled and allows the XCUITest body to execute; local analyzer and
-     preflight plumbing are ready, but actual device behavior proof is still open.
-  2. Connected iPad proof must cover touch widget, playhead, subtitle boundary
+     can be enabled by Xcode and allows the XCUITest body to execute; local
+     analyzer and preflight plumbing are ready, but actual device behavior proof
+     is still open.
+  3. Connected iPad proof must cover touch widget, playhead, subtitle boundary
      handles, red slice handle, and global canvas movement with playback running
      and stopped.
 - Owner files:
@@ -671,10 +690,18 @@
     body. Copied automation logs were stale (`app_build=108`,
     `age_seconds>71000`) and contained no current L-handle evidence, so this is
     blocker evidence only.
+  - `2026-07-03` on-demand enable diagnosis confirmed the same failure for the
+    L-handle path. `touch-lhandle-on-demand-20260703T114230Z` reached
+    `test-without-building` but failed with `Timed out while enabling automation
+    mode`; host status shows Automation Mode disabled/auth-bypass-enabled and
+    Developer Tools security disabled. The wrapper now exits early with
+    `host_developer_tools_security_disabled` and directs the owner to
+    `ios/Scripts/enable_xcui_host_automation.sh` before rerunning the physical
+    L-handle proof.
 - Remaining action:
-  - connected-iPad edit-mode literal coordinate proof for
-    `handle.video.bottom_left_resize`; current iPad attempts still fail before
-    test body with Automation Mode disabled/timeout.
+  - enable host XCUITest prerequisites with
+    `ios/Scripts/enable_xcui_host_automation.sh`, then run the connected-iPad
+    edit-mode literal coordinate proof for `handle.video.bottom_left_resize`.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`

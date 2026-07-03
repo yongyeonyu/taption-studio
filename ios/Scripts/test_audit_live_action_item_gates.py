@@ -18,10 +18,16 @@ def run_audit(
     status_text: str,
     *extra: str,
     lock_state_text: str | None = None,
+    developer_tools_status_text: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as temp:
         status_log = Path(temp) / "host-automation-mode.log"
         status_log.write_text(status_text, encoding="utf-8")
+        developer_tools_args: list[str] = []
+        if developer_tools_status_text is not None:
+            developer_tools_log = Path(temp) / "host-developer-tools-security.log"
+            developer_tools_log.write_text(developer_tools_status_text, encoding="utf-8")
+            developer_tools_args = ["--developer-tools-status-log", str(developer_tools_log)]
         lock_state_args: list[str] = []
         if lock_state_text is not None:
             lock_state_log = Path(temp) / "device-lock-state.log"
@@ -35,6 +41,7 @@ def run_audit(
                 str(REPO_ROOT),
                 "--host-automation-status-log",
                 str(status_log),
+                *developer_tools_args,
                 *lock_state_args,
                 *extra,
             ],
@@ -64,9 +71,18 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             items["touch-latency-procreate-class-input-pipeline"]["status"],
             "blocked",
         )
-        self.assertIn(
+        self.assertNotIn(
             "host_automation_mode_disabled",
             items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
+        )
+        self.assertIn(
+            "connected_device_lock_state_not_checked",
+            items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
+        )
+        self.assertTrue(
+            items["touch-latency-procreate-class-input-pipeline"]["facts"]["host_automation"][
+                "automation_mode_on_demand_allowed"
+            ]
         )
         self.assertTrue(items["touch-latency-procreate-class-input-pipeline"]["next_unblock_actions"])
         self.assertEqual(
@@ -119,6 +135,61 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             )
         )
         self.assertEqual(payload["ready_for_device_proof_count"], 2)
+
+    def test_auth_bypass_disabled_automation_allows_on_demand_device_proof(self) -> None:
+        completed = run_audit(
+            "Automation Mode is disabled.\n"
+            "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "--require-accounted",
+            lock_state_text="passcodeRequired: false\nlocked: false\n",
+            developer_tools_status_text="Developer mode is currently enabled.\n",
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        items = {item["id"]: item for item in payload["items"]}
+        self.assertEqual(
+            items["touch-latency-procreate-class-input-pipeline"]["status"],
+            "ready_for_device_proof",
+        )
+        self.assertEqual(
+            items["video-player-l-handle-topmost-touch-target"]["status"],
+            "ready_for_device_proof",
+        )
+        self.assertNotIn(
+            "host_automation_mode_disabled",
+            items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
+        )
+        self.assertTrue(
+            any(
+                "enable host Automation Mode on demand" in action
+                for action in items["touch-latency-procreate-class-input-pipeline"]["next_unblock_actions"]
+            )
+        )
+        self.assertEqual(payload["ready_for_device_proof_count"], 2)
+
+    def test_disabled_developer_tools_blocks_on_demand_device_proof(self) -> None:
+        completed = run_audit(
+            "Automation Mode is disabled.\n"
+            "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "--require-accounted",
+            lock_state_text="passcodeRequired: false\nlocked: false\n",
+            developer_tools_status_text="Developer mode is currently disabled.\n",
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        items = {item["id"]: item for item in payload["items"]}
+        host_facts = items["touch-latency-procreate-class-input-pipeline"]["facts"]["host_automation"]
+        self.assertTrue(host_facts["developer_tools_security_disabled"])
+        self.assertEqual(
+            items["touch-latency-procreate-class-input-pipeline"]["status"],
+            "blocked",
+        )
+        self.assertIn(
+            "host_developer_tools_security_disabled",
+            items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
+        )
 
 
 if __name__ == "__main__":
