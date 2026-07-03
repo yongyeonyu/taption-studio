@@ -750,18 +750,17 @@ def main() -> int:
                 "whisperkit_runtime_cache_release_status_"
                 f"{whisperkit_runtime_cache_release_status or 'missing'}"
             )
+        if not whisperkit_runtime_cache_release_trigger:
+            failures.append("missing_whisperkit_runtime_cache_release_trigger")
         if whisperkit_runtime_cache_release_memory_pressure_stage not in {"warning", "critical"}:
             failures.append(
                 "whisperkit_runtime_cache_release_memory_pressure_stage_"
                 f"{whisperkit_runtime_cache_release_memory_pressure_stage or 'missing'}"
             )
-        if (
-            whisperkit_runtime_cache_release_memory_pressure_stage_before
-            and whisperkit_runtime_cache_release_memory_pressure_stage_before not in {"warning", "critical"}
-        ):
+        if whisperkit_runtime_cache_release_memory_pressure_stage_before not in {"warning", "critical"}:
             failures.append(
                 "whisperkit_runtime_cache_release_memory_pressure_stage_before_"
-                f"{whisperkit_runtime_cache_release_memory_pressure_stage_before}"
+                f"{whisperkit_runtime_cache_release_memory_pressure_stage_before or 'missing'}"
             )
         if whisperkit_runtime_cache_release_deleted_model_files is not False:
             failures.append(

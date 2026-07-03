@@ -486,6 +486,37 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         self.assertIn("whisperkit_runtime_cache_release_status_kept", payload["failures"])
         self.assertIn("whisperkit_runtime_cache_release_deleted_model_files_True", payload["failures"])
 
+    def test_whisperkit_runtime_cache_release_gate_rejects_missing_trigger(self) -> None:
+        records = self.proof_records()
+        records[5].pop("whisperkit_runtime_cache_release_trigger")
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-whisperkit-runtime-cache-release-under-memory-pressure",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_whisperkit_runtime_cache_release_trigger", payload["failures"])
+
+    def test_whisperkit_runtime_cache_release_gate_rejects_missing_stage_before(self) -> None:
+        records = self.proof_records()
+        records[5].pop("whisperkit_runtime_cache_release_memory_pressure_stage_before")
+
+        result = self.run_analyzer(
+            records,
+            *self.strict_args(),
+            "--require-whisperkit-runtime-cache-release-under-memory-pressure",
+        )
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "whisperkit_runtime_cache_release_memory_pressure_stage_before_missing",
+            payload["failures"],
+        )
+
     def test_connected_device_resource_gate_rejects_missing_resource_fields(self) -> None:
         records = self.proof_records()
         for key in [

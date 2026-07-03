@@ -1351,6 +1351,26 @@
     missing `runtime_batch_window_count` and rejects throttled runs with batch
     count above `1`. Local focused validation is required before the next
     connected-iPad Large overlap rerun.
+  - `2026-07-04 KST`: local focused validation for the throttled batch-window
+    gate passed. `WhisperRecognitionSkeletonTests/
+    resourceGovernorThrottlesEditingForAllModelsAndPlaybackForHeavyModels`
+    confirms interactive and memory-pressure throttle profiles reduce worker
+    count to `1` and disable draft batching. `python3 -m unittest
+    ios/Scripts/test_analyze_whisper_progressive_proof.py -k resource_governor`
+    passed `6` analyzer tests, including fail-closed rejection for missing
+    `runtime_batch_window_count` and throttled batch counts above `1`. This is
+    local code/analyzer proof only; rerun the connected-iPad Large Recognition /
+    NLE overlap gate before claiming current physical-device performance proof.
+  - `2026-07-04 KST`: Whisper cache-release proof gating is now stricter. When
+    `--require-whisperkit-runtime-cache-release-under-memory-pressure` is used,
+    the analyzer now also rejects missing `whisperkit_runtime_cache_release_trigger`
+    and missing / non-pressure
+    `whisperkit_runtime_cache_release_memory_pressure_stage_before`. Validation
+    passed `python3 -m unittest ios/Scripts/test_analyze_whisper_progressive_proof.py`,
+    `bash -n ios/Scripts/run_whisper_progressive_device_proof.sh`, and the focused
+    Swift resource-governor/runtime-field tests. This is fail-closed proof
+    hardening only; it does not replace the next connected-iPad Large Recognition /
+    NLE overlap rerun.
 - Owner files:
   - `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
