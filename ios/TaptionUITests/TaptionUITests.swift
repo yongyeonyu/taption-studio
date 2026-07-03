@@ -4574,12 +4574,24 @@ final class TaptionUITests: XCTestCase {
             step: "physical-touch-keyboard-after-type-edit"
         )
 
+        let showFocusedScaleButton = app.descendants(matching: .any)["button.trackpad.one_frame_scale"]
+        XCTAssertTrue(
+            showFocusedScaleButton.waitForExistence(timeout: 5),
+            "Missing trackpad focused-scale zoom button before retained-render touch proof"
+        )
+        showFocusedScaleButton.tap()
+        assertKeyboardRemainsVisibleWithoutHideEvent(
+            app,
+            initialHideCount: initialHideCount,
+            step: "physical-touch-keyboard-after-focused-scale"
+        )
+
         let startTimeValue = timeLabel.label
         let activeTrackpad = timelineTrackpad()
         XCTAssertTrue(activeTrackpad.waitForExistence(timeout: 3), "Missing timeline trackpad before keyboard-preserving drag")
         let dragStart = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.5))
-        let dragEnd = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.205, dy: 0.5))
-        dragStart.press(forDuration: 0.25, thenDragTo: dragEnd)
+        let dragEnd = activeTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5))
+        dragStart.press(forDuration: 0.35, thenDragTo: dragEnd)
 
         let movedPredicate = NSPredicate(format: "label != %@", startTimeValue)
         expectation(for: movedPredicate, evaluatedWith: timeLabel)

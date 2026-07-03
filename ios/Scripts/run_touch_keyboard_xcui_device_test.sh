@@ -44,6 +44,7 @@ python3 "$ROOT_DIR/Scripts/analyze_device_timeline_log.py" \
   --require-timeline-visible-follow-evidence \
   --require-xcui-touch-keyboard-edit-proof \
   --require-xcui-edit-l-handle-proof \
+  --require-touch-drag-retained-render-packet-evidence \
   --max-timeline-visible-follow-dispatch-ms "${MAX_TIMELINE_VISIBLE_FOLLOW_DISPATCH_MS:-33.4}" \
   >"$REPORT_DIR/touch-keyboard-xcui-analysis.json" || analysis_status=$?
 

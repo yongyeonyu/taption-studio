@@ -93,6 +93,17 @@
   --require-accounted`. The runbook preserves the proof boundary that no item
   is completed yet; it lists the next required command/evidence for each
   external blocker.
+- `2026-07-04 KST`: connected-iPad touch keyboard/L-handle proof now also
+  covers high-zoom retained-render packet overlap in
+  `ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/`.
+  The earlier strict-gate miss was proof-design timing, not Face ID/passcode:
+  the test dragged while the timeline was still fit/low-zoom, so retained
+  render was disabled until after the drag. The proof now enters focused
+  high-zoom first, then drags; analyzer reports `failures=[]`,
+  `touch_drag_render_packet_sample_count=29`,
+  `touch_drag_retained_render_cache_hit_count=29`,
+  `touch_latency_p95_ms=2.2044`, and
+  `touch_move_to_visual_p95_ms=7.3743`.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
   2. `recognition-model-lifecycle-hardening`
@@ -347,20 +358,25 @@
     hard-coded zero-delay starts. High-tier iPad stays immediate, while low-tier,
     low-power, or thermally constrained devices stagger noncritical media
     analysis work so playback/edit interaction can become responsive first.
+  - `2026-07-04 KST`: connected-iPad touch keyboard retained-render proof passed
+    with the current XCUITest body:
+    `ios/Reports/BetaDeviceTest/20260703T154939Z-touch-retained-render-xcui/`.
+    The runner now requires
+    `--require-touch-drag-retained-render-packet-evidence`, and
+    `SubtitleFrameTrackView` emits proof-only render packet samples during
+    keyboard-preserving paused drag frame changes under
+    `TAPTION_XCUI_TOUCH_KEYBOARD_PROOF=1`. Root cause of the previous strict
+    failure was that the proof dragged before high-zoom retained-window prewarm;
+    once the test enters focused-scale first, the same connected iPad reports
+    `xcui_status=0`, `failures=[]`, retained render cache-hit samples `29`,
+    touch latency p95 `2.2044ms`, and move-to-visual p95 `7.3743ms`.
 - Remaining actions:
-  1. Run connected-iPad proof with
-     `--require-touch-drag-retained-render-packet-evidence`; local analyzer and
-     preflight plumbing are ready, and the narrow touch/L-handle keyboard proof
-     confirms the XCUITest body can now run on demand.
-     Concrete next commands are
-     `ios/Scripts/run_comprehensive_xcui_device_validation.sh`,
-     `ios/Scripts/run_touch_keyboard_xcui_device_test.sh` followed by
-     `analyze_device_timeline_log.py --require-touch-drag-retained-render-packet-evidence`,
-     and `ios/Scripts/run_multitouch_xcui_device_test.sh`.
-  2. Extend the physical proof beyond the narrow keyboard path to include
-     multitouch, retained render packet overlap, and playback-running/stopped
-     interaction windows.
-  3. Connected iPad proof must cover touch widget, playhead, subtitle boundary
+  1. Extend the physical proof beyond the narrow keyboard/high-zoom retained
+     path to include multitouch, boundary handles, red slice handles, and
+     playback-running/stopped interaction windows. Concrete next commands are
+     `ios/Scripts/run_comprehensive_xcui_device_validation.sh` and
+     `ios/Scripts/run_multitouch_xcui_device_test.sh`.
+  2. Connected iPad proof must cover touch widget, playhead, subtitle boundary
      handles, red slice handle, and global canvas movement with playback running
      and stopped.
 - Owner files:
@@ -849,8 +865,9 @@
     `passcodeRequired=false` allowed xcodebuild to enter the XCUITest body.
 - Remaining action:
   - The edit-mode physical L-handle literal-coordinate proof is now current.
-    Keep it separate from the broader touch-latency gate; retained-render packet
-    evidence, multitouch pinch, boundary/slice handles, and playback-running vs
+    Keep it separate from the broader touch-latency gate; the
+    keyboard/high-zoom retained-render packet proof is also current, while
+    multitouch pinch, boundary/slice handles, and playback-running vs
     playback-stopped touch windows still need their own connected-device proof.
   - Benchmark the whole NLE interaction loop for perceived delay: app launch,
     media open, playback start, playhead follow, touch down, drag preview,

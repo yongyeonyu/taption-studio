@@ -1721,6 +1721,40 @@ struct SubtitleFrameTrackView: View {
                     retainedPlaybackWindow: retainedRenderWindow.isRetained
                 )
             }
+            .onChange(of: context.videoState.currentFrame) { _, newFrame in
+                guard !context.isPlaying,
+                      ProcessInfo.processInfo.environment["TAPTION_XCUI_TOUCH_KEYBOARD_PROOF"] == "1",
+                      context.editingSubtitleID != nil,
+                      context.isSoftwareKeyboardVisibleDuringEditing else { return }
+                recordTimelineRenderPacketSampleIfNeeded(
+                    reason: "touch_keyboard_xcui_drag_frame_change",
+                    currentFrame: newFrame,
+                    totalFrames: totalFrames,
+                    sourceFPS: context.videoState.normalizedFPS,
+                    renderBlocks: visibleRenderBlocks,
+                    totalSubtitleRenderNodeCount: blocks.count,
+                    renderFrameRange: retainedRenderWindow.frameRange,
+                    retainedRenderWindowState: retainedRenderWindow.cacheState,
+                    retainedRenderWindowCacheHit: retainedRenderWindow.cacheHit,
+                    staticRenderSignature: staticRenderSignature,
+                    textLayoutDiagnostics: textLayoutDiagnostics,
+                    dynamicOverlayDiagnostics: dynamicOverlayDiagnostics,
+                    retainedStaticTextLayerDiagnostics: retainedStaticTextLayerDiagnostics,
+                    primitivePressureDiagnostics: primitivePressureDiagnostics,
+                    densePrimitiveReducerDiagnostics: densePrimitiveReducerDiagnostics,
+                    viewportStaticTextSourcePruningDiagnostics: c125StaticTextSourceResolution.diagnostics,
+                    viewportStaticTextSurfacePruningDiagnostics: viewportStaticTextSurfacePruningDiagnostics,
+                    viewportOverdrawDiagnostics: viewportOverdrawDiagnostics,
+                    viewportLayerClipDiagnostics: viewportLayerClipDiagnostics,
+                    staticFillSurfaceDiagnostics: staticFillSurfaceDiagnostics,
+                    viewportStaticFillSurfacePruningDiagnostics: viewportStaticFillSurfacePruningDiagnostics,
+                    contentWidth: layout.contentWidth,
+                    isPlaying: context.isPlaying,
+                    retainedPlaybackWindow: retainedRenderWindow.isRetained,
+                    now: ProcessInfo.processInfo.systemUptime,
+                    force: true
+                )
+            }
             .onReceive(context.playTimePublisher) { playbackTime in
                 recordTimelineRenderPacketSampleIfNeeded(
                     reason: "playback_tick",
