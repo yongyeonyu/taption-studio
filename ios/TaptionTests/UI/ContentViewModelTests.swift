@@ -1412,6 +1412,53 @@ struct ContentViewModelTests {
         })
     }
 
+    @Test func whisperMenuInstallChecksumRefreshReusesCurrentInstallInfoOnly() throws {
+        let modelURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("WhisperInstallChecksumRefresh", isDirectory: true)
+            .appendingPathComponent("openai_whisper-small", isDirectory: true)
+        let checksum = String(repeating: "a", count: 64)
+        let installInfo = ContentViewModel.whisperMenuModelInstallInfo(
+            for: .smallMultilingual,
+            modelURL: modelURL,
+            checksum: checksum,
+            installedAtISO8601: "2026-07-04T00:00:00Z"
+        )
+
+        #expect(ContentViewModel.reusableWhisperMenuModelInstallInfoChecksum(
+            for: .smallMultilingual,
+            modelURL: modelURL,
+            installInfo: installInfo
+        ) == checksum)
+
+        let mismatchedPathInfo = WhisperRecognitionModelInstallInfo(
+            modelID: installInfo.modelID,
+            runtimeVariant: installInfo.runtimeVariant,
+            modelRepository: installInfo.modelRepository,
+            installedVersion: installInfo.installedVersion,
+            availableVersion: installInfo.availableVersion,
+            checksum: installInfo.checksum,
+            installedAtISO8601: installInfo.installedAtISO8601,
+            localPathTail: "other-folder"
+        )
+        #expect(ContentViewModel.reusableWhisperMenuModelInstallInfoChecksum(
+            for: .smallMultilingual,
+            modelURL: modelURL,
+            installInfo: mismatchedPathInfo
+        ) == nil)
+
+        let emptyChecksumInfo = ContentViewModel.whisperMenuModelInstallInfo(
+            for: .smallMultilingual,
+            modelURL: modelURL,
+            checksum: "",
+            installedAtISO8601: "2026-07-04T00:00:00Z"
+        )
+        #expect(ContentViewModel.reusableWhisperMenuModelInstallInfoChecksum(
+            for: .smallMultilingual,
+            modelURL: modelURL,
+            installInfo: emptyChecksumInfo
+        ) == nil)
+    }
+
     @Test func whisperMenuHydratesLegacyModelCacheIntoUserVisibleDocumentsFolder() throws {
         let fileManager = FileManager.default
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(

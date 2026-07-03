@@ -28,6 +28,11 @@ nonisolated private struct WhisperProgressiveSubtitlePublishPatch: Sendable {
     }
 }
 
+nonisolated private struct WhisperMenuInstallChecksumRefreshResult: Sendable {
+    let checksum: String
+    let source: String
+}
+
 nonisolated struct WhisperRecognitionVADWindowPlan: Sendable {
     let runtimeStatus: String
     let source: String
@@ -2542,11 +2547,14 @@ extension ContentViewModel {
                 modelID: modelID,
                 snapshotCount: snapshotCount
             )
-            let computedChecksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
+            let checksumRefresh = await whisperMenuModelInstallChecksumForRefresh(
+                modelID: modelID,
+                modelURL: modelURL
+            )
             let finalInstallChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
                 modelID: modelID,
                 modelURL: modelURL,
-                checksum: computedChecksum
+                checksum: checksumRefresh.checksum
             )
             updateWhisperRecognitionMenuState(
                 phase: .installed,
@@ -2565,6 +2573,7 @@ extension ContentViewModel {
                 "whisperkit_cache_hit": .bool(whisperKitPrepare.cacheHit),
                 "model_prepare_includes_whisperkit_load": .bool(true),
                 "checksum": .string(finalInstallChecksum),
+                "model_install_checksum_source": .string(checksumRefresh.source),
                 "status": .string("ok")
             ]
             fields.merge(timelinePrewarmFields, uniquingKeysWith: { _, new in new })
@@ -2623,7 +2632,8 @@ extension ContentViewModel {
             )
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
-                "checksum": .string(cancelInstallChecksum),
+                "checksum": .string(cancelInstallChecksum.checksum),
+                "model_install_checksum_source": .string(cancelInstallChecksum.source),
                 "removed_temporary_row_count": .int(removedTemporaryRows),
                 "status": .string("cancelled")
             ]
@@ -2665,7 +2675,8 @@ extension ContentViewModel {
             statusMessage = "Auto Caption failed."
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
-                "checksum": .string(failureInstallChecksum),
+                "checksum": .string(failureInstallChecksum.checksum),
+                "model_install_checksum_source": .string(failureInstallChecksum.source),
                 "error": .string(String(describing: error)),
                 "removed_temporary_row_count": .int(removedTemporaryRows),
                 "status": .string("failed")
@@ -3078,16 +3089,71 @@ extension ContentViewModel {
         return checksum
     }
 
+    static func reusableWhisperMenuModelInstallInfoChecksum(
+        for modelID: WhisperRecognitionModelID,
+        modelURL: URL,
+        installInfo: WhisperRecognitionModelInstallInfo?
+    ) -> String? {
+        guard let installInfo,
+              !installInfo.checksum.isEmpty else {
+            return nil
+        }
+        let currentInstallInfo = whisperMenuModelInstallInfo(
+            for: modelID,
+            modelURL: modelURL,
+            checksum: installInfo.checksum,
+            installedVersion: installInfo.installedVersion,
+            installedAtISO8601: installInfo.installedAtISO8601
+        )
+        guard installInfo == currentInstallInfo else {
+            return nil
+        }
+        return installInfo.checksum
+    }
+
+    private func whisperMenuModelInstallChecksumForRefresh(
+        modelID: WhisperRecognitionModelID,
+        modelURL: URL
+    ) async -> WhisperMenuInstallChecksumRefreshResult {
+        if let checksum = Self.reusableWhisperMenuModelInstallInfoChecksum(
+            for: modelID,
+            modelURL: modelURL,
+            installInfo: whisperRecognitionMenuState.modelInstallInfosByID[modelID]
+        ) {
+            return WhisperMenuInstallChecksumRefreshResult(
+                checksum: checksum,
+                source: "cached_install_info"
+            )
+        }
+        let checksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
+        return WhisperMenuInstallChecksumRefreshResult(
+            checksum: checksum,
+            source: "artifact_digest"
+        )
+    }
+
     @discardableResult
     private func refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(
         modelID: WhisperRecognitionModelID
-    ) async -> String {
-        guard let modelURL = whisperMenuModelURLsByID[modelID] else { return "" }
-        let checksum = await Self.whisperMenuModelArtifactChecksum(for: modelURL)
-        return refreshWhisperMenuModelInstallInfoAfterPrepare(
+    ) async -> WhisperMenuInstallChecksumRefreshResult {
+        guard let modelURL = whisperMenuModelURLsByID[modelID] else {
+            return WhisperMenuInstallChecksumRefreshResult(checksum: "", source: "missing_model_url")
+        }
+        let refresh = await whisperMenuModelInstallChecksumForRefresh(
+            modelID: modelID,
+            modelURL: modelURL
+        )
+        let appliedChecksum = refreshWhisperMenuModelInstallInfoAfterPrepare(
             modelID: modelID,
             modelURL: modelURL,
-            checksum: checksum
+            checksum: refresh.checksum
+        )
+        guard !appliedChecksum.isEmpty else {
+            return WhisperMenuInstallChecksumRefreshResult(checksum: "", source: "empty_checksum")
+        }
+        return WhisperMenuInstallChecksumRefreshResult(
+            checksum: appliedChecksum,
+            source: refresh.source
         )
     }
 

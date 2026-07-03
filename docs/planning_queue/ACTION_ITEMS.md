@@ -598,6 +598,16 @@
     kept Small in `stt_model_lifecycle_post_relaunch_ok_model_ids` with
     `post_relaunch_download_started_count=0`; Medium/Large remain open because
     they were not installed.
+  - `2026-07-04 KST`: recognition completion/cancel/failure now reuses a current
+    install-info checksum when the model ID, runtime metadata, installed version,
+    install timestamp, checksum, and local path tail still match the installed
+    model URL. This avoids a redundant post-recognition model directory digest on
+    the normal installed-cache path while keeping artifact-digest fallback for
+    missing, stale, empty, or mismatched install-info. Logs now include
+    `model_install_checksum_source=cached_install_info|artifact_digest|...`.
+    Focused proof:
+    `TaptionTests/ContentViewModelTests/whisperMenuInstallChecksumRefreshReusesCurrentInstallInfoOnly`
+    passed.
   - `2026-07-02`: the Download button's local-cache skip path now writes
     `taption-model-install.json` with the actual artifact digest instead of an
     empty/stale checksum, so a complete local model folder is not turned into a
