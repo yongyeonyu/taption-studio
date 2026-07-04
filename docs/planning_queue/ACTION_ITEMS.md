@@ -2241,6 +2241,27 @@
   'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipSplitCutsManifestClipAtPlayhead
   -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipJoinHealsAdjacentSplitPiecesOnly -quiet`.
+- `2026-07-04 KST`: added the first `NLEMultisourceCompositionBuilder` slice
+  under the release media lane. It resolves each `AISSProjectMappedClip` to an
+  `AVAsset`, converts `sourceStartFrame/sourceFrameCount/fps` with
+  `FrameClockSync.cmTime`, preserves timeline gaps, inserts video ranges into a
+  file-backed `AVMutableComposition`, and opportunistically carries the first
+  audio track without failing video composition when audio insertion is not
+  available. Tiny two-file unit coverage now checks source/target time mappings
+  and leading timeline gaps. Owner deletion semantics were re-locked in tests:
+  the video-player `X` deletes only the explicitly selected clip, or the clip
+  currently synced under the playhead when no valid selection exists. This still
+  does not claim full runtime playback replacement; ViewModel remains on the
+  single selected media asset until the next media/security-scope registry and
+  AVPlayer rebuild slice lands. Focused proof passed `git diff --check`, `cd
+  ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -derivedDataPath build/FocusedTestDerivedData-nle-multisource-composition
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/NLEMultisourceCompositionBuilderTests
+  -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet`, and `cd
+  ios && xcodebuild -project taption.xcodeproj -scheme Taption -destination
+  'generic/platform=iOS' build -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2264,15 +2285,13 @@
 - Next concrete multiclip slices:
   1. Replace the manifest-only playback placeholder with a real multi-source
      playback/composition lane so clip deletion, focus, and append are reflected
-     by actual media playback, waveform, VAD, STT, and export. First add clip
-     a multi-file media/security-scope registry, then add
-     `NLEMultisourceCompositionBuilder` under `ios/Taption/Core/Release/Media/`.
-     The builder should resolve each `AISSProjectMappedClip`, convert
-     `sourceStartFrame/sourceFrameCount/fps` into `CMTimeRange`, rebuild a
-     file-backed `AVMutableComposition` after append/delete/split/trim
-     mutations, and feed that asset through the existing `AVAsset` player path.
-     Cover the first slice with a tiny two-file composition unit test using a
-     shared tiny-video fixture helper.
+     by actual media playback, waveform, VAD, STT, and export. The first
+     `NLEMultisourceCompositionBuilder` unit slice exists; next add a
+     generation-guarded multi-file media/security-scope registry and rebuild /
+     reprepare `AVPlayer` from that builder after append/delete/split/trim/join
+     mutations. Until that lands, the visible multiclip manifest can still
+     diverge from playback, waveform/VAD/STT, export, recent-session, and local
+     project save truth.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
      segment editing. The selected-clip slice route is started; remaining work

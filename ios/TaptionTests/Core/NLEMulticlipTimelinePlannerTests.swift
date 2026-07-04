@@ -164,6 +164,13 @@ struct NLEMulticlipTimelinePlannerTests {
 
         #expect(
             NLEMulticlipTimelinePlanner.clipDeletionTargetID(
+                selectedClipID: "clip_a",
+                currentFrame: 100,
+                in: clips
+            ) == "clip_a"
+        )
+        #expect(
+            NLEMulticlipTimelinePlanner.clipDeletionTargetID(
                 selectedClipID: nil,
                 currentFrame: 100,
                 in: clips
