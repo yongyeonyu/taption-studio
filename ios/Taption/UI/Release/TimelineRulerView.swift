@@ -30,7 +30,7 @@ struct TimelineRulerView: View {
                             lineWidth: 1,
                             displayScale: displayScale
                         )
-                        frameTickPath.move(to: CGPoint(x: centerX, y: 33))
+                        frameTickPath.move(to: CGPoint(x: centerX, y: 36))
                         frameTickPath.addLine(to: CGPoint(x: centerX, y: 43))
                     }
                     context.stroke(
@@ -46,7 +46,7 @@ struct TimelineRulerView: View {
                             lineWidth: 1,
                             displayScale: displayScale
                         )
-                        secondTickPath.move(to: CGPoint(x: centerX, y: 18.5))
+                        secondTickPath.move(to: CGPoint(x: centerX, y: 26))
                         secondTickPath.addLine(to: CGPoint(x: centerX, y: 43.5))
                     }
                     context.stroke(

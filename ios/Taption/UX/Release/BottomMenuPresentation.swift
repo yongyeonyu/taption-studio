@@ -72,3 +72,63 @@ enum BottomMenuProgressPresentation {
         return min(1, max(minimumVisibleFillFraction, CGFloat(progressFraction)))
     }
 }
+
+enum WhisperRecognitionMenuPresentation {
+    static func canDownloadModel(_ modelID: WhisperRecognitionModelID) -> Bool {
+        WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
+    }
+
+    static func canStartRecognition(_ state: WhisperRecognitionMenuState) -> Bool {
+        (state.isSelectedModelInstalled || canDownloadModel(state.selectedModelID))
+            && !state.phase.isBusy
+    }
+
+    static func selectedModelStatusText(
+        state: WhisperRecognitionMenuState,
+        descriptor: WhisperRecognitionModelDescriptor?
+    ) -> String {
+        let name = descriptor?.displayName ?? state.selectedModelID.rawValue
+        if state.isSelectedModelInstalled {
+            return "\(name) · downloaded"
+        }
+        if state.phase == .downloading {
+            return "\(name) · downloading"
+        }
+        if !canDownloadModel(state.selectedModelID) {
+            return "\(name) · unavailable"
+        }
+        return "\(name) · not downloaded"
+    }
+
+    static func modelTitle(
+        for descriptor: WhisperRecognitionModelDescriptor,
+        state: WhisperRecognitionMenuState
+    ) -> String {
+        if state.modelInstallInfosByID[descriptor.id]?.isUpdateAvailable == true {
+            return "\(descriptor.displayName) · update"
+        }
+        if state.installedModelIDs.contains(descriptor.id) {
+            return "\(descriptor.displayName) · downloaded"
+        }
+        guard canDownloadModel(descriptor.id) else {
+            return "\(descriptor.displayName) · unavailable"
+        }
+        return descriptor.displayName
+    }
+
+    static func rowTrailingText(
+        for descriptor: WhisperRecognitionModelDescriptor,
+        state: WhisperRecognitionMenuState
+    ) -> String? {
+        if state.modelInstallInfosByID[descriptor.id]?.isUpdateAvailable == true {
+            return "Update"
+        }
+        if state.installedModelIDs.contains(descriptor.id) {
+            return "Downloaded"
+        }
+        if !canDownloadModel(descriptor.id) {
+            return "Unavailable"
+        }
+        return nil
+    }
+}

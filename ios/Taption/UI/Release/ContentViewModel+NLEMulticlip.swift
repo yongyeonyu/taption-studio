@@ -1166,7 +1166,8 @@ extension ContentViewModel {
                     self.seek(toFrame: clampedFrame, exact: true, clearsSelection: false)
                     self.reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
                         reason: reason,
-                        cacheKey: waveformCacheKey
+                        cacheKey: waveformCacheKey,
+                        assetOverride: composition
                     )
                     self.logAutomation(
                         "nle_multisource_composition_rebuild_completed",

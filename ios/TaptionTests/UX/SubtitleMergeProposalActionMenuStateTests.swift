@@ -82,7 +82,7 @@ struct SubtitleMergeProposalActionMenuStateTests {
         #expect(state.deleteEnabled)
     }
 
-    @Test func nleClipMenuEnablesOverwriteAndSingleCoveredClipDeleteWithoutMerge() {
+    @Test func nleClipMenuKeepsOnlyDeleteWhenMergeIsUnavailable() {
         let proposal = NLEMulticlipTimelinePlanner.ClipMergeProposal(
             clipID: "clip_a",
             coveredClipID: "clip_b",
@@ -99,9 +99,10 @@ struct SubtitleMergeProposalActionMenuStateTests {
 
         let state = NLEClipMergeProposalActionMenuState.resolve(from: proposal)
 
-        #expect(!state.mergeEnabled)
-        #expect(state.overwriteEnabled)
-        #expect(state.deleteEnabled)
+        #expect(state == NLEClipMergeProposalActionMenuState(
+            mergeEnabled: false,
+            deleteEnabled: true
+        ))
     }
 
     @Test func nleClipMenuEnablesMergeAndDeleteWhenSplitPiecesCanHeal() {
@@ -121,9 +122,10 @@ struct SubtitleMergeProposalActionMenuStateTests {
 
         let state = NLEClipMergeProposalActionMenuState.resolve(from: proposal)
 
-        #expect(state.mergeEnabled)
-        #expect(!state.overwriteEnabled)
-        #expect(state.deleteEnabled)
+        #expect(state == NLEClipMergeProposalActionMenuState(
+            mergeEnabled: true,
+            deleteEnabled: true
+        ))
     }
 
     @Test func popupPlacementKeepsContentAboveKeyboard() {

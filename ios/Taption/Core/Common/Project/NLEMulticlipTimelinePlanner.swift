@@ -556,7 +556,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             canShortenLeading: canShorten,
             canShortenTrailing: canShorten,
             canLengthenLeading: (previousGapFrames > 0 && hasLeadingSourceCapacity) || leadingProposal != nil,
-            canLengthenTrailing: (nextGapFrames > 0 && hasTrailingSourceCapacity) || trailingProposal != nil
+            canLengthenTrailing: hasTrailingSourceCapacity || trailingProposal != nil
         )
     }
 
@@ -620,7 +620,7 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 sourceFPS: sourceFPS,
                 timelineFPS: normalizedFPS
             )
-            appliedDelta = min(requestedFrameDelta, availability.nextGapFrames, sourceAvailableFrames)
+            appliedDelta = min(requestedFrameDelta, sourceAvailableFrames)
             guard appliedDelta > 0 else { return nil }
             newEnd = currentEnd + appliedDelta
         }
@@ -649,6 +649,22 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             sourceEndFrame: newSourceEndFrame,
             timelineFPS: normalizedFPS
         )
+        if edge == .trailing, direction == .lengthen {
+            let sameTrack = orderedClips(onSameTrackAs: clip, in: clips)
+            let nextStartFrame = sameTrack
+                .filter { $0.id != clip.id && $0.timelineStartFrame >= currentEnd }
+                .map(\.timelineStartFrame)
+                .min()
+            let overflowFrames = nextStartFrame.map { max(0, newEnd - $0) } ?? 0
+            if overflowFrames > 0 {
+                updated = rippleShiftingFollowingClips(
+                    after: clip,
+                    in: updated,
+                    by: overflowFrames,
+                    timelineFPS: normalizedFPS
+                )
+            }
+        }
         return ClipAdjustmentResult(
             clipID: clip.id,
             clips: updated,
@@ -1071,6 +1087,32 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             fps: clip.fps,
             sourceSize: clip.sourceSize
         )
+    }
+
+    private nonisolated static func rippleShiftingFollowingClips(
+        after sourceClip: AISSProjectMappedClip,
+        in clips: [AISSProjectMappedClip],
+        by frameDelta: Int,
+        timelineFPS: Double
+    ) -> [AISSProjectMappedClip] {
+        guard frameDelta > 0 else { return clips }
+        return clips.map { clip in
+            let isSameTimelineTrack =
+                clip.timelineTrackID == sourceClip.timelineTrackID &&
+                clip.timelineTrackType == sourceClip.timelineTrackType &&
+                clip.timelineTrackOrder == sourceClip.timelineTrackOrder
+            guard clip.id != sourceClip.id,
+                  isSameTimelineTrack,
+                  clip.timelineStartFrame >= sourceClip.timelineEndFrame else {
+                return clip
+            }
+            return remappingClip(
+                clip,
+                timelineStartFrame: clip.timelineStartFrame + frameDelta,
+                timelineEndFrame: clip.timelineEndFrame + frameDelta,
+                timelineFPS: timelineFPS
+            )
+        }
     }
 
     private nonisolated static func canHealJoin(

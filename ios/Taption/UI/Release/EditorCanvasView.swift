@@ -117,9 +117,7 @@ struct EditorCanvasView: View {
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         Int?
     ) -> NLEMulticlipTimelinePlanner.ClipMergeProposal?
-    let onMoveSelectedNLEClip: (NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool
     let onMergeNLEClipProposal: (NLEMulticlipTimelinePlanner.ClipMergeProposal) -> Bool
-    let onOverwriteNLEClipProposal: (NLEMulticlipTimelinePlanner.ClipMergeProposal) -> Bool
     let onDeleteNLEClipMergeProposal: (NLEMulticlipTimelinePlanner.ClipMergeProposal) -> Bool
     let onOpenVideoInfo: () -> Void
     let onCloseVideo: () -> Void

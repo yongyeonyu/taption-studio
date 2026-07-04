@@ -89,7 +89,6 @@ struct TouchWidgetEditPopupLayer: View {
     let onConfirmDeleteSubtitleSelection: () -> Void
     let onCancelNLEClipMergeProposal: () -> Void
     let onConfirmNLEClipMerge: () -> Void
-    let onConfirmNLEClipOverwrite: () -> Void
     let onConfirmDeleteNLEClipMergeProposal: () -> Void
 
     var isPresented: Bool {
@@ -155,7 +154,6 @@ struct TouchWidgetEditPopupLayer: View {
                 NLEClipMergeProposalPopupView(
                     proposal: proposal,
                     onMerge: onConfirmNLEClipMerge,
-                    onOverwrite: onConfirmNLEClipOverwrite,
                     onDelete: onConfirmDeleteNLEClipMergeProposal
                 )
             }
@@ -587,7 +585,6 @@ struct SubtitleSelectionActionMenuState: Equatable, Sendable {
 struct NLEClipMergeProposalPopupView: View {
     let proposal: NLEMulticlipTimelinePlanner.ClipMergeProposal
     let onMerge: () -> Void
-    let onOverwrite: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
@@ -601,15 +598,6 @@ struct NLEClipMergeProposalPopupView: View {
                     accessibilityID: "button.nle_clip_merge.merge",
                     action: onMerge
                 )
-                SubtitleActionGridButton(
-                    title: AppUIStrings.segmentSelectionActionOverwriteTitle,
-                    background: Color(red: 1.0, green: 0.9, blue: 0.0).opacity(0.92),
-                    enabled: menuState.overwriteEnabled,
-                    accessibilityID: "button.nle_clip_merge.overwrite",
-                    action: onOverwrite
-                )
-            }
-            HStack(spacing: 8) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.segmentSelectionActionDeleteTitle,
                     background: Color(red: 1.0, green: 0.24, blue: 0.32).opacity(0.92),
@@ -632,7 +620,6 @@ struct NLEClipMergeProposalPopupView: View {
 
 struct NLEClipMergeProposalActionMenuState: Equatable, Sendable {
     let mergeEnabled: Bool
-    let overwriteEnabled: Bool
     let deleteEnabled: Bool
 
     static func resolve(
@@ -640,7 +627,6 @@ struct NLEClipMergeProposalActionMenuState: Equatable, Sendable {
     ) -> NLEClipMergeProposalActionMenuState {
         NLEClipMergeProposalActionMenuState(
             mergeEnabled: proposal.allowsMerge,
-            overwriteEnabled: proposal.allowsOverwrite,
             deleteEnabled: true
         )
     }

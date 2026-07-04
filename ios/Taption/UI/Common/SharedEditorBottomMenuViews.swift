@@ -227,7 +227,7 @@ struct STTRecognitionPopupView: View {
     }
 
     private var canStartRecognition: Bool {
-        !state.phase.isBusy || state.phase == .failed || state.phase == .cancelled
+        WhisperRecognitionMenuPresentation.canStartRecognition(state)
     }
 
     private var isModelOperationBusy: Bool {
@@ -244,7 +244,7 @@ struct STTRecognitionPopupView: View {
     }
 
     private var selectedModelCanDownload: Bool {
-        selectedDescriptor?.isRuntimeDownloadSupported == true
+        WhisperRecognitionMenuPresentation.canDownloadModel(state.selectedModelID)
     }
 
     private var selectedModelCanDelete: Bool {
@@ -461,17 +461,10 @@ struct STTRecognitionPopupView: View {
     }
 
     private var selectedModelStatusText: String {
-        let name = selectedDescriptor?.displayName ?? state.selectedModelID.rawValue
-        if state.isSelectedModelInstalled {
-            return "\(name) · downloaded"
-        }
-        if isDownloadingSelectedModel {
-            return "\(name) · downloading"
-        }
-        if !selectedModelCanDownload {
-            return "\(name) · unavailable"
-        }
-        return "\(name) · not downloaded"
+        WhisperRecognitionMenuPresentation.selectedModelStatusText(
+            state: state,
+            descriptor: selectedDescriptor
+        )
     }
 
     private var modelVersionStatusText: String? {
@@ -484,16 +477,7 @@ struct STTRecognitionPopupView: View {
     }
 
     private func modelRowTrailingText(for descriptor: WhisperRecognitionModelDescriptor) -> String? {
-        if state.modelInstallInfosByID[descriptor.id]?.isUpdateAvailable == true {
-            return "Update"
-        }
-        if state.installedModelIDs.contains(descriptor.id) {
-            return "Downloaded"
-        }
-        if !descriptor.isRuntimeDownloadSupported {
-            return "Unavailable"
-        }
-        return nil
+        WhisperRecognitionMenuPresentation.rowTrailingText(for: descriptor, state: state)
     }
 
     private var popupWidth: CGFloat {

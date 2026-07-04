@@ -593,6 +593,68 @@ struct NLEMulticlipTimelinePlannerTests {
             ) == nil
         )
     }
+
+    @Test func trailingLengthenRipplesFollowingClipsWhenNoGapExists() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, sourceMediaFrameCount: 180),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150),
+            mappedClip(id: "clip_c", order: 2, startFrame: 150, endFrame: 210)
+        ]
+
+        let availability = try #require(
+            NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                for: "clip_a",
+                in: clips,
+                minimumFrameCount: 10
+            )
+        )
+        #expect(availability.nextGapFrames == 0)
+        #expect(availability.canLengthenTrailing)
+
+        let adjusted = try #require(
+            NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: "clip_a",
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 30,
+                in: clips,
+                timelineFPS: 30,
+                minimumFrameCount: 10
+            )
+        )
+
+        #expect(adjusted.appliedFrameDelta == 30)
+        #expect(adjusted.clips.map(\.timelineStartFrame) == [0, 120, 180])
+        #expect(adjusted.clips.map(\.timelineEndFrame) == [120, 180, 240])
+        #expect(adjusted.clips[0].sourceStartFrame == 0)
+        #expect(adjusted.clips[0].sourceEndFrame == 120)
+        #expect(adjusted.timelineTotalFrames == 240)
+    }
+
+    @Test func trailingLengthenExtendsLastClipIntoRemainingSource() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
+            mappedClip(id: "clip_b", order: 1, startFrame: 90, endFrame: 150, sourceMediaFrameCount: 210)
+        ]
+
+        let adjusted = try #require(
+            NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: "clip_b",
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 45,
+                in: clips,
+                timelineFPS: 30,
+                minimumFrameCount: 10
+            )
+        )
+
+        #expect(adjusted.appliedFrameDelta == 45)
+        #expect(adjusted.clips.map(\.timelineStartFrame) == [0, 90])
+        #expect(adjusted.clips.map(\.timelineEndFrame) == [90, 195])
+        #expect(adjusted.clips[1].sourceEndFrame == 105)
+        #expect(adjusted.timelineTotalFrames == 195)
+    }
 }
 
 private func mappedClip(

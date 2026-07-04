@@ -88,8 +88,16 @@ nonisolated enum NLEMultisourceCompositionBuilder {
                 } else {
                     continue
                 }
-                insertGapIfNeeded(on: targetAudioTrack, until: timelineStart)
-                try? targetAudioTrack.insertTimeRange(sourceRange, of: sourceAudioTrack, at: timelineStart)
+                if let sourceAudioTrackRange = try? await sourceAudioTrack.load(.timeRange),
+                   let audioSourceRange = clampedTimeRange(sourceRange, to: sourceAudioTrackRange) {
+                    let audioTimelineStart = timelineStart + (audioSourceRange.start - sourceRange.start)
+                    insertGapIfNeeded(on: targetAudioTrack, until: audioTimelineStart)
+                    try? targetAudioTrack.insertTimeRange(audioSourceRange, of: sourceAudioTrack, at: audioTimelineStart)
+                }
+                insertGapIfNeeded(
+                    on: targetAudioTrack,
+                    until: FrameClockSync.cmTime(for: clip.timelineEndFrame, fps: timelineFPS)
+                )
             }
         }
 
@@ -129,5 +137,23 @@ nonisolated enum NLEMultisourceCompositionBuilder {
         let currentEnd = track.timeRange.end
         guard start > currentEnd else { return }
         track.insertEmptyTimeRange(CMTimeRange(start: currentEnd, end: start))
+    }
+
+    private static func clampedTimeRange(
+        _ range: CMTimeRange,
+        to bounds: CMTimeRange
+    ) -> CMTimeRange? {
+        let start = maxTime(range.start, bounds.start)
+        let end = minTime(range.end, bounds.end)
+        guard end > start else { return nil }
+        return CMTimeRange(start: start, end: end)
+    }
+
+    private static func maxTime(_ lhs: CMTime, _ rhs: CMTime) -> CMTime {
+        lhs >= rhs ? lhs : rhs
+    }
+
+    private static func minTime(_ lhs: CMTime, _ rhs: CMTime) -> CMTime {
+        lhs <= rhs ? lhs : rhs
     }
 }

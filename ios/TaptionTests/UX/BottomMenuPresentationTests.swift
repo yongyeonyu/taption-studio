@@ -52,4 +52,79 @@ struct BottomMenuPresentationTests {
         #expect(BottomMenuItemPresentation.exitChromePolicy == "textOnly")
         #expect(BottomMenuItemPresentation.exitButtonRole == nil)
     }
+
+    @Test func installedMediumCanStartEvenWhenRuntimeDownloadIsBlocked() throws {
+        let state = WhisperRecognitionMenuState(
+            selectedModelID: .mediumMultilingual,
+            installedModelIDs: [.mediumMultilingual],
+            detailText: "Medium Multilingual ready"
+        )
+        let descriptor = try #require(
+            WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)
+        )
+
+        #expect(!WhisperRecognitionMenuPresentation.canDownloadModel(.mediumMultilingual))
+        #expect(WhisperRecognitionMenuPresentation.canStartRecognition(state))
+        #expect(
+            WhisperRecognitionMenuPresentation.selectedModelStatusText(
+                state: state,
+                descriptor: descriptor
+            ) == "Medium Multilingual · downloaded"
+        )
+        #expect(
+            WhisperRecognitionMenuPresentation.modelTitle(
+                for: descriptor,
+                state: state
+            ) == "Medium Multilingual · downloaded"
+        )
+    }
+
+    @Test func uninstalledMediumStillShowsUnavailableUntilManifestProof() throws {
+        let state = WhisperRecognitionMenuState(
+            selectedModelID: .mediumMultilingual,
+            detailText: "Whisper ready"
+        )
+        let descriptor = try #require(
+            WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)
+        )
+
+        #expect(!WhisperRecognitionMenuPresentation.canStartRecognition(state))
+        #expect(
+            WhisperRecognitionMenuPresentation.selectedModelStatusText(
+                state: state,
+                descriptor: descriptor
+            ) == "Medium Multilingual · unavailable"
+        )
+        #expect(
+            WhisperRecognitionMenuPresentation.modelTitle(
+                for: descriptor,
+                state: state
+            ) == "Medium Multilingual · unavailable"
+        )
+    }
+
+    @Test func downloadableSmallCanStartFromCompactMenuBeforeInstall() throws {
+        let state = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            detailText: "Whisper ready"
+        )
+        let descriptor = try #require(
+            WhisperRecognitionModelCatalog.descriptor(for: .smallMultilingual)
+        )
+
+        #expect(WhisperRecognitionMenuPresentation.canDownloadModel(.smallMultilingual))
+        #expect(WhisperRecognitionMenuPresentation.canStartRecognition(state))
+        #expect(
+            WhisperRecognitionMenuPresentation.selectedModelStatusText(
+                state: state,
+                descriptor: descriptor
+            ) == "Small Multilingual · not downloaded"
+        )
+        #expect(
+            WhisperRecognitionMenuPresentation.modelTitle(
+                for: descriptor,
+                state: state
+            ) == "Small Multilingual"
+        )
+    }
 }

@@ -539,14 +539,8 @@ struct ContentView: View {
                     requestedFrameDelta: requestedFrameDelta
                 )
             },
-            onMoveSelectedNLEClip: { direction in
-                model.moveSelectedNLEClip(direction)
-            },
             onMergeNLEClipProposal: { proposal in
                 model.mergeNLEClipProposal(proposal)
-            },
-            onOverwriteNLEClipProposal: { proposal in
-                model.overwriteNLEClipProposal(proposal)
             },
             onDeleteNLEClipMergeProposal: { proposal in
                 model.deleteNLEClipMergeProposal(proposal)

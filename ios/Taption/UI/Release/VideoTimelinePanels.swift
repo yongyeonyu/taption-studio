@@ -4,6 +4,37 @@ import SwiftUI
 import QuartzCore
 import UIKit
 
+nonisolated enum NLEClipStripTimelineLayout {
+    static func contentX(
+        forFrame frame: Int,
+        totalFrames: Int,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> CGFloat {
+        let resolvedTotalFrames = max(totalFrames, 1)
+        let clampedFrame = FrameClockSync.clampedFrame(frame, totalFrames: resolvedTotalFrames)
+        return max(contentWidth, viewportWidth)
+            * CGFloat(clampedFrame)
+            / CGFloat(resolvedTotalFrames)
+    }
+}
+
+enum NLEClipStripVisualStyle {
+    static let selectedFillHex = "#44FF88"
+
+    static var selectedFill: Color {
+        Color(red: 68.0 / 255.0, green: 1.0, blue: 136.0 / 255.0)
+    }
+
+    static var selectedForeground: Color {
+        Color.black.opacity(0.92)
+    }
+
+    static var selectedStroke: Color {
+        Color.black.opacity(0.56)
+    }
+}
+
 struct SubtitleSegmentsPanelView: View {
     fileprivate static let subtitlePlayheadLineEndY: CGFloat = 126
 
@@ -110,49 +141,9 @@ struct SubtitleSegmentsPanelView: View {
                             .zIndex(context.keepsTouchWidgetVisibleDuringEditing ? 80 : 0)
                         }
 
-                        SubtitleFrameTrackView(
-                            context: context,
-                            callbacks: callbacks,
-                            trackHeight: metrics.trackHeight
-                        )
-                        .frame(height: metrics.trackHeight)
-                        .overlay {
-                            if context.subtitleSplitDraft != nil {
-                                EditorTapDismissOverlay(onDismiss: callbacks.onCancelSubtitleSplit)
-                            }
-                        }
-
-                        SubtitleGlobalCanvasView(
-                            subtitles: context.subtitles,
-                            overlappingSubtitleIDs: context.overlappingSubtitleIDs,
-                            videoState: context.videoState,
-                            totalFrames: context.timelineTotalFrames,
-                            navigationFocusFrame: context.navigationFocusFrame,
-                            zoomState: context.zoomState.wrappedValue,
-                            viewportState: context.viewportState,
-                            followsPlaybackCentered: context.followsPlaybackCentered,
-                            showsPlayheadIndicator: !context.keepsTouchWidgetVisibleDuringEditing,
-                            prefersHighPriorityScrubGesture: !context.isTimelineTextEditingOrPreservingKeyboard,
-                            onUserNavigationStarted: callbacks.onUserNavigationStarted,
-                            onScrubFrame: callbacks.onScrubToFrame
-                        )
-                        .frame(height: metrics.globalCanvasHeight)
-                        .padding(.top, -2)
-                        .overlay {
-                            if isSliceDraftPresented {
-                                EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraft)
-                            }
-                        }
-                        .overlay(alignment: .topLeading) {
-                            AccessibilitySentinel(
-                                label: "Global canvas",
-                                value: context.overlappingSubtitleIDs.isEmpty ? "overlap 0" : "overlap \(context.overlappingSubtitleIDs.count)",
-                                identifier: "panel.global_canvas"
-                            )
-                        }
-                        .overlay(alignment: .bottomLeading) {
-                            nleClipStrip(viewportWidth: timelineContentWidth)
-                        }
+                        subtitleFrameTrack(metrics: metrics)
+                        nleClipStrip(viewportWidth: timelineContentWidth)
+                        globalCanvas(metrics: metrics)
 
                         if showsTouchWidgetArea, !putsTouchWidgetAboveTimeline {
                             touchWidgetArea(
@@ -197,6 +188,102 @@ struct SubtitleSegmentsPanelView: View {
         }
     }
 
+    private func subtitleFrameTrack(metrics: SubtitleSegmentsPanelLayoutMetrics) -> some View {
+        SubtitleFrameTrackView(
+            context: context,
+            callbacks: callbacks,
+            trackHeight: metrics.trackHeight
+        )
+        .frame(height: metrics.trackHeight)
+        .overlay {
+            if context.subtitleSplitDraft != nil {
+                EditorTapDismissOverlay(onDismiss: callbacks.onCancelSubtitleSplit)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func nleClipStrip(viewportWidth: CGFloat) -> some View {
+        let totalFrames = max(context.timelineTotalFrames, 1)
+        let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
+            for: context.nleTimelineClips,
+            totalFrames: totalFrames,
+            selectedClipID: context.selectedNLEClipID
+        )
+        if blocks.count > 1 {
+            let selectedAvailability = context.selectedNLEClipID.flatMap { clipID in
+                NLEMulticlipTimelinePlanner.adjustmentAvailability(
+                    for: clipID,
+                    in: context.nleTimelineClips,
+                    timelineFPS: context.videoState.normalizedFPS,
+                    minimumFrameCount: 1
+                )
+            }
+            TimelineViewportCanvas(
+                videoState: context.videoState,
+                totalFrames: totalFrames,
+                zoomState: context.zoomState,
+                viewportState: context.viewportState,
+                followsPlaybackCentered: context.followsPlaybackCentered,
+                circleY: NLEClipStripView.height / 2,
+                allowsPan: false,
+                allowsPinch: false,
+                showsPlayheadMarker: false,
+                showsPlayheadLine: true,
+                playheadLineEndY: NLEClipStripView.height,
+                playheadVisualState: context.playheadVisualState,
+                isPlayheadSnapped: context.isPlayheadSnapped,
+                onUserNavigationStarted: callbacks.onUserNavigationStarted,
+                activeSubtitleText: "",
+                diagnosticSurfaceRole: "nle_clip_strip",
+                playTimePublisher: context.playTimePublisher
+            ) { layout, _ in
+                NLEClipStripView(
+                    blocks: blocks,
+                    selectedAvailability: selectedAvailability,
+                    totalFrames: max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1),
+                    layout: layout,
+                    onSelectClip: callbacks.onSelectNLEClip,
+                    onAdjustClip: callbacks.onAdjustSelectedNLEClip,
+                    onRequestClipMergeProposal: callbacks.onRequestNLEClipMergeProposal
+                )
+            }
+            .frame(width: viewportWidth, height: NLEClipStripView.height)
+            .zIndex(35)
+        }
+    }
+
+    private func globalCanvas(metrics: SubtitleSegmentsPanelLayoutMetrics) -> some View {
+        SubtitleGlobalCanvasView(
+            subtitles: context.subtitles,
+            overlappingSubtitleIDs: context.overlappingSubtitleIDs,
+            videoState: context.videoState,
+            totalFrames: context.timelineTotalFrames,
+            navigationFocusFrame: context.navigationFocusFrame,
+            zoomState: context.zoomState.wrappedValue,
+            viewportState: context.viewportState,
+            followsPlaybackCentered: context.followsPlaybackCentered,
+            showsPlayheadIndicator: !context.keepsTouchWidgetVisibleDuringEditing,
+            prefersHighPriorityScrubGesture: !context.isTimelineTextEditingOrPreservingKeyboard,
+            onUserNavigationStarted: callbacks.onUserNavigationStarted,
+            onScrubFrame: callbacks.onScrubToFrame
+        )
+        .frame(height: metrics.globalCanvasHeight)
+        .padding(.top, -2)
+        .overlay {
+            if isSliceDraftPresented {
+                EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraft)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            AccessibilitySentinel(
+                label: "Global canvas",
+                value: context.overlappingSubtitleIDs.isEmpty ? "overlap 0" : "overlap \(context.overlappingSubtitleIDs.count)",
+                identifier: "panel.global_canvas"
+            )
+        }
+    }
+
     private var touchWidgetPopupInteractionState: TouchWidgetPopupInteractionState {
         isTouchWidgetPopupPresented ? .popupPresented : .idle
     }
@@ -211,43 +298,6 @@ struct SubtitleSegmentsPanelView: View {
 
     private var isSliceDraftPresented: Bool {
         context.subtitleSplitDraft != nil || context.silencePlayheadAddDraft != nil
-    }
-
-    @ViewBuilder
-    private func nleClipStrip(viewportWidth: CGFloat) -> some View {
-        let blocks = NLEMulticlipTimelinePlanner.clipStripBlocks(
-            for: context.nleTimelineClips,
-            totalFrames: context.timelineTotalFrames,
-            selectedClipID: context.selectedNLEClipID
-        )
-        let selectedAvailability = context.selectedNLEClipID.flatMap { clipID in
-            NLEMulticlipTimelinePlanner.adjustmentAvailability(
-                for: clipID,
-                in: context.nleTimelineClips,
-                timelineFPS: context.videoState.normalizedFPS,
-                minimumFrameCount: 1
-            )
-        }
-        let selectedMoveAvailability = context.selectedNLEClipID.flatMap { clipID in
-            NLEMulticlipTimelinePlanner.moveAvailability(
-                for: clipID,
-                in: context.nleTimelineClips
-            )
-        }
-        if blocks.count > 1 {
-            NLEClipStripView(
-                blocks: blocks,
-                selectedAvailability: selectedAvailability,
-                selectedMoveAvailability: selectedMoveAvailability,
-                viewportWidth: viewportWidth,
-                onSelectClip: callbacks.onSelectNLEClip,
-                onAdjustClip: callbacks.onAdjustSelectedNLEClip,
-                onMoveClip: callbacks.onMoveSelectedNLEClip
-            )
-            .frame(width: viewportWidth, height: NLEClipStripView.height)
-            .padding(.bottom, 2)
-            .zIndex(35)
-        }
     }
 
     private func segmentToolButtons(viewportWidth: CGFloat) -> some View {
@@ -1115,57 +1165,56 @@ struct SubtitleSegmentsPanelView: View {
     }
 }
 
-private struct NLEClipStripView: View {
+struct NLEClipStripView: View {
     static let height: CGFloat = 34
     private static let selectedMinimumWidth: CGFloat = 148
-    private static let controlFrameDelta = 5
 
     let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
     let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
-    let selectedMoveAvailability: NLEMulticlipTimelinePlanner.ClipMoveAvailability?
-    let viewportWidth: CGFloat
+    let totalFrames: Int
+    let layout: TimelineViewportLayout
     let onSelectClip: (String) -> Void
     let onAdjustClip: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool
-    let onMoveClip: (NLEMulticlipTimelinePlanner.ClipMoveDirection) -> Bool
+    let onRequestClipMergeProposal: (
+        NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        Int?
+    ) -> Bool
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var activeTrimDragEdge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?
+    @State private var activeTrimDragAppliedSignedFrames = 0
+    @State private var activeTrimLongPressEdge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge?
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .leading) {
-                Rectangle()
-                    .fill(editorInterfaceSettings.palette.panelBackground.opacity(0.84))
-                    .overlay(alignment: .top) {
-                        Rectangle()
-                            .fill(editorInterfaceSettings.palette.primaryText.opacity(0.16))
-                            .frame(height: 1)
-                    }
-
-                ForEach(blocks) { block in
-                    clipButton(block, containerWidth: max(1, proxy.size.width))
+        ZStack(alignment: .leading) {
+            Rectangle()
+                .fill(editorInterfaceSettings.palette.panelBackground.opacity(0.84))
+                .overlay(alignment: .top) {
+                    Rectangle()
+                        .fill(editorInterfaceSettings.palette.primaryText.opacity(0.16))
+                        .frame(height: 1)
                 }
+
+            ForEach(blocks) { block in
+                clipButton(block)
             }
-            .frame(width: max(1, proxy.size.width), height: Self.height)
-            .clipped()
         }
-        .frame(width: viewportWidth, height: Self.height)
+        .frame(width: max(layout.contentWidth, layout.viewportWidth), height: Self.height)
+        .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("strip.nle_clips")
     }
 
-    private func clipButton(
-        _ block: NLEMulticlipTimelinePlanner.ClipStripBlock,
-        containerWidth: CGFloat
-    ) -> some View {
-        let blockWidth = max(block.isSelected ? Self.selectedMinimumWidth : 22, containerWidth * block.widthFraction)
-        let blockX = min(
-            containerWidth - (blockWidth / 2),
-            max(blockWidth / 2, containerWidth * block.leadingFraction + (blockWidth / 2))
-        )
+    private func clipButton(_ block: NLEMulticlipTimelinePlanner.ClipStripBlock) -> some View {
+        let startX = contentX(forFrame: block.timelineStartFrame)
+        let endX = contentX(forFrame: block.timelineEndFrame)
+        let visualWidth = max(1, endX - startX)
+        let hitWidth = max(block.isSelected ? Self.selectedMinimumWidth : 22, visualWidth)
+        let blockX = startX + (visualWidth / 2)
         return ZStack {
             Button {
                 onSelectClip(block.id)
@@ -1173,22 +1222,22 @@ private struct NLEClipStripView: View {
                 HStack(spacing: 4) {
                     Image(systemName: "film")
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(block.isSelected ? Color.white : editorInterfaceSettings.palette.accentPrimaryStroke)
+                        .foregroundStyle(block.isSelected ? NLEClipStripVisualStyle.selectedForeground : editorInterfaceSettings.palette.accentPrimaryStroke)
                         .frame(width: 10, height: 12)
                     Text(block.displayName)
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
-                        .foregroundStyle(block.isSelected ? Color.white : editorInterfaceSettings.palette.primaryText)
+                        .foregroundStyle(block.isSelected ? NLEClipStripVisualStyle.selectedForeground : editorInterfaceSettings.palette.primaryText)
                         .lineLimit(1)
                         .minimumScaleFactor(0.65)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, block.isSelected ? 47 : 5)
-                .frame(width: blockWidth, height: block.isSelected ? 28 : 18, alignment: .leading)
+                .padding(.horizontal, block.isSelected ? 7 : 5)
+                .frame(width: visualWidth, height: block.isSelected ? 28 : 18, alignment: .leading)
                 .background(
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(
                             block.isSelected
-                                ? editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.90)
+                                ? NLEClipStripVisualStyle.selectedFill.opacity(0.96)
                                 : editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.74)
                         )
                 )
@@ -1196,7 +1245,7 @@ private struct NLEClipStripView: View {
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .stroke(
                             block.isSelected
-                                ? Color.white.opacity(0.50)
+                                ? NLEClipStripVisualStyle.selectedStroke
                                 : editorInterfaceSettings.palette.primaryText.opacity(0.20),
                             lineWidth: block.isSelected ? 1.2 : 1
                         )
@@ -1210,108 +1259,170 @@ private struct NLEClipStripView: View {
             .zIndex(0)
 
             if block.isSelected, let selectedAvailability, selectedAvailability.clipID == block.id {
-                clipControls(
-                    for: selectedAvailability,
-                    moveAvailability: selectedMoveAvailability?.clipID == block.id ? selectedMoveAvailability : nil
+                clipTrimDragHandles(
+                    totalFrames: max(totalFrames, block.timelineEndFrame),
+                    visualWidth: visualWidth
                 )
-                .zIndex(1)
+                .frame(width: visualWidth, height: 30)
+                .zIndex(2)
             }
         }
-        .frame(width: blockWidth, height: block.isSelected ? 30 : 20)
+        .frame(width: hitWidth, height: block.isSelected ? 30 : 20)
         .position(x: blockX, y: Self.height / 2)
     }
 
-    private func clipControls(
-        for availability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability,
-        moveAvailability: NLEMulticlipTimelinePlanner.ClipMoveAvailability?
-    ) -> some View {
-        HStack {
-            clipControlButton(
-                systemName: "arrow.left.to.line",
-                isEnabled: moveAvailability?.canMovePrevious == true,
-                accessibilityID: "button.nle_clip.move.previous"
-            ) {
-                _ = onMoveClip(.previous)
-            }
-            edgeControls(
-                edge: .leading,
-                lengthenSystemName: "arrow.left",
-                shortenSystemName: "arrow.right",
-                canLengthen: availability.canLengthenLeading,
-                canShorten: availability.canShortenLeading,
-                accessibilitySuffix: "leading"
-            )
+    private func clipTrimDragHandles(totalFrames: Int, visualWidth: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            clipTrimDragHandle(edge: .leading, totalFrames: totalFrames)
             Spacer(minLength: 0)
-            edgeControls(
-                edge: .trailing,
-                lengthenSystemName: "arrow.right",
-                shortenSystemName: "arrow.left",
-                canLengthen: availability.canLengthenTrailing,
-                canShorten: availability.canShortenTrailing,
-                accessibilitySuffix: "trailing"
-            )
-            clipControlButton(
-                systemName: "arrow.right.to.line",
-                isEnabled: moveAvailability?.canMoveNext == true,
-                accessibilityID: "button.nle_clip.move.next"
-            ) {
-                _ = onMoveClip(.next)
-            }
+            clipTrimDragHandle(edge: .trailing, totalFrames: totalFrames)
         }
-        .padding(.horizontal, 3)
+        .frame(width: visualWidth, height: 30)
+        .padding(.horizontal, 1)
     }
 
-    private func edgeControls(
+    private func clipTrimDragHandle(
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
-        lengthenSystemName: String,
-        shortenSystemName: String,
-        canLengthen: Bool,
-        canShorten: Bool,
-        accessibilitySuffix: String
+        totalFrames: Int
     ) -> some View {
-        HStack(spacing: 1) {
-            Image(systemName: "diamond.fill")
-                .font(.system(size: 7, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.85))
-                .frame(width: 8, height: 18)
-                .accessibilityHidden(true)
-            VStack(spacing: 1) {
-                clipControlButton(
-                    systemName: lengthenSystemName,
-                    isEnabled: canLengthen,
-                    accessibilityID: "button.nle_clip.\(accessibilitySuffix).lengthen"
-                ) {
-                    _ = onAdjustClip(edge, .lengthen, Self.controlFrameDelta)
-                }
-                clipControlButton(
-                    systemName: shortenSystemName,
-                    isEnabled: canShorten,
-                    accessibilityID: "button.nle_clip.\(accessibilitySuffix).shorten"
-                ) {
-                    _ = onAdjustClip(edge, .shorten, Self.controlFrameDelta)
-                }
+        Capsule(style: .continuous)
+            .fill(Color.white.opacity(0.42))
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.85), lineWidth: 1)
+            )
+            .frame(width: 9, height: 25)
+            .contentShape(Rectangle())
+            .highPriorityGesture(clipTrimMergeProposalGesture(edge: edge, totalFrames: totalFrames))
+            .gesture(clipTrimDragGesture(edge: edge, totalFrames: totalFrames))
+            .accessibilityLabel(edge == .leading ? "Trim clip leading edge" : "Trim clip trailing edge")
+            .accessibilityIdentifier(edge == .leading ? "handle.nle_clip.leading.trim" : "handle.nle_clip.trailing.trim")
+    }
+
+    private func clipTrimDragGesture(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        totalFrames: Int
+    ) -> some Gesture {
+        DragGesture(minimumDistance: 2)
+            .onChanged { value in
+                guard activeTrimLongPressEdge != edge else { return }
+                applyClipTrimDrag(
+                    edge: edge,
+                    translationX: value.translation.width,
+                    totalFrames: totalFrames
+                )
             }
+            .onEnded { value in
+                if activeTrimLongPressEdge != edge {
+                    applyClipTrimDrag(
+                        edge: edge,
+                        translationX: value.translation.width,
+                        totalFrames: totalFrames
+                    )
+                }
+                activeTrimDragEdge = nil
+                activeTrimDragAppliedSignedFrames = 0
+            }
+    }
+
+    private func clipTrimMergeProposalGesture(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        totalFrames: Int
+    ) -> some Gesture {
+        LongPressGesture(
+            minimumDuration: SubtitleSegmentLongPressMergeGesturePolicy.activationDuration,
+            maximumDistance: SubtitleSegmentLongPressMergeGesturePolicy.maximumTouchTravel
+        )
+        .sequenced(before: DragGesture(minimumDistance: 0))
+        .onChanged { value in
+            switch value {
+            case .first(true), .second(true, _):
+                activeTrimLongPressEdge = edge
+                activeTrimDragEdge = nil
+                activeTrimDragAppliedSignedFrames = 0
+            default:
+                break
+            }
+        }
+        .onEnded { value in
+            defer {
+                activeTrimLongPressEdge = nil
+                activeTrimDragEdge = nil
+                activeTrimDragAppliedSignedFrames = 0
+            }
+            guard case .second(true, let dragValue?) = value else { return }
+            requestClipMergeProposal(
+                edge: edge,
+                translationX: dragValue.translation.width,
+                totalFrames: totalFrames
+            )
         }
     }
 
-    private func clipControlButton(
-        systemName: String,
-        isEnabled: Bool,
-        accessibilityID: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: 7, weight: .heavy))
-                .foregroundStyle(isEnabled ? Color.white : Color.white.opacity(0.30))
-                .frame(width: 13, height: 9)
+    private func requestClipMergeProposal(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        translationX: CGFloat,
+        totalFrames: Int
+    ) {
+        guard abs(translationX) >= SubtitleSegmentLongPressMergeGesturePolicy.minimumHorizontalTranslation else {
+            return
         }
-        .frame(width: 24, height: 22)
-        .contentShape(Rectangle())
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .accessibilityLabel(accessibilityID.replacingOccurrences(of: ".", with: " "))
-        .accessibilityIdentifier(accessibilityID)
+        let lengthenFrameDelta = signedTrimFrameDelta(
+            edge: edge,
+            translationX: translationX,
+            totalFrames: totalFrames
+        )
+        guard lengthenFrameDelta > 0 else { return }
+        _ = onRequestClipMergeProposal(edge, lengthenFrameDelta)
+    }
+
+    private func applyClipTrimDrag(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        translationX: CGFloat,
+        totalFrames: Int
+    ) {
+        if activeTrimDragEdge != edge {
+            activeTrimDragEdge = edge
+            activeTrimDragAppliedSignedFrames = 0
+        }
+        let signedTotalFrames = signedTrimFrameDelta(
+            edge: edge,
+            translationX: translationX,
+            totalFrames: totalFrames
+        )
+        let incrementalFrames = signedTotalFrames - activeTrimDragAppliedSignedFrames
+        guard incrementalFrames != 0 else { return }
+        let direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection =
+            incrementalFrames > 0 ? .lengthen : .shorten
+        if onAdjustClip(edge, direction, abs(incrementalFrames)) {
+            activeTrimDragAppliedSignedFrames += incrementalFrames
+        }
+    }
+
+    private func signedTrimFrameDelta(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        translationX: CGFloat,
+        totalFrames: Int
+    ) -> Int {
+        let timelineWidth = max(layout.contentWidth, layout.viewportWidth, 1)
+        let framesPerPoint = Double(max(totalFrames, 1)) / Double(timelineWidth)
+        let signedPoints: CGFloat
+        switch edge {
+        case .leading:
+            signedPoints = -translationX
+        case .trailing:
+            signedPoints = translationX
+        }
+        return Int((Double(signedPoints) * framesPerPoint).rounded(.towardZero))
+    }
+
+    private func contentX(forFrame frame: Int) -> CGFloat {
+        NLEClipStripTimelineLayout.contentX(
+            forFrame: frame,
+            totalFrames: totalFrames,
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth
+        )
     }
 }
 
@@ -1406,8 +1517,8 @@ private struct WhisperRecognitionMenuButton: View {
         WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID)
     }
 
-    private var selectedModelIsEnabled: Bool {
-        whisperModelIsDownloadEnabled(state.selectedModelID)
+    private var selectedModelCanDownload: Bool {
+        WhisperRecognitionMenuPresentation.canDownloadModel(state.selectedModelID)
     }
 
     private var selectedModelCanDelete: Bool {
@@ -1415,7 +1526,7 @@ private struct WhisperRecognitionMenuButton: View {
     }
 
     private var canStartRecognition: Bool {
-        selectedModelIsEnabled && state.isSelectedModelInstalled && !state.phase.isBusy
+        WhisperRecognitionMenuPresentation.canStartRecognition(state)
     }
 
     private var isModelOperationBusy: Bool {
@@ -1468,7 +1579,12 @@ private struct WhisperRecognitionMenuButton: View {
                 } label: {
                     Label("Download Model", systemImage: "arrow.down.circle")
                 }
-                .disabled(!selectedModelIsEnabled || isModelOperationBusy || state.isRecognitionRunning)
+                .disabled(
+                    !selectedModelCanDownload
+                        || isModelOperationBusy
+                        || state.isRecognitionRunning
+                        || state.isSelectedModelInstalled
+                )
 
                 if state.isSelectedModelUpdateAvailable {
                     Button {
@@ -1476,7 +1592,7 @@ private struct WhisperRecognitionMenuButton: View {
                     } label: {
                         Label("Update Model", systemImage: "arrow.triangle.2.circlepath")
                     }
-                    .disabled(!selectedModelIsEnabled || isModelOperationBusy || state.isRecognitionRunning)
+                    .disabled(!selectedModelCanDownload || isModelOperationBusy || state.isRecognitionRunning)
                 }
 
                 Button(role: .destructive) {
@@ -1569,27 +1685,14 @@ private struct WhisperRecognitionMenuButton: View {
     }
 
     private func modelTitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
-        guard whisperModelIsDownloadEnabled(descriptor.id) else {
-            return "\(descriptor.displayName) · unavailable"
-        }
-        if state.modelInstallInfosByID[descriptor.id]?.isUpdateAvailable == true {
-            return "\(descriptor.displayName) · update"
-        }
-        if state.installedModelIDs.contains(descriptor.id) {
-            return "\(descriptor.displayName) · downloaded"
-        }
-        return descriptor.displayName
+        WhisperRecognitionMenuPresentation.modelTitle(for: descriptor, state: state)
     }
 
     private var selectedModelStatusText: String {
-        let name = selectedDescriptor?.displayName ?? state.selectedModelID.rawValue
-        if !selectedModelIsEnabled {
-            return "\(name) · unavailable"
-        }
-        if state.isSelectedModelInstalled {
-            return "\(name) · downloaded"
-        }
-        return "\(name) · not downloaded"
+        WhisperRecognitionMenuPresentation.selectedModelStatusText(
+            state: state,
+            descriptor: selectedDescriptor
+        )
     }
 
     private var modelVersionStatusText: String? {
@@ -1601,9 +1704,6 @@ private struct WhisperRecognitionMenuButton: View {
         return "Version \(info.installedVersion)\(sizeSuffix)"
     }
 
-    private func whisperModelIsDownloadEnabled(_ modelID: WhisperRecognitionModelID) -> Bool {
-        WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
-    }
 }
 
 

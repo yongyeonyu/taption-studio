@@ -543,11 +543,12 @@ extension ContentViewModel {
 
         func reloadWaveformAndSpeechRegionsForNLEMultisourceComposition(
             reason: String,
-            cacheKey: String?
+            cacheKey: String?,
+            assetOverride: AVAsset? = nil
         ) {
             guard let runtimeOverrides = loadedMediaRuntimeOverrides,
                   runtimeOverrides.prefersPlayerAssetWaveformReload,
-                  let asset = player?.currentItem?.asset,
+                  let asset = assetOverride ?? player?.currentItem?.asset,
                   let sourceID = runtimeOverrides.waveformSourceID else {
                 logAutomation(
                     "nle_multisource_waveform_reload_skipped",

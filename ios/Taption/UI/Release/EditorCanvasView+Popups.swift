@@ -149,12 +149,23 @@ extension EditorCanvasView {
         frameDelta: Int
     ) -> Bool {
         if direction == .lengthen,
-           let proposal = onSelectedNLEClipMergeProposal(edge, frameDelta) {
-            requestNLEClipMergeProposal(proposal)
+           requestSelectedNLEClipMergeProposal(edge: edge, requestedFrameDelta: frameDelta) {
             return true
         }
         pendingNLEClipMergeProposal = nil
         return onAdjustSelectedNLEClip(edge, direction, frameDelta)
+    }
+
+    func requestSelectedNLEClipMergeProposal(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        requestedFrameDelta: Int?
+    ) -> Bool {
+        guard let proposal = onSelectedNLEClipMergeProposal(edge, requestedFrameDelta) else {
+            pendingNLEClipMergeProposal = nil
+            return false
+        }
+        requestNLEClipMergeProposal(proposal)
+        return true
     }
 
     func requestNLEClipMergeProposal(
@@ -596,15 +607,6 @@ extension EditorCanvasView {
         pendingNLEClipMergeProposal = nil
     }
 
-    func confirmNLEClipOverwriteProposal() {
-        guard let proposal = pendingNLEClipMergeProposal else { return }
-        var fields = nleClipMergeProposalFields(proposal)
-        fields["action"] = .string("overwrite")
-        AutomationLogger.shared.log("nle_clip_merge_proposal_popup_confirmed", fields: fields)
-        _ = onOverwriteNLEClipProposal(proposal)
-        pendingNLEClipMergeProposal = nil
-    }
-
     func confirmDeleteNLEClipMergeProposal() {
         guard let proposal = pendingNLEClipMergeProposal else { return }
         var fields = nleClipMergeProposalFields(proposal)
@@ -853,7 +855,6 @@ extension EditorCanvasView {
                 onConfirmDeleteSubtitleSelection: confirmDeleteSubtitleSelection,
                 onCancelNLEClipMergeProposal: cancelNLEClipMergeProposalPopup,
                 onConfirmNLEClipMerge: confirmNLEClipMergeProposal,
-                onConfirmNLEClipOverwrite: confirmNLEClipOverwriteProposal,
                 onConfirmDeleteNLEClipMergeProposal: confirmDeleteNLEClipMergeProposal
             )
             if isSubtitleVideoExportInProgress {
