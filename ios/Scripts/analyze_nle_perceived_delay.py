@@ -1,0 +1,254 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+
+@dataclass(frozen=True)
+class RequiredEvent:
+    alias: str
+    event: str
+    elapsed_field: str | None = None
+    require_status_ok: bool = True
+
+
+REQUIRED_EVENTS: dict[str, RequiredEvent] = {
+    "multiclip_import": RequiredEvent(
+        alias="multiclip_import",
+        event="nle_multiclip_timeline_updated",
+        elapsed_field="multiclip_import_elapsed_ms",
+    ),
+    "clip_focus": RequiredEvent(
+        alias="clip_focus",
+        event="nle_clip_focus_changed",
+        elapsed_field="clip_focus_elapsed_ms",
+    ),
+    "clip_delete": RequiredEvent(
+        alias="clip_delete",
+        event="nle_clip_deleted",
+        elapsed_field="clip_delete_elapsed_ms",
+    ),
+    "clip_split": RequiredEvent(
+        alias="clip_split",
+        event="nle_clip_split",
+        elapsed_field="clip_split_elapsed_ms",
+    ),
+    "clip_trim_adjust": RequiredEvent(
+        alias="clip_trim_adjust",
+        event="nle_clip_adjusted",
+        elapsed_field="clip_trim_adjust_elapsed_ms",
+    ),
+    "clip_move": RequiredEvent(
+        alias="clip_move",
+        event="nle_clip_moved",
+        elapsed_field="clip_move_elapsed_ms",
+    ),
+    "clip_join": RequiredEvent(
+        alias="clip_join",
+        event="nle_clip_joined",
+        elapsed_field="clip_join_elapsed_ms",
+    ),
+    "clip_merge_popup": RequiredEvent(
+        alias="clip_merge_popup",
+        event="nle_clip_merge_proposal_popup_presented",
+        require_status_ok=False,
+    ),
+    "composition_rebuild": RequiredEvent(
+        alias="composition_rebuild",
+        event="nle_multisource_composition_rebuild_completed",
+        elapsed_field="composition_rebuild_elapsed_ms",
+    ),
+    "waveform_load": RequiredEvent(
+        alias="waveform_load",
+        event="waveform_loaded",
+        elapsed_field="elapsed_ms",
+    ),
+    "vad_load": RequiredEvent(
+        alias="vad_load",
+        event="waveform_speech_region_loaded",
+        elapsed_field="elapsed_ms",
+    ),
+}
+
+
+def iter_records(paths: list[Path]):
+    for path in paths:
+        with path.open("r", encoding="utf-8") as handle:
+            for line_number, line in enumerate(handle, start=1):
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    payload = json.loads(line)
+                except json.JSONDecodeError as exc:
+                    yield {
+                        "event": "invalid_json",
+                        "log_path": str(path),
+                        "line_number": line_number,
+                        "error": str(exc),
+                    }
+                    continue
+                if isinstance(payload, dict):
+                    payload.setdefault("log_path", str(path))
+                    payload.setdefault("line_number", line_number)
+                    yield payload
+                else:
+                    yield {
+                        "event": "invalid_json",
+                        "log_path": str(path),
+                        "line_number": line_number,
+                        "error": "record is not an object",
+                    }
+
+
+def numeric_float(record: dict[str, Any], field_name: str) -> float | None:
+    value = record.get(field_name)
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    return None
+
+
+def percentile(values: list[float], fraction: float) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    index = max(0, min(len(ordered) - 1, math.ceil(len(ordered) * fraction) - 1))
+    return ordered[index]
+
+
+def fmt_number(value: float) -> str:
+    if value.is_integer():
+        return str(int(value))
+    return f"{value:.3f}".rstrip("0").rstrip(".")
+
+
+def event_summary(
+    records: list[dict[str, Any]],
+    required: RequiredEvent,
+) -> dict[str, Any]:
+    matches = [record for record in records if record.get("event") == required.event]
+    summary: dict[str, Any] = {
+        "event": required.event,
+        "count": len(matches),
+    }
+    if required.elapsed_field:
+        values = [
+            value
+            for record in matches
+            if (value := numeric_float(record, required.elapsed_field)) is not None
+        ]
+        summary.update(
+            {
+                "elapsed_field": required.elapsed_field,
+                "elapsed_count": len(values),
+                "elapsed_max_ms": max(values) if values else None,
+                "elapsed_p95_ms": percentile(values, 0.95),
+            }
+        )
+    return summary
+
+
+def analyze(
+    paths: list[Path],
+    required_aliases: list[str],
+    *,
+    max_operation_elapsed_ms: float | None,
+    max_composition_rebuild_elapsed_ms: float | None,
+    max_waveform_elapsed_ms: float | None,
+    max_vad_elapsed_ms: float | None,
+) -> dict[str, Any]:
+    records = list(iter_records(paths))
+    failures: list[str] = []
+    invalid_json = [record for record in records if record.get("event") == "invalid_json"]
+    if invalid_json:
+        failures.append("invalid_json_record_present")
+
+    summaries: dict[str, Any] = {}
+    for alias in required_aliases:
+        required = REQUIRED_EVENTS[alias]
+        matches = [record for record in records if record.get("event") == required.event]
+        summaries[alias] = event_summary(records, required)
+        if not matches:
+            failures.append(f"missing_required_event_{alias}")
+            continue
+        if required.require_status_ok and not any(record.get("status") == "ok" for record in matches):
+            failures.append(f"missing_ok_status_{alias}")
+        if required.elapsed_field:
+            values = [
+                value
+                for record in matches
+                if (value := numeric_float(record, required.elapsed_field)) is not None
+            ]
+            if not values:
+                failures.append(f"missing_elapsed_field_{alias}_{required.elapsed_field}")
+                continue
+            max_elapsed = max(values)
+            threshold = None
+            if alias == "composition_rebuild":
+                threshold = max_composition_rebuild_elapsed_ms
+            elif alias == "waveform_load":
+                threshold = max_waveform_elapsed_ms
+            elif alias == "vad_load":
+                threshold = max_vad_elapsed_ms
+            else:
+                threshold = max_operation_elapsed_ms
+            if threshold is not None and max_elapsed > threshold:
+                failures.append(
+                    f"{alias}_{required.elapsed_field}_too_high_"
+                    f"value_{fmt_number(max_elapsed)}_max_{fmt_number(float(threshold))}"
+                )
+
+    return {
+        "status": "ok" if not failures else "failed",
+        "failures": failures,
+        "log_paths": [str(path) for path in paths],
+        "record_count": len(records),
+        "invalid_json_record_count": len(invalid_json),
+        "required_events": required_aliases,
+        "summaries": summaries,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Analyze local/simulator NLE perceived-delay automation logs."
+    )
+    parser.add_argument("--log", action="append", required=True, type=Path)
+    parser.add_argument(
+        "--require-event",
+        action="append",
+        default=[],
+        choices=sorted(REQUIRED_EVENTS),
+    )
+    parser.add_argument("--max-operation-elapsed-ms", type=float)
+    parser.add_argument("--max-composition-rebuild-elapsed-ms", type=float)
+    parser.add_argument("--max-waveform-elapsed-ms", type=float)
+    parser.add_argument("--max-vad-elapsed-ms", type=float)
+    parser.add_argument("--summary", type=Path)
+    args = parser.parse_args()
+
+    payload = analyze(
+        args.log,
+        args.require_event,
+        max_operation_elapsed_ms=args.max_operation_elapsed_ms,
+        max_composition_rebuild_elapsed_ms=args.max_composition_rebuild_elapsed_ms,
+        max_waveform_elapsed_ms=args.max_waveform_elapsed_ms,
+        max_vad_elapsed_ms=args.max_vad_elapsed_ms,
+    )
+    output = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True)
+    print(output)
+    if args.summary:
+        args.summary.parent.mkdir(parents=True, exist_ok=True)
+        args.summary.write_text(output + "\n", encoding="utf-8")
+    return 0 if not payload["failures"] else 5
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

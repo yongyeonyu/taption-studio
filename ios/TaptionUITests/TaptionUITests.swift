@@ -1783,6 +1783,43 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
+    func testNLEClipTapFocusLogsLatencyForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        let forcedFixture = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
+        guard let rightClipID = forcedFixture["right_clip_id"] as? String else {
+            XCTFail("Missing forced fixture right clip id")
+            return
+        }
+
+        let rightClipButton = app.descendants(matching: .any)["button.nle_clip.\(rightClipID)"].firstMatch
+        XCTAssertTrue(rightClipButton.waitForExistence(timeout: 8), "Missing right NLE clip button")
+        rightClipButton.tap()
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_focus_changed",
+            timeout: 8
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_id"] as? String) == rightClipID
+                && (($0["clip_focus_elapsed_ms"] as? Int) ?? -1) >= 0
+        }
+    }
+
+    @MainActor
     func testTouchingTimelineSilenceSegmentEdgeSelectsIt() throws {
         let app = launchAppWithLocalFixture()
 

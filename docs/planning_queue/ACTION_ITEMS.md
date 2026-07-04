@@ -2533,6 +2533,33 @@
   3. Add local perceived-delay audit coverage for multiclip import, clip tap
      focus, clip delete, timeline drag, playback publish, and Recognition/VAD
      overlap before claiming 100% NLE behavior.
+     - `2026-07-04 KST`: added the first local/simulator NLE perceived-delay
+       analyzer gate. `ios/Scripts/analyze_nle_perceived_delay.py` accepts one
+       or more automation JSONL logs, requires named NLE/VAD/waveform events,
+       reports max/p95 elapsed fields, and exits nonzero on missing events,
+       missing elapsed fields, invalid JSON, or threshold violations. Unit proof
+       passed `cd ios && python3 -m unittest
+       Scripts/test_analyze_nle_perceived_delay.py`.
+     - `2026-07-04 KST`: added simulator UI proof for clip tap focus latency:
+       `cd ios && DESTINATION='platform=iOS Simulator,name=iPad Pro 11-inch
+       (M5),OS=26.5'
+       TEST_FILTER='TaptionUITests/TaptionUITests/testNLEClipTapFocusLogsLatencyForcedFixture'
+       UI_TEST_LOG_PATH='Reports/Logs/ui-tests-nle-clip-focus.log'
+       Scripts/run_ui_tests.sh` passed after two `iPad Air 11-inch (M4)`
+       simulator `Busy / Application failed preflight checks` runner preflights.
+       The proof taps the forced right-side clip and verifies
+       `nle_clip_focus_changed` for that clip with `clip_focus_elapsed_ms`.
+     - `2026-07-04 KST`: first analyzer run over the clip-focus, clip-popup, and
+       clip-delete UI logs passed with `failures=[]` at
+       `ios/Reports/Automation/nle-perceived-delay-summary-20260704.json`.
+       Current simulator baseline: `multiclip_import_elapsed_ms max=1`,
+       `clip_focus_elapsed_ms max=1`, `clip_delete_elapsed_ms max=0`,
+       `composition_rebuild_elapsed_ms max=133`, `waveform_loaded elapsed_ms
+       max=3146`, and `waveform_speech_region_loaded elapsed_ms max=1816`.
+       A stricter 1500ms waveform/VAD threshold failed, so the next improvement
+       target is to reduce media-open waveform/VAD visible latency under
+       multiclip instead of treating the current 3.146s waveform baseline as
+       done.
   4. Add selected-clip move/reorder parity. Same-track adjacent move left/right,
      disabled edge states, and `nle_clip_moved` logging now exist in
      planner/ViewModel/UI. Simulator screenshot/UI-tap proof now covers the
