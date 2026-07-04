@@ -6,13 +6,38 @@
   "items": [
     {
       "accepted": false,
-      "blocked_reasons": [],
+      "blocked_reasons": [
+        "physical_two_finger_slice_manual_uitouch_proof_missing"
+      ],
       "facts": {
+        "comprehensive_xcui_touch_report": {
+          "manual_physical_slice_gap": true,
+          "missing_or_failed_rows": [],
+          "physical_two_finger_slice_status": "manual_required",
+          "present": true,
+          "report_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/comprehensive-xcui-device-validation-report.json",
+          "row_statuses": {
+            "UI screen/frame validation": "passed",
+            "UX scenario": "passed",
+            "drag": "passed",
+            "keyboard input": "passed",
+            "multi-touch": "passed",
+            "multi-touch drag/pinch": "passed",
+            "source/log analyzer gates": "passed",
+            "subtitle boundary handle": "passed",
+            "touch": "passed",
+            "touch windows playback split": "passed",
+            "two-finger slice": "manual_required",
+            "two-finger slice replay": "passed"
+          },
+          "status": "passed_with_manual_physical_slice_gap",
+          "touch_proof_passed": false
+        },
         "device_lock": {
           "device_id": "",
-          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260704T065000-touch-keyboard-xcui-live/device-lock-state.log",
+          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/device-lock-state.log",
           "locked": false,
-          "output_excerpt": "06:49:31 Acquired tunnel connection to device. 06:49:31 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "05:54:57 Acquired tunnel connection to device. 05:54:57 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "source": "log"
         },
@@ -22,8 +47,8 @@
           "automation_mode_enabled": false,
           "automation_mode_on_demand_allowed": true,
           "automation_mode_on_demand_timeout": false,
-          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260704T065000-touch-keyboard-xcui-live/xcui-device-test.xcresult 2026-07-04 06:49:38.195 xcodebuild[46362:3342660] [MT] IDELaunchParametersSnapshot:",
-          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260704T065000-touch-keyboard-xcui-live/xcui-device-test.log",
+          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/xcui-device-test.xcresult 2026-07-04 05:55:03.016 xcodebuild[28112:3125673] [M",
+          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/xcui-device-test.log",
           "developer_tools_command": {},
           "developer_tools_security_disabled": false,
           "developer_tools_security_enabled": true,
@@ -31,11 +56,11 @@
           "live_command": {},
           "source": "log",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260704T065000-touch-keyboard-xcui-live/host-automation-mode.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/host-automation-mode.log",
           "status_log_exists": true
         },
         "touch_keyboard_lhandle_analysis": {
-          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260704T065000-touch-keyboard-xcui-live/touch-keyboard-xcui-analysis.json",
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/touch-keyboard-xcui-analysis.json",
           "failures": [],
           "l_handle_counts": {
             "drag": 6,
@@ -48,11 +73,11 @@
           "l_handle_physical_proof_passed": true,
           "present": true,
           "retained_render_counts": {
-            "cache_hit": 31,
-            "packet_sample": 31
+            "cache_hit": 33,
+            "packet_sample": 33
           },
-          "touch_latency_p95_ms": 19.09499999601394,
-          "touch_move_to_visual_p95_ms": 6.839875015430152,
+          "touch_latency_p95_ms": 22.157041705213487,
+          "touch_move_to_visual_p95_ms": 7.502791588194668,
           "touch_retained_render_packet_proof_passed": true
         },
         "trackpad_two_finger_slice_replay_analysis": {
@@ -75,17 +100,15 @@
       },
       "id": "touch-latency-procreate-class-input-pipeline",
       "next_unblock_actions": [
-        "Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.",
-        "Run the required device proof: connected-iPad multitouch, boundary/slice handle, and playback-running/stopped touch proof."
+        "Capture real physical two-finger slice UITouch evidence with current-session mode, visual, request, drag-summary, and model-commit logs; keep internal replay evidence separate."
       ],
       "proof_boundary": [
-        "This includes connected-iPad keyboard/high-zoom retained-render touch proof.",
-        "It does not complete the remaining multitouch, boundary/slice handle, or playback-running/stopped touch gates.",
-        "This also includes an explicitly labeled internal replay proof for two-finger slice; it is not counted as physical UITouch evidence."
+        "Connected-iPad comprehensive XCUITest executable rows passed for touch, drag, multitouch, boundary handle, playback split, keyboard, screenshots/frame proof, and source/log analyzer gates.",
+        "The physical two-finger slice row remains manual_required and is not counted from internal replay evidence."
       ],
       "proof_requirement": "connected-iPad multitouch, boundary/slice handle, and playback-running/stopped touch proof",
-      "safely_blocked": false,
-      "status": "ready_for_device_proof"
+      "safely_blocked": true,
+      "status": "blocked"
     },
     {
       "accepted": false,
@@ -104,6 +127,7 @@
             "expected_byte_count_proof_present": true,
             "expected_checksum_proof_present": true,
             "local_manifest_acceptance_code_proof_present": true,
+            "local_manifest_proof_present": true,
             "medium_runtime_download_supported": false,
             "post_relaunch_small_medium_large_connected_ipad_proof_present": false,
             "taption_controlled_manifest_entry_present": true
@@ -114,12 +138,16 @@
             "evidence_loaded": true,
             "medium_descriptor_found": true,
             "runtime_enabled_requires_connected_manifest_download_proof": true,
-            "runtime_enabled_requires_post_relaunch_all_models_proof": true
+            "runtime_enabled_requires_expected_byte_count_proof": true,
+            "runtime_enabled_requires_expected_checksum_proof": true,
+            "runtime_enabled_requires_local_manifest_acceptance_code_proof": true,
+            "runtime_enabled_requires_post_relaunch_all_models_proof": true,
+            "runtime_enabled_requires_taption_manifest_entry": true
           },
           "model_catalog_path": "/Users/u_mo_c/Documents/taption/ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift",
           "notes": [
             "Medium must not be enabled by flipping isRuntimeDownloadSupported alone.",
-            "Accepted requires both connected-iPad manifest-accepted download proof and post-relaunch Small/Medium/Large no-redownload proof."
+            "Accepted requires local Taption manifest/checksum/byte-count/code proof, connected-iPad manifest-accepted download proof, and post-relaunch Small/Medium/Large no-redownload proof."
           ],
           "safely_blocked": true,
           "status": "blocked"
@@ -726,11 +754,34 @@
       "accepted": true,
       "blocked_reasons": [],
       "facts": {
+        "comprehensive_xcui_touch_report": {
+          "manual_physical_slice_gap": true,
+          "missing_or_failed_rows": [],
+          "physical_two_finger_slice_status": "manual_required",
+          "present": true,
+          "report_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/comprehensive-xcui-device-validation-report.json",
+          "row_statuses": {
+            "UI screen/frame validation": "passed",
+            "UX scenario": "passed",
+            "drag": "passed",
+            "keyboard input": "passed",
+            "multi-touch": "passed",
+            "multi-touch drag/pinch": "passed",
+            "source/log analyzer gates": "passed",
+            "subtitle boundary handle": "passed",
+            "touch": "passed",
+            "touch windows playback split": "passed",
+            "two-finger slice": "manual_required",
+            "two-finger slice replay": "passed"
+          },
+          "status": "passed_with_manual_physical_slice_gap",
+          "touch_proof_passed": false
+        },
         "device_lock": {
           "device_id": "",
-          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260704T065000-touch-keyboard-xcui-live/device-lock-state.log",
+          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/device-lock-state.log",
           "locked": false,
-          "output_excerpt": "06:49:31 Acquired tunnel connection to device. 06:49:31 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "05:54:57 Acquired tunnel connection to device. 05:54:57 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
           "source": "log"
         },
@@ -740,8 +791,8 @@
           "automation_mode_enabled": false,
           "automation_mode_on_demand_allowed": true,
           "automation_mode_on_demand_timeout": false,
-          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260704T065000-touch-keyboard-xcui-live/xcui-device-test.xcresult 2026-07-04 06:49:38.195 xcodebuild[46362:3342660] [MT] IDELaunchParametersSnapshot:",
-          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260704T065000-touch-keyboard-xcui-live/xcui-device-test.log",
+          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/xcui-device-test.xcresult 2026-07-04 05:55:03.016 xcodebuild[28112:3125673] [M",
+          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/xcui-device-test.log",
           "developer_tools_command": {},
           "developer_tools_security_disabled": false,
           "developer_tools_security_enabled": true,
@@ -749,11 +800,11 @@
           "live_command": {},
           "source": "log",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260704T065000-touch-keyboard-xcui-live/host-automation-mode.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/host-automation-mode.log",
           "status_log_exists": true
         },
         "touch_keyboard_lhandle_analysis": {
-          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260704T065000-touch-keyboard-xcui-live/touch-keyboard-xcui-analysis.json",
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/touch_keyboard_lhandle/touch-keyboard-xcui-analysis.json",
           "failures": [],
           "l_handle_counts": {
             "drag": 6,
@@ -766,11 +817,11 @@
           "l_handle_physical_proof_passed": true,
           "present": true,
           "retained_render_counts": {
-            "cache_hit": 31,
-            "packet_sample": 31
+            "cache_hit": 33,
+            "packet_sample": 33
           },
-          "touch_latency_p95_ms": 19.09499999601394,
-          "touch_move_to_visual_p95_ms": 6.839875015430152,
+          "touch_latency_p95_ms": 22.157041705213487,
+          "touch_move_to_visual_p95_ms": 7.502791588194668,
           "touch_retained_render_packet_proof_passed": true
         },
         "trackpad_two_finger_slice_replay_analysis": {
@@ -1252,8 +1303,8 @@
     "Blocked external gates are not completed action items.",
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
-  "ready_for_device_proof_count": 1,
-  "safely_blocked_count": 5,
+  "ready_for_device_proof_count": 0,
+  "safely_blocked_count": 6,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",
   "unaccounted_blockers": [],

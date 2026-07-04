@@ -4,25 +4,23 @@
 - Gate status: `blocked_external_gates`
 - All local gates accounted: `true`
 - Accepted count: `1` / `7`
-- Safely blocked count: `5` / `7`
-- Ready-for-device-proof count: `1`
+- Safely blocked count: `6` / `7`
+- Ready-for-device-proof count: `0`
 
 This runbook does not prove completion. It only lists the next evidence needed to move each remaining item.
 
 ## 1. `touch-latency-procreate-class-input-pipeline`
 
-- Status: `ready_for_device_proof`
+- Status: `blocked`
 - Accepted: `false`
-- Safely blocked: `false`
+- Safely blocked: `true`
 - Blocked reasons:
-  - none
+  - physical_two_finger_slice_manual_uitouch_proof_missing
 - Next unblock actions:
-  - Run the XCUITest proof now; xcodebuild should enable host Automation Mode on demand because authentication bypass is configured.
-  - Run the required device proof: connected-iPad multitouch, boundary/slice handle, and playback-running/stopped touch proof.
+  - Capture real physical two-finger slice UITouch evidence with current-session mode, visual, request, drag-summary, and model-commit logs; keep internal replay evidence separate.
 - Proof boundary:
-  - This includes connected-iPad keyboard/high-zoom retained-render touch proof.
-  - It does not complete the remaining multitouch, boundary/slice handle, or playback-running/stopped touch gates.
-  - This also includes an explicitly labeled internal replay proof for two-finger slice; it is not counted as physical UITouch evidence.
+  - Connected-iPad comprehensive XCUITest executable rows passed for touch, drag, multitouch, boundary handle, playback split, keyboard, screenshots/frame proof, and source/log analyzer gates.
+  - The physical two-finger slice row remains manual_required and is not counted from internal replay evidence.
   - Two-finger slice runner is internal replay-only; physical two-finger slice remains manual-required and is not counted as physical UITouch evidence.
 - Local command aids:
 ```bash

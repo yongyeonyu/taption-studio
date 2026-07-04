@@ -110,6 +110,16 @@ def two_finger_slice_replay_report_dir(repo_root: Path, report_dir: Path | None)
     return latest_two_finger_slice_replay_report_dir(repo_root)
 
 
+def comprehensive_report_file(report_dir: Path | None) -> Path | None:
+    if report_dir is None:
+        return None
+    direct = report_dir / "comprehensive-xcui-device-validation-report.json"
+    if direct.is_file():
+        return direct
+    parent = report_dir.parent / "comprehensive-xcui-device-validation-report.json"
+    return parent if parent.is_file() else None
+
+
 def xcui_automation_mode_timeout_status(report_dir: Path | None) -> dict[str, Any]:
     if report_dir is None:
         return {
@@ -331,6 +341,75 @@ def touch_keyboard_lhandle_analysis(report_dir: Path | None) -> dict[str, Any]:
     }
 
 
+def comprehensive_touch_report_analysis(path: Path | None) -> dict[str, Any]:
+    if path is None:
+        return {
+            "present": False,
+            "report_path": "",
+            "status": "",
+            "touch_proof_passed": False,
+            "manual_physical_slice_gap": False,
+        }
+    payload = load_dict(path)
+    if not payload:
+        return {
+            "present": False,
+            "report_path": str(path),
+            "status": "",
+            "touch_proof_passed": False,
+            "manual_physical_slice_gap": False,
+        }
+
+    rows = payload.get("features")
+    row_statuses: dict[str, str] = {}
+    if isinstance(rows, list):
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            feature = str(row.get("feature") or "")
+            if feature:
+                row_statuses[feature] = str(row.get("status") or "")
+
+    required_passed_rows = [
+        "touch",
+        "drag",
+        "multi-touch",
+        "multi-touch drag/pinch",
+        "subtitle boundary handle",
+        "two-finger slice replay",
+        "touch windows playback split",
+        "keyboard input",
+        "UX scenario",
+        "UI screen/frame validation",
+        "source/log analyzer gates",
+    ]
+    missing_or_failed_rows = [
+        row for row in required_passed_rows
+        if row_statuses.get(row) != "passed"
+    ]
+    physical_slice_status = row_statuses.get("two-finger slice", "")
+    manual_gap = (
+        payload.get("status") == "passed_with_manual_physical_slice_gap"
+        and physical_slice_status == "manual_required"
+        and not missing_or_failed_rows
+    )
+    touch_proof_passed = (
+        payload.get("status") == "passed"
+        and physical_slice_status == "passed"
+        and not missing_or_failed_rows
+    )
+    return {
+        "present": True,
+        "report_path": str(path),
+        "status": str(payload.get("status") or ""),
+        "row_statuses": row_statuses,
+        "missing_or_failed_rows": missing_or_failed_rows,
+        "physical_two_finger_slice_status": physical_slice_status,
+        "touch_proof_passed": touch_proof_passed,
+        "manual_physical_slice_gap": manual_gap,
+    }
+
+
 def trackpad_two_finger_slice_replay_analysis(report_dir: Path | None) -> dict[str, Any]:
     if report_dir is None:
         return {
@@ -390,9 +469,61 @@ def xcui_item(
     proof_requirement: str,
     touch_analysis: dict[str, Any] | None = None,
     slice_replay_analysis: dict[str, Any] | None = None,
+    comprehensive_touch_analysis: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     touch_analysis = touch_analysis or {}
     slice_replay_analysis = slice_replay_analysis or {}
+    comprehensive_touch_analysis = comprehensive_touch_analysis or {}
+    if (
+        item_id == "touch-latency-procreate-class-input-pipeline"
+        and comprehensive_touch_analysis.get("touch_proof_passed") is True
+    ):
+        return {
+            "id": item_id,
+            "status": "accepted",
+            "accepted": True,
+            "safely_blocked": False,
+            "blocked_reasons": [],
+            "next_unblock_actions": [],
+            "proof_requirement": proof_requirement,
+            "facts": {
+                "host_automation": host_status,
+                "device_lock": lock_status,
+                "touch_keyboard_lhandle_analysis": touch_analysis,
+                "trackpad_two_finger_slice_replay_analysis": slice_replay_analysis,
+                "comprehensive_xcui_touch_report": comprehensive_touch_analysis,
+            },
+            "proof_boundary": [
+                "This is connected-iPad comprehensive XCUITest evidence for touch, drag, multitouch, boundary handles, playback split, keyboard, and physical two-finger slice.",
+                "Internal replay evidence is reported separately and is not needed to replace physical UITouch proof.",
+            ],
+        }
+    if (
+        item_id == "touch-latency-procreate-class-input-pipeline"
+        and comprehensive_touch_analysis.get("manual_physical_slice_gap") is True
+    ):
+        return {
+            "id": item_id,
+            "status": "blocked",
+            "accepted": False,
+            "safely_blocked": True,
+            "blocked_reasons": ["physical_two_finger_slice_manual_uitouch_proof_missing"],
+            "next_unblock_actions": [
+                "Capture real physical two-finger slice UITouch evidence with current-session mode, visual, request, drag-summary, and model-commit logs; keep internal replay evidence separate."
+            ],
+            "proof_requirement": proof_requirement,
+            "facts": {
+                "host_automation": host_status,
+                "device_lock": lock_status,
+                "touch_keyboard_lhandle_analysis": touch_analysis,
+                "trackpad_two_finger_slice_replay_analysis": slice_replay_analysis,
+                "comprehensive_xcui_touch_report": comprehensive_touch_analysis,
+            },
+            "proof_boundary": [
+                "Connected-iPad comprehensive XCUITest executable rows passed for touch, drag, multitouch, boundary handle, playback split, keyboard, screenshots/frame proof, and source/log analyzer gates.",
+                "The physical two-finger slice row remains manual_required and is not counted from internal replay evidence.",
+            ],
+        }
     if item_id == "video-player-l-handle-topmost-touch-target" and touch_analysis.get("l_handle_physical_proof_passed") is True:
         return {
             "id": item_id,
@@ -407,6 +538,7 @@ def xcui_item(
                 "device_lock": lock_status,
                 "touch_keyboard_lhandle_analysis": touch_analysis,
                 "trackpad_two_finger_slice_replay_analysis": slice_replay_analysis,
+                "comprehensive_xcui_touch_report": comprehensive_touch_analysis,
             },
             "proof_boundary": [
                 "This is connected-iPad XCUITest body evidence for the L-handle item.",
@@ -504,6 +636,7 @@ def xcui_item(
             "device_lock": lock_status,
             "touch_keyboard_lhandle_analysis": touch_analysis,
             "trackpad_two_finger_slice_replay_analysis": slice_replay_analysis,
+            "comprehensive_xcui_touch_report": comprehensive_touch_analysis,
         },
         "proof_boundary": proof_boundary,
     }
@@ -696,6 +829,9 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
     slice_replay_report_dir = two_finger_slice_replay_report_dir(repo_root, report_dir)
     touch_analysis = touch_keyboard_lhandle_analysis(report_dir)
     slice_replay_analysis = trackpad_two_finger_slice_replay_analysis(slice_replay_report_dir)
+    comprehensive_touch_analysis = comprehensive_touch_report_analysis(
+        resolve(repo_root, args.comprehensive_report) or comprehensive_report_file(report_dir)
+    )
     items = [
         xcui_item(
             "touch-latency-procreate-class-input-pipeline",
@@ -707,6 +843,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             ),
             touch_analysis=touch_analysis,
             slice_replay_analysis=slice_replay_analysis,
+            comprehensive_touch_analysis=comprehensive_touch_analysis,
         ),
         recognition_item(repo_root),
         xcui_item(
@@ -716,6 +853,7 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
             proof_requirement="connected-iPad edit-mode literal-coordinate proof for handle.video.bottom_left_resize",
             touch_analysis=touch_analysis,
             slice_replay_analysis=slice_replay_analysis,
+            comprehensive_touch_analysis=comprehensive_touch_analysis,
         ),
         app_store_item(repo_root),
         future_device_item(repo_root),
@@ -765,6 +903,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--report-dir", help="Beta device report directory with host preflight files")
     parser.add_argument("--host-automation-status-log", help="Explicit automationmodetool status log")
     parser.add_argument("--developer-tools-status-log", help="Explicit DevToolsSecurity -status output log")
+    parser.add_argument("--comprehensive-report", help="Explicit comprehensive XCUITest report JSON")
     parser.add_argument("--use-live-host-status", action="store_true", help="Run automationmodetool status now")
     parser.add_argument("--device-id", help="Connected device UDID for live lock-state check")
     parser.add_argument("--device-lock-state-log", help="Explicit devicectl lockState output log")

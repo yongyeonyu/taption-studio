@@ -618,6 +618,17 @@
     `xcui_edit_l_handle_drag_touch_target_size_ok_count=6`,
     `xcui_subtitle_boundary_handle_drag_count=5`, and
     `timeline_visible_follow_dispatch_p95_ms=2.1746`.
+  - `2026-07-04 KST`: live action gate/runbook now consumes the comprehensive
+    XCUITest report
+    `ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/comprehensive-xcui-device-validation-report.json`.
+    The gate no longer leaves touch latency as generic `ready_for_device_proof`
+    after the executable rows have passed; it records `blocked` /
+    `safely_blocked=true` with
+    `physical_two_finger_slice_manual_uitouch_proof_missing`. This keeps the
+    passed touch, drag, multitouch, boundary-handle, playback-split, keyboard,
+    screenshot/frame, and source/log analyzer evidence visible while preserving
+    the rule that internal replay never counts as physical two-finger UITouch
+    proof.
 - Status:
   1. Keep any future physical same-direction two-finger drag as a separate
      proof row if XCTest or manual production observation can emit real UITouch

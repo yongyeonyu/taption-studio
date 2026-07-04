@@ -22,6 +22,7 @@ def run_audit(
     xcui_log_text: str | None = None,
     touch_analysis: dict | None = None,
     slice_analysis: dict | None = None,
+    comprehensive_report: dict | None = None,
 ) -> subprocess.CompletedProcess[str]:
     with tempfile.TemporaryDirectory() as temp:
         report_dir = Path(temp)
@@ -44,6 +45,13 @@ def run_audit(
                 encoding="utf-8",
             )
         if touch_analysis is not None or slice_analysis is not None:
+            report_args = ["--report-dir", str(report_dir)]
+        if comprehensive_report is not None:
+            comprehensive_path = report_dir / "comprehensive-xcui-device-validation-report.json"
+            comprehensive_path.write_text(
+                json.dumps(comprehensive_report, sort_keys=True) + "\n",
+                encoding="utf-8",
+            )
             report_args = ["--report-dir", str(report_dir)]
         developer_tools_args: list[str] = []
         if developer_tools_status_text is not None:
@@ -364,6 +372,49 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(replay["physical_counts"]["model_commit"], 0)
         self.assertIn("internal replay proof", " ".join(touch_item["proof_boundary"]))
         self.assertIn("not counted as physical UITouch evidence", " ".join(touch_item["proof_boundary"]))
+
+    def test_comprehensive_touch_report_manual_slice_gap_is_safely_blocked(self) -> None:
+        completed = run_audit(
+            "Automation Mode is disabled.\n"
+            "This device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
+            "--require-accounted",
+            lock_state_text="passcodeRequired: false\nlocked: false\n",
+            developer_tools_status_text="Developer mode is currently enabled.\n",
+            comprehensive_report={
+                "status": "passed_with_manual_physical_slice_gap",
+                "features": [
+                    {"feature": "touch", "status": "passed"},
+                    {"feature": "drag", "status": "passed"},
+                    {"feature": "multi-touch", "status": "passed"},
+                    {"feature": "multi-touch drag/pinch", "status": "passed"},
+                    {"feature": "subtitle boundary handle", "status": "passed"},
+                    {"feature": "two-finger slice", "status": "manual_required"},
+                    {"feature": "two-finger slice replay", "status": "passed"},
+                    {"feature": "touch windows playback split", "status": "passed"},
+                    {"feature": "keyboard input", "status": "passed"},
+                    {"feature": "UX scenario", "status": "passed"},
+                    {"feature": "UI screen/frame validation", "status": "passed"},
+                    {"feature": "source/log analyzer gates", "status": "passed"},
+                ],
+            },
+        )
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        payload = json.loads(completed.stdout)
+        items = {item["id"]: item for item in payload["items"]}
+        touch_item = items["touch-latency-procreate-class-input-pipeline"]
+        self.assertEqual(touch_item["status"], "blocked")
+        self.assertFalse(touch_item["accepted"])
+        self.assertTrue(touch_item["safely_blocked"])
+        self.assertEqual(
+            touch_item["blocked_reasons"],
+            ["physical_two_finger_slice_manual_uitouch_proof_missing"],
+        )
+        self.assertEqual(payload["ready_for_device_proof_count"], 1)
+        self.assertTrue(
+            touch_item["facts"]["comprehensive_xcui_touch_report"]["manual_physical_slice_gap"]
+        )
+        self.assertIn("manual_required", " ".join(touch_item["proof_boundary"]))
 
     def test_default_command_discovers_latest_touch_keyboard_report(self) -> None:
         reports_root = REPO_ROOT / "ios/Reports/BetaDeviceTest"
