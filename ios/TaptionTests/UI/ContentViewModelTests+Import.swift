@@ -933,6 +933,65 @@ extension ContentViewModelTests {
                 && fields["clip_count_after"] == .int(3)
         })
 
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 10,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 120])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 140])
+        #expect(model.videoState.totalFrames == 140)
+        #expect(model.videoState.currentFrame == 120)
+
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .leading,
+                direction: .shorten,
+                frameDelta: 10,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 130])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 140])
+        #expect(model.videoState.currentFrame == 130)
+        #expect(model.selectedNLEClipAdjustmentAvailability(minimumFrameCount: 2)?.canLengthenLeading == true)
+
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .leading,
+                direction: .lengthen,
+                frameDelta: 50,
+                minimumFrameCount: 2
+            )
+        )
+        #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90, 120])
+        #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 120, 140])
+        #expect(model.videoState.currentFrame == 130)
+        #expect(
+            model.adjustSelectedNLEClip(
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 1,
+                minimumFrameCount: 2
+            ) == false
+        )
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjusted"
+                && fields["clip_id"] == .string("clip_1_second_cut_120")
+                && fields["edge"] == .string("trailing")
+                && fields["direction"] == .string("shorten")
+                && fields["applied_frame_delta"] == .int(10)
+        })
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_adjustment_ignored"
+                && fields["clip_id"] == .string("clip_1_second_cut_120")
+                && fields["edge"] == .string("trailing")
+                && fields["direction"] == .string("lengthen")
+        })
+
         #expect(model.splitNLEClip("clip_1_second", atFrame: 90) == false)
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_split_ignored"

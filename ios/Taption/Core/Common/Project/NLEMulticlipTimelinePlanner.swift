@@ -32,6 +32,16 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         case next
     }
 
+    nonisolated enum ClipAdjustmentEdge: Equatable, Sendable {
+        case leading
+        case trailing
+    }
+
+    nonisolated enum ClipAdjustmentDirection: Equatable, Sendable {
+        case shorten
+        case lengthen
+    }
+
     nonisolated struct ClipFocusTarget: Equatable, Sendable {
         let clipID: String
         let frame: Int
@@ -74,6 +84,17 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         let canShortenTrailing: Bool
         let canLengthenLeading: Bool
         let canLengthenTrailing: Bool
+    }
+
+    nonisolated struct ClipAdjustmentResult: Equatable, Sendable {
+        let clipID: String
+        let clips: [AISSProjectMappedClip]
+        let edge: ClipAdjustmentEdge
+        let direction: ClipAdjustmentDirection
+        let appliedFrameDelta: Int
+        let timelineStartFrame: Int
+        let timelineEndFrame: Int
+        let timelineTotalFrames: Int
     }
 
     nonisolated static func appendedClips(
@@ -410,6 +431,83 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             canShortenTrailing: canShorten,
             canLengthenLeading: previousGapFrames > 0,
             canLengthenTrailing: nextGapFrames > 0
+        )
+    }
+
+    nonisolated static func adjustingClip(
+        clipID: String,
+        edge: ClipAdjustmentEdge,
+        direction: ClipAdjustmentDirection,
+        frameDelta requestedFrameDelta: Int,
+        in clips: [AISSProjectMappedClip],
+        timelineFPS: Double,
+        minimumFrameCount: Int = 1
+    ) -> ClipAdjustmentResult? {
+        guard requestedFrameDelta > 0,
+              let index = clips.firstIndex(where: { $0.id == clipID }),
+              let availability = adjustmentAvailability(
+                for: clipID,
+                in: clips,
+                minimumFrameCount: minimumFrameCount
+              ) else {
+            return nil
+        }
+        let clip = clips[index]
+        let minimumFrames = max(1, minimumFrameCount)
+        let currentStart = clip.timelineStartFrame
+        let currentEnd = clip.timelineEndFrame
+        let currentFrameCount = max(0, currentEnd - currentStart)
+        var newStart = currentStart
+        var newEnd = currentEnd
+        let appliedDelta: Int
+
+        switch (edge, direction) {
+        case (.leading, .shorten):
+            guard availability.canShortenLeading else { return nil }
+            let maximumDelta = max(0, currentFrameCount - minimumFrames)
+            appliedDelta = min(requestedFrameDelta, maximumDelta)
+            guard appliedDelta > 0 else { return nil }
+            newStart = currentStart + appliedDelta
+        case (.trailing, .shorten):
+            guard availability.canShortenTrailing else { return nil }
+            let maximumDelta = max(0, currentFrameCount - minimumFrames)
+            appliedDelta = min(requestedFrameDelta, maximumDelta)
+            guard appliedDelta > 0 else { return nil }
+            newEnd = currentEnd - appliedDelta
+        case (.leading, .lengthen):
+            guard availability.canLengthenLeading else { return nil }
+            appliedDelta = min(requestedFrameDelta, availability.previousGapFrames)
+            guard appliedDelta > 0 else { return nil }
+            newStart = currentStart - appliedDelta
+        case (.trailing, .lengthen):
+            guard availability.canLengthenTrailing else { return nil }
+            appliedDelta = min(requestedFrameDelta, availability.nextGapFrames)
+            guard appliedDelta > 0 else { return nil }
+            newEnd = currentEnd + appliedDelta
+        }
+
+        guard newEnd - newStart >= minimumFrames else { return nil }
+        let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
+        let sourceFPS = FrameClockSync.normalizeFPS(clip.fps)
+        let timelineDuration = FrameClockSync.time(for: newEnd - newStart, fps: normalizedFPS)
+        var updated = clips
+        updated[index] = remappingClip(
+            clip,
+            timelineStartFrame: newStart,
+            timelineEndFrame: newEnd,
+            sourceFrameCount: max(1, FrameClockSync.frameCount(duration: timelineDuration, fps: sourceFPS)),
+            sourceDuration: timelineDuration,
+            timelineFPS: normalizedFPS
+        )
+        return ClipAdjustmentResult(
+            clipID: clip.id,
+            clips: updated,
+            edge: edge,
+            direction: direction,
+            appliedFrameDelta: appliedDelta,
+            timelineStartFrame: newStart,
+            timelineEndFrame: newEnd,
+            timelineTotalFrames: updated.map(\.timelineEndFrame).max() ?? 0
         )
     }
 

@@ -2151,6 +2151,23 @@
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipSplitCutsManifestClipAtPlayhead -quiet`.
+- `2026-07-04 KST`: added the first actual selected-clip trim mutation. The
+  planner now applies gap-only leading/trailing lengthen and leading/trailing
+  shorten operations, clamps requested frame deltas to the available gap or
+  minimum frame count, recalculates source frame count/duration for the adjusted
+  clip, and returns nil when the requested operation would require overwrite or
+  merge behavior. `ContentViewModel.adjustSelectedNLEClip(...)` updates the
+  manifest, keeps the selected clip focused, clamps the playhead inside the
+  adjusted clip, refreshes cut-boundary candidates, and logs
+  `nle_clip_adjusted` / `nle_clip_adjustment_ignored`. This still does not draw
+  visible diamond/arrow controls or show the merge/overwrite popup; it provides
+  the mutation owner those controls should call. Focused proof passed `cd ios
+  && xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet` and
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipSplitCutsManifestClipAtPlayhead -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2178,9 +2195,9 @@
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
      segment editing. The selected-clip slice route is started; remaining work
-     is visible diamond/arrow handles, actual trim lengthen/shorten mutations,
-     join/merge popup, and overwrite protection. Disabled-state computation for
-     the future arrows is now available from the planner/ViewModel.
+     is visible diamond/arrow handles, join/merge popup, and overwrite
+     protection. Disabled-state computation and the first gap-only trim
+     lengthen/shorten mutations are now available from the planner/ViewModel.
   3. Add local perceived-delay audit coverage for multiclip import, clip tap
      focus, clip delete, timeline drag, playback publish, and Recognition/VAD
      overlap before claiming 100% NLE behavior.

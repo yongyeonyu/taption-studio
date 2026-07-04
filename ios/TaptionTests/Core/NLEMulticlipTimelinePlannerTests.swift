@@ -258,6 +258,72 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(last.canLengthenTrailing == false)
         #expect(last.previousGapFrames == 29)
     }
+
+    @Test func adjustingClipLengthensIntoGapAndShortensToMinimum() throws {
+        let clips = [
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
+            mappedClip(id: "clip_b", order: 1, startFrame: 120, endFrame: 180),
+            mappedClip(id: "clip_c", order: 2, startFrame: 210, endFrame: 270)
+        ]
+
+        let lengthenedLeading = try #require(
+            NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: "clip_b",
+                edge: .leading,
+                direction: .lengthen,
+                frameDelta: 100,
+                in: clips,
+                timelineFPS: 30,
+                minimumFrameCount: 10
+            )
+        )
+        #expect(lengthenedLeading.appliedFrameDelta == 30)
+        #expect(lengthenedLeading.clips.map(\.timelineStartFrame) == [0, 90, 210])
+        #expect(lengthenedLeading.clips.map(\.timelineEndFrame) == [90, 180, 270])
+        #expect(lengthenedLeading.clips[1].sourceFrameCount == 90)
+
+        let shortenedTrailing = try #require(
+            NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: "clip_b",
+                edge: .trailing,
+                direction: .shorten,
+                frameDelta: 100,
+                in: lengthenedLeading.clips,
+                timelineFPS: 30,
+                minimumFrameCount: 10
+            )
+        )
+        #expect(shortenedTrailing.appliedFrameDelta == 80)
+        #expect(shortenedTrailing.clips[1].timelineStartFrame == 90)
+        #expect(shortenedTrailing.clips[1].timelineEndFrame == 100)
+        #expect(shortenedTrailing.clips[1].sourceFrameCount == 10)
+
+        let lengthenedTrailing = try #require(
+            NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: "clip_b",
+                edge: .trailing,
+                direction: .lengthen,
+                frameDelta: 999,
+                in: shortenedTrailing.clips,
+                timelineFPS: 30,
+                minimumFrameCount: 10
+            )
+        )
+        #expect(lengthenedTrailing.appliedFrameDelta == 110)
+        #expect(lengthenedTrailing.clips[1].timelineEndFrame == 210)
+        #expect(lengthenedTrailing.clips[1].sourceFrameCount == 120)
+        #expect(
+            NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: "clip_b",
+                edge: .leading,
+                direction: .lengthen,
+                frameDelta: 1,
+                in: lengthenedLeading.clips,
+                timelineFPS: 30,
+                minimumFrameCount: 10
+            ) == nil
+        )
+    }
 }
 
 private func mappedClip(

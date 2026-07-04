@@ -249,6 +249,66 @@ extension ContentViewModel {
         return true
     }
 
+    @discardableResult
+    func adjustSelectedNLEClip(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        direction: NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
+        frameDelta: Int,
+        minimumFrameCount: Int = 1
+    ) -> Bool {
+        guard let selectedNLEClipID,
+              let result = NLEMulticlipTimelinePlanner.adjustingClip(
+                clipID: selectedNLEClipID,
+                edge: edge,
+                direction: direction,
+                frameDelta: frameDelta,
+                in: nleTimelineClips,
+                timelineFPS: nleTimelinePrimaryFPS,
+                minimumFrameCount: minimumFrameCount
+              ) else {
+            logAutomation(
+                "nle_clip_adjustment_ignored",
+                fields: [
+                    "clip_id": .string(selectedNLEClipID ?? ""),
+                    "edge": .string("\(edge)"),
+                    "direction": .string("\(direction)"),
+                    "frame_delta": .int(frameDelta),
+                    "status": .string("unavailable")
+                ]
+            )
+            return false
+        }
+
+        nleTimelineClips = result.clips
+        self.selectedNLEClipID = result.clipID
+        let focusedFrame = min(
+            max(videoState.currentFrame, result.timelineStartFrame),
+            max(result.timelineStartFrame, result.timelineEndFrame - 1)
+        )
+        refreshNLETimelinePresentation(
+            focusFrame: focusedFrame,
+            sourceName: result.clips.first(where: { $0.id == result.clipID })?.displayName ?? videoState.sourceName,
+            resolution: videoState.resolution,
+            details: videoState.details,
+            sourceTimecode: videoState.sourceTimecode
+        )
+        seek(toFrame: focusedFrame, exact: true, clearsSelection: false)
+        logAutomation(
+            "nle_clip_adjusted",
+            fields: [
+                "clip_id": .string(result.clipID),
+                "edge": .string("\(result.edge)"),
+                "direction": .string("\(result.direction)"),
+                "applied_frame_delta": .int(result.appliedFrameDelta),
+                "timeline_start_frame": .int(result.timelineStartFrame),
+                "timeline_end_frame": .int(result.timelineEndFrame),
+                "timeline_total_frames": .int(result.timelineTotalFrames),
+                "status": .string("ok")
+            ]
+        )
+        return true
+    }
+
     private func refreshNLETimelinePresentation(
         focusFrame: Int,
         sourceName: String,
