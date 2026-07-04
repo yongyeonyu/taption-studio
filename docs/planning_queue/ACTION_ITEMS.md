@@ -47,8 +47,8 @@
 
 ## Live Action Item Order
 
-- remaining live action item count: `13`
-- current active order: `1 / 13`
+- remaining live action item count: `12`
+- current active order: `1 / 12`
 - current active item: `touch-latency-procreate-class-input-pipeline`
 - Detailed completed proof context for the live queue moved to
   `docs/planning_queue/complete_action_item.md`; current executable evidence
@@ -62,46 +62,43 @@
      the current-video info widget should delete the current NLE clip, close the
      gap by pulling later timeline content forward, and mechanically clean
      subtitle/VAD timing.
-  4. Playhead subtitle preview: the subtitle preview text box to the right of
-     the playhead should render active subtitle text in fluorescent yellow.
-  5. Zoom Window Duration setting: add a Settings slider that controls how many
+  4. Zoom Window Duration setting: add a Settings slider that controls how many
      seconds are visible when the triangle zoom widget opens; range is 5-20
      seconds.
-  6. NLE gap snap: selected left-edge double tap/drag should close the previous
+  5. NLE gap snap: selected left-edge double tap/drag should close the previous
      clip gap and update subtitle timing without rerunning STT/VAD/Whisper.
-  7. Manual VAD menu: automatic VAD must stop, and speech-region detection
+  6. Manual VAD menu: automatic VAD must stop, and speech-region detection
      should run only after the owner opens the VAD popup and confirms.
-  8. Recognition model lifecycle: Medium manifest-accepted install/relaunch
+  7. Recognition model lifecycle: Medium manifest-accepted install/relaunch
      proof and VAD accuracy acceptance are still open; Medium must be fixed
      before release, using an alternate acceptable Medium model if the current
      model route remains unavailable.
-  9. App Store closeout: account-side App Store Text, metadata, privacy,
+  8. App Store closeout: account-side App Store Text, metadata, privacy,
      screenshots, review notes, and paid pricing are still unverified.
-  10. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
+  9. NLE compatibility: local Taption package/FCPXML compatibility gates pass;
      LumaFusion/VLLO project formats stay blocked, and connected-device
      multiclip touch proof remains open.
-  11. iPhone support: low-end phone connected-device performance proof is still
+  10. iPhone support: low-end phone connected-device performance proof is still
      required before changing release target family.
-  12. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
+  11. High-tier STT1/STT2/VAD: STT2 regional-specialized models and the
      higher-tier ensemble are required follow-ups; accepted connected-device
      proof remains required before public/default exposure.
-  13. RNNoise: RNNoise implementation is required for the ensemble path; model
+  12. RNNoise: RNNoise implementation is required for the ensemble path; model
      license/App Review approval plus connected/low-end performance proof remain
      required before user-visible UI.
 - order:
   1. `touch-latency-procreate-class-input-pipeline`
   2. `ipad-keyboard-spurious-popup-stuck-dismissal`
   3. `video-player-top-right-clip-delete-and-subtitle-cleanup`
-  4. `playhead-subtitle-preview-fluorescent-yellow-text`
-  5. `timeline-zoom-window-duration-setting`
-  6. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
-  7. `manual-vad-menu-and-explicit-speech-region-detection`
-  8. `recognition-model-lifecycle-hardening`
-  9. `app-store-closeout`
-  10. `nle-project-compatibility-and-multiclip-editing`
-  11. `ipad-portrait-refinement-and-iphone-support`
-  12. `high-tier-stt1-stt2-vad-ensemble`
-  13. `rnnoise-audio-noise-reduction`
+  4. `timeline-zoom-window-duration-setting`
+  5. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
+  6. `manual-vad-menu-and-explicit-speech-region-detection`
+  7. `recognition-model-lifecycle-hardening`
+  8. `app-store-closeout`
+  9. `nle-project-compatibility-and-multiclip-editing`
+  10. `ipad-portrait-refinement-and-iphone-support`
+  11. `high-tier-stt1-stt2-vad-ensemble`
+  12. `rnnoise-audio-noise-reduction`
 
 ## P0. Complete NLE / Playback Speed
 
@@ -206,25 +203,6 @@
   - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
   - `ios/Taption/UI/Release/ContentViewModel+NLEMulticlip.swift`
   - `ios/Taption/Core/Common/Project/NLEMulticlipTimelinePlanner.swift`
-
-### `playhead-subtitle-preview-fluorescent-yellow-text`
-
-- Owner request: change the subtitle text color in the subtitle preview text box
-  to the right of the playhead to fluorescent yellow, so the active subtitle is
-  easier to recognize while editing and playback are moving.
-- Remaining actions:
-  1. Update the playhead-right subtitle preview widget so non-empty active
-     subtitle text renders in fluorescent yellow.
-  2. Keep the empty `No Subtitle` state muted, and do not change the time/frame
-     widget color or layout.
-  3. Preserve the existing playhead preview text-box sizing, placement,
-     line-limit, width measurement, and overlap guards.
-  4. Add focused coverage for the active-subtitle color contract and keep the
-     existing playhead widget width/placement diagnostics passing.
-- Owner files:
-  - `ios/Taption/UI/Release/TimelinePlayheadView.swift`
-  - `ios/Taption/UI/Release/TimelinePlayheadOverlayComponents.swift`
-  - `ios/Taption/UI/Release/EditorCanvasView+Widgets.swift`
 
 ### `timeline-zoom-window-duration-setting`
 

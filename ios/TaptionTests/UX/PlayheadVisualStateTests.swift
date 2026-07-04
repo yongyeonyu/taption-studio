@@ -31,6 +31,12 @@ struct PlayheadVisualStateTests {
         #expect(!PlayheadSubtitleTextLayoutPolicy.usesFixedHorizontalSize(for: "Dense validation\nsubtitle 36"))
     }
 
+    @Test func subtitlePreviewUsesFluorescentYellowOnlyForActiveText() {
+        #expect(PlayheadSubtitlePreviewColorPolicy.activeSubtitleForegroundHex == "#FFF200")
+        #expect(PlayheadSubtitlePreviewColorPolicy.usesActiveSubtitleForeground(for: "Active subtitle"))
+        #expect(!PlayheadSubtitlePreviewColorPolicy.usesActiveSubtitleForeground(for: ""))
+    }
+
     @Test func playheadPlacementTransactionKeepsHandleLineAndGripUnifiedWhenIdle() {
         let diagnostics = PlayheadPlacementTransactionDiagnostics(
             lineX: 220,

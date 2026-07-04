@@ -31,6 +31,18 @@ enum PlayheadSubtitleTextLayoutPolicy {
     }
 }
 
+enum PlayheadSubtitlePreviewColorPolicy {
+    static let activeSubtitleForegroundHex = "#FFF200"
+
+    static var activeSubtitleForeground: Color {
+        Color(red: 1.0, green: 242.0 / 255.0, blue: 0.0)
+    }
+
+    static func usesActiveSubtitleForeground(for text: String) -> Bool {
+        !text.isEmpty
+    }
+}
+
 struct PlayheadUnifiedOverlayPlacement: Equatable {
     let timeX: CGFloat
     let subtitleX: CGFloat
@@ -369,9 +381,15 @@ struct PlayheadSubtitleWidget: View {
     var body: some View {
         let size = CGFloat(8 + settings.displayedTextSizeStep + 5)
         let displayText = activeSubtitleText.isEmpty ? "No Subtitle" : activeSubtitleText
+        let usesActiveForeground = PlayheadSubtitlePreviewColorPolicy
+            .usesActiveSubtitleForeground(for: activeSubtitleText)
         Text(displayText)
             .font(.system(size: size, weight: .medium))
-            .foregroundStyle(activeSubtitleText.isEmpty ? settings.palette.mutedText : settings.palette.rowBaseText)
+            .foregroundStyle(
+                usesActiveForeground
+                    ? PlayheadSubtitlePreviewColorPolicy.activeSubtitleForeground
+                    : settings.palette.mutedText
+            )
             .lineLimit(PlayheadSubtitleTextLayoutPolicy.lineLimit(for: displayText))
             .fixedSize(
                 horizontal: PlayheadSubtitleTextLayoutPolicy.usesFixedHorizontalSize(for: displayText),

@@ -96,8 +96,8 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         self.assertEqual(payload["schema"], "taption.live_action_item_gates.v1")
         self.assertEqual(payload["status"], "blocked_external_gates")
         self.assertTrue(payload["all_local_gates_accounted"])
-        self.assertEqual(payload["item_count"], 13)
-        self.assertEqual(len(payload["action_items_order"]), 13)
+        self.assertEqual(payload["item_count"], 12)
+        self.assertEqual(len(payload["action_items_order"]), 12)
         self.assertEqual(payload["missing_audit_items"], [])
         self.assertEqual(payload["audit_items_not_in_action_items"], [])
         items = {item["id"]: item for item in payload["items"]}
@@ -132,7 +132,6 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             items["ipad-keyboard-spurious-popup-stuck-dismissal"]["blocked_reasons"],
         )
         for item_id in [
-            "playhead-subtitle-preview-fluorescent-yellow-text",
             "timeline-zoom-window-duration-setting",
             "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
             "manual-vad-menu-and-explicit-speech-region-detection",
@@ -140,6 +139,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             self.assertEqual(items[item_id]["status"], "blocked")
             self.assertTrue(items[item_id]["safely_blocked"])
             self.assertTrue(items[item_id]["next_unblock_actions"])
+        self.assertNotIn("playhead-subtitle-preview-fluorescent-yellow-text", items)
         self.assertEqual(
             items["video-player-top-right-clip-delete-and-subtitle-cleanup"]["status"],
             "blocked",
@@ -223,6 +223,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             "ready_for_device_proof",
         )
         self.assertNotIn("ui-polish-file-info-exit-auto-caption-progress", items)
+        self.assertNotIn("playhead-subtitle-preview-fluorescent-yellow-text", items)
         self.assertEqual(payload["ready_for_device_proof_count"], 1)
 
     def test_auth_bypass_disabled_automation_allows_on_demand_device_proof(self) -> None:
@@ -242,6 +243,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             "ready_for_device_proof",
         )
         self.assertNotIn("ui-polish-file-info-exit-auto-caption-progress", items)
+        self.assertNotIn("playhead-subtitle-preview-fluorescent-yellow-text", items)
         self.assertNotIn(
             "host_automation_mode_disabled",
             items["touch-latency-procreate-class-input-pipeline"]["blocked_reasons"],
@@ -337,6 +339,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
         items = {item["id"]: item for item in payload["items"]}
         self.assertNotIn("video-player-l-handle-topmost-touch-target", items)
         self.assertNotIn("ui-polish-file-info-exit-auto-caption-progress", items)
+        self.assertNotIn("playhead-subtitle-preview-fluorescent-yellow-text", items)
         self.assertEqual(
             items["touch-latency-procreate-class-input-pipeline"]["status"],
             "ready_for_device_proof",
@@ -522,6 +525,7 @@ class LiveActionItemGateAuditTests(unittest.TestCase):
             )
             self.assertNotIn("video-player-l-handle-topmost-touch-target", items)
             self.assertNotIn("ui-polish-file-info-exit-auto-caption-progress", items)
+            self.assertNotIn("playhead-subtitle-preview-fluorescent-yellow-text", items)
 
     def test_default_command_discovers_nested_comprehensive_timeout_report(self) -> None:
         reports_root = REPO_ROOT / "ios/Reports/BetaDeviceTest"

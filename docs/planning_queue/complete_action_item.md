@@ -15,6 +15,28 @@
 
 ## 2026-07-05
 
+### `playhead-subtitle-preview-fluorescent-yellow-text`
+
+- 이관: playhead-right subtitle preview active text color is closed from the
+  live queue. Non-empty active subtitle text now renders with the fluorescent
+  yellow `#FFF200` policy while the empty `No Subtitle` state keeps the muted
+  editor palette.
+- Implementation notes: `PlayheadSubtitlePreviewColorPolicy` isolates the active
+  text color contract from placement, sizing, and measurement logic, so the
+  existing time/frame widget color, subtitle preview line limits, fixed-size
+  behavior, measured-width recovery, and overlap guards are unchanged.
+- Proof: `git diff --check` passed; `python3 -m unittest
+  ios/Scripts/test_audit_live_action_item_gates.py
+  ios/Scripts/test_write_live_action_item_runbook.py` passed; current live
+  action audit reports 12 live items with this slug removed; focused
+  `xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
+  build/FocusedTestDerivedData-playhead-yellow -parallel-testing-enabled NO
+  -only-testing:TaptionTests/PlayheadVisualStateTests -quiet` passed. The
+  focused Xcode run emitted existing Swift 6 actor-isolation warnings from
+  `SubtitleMergeProposalActionMenuStateTests`; they are unrelated to this color
+  contract.
+
 ### `video-player-canvas-resolution-aspect-fit-controls`
 
 - 이관: video player canvas controls are closed from the live queue. The video

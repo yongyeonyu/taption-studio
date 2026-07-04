@@ -3,9 +3,7 @@
   "action_items_order": [
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
-    "video-player-canvas-resolution-aspect-fit-controls",
     "video-player-top-right-clip-delete-and-subtitle-cleanup",
-    "playhead-subtitle-preview-fluorescent-yellow-text",
     "timeline-zoom-window-duration-setting",
     "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
     "manual-vad-menu-and-explicit-speech-region-detection",
@@ -20,9 +18,7 @@
   "audit_item_order": [
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
-    "video-player-canvas-resolution-aspect-fit-controls",
     "video-player-top-right-clip-delete-and-subtitle-cleanup",
-    "playhead-subtitle-preview-fluorescent-yellow-text",
     "timeline-zoom-window-duration-setting",
     "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
     "manual-vad-menu-and-explicit-speech-region-detection",
@@ -34,104 +30,160 @@
     "rnnoise-audio-noise-reduction"
   ],
   "audit_items_not_in_action_items": [],
-  "item_count": 14,
+  "item_count": 12,
   "item_order_matches_action_items": true,
   "items": [
     {
       "accepted": false,
       "blocked_reasons": [
-        "physical_two_finger_slice_manual_uitouch_proof_missing"
+        "host_automation_mode_on_demand_timeout"
       ],
       "facts": {
         "comprehensive_xcui_touch_report": {
-          "manual_physical_slice_gap": true,
-          "missing_or_failed_rows": [],
-          "physical_two_finger_slice_status": "manual_required",
+          "manual_physical_slice_gap": false,
+          "missing_or_failed_rows": [
+            "touch",
+            "drag",
+            "multi-touch",
+            "multi-touch drag/pinch",
+            "subtitle boundary handle",
+            "two-finger slice replay",
+            "touch windows playback split",
+            "keyboard input",
+            "UX scenario",
+            "UI screen/frame validation",
+            "source/log analyzer gates"
+          ],
+          "physical_two_finger_slice_status": "failed",
           "present": true,
-          "report_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T205426Z-touch-latency-physical-closeout/comprehensive-xcui-device-validation-report.json",
+          "report_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/comprehensive-xcui-device-validation-report.json",
           "row_statuses": {
-            "UI screen/frame validation": "passed",
-            "UX scenario": "passed",
-            "drag": "passed",
-            "keyboard input": "passed",
-            "multi-touch": "passed",
-            "multi-touch drag/pinch": "passed",
-            "source/log analyzer gates": "passed",
-            "subtitle boundary handle": "passed",
-            "touch": "passed",
-            "touch windows playback split": "passed",
-            "two-finger slice": "manual_required",
-            "two-finger slice replay": "passed"
+            "UI screen/frame validation": "failed",
+            "UX scenario": "failed",
+            "app internal basic features": "failed",
+            "drag": "failed",
+            "keyboard input": "failed",
+            "multi-touch": "failed",
+            "multi-touch drag/pinch": "failed",
+            "source/log analyzer gates": "failed",
+            "subtitle boundary handle": "failed",
+            "touch": "failed",
+            "touch windows playback split": "failed",
+            "two-finger slice": "failed",
+            "two-finger slice replay": "failed"
           },
-          "status": "passed_with_manual_physical_slice_gap",
+          "status": "failed",
           "touch_proof_passed": false
         },
         "device_lock": {
-          "command_available": true,
-          "device_id": "4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E",
+          "device_id": "",
+          "lock_state_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/touch_keyboard_lhandle/device-lock-state.log",
           "locked": false,
-          "output_excerpt": "05:44:41 Acquired tunnel connection to device. 05:44:41 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
+          "output_excerpt": "07:08:00 Acquired tunnel connection to device. 07:08:00 Acquired usage assertion. Current device lock state: • deviceIdentifier: 4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E • passcodeRequired: false • unlockedSinceBoot: true",
           "passcode_required": false,
-          "returncode": 0,
-          "source": "live"
+          "source": "log"
         },
         "host_automation": {
           "authentication_bypass_enabled": true,
           "automation_mode_disabled": true,
           "automation_mode_enabled": false,
           "automation_mode_on_demand_allowed": true,
-          "automation_mode_on_demand_timeout": false,
-          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/faceid-off-touch-keyboard-lhandle-live-20260704T025209Z/xcui-device-test.xcresult 2026-07-04 11:53:43.268 xcodebuild[83663:4775186] [MT] IDELaunchPara",
-          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/faceid-off-touch-keyboard-lhandle-live-20260704T025209Z/xcui-device-test.log",
-          "developer_tools_command": {
-            "available": true,
-            "output": "Developer mode is currently enabled.\n",
-            "returncode": 0
-          },
+          "automation_mode_on_demand_timeout": true,
+          "automation_mode_on_demand_timeout_excerpt": "Writing result bundle at path: /Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/touch_keyboard_lhandle/xcui-device-test.xcresult 2026-07-05 07:09:08.256 xcodebuild[57888:10110956] IDETestOp",
+          "automation_mode_on_demand_timeout_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/touch_keyboard_lhandle/xcui-device-test.log",
+          "developer_tools_command": {},
           "developer_tools_security_disabled": false,
           "developer_tools_security_enabled": true,
           "developer_tools_status_excerpt": "Developer mode is currently enabled.",
-          "live_command": {
-            "available": true,
-            "output": "Automation Mode is disabled.\nThis device DOES NOT REQUIRE user authentication to enable Automation Mode.\n",
-            "returncode": 0
-          },
-          "source": "live",
+          "live_command": {},
+          "source": "log",
           "status_excerpt": "Automation Mode is disabled. This device DOES NOT REQUIRE user authentication to enable Automation Mode.",
-          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/faceid-off-touch-keyboard-lhandle-live-20260704T025209Z/host-automation-mode.log",
+          "status_log": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/touch_keyboard_lhandle/host-automation-mode.log",
           "status_log_exists": true
         },
         "touch_keyboard_lhandle_analysis": {
-          "analysis_path": "",
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/touch_keyboard_lhandle/touch-keyboard-xcui-analysis.json",
+          "failures": [
+            "missing touch latency evidence",
+            "missing touch drag summary evidence",
+            "missing touch drag summary window evidence",
+            "missing touch drag retained render packet sample evidence",
+            "missing touch drag retained render packet cache-hit evidence",
+            "missing timeline visible follow evidence",
+            "missing XCUITest text edit/change evidence",
+            "missing XCUITest touch latency evidence",
+            "missing XCUITest trackpad drag summary evidence",
+            "missing keyboard-preserving trackpad drag evidence",
+            "missing timeline-trackpad visible follow evidence",
+            "missing explicit keyboard hide dismissal evidence",
+            "missing XCUITest edit L-handle hit-surface ready evidence",
+            "missing XCUITest edit L-handle 96pt hit-surface evidence",
+            "missing XCUITest edit L-handle drag evidence",
+            "missing XCUITest edit L-handle drag began evidence",
+            "missing XCUITest edit L-handle drag ended evidence",
+            "missing XCUITest edit L-handle nonzero translation evidence",
+            "missing XCUITest edit L-handle video-start movement evidence",
+            "missing XCUITest edit L-handle topmost z-index evidence",
+            "missing XCUITest edit L-handle frontmost hit-priority evidence",
+            "missing XCUITest edit L-handle 96pt touch-target evidence",
+            "missing XCUITest subtitle boundary handle drag evidence",
+            "missing XCUITest subtitle boundary handle nonzero translation evidence",
+            "missing XCUITest subtitle boundary handle target movement evidence",
+            "missing playing touch-window evidence",
+            "missing stopped touch-window evidence"
+          ],
+          "l_handle_counts": {
+            "drag": 0,
+            "frontmost": 0,
+            "nonzero_translation": 0,
+            "ready_size_ok": 0,
+            "topmost_ok": 0,
+            "touch_target_size_ok": 0
+          },
           "l_handle_physical_proof_passed": false,
-          "present": false,
+          "present": true,
+          "retained_render_counts": {
+            "cache_hit": 0,
+            "packet_sample": 0
+          },
+          "touch_latency_p95_ms": null,
+          "touch_move_to_visual_p95_ms": null,
           "touch_retained_render_packet_proof_passed": false
         },
         "trackpad_two_finger_slice_replay_analysis": {
-          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260703T210422Z-two-finger-slice-sample-cache/two-finger-slice-xcui-analysis.json",
-          "failures": [],
+          "analysis_path": "/Users/u_mo_c/Documents/taption/ios/Reports/BetaDeviceTest/20260705T0705-touch-latency-active-proof/two_finger_slice_replay/two-finger-slice-xcui-analysis.json",
+          "failures": [
+            "latest log is empty",
+            "missing app_launched or diagnostic_session_started",
+            "missing XCUITest trackpad two-finger slice replay mode evidence",
+            "missing XCUITest trackpad two-finger slice replay visual evidence",
+            "missing XCUITest trackpad two-finger slice replay request evidence",
+            "missing XCUITest trackpad two-finger slice replay drag summary evidence",
+            "missing XCUITest trackpad two-finger slice replay model commit evidence",
+            "missing XCUITest trackpad two-finger slice replay source evidence"
+          ],
           "physical_counts": {
             "model_commit": 0
           },
           "present": true,
           "replay_counts": {
-            "drag_summary": 1,
-            "mode": 2,
-            "model_commit": 1,
-            "requested": 1,
-            "source": 6,
-            "visual": 2
+            "drag_summary": 0,
+            "mode": 0,
+            "model_commit": 0,
+            "requested": 0,
+            "source": 0,
+            "visual": 0
           },
-          "replay_proof_passed": true
+          "replay_proof_passed": false
         }
       },
       "id": "touch-latency-procreate-class-input-pipeline",
       "next_unblock_actions": [
-        "Capture real physical two-finger slice UITouch evidence with current-session mode, visual, request, drag-summary, and model-commit logs; keep internal replay evidence separate."
+        "Enable host Automation Mode explicitly with administrator authentication or restart macOS, then verify `/usr/bin/automationmodetool status` reports enabled before rerunning XCUITest."
       ],
       "proof_boundary": [
-        "Connected-iPad comprehensive XCUITest executable rows passed for touch, drag, multitouch, boundary handle, playback split, keyboard, screenshots/frame proof, and source/log analyzer gates.",
-        "The physical two-finger slice row remains manual_required and is not counted from internal replay evidence."
+        "This is preflight evidence only.",
+        "It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness."
       ],
       "proof_requirement": "connected-iPad multitouch, boundary/slice handle, and playback-running/stopped touch proof",
       "safely_blocked": true,
@@ -159,48 +211,24 @@
     {
       "accepted": false,
       "blocked_reasons": [
-        "video_player_canvas_resolution_aspect_fit_controls_not_implemented"
+        "actual_burned_export_file_proof_missing"
       ],
-      "facts": {},
-      "id": "video-player-canvas-resolution-aspect-fit-controls",
-      "next_unblock_actions": [
-        "Implement the video-player top-left project-wide resolution/aspect/fit menu and top-right current-video information widget.",
-        "Persist project-wide canvas/display settings through save, autosave, and reopen.",
-        "Add focused UI/model coverage for defaults and project setting persistence."
-      ],
-      "proof_boundary": [],
-      "safely_blocked": true,
-      "status": "blocked"
-    },
-    {
-      "accepted": false,
-      "blocked_reasons": [
-        "video_player_top_right_clip_delete_not_implemented",
-        "clip_delete_gap_close_export_parity_proof_missing"
-      ],
-      "facts": {},
+      "facts": {
+        "destructive_confirmation_present": true,
+        "local_export_source_parity_test_present": true,
+        "local_model_cleanup_test_present": true,
+        "model_delete_gap_cleanup_present": true,
+        "top_right_x_route_present": true,
+        "undo_snapshot_with_subtitles_present": true
+      },
       "id": "video-player-top-right-clip-delete-and-subtitle-cleanup",
       "next_unblock_actions": [
-        "Add the top-right current-video info widget plus adjacent destructive clip-delete X.",
-        "Delete the selected/current NLE clip, close the gap, shift subtitles/VAD ranges mechanically, and preserve undo/autosave safety.",
-        "Verify export output matches the edited timeline after deletion and gap close."
+        "Run a final burned-subtitle video export proof after clip delete and gap close, then inspect the produced video duration/segments and subtitle timing."
       ],
-      "proof_boundary": [],
-      "safely_blocked": true,
-      "status": "blocked"
-    },
-    {
-      "accepted": false,
-      "blocked_reasons": [
-        "playhead_subtitle_preview_fluorescent_yellow_text_not_implemented"
+      "proof_boundary": [
+        "Source and focused tests prove the top-right X route, destructive confirmation, selected/playhead target resolution, clip gap close, subtitle/VAD mechanical cleanup, undo snapshot, and export-source/plan parity.",
+        "They do not by themselves prove a completed CoreAnimation burn-in export file from BurnedSubtitleVideoExportRenderer.prepareAndRender."
       ],
-      "facts": {},
-      "id": "playhead-subtitle-preview-fluorescent-yellow-text",
-      "next_unblock_actions": [
-        "Render non-empty active subtitle preview text in fluorescent yellow while preserving muted empty state and widget placement guards.",
-        "Add focused coverage for the active subtitle preview color contract."
-      ],
-      "proof_boundary": [],
       "safely_blocked": true,
       "status": "blocked"
     },
@@ -1493,7 +1521,7 @@
     "This audit prevents local/source gates from being confused with account, device, owner, or license proof."
   ],
   "ready_for_device_proof_count": 0,
-  "safely_blocked_count": 14,
+  "safely_blocked_count": 12,
   "schema": "taption.live_action_item_gates.v1",
   "status": "blocked_external_gates",
   "unaccounted_blockers": [],

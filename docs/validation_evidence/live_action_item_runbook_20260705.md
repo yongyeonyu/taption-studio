@@ -3,8 +3,8 @@
 - Source evidence: `/Users/u_mo_c/Documents/taption/docs/validation_evidence/live_action_item_gates_20260705.json`
 - Gate status: `blocked_external_gates`
 - All local gates accounted: `true`
-- Accepted count: `0` / `14`
-- Safely blocked count: `14` / `14`
+- Accepted count: `0` / `12`
+- Safely blocked count: `12` / `12`
 - Ready-for-device-proof count: `0`
 
 This runbook does not prove completion. It only lists the next evidence needed to move each remaining item.
@@ -15,13 +15,12 @@ This runbook does not prove completion. It only lists the next evidence needed t
 - Accepted: `false`
 - Safely blocked: `true`
 - Blocked reasons:
-  - physical_two_finger_slice_manual_uitouch_proof_missing
+  - host_automation_mode_on_demand_timeout
 - Next unblock actions:
-  - Capture real physical two-finger slice UITouch evidence with current-session mode, visual, request, drag-summary, and model-commit logs; keep internal replay evidence separate.
+  - Enable host Automation Mode explicitly with administrator authentication or restart macOS, then verify `/usr/bin/automationmodetool status` reports enabled before rerunning XCUITest.
 - Proof boundary:
-  - Connected-iPad comprehensive XCUITest executable rows passed for touch, drag, multitouch, boundary handle, playback split, keyboard, screenshots/frame proof, and source/log analyzer gates.
-  - The physical two-finger slice row remains manual_required and is not counted from internal replay evidence.
-  - Two-finger slice runner is internal replay-only; physical two-finger slice remains manual-required and is not counted as physical UITouch evidence.
+  - This is preflight evidence only.
+  - It does not prove touch latency, L-handle behavior, playback, or edit-mode UI correctness.
 - Local command aids:
 ```bash
 /usr/bin/automationmodetool status
@@ -53,64 +52,25 @@ DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/collect_device_automa
 python3 ios/Scripts/extract_keyboard_focus_incident.py --latest <latest.jsonl> --input <input.jsonl>
 ```
 
-## 3. `video-player-canvas-resolution-aspect-fit-controls`
+## 3. `video-player-top-right-clip-delete-and-subtitle-cleanup`
 
 - Status: `blocked`
 - Accepted: `false`
 - Safely blocked: `true`
 - Blocked reasons:
-  - video_player_canvas_resolution_aspect_fit_controls_not_implemented
+  - actual_burned_export_file_proof_missing
 - Next unblock actions:
-  - Implement the video-player top-left project-wide resolution/aspect/fit menu and top-right current-video information widget.
-  - Persist project-wide canvas/display settings through save, autosave, and reopen.
-  - Add focused UI/model coverage for defaults and project setting persistence.
+  - Run a final burned-subtitle video export proof after clip delete and gap close, then inspect the produced video duration/segments and subtitle timing.
 - Proof boundary:
-  - none
-- Local command aids:
-```bash
-rg -n "VideoPresentationState|VideoPlayerPanelView|LightweightVideoPlayerView" ios/Taption ios/TaptionTests
-cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet
-```
-
-## 4. `video-player-top-right-clip-delete-and-subtitle-cleanup`
-
-- Status: `blocked`
-- Accepted: `false`
-- Safely blocked: `true`
-- Blocked reasons:
-  - video_player_top_right_clip_delete_not_implemented
-  - clip_delete_gap_close_export_parity_proof_missing
-- Next unblock actions:
-  - Add the top-right current-video info widget plus adjacent destructive clip-delete X.
-  - Delete the selected/current NLE clip, close the gap, shift subtitles/VAD ranges mechanically, and preserve undo/autosave safety.
-  - Verify export output matches the edited timeline after deletion and gap close.
-- Proof boundary:
-  - none
+  - Source and focused tests prove the top-right X route, destructive confirmation, selected/playhead target resolution, clip gap close, subtitle/VAD mechanical cleanup, undo snapshot, and export-source/plan parity.
+  - They do not by themselves prove a completed CoreAnimation burn-in export file from BurnedSubtitleVideoExportRenderer.prepareAndRender.
 - Local command aids:
 ```bash
 rg -n "delete.*clip|NLEMulticlip|Subtitle.*ripple|VAD" ios/Taption ios/TaptionTests
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet
 ```
 
-## 5. `playhead-subtitle-preview-fluorescent-yellow-text`
-
-- Status: `blocked`
-- Accepted: `false`
-- Safely blocked: `true`
-- Blocked reasons:
-  - playhead_subtitle_preview_fluorescent_yellow_text_not_implemented
-- Next unblock actions:
-  - Render non-empty active subtitle preview text in fluorescent yellow while preserving muted empty state and widget placement guards.
-  - Add focused coverage for the active subtitle preview color contract.
-- Proof boundary:
-  - none
-- Local command aids:
-```bash
-rg -n "subtitle preview|TimelinePlayhead" ios/Taption ios/TaptionTests
-cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/PlayheadVisualStateTests -quiet
-```
-
-## 6. `timeline-zoom-window-duration-setting`
+## 4. `timeline-zoom-window-duration-setting`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -129,7 +89,7 @@ rg -n "Zoom Window|zoom.*duration|TimelineViewport" ios/Taption ios/TaptionTests
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests -quiet
 ```
 
-## 7. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
+## 5. `nle-selected-clip-gap-snap-and-subtitle-time-ripple`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -149,7 +109,7 @@ rg -n "gap|snap|ripple|NLEMulticlip" ios/Taption ios/TaptionTests
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet
 ```
 
-## 8. `manual-vad-menu-and-explicit-speech-region-detection`
+## 6. `manual-vad-menu-and-explicit-speech-region-detection`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -169,7 +129,7 @@ rg -n "VAD|speech region|Auto Caption|Whisper" ios/Taption ios/TaptionTests
 python3 ios/Scripts/audit_whisper_vad_benchmark.py --repo-root . --require-no-vad-accuracy-regression
 ```
 
-## 9. `recognition-model-lifecycle-hardening`
+## 7. `recognition-model-lifecycle-hardening`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -192,7 +152,7 @@ ios/Scripts/run_stt_medium_manifest_gate_beta_plan.sh
 ios/Scripts/run_stt_model_lifecycle_relaunch_beta_plan.sh
 ```
 
-## 10. `app-store-closeout`
+## 8. `app-store-closeout`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -212,7 +172,7 @@ python3 ios/Scripts/write_app_store_text_submission_packet.py --repo-root . --re
 python3 ios/Scripts/audit_app_store_connect_account_probe.py --repo-root . --require-blocked
 ```
 
-## 11. `nle-project-compatibility-and-multiclip-editing`
+## 9. `nle-project-compatibility-and-multiclip-editing`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -231,7 +191,7 @@ python3 ios/Scripts/audit_live_action_item_gates.py --repo-root . --require-acco
 cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet
 ```
 
-## 12. `ipad-portrait-refinement-and-iphone-support`
+## 10. `ipad-portrait-refinement-and-iphone-support`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -250,7 +210,7 @@ python3 ios/Scripts/audit_future_device_readiness.py --repo-root . --require-blo
 python3 ios/Scripts/audit_device_surface_release_scope.py --repo-root . --require-pass
 ```
 
-## 13. `high-tier-stt1-stt2-vad-ensemble`
+## 11. `high-tier-stt1-stt2-vad-ensemble`
 
 - Status: `blocked`
 - Accepted: `false`
@@ -267,7 +227,7 @@ python3 ios/Scripts/audit_high_tier_ensemble_exposure_gate.py --repo-root . --re
 ios/Scripts/run_whisper_progressive_device_proof.sh
 ```
 
-## 14. `rnnoise-audio-noise-reduction`
+## 12. `rnnoise-audio-noise-reduction`
 
 - Status: `blocked`
 - Accepted: `false`

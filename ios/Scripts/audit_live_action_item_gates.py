@@ -35,7 +35,6 @@ LIVE_ORDER = [
     "touch-latency-procreate-class-input-pipeline",
     "ipad-keyboard-spurious-popup-stuck-dismissal",
     "video-player-top-right-clip-delete-and-subtitle-cleanup",
-    "playhead-subtitle-preview-fluorescent-yellow-text",
     "timeline-zoom-window-duration-setting",
     "nle-selected-clip-gap-snap-and-subtitle-time-ripple",
     "manual-vad-menu-and-explicit-speech-region-detection",
@@ -792,17 +791,6 @@ def video_player_clip_delete_item(repo_root: Path) -> dict[str, Any]:
     }
 
 
-def playhead_preview_yellow_item() -> dict[str, Any]:
-    return static_blocked_item(
-        "playhead-subtitle-preview-fluorescent-yellow-text",
-        blocked_reasons=["playhead_subtitle_preview_fluorescent_yellow_text_not_implemented"],
-        next_unblock_actions=[
-            "Render non-empty active subtitle preview text in fluorescent yellow while preserving muted empty state and widget placement guards.",
-            "Add focused coverage for the active subtitle preview color contract.",
-        ],
-    )
-
-
 def zoom_window_duration_item() -> dict[str, Any]:
     return static_blocked_item(
         "timeline-zoom-window-duration-setting",
@@ -1139,7 +1127,6 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         ),
         keyboard_spurious_popup_item(),
         video_player_clip_delete_item(repo_root),
-        playhead_preview_yellow_item(),
         zoom_window_duration_item(),
         nle_gap_snap_item(),
         manual_vad_item(),
