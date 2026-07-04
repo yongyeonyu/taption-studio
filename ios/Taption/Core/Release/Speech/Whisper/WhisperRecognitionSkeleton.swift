@@ -1049,6 +1049,19 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
             lhs.start == rhs.start ? lhs.end < rhs.end : lhs.start < rhs.start
         }
 
+        if rawSpeechRangeWindowCount(
+            normalizedRanges,
+            effectiveWindowDuration: effectiveWindowDuration
+        ) > pathologicalRawWindowLimit(
+            duration: duration,
+            effectiveWindowDuration: effectiveWindowDuration
+        ) {
+            return packedRawSpeechRangeWindows(
+                normalizedRanges,
+                effectiveWindowDuration: effectiveWindowDuration
+            )
+        }
+
         var windows: [WhisperRecognitionProgressiveWindow] = []
         var sequence = 1
         for range in normalizedRanges {
@@ -1065,6 +1078,69 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
             }
         }
         return windows
+    }
+
+    private static func rawSpeechRangeWindowCount(
+        _ ranges: [RecognitionTimeRange],
+        effectiveWindowDuration: TimeInterval
+    ) -> Int {
+        ranges.reduce(0) { count, range in
+            let duration = max(0, range.end - range.start)
+            guard duration > 0 else { return count }
+            return count + Int(ceil(duration / max(1, effectiveWindowDuration)))
+        }
+    }
+
+    private static func pathologicalRawWindowLimit(
+        duration: TimeInterval,
+        effectiveWindowDuration: TimeInterval
+    ) -> Int {
+        let durationWindowCount = Int(ceil(duration / max(1, effectiveWindowDuration)))
+        return max(24, durationWindowCount * 4)
+    }
+
+    private static func packedRawSpeechRangeWindows(
+        _ ranges: [RecognitionTimeRange],
+        effectiveWindowDuration: TimeInterval
+    ) -> [WhisperRecognitionProgressiveWindow] {
+        var packedRanges: [RecognitionTimeRange] = []
+        var currentStart: TimeInterval?
+        var currentEnd: TimeInterval?
+
+        func flushCurrentRange() {
+            guard let start = currentStart, let end = currentEnd, end > start else {
+                currentStart = nil
+                currentEnd = nil
+                return
+            }
+            packedRanges.append(RecognitionTimeRange(start: start, end: end))
+            currentStart = nil
+            currentEnd = nil
+        }
+
+        for range in ranges {
+            var start = range.start
+            while start < range.end {
+                let end = min(range.end, start + effectiveWindowDuration)
+                if let current = currentStart, end - current <= effectiveWindowDuration {
+                    currentEnd = max(currentEnd ?? end, end)
+                } else {
+                    flushCurrentRange()
+                    currentStart = start
+                    currentEnd = end
+                }
+                start = end
+            }
+        }
+        flushCurrentRange()
+
+        return packedRanges.enumerated().map { index, range in
+            WhisperRecognitionProgressiveWindow(
+                id: UUID(),
+                timeRange: range,
+                sequence: index + 1
+            )
+        }
     }
 
     private static func mergeSpeechRanges(

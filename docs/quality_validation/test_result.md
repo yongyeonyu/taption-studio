@@ -182,6 +182,11 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     window `25` with `109` remaining, generated-through `67.9725s`, progress
     `0.226575`, `fragmentation_status=pathological_window_count`, `25` review
     snapshots, and no completed proof event.
+  - `WhisperRecognitionProgressivePlanner` now has a raw-only pathological
+    fragmentation guard. Focused Swift proof covers 60 one-second raw fragments
+    across `300s` being pre-counted and packed into 10 bounded `.raw` windows
+    while `.overlapMerge` remains the production default; fresh connected-device
+    VAD benchmark acceptance is still pending.
   - `python3 -m unittest ios/Scripts/test_audit_whisper_vad_benchmark.py`
     passes with coverage proving the diagnostic log does not satisfy completed
     proof or acceptance gates.

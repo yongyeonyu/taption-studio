@@ -1204,6 +1204,16 @@
      It deliberately does not satisfy `proof_log`, completed proof, transcript
      scoring, `SIMULATE_EDIT=0`, or acceptance gates; the current manifest stays
      `blocked` / `safely_blocked=true` with `vad_raw_windows:proof_log_missing`.
+     `2026-07-04 KST`: the Swift progressive planner now fail-closes proof-only
+     `.raw` VAD fragmentation by packing pathological detector fragments into
+     bounded raw windows when the raw window count exceeds
+     `max(24, ceil(duration/window) * 4)`. This leaves the production
+     `.overlapMerge` default unchanged, avoids overlap padding/min-duration
+     expansion, pre-counts pathological fragments before allocating raw windows,
+     and reduces the 300s/30s pathological shape from 60 one-second fragments to
+     10 bounded raw packets in focused unit proof. A fresh connected-device VAD
+     benchmark is still required before this can satisfy completed proof,
+     transcript scoring, `SIMULATE_EDIT=0`, or default-selection gates.
      `2026-07-04 KST`: Whisper progressive proof logging now exposes the
      accuracy-first live publishing contract in the proof JSONL itself:
      `live_accuracy_policy=stable_rows_only`,

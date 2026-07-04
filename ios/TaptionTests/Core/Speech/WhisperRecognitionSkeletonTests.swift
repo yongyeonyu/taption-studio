@@ -1337,6 +1337,50 @@ struct WhisperRecognitionSkeletonTests {
         ])
     }
 
+    @Test func rawVADWindowPolicyPacksPathologicalFragmentsWithoutPaddingOrDurationFallback() {
+        let profile = WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 180,
+            firstStableWindowDuration: 5,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: true
+        )
+        let ranges = (0..<60).map {
+            let start = Double($0) * 5
+            return RecognitionTimeRange(start: start, end: start + 1)
+        }
+
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 300,
+            windowDuration: 30,
+            performanceProfile: profile,
+            windowStrategy: .adaptiveWindow,
+            vadSpeechRanges: ranges,
+            vadWindowPolicy: .raw
+        )
+
+        #expect(plan.vadWindowPolicy == .raw)
+        #expect(plan.effectiveWindowDuration == 30)
+        #expect(plan.windows.count == 10)
+        #expect(plan.windows.count < ranges.count)
+        #expect(plan.windows.allSatisfy { $0.timeRange.end - $0.timeRange.start <= plan.effectiveWindowDuration })
+        #expect(plan.windows.map(\.sequence) == Array(1...10))
+        #expect(plan.windows.map(\.timeRange) == [
+            RecognitionTimeRange(start: 0, end: 26),
+            RecognitionTimeRange(start: 30, end: 56),
+            RecognitionTimeRange(start: 60, end: 86),
+            RecognitionTimeRange(start: 90, end: 116),
+            RecognitionTimeRange(start: 120, end: 146),
+            RecognitionTimeRange(start: 150, end: 176),
+            RecognitionTimeRange(start: 180, end: 206),
+            RecognitionTimeRange(start: 210, end: 236),
+            RecognitionTimeRange(start: 240, end: 266),
+            RecognitionTimeRange(start: 270, end: 296)
+        ])
+    }
+
     @Test func progressiveCoordinatorStabilizesCompletedWindowOnly() {
         let jobID = UUID()
         let firstWindow = WhisperRecognitionProgressiveWindow(
