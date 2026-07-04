@@ -98,6 +98,41 @@ class LiveActionItemRunbookWriterTests(unittest.TestCase):
         self.assertIn("not fully accounted", completed.stderr)
         self.assertFalse(output.exists())
 
+    def test_keyboard_item_lists_incident_extractor_command(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            input_path = Path(temp) / "gate.json"
+            output = Path(temp) / "runbook.md"
+            input_path.write_text(
+                json.dumps({
+                    "schema": "taption.live_action_item_gates.v1",
+                    "status": "blocked_external_gates",
+                    "all_local_gates_accounted": True,
+                    "accepted_count": 0,
+                    "item_count": 1,
+                    "safely_blocked_count": 1,
+                    "ready_for_device_proof_count": 0,
+                    "items": [
+                        {
+                            "id": "ipad-keyboard-spurious-popup-stuck-dismissal",
+                            "status": "blocked",
+                            "accepted": False,
+                            "safely_blocked": True,
+                            "blocked_reasons": ["owner_session_log_missing"],
+                            "next_unblock_actions": ["collect affected iPad log"],
+                        }
+                    ],
+                }),
+                encoding="utf-8",
+            )
+
+            completed = run_writer(input_path, output)
+            runbook = output.read_text(encoding="utf-8")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        self.assertIn("`ipad-keyboard-spurious-popup-stuck-dismissal`", runbook)
+        self.assertIn("extract_keyboard_focus_incident.py", runbook)
+        self.assertIn("TaptionLogs-*.txt", runbook)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -23,6 +23,11 @@ COMMANDS_BY_ITEM = {
         "ios/Scripts/run_two_finger_slice_xcui_device_test.sh",
         "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E ios/Scripts/run_physical_two_finger_slice_manual_gate.sh",
     ],
+    "ipad-keyboard-spurious-popup-stuck-dismissal": [
+        "find \"$HOME/Library/Mobile Documents\" -path '*TaptionLogs/TaptionLogs-*.txt' -type f -print0 2>/dev/null | xargs -0 ls -t | head -1",
+        "DEVICE_ID=4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E Scripts/collect_device_automation_log.sh",
+        "python3 ios/Scripts/extract_keyboard_focus_incident.py --latest <latest.jsonl> --input <input.jsonl>",
+    ],
     "recognition-model-lifecycle-hardening": [
         "python3 ios/Scripts/audit_medium_model_enablement_gate.py --repo-root . --require-blocked",
         "python3 ios/Scripts/audit_whisper_vad_benchmark.py --repo-root . --require-no-vad-accuracy-regression",
