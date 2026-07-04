@@ -41,6 +41,9 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(appended.map(\.timelineStart) == [10, 14])
         #expect(appended.map(\.timelineEnd) == [14, 16])
         #expect(appended.map(\.sourceFrameCount) == [96, 120])
+        #expect(appended.map(\.sourceStartFrame) == [0, 0])
+        #expect(appended.map(\.sourceEndFrame) == [96, 120])
+        #expect(appended.map(\.sourceMediaFrameCount) == [96, 120])
         #expect(appended.map(\.displayName) == ["Second.mov", "Third.mov"])
         #expect(appended[0].id == "clip_1_second")
         #expect(appended[1].id == "clip_2_third")
@@ -179,6 +182,8 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(result.clips.map(\.id) == ["clip_a", "clip_c"])
         #expect(result.clips.map(\.timelineStartFrame) == [0, 90])
         #expect(result.clips.map(\.timelineEndFrame) == [90, 180])
+        #expect(result.clips.map(\.sourceStartFrame) == [0, 0])
+        #expect(result.clips.map(\.sourceEndFrame) == [90, 90])
         #expect(result.focusedClipID == "clip_c")
         #expect(result.focusFrame == 90)
         #expect(result.timelineTotalFrames == 180)
@@ -210,6 +215,10 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(result.clips.map(\.timelineEndFrame) == [90, 120, 150, 240])
         #expect(result.clips[1].sourceFrameCount == 24)
         #expect(result.clips[2].sourceFrameCount == 24)
+        #expect(result.clips[1].sourceStartFrame == 0)
+        #expect(result.clips[1].sourceEndFrame == 24)
+        #expect(result.clips[2].sourceStartFrame == 24)
+        #expect(result.clips[2].sourceEndFrame == 48)
     }
 
     @Test func joiningAdjacentClipHealsOnlySameSourceSplitPieces() throws {
@@ -248,6 +257,8 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(joined.clips.map(\.timelineStartFrame) == [0, 90, 150])
         #expect(joined.clips.map(\.timelineEndFrame) == [90, 150, 240])
         #expect(joined.clips[1].sourceFrameCount == 48)
+        #expect(joined.clips[1].sourceStartFrame == 0)
+        #expect(joined.clips[1].sourceEndFrame == 48)
 
         let differentSources = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, displayName: "A.mov"),
@@ -261,13 +272,26 @@ struct NLEMulticlipTimelinePlannerTests {
                 timelineFPS: 30
             ) == nil
         )
+
+        let nonContiguousSource = [
+            mappedClip(id: "clip_d", order: 0, startFrame: 0, endFrame: 30),
+            mappedClip(id: "clip_d_cut_30", order: 1, startFrame: 30, endFrame: 60, sourceStartFrame: 40, sourceMediaFrameCount: 100)
+        ]
+        #expect(
+            NLEMulticlipTimelinePlanner.joiningAdjacentClip(
+                clipID: "clip_d_cut_30",
+                direction: .previous,
+                in: nonContiguousSource,
+                timelineFPS: 30
+            ) == nil
+        )
     }
 
     @Test func adjustmentAvailabilityDisablesArrowsAtHardBoundaries() throws {
         let clips = [
-            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
-            mappedClip(id: "clip_b", order: 1, startFrame: 120, endFrame: 121),
-            mappedClip(id: "clip_c", order: 2, startFrame: 150, endFrame: 240)
+            mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90, sourceMediaFrameCount: 120),
+            mappedClip(id: "clip_b", order: 1, startFrame: 120, endFrame: 121, sourceStartFrame: 30, sourceMediaFrameCount: 90),
+            mappedClip(id: "clip_c", order: 2, startFrame: 150, endFrame: 240, sourceStartFrame: 30, sourceMediaFrameCount: 120)
         ]
 
         let first = try #require(
@@ -313,7 +337,7 @@ struct NLEMulticlipTimelinePlannerTests {
     @Test func adjustingClipLengthensIntoGapAndShortensToMinimum() throws {
         let clips = [
             mappedClip(id: "clip_a", order: 0, startFrame: 0, endFrame: 90),
-            mappedClip(id: "clip_b", order: 1, startFrame: 120, endFrame: 180),
+            mappedClip(id: "clip_b", order: 1, startFrame: 120, endFrame: 180, sourceStartFrame: 30, sourceMediaFrameCount: 120),
             mappedClip(id: "clip_c", order: 2, startFrame: 210, endFrame: 270)
         ]
 
@@ -332,6 +356,8 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(lengthenedLeading.clips.map(\.timelineStartFrame) == [0, 90, 210])
         #expect(lengthenedLeading.clips.map(\.timelineEndFrame) == [90, 180, 270])
         #expect(lengthenedLeading.clips[1].sourceFrameCount == 90)
+        #expect(lengthenedLeading.clips[1].sourceStartFrame == 0)
+        #expect(lengthenedLeading.clips[1].sourceEndFrame == 90)
 
         let shortenedTrailing = try #require(
             NLEMulticlipTimelinePlanner.adjustingClip(
@@ -348,6 +374,8 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(shortenedTrailing.clips[1].timelineStartFrame == 90)
         #expect(shortenedTrailing.clips[1].timelineEndFrame == 100)
         #expect(shortenedTrailing.clips[1].sourceFrameCount == 10)
+        #expect(shortenedTrailing.clips[1].sourceStartFrame == 0)
+        #expect(shortenedTrailing.clips[1].sourceEndFrame == 10)
 
         let lengthenedTrailing = try #require(
             NLEMulticlipTimelinePlanner.adjustingClip(
@@ -363,6 +391,8 @@ struct NLEMulticlipTimelinePlannerTests {
         #expect(lengthenedTrailing.appliedFrameDelta == 110)
         #expect(lengthenedTrailing.clips[1].timelineEndFrame == 210)
         #expect(lengthenedTrailing.clips[1].sourceFrameCount == 120)
+        #expect(lengthenedTrailing.clips[1].sourceStartFrame == 0)
+        #expect(lengthenedTrailing.clips[1].sourceEndFrame == 120)
         #expect(
             NLEMulticlipTimelinePlanner.adjustingClip(
                 clipID: "clip_b",
@@ -385,9 +415,13 @@ private func mappedClip(
     displayName: String = "Clip.mov",
     fps: Double = 30,
     trackID: String = "video_track_0",
-    trackOrder: Int = 0
+    trackOrder: Int = 0,
+    sourceStartFrame: Int = 0,
+    sourceMediaFrameCount: Int? = nil
 ) -> AISSProjectMappedClip {
-    AISSProjectMappedClip(
+    let duration = FrameClockSync.time(for: max(1, endFrame - startFrame), fps: 30)
+    let sourceFrameCount = max(1, FrameClockSync.frameCount(duration: duration, fps: fps))
+    return AISSProjectMappedClip(
         id: id,
         timelineTrackID: trackID,
         timelineTrackType: "video",
@@ -400,8 +434,11 @@ private func mappedClip(
         timelineEndFrame: endFrame,
         timelineStart: FrameClockSync.time(for: startFrame, fps: 30),
         timelineEnd: FrameClockSync.time(for: endFrame, fps: 30),
-        sourceFrameCount: max(1, endFrame - startFrame),
-        sourceDuration: FrameClockSync.time(for: max(1, endFrame - startFrame), fps: 30),
+        sourceFrameCount: sourceFrameCount,
+        sourceDuration: FrameClockSync.time(for: sourceFrameCount, fps: fps),
+        sourceStartFrame: sourceStartFrame,
+        sourceEndFrame: sourceStartFrame + sourceFrameCount,
+        sourceMediaFrameCount: max(sourceMediaFrameCount ?? (sourceStartFrame + sourceFrameCount), sourceStartFrame + sourceFrameCount),
         fps: fps,
         sourceSize: CGSize(width: 1920, height: 1080)
     )

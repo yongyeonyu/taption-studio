@@ -102,10 +102,16 @@ nonisolated struct AISSProjectClip: Equatable, Sendable {
     let timelineStartFrame: Int
     let timelineEndFrame: Int
     let sourceDuration: TimeInterval
+    let sourceStart: TimeInterval
+    let sourceEnd: TimeInterval
     let fps: Double
     let width: Int
     let height: Int
     let sourceFrameCount: Int
+    let sourceStartFrame: Int
+    let sourceEndFrame: Int
+    let sourceMediaFrameCount: Int
+    let sourceMediaDuration: TimeInterval
 }
 
 nonisolated enum AISSProjectCutBoundaryKind: String, Equatable, Sendable {
@@ -306,10 +312,22 @@ enum AISSProjectReader {
             timelineStartFrame: int(clip["timeline_start_frame"], default: -1),
             timelineEndFrame: int(clip["timeline_end_frame"], default: -1),
             sourceDuration: double(clip["source_duration"], default: double(clip["duration"])),
+            sourceStart: double(clip["source_start"], default: double(clip["sourceStart"])),
+            sourceEnd: double(clip["source_end"], default: double(clip["sourceEnd"])),
             fps: fps,
             width: int(clip["width"]),
             height: int(clip["height"]),
-            sourceFrameCount: int(clip["source_frame_count"], default: int(clip["frame_count"]))
+            sourceFrameCount: int(clip["source_frame_count"], default: int(clip["frame_count"])),
+            sourceStartFrame: int(clip["source_start_frame"], default: int(clip["sourceStartFrame"], default: -1)),
+            sourceEndFrame: int(clip["source_end_frame"], default: int(clip["sourceEndFrame"], default: -1)),
+            sourceMediaFrameCount: int(
+                clip["source_media_frame_count"],
+                default: int(clip["source_total_frame_count"], default: int(clip["media_frame_count"]))
+            ),
+            sourceMediaDuration: double(
+                clip["source_media_duration"],
+                default: double(clip["source_total_duration"], default: double(clip["media_duration"]))
+            )
         )
     }
 

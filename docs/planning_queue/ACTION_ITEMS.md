@@ -2217,6 +2217,30 @@
   -only-testing:TaptionTests/ContentViewModelTests/mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip
   -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipSplitCutsManifestClipAtPlayhead
   -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipJoinHealsAdjacentSplitPiecesOnly -quiet`.
+- `2026-07-04 KST`: added the model-level clip source-range slice needed before
+  real multi-source playback composition. `AISSProjectMappedClip` now carries
+  current source range (`sourceStartFrame`, `sourceEndFrame`, `sourceStart`,
+  `sourceEnd`) plus full media availability (`sourceMediaFrameCount`,
+  `sourceMediaDuration`). The reader/mapper hydrate legacy projects as
+  `[0, sourceFrameCount)` and also accept explicit source range fields when
+  present. The NLE graph exposes the same range on clip nodes so future export,
+  composition, STT/VAD, and trim operations do not rediscover it. The multiclip
+  planner now preserves source ranges on delete, splits source ranges at the
+  selected cut, moves `sourceStartFrame` or `sourceEndFrame` for leading/trailing
+  trim, disables lengthen when there is no remaining source media in that
+  direction, and only heals joins when timeline-adjacent split pieces are also
+  source-adjacent. Focused proof passed `git diff --check`, `cd ios &&
+  xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/NLEMulticlipTimelinePlannerTests -quiet`, `cd ios
+  && xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/AISSProjectReaderTests
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`, and `cd ios
+  && xcodebuild test -project taption.xcodeproj -scheme Taption -destination
+  'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipSplitCutsManifestClipAtPlayhead
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipJoinHealsAdjacentSplitPiecesOnly -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2241,9 +2265,14 @@
   1. Replace the manifest-only playback placeholder with a real multi-source
      playback/composition lane so clip deletion, focus, and append are reflected
      by actual media playback, waveform, VAD, STT, and export. First add clip
-     source-range fields and a multi-file media/security-scope registry, then
-     rebuild a file-backed `AVMutableComposition` after append/delete/split/trim
-     mutations and feed it through the existing `AVAsset` player path.
+     a multi-file media/security-scope registry, then add
+     `NLEMultisourceCompositionBuilder` under `ios/Taption/Core/Release/Media/`.
+     The builder should resolve each `AISSProjectMappedClip`, convert
+     `sourceStartFrame/sourceFrameCount/fps` into `CMTimeRange`, rebuild a
+     file-backed `AVMutableComposition` after append/delete/split/trim
+     mutations, and feed that asset through the existing `AVAsset` player path.
+     Cover the first slice with a tiny two-file composition unit test using a
+     shared tiny-video fixture helper.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
      segment editing. The selected-clip slice route is started; remaining work

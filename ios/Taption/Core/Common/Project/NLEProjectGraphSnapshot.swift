@@ -127,6 +127,12 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                     timelineEnd: clip.timelineEnd,
                     sourceFrameCount: clip.sourceFrameCount,
                     sourceDuration: clip.sourceDuration,
+                    sourceStartFrame: clip.sourceStartFrame,
+                    sourceEndFrame: clip.sourceEndFrame,
+                    sourceStart: clip.sourceStart,
+                    sourceEnd: clip.sourceEnd,
+                    sourceMediaFrameCount: clip.sourceMediaFrameCount,
+                    sourceMediaDuration: clip.sourceMediaDuration,
                     fps: clip.fps,
                     sourceSize: clip.sourceSize
                 )
@@ -1448,6 +1454,12 @@ extension NLEProjectGraphSnapshot {
         let timelineEnd: TimeInterval
         let sourceFrameCount: Int
         let sourceDuration: TimeInterval
+        let sourceStartFrame: Int
+        let sourceEndFrame: Int
+        let sourceStart: TimeInterval
+        let sourceEnd: TimeInterval
+        let sourceMediaFrameCount: Int
+        let sourceMediaDuration: TimeInterval
         let fps: Double
         let sourceSize: CGSize?
     }

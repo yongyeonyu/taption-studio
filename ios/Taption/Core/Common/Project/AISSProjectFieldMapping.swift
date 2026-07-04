@@ -32,6 +32,12 @@ nonisolated struct AISSProjectMappedClip: Equatable, Sendable {
     let timelineEnd: TimeInterval
     let sourceFrameCount: Int
     let sourceDuration: TimeInterval
+    let sourceStartFrame: Int
+    let sourceEndFrame: Int
+    let sourceStart: TimeInterval
+    let sourceEnd: TimeInterval
+    let sourceMediaFrameCount: Int
+    let sourceMediaDuration: TimeInterval
     let fps: Double
     let sourceSize: CGSize?
 
@@ -50,9 +56,37 @@ nonisolated struct AISSProjectMappedClip: Equatable, Sendable {
         timelineEnd: TimeInterval,
         sourceFrameCount: Int,
         sourceDuration: TimeInterval,
+        sourceStartFrame: Int = 0,
+        sourceEndFrame: Int? = nil,
+        sourceStart: TimeInterval? = nil,
+        sourceEnd: TimeInterval? = nil,
+        sourceMediaFrameCount: Int? = nil,
+        sourceMediaDuration: TimeInterval? = nil,
         fps: Double,
         sourceSize: CGSize?
     ) {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let resolvedSourceStartFrame = max(0, sourceStartFrame)
+        let resolvedSourceEndFrame = max(
+            resolvedSourceStartFrame,
+            sourceEndFrame ?? (resolvedSourceStartFrame + max(0, sourceFrameCount))
+        )
+        let resolvedSourceStart = max(
+            0,
+            sourceStart ?? FrameClockSync.time(for: resolvedSourceStartFrame, fps: normalizedFPS)
+        )
+        let resolvedSourceEnd = max(
+            resolvedSourceStart,
+            sourceEnd ?? (resolvedSourceStart + max(0, sourceDuration))
+        )
+        let resolvedMediaFrameCount = max(
+            resolvedSourceEndFrame,
+            sourceMediaFrameCount ?? max(0, sourceFrameCount)
+        )
+        let resolvedMediaDuration = max(
+            resolvedSourceEnd,
+            sourceMediaDuration ?? FrameClockSync.time(for: resolvedMediaFrameCount, fps: normalizedFPS)
+        )
         self.id = id
         self.timelineTrackID = timelineTrackID
         self.timelineTrackType = timelineTrackType
@@ -67,6 +101,12 @@ nonisolated struct AISSProjectMappedClip: Equatable, Sendable {
         self.timelineEnd = timelineEnd
         self.sourceFrameCount = sourceFrameCount
         self.sourceDuration = sourceDuration
+        self.sourceStartFrame = resolvedSourceStartFrame
+        self.sourceEndFrame = resolvedSourceEndFrame
+        self.sourceStart = resolvedSourceStart
+        self.sourceEnd = resolvedSourceEnd
+        self.sourceMediaFrameCount = resolvedMediaFrameCount
+        self.sourceMediaDuration = resolvedMediaDuration
         self.fps = fps
         self.sourceSize = sourceSize
     }
@@ -184,12 +224,33 @@ private nonisolated enum AISSProjectFieldMapper {
             : frame(for: clip.timelineStart, fps: projectFPS)
         let derivedEndFrame = frame(for: clip.timelineEnd, fps: projectFPS)
         let endFrame = clip.timelineEndFrame > startFrame ? clip.timelineEndFrame : max(startFrame, derivedEndFrame)
+        let sourceStartFrame = clip.sourceStartFrame >= 0
+            ? clip.sourceStartFrame
+            : max(0, frame(for: clip.sourceStart, fps: fps))
+        let frameCountFromExplicitRange = clip.sourceEndFrame > sourceStartFrame
+            ? clip.sourceEndFrame - sourceStartFrame
+            : 0
         let sourceFrameCount = clip.sourceFrameCount > 0
             ? clip.sourceFrameCount
-            : max(0, frame(for: clip.sourceDuration, fps: fps))
+            : max(frameCountFromExplicitRange, max(0, frame(for: clip.sourceDuration, fps: fps)))
         let sourceDuration = clip.sourceDuration > 0
             ? clip.sourceDuration
             : time(for: sourceFrameCount, fps: fps)
+        let sourceEndFrame = clip.sourceEndFrame > sourceStartFrame
+            ? clip.sourceEndFrame
+            : sourceStartFrame + sourceFrameCount
+        let sourceStart = clip.sourceStart > 0
+            ? clip.sourceStart
+            : time(for: sourceStartFrame, fps: fps)
+        let sourceEnd = clip.sourceEnd > sourceStart
+            ? clip.sourceEnd
+            : sourceStart + sourceDuration
+        let sourceMediaFrameCount = clip.sourceMediaFrameCount > 0
+            ? clip.sourceMediaFrameCount
+            : max(sourceEndFrame, sourceFrameCount)
+        let sourceMediaDuration = clip.sourceMediaDuration > 0
+            ? clip.sourceMediaDuration
+            : max(sourceEnd, time(for: sourceMediaFrameCount, fps: fps))
         let url = resolvedURL(for: clip.sourcePath, document: document)
 
         return AISSProjectMappedClip(
@@ -207,6 +268,12 @@ private nonisolated enum AISSProjectFieldMapper {
             timelineEnd: time(for: endFrame, fps: projectFPS),
             sourceFrameCount: sourceFrameCount,
             sourceDuration: sourceDuration,
+            sourceStartFrame: sourceStartFrame,
+            sourceEndFrame: sourceEndFrame,
+            sourceStart: sourceStart,
+            sourceEnd: sourceEnd,
+            sourceMediaFrameCount: sourceMediaFrameCount,
+            sourceMediaDuration: sourceMediaDuration,
             fps: fps,
             sourceSize: sourceSize(width: clip.width, height: clip.height)
         )

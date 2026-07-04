@@ -155,6 +155,12 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                 timelineEnd: FrameClockSync.time(for: endFrame, fps: normalizedTimelineFPS),
                 sourceFrameCount: sourceFrameCount,
                 sourceDuration: duration,
+                sourceStartFrame: 0,
+                sourceEndFrame: sourceFrameCount,
+                sourceStart: 0,
+                sourceEnd: duration,
+                sourceMediaFrameCount: sourceFrameCount,
+                sourceMediaDuration: duration,
                 fps: sourceFPS,
                 sourceSize: draft.sourceSize
             )
@@ -340,15 +346,14 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         ) else {
             return nil
         }
+        guard target.sourceEndFrame - target.sourceStartFrame >= 2 else {
+            return nil
+        }
 
         let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
         let sourceFPS = FrameClockSync.normalizeFPS(target.fps)
         let leftTimelineDuration = FrameClockSync.time(
             for: splitFrame - target.timelineStartFrame,
-            fps: normalizedFPS
-        )
-        let rightTimelineDuration = FrameClockSync.time(
-            for: target.timelineEndFrame - splitFrame,
             fps: normalizedFPS
         )
         var updated: [AISSProjectMappedClip] = []
@@ -358,6 +363,13 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             splitFrame: splitFrame,
             existingIDs: Set(clips.map(\.id))
         )
+        let requestedLeftSourceCount = max(1, FrameClockSync.frameCount(duration: leftTimelineDuration, fps: sourceFPS))
+        let sourceSplitFrame = min(
+            max(target.sourceStartFrame + 1, target.sourceStartFrame + requestedLeftSourceCount),
+            max(target.sourceStartFrame + 1, target.sourceEndFrame - 1)
+        )
+        let leftSourceCount = max(1, sourceSplitFrame - target.sourceStartFrame)
+        let rightSourceCount = max(1, target.sourceEndFrame - sourceSplitFrame)
         for (currentIndex, clip) in clips.enumerated() {
             guard currentIndex != index else {
                 updated.append(
@@ -366,8 +378,10 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                         order: target.order,
                         timelineStartFrame: target.timelineStartFrame,
                         timelineEndFrame: splitFrame,
-                        sourceFrameCount: max(1, FrameClockSync.frameCount(duration: leftTimelineDuration, fps: sourceFPS)),
-                        sourceDuration: leftTimelineDuration,
+                        sourceFrameCount: leftSourceCount,
+                        sourceDuration: FrameClockSync.time(for: leftSourceCount, fps: sourceFPS),
+                        sourceStartFrame: target.sourceStartFrame,
+                        sourceEndFrame: sourceSplitFrame,
                         timelineFPS: normalizedFPS
                     )
                 )
@@ -378,8 +392,10 @@ nonisolated enum NLEMulticlipTimelinePlanner {
                         order: target.order + 1,
                         timelineStartFrame: splitFrame,
                         timelineEndFrame: target.timelineEndFrame,
-                        sourceFrameCount: max(1, FrameClockSync.frameCount(duration: rightTimelineDuration, fps: sourceFPS)),
-                        sourceDuration: rightTimelineDuration,
+                        sourceFrameCount: rightSourceCount,
+                        sourceDuration: FrameClockSync.time(for: rightSourceCount, fps: sourceFPS),
+                        sourceStartFrame: sourceSplitFrame,
+                        sourceEndFrame: target.sourceEndFrame,
                         timelineFPS: normalizedFPS
                     )
                 )
@@ -437,6 +453,8 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             nextGapFrames = 0
         }
         let canShorten = frameCount > minimumFrames
+        let hasLeadingSourceCapacity = clip.sourceStartFrame > 0
+        let hasTrailingSourceCapacity = clip.sourceEndFrame < clip.sourceMediaFrameCount
         return ClipAdjustmentAvailability(
             clipID: clip.id,
             frameCount: frameCount,
@@ -445,8 +463,8 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             nextGapFrames: nextGapFrames,
             canShortenLeading: canShorten,
             canShortenTrailing: canShorten,
-            canLengthenLeading: previousGapFrames > 0,
-            canLengthenTrailing: nextGapFrames > 0
+            canLengthenLeading: previousGapFrames > 0 && hasLeadingSourceCapacity,
+            canLengthenTrailing: nextGapFrames > 0 && hasTrailingSourceCapacity
         )
     }
 
@@ -476,6 +494,8 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         var newStart = currentStart
         var newEnd = currentEnd
         let appliedDelta: Int
+        let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
+        let sourceFPS = FrameClockSync.normalizeFPS(clip.fps)
 
         switch (edge, direction) {
         case (.leading, .shorten):
@@ -492,27 +512,48 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             newEnd = currentEnd - appliedDelta
         case (.leading, .lengthen):
             guard availability.canLengthenLeading else { return nil }
-            appliedDelta = min(requestedFrameDelta, availability.previousGapFrames)
+            let sourceAvailableFrames = timelineFrames(
+                forSourceFrameCount: clip.sourceStartFrame,
+                sourceFPS: sourceFPS,
+                timelineFPS: normalizedFPS
+            )
+            appliedDelta = min(requestedFrameDelta, availability.previousGapFrames, sourceAvailableFrames)
             guard appliedDelta > 0 else { return nil }
             newStart = currentStart - appliedDelta
         case (.trailing, .lengthen):
             guard availability.canLengthenTrailing else { return nil }
-            appliedDelta = min(requestedFrameDelta, availability.nextGapFrames)
+            let sourceAvailableFrames = timelineFrames(
+                forSourceFrameCount: max(0, clip.sourceMediaFrameCount - clip.sourceEndFrame),
+                sourceFPS: sourceFPS,
+                timelineFPS: normalizedFPS
+            )
+            appliedDelta = min(requestedFrameDelta, availability.nextGapFrames, sourceAvailableFrames)
             guard appliedDelta > 0 else { return nil }
             newEnd = currentEnd + appliedDelta
         }
 
         guard newEnd - newStart >= minimumFrames else { return nil }
-        let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
-        let sourceFPS = FrameClockSync.normalizeFPS(clip.fps)
         let timelineDuration = FrameClockSync.time(for: newEnd - newStart, fps: normalizedFPS)
+        let newSourceFrameCount = max(1, FrameClockSync.frameCount(duration: timelineDuration, fps: sourceFPS))
+        let newSourceStartFrame: Int
+        let newSourceEndFrame: Int
+        switch edge {
+        case .leading:
+            newSourceEndFrame = clip.sourceEndFrame
+            newSourceStartFrame = max(0, newSourceEndFrame - newSourceFrameCount)
+        case .trailing:
+            newSourceStartFrame = clip.sourceStartFrame
+            newSourceEndFrame = min(clip.sourceMediaFrameCount, newSourceStartFrame + newSourceFrameCount)
+        }
         var updated = clips
         updated[index] = remappingClip(
             clip,
             timelineStartFrame: newStart,
             timelineEndFrame: newEnd,
-            sourceFrameCount: max(1, FrameClockSync.frameCount(duration: timelineDuration, fps: sourceFPS)),
-            sourceDuration: timelineDuration,
+            sourceFrameCount: max(1, newSourceEndFrame - newSourceStartFrame),
+            sourceDuration: FrameClockSync.time(for: max(1, newSourceEndFrame - newSourceStartFrame), fps: sourceFPS),
+            sourceStartFrame: newSourceStartFrame,
+            sourceEndFrame: newSourceEndFrame,
             timelineFPS: normalizedFPS
         )
         return ClipAdjustmentResult(
@@ -557,16 +598,16 @@ nonisolated enum NLEMulticlipTimelinePlanner {
 
         let normalizedFPS = FrameClockSync.normalizeFPS(timelineFPS)
         let sourceFPS = FrameClockSync.normalizeFPS(left.fps)
-        let joinedDuration = FrameClockSync.time(
-            for: right.timelineEndFrame - left.timelineStartFrame,
-            fps: normalizedFPS
-        )
+        let joinedSourceFrameCount = max(1, right.sourceEndFrame - left.sourceStartFrame)
+        let joinedDuration = FrameClockSync.time(for: joinedSourceFrameCount, fps: sourceFPS)
         let joinedClip = remappingClip(
             left,
             timelineStartFrame: left.timelineStartFrame,
             timelineEndFrame: right.timelineEndFrame,
-            sourceFrameCount: max(1, FrameClockSync.frameCount(duration: joinedDuration, fps: sourceFPS)),
+            sourceFrameCount: joinedSourceFrameCount,
             sourceDuration: joinedDuration,
+            sourceStartFrame: left.sourceStartFrame,
+            sourceEndFrame: right.sourceEndFrame,
             timelineFPS: normalizedFPS
         )
         let updated = clips.compactMap { clip -> AISSProjectMappedClip? in
@@ -671,9 +712,18 @@ nonisolated enum NLEMulticlipTimelinePlanner {
         timelineEndFrame: Int,
         sourceFrameCount: Int? = nil,
         sourceDuration: TimeInterval? = nil,
+        sourceStartFrame: Int? = nil,
+        sourceEndFrame: Int? = nil,
         timelineFPS: Double
     ) -> AISSProjectMappedClip {
-        AISSProjectMappedClip(
+        let resolvedSourceStartFrame = sourceStartFrame ?? clip.sourceStartFrame
+        let resolvedSourceEndFrame = sourceEndFrame ?? clip.sourceEndFrame
+        let resolvedSourceFrameCount = sourceFrameCount ?? max(1, resolvedSourceEndFrame - resolvedSourceStartFrame)
+        let resolvedSourceDuration = sourceDuration ?? FrameClockSync.time(
+            for: resolvedSourceFrameCount,
+            fps: FrameClockSync.normalizeFPS(clip.fps)
+        )
+        return AISSProjectMappedClip(
             id: id ?? clip.id,
             timelineTrackID: clip.timelineTrackID,
             timelineTrackType: clip.timelineTrackType,
@@ -686,8 +736,12 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             timelineEndFrame: timelineEndFrame,
             timelineStart: FrameClockSync.time(for: timelineStartFrame, fps: timelineFPS),
             timelineEnd: FrameClockSync.time(for: timelineEndFrame, fps: timelineFPS),
-            sourceFrameCount: sourceFrameCount ?? clip.sourceFrameCount,
-            sourceDuration: sourceDuration ?? clip.sourceDuration,
+            sourceFrameCount: resolvedSourceFrameCount,
+            sourceDuration: resolvedSourceDuration,
+            sourceStartFrame: resolvedSourceStartFrame,
+            sourceEndFrame: resolvedSourceEndFrame,
+            sourceMediaFrameCount: clip.sourceMediaFrameCount,
+            sourceMediaDuration: clip.sourceMediaDuration,
             fps: clip.fps,
             sourceSize: clip.sourceSize
         )
@@ -703,8 +757,22 @@ nonisolated enum NLEMulticlipTimelinePlanner {
             left.timelineTrackOrder == right.timelineTrackOrder &&
             left.sourceURL == right.sourceURL &&
             left.displayName == right.displayName &&
+            left.sourceEndFrame == right.sourceStartFrame &&
+            left.sourceMediaFrameCount == right.sourceMediaFrameCount &&
             FrameClockSync.normalizeFPS(left.fps) == FrameClockSync.normalizeFPS(right.fps) &&
             (right.id.hasPrefix("\(left.id)_cut_") || left.id.hasPrefix("\(right.id)_cut_"))
+    }
+
+    private nonisolated static func timelineFrames(
+        forSourceFrameCount sourceFrameCount: Int,
+        sourceFPS: Double,
+        timelineFPS: Double
+    ) -> Int {
+        let sourceDuration = FrameClockSync.time(
+            for: max(0, sourceFrameCount),
+            fps: FrameClockSync.normalizeFPS(sourceFPS)
+        )
+        return max(0, FrameClockSync.frameCount(duration: sourceDuration, fps: FrameClockSync.normalizeFPS(timelineFPS)))
     }
 
     private nonisolated static func uniqueSplitClipID(
