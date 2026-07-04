@@ -1178,6 +1178,17 @@
      missed-speech count, or speech coverage that disagrees with the computed
      value beyond tolerance, the audit fails with a reported-vs-computed
      mismatch instead of trusting the self-reported metric.
+     `2026-07-04 KST`: Whisper progressive proof logging now exposes the
+     accuracy-first live publishing contract in the proof JSONL itself:
+     `live_accuracy_policy=stable_rows_only`,
+     `recognizing_rows_hidden_for_accuracy`,
+     `published_recognizing_row_count=0`, plus stable/recognizing row counts.
+     `analyze_whisper_progressive_proof.py --require-accuracy-first-live-publish`
+     now fails if unstable recognizing rows are published to the subtitle
+     timeline or if the proof omits the hidden-row coverage. This preserves the
+     current accuracy-first behavior while making the "realtime but not
+     lower-accuracy" contract auditable. Existing proof logs remain stale for
+     this field set; acceptance still requires a fresh connected-iPad proof.
 - Medium unavailable improvement plan:
   1. Keep Medium unavailable until a Taption-controlled manifest entry is paired
      with actual connected-iPad post-relaunch no-redownload proof for

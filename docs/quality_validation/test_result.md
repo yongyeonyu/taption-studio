@@ -152,6 +152,18 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     Medium remains correctly blocked with
     `connected_ipad_manifest_accepted_download_proof_present=false` and
     `post_relaunch_small_medium_large_connected_ipad_proof_present=false`.
+- latest post-release Whisper accuracy-first live publish proof gate:
+  - `whisper_progressive_review_snapshot` and proof completion logs now include
+    `live_accuracy_policy=stable_rows_only`,
+    `recognizing_rows_hidden_for_accuracy`,
+    `published_recognizing_row_count=0`, `stable_row_count`, and
+    `recognizing_row_count`.
+  - `python3 -m unittest ios/Scripts/test_analyze_whisper_progressive_proof.py`
+    passes with the new `--require-accuracy-first-live-publish` accept/reject
+    coverage, and the generic iOS build passed. This is analyzer and
+    proof-surface readiness only; existing device proof logs are stale for
+    these new fields, so connected-iPad acceptance still needs a fresh proof run
+    carrying them.
 - latest post-release RNNoise source/model acceptance proof:
   - `python3 -m unittest ios/Scripts/test_audit_rnnoise_source_model_acceptance.py`
     passed with 9 tests.
@@ -654,12 +666,15 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     frame drops `0/0`, playback cache rebuilds `0/0`, and widget width
     violations `0/0`.
 - current Recognition/STT conclusion:
-  - latest medium force-delete and immediate progress proof:
-    `ios/Reports/BetaDeviceTest/20260628T1142Z-stt-medium-force-delete-progress-scriptfix/`
-  - Start progress was visible via `progress.stt_recognition`,
-    `tap_to_progress_elapsed_sec=0.0280945`, `progress_fraction=0.12`.
-  - progressive Korean warm proof remains
-    `ios/Reports/WhisperProgressiveProof/stt-first-visible-warm-ko-20260628T064313Z/`.
+  - The current local proof surface keeps live publishing accuracy-first:
+    stable rows may publish progressively, while `.recognizing` rows stay hidden
+    from the subtitle timeline and are counted in proof JSONL. The analyzer now
+    has an explicit `--require-accuracy-first-live-publish` gate for this.
+  - Medium model lifecycle remains externally blocked until manifest-accepted
+    connected-iPad install/recognition/delete/relaunch proof exists.
+  - VAD-assisted default selection remains blocked until same-media
+    reference-grounded WER/CER, timestamp drift, missed-speech, and coverage
+    proof accepts a non-regressing path.
 - latest docs/action queue validation:
   - `git diff --check`
   - `cd ios && Scripts/validate_version.sh`

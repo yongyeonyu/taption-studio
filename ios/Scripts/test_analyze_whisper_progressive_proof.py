@@ -78,10 +78,15 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "edited_text_hash_matches": True,
                 "event": "whisper_progressive_review_snapshot",
                 "is_final": False,
+                "live_accuracy_policy": "stable_rows_only",
                 "one_line_violation_count": 0,
                 "progress_visible": True,
                 "protected_row_count": 1,
+                "published_recognizing_row_count": 0,
+                "recognizing_row_count": 1,
+                "recognizing_rows_hidden_for_accuracy": 1,
                 "status": "ok",
+                "stable_row_count": 1,
                 "subtitle_count": 2,
                 "subtitle_patch_publish_mode": "id_diff_reuse_skip_noop",
                 "subtitle_patch_reused_count": 0,
@@ -101,10 +106,15 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "edited_text_hash_matches": True,
                 "event": "whisper_progressive_review_snapshot",
                 "is_final": True,
+                "live_accuracy_policy": "stable_rows_only",
                 "one_line_violation_count": 0,
                 "progress_visible": True,
                 "protected_row_count": 1,
+                "published_recognizing_row_count": 0,
+                "recognizing_row_count": 0,
+                "recognizing_rows_hidden_for_accuracy": 0,
                 "status": "ok",
+                "stable_row_count": 2,
                 "subtitle_count": 2,
                 "subtitle_patch_publish_mode": "id_diff_reuse_skip_noop",
                 "subtitle_patch_reused_count": 2,
@@ -198,6 +208,10 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
                 "runtime_window_elapsed_sec": 1.6,
                 "snapshot_count": 2,
                 "scrub_stutter_status": "measured_ok",
+                "live_accuracy_policy": "stable_rows_only",
+                "published_recognizing_row_count": 0,
+                "recognizing_row_count": 0,
+                "recognizing_rows_hidden_for_accuracy": 0,
                 "status": "ok",
                 "subtitle_count": 2,
                 "vad_policy": "overlap_merge",
@@ -305,6 +319,58 @@ class AnalyzeWhisperProgressiveProofTests(unittest.TestCase):
         )
         self.assertEqual(payload["hypothesis_timed_transcript_sha256"], "b" * 64)
         self.assertEqual(payload["hypothesis_timed_transcript_byte_count"], 456)
+
+    def test_accuracy_first_live_publish_gate_accepts_stable_rows_only(self) -> None:
+        result = self.run_analyzer(
+            self.proof_records(),
+            *self.strict_args(),
+            "--require-accuracy-first-live-publish",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+        self.assertEqual(payload["live_accuracy_policy_snapshot_count"], 2)
+        self.assertEqual(payload["published_recognizing_row_count_max"], 0)
+        self.assertEqual(payload["recognizing_row_count_max"], 1)
+        self.assertEqual(payload["recognizing_rows_hidden_for_accuracy_max"], 1)
+        self.assertEqual(
+            payload["recognizing_rows_hidden_for_accuracy_violation_count"],
+            0,
+        )
+
+    def test_accuracy_first_live_publish_gate_rejects_missing_policy(self) -> None:
+        records = self.proof_records()
+        records[3].pop("live_accuracy_policy")
+
+        result = self.run_analyzer(records, "--require-accuracy-first-live-publish")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_live_accuracy_policy_count_1", payload["failures"])
+
+    def test_accuracy_first_live_publish_gate_rejects_published_recognizing_rows(self) -> None:
+        records = self.proof_records()
+        records[3]["published_recognizing_row_count"] = 1
+
+        result = self.run_analyzer(records, "--require-accuracy-first-live-publish")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn("published_recognizing_row_count_max_1", payload["failures"])
+
+    def test_accuracy_first_live_publish_gate_rejects_hidden_count_mismatch(self) -> None:
+        records = self.proof_records()
+        records[3]["recognizing_rows_hidden_for_accuracy"] = 0
+
+        result = self.run_analyzer(records, "--require-accuracy-first-live-publish")
+
+        self.assertEqual(result.returncode, 5)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "recognizing_rows_hidden_for_accuracy_violation_count_1",
+            payload["failures"],
+        )
 
     def test_parallelism_gate_accepts_measured_playback_edit_and_governor(self) -> None:
         result = self.run_analyzer(

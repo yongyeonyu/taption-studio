@@ -878,6 +878,12 @@ extension ContentViewModel {
                 )
             }
             if let lastPacket {
+                fields.merge(
+                    Self.whisperProgressiveProofAccuracyFirstLivePublishFields(
+                        snapshot: lastPacket.snapshot
+                    ),
+                    uniquingKeysWith: { _, new in new }
+                )
                 fields["window_strategy"] = .string(lastPacket.windowStrategyID.rawValue)
                 fields["vad_window_policy"] = .string(lastPacket.vadWindowPolicy.rawValue)
                 fields["planned_window_count"] = .int(lastPacket.plannedWindowCount)
@@ -1769,7 +1775,10 @@ extension ContentViewModel {
         placeholderGapCoverage: TimeInterval,
         placeholderLatency: TimeInterval?
     ) -> [String: AutomationLogValue] {
-        var fields: [String: AutomationLogValue] = [
+        var fields = Self.whisperProgressiveProofAccuracyFirstLivePublishFields(
+            snapshot: packet.snapshot
+        )
+        fields.merge([
             "window_sequence": .int(packet.sequence),
             "window_start": .double(packet.windowRange.start),
             "window_end": .double(packet.windowRange.end),
@@ -1791,7 +1800,7 @@ extension ContentViewModel {
             "recognition_elapsed_sec": .double(recognitionElapsed),
             "stable_publish_interval_sec": .double(stablePublishInterval),
             "status": .string("ok")
-        ]
+        ], uniquingKeysWith: { _, new in new })
         if let firstStableLatency {
             fields["first_stable_latency_sec"] = .double(firstStableLatency)
         }
@@ -1814,6 +1823,36 @@ extension ContentViewModel {
             fields.merge(Self.whisperProgressiveRuntimeFields(metrics), uniquingKeysWith: { _, new in new })
         }
         return fields
+    }
+
+    private static func whisperProgressiveProofAccuracyFirstLivePublishFields(
+        snapshot: WhisperRecognitionDraftTimelineSnapshot
+    ) -> [String: AutomationLogValue] {
+        let stableRowCount = whisperProgressiveProofVisibleDraftRowCount(
+            in: snapshot,
+            matching: [.stableDraft, .userEdited, .finalized]
+        )
+        let recognizingRowCount = whisperProgressiveProofVisibleDraftRowCount(
+            in: snapshot,
+            matching: [.recognizing]
+        )
+        return [
+            "stable_row_count": .int(stableRowCount),
+            "recognizing_row_count": .int(recognizingRowCount),
+            "recognizing_rows_hidden_for_accuracy": .int(recognizingRowCount),
+            "published_recognizing_row_count": .int(0),
+            "live_accuracy_policy": .string("stable_rows_only")
+        ]
+    }
+
+    private static func whisperProgressiveProofVisibleDraftRowCount(
+        in snapshot: WhisperRecognitionDraftTimelineSnapshot,
+        matching states: Set<WhisperRecognitionDraftState>
+    ) -> Int {
+        snapshot.rows.filter { row in
+            states.contains(row.state)
+                && !row.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }.count
     }
 
     private static func whisperProgressiveProofMediaURL(

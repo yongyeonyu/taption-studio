@@ -150,6 +150,7 @@ def main() -> int:
     parser.add_argument("--require-final-protected-row", action="store_true")
     parser.add_argument("--require-edited-text-hash-match", action="store_true")
     parser.add_argument("--require-progress-visible", action="store_true")
+    parser.add_argument("--require-accuracy-first-live-publish", action="store_true")
     parser.add_argument("--require-one-line-clean", action="store_true")
     parser.add_argument("--require-placeholder-timeline", action="store_true")
     parser.add_argument("--require-playback-edit-measured", action="store_true")
@@ -439,9 +440,100 @@ def main() -> int:
                 f"value_{recognition_first_visible_draft_latency}_max_{args.max_recognition_first_visible_draft_latency_sec}"
             )
 
-    one_line_violation_max = max_value([record for _, record in snapshots] + completed, "one_line_violation_count")
+    snapshot_records = [record for _, record in snapshots]
+    one_line_violation_max = max_value(snapshot_records + completed, "one_line_violation_count")
     if args.require_one_line_clean and (one_line_violation_max is None or one_line_violation_max != 0):
         failures.append(f"one_line_violation_count_{one_line_violation_max}")
+
+    live_accuracy_policy_snapshot_count = sum(
+        1 for record in snapshot_records if string_field(record, "live_accuracy_policy") == "stable_rows_only"
+    )
+    live_accuracy_policy_missing_count = sum(
+        1 for record in snapshot_records if not string_field(record, "live_accuracy_policy")
+    )
+    live_accuracy_policy_invalid_values = sorted(
+        {
+            string_field(record, "live_accuracy_policy")
+            for record in snapshot_records
+            if string_field(record, "live_accuracy_policy")
+            and string_field(record, "live_accuracy_policy") != "stable_rows_only"
+        }
+    )
+    published_recognizing_row_count_values = [
+        value
+        for record in snapshot_records
+        for value in (numeric_int(record, "published_recognizing_row_count"),)
+        if value is not None
+    ]
+    published_recognizing_row_count_max = (
+        max(published_recognizing_row_count_values)
+        if published_recognizing_row_count_values
+        else None
+    )
+    published_recognizing_row_count_missing_count = sum(
+        1 for record in snapshot_records if numeric_int(record, "published_recognizing_row_count") is None
+    )
+    recognizing_row_count_values = [
+        value
+        for record in snapshot_records
+        for value in (numeric_int(record, "recognizing_row_count"),)
+        if value is not None
+    ]
+    recognizing_row_count_max = max(recognizing_row_count_values) if recognizing_row_count_values else None
+    recognizing_rows_hidden_for_accuracy_values = [
+        value
+        for record in snapshot_records
+        for value in (numeric_int(record, "recognizing_rows_hidden_for_accuracy"),)
+        if value is not None
+    ]
+    recognizing_rows_hidden_for_accuracy_max = (
+        max(recognizing_rows_hidden_for_accuracy_values)
+        if recognizing_rows_hidden_for_accuracy_values
+        else None
+    )
+    recognizing_rows_hidden_for_accuracy_missing_count = sum(
+        1
+        for record in snapshot_records
+        if numeric_int(record, "recognizing_rows_hidden_for_accuracy") is None
+    )
+    recognizing_rows_hidden_for_accuracy_violation_count = 0
+    for record in snapshot_records:
+        recognizing_count = numeric_int(record, "recognizing_row_count")
+        hidden_count = numeric_int(record, "recognizing_rows_hidden_for_accuracy")
+        if recognizing_count is not None and hidden_count is not None and recognizing_count > hidden_count:
+            recognizing_rows_hidden_for_accuracy_violation_count += 1
+    if args.require_accuracy_first_live_publish:
+        if not snapshot_records:
+            failures.append("missing_whisper_progressive_review_snapshot")
+        if live_accuracy_policy_missing_count:
+            failures.append(
+                f"missing_live_accuracy_policy_count_{live_accuracy_policy_missing_count}"
+            )
+        if live_accuracy_policy_invalid_values:
+            failures.append(
+                "live_accuracy_policy_not_stable_rows_only_"
+                + "_".join(live_accuracy_policy_invalid_values)
+            )
+        if published_recognizing_row_count_missing_count:
+            failures.append(
+                "missing_published_recognizing_row_count_"
+                f"count_{published_recognizing_row_count_missing_count}"
+            )
+        elif published_recognizing_row_count_max != 0:
+            failures.append(
+                "published_recognizing_row_count_max_"
+                f"{published_recognizing_row_count_max}"
+            )
+        if recognizing_rows_hidden_for_accuracy_missing_count:
+            failures.append(
+                "missing_recognizing_rows_hidden_for_accuracy_"
+                f"count_{recognizing_rows_hidden_for_accuracy_missing_count}"
+            )
+        if recognizing_rows_hidden_for_accuracy_violation_count:
+            failures.append(
+                "recognizing_rows_hidden_for_accuracy_violation_count_"
+                f"{recognizing_rows_hidden_for_accuracy_violation_count}"
+            )
 
     playback_stutter_status = string_field(latest_completed, "playback_stutter_status") if latest_completed else ""
     scrub_stutter_status = string_field(latest_completed, "scrub_stutter_status") if latest_completed else ""
@@ -970,6 +1062,23 @@ def main() -> int:
         "progress_visible_snapshot_count": len(progress_visible_records),
         "completed_progress_visible": completed_progress_visible,
         "one_line_violation_count_max": one_line_violation_max,
+        "live_accuracy_policy_snapshot_count": live_accuracy_policy_snapshot_count,
+        "live_accuracy_policy_missing_count": live_accuracy_policy_missing_count,
+        "live_accuracy_policy_invalid_values": live_accuracy_policy_invalid_values,
+        "published_recognizing_row_count_max": published_recognizing_row_count_max,
+        "published_recognizing_row_count_missing_count": (
+            published_recognizing_row_count_missing_count
+        ),
+        "recognizing_row_count_max": recognizing_row_count_max,
+        "recognizing_rows_hidden_for_accuracy_max": (
+            recognizing_rows_hidden_for_accuracy_max
+        ),
+        "recognizing_rows_hidden_for_accuracy_missing_count": (
+            recognizing_rows_hidden_for_accuracy_missing_count
+        ),
+        "recognizing_rows_hidden_for_accuracy_violation_count": (
+            recognizing_rows_hidden_for_accuracy_violation_count
+        ),
         "subtitle_count": numeric_int(latest_completed, "subtitle_count") if latest_completed else None,
         "recognized_subtitle_count": numeric_int(latest_completed, "recognized_subtitle_count") if latest_completed else None,
         "completed_placeholder_gap_count": numeric_int(latest_completed, "placeholder_gap_count") if latest_completed else None,
