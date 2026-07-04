@@ -2050,6 +2050,16 @@
   Simulator,name=iPad Air 11-inch (M4)' -derivedDataPath
   build/NLEGraphSnapshotDerivedData -parallel-testing-enabled NO
   -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
+- `2026-07-04 KST`: NLE graph now materializes graph-only
+  `ClipTrimHandleNode` leading/trailing handles for each clip. Handles are
+  owned by project/timeline-track/clip edges and anchor to cut-boundary,
+  clip-seam, or timeline-gap nodes where applicable. This gives future clip
+  cut, join, and duration-adjustment operations the same model-owned handle
+  surface as subtitle segment boundary editing while keeping this slice
+  UI/import/persistence/export/Recognition-neutral. Focused proof passed
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
   2. The first multiclip feature goal is multiple clip import plus Auto Caption

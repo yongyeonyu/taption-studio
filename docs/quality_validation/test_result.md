@@ -79,11 +79,14 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     and appends model-only edge batches directly to reduce Array reallocation
     and temporary-array churn. The focused test asserts overlap edge pairs match
     the span pairs that own them.
+  - Current clip-editing structure slice materializes deterministic
+    `ClipTrimHandleNode` leading/trailing handles for each clip, with project,
+    timeline-track, clip ownership, and cut/seam/gap anchor edges. This is a
+    model-only step toward clip cut, join, and duration-adjustment operations;
+    it does not claim UI/import/persistence/export/Recognition behavior proof.
   - Focused proof passed:
     `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
     -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
-    -derivedDataPath build/NLEGraphSnapshotDerivedData
-    -parallel-testing-enabled NO
     -only-testing:TaptionTests/NLEProjectGraphSnapshotTests -quiet`.
 - latest connected-iPad Large Recognition/NLE overlap proof:
   - `ios/Reports/WhisperProgressiveProof/recognition-nle-overlap-throttle-batch-large-300s-20260704T030205Z/`

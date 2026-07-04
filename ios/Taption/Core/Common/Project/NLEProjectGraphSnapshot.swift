@@ -7,6 +7,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
     let mediaNodes: [MediaNode]
     let timelineTrackNodes: [TimelineTrackNode]
     let clipNodes: [ClipNode]
+    let clipTrimHandleNodes: [ClipTrimHandleNode]
     let captionTrackNodes: [CaptionTrackNode]
     let captionSegmentNodes: [CaptionSegmentNode]
     let captionSegmentClipSpanNodes: [CaptionSegmentClipSpanNode]
@@ -18,7 +19,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
     let edges: [Edge]
 
     nonisolated var nodeCount: Int {
-        1 + mediaNodes.count + timelineTrackNodes.count + clipNodes.count + captionTrackNodes.count
+        1 + mediaNodes.count + timelineTrackNodes.count + clipNodes.count + clipTrimHandleNodes.count + captionTrackNodes.count
             + captionSegmentNodes.count + captionSegmentClipSpanNodes.count
             + cutBoundaryNodes.count + clipSeamNodes.count + timelineGapNodes.count
             + speechArtifactNodes.count + speechArtifactClipSpanNodes.count
@@ -159,6 +160,10 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             cutBoundaryNodes: cuts,
             fps: mappedFields.primaryFPS
         )
+        let clipTrimHandles = clipTrimHandleNodes(
+            for: clips,
+            fps: mappedFields.primaryFPS
+        )
         let speechArtifactNodes = speechArtifactNodes(
             for: speechArtifacts,
             fps: mappedFields.primaryFPS
@@ -173,6 +178,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             mediaNodes: mediaNodes,
             timelineTrackNodes: timelineTracks,
             clipNodes: clips,
+            clipTrimHandleNodes: clipTrimHandles,
             captionTrackNodes: captionTracks,
             captionSegmentNodes: captionSegments,
             captionSegmentClipSpanNodes: captionSegmentClipSpanNodes,
@@ -186,6 +192,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                 mediaNodes: mediaNodes,
                 timelineTrackNodes: timelineTracks,
                 clipNodes: clips,
+                clipTrimHandleNodes: clipTrimHandles,
                 timelineOrderedClipGroups: orderedClipGroups,
                 captionTrackNodes: captionTracks,
                 captionSegmentNodes: captionSegments,
@@ -405,6 +412,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         mediaNodes: [MediaNode],
         timelineTrackNodes: [TimelineTrackNode],
         clipNodes: [ClipNode],
+        clipTrimHandleNodes: [ClipTrimHandleNode],
         timelineOrderedClipGroups: [[ClipNode]],
         captionTrackNodes: [CaptionTrackNode],
         captionSegmentNodes: [CaptionSegmentNode],
@@ -424,6 +432,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
                 mediaNodes: mediaNodes,
                 timelineTrackNodes: timelineTrackNodes,
                 clipNodes: clipNodes,
+                clipTrimHandleNodes: clipTrimHandleNodes,
                 timelineOrderedClipGroups: timelineOrderedClipGroups,
                 captionTrackNodes: captionTrackNodes,
                 captionSegmentNodes: captionSegmentNodes,
@@ -445,6 +454,11 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             result.append(Edge(sourceID: project.id, targetID: clipNode.id, kind: .projectContainsClip))
             result.append(Edge(sourceID: clipNode.timelineTrackNodeID, targetID: clipNode.id, kind: .timelineTrackContainsClip))
             result.append(Edge(sourceID: clipNode.id, targetID: clipNode.mediaNodeID, kind: .clipUsesMedia))
+        }
+        for trimHandleNode in clipTrimHandleNodes {
+            result.append(Edge(sourceID: project.id, targetID: trimHandleNode.id, kind: .projectContainsClipTrimHandle))
+            result.append(Edge(sourceID: trimHandleNode.timelineTrackNodeID, targetID: trimHandleNode.id, kind: .timelineTrackContainsClipTrimHandle))
+            result.append(Edge(sourceID: trimHandleNode.clipNodeID, targetID: trimHandleNode.id, kind: .clipOwnsTrimHandle))
         }
         for captionTrackNode in captionTrackNodes {
             result.append(Edge(sourceID: project.id, targetID: captionTrackNode.id, kind: .projectContainsCaptionTrack))
@@ -488,12 +502,26 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             result.append(Edge(sourceID: spanNode.clipNodeID, targetID: spanNode.id, kind: .clipContainsSpeechArtifactSpan))
         }
         let canonicalCutIDByFrame = canonicalCutBoundaryIDsByFrame(cutBoundaryNodes)
+        let seamIDByTrimHandleKey = clipSeamIDsByTrimHandleKey(clipSeamNodes)
+        let gapIDByTrimHandleKey = timelineGapIDsByTrimHandleKey(timelineGapNodes)
         for clip in clipNodes {
             if let startCutID = canonicalCutIDByFrame[clip.timelineStartFrame] {
                 result.append(Edge(sourceID: clip.id, targetID: startCutID, kind: .clipStartsAtCutBoundary))
             }
             if let endCutID = canonicalCutIDByFrame[clip.timelineEndFrame] {
                 result.append(Edge(sourceID: clip.id, targetID: endCutID, kind: .clipEndsAtCutBoundary))
+            }
+        }
+        for trimHandle in clipTrimHandleNodes {
+            if let cutID = canonicalCutIDByFrame[trimHandle.frame] {
+                result.append(Edge(sourceID: trimHandle.id, targetID: cutID, kind: .clipTrimHandleAnchorsCutBoundary))
+            }
+            let key = trimHandleAnchorKey(clipNodeID: trimHandle.clipNodeID, edge: trimHandle.edge)
+            if let seamID = seamIDByTrimHandleKey[key] {
+                result.append(Edge(sourceID: trimHandle.id, targetID: seamID, kind: .clipTrimHandleAnchorsClipSeam))
+            }
+            if let gapID = gapIDByTrimHandleKey[key] {
+                result.append(Edge(sourceID: trimHandle.id, targetID: gapID, kind: .clipTrimHandleAnchorsTimelineGap))
             }
         }
 
@@ -643,6 +671,58 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
             }
             return lhs.startFrame < rhs.startFrame
         }
+    }
+
+    private nonisolated static func clipTrimHandleNodes(
+        for clipNodes: [ClipNode],
+        fps: Double
+    ) -> [ClipTrimHandleNode] {
+        clipNodes.flatMap { clip -> [ClipTrimHandleNode] in
+            [
+                clipTrimHandleNode(for: clip, edge: .leading, fps: fps),
+                clipTrimHandleNode(for: clip, edge: .trailing, fps: fps)
+            ]
+        }
+        .sorted { lhs, rhs in
+            if lhs.timelineTrackNodeID == rhs.timelineTrackNodeID {
+                if lhs.frame == rhs.frame {
+                    if lhs.edge == rhs.edge {
+                        return lhs.id < rhs.id
+                    }
+                    return lhs.edge.sortOrder < rhs.edge.sortOrder
+                }
+                return lhs.frame < rhs.frame
+            }
+            if lhs.frame == rhs.frame {
+                return lhs.id < rhs.id
+            }
+            return lhs.frame < rhs.frame
+        }
+    }
+
+    private nonisolated static func clipTrimHandleNode(
+        for clip: ClipNode,
+        edge: ClipTrimHandleEdge,
+        fps: Double
+    ) -> ClipTrimHandleNode {
+        let frame = edge == .leading ? clip.timelineStartFrame : clip.timelineEndFrame
+        let clipRelativeFrame = max(0, frame - clip.timelineStartFrame)
+        return ClipTrimHandleNode(
+            id: stableID(prefix: "clip-trim-handle", parts: [
+                clip.id,
+                edge.rawValue,
+                "\(frame)"
+            ]),
+            clipNodeID: clip.id,
+            timelineTrackNodeID: clip.timelineTrackNodeID,
+            mediaNodeID: clip.mediaNodeID,
+            edge: edge,
+            frame: frame,
+            time: time(for: frame, fps: fps),
+            fps: fps,
+            clipRelativeFrame: clipRelativeFrame,
+            clipRelativeTime: time(for: clipRelativeFrame, fps: fps)
+        )
     }
 
     private nonisolated static func timelineOrderedClipGroups(fromOrderedClipNodes orderedClipNodes: [ClipNode]) -> [[ClipNode]] {
@@ -887,6 +967,48 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         }
     }
 
+    private nonisolated static func clipSeamIDsByTrimHandleKey(
+        _ clipSeamNodes: [ClipSeamNode]
+    ) -> [String: String] {
+        var result: [String: String] = [:]
+        for seam in clipSeamNodes.sorted(by: { lhs, rhs in
+            if lhs.frame == rhs.frame {
+                return lhs.id < rhs.id
+            }
+            return lhs.frame < rhs.frame
+        }) {
+            result[trimHandleAnchorKey(clipNodeID: seam.leftClipNodeID, edge: .trailing)] = seam.id
+            result[trimHandleAnchorKey(clipNodeID: seam.rightClipNodeID, edge: .leading)] = seam.id
+        }
+        return result
+    }
+
+    private nonisolated static func timelineGapIDsByTrimHandleKey(
+        _ timelineGapNodes: [TimelineGapNode]
+    ) -> [String: String] {
+        var result: [String: String] = [:]
+        for gap in timelineGapNodes.sorted(by: { lhs, rhs in
+            if lhs.startFrame == rhs.startFrame {
+                if lhs.endFrame == rhs.endFrame {
+                    return lhs.id < rhs.id
+                }
+                return lhs.endFrame < rhs.endFrame
+            }
+            return lhs.startFrame < rhs.startFrame
+        }) {
+            result[trimHandleAnchorKey(clipNodeID: gap.leftClipNodeID, edge: .trailing)] = gap.id
+            result[trimHandleAnchorKey(clipNodeID: gap.rightClipNodeID, edge: .leading)] = gap.id
+        }
+        return result
+    }
+
+    private nonisolated static func trimHandleAnchorKey(
+        clipNodeID: String,
+        edge: ClipTrimHandleEdge
+    ) -> String {
+        "\(clipNodeID)|\(edge.rawValue)"
+    }
+
     private nonisolated static func clipNodesSortedForRangeScan(_ clipNodes: [ClipNode]) -> [ClipNode] {
         clipNodes.sorted { lhs, rhs in
             if lhs.timelineStartFrame == rhs.timelineStartFrame {
@@ -998,6 +1120,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         mediaNodes: [MediaNode],
         timelineTrackNodes: [TimelineTrackNode],
         clipNodes: [ClipNode],
+        clipTrimHandleNodes: [ClipTrimHandleNode],
         timelineOrderedClipGroups: [[ClipNode]],
         captionTrackNodes: [CaptionTrackNode],
         captionSegmentNodes: [CaptionSegmentNode],
@@ -1015,6 +1138,7 @@ nonisolated struct NLEProjectGraphSnapshot: Equatable, Sendable {
         capacity = addingEdgeCapacity(capacity, mediaNodes.count)
         capacity = addingEdgeCapacity(capacity, timelineTrackNodes.count)
         capacity = addingEdgeCapacity(capacity, multiplyingEdgeCapacity(clipNodes.count, by: 5))
+        capacity = addingEdgeCapacity(capacity, multiplyingEdgeCapacity(clipTrimHandleNodes.count, by: 6))
         capacity = addingEdgeCapacity(capacity, captionTrackNodes.count)
         capacity = addingEdgeCapacity(capacity, multiplyingEdgeCapacity(captionSegmentNodes.count, by: 2))
         capacity = addingEdgeCapacity(capacity, multiplyingEdgeCapacity(captionSegmentClipSpanNodes.count, by: 5))
@@ -1193,6 +1317,33 @@ extension NLEProjectGraphSnapshot {
         let sourceSize: CGSize?
     }
 
+    nonisolated enum ClipTrimHandleEdge: String, Equatable, Sendable {
+        case leading
+        case trailing
+
+        fileprivate var sortOrder: Int {
+            switch self {
+            case .leading:
+                return 0
+            case .trailing:
+                return 1
+            }
+        }
+    }
+
+    nonisolated struct ClipTrimHandleNode: Equatable, Sendable {
+        let id: String
+        let clipNodeID: String
+        let timelineTrackNodeID: String
+        let mediaNodeID: String
+        let edge: ClipTrimHandleEdge
+        let frame: Int
+        let time: TimeInterval
+        let fps: Double
+        let clipRelativeFrame: Int
+        let clipRelativeTime: TimeInterval
+    }
+
     nonisolated struct CaptionTrackNode: Equatable, Sendable {
         let id: String
         let key: String
@@ -1304,6 +1455,7 @@ extension NLEProjectGraphSnapshot {
         case projectContainsMedia
         case projectContainsTimelineTrack
         case projectContainsClip
+        case projectContainsClipTrimHandle
         case projectContainsCaptionTrack
         case projectContainsCaptionSegmentClipSpan
         case projectContainsCutBoundary
@@ -1314,6 +1466,7 @@ extension NLEProjectGraphSnapshot {
         case clipUsesMedia
         case clipPrecedesClip
         case timelineTrackContainsClip
+        case timelineTrackContainsClipTrimHandle
         case timelineTrackContainsClipSeam
         case timelineTrackContainsTimelineGap
         case timelineTrackContainsCaptionSegmentClipSpan
@@ -1323,6 +1476,10 @@ extension NLEProjectGraphSnapshot {
         case clipStartsAtClipSeam
         case clipEndsAtClipSeam
         case clipPrecedesTimelineGap
+        case clipOwnsTrimHandle
+        case clipTrimHandleAnchorsCutBoundary
+        case clipTrimHandleAnchorsClipSeam
+        case clipTrimHandleAnchorsTimelineGap
         case clipContainsCaptionSegmentSpan
         case clipContainsSpeechArtifactSpan
         case clipSeamUsesCutBoundary
