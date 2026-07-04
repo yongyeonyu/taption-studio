@@ -432,21 +432,32 @@ nonisolated enum WhisperRecognitionEnsembleAssemblyPolicy {
               vadRanges.contains(where: { overlaps(stt1Row, range: $0) }) else {
             return nil
         }
-        return stt2Rows
-            .filter { stt2Row in
-                let text = stt2Row.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !text.isEmpty,
-                      vadRanges.contains(where: { overlaps(stt2Row, range: $0) }) else {
-                    return false
-                }
-                guard stt2VADAlignmentError(row: stt2Row, vadRanges: vadRanges) <= maxSTT2VADAlignmentErrorSeconds else {
-                    return false
-                }
-                return overlapRatio(stt1Row, stt2Row) >= minimumSTTOverlapRatio
+        var bestRow: WhisperRecognitionDraftRow?
+        var bestOverlapRatio = minimumSTTOverlapRatio
+        for stt2Row in stt2Rows {
+            if stt2Row.end <= stt1Row.start {
+                continue
             }
-            .min { lhs, rhs in
-                overlapRatio(stt1Row, lhs) > overlapRatio(stt1Row, rhs)
+            if stt2Row.start >= stt1Row.end {
+                break
             }
+
+            let text = stt2Row.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty,
+                  vadRanges.contains(where: { overlaps(stt2Row, range: $0) }) else {
+                continue
+            }
+            guard stt2VADAlignmentError(row: stt2Row, vadRanges: vadRanges) <= maxSTT2VADAlignmentErrorSeconds else {
+                continue
+            }
+            let ratio = overlapRatio(stt1Row, stt2Row)
+            guard bestRow == nil || ratio > bestOverlapRatio else {
+                continue
+            }
+            bestRow = stt2Row
+            bestOverlapRatio = ratio
+        }
+        return bestRow
     }
 
     private static func overlaps(_ row: WhisperRecognitionDraftRow, range: RecognitionTimeRange) -> Bool {

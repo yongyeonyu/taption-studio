@@ -267,6 +267,59 @@ extension WhisperRecognitionSkeletonTests {
         #expect(result.stt2SelectedSourceRatio == 1)
     }
 
+    @Test func ensembleAssemblyPolicyIgnoresTimeDisjointSTT2RowsDuringSelection() {
+        let rowID = UUID()
+        let windowID = UUID()
+        let stt1Rows = [
+            WhisperRecognitionDraftRow(
+                id: rowID,
+                start: 10,
+                end: 12,
+                text: "stt one timed text",
+                state: .stableDraft,
+                sourceWindowID: windowID
+            )
+        ]
+        let stt2Rows = [
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 0,
+                end: 2,
+                text: "old unrelated row",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            ),
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 10.04,
+                end: 11.96,
+                text: "aligned candidate",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            ),
+            WhisperRecognitionDraftRow(
+                id: UUID(),
+                start: 12.2,
+                end: 14,
+                text: "future unrelated row",
+                state: .stableDraft,
+                sourceWindowID: UUID()
+            )
+        ]
+
+        let result = WhisperRecognitionEnsembleAssemblyPolicy.assemble(
+            stt1Rows: stt1Rows,
+            stt2Rows: stt2Rows,
+            vadRanges: [RecognitionTimeRange(start: 9.8, end: 12.2)]
+        )
+
+        #expect(result.finalRows.count == 1)
+        #expect(result.finalRows.first?.id == rowID)
+        #expect(result.finalRows.first?.text == "aligned candidate")
+        #expect(result.selectedSources == [.stt2])
+        #expect(result.stt2SelectedSourceRatio == 1)
+    }
+
     @Test func ensembleAssemblyPolicyProtectsUserEditsAndRejectsMisalignedSTT2() {
         let edited = WhisperRecognitionDraftRow(
             id: UUID(),

@@ -143,6 +143,10 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     and final assembly policy. The final assembly VAD alignment guard measures
     boundary overhang instead of accepting any VAD overlap, so misaligned STT2
     rows are rejected while aligned STT2 rows inside VAD still win.
+  - Final assembly selection now avoids building an intermediate STT2 candidate
+    array by scanning sorted STT2 rows once per STT1 row, skipping rows before
+    the STT1 range and breaking after future rows. Focused proof confirms
+    time-disjoint STT2 rows do not affect selection.
 - latest post-release STT model storage surface proof:
   - `python3 ios/Scripts/audit_whisper_model_storage_surface.py --repo-root . --require-pass`
     passed and wrote
