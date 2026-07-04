@@ -1764,7 +1764,10 @@ final class TaptionUITests: XCTestCase {
             ($0["status"] as? String) == "ok"
                 && ($0["clip_count"] as? Int) == 2
         }
-        let expectedDeletedClipID = forcedFixture["selected_clip_id"] as? String
+        guard let expectedDeletedClipID = forcedFixture["selected_clip_id"] as? String else {
+            XCTFail("Missing forced fixture selected clip id")
+            return
+        }
 
         let closeButton = app.buttons["button.video.close"].firstMatch
         XCTAssertTrue(closeButton.waitForExistence(timeout: 8), "Missing video close button")
@@ -1778,6 +1781,7 @@ final class TaptionUITests: XCTestCase {
             ($0["source"] as? String) == "video_player_close_button"
                 && ($0["status"] as? String) == "ok"
                 && ($0["deleted_clip_id"] as? String) == expectedDeletedClipID
+                && ($0["target_resolution"] as? String) == "selected_clip"
                 && ($0["clip_count_after"] as? Int) == 1
         }
     }
@@ -1860,6 +1864,52 @@ final class TaptionUITests: XCTestCase {
                 && ($0["to_index"] as? Int) == 1
                 && ($0["clip_count_after"] as? Int) == 2
                 && (($0["clip_move_elapsed_ms"] as? Int) ?? -1) >= 0
+        }
+    }
+
+    @MainActor
+    func testNLEClipTrimAdjustLogsLatencyForcedFixture() throws {
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: [
+                "AISS_FORCE_NLE_MULTICLIP_FIXTURE": "1"
+            ]
+        )
+
+        XCTAssertTrue(app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 8), "Missing screen.editor")
+        let forcedFixture = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_multiclip_forced_fixture",
+            timeout: 12
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_count"] as? Int) == 2
+        }
+        guard let leftClipID = forcedFixture["left_clip_id"] as? String,
+              let splitFrame = forcedFixture["split_frame"] as? Int,
+              let timelineTotalFrames = forcedFixture["timeline_total_frames"] as? Int else {
+            XCTFail("Missing forced fixture left clip id")
+            return
+        }
+
+        let trailingShorten = app.buttons["button.nle_clip.trailing.shorten"].firstMatch
+        XCTAssertTrue(trailingShorten.waitForExistence(timeout: 8), "Missing trailing shorten arrow")
+        XCTAssertTrue(trailingShorten.isEnabled, "Trailing shorten arrow should be enabled for the left fixture clip")
+        trailingShorten.tap()
+
+        _ = waitForDiagnosticsEntry(
+            fileName: "latest.jsonl",
+            event: "nle_clip_adjusted",
+            timeout: 8
+        ) {
+            ($0["status"] as? String) == "ok"
+                && ($0["clip_id"] as? String) == leftClipID
+                && ($0["edge"] as? String) == "trailing"
+                && ($0["direction"] as? String) == "shorten"
+                && ($0["applied_frame_delta"] as? Int) == 5
+                && ($0["timeline_start_frame"] as? Int) == 0
+                && ($0["timeline_end_frame"] as? Int) == splitFrame - 5
+                && ($0["timeline_total_frames"] as? Int) == timelineTotalFrames
+                && (($0["clip_trim_adjust_elapsed_ms"] as? Int) ?? -1) >= 0
         }
     }
 

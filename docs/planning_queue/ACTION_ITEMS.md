@@ -2491,6 +2491,15 @@
   `X` deletes exactly one clip: the valid selected clip first, otherwise the
   clip synced under the current playhead. It must not close the whole video,
   remove unrelated clips, or use merge-popup covered-clip deletion semantics.
+  `2026-07-04 KST` rerun proof hardened the UI assertion to require
+  `target_resolution=selected_clip` for the selected forced fixture clip:
+  `cd ios && DESTINATION='platform=iOS Simulator,name=iPad Pro 11-inch (M5),OS=26.5'
+  TEST_FILTER='TaptionUITests/TaptionUITests/testNLECloseButtonDeletesSelectedClipOnlyForcedFixture'
+  UI_TEST_LOG_PATH='Reports/Logs/ui-tests-nle-close-delete-selected-rerun.log'
+  Scripts/run_ui_tests.sh` passed after one simulator `Busy` preflight retry. The
+  log reports `deleted_clip_id=clip_0_subtitle_bench_60s_1080p`,
+  `target_resolution=selected_clip`, `clip_count_after=1`, and
+  `clip_delete_elapsed_ms=0`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2773,6 +2782,31 @@
        with `failures=[]`, `multiclip_import_elapsed_ms max=0`,
        `clip_move_elapsed_ms max=4`, and `composition_rebuild_elapsed_ms
        max=143`.
+     - `2026-07-04 KST`: added simulator UI proof for selected-clip trim/length
+       adjustment hit routing. `testNLEClipTrimAdjustLogsLatencyForcedFixture`
+       taps `button.nle_clip.trailing.shorten` on the forced left clip and
+       requires `nle_clip_adjusted` with `edge=trailing`, `direction=shorten`,
+       `applied_frame_delta=5`, `timeline_start_frame=0`,
+       `timeline_end_frame=split_frame-5`, unchanged `timeline_total_frames`,
+       and `clip_trim_adjust_elapsed_ms`. Proof passed `cd ios &&
+       DESTINATION='platform=iOS Simulator,name=iPad Pro 11-inch (M5),OS=26.5'
+       TEST_FILTER='TaptionUITests/TaptionUITests/testNLEClipTrimAdjustLogsLatencyForcedFixture'
+       UI_TEST_LOG_PATH='Reports/Logs/ui-tests-nle-clip-trim-adjust.log'
+       Scripts/run_ui_tests.sh`. Analyzer proof passed at
+       `ios/Reports/Automation/nle-clip-trim-perceived-delay-summary-20260704191021.json`
+       with `failures=[]`, `multiclip_import_elapsed_ms max=11`,
+       `clip_trim_adjust_elapsed_ms max=6`, and
+       `composition_rebuild_elapsed_ms max=171`.
+     - `2026-07-04 KST`: the selected-clip top/right `X` UI proof was re-run
+       with the stricter target-resolution assertion above, and analyzer proof
+       passed at
+       `ios/Reports/Automation/nle-clip-delete-perceived-delay-summary-20260704191218.json`
+       with `failures=[]`, `multiclip_import_elapsed_ms max=3`,
+       `clip_delete_elapsed_ms max=0`, and
+       `composition_rebuild_elapsed_ms max=144`. Remaining simulator-feasible
+       edit-loop gates: add UI proof for `nle_clip_split`, then combine
+       focus/delete/move/trim/join/rebuild logs into the v2 perceived-delay
+       gate. Connected-device touch proof remains separate.
   4. Add selected-clip move/reorder parity. Same-track adjacent move left/right,
      disabled edge states, and `nle_clip_moved` logging now exist in
      planner/ViewModel/UI. Simulator screenshot/UI-tap proof now covers the
