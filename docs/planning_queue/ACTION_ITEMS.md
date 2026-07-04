@@ -2394,6 +2394,24 @@
   full burned-video render/export integration proof for a two-clip composition,
   autosave crash recovery, Photo Library per-clip runtime reattachment, and
   real-device export performance proof.
+- `2026-07-04 KST`: added simulator-safe NLE export preflight proof for a
+  two-segment sequential runtime composition. The test builds two file-backed
+  clips through `NLEMultisourceCompositionBuilder`, verifies the composition has
+  one video track with two segments, builds the CoreAnimation subtitle overlay
+  `AVMutableVideoComposition`, verifies cue quantization for both clips, then
+  exports the same composition through `AVAssetExportSessionFeasibility` and
+  confirms a usable video file with matching duration. Focused proof passed
+  `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5),OS=26.5'
+  -derivedDataPath build/FocusedTestDerivedData-nle-burned-export
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/AVAssetExportSessionFeasibilityTests/testExportCompatibilityProofHandlesSequentialNLECompositionWithBurnedOverlayPreflight
+  -quiet`. Still separate and not claimed by this proof: actual
+  `BurnedSubtitleVideoExportRenderer.prepareAndRender` CoreAnimation burn-in
+  export on the simulator. A direct attempted actual-render proof reached the
+  renderer but restarted the test host with VideoToolbox `VT-CS err=-12900`, so
+  this must remain a separate renderer/device gate rather than being hidden
+  under the preflight proof.
 - `2026-07-04 KST`: local `.aissproj` save now persists the current NLE
   multiclip timeline instead of rewriting a lossy single synthetic `clip_1`.
   `LocalAISSProjectSaveRequest` carries `nleTimelineClips`,

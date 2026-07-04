@@ -93,6 +93,94 @@ final class AVAssetExportSessionFeasibilityTests: XCTestCase {
         XCTAssertEqual(exportedAudioTimeRange.duration.seconds, report.durationSeconds, accuracy: 0.25)
     }
 
+    func testExportCompatibilityProofHandlesSequentialNLECompositionWithBurnedOverlayPreflight() async throws {
+        let firstURL = temporaryURL(filename: "nle-burned-first.mp4")
+        let secondURL = temporaryURL(filename: "nle-burned-second.mp4")
+        let outputURL = temporaryURL(filename: "nle-burned-preflight-output.mp4")
+        try await makeTinyVideo(at: firstURL, frameCount: 12)
+        try await makeTinyVideo(at: secondURL, frameCount: 12)
+
+        let clips = [
+            mappedNLEClip(
+                id: "clip_first",
+                sourceURL: firstURL,
+                displayName: firstURL.lastPathComponent,
+                order: 0,
+                timelineStartFrame: 0,
+                timelineEndFrame: 12
+            ),
+            mappedNLEClip(
+                id: "clip_second",
+                sourceURL: secondURL,
+                displayName: secondURL.lastPathComponent,
+                order: 1,
+                timelineStartFrame: 12,
+                timelineEndFrame: 24
+            )
+        ]
+        let composition = try await NLEMultisourceCompositionBuilder.build(
+            clips: clips,
+            assetForClip: { clip in
+                try XCTUnwrap(clip.sourceURL.map(AVURLAsset.init(url:)))
+            },
+            timelineFPS: 30
+        )
+        let compositionVideoTracks = try await composition.loadTracks(withMediaType: .video)
+        let compositionVideoTrack = try XCTUnwrap(compositionVideoTracks.first)
+        XCTAssertEqual(compositionVideoTrack.segments.count, 2)
+
+        let maybeOverlayComposition = await AVAssetExportSessionFeasibility.makeSubtitleOverlayVideoComposition(
+            asset: composition,
+            overlayText: "NLE subtitles",
+            fps: 30
+        )
+        let overlayComposition = try XCTUnwrap(maybeOverlayComposition)
+        XCTAssertEqual(overlayComposition.renderSize.width, 160, accuracy: 0.001)
+        XCTAssertEqual(overlayComposition.renderSize.height, 90, accuracy: 0.001)
+        XCTAssertNotNil(overlayComposition.animationTool)
+        XCTAssertFalse(overlayComposition.instructions.isEmpty)
+
+        let cueTimings = BurnedSubtitleVideoExportRenderer.quantizedCueTimings(
+            for: [
+                SubtitleSegment(index: 1, start: 0.0, end: 0.32, text: "First clip"),
+                SubtitleSegment(index: 2, start: 0.42, end: 0.72, text: "Second clip")
+            ],
+            fps: 30,
+            duration: 0.8
+        )
+        XCTAssertEqual(cueTimings.count, 2)
+        let cueTimingSnapshot = await MainActor.run {
+            (
+                firstStartFrame: cueTimings[0].startFrame,
+                firstEndFrameExclusive: cueTimings[0].endFrameExclusive,
+                secondStartFrame: cueTimings[1].startFrame
+            )
+        }
+        XCTAssertEqual(cueTimingSnapshot.firstStartFrame, 0)
+        XCTAssertGreaterThan(cueTimingSnapshot.secondStartFrame, cueTimingSnapshot.firstEndFrameExclusive)
+
+        let report = await AVAssetExportSessionFeasibility.exportCompatibilityProof(
+            asset: composition,
+            outputURL: outputURL
+        )
+
+        XCTAssertTrue(report.isFeasible)
+        XCTAssertNil(report.failureReason)
+        XCTAssertEqual(report.videoTrackCount, 1)
+        XCTAssertEqual(report.audioTrackCount, 0)
+        XCTAssertEqual(report.durationSeconds, 0.8, accuracy: 0.15)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: outputURL.path))
+        let fileSize = try FileManager.default.attributesOfItem(atPath: outputURL.path)[.size] as? NSNumber
+        XCTAssertGreaterThan(fileSize?.intValue ?? 0, 0)
+
+        let exportedAsset = AVURLAsset(url: outputURL)
+        let exportedDuration = try await exportedAsset.load(.duration)
+        let exportedVideoTracks = try await exportedAsset.loadTracks(withMediaType: .video)
+        XCTAssertEqual(exportedVideoTracks.count, 1)
+        XCTAssertGreaterThan(exportedDuration.seconds, 0)
+        XCTAssertEqual(exportedDuration.seconds, report.durationSeconds, accuracy: 0.25)
+    }
+
     func testExportCompositionAllowsNoAudioFallback() async throws {
         let sourceURL = temporaryURL(filename: "tiny-video-without-audio.mp4")
         try await makeTinyVideo(at: sourceURL)
@@ -262,6 +350,39 @@ final class AVAssetExportSessionFeasibilityTests: XCTestCase {
         )
         try compositionAudioTrack.insertTimeRange(timeRange, of: audioTrack, at: .zero)
         return composition
+    }
+
+    private func mappedNLEClip(
+        id: String,
+        sourceURL: URL,
+        displayName: String,
+        order: Int,
+        timelineStartFrame: Int,
+        timelineEndFrame: Int,
+        fps: Double = 30
+    ) -> AISSProjectMappedClip {
+        let frameCount = max(1, timelineEndFrame - timelineStartFrame)
+        return AISSProjectMappedClip(
+            id: id,
+            timelineTrackID: "video_track_0",
+            timelineTrackType: "video",
+            timelineTrackOrder: 0,
+            order: order,
+            kind: .video,
+            sourceURL: sourceURL,
+            displayName: displayName,
+            timelineStartFrame: timelineStartFrame,
+            timelineEndFrame: timelineEndFrame,
+            timelineStart: FrameClockSync.time(for: timelineStartFrame, fps: fps),
+            timelineEnd: FrameClockSync.time(for: timelineEndFrame, fps: fps),
+            sourceFrameCount: frameCount,
+            sourceDuration: FrameClockSync.time(for: frameCount, fps: fps),
+            sourceStartFrame: 0,
+            sourceEndFrame: frameCount,
+            sourceMediaFrameCount: frameCount,
+            fps: fps,
+            sourceSize: CGSize(width: 160, height: 90)
+        )
     }
 
     private static func makePixelBuffer(width: Int, height: Int, frame: Int) throws -> CVPixelBuffer {

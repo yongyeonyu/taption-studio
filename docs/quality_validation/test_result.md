@@ -100,6 +100,22 @@ was archived to `docs/archive_legacy/live_doc_full_snapshots_20260628/test_resul
     appends, and exposes focus/previous/next clip movement APIs. Visible clip
     strip UI and full multi-asset AVPlayer composition remain open in
     `ACTION_ITEMS.md`.
+  - Current simulator export preflight slice builds a two-segment sequential
+    NLE `AVMutableComposition`, verifies the burned-subtitle overlay
+    `AVMutableVideoComposition` can be assembled for that composition, verifies
+    cue timing across both clips, and exports the same NLE composition through
+    the AVAssetExportSession compatibility path. This is local/simulator export
+    preflight only; actual `BurnedSubtitleVideoExportRenderer.prepareAndRender`
+    CoreAnimation burn-in export is still a separate renderer/device gate after
+    a direct simulator attempt restarted the test host with VideoToolbox
+    `VT-CS err=-12900`.
+  - Focused proof passed:
+    `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+    -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5),OS=26.5'
+    -derivedDataPath build/FocusedTestDerivedData-nle-burned-export
+    -parallel-testing-enabled NO
+    -only-testing:TaptionTests/AVAssetExportSessionFeasibilityTests/testExportCompatibilityProofHandlesSequentialNLECompositionWithBurnedOverlayPreflight
+    -quiet`.
   - Focused proof passed:
     `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
     -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
