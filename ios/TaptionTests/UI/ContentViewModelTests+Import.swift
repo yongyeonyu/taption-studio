@@ -858,11 +858,19 @@ extension ContentViewModelTests {
                 && fields["mode"] == .string("append")
                 && fields["clip_count"] == .int(2)
                 && fields["selected_clip_id"] == .string("clip_1_second")
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("multiclip_import_elapsed_ms", in: fields)
         })
 
         #expect(model.focusNLEClip("clip_0_first"))
         #expect(model.selectedNLEClipID == "clip_0_first")
         #expect(model.videoState.currentFrame == 0)
+        #expect(recorder.events.contains { event, fields in
+            event == "nle_clip_focus_changed"
+                && fields["clip_id"] == .string("clip_0_first")
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_focus_elapsed_ms", in: fields)
+        })
         #expect(model.moveSelectedNLEClipFocus(.next))
         #expect(model.selectedNLEClipID == "clip_1_second")
         #expect(model.videoState.currentFrame == 90)
@@ -883,6 +891,8 @@ extension ContentViewModelTests {
                 && fields["deleted_clip_id"] == .string("clip_1_second")
                 && fields["clip_count_after"] == .int(1)
                 && fields["focus_frame"] == .int(0)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_delete_elapsed_ms", in: fields)
         })
     }
 
@@ -931,6 +941,8 @@ extension ContentViewModelTests {
                 && fields["right_clip_id"] == .string("clip_1_second_cut_120")
                 && fields["split_frame"] == .int(120)
                 && fields["clip_count_after"] == .int(3)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_split_elapsed_ms", in: fields)
         })
 
         #expect(
@@ -984,12 +996,16 @@ extension ContentViewModelTests {
                 && fields["edge"] == .string("trailing")
                 && fields["direction"] == .string("shorten")
                 && fields["applied_frame_delta"] == .int(10)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_trim_adjust_elapsed_ms", in: fields)
         })
         #expect(recorder.events.contains { event, fields in
             event == "nle_clip_adjustment_ignored"
                 && fields["clip_id"] == .string("clip_1_second_cut_120")
                 && fields["edge"] == .string("trailing")
                 && fields["direction"] == .string("lengthen")
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_trim_adjust_elapsed_ms", in: fields)
         })
 
         #expect(model.splitNLEClip("clip_1_second", atFrame: 90) == false)
@@ -997,6 +1013,8 @@ extension ContentViewModelTests {
             event == "nle_clip_split_ignored"
                 && fields["clip_id"] == .string("clip_1_second")
                 && fields["split_frame"] == .int(90)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_split_elapsed_ms", in: fields)
         })
     }
 
@@ -1039,6 +1057,8 @@ extension ContentViewModelTests {
                 && fields["removed_clip_id"] == .string("clip_1_second_cut_120")
                 && fields["direction"] == .string("previous")
                 && fields["timeline_total_frames"] == .int(150)
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_join_elapsed_ms", in: fields)
         })
 
         #expect(model.joinSelectedNLEClip(.previous) == false)
@@ -1046,6 +1066,8 @@ extension ContentViewModelTests {
             event == "nle_clip_join_ignored"
                 && fields["clip_id"] == .string("clip_1_second")
                 && fields["direction"] == .string("previous")
+                && hasNonnegativeOperationElapsed(fields)
+                && hasNonnegativeIntegerField("clip_join_elapsed_ms", in: fields)
         })
     }
 
@@ -1103,6 +1125,20 @@ extension ContentViewModelTests {
         let localSaveEvent = recorder.events.first { $0.0 == "local_project_saved" }
         #expect(localSaveEvent?.1["reason"] == .string("project_final_track_save"))
     }
+}
+
+private func hasNonnegativeOperationElapsed(_ fields: [String: AutomationLogValue]) -> Bool {
+    hasNonnegativeIntegerField("operation_elapsed_ms", in: fields)
+}
+
+private func hasNonnegativeIntegerField(
+    _ key: String,
+    in fields: [String: AutomationLogValue]
+) -> Bool {
+    guard case .int(let elapsedMS)? = fields[key] else {
+        return false
+    }
+    return elapsedMS >= 0
 }
 
 @MainActor

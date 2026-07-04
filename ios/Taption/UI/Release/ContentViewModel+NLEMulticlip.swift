@@ -18,6 +18,7 @@ extension ContentViewModel {
         metadata: VideoFileMetadata,
         sourceName: String
     ) {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard let pending = pendingNLETimelineMediaOpen,
               pending.requestID == requestID else {
             return
@@ -61,6 +62,8 @@ extension ContentViewModel {
                 "timeline_start_frame": .int(appendedClip.timelineStartFrame),
                 "timeline_end_frame": .int(appendedClip.timelineEndFrame),
                 "source_name": .string(displayName),
+                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "multiclip_import_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")
             ]
         )
@@ -114,6 +117,7 @@ extension ContentViewModel {
 
     @discardableResult
     func focusNLEClip(_ clipID: String) -> Bool {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard let target = NLEMulticlipTimelinePlanner.focusTarget(
             for: clipID,
             in: nleTimelineClips,
@@ -129,6 +133,8 @@ extension ContentViewModel {
                 "clip_id": .string(target.clipID),
                 "target_frame": .int(target.frame),
                 "target_time": .double(target.time),
+                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "clip_focus_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")
             ]
         )
@@ -160,6 +166,7 @@ extension ContentViewModel {
     }
 
     func closeVideoOrDeleteFocusedNLEClip() {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard nleTimelineClips.count > 1 else {
             closeCurrentVideo()
             return
@@ -201,6 +208,8 @@ extension ContentViewModel {
                 "clip_count_after": .int(nleTimelineClips.count),
                 "focus_frame": .int(result.focusFrame),
                 "timeline_total_frames": .int(result.timelineTotalFrames),
+                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "clip_delete_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")
             ]
         )
@@ -208,6 +217,7 @@ extension ContentViewModel {
 
     @discardableResult
     func splitNLEClip(_ clipID: String, atFrame splitFrame: Int) -> Bool {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard let result = NLEMulticlipTimelinePlanner.splittingClip(
             targetClipID: clipID,
             at: splitFrame,
@@ -219,6 +229,8 @@ extension ContentViewModel {
                 fields: [
                     "clip_id": .string(clipID),
                     "split_frame": .int(splitFrame),
+                    "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "clip_split_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                     "status": .string("unavailable")
                 ]
             )
@@ -243,6 +255,8 @@ extension ContentViewModel {
                 "split_frame": .int(result.splitFrame),
                 "clip_count_after": .int(nleTimelineClips.count),
                 "timeline_total_frames": .int(result.timelineTotalFrames),
+                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "clip_split_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")
             ]
         )
@@ -256,6 +270,7 @@ extension ContentViewModel {
         frameDelta: Int,
         minimumFrameCount: Int = 1
     ) -> Bool {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard let selectedNLEClipID,
               let result = NLEMulticlipTimelinePlanner.adjustingClip(
                 clipID: selectedNLEClipID,
@@ -273,6 +288,8 @@ extension ContentViewModel {
                     "edge": .string("\(edge)"),
                     "direction": .string("\(direction)"),
                     "frame_delta": .int(frameDelta),
+                    "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "clip_trim_adjust_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                     "status": .string("unavailable")
                 ]
             )
@@ -303,6 +320,8 @@ extension ContentViewModel {
                 "timeline_start_frame": .int(result.timelineStartFrame),
                 "timeline_end_frame": .int(result.timelineEndFrame),
                 "timeline_total_frames": .int(result.timelineTotalFrames),
+                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "clip_trim_adjust_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")
             ]
         )
@@ -311,6 +330,7 @@ extension ContentViewModel {
 
     @discardableResult
     func joinSelectedNLEClip(_ direction: NLEMulticlipTimelinePlanner.ClipJoinDirection) -> Bool {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
         guard let selectedNLEClipID,
               let result = NLEMulticlipTimelinePlanner.joiningAdjacentClip(
                 clipID: selectedNLEClipID,
@@ -323,6 +343,8 @@ extension ContentViewModel {
                 fields: [
                     "clip_id": .string(selectedNLEClipID ?? ""),
                     "direction": .string("\(direction)"),
+                    "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                    "clip_join_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                     "status": .string("unavailable")
                 ]
             )
@@ -354,6 +376,8 @@ extension ContentViewModel {
                 "timeline_start_frame": .int(result.timelineStartFrame),
                 "timeline_end_frame": .int(result.timelineEndFrame),
                 "timeline_total_frames": .int(result.timelineTotalFrames),
+                "operation_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
+                "clip_join_elapsed_ms": .int(nleMulticlipOperationElapsedMilliseconds(since: operationStartedAt)),
                 "status": .string("ok")
             ]
         )
@@ -388,6 +412,10 @@ extension ContentViewModel {
             totalFrames: totalFrames
         )
     }
+}
+
+private func nleMulticlipOperationElapsedMilliseconds(since startedAt: TimeInterval) -> Int {
+    max(0, Int(((ProcessInfo.processInfo.systemUptime - startedAt) * 1_000).rounded()))
 }
 
 private extension ContentViewModel.NLELoadedMediaTimelineSource {

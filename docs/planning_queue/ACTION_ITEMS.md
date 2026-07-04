@@ -2198,6 +2198,25 @@
   `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
   -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
   -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipJoinHealsAdjacentSplitPiecesOnly -quiet`.
+- `2026-07-04 KST`: added local multiclip perceived-delay telemetry to the
+  simulator-testable ViewModel operation path. Media append/import, clip focus,
+  focused clip delete, selected clip split, selected clip trim/adjust, and
+  same-source split-piece join now log a shared `operation_elapsed_ms` plus
+  event-specific fields: `multiclip_import_elapsed_ms`,
+  `clip_focus_elapsed_ms`, `clip_delete_elapsed_ms`,
+  `clip_split_elapsed_ms`, `clip_trim_adjust_elapsed_ms`, and
+  `clip_join_elapsed_ms`. This gives the local/simulator proof surface concrete
+  numbers for the owner-reported delay points without claiming a connected-iPad
+  memory/thermal/real-touch benchmark. Read-only subagent review also confirmed
+  that real multi-source playback should use an `AVMutableComposition`-backed
+  `AVAsset` instead of `AVQueuePlayer`, but that runtime slice needs clip source
+  ranges and multi-file security-scope ownership before split/leading-trim
+  playback can be truthfully reflected. Focused proof passed `git diff --check`
+  and `cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption
+  -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
+  -only-testing:TaptionTests/ContentViewModelTests/mediaMetadataOpenAppendsNLETimelineManifestAndFocusesNewClip
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipSplitCutsManifestClipAtPlayhead
+  -only-testing:TaptionTests/ContentViewModelTests/selectedNLEClipJoinHealsAdjacentSplitPiecesOnly -quiet`.
 - Multiclip first implementation target:
   1. Add the ability to load additional video files into the same project.
      When a project already has a loaded video, choosing Album or Files again
@@ -2221,7 +2240,10 @@
 - Next concrete multiclip slices:
   1. Replace the manifest-only playback placeholder with a real multi-source
      playback/composition lane so clip deletion, focus, and append are reflected
-     by actual media playback, waveform, VAD, STT, and export.
+     by actual media playback, waveform, VAD, STT, and export. First add clip
+     source-range fields and a multi-file media/security-scope registry, then
+     rebuild a file-backed `AVMutableComposition` after append/delete/split/trim
+     mutations and feed it through the existing `AVAsset` player path.
   2. Add selected-clip cut/slice, lengthen, shorten, join/merge, overwrite
      popup, and disabled-arrow states using the same UX contract as subtitle
      segment editing. The selected-clip slice route is started; remaining work
