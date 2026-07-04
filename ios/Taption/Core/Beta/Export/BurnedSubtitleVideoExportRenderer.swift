@@ -3,9 +3,23 @@ import CoreGraphics
 import Foundation
 import QuartzCore
 
+nonisolated struct BurnedSubtitleVideoExportRuntimeAsset: Equatable, @unchecked Sendable {
+    let sourceID: String
+    let displayName: String
+    let asset: AVAsset
+
+    static func == (
+        lhs: BurnedSubtitleVideoExportRuntimeAsset,
+        rhs: BurnedSubtitleVideoExportRuntimeAsset
+    ) -> Bool {
+        lhs.sourceID == rhs.sourceID && lhs.displayName == rhs.displayName
+    }
+}
+
 enum BurnedSubtitleVideoExportSource: Equatable, Sendable {
     case fileURL(URL)
     case photoLibrary(localIdentifier: String, displayName: String)
+    case runtimeAsset(BurnedSubtitleVideoExportRuntimeAsset)
 
     nonisolated var displayName: String {
         switch self {
@@ -13,6 +27,8 @@ enum BurnedSubtitleVideoExportSource: Equatable, Sendable {
             return url.lastPathComponent
         case .photoLibrary(_, let displayName):
             return displayName
+        case .runtimeAsset(let runtimeAsset):
+            return runtimeAsset.displayName
         }
     }
 
@@ -23,6 +39,8 @@ enum BurnedSubtitleVideoExportSource: Equatable, Sendable {
         case .photoLibrary(let localIdentifier, _):
             let video = try await PhotoLibraryVideoPlaybackPipeline.load(localIdentifier: localIdentifier)
             return video.asset
+        case .runtimeAsset(let runtimeAsset):
+            return runtimeAsset.asset
         }
     }
 }

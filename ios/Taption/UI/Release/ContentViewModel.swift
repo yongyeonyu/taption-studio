@@ -1201,6 +1201,9 @@ final class ContentViewModel: ObservableObject {
         if let override = loadedMediaRuntimeOverrides?.exportSource {
             return override
         }
+        if nleTimelineClips.count > 1 {
+            return nil
+        }
         if let selectedVideoURL {
             return .fileURL(selectedVideoURL)
         }

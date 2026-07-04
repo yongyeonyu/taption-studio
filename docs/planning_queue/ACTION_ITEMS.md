@@ -2340,9 +2340,9 @@
   `recognition_media_source=file_url|nle_player_asset`, and feeds the composed
   asset into the shared clip audio cache used by Whisper runtime and VAD. This
   closes the simulator-feasible STT composition-source gate without changing
-  final recognition accuracy policy. Still separate: burned-video export
-  composition source, autosave crash recovery, Photo Library per-clip runtime
-  reattachment, and real-device Large Recognition/NLE overlap proof. Focused
+  final recognition accuracy policy. Still separate: autosave crash recovery,
+  Photo Library per-clip runtime reattachment, and real-device Large
+  Recognition/NLE overlap proof. Focused
   proof passed `cd ios && xcodebuild test -project taption.xcodeproj -scheme
   Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch (M5)'
   -derivedDataPath build/FocusedTestDerivedData-nle-stt-source
@@ -2352,6 +2352,24 @@
   -only-testing:TaptionTests/ContentViewModelTests/whisperMenuStartShowsProgressAndVADOnImmediately
   -quiet`; the first attempt was blocked before compilation by disk exhaustion,
   then passed after deleting generated `ios/build` and Taption DerivedData.
+- `2026-07-04 KST`: burned subtitle video export now uses the current NLE
+  multisource composition as its runtime export source. `BurnedSubtitleVideoExportSource`
+  supports a runtime `AVAsset` wrapper, NLE composition rebuild invalidates any
+  stale export override before rebuild work starts, and a successful
+  generation-guarded rebuild stores the same `AVMutableComposition` used by
+  `AVPlayer` as the export source. In multiclip mode, missing runtime override
+  now returns nil instead of falling back to a stale single `selectedVideoURL`,
+  so export blocks rather than exporting the wrong clip. Focused proof passed
+  `git diff --check`, `cd ios && xcodebuild test -project taption.xcodeproj
+  -scheme Taption -destination 'platform=iOS Simulator,name=iPad Pro 11-inch
+  (M5)' -derivedDataPath build/FocusedTestDerivedData-nle-export-source
+  -parallel-testing-enabled NO
+  -only-testing:TaptionTests/ContentViewModelTests/nleMultisourceCompositionRebuildsPlayerAfterSecondClipMetadata
+  -quiet`, and `cd ios && xcodebuild -project taption.xcodeproj -scheme
+  Taption -destination 'generic/platform=iOS' build -quiet`. Still separate:
+  full burned-video render/export integration proof for a two-clip composition,
+  autosave crash recovery, Photo Library per-clip runtime reattachment, and
+  real-device export performance proof.
 - `2026-07-04 KST`: local `.aissproj` save now persists the current NLE
   multiclip timeline instead of rewriting a lossy single synthetic `clip_1`.
   `LocalAISSProjectSaveRequest` carries `nleTimelineClips`,
@@ -2365,8 +2383,7 @@
   source ranges, and selected clip. This closes the simulator-feasible
   explicit-save/recent-project file-backed persistence gap for split/trim/delete
   multiclip state. Still separate: per-clip security bookmarks/Photo Library
-  runtime reattachment, autosave crash recovery of unsaved NLE edits, Whisper
-  STT composition audio extraction, and burned-video export composition source.
+  runtime reattachment and autosave crash recovery of unsaved NLE edits.
   Focused proof passed `git diff --check`, `cd ios && xcodebuild test -project
   taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad
   Pro 11-inch (M5)' -derivedDataPath build/FocusedTestDerivedData-nle-persistence
@@ -2402,7 +2419,8 @@
      `AVPlayer` rebuild now exist, and waveform/VAD reload now uses the
      composed player asset. Local `.aissproj` explicit save now persists
      file-backed multiclip manifests. Whisper Auto Caption now has a
-     simulator-proven NLE player-asset audio extraction route. Next route export,
+     simulator-proven NLE player-asset audio extraction route, and burned-video
+     export now uses the prepared NLE composition source. Next route
      recent-session save/autosave, Photo Library runtime reattachment, and
      per-source security access through the same multi-source composition/
      registry so those surfaces cannot diverge from playback truth.

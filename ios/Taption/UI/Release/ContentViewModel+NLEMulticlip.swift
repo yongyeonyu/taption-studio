@@ -562,6 +562,11 @@ extension ContentViewModel {
     ) {
         let clips = nleTimelineClips
         guard clips.count > 1 else { return }
+        loadedMediaRuntimeOverrides = LoadedMediaRuntimeOverrides(
+            exportSource: nil,
+            waveformSourceID: loadedMediaRuntimeOverrides?.waveformSourceID,
+            waveformCacheKey: loadedMediaRuntimeOverrides?.waveformCacheKey
+        )
         let missingClipIDs = clips.compactMap { clip -> String? in
             if nleRuntimeAssetByClipID[clip.id] != nil {
                 return nil
@@ -635,8 +640,19 @@ extension ContentViewModel {
                     }
                     self.prepareLoadedMediaPlayer(for: composition)
                     let waveformCacheKey = "nle:\(clips.map(\.id).joined(separator: ","))"
+                    let exportDisplayName = self.nleMultisourceExportDisplayName(clipCount: clips.count)
+                    let exportSourceID = Self.nleMultisourceExportSourceID(
+                        clips: clips,
+                        generation: generation
+                    )
                     self.loadedMediaRuntimeOverrides = LoadedMediaRuntimeOverrides(
-                        exportSource: nil,
+                        exportSource: .runtimeAsset(
+                            BurnedSubtitleVideoExportRuntimeAsset(
+                                sourceID: exportSourceID,
+                                displayName: exportDisplayName,
+                                asset: composition
+                            )
+                        ),
                         waveformSourceID: "nle_multisource_composition",
                         waveformCacheKey: waveformCacheKey
                     )
@@ -685,6 +701,27 @@ extension ContentViewModel {
                 }
             }
         }
+    }
+
+    private func nleMultisourceExportDisplayName(clipCount: Int) -> String {
+        let sourceName = videoState.sourceName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return sourceName.isEmpty ? "\(clipCount) clips" : sourceName
+    }
+
+    private static func nleMultisourceExportSourceID(
+        clips: [AISSProjectMappedClip],
+        generation: Int
+    ) -> String {
+        let clipSignature = clips.map { clip in
+            [
+                clip.id,
+                "\(clip.timelineStartFrame)-\(clip.timelineEndFrame)",
+                "\(clip.sourceStartFrame)-\(clip.sourceEndFrame)",
+                "\(clip.sourceMediaFrameCount)"
+            ].joined(separator: ":")
+        }
+        .joined(separator: "|")
+        return "nle_multisource_export:g\(generation):\(clipSignature)"
     }
 }
 

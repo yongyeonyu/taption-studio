@@ -1089,9 +1089,31 @@ extension ContentViewModelTests {
         #expect(waveformReloadEvent?.1["status"] == .string("starting_on_composition"))
 
         await MainActor.run {
-            #expect(model.player?.currentItem?.asset is AVMutableComposition)
+            let playerAsset = model.player?.currentItem?.asset
+            #expect(playerAsset is AVMutableComposition)
+            if case .runtimeAsset(let runtimeAsset)? = model.burnedSubtitleVideoExportSource {
+                if let playerAsset {
+                    #expect(runtimeAsset.asset === playerAsset)
+                } else {
+                    Issue.record("Expected prepared player asset for NLE export source.")
+                }
+                #expect(runtimeAsset.asset is AVMutableComposition)
+                #expect(runtimeAsset.displayName == "2 clips")
+                #expect(runtimeAsset.sourceID.contains("clip_0_first"))
+                #expect(runtimeAsset.sourceID.contains("clip_1_second"))
+            } else {
+                Issue.record("Expected NLE runtime asset export source after composition rebuild.")
+            }
             #expect(model.videoState.totalFrames == 60)
             #expect(model.videoState.currentFrame == 30)
+
+            model.selectedVideoURL = firstURL
+            model.loadedMediaRuntimeOverrides = ContentViewModel.LoadedMediaRuntimeOverrides(
+                exportSource: nil,
+                waveformSourceID: "nle_multisource_composition",
+                waveformCacheKey: "nle:clip_0_first,clip_1_second"
+            )
+            #expect(model.burnedSubtitleVideoExportSource == nil)
         }
     }
 
