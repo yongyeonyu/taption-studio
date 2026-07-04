@@ -876,7 +876,7 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
-    @Test func explicitKeyboardHideIntentKeepsPendingTransferButSuppressesRefocus() {
+    @Test func explicitKeyboardHideIntentCancelsPendingTransferAndSuppressesRefocus() {
         let controller = EditorTextInputNavigationController()
         let targetID = UUID()
 
@@ -885,10 +885,31 @@ struct EditorTextInputNavigationControllerTests {
 
         controller.beginExplicitKeyboardHideRequest(for: targetID)
 
-        #expect(controller.pendingSubtitleEditorTransferTargetID == targetID)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
         #expect(controller.queuedVerticalNavigationTargetID == nil)
         #expect(controller.keyboardRetentionInputSegmentID == nil)
-        #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
+        #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
+        #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: targetID))
+    }
+
+    @MainActor
+    @Test func explicitKeyboardHideClearsNavigationInteractionAndRecentPreservingTouch() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+
+        controller.beginFastVerticalNavigation(to: targetID)
+        controller.prepareFastNavigationFocusAcquisition(to: targetID)
+
+        #expect(controller.keyboardNavigationInteractionSourceID == targetID)
+        #expect(controller.shouldBlockKeyboardResignDuringNavigation(for: targetID))
+        #expect(controller.hadRecentKeyboardPreservingTouch(for: targetID))
+
+        controller.beginExplicitKeyboardHideRequest(for: targetID)
+
+        #expect(controller.keyboardNavigationInteractionSourceID == nil)
+        #expect(!controller.shouldBlockKeyboardResignDuringNavigation(for: targetID))
+        #expect(!controller.hadRecentKeyboardPreservingTouch(for: targetID))
+        #expect(!controller.isKeyboardRetentionActive)
         #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: targetID))
     }
 

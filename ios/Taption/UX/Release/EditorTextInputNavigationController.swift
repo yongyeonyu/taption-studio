@@ -905,8 +905,13 @@ final class EditorTextInputNavigationController: ObservableObject {
         let wasBlockingFocusAcquisition = isBlockingFocusAcquisitionForKeyboardHide
         let wasSettledFocusedSegment = isSettledFocusedSegmentForKeyboardHide
         cancelPendingKeyboardRetentionRelease()
+        cancelPendingBoundaryDragKeyboardPreservationRelease()
         cancelPendingFocusAcquisitionShieldRelease()
+        pendingSubtitleEditorTransferTargetID = nil
+        keyboardNavigationInteractionSourceID = nil
         keyboardRetentionInputSegmentID = nil
+        lastKeyboardPreservingTouchSegmentID = nil
+        lastKeyboardPreservingTouchUptime = 0
         clearBoundaryDragKeyboardPreservation()
         keyboardNavigationResignShieldSegmentID = nil
         focusAcquisitionShieldSegmentID = nil

@@ -231,4 +231,49 @@ struct SubtitleMultilineTextInputViewTests {
 
         #expect(textView.isFirstResponder)
     }
+
+    @MainActor
+    @Test func focusRetrySuppressesStaleQueuedRefocusAfterExplicitKeyboardHide() async {
+        var textValue = "hello"
+        let bindingText = Binding<String>(
+            get: { textValue },
+            set: { textValue = $0 }
+        )
+        var focusedValue = true
+        let bindingFocused = Binding<Bool>(
+            get: { focusedValue },
+            set: { focusedValue = $0 }
+        )
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let view = SubtitleMultilineTextInputView(
+            text: bindingText,
+            isFocused: bindingFocused,
+            font: .systemFont(ofSize: 16),
+            textColor: .white,
+            accessibilityIdentifier: "test.focus.retry.explicit_hide",
+            keyboardNavigationController: controller,
+            keyboardNavigationMode: .timeline,
+            keyboardNavigationSegmentID: segmentID
+        )
+        let coordinator = view.makeCoordinator()
+        let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))
+
+        coordinator.requestFocus(for: textView)
+        controller.beginExplicitKeyboardHideRequest(for: segmentID)
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(textView)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        try? await Task.sleep(nanoseconds: 450_000_000)
+
+        #expect(!focusedValue)
+        #expect(!textView.isFirstResponder)
+        #expect(controller.hasPendingExplicitKeyboardHide)
+        #expect(!controller.isKeyboardRetentionActive)
+    }
 }
